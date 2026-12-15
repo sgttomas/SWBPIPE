@@ -13,7 +13,6 @@ pub mod operating_conditions;
 pub mod pressure_runtime;
 pub mod spectra;
 
-pub const MODEL_SCHEMA: &str = include_str!("../../schemas/model.schema.json");
 pub const LOAD_REFERENCE_SCHEMA: &str = include_str!("../../schemas/load_reference_state.schema.json");
 
 pub use case_state::input::{AnalysisStateInput, Authored, ExpansionLawInput, ReferenceConfigurationInput};

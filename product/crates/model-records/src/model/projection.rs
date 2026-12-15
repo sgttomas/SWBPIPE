@@ -143,7 +143,6 @@ fn sources(defs: &mut Map<String, Value>) {
     let kept = defs.get_mut("KeptAttribute").unwrap();
     kept["readOnly"] = value(true);
     kept["properties"]["bytes"]["minItems"] = value(1);
-    kept["properties"]["bytes"]["items"]["maximum"] = value(255);
 }
 
 /// Closed structural schema. Reference resolution and cross-record rules run in the validator.
@@ -151,7 +150,7 @@ pub fn tool_schema() -> Value {
     let mut generator = schemars::SchemaGenerator::default();
     generator.subschema_for::<Attribution>();
     generator.subschema_for::<KeptAttribute>();
-    let mut defs = generator.take_definitions(true);
+    let mut defs = std::mem::take(generator.definitions_mut());
     sources(&mut defs);
     for (name, domain) in &MODEL.types {
         defs.insert(format!("Field_{name}"), field_schema(domain));

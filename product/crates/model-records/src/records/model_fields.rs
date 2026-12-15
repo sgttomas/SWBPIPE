@@ -73,7 +73,7 @@ pub fn closed_optional_vector_quantity<'de, D: de::Deserializer<'de>>(
         .map(|ClosedVectorQuantity { x, y, z, unit }| VectorQuantity { x, y, z, unit }))
 }
 /// The members of objective connector 1.0.0 (`ObjectiveConnector` in
-/// `schemas/model.schema.json`). The connector is read by key, so its own
+/// `tests/fixtures/preview-model.schema.json`). The connector is read by key, so its own
 /// members are checked here; its member records are the connector decoder's.
 pub const OBJECTIVE_CONNECTOR_FIELDS: &[&str] = &[
     "version",

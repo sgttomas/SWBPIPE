@@ -408,7 +408,7 @@ mod solver_spring_rule_tests {
     #[test]
     fn the_tables_are_read_from_the_solver_as_it_stands() {
         assert_eq!(pinned(include_str!("../../case-solving/src/lib.rs")), Ok(()));
-        let schema: Value = serde_json::from_str(open_pipe_stress_canonical_json::records::MODEL_SCHEMA).unwrap();
+        let schema: Value = serde_json::from_str(include_str!("../../model-records/tests/fixtures/preview-model.schema.json")).unwrap();
         let families = schema["$defs"]["SupportFamily"]["enum"].as_array().unwrap();
         let types = schema["$defs"]["SpringHanger"]["properties"]["hanger_type"]["enum"].as_array().unwrap();
         let named = |cases: Vec<Option<Value>>| cases.into_iter().flatten().collect::<Vec<_>>();

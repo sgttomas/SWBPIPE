@@ -390,7 +390,7 @@ fn invalid_family_assignments_never_become_restraints() {
         "constant_effort_support",
     ];
     let schema: serde_json::Value =
-        serde_json::from_str(open_pipe_stress_canonical_json::records::MODEL_SCHEMA).unwrap();
+        serde_json::from_str(include_str!("fixtures/preview-model.schema.json")).unwrap();
     assert_eq!(
         schema["$defs"]["SpringHanger"]["properties"]["hanger_type"]["enum"],
         json!(valid_types)
@@ -652,6 +652,12 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
 fn closed_records_need_unique_ids_known_fields_and_real_references() {
     let base = draft(vec![]);
     let model = open(&base);
+    let malformed = r#"{"records":[],"project":{"tags":42}}"#;
+    let shape = Model::open(malformed).unwrap_err();
+    assert_eq!(shape.len(), 1);
+    assert_eq!(shape[0].code, "MODEL-SHAPE");
+    assert_eq!(shape[0].path, "");
+    assert!(shape[0].affected_refs.is_empty());
     for text in ["{", "[]0", "{\"x\":1,\"x\":2}"] {
         assert_eq!(Model::open(text).unwrap_err()[0].code, "MODEL-TEXT");
     }

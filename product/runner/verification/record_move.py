@@ -19,9 +19,14 @@ def carried(root, head):
     original, prior, present = (tree(root, rev) for rev in (BASELINE, BEFORE, head))
     for source, relative in DIRECT.items():
         target = MODEL + relative
-        require(source not in present and target in present, f"missing or copied {source}")
         history(root, BASELINE, head, source, target, original[source][2])
-        if source in SCHEMAS and source != "schemas/model.schema.yaml":
+        if source == "schemas/model.schema.yaml":
+            fixture = MODEL + "tests/fixtures/preview-model.schema.json"
+            history(root, BEFORE, head, target, fixture, original[source][2])
+            require(target not in present, "original preview schema still published")
+            target = fixture
+        require(source not in present and target in present, f"missing or copied {source}")
+        if source in SCHEMAS:
             require(original[source] == present[target], f"changed original {source}")
     for previous, target in SECOND.items():
         source = previous.replace(SOLVER, "core/product_physics/").replace("product/crates/units/", "core/units/")
@@ -189,7 +194,7 @@ def audit(root, head):
     sources = committed_sources(root, carried(root, head))
     vocabulary(current, sources.__getitem__)
     signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
-    return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT))
+    return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT) + 1)
 
 
 if __name__ == "__main__":

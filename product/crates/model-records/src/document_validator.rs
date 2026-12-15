@@ -18,7 +18,7 @@
 //! disposition that the library-import policy quarantines.
 //!
 //! Physics validity and admission remain the solver's; the record shapes are
-//! the schema's (`schemas/model.schema.json`). No JSON Schema library is used.
+//! the schema's (`tests/fixtures/preview-model.schema.json`). No JSON Schema library is used.
 //! Nothing here evaluates a constraint or an interface (OD-1): the records are
 //! data slots only.
 
