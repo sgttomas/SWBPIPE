@@ -122,7 +122,7 @@ class BuildTests(unittest.TestCase):
             a, b = (Path(tmp) / part for part in ("a", "b"))
             for folder in (a, b):
                 folder.mkdir()
-                for tool in ("value", "weight", "typed", "openpipestress-runner"):
+                for tool in ("value", "weight", "typed", "units", "openpipestress-runner"):
                     (folder / tool).write_bytes(b"trial")
             left, right = Build(a, a, False), Build(b, b, False)
             separate(left, right)

@@ -303,6 +303,21 @@ def publications(wire, builds, metadata, pool):
     return counts
 
 
+def requests(rows, builds, translated):
+    """The nonfinite controls use original bits at the typed entry and cannot enter JSON."""
+    typed = 0
+    wire = []
+    for row in rows:
+        if row.get("reason") == "typed only":
+            for mode in row["replay"]:
+                typed_refusal(row, mode, [(b.root, b.profile / "typed") for b in builds])
+                typed += 1
+        else:
+            model = translated[row["id"]] if row["packages"] else translate(row["request"])
+            wire.append((row, model))
+    return typed, wire
+
+
 def compare(old, new, jobs):
     inputs(old.root, new.root)
     for name in ("openpipestress-runner", "value", "typed", "weight", "documents", "units"):
@@ -321,15 +336,7 @@ def compare(old, new, jobs):
         print("Source-recovery comparison", json.dumps(trial, sort_keys=True))
         counts["recovery_pairs"] += 1
         counts["typed_misses_before_removal"] += len(trial["typed"]["misses"])
-    wire = []
-    for row in rows:
-        if row.get("reason") == "typed only":
-            for mode in row["replay"]:
-                typed_refusal(row, mode, [(b.root, b.profile / "typed") for b in builds])
-                counts["typed_controls"] += 1
-        else:
-            model = translated[row["id"]] if row["packages"] else translate(row["request"])
-            wire.append((row, model))
+    counts["typed_controls"], wire = requests(rows, builds, translated)
 
     def replay(pair):
         row, request = pair

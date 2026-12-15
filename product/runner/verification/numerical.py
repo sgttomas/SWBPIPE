@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import prepare, recovery, replay
+from . import extraction, prepare, recovery, replay
 from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -50,7 +50,7 @@ def observe(tool, head):
 def separate(left, right):
     require(not left.earlier and not right.earlier and left.root != right.root and left.bin != right.bin,
             "two product builds required")
-    for command in ("value", "typed", "weight", "openpipestress-runner"):
+    for command in ("value", "typed", "weight", "units", "openpipestress-runner"):
         require(not (left.bin / command).samefile(right.bin / command), f"shared binary {command}")
 
 
@@ -64,7 +64,9 @@ def check_publications(before, after):
     require(original and original == candidate, "changed or missing raw benchmark at transfer")
 
 
-def verify(root, folder, old, new, transfer, census):
+def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False):
+    records_move = extraction.closing(root, old, new) or repeat_extraction
+    transfer = first_move or records_move
     tools = []
     for label, revision in (("base", old), ("head", new)):
         source = folder / label
@@ -72,21 +74,25 @@ def verify(root, folder, old, new, transfer, census):
         profile = prepare.compile_runner(source, folder / (label + "-build"))
         tools.append(Build(source, profile, False))
     separate(*tools)
+    builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
-        first, second = [pool.submit(observe, tool, index == 1) for index, tool in enumerate(tools)]
+        first, second = [pool.submit(observe, tool, index == 1 and not records_move)
+                         for index, tool in enumerate(tools)]
+        comparison = extraction.compare(builds) if records_move else None
         before, _ = first.result()
         after, recorded = second.result()
+    if records_move:
+        recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
     if transfer:
         check_publications(before, after)
-        builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         counts["raw_refusals"] = replay.raw_refusals(builds)
         counts["source_recovery"] = recovery.compare(builds)
     reactions = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
-    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=transfer,
+    return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
                 supplemental_reactions=reactions, additional_trials=added)
 
 
@@ -95,13 +101,16 @@ def main():
     parser.add_argument("--event", default="local")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--extraction", action="store_true",
+                        help="repeat the full record comparison even after D-1 closed")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Python assertions must be enabled")
     base = args.base or ("HEAD^1" if args.event == "local" else "")
-    old, new, transfer = comparison(prepare.ROOT, args.event, base, args.head)
+    old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
-        result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, transfer, CENSUS)
+        result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,
+                        repeat_extraction=args.extraction)
     print("Numerical change", json.dumps(result, sort_keys=True))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
@@ -128,7 +137,13 @@ def main():
                     out.write(f"\n{trial['name']} in {trial['mode']} still misses the test-side control. "
                               f"EA times the signed displacement difference is {trial['scaled_N_m']} N·m "
                               f"against {trial['expected_N_m']} N·m.\n")
-            if result["first_move"]:
+            if result["records_move"]:
+                checks = result["recorded"]
+                out.write(f"\nIdentical solve and admission bytes on {checks['declared']:,} declaring and "
+                          f"{checks['undeclared']:,} pressure-free requests. "
+                          f"{checks['typed_controls']} original nonfinite refusals reproduced. "
+                          "Held solves and standing checked in both modes.\n")
+            if result["first_move"] or result["records_move"]:
                 out.write(f"\nBoth builds reproduced {result['raw_refusals']} original refusals before typed capture.\n")
                 for trial in result["source_recovery"]:
                     misses = trial["typed"]["misses"]
