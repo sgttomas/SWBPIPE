@@ -154,7 +154,7 @@ def vocabulary(rows, read):
                                  "PROVENANCE_RECORD_FIELDS", "from_token", "token"}),
         ("DEL-08-01", "rules", {"compute_rule_pack_checksum", "CHECKSUM_PAYLOAD_EXCLUDES",
                                "RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES", "RULE_PACK_CHECKSUM_MEMBERS",
-                               "validate_model_document"}),
+                               "validate_historical_slots", "has_blocking", "validate_model_document"}),
     ):
         file = MODEL + "tests/vocabularies/" + name + ".rs"
         row = rows["D-9", owner]

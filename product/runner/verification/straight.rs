@@ -2,6 +2,9 @@
 #[path = "../../crates/model-records/tests/support/cantilever.rs"]
 mod cantilever;
 use cantilever::{geometry, get, loaded, properties, q};
+use open_pipe_stress_canonical_json::document_validator::{
+    validate_model_document, validation_report,
+};
 use open_pipe_stress_canonical_json::model::{Draft, Model};
 use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
 use serde_json::{json, Value};
@@ -51,7 +54,12 @@ fn entered(system: &str, fy: f64) -> Draft {
 }
 
 fn original_hanger() {
-    let raw: Value = serde_json::from_reader(io::stdin()).unwrap();
+    let (earlier, raw): (Value, Value) = serde_json::from_reader(io::stdin()).unwrap();
+    assert!(earlier["supports"].as_array().unwrap().contains(&raw));
+    let refused = Model::open(&earlier.to_string()).unwrap_err();
+    assert_eq!(refused[0].code, "MODEL-SHAPE");
+    assert_eq!(refused, validate_model_document(&earlier));
+    assert_eq!(validation_report(&earlier)["blocking"], true);
     let id = raw["id"].as_str().unwrap();
     let family = raw["family"].as_str().unwrap();
     let token = raw["hanger"]["hanger_type"].as_str().unwrap();

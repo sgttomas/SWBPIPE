@@ -19,23 +19,14 @@ pub(crate) fn malformed(message: String) -> Findings {
 }
 
 pub(crate) fn invalid_document(text: &str, message: String) -> Findings {
-    let found = failure("MODEL-SHAPE", message);
-    if let Ok(serde_json::Value::Object(root)) = serde_json::from_str(text) {
-        if !root.contains_key("records") {
+    let mut found = failure("MODEL-SHAPE", message);
+    if let Ok(raw) = serde_json::from_str::<serde_json::Value>(text) {
+        if raw.get("records").is_none() {
             // Why: An old input can explain a refusal but cannot qualify as a product model.
-            let mut checker = Validator { found };
-            checker.document(&root);
-            return checker.found;
+            found.extend(super::validate_historical_slots(&raw));
         }
     }
     found
-}
-
-pub(super) fn diagnostics(raw: &serde_json::Value) -> Findings {
-    match serde_json::from_value(raw.clone()) {
-        Ok(data) => issues(&data),
-        Err(error) => failure("MODEL-SHAPE", error.to_string()),
-    }
 }
 
 pub(crate) fn validate_records(data: &Draft) -> Result<(), Findings> {

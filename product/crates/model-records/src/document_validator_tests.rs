@@ -15,7 +15,7 @@ pub(crate) fn every_slot_document() -> Value {
 }
 
 fn findings(document: &Value) -> Vec<(&'static str, &'static str, String)> {
-    validate_model_document(document)
+    validate_historical_slots(document)
         .into_iter()
         .map(|item| (item.code, item.severity, item.path))
         .collect()
@@ -40,6 +40,9 @@ fn blocks(document: &Value, code: &str, path: &str) {
         let names: Vec<_> = issues.iter().map(|d| (d.code, d.severity, d.path.as_str())).collect();
         assert!(names.contains(&(code, SEVERITY_BLOCKING, path)), "{issues:?}");
     }
+    let live = validate_model_document(document);
+    assert!(live.iter().any(|d| d.is_blocking() && d.code == code && d.path == path));
+    assert_eq!(validation_report(document)["blocking"], true);
     let found = findings(document);
     let blocking: Vec<_> = found.iter().filter(|item| item.1 == SEVERITY_BLOCKING).collect();
     assert!(
@@ -72,7 +75,7 @@ fn every_slot_document_is_clean_and_absence_means_none() {
     }
     clean(&bare);
     // Not an object: no slots, no findings (the callers name the shape).
-    assert!(validate_model_document(&json!([1, 2])).is_empty());
+    assert!(validate_historical_slots(&json!([1, 2])).is_empty());
     // The version string is not read.
     clean(&mutated(|d| d["schema_version"] = json!("0.9.0")));
 }
@@ -164,7 +167,7 @@ fn provenance_record_requires_source_name_and_uses_the_library_import_vocabulary
 fn quarantine_dispositions_warn_without_blocking() {
     for (member, token) in [("redistribution_status", "protected_suspected"), ("review_status", "quarantined")] {
         let document = mutated(|d| d["supports"][0]["provenance_record"][member] = json!(token));
-        let found = validate_model_document(&document);
+        let found = validate_historical_slots(&document);
         assert!(!has_blocking(&found), "{found:?}");
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].code, PROVENANCE_QUARANTINE);
@@ -194,7 +197,7 @@ fn lines_group_existing_pipes_each_in_at_most_one_line() {
     clean(&mutated(|d| d["lines"][1]["pipe_refs"] = json!(["pipe:P-2"])));
     // An empty collection is allowed; the assumption naming the removed line
     // now warns, without blocking.
-    let emptied = validate_model_document(&mutated(|d| d["lines"] = json!([])));
+    let emptied = validate_historical_slots(&mutated(|d| d["lines"] = json!([])));
     assert_eq!(emptied.iter().map(|item| (item.code, item.severity)).collect::<Vec<_>>(),
         vec![(ASSUMPTION_SUBJECT_MISSING, SEVERITY_WARNING)]);
 }
@@ -254,7 +257,7 @@ fn missing_subjects_warn_and_never_block() {
         d["constraints"][0]["target_refs"] = json!(["pipe:P-gone"]);
         d["equipment_interfaces"][0]["node_ref"] = json!("pipe:P-1");
     });
-    let found = validate_model_document(&document);
+    let found = validate_historical_slots(&document);
     assert!(!has_blocking(&found), "{found:?}");
     let missing: Vec<_> = found.iter().map(|item| (item.code, item.severity, item.path.as_str())).collect();
     assert_eq!(missing, vec![
@@ -296,17 +299,17 @@ fn rule_pack_refs_carry_the_stamped_checksum_record() {
     for status in RULE_PACK_REDISTRIBUTION_STATUSES.iter().filter(|status| **status != "protected_suspected") {
         clean(&mutated(|d| d["rule_pack_refs"][0]["redistribution_status"] = json!(status)));
     }
-    let suspected = validate_model_document(&mutated(|d| d["rule_pack_refs"][0]["redistribution_status"] = json!("protected_suspected")));
+    let suspected = validate_historical_slots(&mutated(|d| d["rule_pack_refs"][0]["redistribution_status"] = json!("protected_suspected")));
     assert_eq!(suspected.iter().map(|item| (item.code, item.severity)).collect::<Vec<_>>(), vec![(PROVENANCE_QUARANTINE, SEVERITY_WARNING)]);
 }
 
 #[test]
 fn report_envelope_names_blocking() {
-    let report = validation_report(&every_slot_document());
+    let report = super::report(validate_historical_slots(&every_slot_document()));
     assert_eq!(report["document_kind"], json!(VALIDATION_DOCUMENT_KIND));
     assert_eq!(report["blocking"], json!(false));
     assert_eq!(report["diagnostics"], json!([]));
-    let report = validation_report(&mutated(|d| d["lines"][0]["pipe_refs"] = json!(["pipe:P-9"])));
+    let report = super::report(validate_historical_slots(&mutated(|d| d["lines"][0]["pipe_refs"] = json!(["pipe:P-9"]))));
     assert_eq!(report["blocking"], json!(true));
     assert_eq!(report["diagnostics"][0]["code"], json!(LINE_PIPE_MISSING));
     assert_eq!(report["diagnostics"][0]["path"], json!("lines[0].pipe_refs[0]"));
@@ -331,7 +334,7 @@ fn bundled_demo_is_clean() {
 fn model_settings_tolerance_refusals_are_named() {
     #[track_caller]
     fn refused(document: &Value, code: &str, path: &str, message: &str) {
-        let found = validate_model_document(document);
+        let found = validate_historical_slots(document);
         let blocking: Vec<_> = found.iter().filter(|item| item.is_blocking()).collect();
         assert_eq!(blocking.len(), 1, "{found:?}");
         assert_eq!((blocking[0].code, blocking[0].path.as_str(), blocking[0].message.as_str()), (code, path, message));
@@ -385,7 +388,7 @@ fn model_settings_tolerance_refusals_are_named() {
 
 /// The id findings alone: (path, message, affected refs).
 fn id_findings(document: &Value) -> Vec<(String, String, Vec<String>)> {
-    validate_model_document(document)
+    validate_historical_slots(document)
         .into_iter()
         .filter(|item| item.code == ID_SURROUNDING_WHITESPACE)
         .inspect(|item| assert_eq!(item.severity, SEVERITY_BLOCKING, "{item:?}"))
@@ -414,7 +417,7 @@ fn a_padded_id_beside_its_twin_is_refused() {
             vec!["node:N-2 ".to_string()],
         )]
     );
-    assert!(has_blocking(&validate_model_document(&node)), "the document is refused");
+    assert!(has_blocking(&validate_historical_slots(&node)), "the document is refused");
 
     let load_case = mutated(|d| {
         d["load_cases"].as_array_mut().unwrap().push(json!({"id": "load:L-1 ", "label": "Invented distinct operand",

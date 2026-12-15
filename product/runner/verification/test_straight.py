@@ -19,7 +19,8 @@ def envelope():
 
 class StraightTests(unittest.TestCase):
     def test_the_malformed_assignment_is_read_from_the_preserved_request(self):
-        original = straight.original_hanger(straight.prepare.ROOT)
+        model, original = straight.original_hanger(straight.prepare.ROOT)
+        self.assertIn(original, model["supports"])
         self.assertEqual(original["id"], "support:K18")
         self.assertEqual(original["hanger"], {"hanger_type": "\ufeff"})
 

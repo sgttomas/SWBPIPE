@@ -31,6 +31,7 @@ fn rules_vocabulary_matches_the_record_validator() {
         d["rule_pack_refs"][0]["rule_pack_version"] = pack["metadata"]["rule_pack_version"].clone();
         d["rule_pack_refs"][0]["checksum"] = checksum.clone();
         d["rule_pack_refs"][0]["redistribution_status"] = pack["classification"]["redistribution_status"].clone();
-        assert!(validate_model_document(&d).is_empty());
+        assert!(validate_historical_slots(&d).is_empty());
+        assert!(has_blocking(&validate_model_document(&d)));
     }
 }

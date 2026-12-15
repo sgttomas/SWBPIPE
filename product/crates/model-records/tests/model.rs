@@ -730,6 +730,42 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
 }
 
 #[test]
+fn a_clean_slot_check_cannot_admit_an_earlier_model_or_incomplete_document() {
+    use open_pipe_stress_canonical_json::document_validator::validation_report;
+    let good = round_trip(&draft(vec![record("node", "n")]));
+    let current: serde_json::Value = serde_json::from_str(good.stored()).unwrap();
+    assert_eq!(validation_report(&current)["blocking"], false);
+    let mut incomplete = current.clone();
+    incomplete.as_object_mut().unwrap().remove("records");
+    incomplete.as_object_mut().unwrap().remove("schema_version");
+    let mut padded = current;
+    padded.as_object_mut().unwrap().remove("records");
+    padded["project"]["id"] = json!(" p1 ");
+    let earlier: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/model_document/invented_every_slot_model.json"
+    ))
+    .unwrap();
+    for raw in [
+        json!({}),
+        json!([]),
+        json!(false),
+        json!(null),
+        incomplete,
+        padded,
+        earlier,
+    ] {
+        let wire = raw.to_string();
+        let issues = Model::open(&wire).unwrap_err();
+        assert_eq!(issues[0].code, "MODEL-SHAPE");
+        assert_eq!(good.changed_text(&wire).unwrap_err(), issues);
+        assert_eq!(validate_model_document(&raw), issues);
+        let report = validation_report(&raw);
+        assert_eq!(report["blocking"], true);
+        assert_eq!(report["diagnostics"], json!(issues));
+    }
+}
+
+#[test]
 fn losing_the_record_array_cannot_turn_a_current_model_into_a_clean_historical_report() {
     let base = round_trip(&draft(vec![record("node", "x")]));
     let mut raw: serde_json::Value = serde_json::from_str(base.stored()).unwrap();

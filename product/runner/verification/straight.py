@@ -62,7 +62,7 @@ def original_hanger(root):
     support, = (row for row in item["request"]["model"]["supports"] if row["id"] == "support:K18")
     require(support["restraints"] == ["UZ"] and support["family"] == "spring_hanger"
             and support["hanger"]["hanger_type"] == "\ufeff", "changed historical hanger assignment")
-    return support
+    return item["request"]["model"], support
 
 
 def run(build):
