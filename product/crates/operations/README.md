@@ -121,7 +121,11 @@ part owns the calculation of the resulting loads.
 
 ## Lines, combinations and rule-pack references
 
-A line has an ordered list of element identities. Reordering that list
+A line has an ordered list of element identities. The first explicit list
+must agree with any elements that already name the line. An update can
+change the list and labels together. The narrower rename operation
+accepts labels only. An update with no effective change is refused.
+Reordering the list
 preserves the elements, their inputs and the original line attributes.
 Removing an element from the list also clears any explicit link it held
 to that line. Deleting a line leaves its elements in place. An element
@@ -132,7 +136,8 @@ in the same batch or in later requests. A term names both its combination
 and the operand by identity. Wrap an entered factor in a quantity with
 unit `1`. A missing factor stays unanswered. Saving these definitions
 does not evaluate them. Deleting a combination removes its terms and
-retains their ordered before snapshots. Incoming references from another
+retains their before snapshots. The receipt names the target first.
+Restore deleted records in order of their original positions. Incoming references from another
 combination or an envelope prevent deletion.
 
 A rule-pack reference holds the given name, identity, version, digest,

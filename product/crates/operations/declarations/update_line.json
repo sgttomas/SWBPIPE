@@ -4,6 +4,7 @@
   "effect": {
     "action": "enter",
     "record": "line",
+    "require_change": true,
     "fields": [
       "elements",
       "number",

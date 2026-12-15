@@ -143,13 +143,22 @@ pub(super) fn edit(
             }
             write_fields(row, &fields, author)
         }
-        ModelEdit::Enter(kind, values) => {
+        ModelEdit::Enter(kind, values, require_change) => {
             let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
             if row.kind != kind {
                 return Err(format!("{} is not a {kind}", row.id));
             }
+            if require_change
+                && values.iter().all(|(key, next)| {
+                    row.entered(key)
+                        .is_some_and(|previous| super::same_stored_value(previous, next))
+                })
+            {
+                return Err(format!("Unchanged {kind} {target}"));
+            }
+            let replacing_members = kind == "line" && row.list("elements").is_some();
             let entries = write_fields(row, values, author);
-            if kind == "line" {
+            if replacing_members {
                 if let Some(Datum::List(members)) = values.get("elements") {
                     release_members(data, target, members, &mut related);
                 }
