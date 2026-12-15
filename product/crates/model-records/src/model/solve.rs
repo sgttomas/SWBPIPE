@@ -3,6 +3,7 @@
 use super::{map, value, Model, Record};
 use open_pipe_stress_units::{convert, unit_by_symbol, UnitId};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 fn missing(row: &Record, field: &str) -> String {
     format!("{}[{}].{field} is missing", row.kind, row.id)
@@ -113,6 +114,40 @@ fn member(row: &Record, model: &Model) -> Result<Value, String> {
             ("y_reference", direction),
         ]),
     ))
+}
+
+fn check_hanger_choices(
+    cases: &[&str],
+    hangers: &[&str],
+    choices: Vec<&Record>,
+) -> Result<(), String> {
+    let mut assigned = BTreeMap::new();
+    for row in choices {
+        check_fields(row, &["case", "support", "behaviour"])?;
+        let case = row.text("case").ok_or_else(|| missing(row, "case"))?;
+        let support = row.text("support").ok_or_else(|| missing(row, "support"))?;
+        assigned.insert((case, support), row);
+    }
+    // Why: The earlier solver applies one hanger law to every case. Each use must be explicit.
+    for &case in cases {
+        for &hanger in hangers {
+            let setting = assigned.remove(&(case, hanger));
+            match setting.and_then(|row| row.text("behaviour")) {
+                Some("as_designed") => {}
+                Some(other) => return Err(format!(
+                    "case[{case}].support[{hanger}].behaviour {other} has no straight static mapping"
+                )),
+                None => return Err(format!("case[{case}].support[{hanger}].behaviour is missing")),
+            }
+        }
+    }
+    if let Some(row) = assigned.values().next() {
+        return Err(format!(
+            "support_choice[{}] is not a hanger setting",
+            row.id
+        ));
+    }
+    Ok(())
 }
 
 fn support(row: &Record) -> Result<Value, String> {
@@ -289,13 +324,26 @@ impl Model {
         let mut materials = Vec::new();
         let mut supports = Vec::new();
         let mut cases = Vec::new();
+        let mut hangers = Vec::new();
+        let mut case_ids = Vec::new();
+        let mut choices = Vec::new();
         for row in &self.records().records {
             match row.kind.as_str() {
                 "node" => nodes.push(node(row)?),
                 "pipe" => pipes.push(member(row, self)?),
                 "material" => materials.push(material(row)?),
-                "support" => supports.push(support(row)?),
-                "case" => cases.push(case(row, self)?),
+                "support" => {
+                    let mapped = support(row)?;
+                    if mapped.get("hanger").is_some() {
+                        hangers.push(row.id.as_str());
+                    }
+                    supports.push(mapped);
+                }
+                "support_choice" => choices.push(row),
+                "case" => {
+                    cases.push(case(row, self)?);
+                    case_ids.push(row.id.as_str());
+                }
                 "section" => check_fields(
                     row,
                     &[
@@ -320,6 +368,7 @@ impl Model {
         if cases.is_empty() {
             return Err(missing(project, "load_cases"));
         }
+        check_hanger_choices(&case_ids, &hangers, choices)?;
         let units = map([
             ("length", value("m")),
             ("force", value("N")),

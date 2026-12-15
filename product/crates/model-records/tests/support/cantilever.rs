@@ -159,3 +159,11 @@ pub fn suspended(family: &str) -> Draft {
     data.records.push(hanger);
     data
 }
+
+pub fn behaviour(id: &str, case: &str, support: &str, choice: &str) -> Record {
+    let mut setting = row("support_choice", id);
+    text(&mut setting, "case", case);
+    text(&mut setting, "support", support);
+    text(&mut setting, "behaviour", choice);
+    setting
+}

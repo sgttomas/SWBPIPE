@@ -241,3 +241,10 @@ The trial also reverses the Y load. Each run checks global signed
 components in both modes against those hand values through the common
 comparison, using SI, US customary and mixed inputs. A reversed sign or
 an answer from before the change must fail.
+
+The separate hanger controls require an entered choice for each hanger
+and case. A missing setting or an offer alone cannot produce an answer.
+An explicit choice to act as designed uses the existing hanger law.
+The straight input refuses locked and omitted hangers by name until
+DEL-03-03 can apply their behaviour. These controls earn no additional
+cantilever measurements.

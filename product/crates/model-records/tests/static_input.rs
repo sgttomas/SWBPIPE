@@ -271,6 +271,100 @@ fn offered_category_does_not_affect_the_load_case_or_its_result_basis() {
 }
 
 #[test]
+fn each_hanger_needs_an_entered_setting_for_each_case_in_any_record_order() {
+    let mut data = suspended("spring_hanger");
+    let mut other = get(&mut data, "case").clone();
+    other.id = "other".into();
+    let mut second = get(&mut data, "hanger").clone();
+    second.id = "second".into();
+    data.records.extend([other, second]);
+    for support in ["hanger", "second"] {
+        for case in ["case", "other"] {
+            let key = format!("{case}-{support}");
+            data.records
+                .push(behaviour(&key, case, support, "as_designed"));
+        }
+    }
+    let request = input(data.clone()).unwrap();
+    assert_eq!(request["model"]["supports"].as_array().unwrap().len(), 3);
+    assert_eq!(request["model"]["load_cases"].as_array().unwrap().len(), 2);
+    data.records.rotate_right(4);
+    assert_eq!(input(data.clone()).unwrap(), request);
+    for support in ["hanger", "second"] {
+        for case in ["case", "other"] {
+            let mut missing = data.clone();
+            missing
+                .records
+                .retain(|r| r.id != format!("{case}-{support}"));
+            let issue = input(missing).unwrap_err();
+            assert_eq!(
+                issue,
+                format!("case[{case}].support[{support}].behaviour is missing")
+            );
+        }
+    }
+}
+
+#[test]
+fn an_offer_or_unmapped_choice_never_authorises_a_hanger_solve() {
+    for family in [
+        "spring_hanger",
+        "variable_spring_hanger",
+        "constant_effort_support",
+    ] {
+        let mut data = suspended(family);
+        let missing = "case[case].support[hanger].behaviour is missing";
+        assert_eq!(input(data.clone()).unwrap_err(), missing);
+        let mut setting = behaviour("choice", "case", "hanger", "as_designed");
+        setting.fields.insert(
+            "behaviour".into(),
+            Field {
+                offered: Some(Datum::Text("as_designed".into())),
+                entered: None,
+            },
+        );
+        data.records.push(setting);
+        assert_eq!(input(data.clone()).unwrap_err(), missing);
+        for answer in ["locked", "left_out"] {
+            text(get(&mut data, "choice"), "behaviour", answer);
+            assert_eq!(
+                input(data.clone()).unwrap_err(),
+                format!(
+                    "case[case].support[hanger].behaviour {answer} has no straight static mapping"
+                )
+            );
+        }
+        text(get(&mut data, "choice"), "behaviour", "as_designed");
+        assert!(input(data.clone()).is_ok());
+        for key in ["case", "support"] {
+            let mut incomplete = data.clone();
+            get(&mut incomplete, "choice").fields.remove(key);
+            assert_eq!(
+                input(incomplete).unwrap_err(),
+                format!("support_choice[choice].{key} is missing")
+            );
+        }
+        set(
+            get(&mut data, "choice"),
+            "friction_override",
+            Datum::Flag(false),
+        );
+        assert_eq!(
+            input(data).unwrap_err(),
+            "support_choice[choice].friction_override has no static mapping yet"
+        );
+    }
+    let mut unsupported = loaded(1000.);
+    unsupported
+        .records
+        .push(behaviour("wrong", "case", "anchor", "as_designed"));
+    assert_eq!(
+        input(unsupported).unwrap_err(),
+        "support_choice[wrong] is not a hanger setting"
+    );
+}
+
+#[test]
 fn a_rigid_family_never_replaces_a_hanger_or_supplies_its_missing_properties() {
     for kind in [
         "spring_hanger",
@@ -278,6 +372,8 @@ fn a_rigid_family_never_replaces_a_hanger_or_supplies_its_missing_properties() {
         "constant_effort_support",
     ] {
         let mut data = suspended(kind);
+        data.records
+            .push(behaviour("setting", "case", "hanger", "as_designed"));
         let constant = kind == "constant_effort_support";
         let request = input(data.clone()).unwrap();
         let row = &request["model"]["supports"][1];

@@ -88,6 +88,35 @@ fn original_hanger() {
 
 fn main() {
     original_hanger();
+    for family in [
+        "spring_hanger",
+        "variable_spring_hanger",
+        "constant_effort_support",
+    ] {
+        let mut data = cantilever::suspended(family);
+        let pending = Model::from_records(data.clone()).unwrap();
+        data.records.push(cantilever::behaviour(
+            "setting",
+            "case",
+            "hanger",
+            "as_designed",
+        ));
+        let chosen = pending.changed(data).unwrap();
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            assert_eq!(
+                solve_straight_model(&pending, mode).unwrap_err(),
+                "case[case].support[hanger].behaviour is missing"
+            );
+            let available = solve_straight_model(&chosen, mode).unwrap();
+            assert_eq!(
+                serde_json::to_value(available).unwrap()["status"]["mechanics"],
+                "MECHANICS_SOLVED"
+            );
+        }
+    }
     let start = Model::from_records(properties()).unwrap();
     let placed = start.changed(geometry(start.records().clone())).unwrap();
     assert_ne!(start.state_id(), placed.state_id());

@@ -3,7 +3,7 @@
 mod cantilever;
 
 use cantilever::*;
-use open_pipe_stress_canonical_json::model::{Draft, Model};
+use open_pipe_stress_canonical_json::model::{Datum, Draft, Model};
 use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
 use serde_json::{json, Value};
 
@@ -171,7 +171,37 @@ fn valid_hangers_and_an_explicit_guide_reach_their_own_laws() {
             "variable_spring_hanger",
             "constant_effort_support",
         ] {
-            let model = Model::from_records(suspended(family)).unwrap();
+            let mut data = suspended(family);
+            let unanswered = Model::from_records(data.clone()).unwrap();
+            assert_eq!(
+                solve_straight_model(&unanswered, mode).unwrap_err(),
+                "case[case].support[hanger].behaviour is missing"
+            );
+            let mut offered = data.clone();
+            let mut choice = behaviour("setting", "case", "hanger", "as_designed");
+            let field = choice.fields.get_mut("behaviour").unwrap();
+            field.entered = None;
+            field.offered = Some(Datum::Text("as_designed".into()));
+            offered.records.push(choice);
+            let pending = unanswered.changed(offered).unwrap();
+            assert_eq!(
+                solve_straight_model(&pending, mode).unwrap_err(),
+                "case[case].support[hanger].behaviour is missing"
+            );
+            for answer in ["locked", "left_out"] {
+                let mut trial = data.clone();
+                trial
+                    .records
+                    .push(behaviour("setting", "case", "hanger", answer));
+                let rejected = unanswered.changed(trial).unwrap();
+                assert!(solve_straight_model(&rejected, mode)
+                    .unwrap_err()
+                    .contains(answer));
+            }
+            data.records
+                .push(behaviour("setting", "case", "hanger", "as_designed"));
+            let model = unanswered.changed(data).unwrap();
+            let model = Model::open(model.stored()).unwrap();
             let response = solve(&model, mode);
             assert_ne!(tip(&response), tip(&guided), "{family}");
         }
