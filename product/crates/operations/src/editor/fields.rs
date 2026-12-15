@@ -141,23 +141,15 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     }
     for action in &model.records().records {
         if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
-            match action.kind.as_str() {
-                "point_load" | "occasional_load" => creation::point(model, action)?,
-                "distributed_load" | "intensification" => {
-                    let pipe = model.get(id).unwrap();
-                    for key in ["distance", "start", "end"] {
-                        if let Some(station) = action.quantity(key) {
-                            if station.value > creation::station_limit(model, pipe, &station.unit)?
-                            {
-                                return Err(format!(
-                                    "{}.{key} would lie past the end of {id}",
-                                    action.id
-                                ));
-                            }
-                        }
-                    }
+            let limits: &[&str] = match action.kind.as_str() {
+                "point_load" | "occasional_load" | "intensification" => &["distance"],
+                "distributed_load" => &["start", "end"],
+                _ => &[],
+            };
+            for key in limits {
+                if action.entered(key).is_some() {
+                    creation::station(model, model.get(id).unwrap(), action, key)?;
                 }
-                _ => {}
             }
         }
     }

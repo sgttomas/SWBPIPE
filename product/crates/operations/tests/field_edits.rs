@@ -605,6 +605,21 @@ fn an_entered_weight_can_change_dimension_without_a_stale_choice_or_an_inferred_
             let selection = choose("entered");
             apply(&mut editor, actor, &json!([entry(&first), selection]));
             let selected = editor.model().get("pipe").unwrap().clone();
+            let mut retained = editor.clone();
+            apply(&mut retained, actor, &entry(&first));
+            assert_eq!(retained.model().stored(), editor.model().stored());
+            apply(
+                &mut retained,
+                actor,
+                &change("pipe", "pipe", json!({"added_weight":q(3.,"N/m")})),
+            );
+            assert_eq!(
+                retained.model().get("pipe").unwrap().fields["conversion_basis"],
+                selected.fields["conversion_basis"]
+            );
+            for invalid in [q(-1., "kg/m"), q(1e308, "kN/mm")] {
+                reject(&mut editor, actor, &entry(&invalid));
+            }
             let mut same = editor.clone();
             let same_unit = q(45., first["unit"].as_str().unwrap());
             apply(&mut same, actor, &entry(&same_unit));
