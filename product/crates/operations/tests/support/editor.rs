@@ -17,19 +17,32 @@ pub fn document() -> Model {
         }
         json!({"entered":{"source":source,"value":{"value":1.0,"unit":"m"}}})
     };
+    let q = |v: f64, unit: &str| field(json!({"value":v,"unit":unit}));
     let raw = json!({
         "schema_version":"1.0.0",
         "project":{"kind":"project","id":"project","source":person,"fields":{"up":field(json!("+Z"))}},
         "records":[
             {"kind":"node","id":"node","source":person,"fields":{
                 "number":{"offered":"23"},"x":entered(Some("First survey")),"y":entered(None)}},
-            {"kind":"node","id":"end","source":person,"fields":{"name":field(json!("Outlet"))}},
+            {"kind":"node","id":"end","source":person,"fields":{"name":field(json!("Outlet")),
+                "x":q(2000.,"mm"),"y":q(0.,"m"),"z":q(0.,"in")}},
             {"kind":"pipe","id":"pipe","source":person,"kept":kept("raw-pipe"),"fields":{
                 "from_node":field(json!("node")),"to_node":field(json!("end")),"line":field(json!("line"))}},
             {"kind":"line","id":"line","source":person,"kept":kept("raw-line"),
                 "fields":{"elements":field(json!(["pipe"]))}},
             {"kind":"support","id":"support","source":person,"kept":kept("raw-support"),
-                "fields":{"node":field(json!("node"))}}
+                "fields":{"node":field(json!("node"))}},
+            {"kind":"node","id":"origin","source":person,"fields":{
+                "x":q(0.,"m"),"y":q(0.,"m"),"z":q(0.,"m")}},
+            {"kind":"section","id":"section","source":person,"fields":{
+                "outside_diameter":q(200.,"mm"),"wall_thickness":q(10.,"mm")}},
+            {"kind":"material","id":"material","source":person,"fields":{
+                "elastic_modulus":q(200.,"GPa"),"shear_modulus":q(77.,"GPa")}},
+            {"kind":"case","id":"case","source":person,"fields":{"loads":field(json!(["load"]))}},
+            {"kind":"point_load","id":"load","source":person,"fields":{
+                "node":field(json!("end")),"axes":field(json!("model")),"force_y":q(1000.,"N")}},
+            {"kind":"node","id":"unused-node","source":person,"fields":{}},
+            {"kind":"pipe","id":"spare-pipe","source":person,"kept":kept("spare-attr"),"fields":{}}
         ]
     });
     Model::open(&raw.to_string()).unwrap()

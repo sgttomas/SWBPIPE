@@ -1,5 +1,8 @@
 //! Definitions are data supplied by the application when it opens the editor.
-use open_pipe_stress_canonical_json::model::{definition::MODEL, Datum};
+use open_pipe_stress_canonical_json::model::{
+    definition::{RecordType, MODEL},
+    Datum,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -10,6 +13,8 @@ pub type Values = BTreeMap<String, Datum>;
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     Enter { record: String, fields: Vec<String> },
+    Create { record: String },
+    Delete { record: String },
     Note {},
     RemoveNote {},
     Confirm {},
@@ -22,6 +27,18 @@ pub enum Arguments {
     Enter {
         target: String,
         values: Values,
+    },
+    Create {
+        target: String,
+        position: usize,
+        values: Values,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        case: Option<String>,
+    },
+    Delete {
+        target: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        case: Option<String>,
     },
     Note {
         target: String,
@@ -43,14 +60,17 @@ pub struct Definition {
     pub example: Arguments,
 }
 
-pub(super) enum FieldEdit<'a> {
+#[derive(Clone, Copy)]
+pub(super) enum ModelEdit<'a> {
+    Create(&'a str, usize, &'a Values, Option<&'a str>),
+    Delete(&'a str, Option<&'a str>),
     Enter(&'a str, &'a Values),
     Note(&'a str, Option<&'a str>),
     Confirm(&'a str),
 }
 
 pub(super) enum Edit<'a> {
-    Model(FieldEdit<'a>),
+    Model(ModelEdit<'a>),
     Other(&'a Values),
 }
 
@@ -58,9 +78,27 @@ impl Arguments {
     pub(super) fn target(&self) -> &str {
         match self {
             Self::Enter { target, .. }
+            | Self::Create { target, .. }
+            | Self::Delete { target, .. }
             | Self::Note { target, .. }
             | Self::Select { target, .. } => target,
         }
+    }
+}
+
+fn model_kind(name: &str) -> Result<&'static RecordType, String> {
+    MODEL
+        .records
+        .get(name)
+        .ok_or_else(|| format!("Unknown record kind {name}"))
+}
+
+fn association(kind: &str, case: Option<&str>) -> bool {
+    let loads = &MODEL.types[&MODEL.records["case"].fields["loads"]];
+    let primitive = loads.of.iter().any(|allowed| allowed == kind);
+    match case {
+        Some(id) => primitive && !id.trim().is_empty(),
+        None => !primitive,
     }
 }
 
@@ -71,29 +109,41 @@ impl Definition {
         }
         let fields = match &self.effect {
             Action::Enter { record, fields } => {
-                let kind = MODEL
-                    .records
-                    .get(record)
-                    .ok_or_else(|| format!("Unknown record kind {record}"))?;
+                let kind = model_kind(record)?;
                 for field in fields {
                     if !kind.fields.contains_key(field) {
                         return Err(format!("Unknown field {field} on {record}"));
                     }
                 }
-                fields
+                Some(fields)
             }
-            Action::Other { fields } => fields,
-            _ => return self.resolve(&self.example).map(drop),
+            Action::Create { record } | Action::Delete { record } => {
+                model_kind(record)?;
+                if record == "project" {
+                    return Err("The open project cannot be created or deleted".into());
+                }
+                None
+            }
+            Action::Other { fields } => Some(fields),
+            _ => None,
         };
-        let unique: BTreeSet<_> = fields.iter().collect();
-        if fields.len() != unique.len() || fields.iter().any(|field| field.trim().is_empty()) {
-            return Err(format!("Invalid field list for {}", self.name));
+        if let Some(fields) = fields {
+            let unique: BTreeSet<_> = fields.iter().collect();
+            if fields.len() != unique.len() || fields.iter().any(|field| field.trim().is_empty()) {
+                return Err(format!("Invalid field list for {}", self.name));
+            }
         }
-        if let Edit::Model(FieldEdit::Enter(record, values)) = self.resolve(&self.example)? {
+        if let Edit::Model(
+            ModelEdit::Enter(record, values) | ModelEdit::Create(record, _, values, _),
+        ) = self.resolve(&self.example)?
+        {
             let kind = &MODEL.records[record];
             for (key, example) in values {
-                let domain = &MODEL.types[&kind.fields[key]];
-                if !domain.accepts_literal(example) {
+                if !kind
+                    .fields
+                    .get(key)
+                    .is_some_and(|domain| MODEL.types[domain].accepts_literal(example))
+                {
                     return Err(format!("Invalid example for {record}.{key}"));
                 }
             }
@@ -109,10 +159,29 @@ impl Definition {
             !values.is_empty() && values.keys().all(|key| fields.contains(key))
         };
         match (&self.effect, args) {
+            (
+                Action::Create { record },
+                Arguments::Create {
+                    position,
+                    values,
+                    case,
+                    ..
+                },
+            ) if association(record, case.as_deref()) => Ok(Edit::Model(ModelEdit::Create(
+                record,
+                *position,
+                values,
+                case.as_deref(),
+            ))),
+            (Action::Delete { record }, Arguments::Delete { case, .. })
+                if case.is_none() || association(record, case.as_deref()) =>
+            {
+                Ok(Edit::Model(ModelEdit::Delete(record, case.as_deref())))
+            }
             (Action::Enter { record, fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
             {
-                Ok(Edit::Model(FieldEdit::Enter(record, values)))
+                Ok(Edit::Model(ModelEdit::Enter(record, values)))
             }
             (Action::Other { fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
@@ -122,15 +191,15 @@ impl Definition {
             (Action::Note {}, Arguments::Note { field, note, .. })
                 if !field.trim().is_empty() && !note.trim().is_empty() =>
             {
-                Ok(Edit::Model(FieldEdit::Note(field, Some(note))))
+                Ok(Edit::Model(ModelEdit::Note(field, Some(note))))
             }
             (Action::RemoveNote {}, Arguments::Select { field, .. })
                 if !field.trim().is_empty() =>
             {
-                Ok(Edit::Model(FieldEdit::Note(field, None)))
+                Ok(Edit::Model(ModelEdit::Note(field, None)))
             }
             (Action::Confirm {}, Arguments::Select { field, .. }) if !field.trim().is_empty() => {
-                Ok(Edit::Model(FieldEdit::Confirm(field)))
+                Ok(Edit::Model(ModelEdit::Confirm(field)))
             }
             _ => Err(format!("Arguments do not match {}", self.name)),
         }

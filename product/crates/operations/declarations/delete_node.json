@@ -1,0 +1,11 @@
+{
+  "name": "delete_node",
+  "description": "Delete the selected node if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "node"
+  },
+  "example": {
+    "target": "unused-node"
+  }
+}

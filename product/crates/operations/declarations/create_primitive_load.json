@@ -1,0 +1,25 @@
+{
+  "name": "create_primitive_load",
+  "description": "Create a point action in the named case.",
+  "effect": {
+    "action": "create",
+    "record": "point_load"
+  },
+  "example": {
+    "target": "pull",
+    "position": 0,
+    "values": {
+      "node": "end",
+      "axes": "model",
+      "force_y": {
+        "value": 1,
+        "unit": "kN"
+      },
+      "force_z": {
+        "value": -400,
+        "unit": "N"
+      }
+    },
+    "case": "case"
+  }
+}

@@ -54,7 +54,15 @@ fn apply(editor: &mut Editor<()>, who: Author, input: Value) -> Value {
             .collect();
         assert_eq!(
             keys,
-            ["author", "entries", "id", "operation", "request", "target"]
+            [
+                "author",
+                "entries",
+                "id",
+                "operation",
+                "records",
+                "request",
+                "target"
+            ]
         );
     }
     output

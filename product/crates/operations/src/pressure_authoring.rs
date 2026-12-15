@@ -64,12 +64,25 @@ pub(crate) fn validate_nu(v: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn validate_material(v: &Value) -> Result<()> {
+fn elastic_modulus(v: &Value) -> Result<f64> {
     let e = quantity(&v["elastic_modulus"], Dimension::Stress)?;
     if e <= 0.0 {
         return Err(err("Elastic modulus must be positive"));
     }
+    Ok(e)
+}
+
+pub(crate) fn validate_material(v: &Value) -> Result<()> {
+    let e = elastic_modulus(v)?;
     text(v, "provenance")?;
+    check_shear(v, e)
+}
+
+pub(crate) fn validate_moduli(v: &Value) -> Result<()> {
+    check_shear(v, elastic_modulus(v)?)
+}
+
+fn check_shear(v: &Value, e: f64) -> Result<()> {
     if v["constitutive_basis"] == "homogeneous_isotropic_E_nu_v1" {
         validate_nu(&v["poisson_ratio"])?;
         let g = e / (2.0 * (1.0 + v["poisson_ratio"]["value"].as_f64().unwrap()));

@@ -27,15 +27,44 @@ A failure at any step leaves both open documents unchanged. Each receipt
 identifies the change, request, author, operation and target and records
 the affected entries with their origins.
 
-The current declarations cover labels on nodes, lines and supports,
-source notes and confirmation of an entered value. Refer to
-[the declarations](declarations/) for the names and examples. An edit to
-a note leaves the entered value's origin, author and pending mark intact.
+See [the declarations](declarations/) for the names and examples.
+Labels on nodes, lines and supports use stable record identities. An edit
+to a note leaves the entered value's origin, author and pending mark intact.
 A person can clear the mark by changing the value or confirming it.
 Re-entering the same stored value leaves its source intact. Changing the
 sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
+
+## Building a run
+
+Create the material, section and two nodes, then connect the nodes with
+an explicit local y reference. The editor checks the dimensions and uses
+the solver's frame construction on coordinates converted to metres. The
+model retains each entered unit. Changes to the sign or unit of a force
+use the same entry rules as a coordinate.
+
+Create each record at a zero-based `position` in the current record list.
+The position equal to the current length appends the record. Positions
+are checked as exact integers from the original text. For example, a
+decimal fraction that would round to one still fails.
+
+An empty case can state `"pressure_regions": []` explicitly. Omitting that
+field leaves the question unanswered. A point action names its case as
+well as its own target. Adding or removing the action updates both
+records together. Removing an action still used by another case fails.
+Removing a case leaves the actions available as separate records.
+
+Each affected model record has a before and an after snapshot in the
+receipt, with its position in that state. Creation has no before snapshot.
+Deletion has no after snapshot. A deleted record's original attributes
+remain in its before snapshot. The project is outside the record list
+and has no position. The editor does not keep a change history.
+
+The [cantilever trial](tests/record_authoring.rs) starts with project
+choices alone, builds and reopens a complete run, solves it and reverses
+one force. It exercises individual edits and an atomic batch for both
+authors.
 
 ## Adding an operation
 

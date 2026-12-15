@@ -3,7 +3,7 @@ mod fixture;
 use fixture::document;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
-use open_pipe_stress_operation_applier::editor::{Catalogue, Document, Editor};
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Document, Editor};
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -350,7 +350,19 @@ fn shipped_operations_and_examples_match_the_package() {
             assert_eq!(change[0].operation, op.name);
             assert_eq!(change[0].author, actor);
             assert_eq!(change[0].request, "single");
-            assert!(!change[0].entries.is_empty());
+            let receipt = &change[0];
+            if let Action::Delete { .. } = op.effect {
+                assert!(receipt.entries.is_empty());
+                assert!(editor.model().get(&receipt.target).is_none());
+                let removed = &receipt.records[0];
+                assert!(removed.after.is_none());
+                assert_eq!(
+                    &removed.before.as_ref().unwrap().record,
+                    document().get(&receipt.target).unwrap()
+                );
+            } else {
+                assert!(!receipt.entries.is_empty());
+            }
             for (key, entry) in &change[0].entries {
                 if op.name == "set_limit" {
                     assert_eq!(editor.other().entry.as_ref(), Some(entry));
@@ -567,6 +579,52 @@ fn a_batch_contains_objects_and_so_do_its_quantities() {
                 .unwrap()
                 .value,
             85.
+        );
+    }
+}
+
+#[test]
+fn discovery_refuses_an_incompatible_create_or_delete_example() {
+    let folder = Resources::new();
+    let mut spec = json!({"name":"add","description":"Insert a test node",
+        "effect":{"action":"create","record":"node"},
+        "example":{"target":"B","position":0,"values":{"x":{"value":1,"unit":"m"},
+            "y":{"value":2,"unit":"m"},"z":{"value":3,"unit":"m"}}}});
+    for kind in ["project", "not-present"] {
+        for action in ["create", "delete"] {
+            spec["effect"] = json!({"action":action,"record":kind});
+            folder.write("example.json", &spec);
+            let error = folder.open().unwrap_err();
+            assert!(error.contains(if kind == "project" {
+                "open project"
+            } else {
+                "Unknown record kind"
+            }));
+        }
+    }
+    spec["effect"] = json!({"action":"create","record":"node"});
+    for values in [json!({"x":{"value":2,"unit":"Pa"}}), json!({"kept":true})] {
+        let mut malformed = spec.clone();
+        malformed["example"]["values"] = values;
+        folder.write("example.json", &malformed);
+        assert!(folder.open().unwrap_err().contains("Invalid example"));
+    }
+    let raw = spec
+        .to_string()
+        .replace("\"position\":0", "\"position\":0.00000000000000000001");
+    fs::write(folder.0.join("example.json"), raw).unwrap();
+    assert!(folder.open().unwrap_err().contains("EXACT-INTEGER-TOKEN"));
+    folder.write("example.json", &spec);
+    let list = folder.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        let receipt = editor
+            .apply(author, "example", &example(&spec).to_string())
+            .unwrap();
+        assert_eq!(editor.model().records().records[0].id, "B");
+        assert_eq!(
+            receipt[0].records[0].after.as_ref().unwrap().position,
+            Some(0)
         );
     }
 }

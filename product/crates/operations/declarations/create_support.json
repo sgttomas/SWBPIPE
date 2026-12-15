@@ -1,0 +1,24 @@
+{
+  "name": "create_support",
+  "description": "Create a restraint on an existing node.",
+  "effect": {
+    "action": "create",
+    "record": "support"
+  },
+  "example": {
+    "target": "anchor",
+    "position": 0,
+    "values": {
+      "node": "origin",
+      "family": "anchor",
+      "restraints": [
+        "UX",
+        "UY",
+        "UZ",
+        "RX",
+        "RY",
+        "RZ"
+      ]
+    }
+  }
+}

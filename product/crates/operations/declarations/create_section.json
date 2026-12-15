@@ -1,0 +1,26 @@
+{
+  "name": "create_section",
+  "description": "Create a section retaining each entered dimension.",
+  "effect": {
+    "action": "create",
+    "record": "section"
+  },
+  "example": {
+    "target": "size",
+    "position": 0,
+    "values": {
+      "outside_diameter": {
+        "value": 200,
+        "unit": "mm"
+      },
+      "wall_thickness": {
+        "value": 0.01,
+        "unit": "m"
+      },
+      "corrosion_allowance": {
+        "value": 0,
+        "unit": "mm"
+      }
+    }
+  }
+}

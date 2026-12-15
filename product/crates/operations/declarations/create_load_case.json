@@ -1,0 +1,17 @@
+{
+  "name": "create_load_case",
+  "description": "Create an empty case with the given pressure-region selection.",
+  "effect": {
+    "action": "create",
+    "record": "case"
+  },
+  "example": {
+    "target": "operating",
+    "position": 0,
+    "values": {
+      "category": "Static check",
+      "loads": [],
+      "pressure_regions": []
+    }
+  }
+}

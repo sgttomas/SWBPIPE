@@ -1,0 +1,11 @@
+{
+  "name": "delete_section",
+  "description": "Delete the selected section if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "section"
+  },
+  "example": {
+    "target": "section"
+  }
+}

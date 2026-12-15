@@ -1,0 +1,11 @@
+{
+  "name": "delete_pipe_run",
+  "description": "Delete the selected pipe run if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "pipe"
+  },
+  "example": {
+    "target": "spare-pipe"
+  }
+}
