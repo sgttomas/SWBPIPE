@@ -221,7 +221,14 @@ fn rejects_bad_syntax_ambiguous_names_and_unrepresentable_numbers() {
 
 #[test]
 fn historical_limits_are_evidence_only() {
-    use open_pipe_stress_canonical_json::binary64::MAX_NUMBER_BYTES;
+    use open_pipe_stress_canonical_json::binary64::{parse_binary64_v1_text, MAX_NUMBER_BYTES};
+    for token in ["-0", "-0.0", "-0e20"] {
+        assert_eq!(
+            parse_binary64_v1_text(token).unwrap_err(),
+            "BINARY64-JSON-NEGATIVE-ZERO"
+        );
+        assert_eq!(canonical(token).text(), "-0.0");
+    }
     let token = format!("1.{}", "0".repeat(MAX_NUMBER_BYTES - 2));
     let exact = format!(r#"{{"key with a prefix":[-12.5,{token}]}}"#);
     assert_eq!(
