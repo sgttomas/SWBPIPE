@@ -691,3 +691,31 @@ fn a_contributed_entry_cannot_overwrite_a_weight_source_or_its_decision() {
         assert!(files.open().is_err(), "published {name}");
     }
 }
+
+#[test]
+fn declarations_need_unpadded_identities_and_a_create_example_with_entered_fields() {
+    let files = Resources::new();
+    let mut place = placement();
+    place["example"]["target"] = json!(" support");
+    files.write("one.json", &place);
+    assert!(files.open().is_err());
+    let mut spec = json!({"name":"attach","description":"Apply a force",
+        "effect":{"action":"create","record":"point_load"},
+        "example":{"target":"load","position":0,"case":"case ","values":{"node":"end"}}});
+    files.write("one.json", &spec);
+    assert!(files.open().is_err());
+    spec["example"]["case"] = json!("case");
+    spec["example"]["values"] = json!({});
+    files.write("one.json", &spec);
+    assert!(files.open().is_err());
+    files.write("one.json", &limit());
+    let list = files.open().unwrap();
+    let mut editor = Editor::new(&list, document(), Limit::default()).unwrap();
+    let mut request = example(&limit());
+    request["arguments"]["target"] = json!(" item ");
+    assert!(editor
+        .apply(Author::Person, "bad", &request.to_string())
+        .unwrap_err()
+        .contains("target"));
+    assert!(editor.other().entry.is_none());
+}

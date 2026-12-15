@@ -10,6 +10,12 @@ Import, splitting and restoration require their own checks on the
 complete proposed state. The operations that make a change own its
 author, request and source.
 
+For the straight static solve a constant-effort hanger needs exactly one
+translational restraint and a finite positive force in newtons.
+`Record::constant_effort_load` checks those inputs without changing the
+entered unit. A saved draft with an ambiguous axis cannot produce a
+successful solve that leaves out the hanger force.
+
 Read `Record::entered` for an answer. An offer can remain beside an
 entered value and never supplies one. The source of an applied library
 value identifies its file, version, content digest and entry. A reference

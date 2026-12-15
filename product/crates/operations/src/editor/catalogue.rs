@@ -106,11 +106,15 @@ fn model_kind(name: &str) -> Result<&'static RecordType, String> {
         .ok_or_else(|| format!("Unknown record kind {name}"))
 }
 
+fn identified(text: &str) -> bool {
+    !text.is_empty() && text.trim() == text
+}
+
 fn association(kind: &str, case: Option<&str>) -> bool {
     let loads = &MODEL.types[&MODEL.records["case"].fields["loads"]];
     let primitive = loads.of.iter().any(|allowed| allowed == kind);
     match case {
-        Some(id) => primitive && !id.trim().is_empty(),
+        Some(id) => primitive && identified(id),
         None => !primitive,
     }
 }
@@ -163,6 +167,9 @@ impl Definition {
             | ModelEdit::Create(record, _, values, _),
         ) = self.resolve(&self.example)?
         {
+            if values.is_empty() {
+                return Err(format!("Give example fields for {record}"));
+            }
             let kind = &MODEL.records[record];
             for (key, example) in values {
                 if !kind
@@ -178,8 +185,8 @@ impl Definition {
     }
 
     pub(super) fn resolve<'a>(&'a self, args: &'a Arguments) -> Result<Edit<'a>, String> {
-        if args.target().trim().is_empty() {
-            return Err("An operation needs a target".into());
+        if !identified(args.target()) {
+            return Err("An operation needs an unpadded target identity".into());
         }
         let allowed = |fields: &[String], values: &Values| {
             !values.is_empty() && values.keys().all(|key| fields.contains(key))

@@ -575,3 +575,48 @@ fn a_member_station_never_turns_into_a_nodal_load() {
         assert!(input(trial).unwrap_err().contains("member-station mapping"));
     }
 }
+
+#[test]
+fn only_a_single_translation_and_a_consumable_force_can_reach_the_straight_input() {
+    let mut base = suspended("constant_effort_support");
+    base.records
+        .push(behaviour("setting", "case", "hanger", "as_designed"));
+    for direction in ["UX", "UY", "UZ"] {
+        let mut valid = base.clone();
+        let support = get(&mut valid, "hanger");
+        list(support, "restraints", &["RX", direction]);
+        q(support, "constant_load", 0.0005, "kN");
+        let projected = input(valid).unwrap();
+        let row = &projected["model"]["supports"][1];
+        assert_eq!(row["restraints"], json!(["RX", direction]));
+        assert_eq!(
+            row["hanger"]["constant_load"],
+            json!({"value":0.0005,"unit":"kN"})
+        );
+    }
+    for axes in [
+        &[][..],
+        &["RY"][..],
+        &["UX", "UY"][..],
+        &["UX", "UY", "UZ"][..],
+    ] {
+        let mut draft = base.clone();
+        list(get(&mut draft, "hanger"), "restraints", axes);
+        let saved = Model::from_records(draft).unwrap();
+        let reopened = Model::open(saved.stored()).unwrap();
+        let reason = reopened.straight_static_input().unwrap_err();
+        assert!(reason.contains("support[hanger].restraints"), "{reason}");
+    }
+    for load in [Some(0.0), Some(-1.0), Some(1e308), None] {
+        let mut draft = base.clone();
+        let row = get(&mut draft, "hanger");
+        if let Some(v) = load {
+            q(row, "constant_load", v, "kN");
+        } else {
+            row.fields.remove("constant_load");
+        }
+        assert!(input(draft)
+            .unwrap_err()
+            .contains("support[hanger].constant_load"));
+    }
+}

@@ -6,11 +6,11 @@ use open_pipe_stress_canonical_json::model::{Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
 use serde_json::{to_value, Value};
 
-fn missing(row: &Record, name: &str) -> String {
+pub(super) fn missing(row: &Record, name: &str) -> String {
     format!("Missing {}.{}", row.id, name)
 }
 
-fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, String> {
+pub(super) fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, String> {
     row.text(name).ok_or_else(|| missing(row, name))
 }
 
@@ -23,7 +23,7 @@ pub(super) fn position(node: &Record) -> Result<[f64; 3], String> {
     Ok([length(node, "x")?, length(node, "y")?, length(node, "z")?])
 }
 
-fn inputs(row: &Record, keys: &[&str]) -> Value {
+pub(super) fn inputs(row: &Record, keys: &[&str]) -> Value {
     keys.iter()
         .filter_map(|&key| {
             row.entered(key)
@@ -32,11 +32,48 @@ fn inputs(row: &Record, keys: &[&str]) -> Value {
         .collect()
 }
 
+pub(super) enum Range {
+    Positive,
+    Nonnegative,
+    Signed,
+}
+
+pub(super) fn check_quantity(
+    row: &Record,
+    key: &str,
+    dimension: Dimension,
+    range: Range,
+) -> Result<(), String> {
+    if let Some(q) = row.quantity(key) {
+        let raw = to_value(q).unwrap();
+        let result = match range {
+            Range::Positive => rich_authoring::quantity(&raw, dimension, true),
+            Range::Nonnegative => rich_authoring::nonnegative(&raw, dimension),
+            Range::Signed => rich_authoring::quantity(&raw, dimension, false),
+        };
+        let normalized = result.map_err(|e| format!("{}.{key}: {}", row.id, e.message))?;
+        if normalized == 0. && q.value != 0. {
+            return Err(format!("{}.{key} underflows in the solver basis", row.id));
+        }
+    }
+    Ok(())
+}
+
 fn section(row: &Record) -> Result<(), String> {
     let diameter = length(row, "outside_diameter")?;
     let wall = length(row, "wall_thickness")?;
     if wall >= diameter / 2.0 {
         return Err("Wall thickness must be less than the outside radius".into());
+    }
+    for (key, dimension) in [
+        ("area", Dimension::Area),
+        ("second_moment_y", Dimension::SecondMomentArea),
+        ("second_moment_z", Dimension::SecondMomentArea),
+        ("torsion_constant", Dimension::SecondMomentArea),
+        ("modulus_y", Dimension::SectionModulus),
+        ("modulus_z", Dimension::SectionModulus),
+    ] {
+        check_quantity(row, key, dimension, Range::Positive)?;
     }
     let mut values = inputs(
         row,
@@ -62,6 +99,7 @@ fn section(row: &Record) -> Result<(), String> {
 }
 
 fn material(row: &Record) -> Result<(), String> {
+    check_quantity(row, "density", Dimension::Density, Range::Positive)?;
     let values = inputs(
         row,
         &[
@@ -100,24 +138,27 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     span(model, row, true)?;
     let id = required(row, "section")?;
     section(model.get(id).unwrap())?;
-    required(row, "material")?;
-    Ok(())
-}
-
-fn support(row: &Record) -> Result<(), String> {
-    required(row, "node")?;
-    let family = required(row, "family")?;
-    let restraints = row
-        .list("restraints")
-        .ok_or_else(|| missing(row, "restraints"))?;
-    if restraints.is_empty() && ["anchor", "guide", "line_stop"].contains(&family) {
-        return Err(format!("Support {} needs an explicit restraint", row.id));
+    let id = required(row, "material")?;
+    material(model.get(id).unwrap())?;
+    for layer in ["insulation", "lining", "coating"] {
+        check_quantity(
+            row,
+            &format!("{layer}_thickness"),
+            Dimension::Length,
+            Range::Nonnegative,
+        )?;
+        check_quantity(
+            row,
+            &format!("{layer}_density"),
+            Dimension::Density,
+            Range::Nonnegative,
+        )?;
     }
     Ok(())
 }
 
-fn point(model: &Model, row: &Record) -> Result<(), String> {
-    required(row, "axes")?;
+pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
+    let axes = required(row, "axes")?;
     if row.text("node").is_none() {
         let id = required(row, "element")?;
         let distance = length(row, "distance")?;
@@ -128,13 +169,18 @@ fn point(model: &Model, row: &Record) -> Result<(), String> {
         if element.kind == "pipe" && distance > span(model, element, false)? {
             return Err(format!("The station is beyond the end of {id}"));
         }
+    } else if axes != "model" {
+        return Err("A local action needs a member".into());
     }
-    if ![
-        "force_x", "force_y", "force_z", "moment_x", "moment_y", "moment_z",
-    ]
-    .iter()
-    .any(|key| row.entered(key).is_some())
-    {
+    let mut present = false;
+    for (name, dimension) in [("force", Dimension::Force), ("moment", Dimension::Moment)] {
+        for axis in ["x", "y", "z"] {
+            let key = format!("{name}_{axis}");
+            present |= row.entered(&key).is_some();
+            check_quantity(row, &key, dimension, Range::Signed)?;
+        }
+    }
+    if !present {
         return Err(format!("Enter a force or moment for {}", row.id));
     }
     Ok(())
@@ -146,7 +192,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "pipe" => pipe(model, row),
         "section" => section(row),
         "material" => material(row),
-        "support" => support(row),
+        "support" => super::support::check(model, row),
         "point_load" => point(model, row),
         "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())

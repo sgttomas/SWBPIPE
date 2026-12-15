@@ -25,7 +25,10 @@ A batch contains JSON objects, one per operation. Quantities use named
 and validates its result.
 A failure at any step leaves both open documents unchanged. Each receipt
 identifies the change, request, author, operation and target and records
-the affected entries with their origins.
+the affected entries with their origins. The `entries` map holds the
+target's written values and is empty on deletion. The `records` list
+holds all model effects. A change to a load's membership, for example,
+includes the case's old and new load lists and their attribution.
 
 See [the declarations](declarations/) for the names and examples.
 Labels on nodes, lines and supports use stable record identities. An edit
@@ -39,7 +42,7 @@ request. Its caller supplies distinct change identities within the batch.
 ## Building a run
 
 Create the material, section and two nodes, then connect the nodes with
-an explicit local y reference. The editor checks the dimensions and uses
+an explicit local y reference. The editor checks the material, section and layer dimensions and uses
 the solver's frame construction on coordinates converted to metres. The
 model retains each entered unit. Changes to the sign or unit of a force
 use the same entry rules as a coordinate.
@@ -57,6 +60,12 @@ Removing a case leaves the actions available as separate records.
 Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
 pipe prevents deletion. Both changes appear in the receipt on success.
+A constant-effort support on the straight path requires one explicit
+translation and a positive force. A named variable hanger needs the
+acting spring, entered loads, travel or a movement limit and the source.
+An unclassified support from a file stays undefined until a restraint
+is supplied. It cannot be created as a new restraint in that state.
+
 A station on a straight pipe must be between its endpoints, inclusive.
 The editor checks this against the kernel length in metres. A curved
 member has a different station measure. Saving a station does not enable
@@ -71,7 +80,9 @@ Each affected model record has a before and an after snapshot in the
 receipt, with its position in that state. Creation has no before snapshot.
 Deletion has no after snapshot. A deleted record's original attributes
 remain in its before snapshot. The project is outside the record list
-and has no position. The editor does not keep a change history.
+and has no position. The editor does not keep a change history. The original record attribution
+and the entries' marks are separate. Confirming a field preserves the
+creator of the record.
 
 The [cantilever trial](tests/record_authoring.rs) starts with project
 choices alone, builds and reopens a complete run, solves it and reverses

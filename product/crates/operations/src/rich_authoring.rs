@@ -50,7 +50,7 @@ fn enum_text<'a>(v: Option<&'a Value>, name: &str, choices: &[&str]) -> Result<&
     }
     Ok(s)
 }
-fn quantity(v: &Value, dim: Dimension, positive: bool) -> Result<f64> {
+pub(crate) fn quantity(v: &Value, dim: Dimension, positive: bool) -> Result<f64> {
     let o = object(v, &["value", "unit"])?;
     let n = o
         .get("value")
@@ -71,7 +71,7 @@ fn quantity(v: &Value, dim: Dimension, positive: bool) -> Result<f64> {
     }
     Ok(normalized)
 }
-fn nonnegative(v: &Value, dim: Dimension) -> Result<f64> {
+pub(crate) fn nonnegative(v: &Value, dim: Dimension) -> Result<f64> {
     let n = quantity(v, dim, false)?;
     if n < 0.0 {
         return Err(err("Quantity must be nonnegative"));
@@ -356,6 +356,14 @@ pub(crate) fn validate_support_configuration(model: &Value, support: &Value) -> 
         .as_object()
         .ok_or_else(|| err("Support must be an object"))?;
     entity(model, "nodes", text(o.get("node"), "support.node")?)?;
+    validate_support_hardware(o)?;
+    if let Some(v) = o.get("nonlinear") {
+        validate_nonlinear(model, v)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_support_hardware(o: &Map<String, Value>) -> Result<()> {
     let restraints = o
         .get("restraints")
         .and_then(Value::as_array)
@@ -487,9 +495,6 @@ pub(crate) fn validate_support_configuration(model: &Value, support: &Value) -> 
                 .or_else(|| o.get("hanger").and_then(|h| h.get("stiffness")))
                 .ok_or_else(|| err("Spring family requires explicit stiffness and DOF"))?,
         )?;
-    }
-    if let Some(v) = o.get("nonlinear") {
-        validate_nonlinear(model, v)?;
     }
     Ok(())
 }
