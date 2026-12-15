@@ -1159,3 +1159,140 @@ fn a_passive_restraint_cannot_reverse_an_active_positive_force_silently() {
         "constant",
     );
 }
+
+#[test]
+fn an_action_at_the_far_end_stays_at_the_end_after_a_general_rigid_turn() {
+    let mut d = layout();
+    d.records.retain(|r| r.kind != "support");
+    q(get(&mut d, "pull"), "distance", 10., "m");
+    let mut pair = row("intensification", "at-tip");
+    text(&mut pair, "element", "run");
+    text(&mut pair, "place", "along");
+    q(&mut pair, "distance", 10000., "mm");
+    let mut band = row("distributed_load", "to-tip");
+    text(&mut band, "element", "run");
+    text(&mut band, "axes", "model");
+    q(&mut band, "x", 5., "N/m");
+    q(&mut band, "start", 0., "mm");
+    q(&mut band, "end", 10., "m");
+    d.records.extend([pair, band]);
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        for degrees in [
+            1., 3., 7., 17., 29., 36., 45., 59., 72., 87., 118., 145., 173.,
+        ] {
+            let after = changed(&before, actor, &request(rotate_at_origin(degrees)));
+            let a = coordinates(&after, "A");
+            let b = coordinates(&after, "J");
+            let actual = (b[0] - a[0]).hypot(b[1] - a[1]);
+            close(num(after.get("pull").unwrap(), "distance", "m"), actual);
+            close(
+                num(after.get("at-tip").unwrap(), "distance", "mm"),
+                actual * 1000.,
+            );
+            close(num(after.get("to-tip").unwrap(), "end", "m"), actual);
+        }
+    }
+}
+
+#[test]
+fn an_axis_aligned_move_does_not_round_the_unchanged_coordinates_around_a_remote_pivot() {
+    let model = Model::from_records(layout()).unwrap();
+    for actor in AUTHORS {
+        let mut at = mirror();
+        at["origin"]["y"] = json!(1e90);
+        let reflected = changed(&model, actor, &request(at));
+        assert_eq!(coordinates(&reflected, "B"), [-9., 0., 3.]);
+        assert_eq!(coordinates(&reflected, "J"), [-9., -2., 3.]);
+        let mut rotation = turn();
+        rotation["origin"]["z"] = json!(1e90);
+        let moved = changed(&model, actor, &request(rotation.clone()));
+        assert_eq!(coordinates(&moved, "J")[2], 3.);
+        rotation["angle"]["value"] = json!(0.);
+        let original = changed(&model, actor, &request(rotation));
+        assert_eq!(original.stored(), model.stored());
+    }
+}
+
+#[test]
+fn finite_inputs_that_overflow_when_combined_or_converted_leave_no_changes() {
+    let mut base = layout();
+    base.records.retain(|r| r.kind != "support");
+    let mut d = base.clone();
+    q(get(&mut d, "pull"), "force_x", 0., "N");
+    q(get(&mut d, "pull"), "force_y", f64::MAX, "kN");
+    refuses(&Model::from_records(d).unwrap(), &request(turn()), "unit");
+    let mut d = base.clone();
+    q(get(&mut d, "pull"), "force_x", 1e307, "kN");
+    q(get(&mut d, "pull"), "force_y", 0., "N");
+    refuses(&Model::from_records(d).unwrap(), &request(turn()), "unit");
+    let mut d = base.clone();
+    let mut gale = row("wind_load", "wind");
+    list(&mut gale, "elements", &["run"]);
+    vector(&mut gale, "direction", [f64::MAX, f64::MAX, 0.], "1");
+    d.records.push(gale);
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(rotate_at_origin(45.)),
+        "unit",
+    );
+    let mut d = base.clone();
+    let mut joint = row("expansion_joint", "draft");
+    text(&mut joint, "replaces_span", "run");
+    q(&mut joint, "end_i_offset_x", 0., "mm");
+    q(&mut joint, "end_i_offset_y", 1e307, "m");
+    d.records.push(joint);
+    let draft = Model::from_records(d).unwrap();
+    refuses(&draft, &request(mirror()), "unit");
+    for actor in AUTHORS {
+        assert_eq!(
+            changed(&draft, actor, &request(offset(1., 0., 0., "m"))).get("draft"),
+            draft.get("draft")
+        );
+    }
+    let before = Model::from_records(base.clone()).unwrap();
+    refuses(&before, &request(offset(1e151, 0., 0., "m")), "chord");
+    let mut enormous = mirror();
+    enormous["origin"]["x"] = json!(1e307);
+    enormous["origin"]["unit"] = json!("m");
+    refuses(&before, &request(enormous.clone()), "unit");
+    let mut d = base;
+    vector(get(&mut d, "A"), "", [1000., -2000., 3000.], "mm");
+    refuses(&Model::from_records(d).unwrap(), &request(enormous), "unit");
+}
+
+#[test]
+fn all_three_axes_of_a_declared_joint_frame_are_required_before_moving_it() {
+    for missing in ["xx", "yx", "zx"] {
+        let mut d = layout();
+        let mut frame = row("joint_axes", "incomplete");
+        for name in ["xx", "yx", "zx"] {
+            if name != missing {
+                q(&mut frame, name, 1., "1");
+            }
+        }
+        let mut joint = row("expansion_joint", "coupling");
+        text(&mut joint, "replaces_span", "return");
+        text(&mut joint, "joint_axes", "incomplete");
+        d.records.extend([frame, joint]);
+        refuses(&Model::from_records(d).unwrap(), &request(turn()), missing);
+    }
+}
+
+#[test]
+fn an_oblique_rotation_cannot_be_recorded_as_a_different_named_axis() {
+    for key in ["stiffness_axis", "plane", "weight"] {
+        let mut d = layout();
+        let support = get(&mut d, "guide");
+        match key {
+            "stiffness_axis" => text(support, "stiffness_axis", "UX"),
+            "plane" => list(support, "restraints", &["UY", "UZ"]),
+            _ => text(get(&mut d, "run"), "added_weight_axis", "-X"),
+        }
+        refuses(
+            &Model::from_records(d).unwrap(),
+            &request(rotate_at_origin(35.)),
+            "axis",
+        );
+    }
+}

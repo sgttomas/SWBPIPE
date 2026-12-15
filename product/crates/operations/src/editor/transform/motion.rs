@@ -77,6 +77,17 @@ impl<'a> Motion<'a> {
         }
     }
 
+    // Why: Subtracting and adding a distant pivot can erase a small unchanged coordinate.
+    fn fixed(&self, i: usize) -> bool {
+        match self.movement {
+            Transform::Translate(offset) => offset[i] == 0.,
+            Transform::Mirror { normal, .. } => normal[i] == 0.,
+            Transform::Rotate { axis, angle, .. } => {
+                angle == 0. || axis.iter().enumerate().all(|(j, v)| j == i || *v == 0.)
+            }
+        }
+    }
+
     fn position(&self, row: &Record, values: &mut Values) -> Result<(), String> {
         let metres = creation::position(row)?;
         let keys = ["x", "y", "z"];
@@ -84,14 +95,14 @@ impl<'a> Motion<'a> {
         if let Transform::Translate(_) = self.movement {
             let offset = &self.description["translation"];
             let unit = offset["unit"].as_str().unwrap();
-            for (key, q) in keys.into_iter().zip(lengths) {
+            for (i, (key, q)) in keys.into_iter().zip(lengths).enumerate() {
                 let step = in_units(
                     offset[key].as_f64().unwrap(),
                     unit,
                     &q.unit,
                     Dimension::Length,
                 )?;
-                if step != 0. {
+                if !self.fixed(i) {
                     put(values, key, q.value + step, &q.unit);
                 }
             }
@@ -109,7 +120,7 @@ impl<'a> Motion<'a> {
         };
         let after = transform.point(before);
         for (i, q) in lengths.into_iter().enumerate() {
-            if before[i] != after[i] {
+            if !self.fixed(i) && before[i] != after[i] {
                 let value = in_units(after[i], unit, &q.unit, Dimension::Length)?;
                 put(values, keys[i], value, &q.unit);
             }

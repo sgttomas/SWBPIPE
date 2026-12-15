@@ -1,11 +1,11 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
 mod motion;
-use super::{catalogue::identified, component, fields, source, write_fields, Values};
+use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
-    Author, Datum, Draft, Entry, Model, Origin, Record,
+    Author, Datum, Draft, Entry, Model, Origin, Quantity, Record,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -179,15 +179,60 @@ impl Run {
                     },
                 );
             }
+        }
+        data.records.extend(added);
+        self.stations(model, data, author)?;
+        for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
             }
         }
-        for row in added {
-            related.push(row.id.clone());
-            data.records.push(row);
-        }
         Ok(entries)
+    }
+
+    fn stations(&self, before: &Model, data: &mut Draft, author: Author) -> Result<(), String> {
+        let updated: BTreeMap<_, _> = data.records.iter().map(|r| (r.id.as_str(), r)).collect();
+        let mut members = BTreeMap::new();
+        for id in &self.pipes {
+            let name = self.identities.as_ref().map_or(id, |map| &map[id]);
+            members.insert(name.as_str(), before.get(id).unwrap());
+        }
+        let mut corrections = Vec::new();
+        for (index, row) in data.records.iter().enumerate() {
+            let Some(member) = row.text("element") else {
+                continue;
+            };
+            let Some(previous) = members.get(member) else {
+                continue;
+            };
+            let current = updated[member];
+            let a = before.get(previous.text("from_node").unwrap()).unwrap();
+            let b = before.get(previous.text("to_node").unwrap()).unwrap();
+            let c = updated[current.text("from_node").unwrap()];
+            let d = updated[current.text("to_node").unwrap()];
+            for key in ["distance", "start", "end"] {
+                if let Some(q) = row.quantity(key) {
+                    let original = creation::distance(a, b, &q.unit)?;
+                    if q.value > original {
+                        return Err(format!("{}.{} lies beyond the original pipe", row.id, key));
+                    }
+                    // Why: The stored endpoints of a rigid turn may measure a rounding step shorter or longer.
+                    let length = creation::distance(c, d, &q.unit)?;
+                    if q.value == original || q.value > length {
+                        let value = length - (original - q.value);
+                        let adjusted = Datum::Quantity(Quantity {
+                            value,
+                            unit: q.unit.clone(),
+                        });
+                        corrections.push((index, Values::from([(key.into(), adjusted)])));
+                    }
+                }
+            }
+        }
+        for (index, edits) in corrections {
+            write_fields(&mut data.records[index], &edits, author);
+        }
+        Ok(())
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {
