@@ -21,13 +21,9 @@ fn wasm_exports_run_as_outermost_entries() {
     assert_eq!(
         names,
         [
-            "validate_operation_batch_json",
-            "apply_operation_batch_json",
             "validate_model_document_json",
             "preview_operating_conditions_json",
             "convert_display_quantities_json",
-            "validate_operation_json",
-            "apply_operation_json",
             "derived_shear_modulus_json",
             "canonical_json_string",
             "display_number_text",

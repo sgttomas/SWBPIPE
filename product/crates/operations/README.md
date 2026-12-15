@@ -449,9 +449,8 @@ value still carries the assistant's mark on both copies. Taking a copy
 does not perform another layout carry. A pending value carried onto the
 original row appears on the copy as entered by the assistant. A library
 value or proposal retains its source. A load case lists its copies in
-request order. A copy that takes
-members of a pressure region needs the whole region. A batch can place
-several copies, each with its own map.
+request order. A copy that takes members of a pressure region needs the
+whole region. A batch can place several copies, each with its own map.
 
 Model-axis forces, eccentricities, distributed loads and imposed movements
 turn with the run. Moments and rotations are axial vectors. A mirror
@@ -533,27 +532,30 @@ or exercise the desktop application.
 
 ## Historical comparison
 
-The earlier editor accepts only 0.9.0 documents. Its old receipt fields,
-actor restrictions and geometry refusals support comparisons during the
-transfer. Those calls cannot edit engineering records. The remaining
-operations, the application and assistant callers, and undo and redo
-still require their own implementations.
+All editing goes through the held editor. The earlier 0.9.0 operation
+entry points, approval fields, author restrictions and blanket refusals
+for supported run edits are gone. A caller cannot include a document in
+an edit. The browser build retains its non-editing utilities for the
+window transition. Application sessions, history and assistant tools
+are separate consumers of this list.
 
 ## Where the checks live
 
-- Model records own validation. The earlier editor calls
-  `validate_historical_slots` for the old document. An engineering
-  document enters through [Model](../model-records/MODEL.md).
+- Model records own validation. An engineering document enters through
+  [Model](../model-records/MODEL.md). Historical slot validation remains
+  available for the earlier document reader.
 - Result reading and on-demand model checks have no entry in this crate.
-  The support test asks the case solver for its own input findings.
-- The original library apply code and its tests remain together under
-  [D-7](../../../execution/PRODUCT_STRUCTURE.md). The browser feature
-  retains the non-reader calls until the window changes over.
-- Tests compare the original fixtures without rewriting them. Generated
-  documents still identify their original generator paths. The two tests
-  of the historical assistant arguments use only the admission rows,
-  limits and restraint clause that they exercised. The transfer check
-  extracts those facts independently from the original Git object.
+- The library provider, its two original classification predicates and
+  its tests stay under [D-7](../../../execution/PRODUCT_STRUCTURE.md)
+  until the libraries work takes them over.
+- The transfer check obtains the 55 historical kinds directly from the
+  five admission sites in Git. The native catalogue must include all 46
+  retained kinds and omit the nine belonging to excluded records.
+- The [example check](../../checks/operation_examples.py) also builds the
+  earlier editor and its original contract tests in a disposable export.
+  Its comparison uses the existing fixtures and expected results. The
+  current tests exercise the same subject areas through the native
+  editor, including direct entry by both authors and receipt replay.
 
 From the repository root, run the native tests and check the history,
 exclusions, library paths and resolved build graph with the project

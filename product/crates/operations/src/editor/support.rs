@@ -1,6 +1,6 @@
 //! The model can hold an unanswered support. Creating a restraint requires its acting data.
 use super::creation::{check_quantity, inputs, missing, required, Range};
-use crate::{rich_authoring, support_admits_empty_restraints};
+use crate::{boundary_association::variable_spring_hanger_admits_empty_restraints, rich_authoring};
 use open_pipe_stress_canonical_json::model::{Model, Record};
 use open_pipe_stress_units::Dimension;
 use serde_json::to_value;
@@ -35,7 +35,7 @@ fn hanger(row: &Record, family: &str, axes: &[String]) -> Result<(), String> {
         hardware["stiffness"]["value"] = to_value(spring).unwrap();
     }
     configuration["hanger"] = hardware;
-    if axes.is_empty() && !support_admits_empty_restraints(&configuration) {
+    if axes.is_empty() && !variable_spring_hanger_admits_empty_restraints(&configuration) {
         return Err(format!("{} requires a restraint", row.id));
     }
     rich_authoring::validate_support_hardware(configuration.as_object().unwrap())
