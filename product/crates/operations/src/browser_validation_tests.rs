@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::wasm_api::validate_model_document_json;
 use open_pipe_stress_canonical_json::{document_validator, model::Model};
 use serde_json::{json, Value};
@@ -56,7 +58,15 @@ fn the_browser_check_is_only_for_the_earlier_format() {
     ] {
         let report = read(sample);
         assert_eq!(report["blocking"], true, "{sample}");
-        assert_eq!(report["diagnostics"][0]["severity"], "blocking");
+        assert_eq!(
+            report["document_kind"],
+            "openpipestress.desktop.model_document_validation"
+        );
+        let issue = &report["diagnostics"][0];
+        assert_eq!(issue["severity"], "blocking");
+        assert_eq!(issue["code"], "MODEL_SCHEMA_VERSION_UNSUPPORTED");
+        assert_eq!(issue["path"], "schema_version");
+        assert!(issue["message"].as_str().unwrap().contains("0.9.0"));
     }
 }
 

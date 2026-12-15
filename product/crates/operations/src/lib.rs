@@ -28,7 +28,6 @@ mod joint_pressure_authoring;
 mod section_bindings;
 #[cfg(test)]
 mod b7b_transport_tests;
-#[cfg(test)]
 mod browser_validation_tests;
 pub use atomic_batch::{apply_operation_batch, validate_operation_batch};
 pub use display_units::convert_display_quantities;
@@ -1034,24 +1033,37 @@ mod wasm_api {
         })
     }
 
+    fn document_report(diagnostics: Vec<super::document_validator::DocumentDiagnostic>) -> String {
+        use super::document_validator::{has_blocking, DocumentDiagnostic, VALIDATION_DOCUMENT_KIND};
+
+        #[derive(serde::Serialize)]
+        struct Report {
+            document_kind: &'static str,
+            blocking: bool,
+            diagnostics: Vec<DocumentDiagnostic>,
+        }
+
+        serde_json::to_value(Report {
+            document_kind: VALIDATION_DOCUMENT_KIND,
+            blocking: has_blocking(&diagnostics),
+            diagnostics,
+        }).unwrap().to_string()
+    }
+
     fn unsupported_document() -> String {
-        json!({
-            "document_kind": super::document_validator::VALIDATION_DOCUMENT_KIND,
-            "blocking": true,
-            "diagnostics": [{
-                "code": super::model_document_version::MODEL_SCHEMA_VERSION_UNSUPPORTED,
-                "severity": "blocking",
-                "path": "schema_version",
-                "message": "The historical browser check accepts only 0.9.0 editor documents.",
-                "affected_refs": [],
-            }],
-        }).to_string()
+        document_report(Vec::from([super::document_validator::DocumentDiagnostic {
+            code: super::model_document_version::MODEL_SCHEMA_VERSION_UNSUPPORTED,
+            severity: super::document_validator::SEVERITY_BLOCKING,
+            path: "schema_version".into(),
+            message: "The historical browser check accepts only 0.9.0 editor documents.".into(),
+            affected_refs: Vec::new(),
+        }]))
     }
 
     #[wasm_bindgen]
     pub fn validate_model_document_json(model_json: &str) -> String {
         entry_scope(|| {
-            use super::document_validator::{has_blocking, validate_historical_slots, VALIDATION_DOCUMENT_KIND};
+            use super::document_validator::validate_historical_slots;
             use open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION;
             use serde::Deserialize;
 
@@ -1076,12 +1088,7 @@ mod wasm_api {
             if !model.is_object() || model.get("records").is_some() {
                 return unsupported_document();
             }
-            let diagnostics = validate_historical_slots(&model);
-            json!({
-                "document_kind": VALIDATION_DOCUMENT_KIND,
-                "blocking": has_blocking(&diagnostics),
-                "diagnostics": diagnostics,
-            }).to_string()
+            document_report(validate_historical_slots(&model))
         })
     }
 
