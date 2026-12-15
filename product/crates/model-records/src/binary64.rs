@@ -4,6 +4,8 @@ use crate::{ecma_number_to_string, MAX_SAFE_INTEGER};
 use serde_json::{Map, Number, Value};
 use std::collections::BTreeMap;
 
+pub mod engineering;
+
 pub const BINARY64_PROFILE_V1: &str = "openpipestress_jcs_binary64_v1";
 pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_DEPTH: usize = 128;
@@ -413,6 +415,11 @@ impl Parser<'_> {
         Ok(())
     }
     fn string(&mut self) -> Result<String, String> {
+        let text = self.read_string()?;
+        valid_string(&text)?;
+        Ok(text)
+    }
+    fn read_string(&mut self) -> Result<String, String> {
         if self.peek() != Some(b'"') {
             return Err(error("STRING-REQUIRED"));
         }
@@ -437,10 +444,7 @@ impl Parser<'_> {
                 _ => self.offset += 1,
             }
         }
-        let text: String = serde_json::from_str(&self.input[start..self.offset])
-            .map_err(|_| error("INVALID-STRING"))?;
-        valid_string(&text)?;
-        Ok(text)
+        serde_json::from_str(&self.input[start..self.offset]).map_err(|_| error("INVALID-STRING"))
     }
     fn digits(&mut self) -> usize {
         let start = self.offset;
@@ -449,7 +453,7 @@ impl Parser<'_> {
         }
         self.offset - start
     }
-    fn number(&mut self, pointer: &str) -> Result<Value, String> {
+    fn decimal(&mut self) -> Result<(usize, usize, bool), String> {
         let start = self.offset;
         let negative = self.peek() == Some(b'-');
         if negative {
@@ -478,9 +482,9 @@ impl Parser<'_> {
                 return Err(error("NUMBER-SYNTAX"));
             }
         }
-        if self.offset - start > MAX_NUMBER_BYTES {
-            return Err(error("NUMBER-LIMIT"));
-        }
+        Ok((start, significand_end, negative))
+    }
+    fn real(&self, start: usize, significand_end: usize) -> Result<f64, String> {
         let token = &self.input[start..self.offset];
         let nonzero = self.input[start..significand_end]
             .bytes()
@@ -491,13 +495,20 @@ impl Parser<'_> {
         if !value.is_finite() {
             return Err(error("OVERFLOW"));
         }
-        if value == 0.0 {
-            if nonzero {
-                return Err(error("NONZERO-UNDERFLOW"));
-            }
-            if negative {
-                return Err(error("NEGATIVE-ZERO"));
-            }
+        if value == 0.0 && nonzero {
+            return Err(error("NONZERO-UNDERFLOW"));
+        }
+        Ok(value)
+    }
+    fn number(&mut self, pointer: &str) -> Result<Value, String> {
+        let (start, significand_end, negative) = self.decimal()?;
+        if self.offset - start > MAX_NUMBER_BYTES {
+            return Err(error("NUMBER-LIMIT"));
+        }
+        let token = &self.input[start..self.offset];
+        let value = self.real(start, significand_end)?;
+        if value == 0.0 && negative {
+            return Err(error("NEGATIVE-ZERO"));
         }
         self.numbers.insert(pointer.to_owned(), token.to_owned());
         // Keep admitted safe integer tokens usable by typed integer DTOs.

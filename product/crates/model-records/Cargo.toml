@@ -25,6 +25,7 @@ path = "src/bin/openpipestress_jcs_binary64.rs"
 required-features = ["checked-cli"]
 
 [dependencies]
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Digit source for ECMAScript-equal shortest round-trip rendering (closest
