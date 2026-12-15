@@ -146,23 +146,12 @@ fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
 fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     creation::position(node)?;
     let mut incident = BTreeSet::new();
-    for pipe in &model.records().records {
-        if pipe.kind != "pipe" {
-            if super::component::is_component(&pipe.kind)
-                && ["from_node", "to_node"]
-                    .iter()
-                    .any(|key| pipe.text(key) == Some(&node.id))
-            {
-                super::component::check_span(model, pipe)?;
+    for member in &model.records().records {
+        if measurable_incident(model, member, node) {
+            super::component::check_span(model, member)?;
+            if member.kind == "pipe" {
+                incident.insert(member.id.as_str());
             }
-            continue;
-        }
-        if measurable_incident(model, pipe, node) {
-            let oriented = ["local_y_x", "local_y_y", "local_y_z"]
-                .iter()
-                .any(|key| pipe.entered(key).is_some());
-            creation::span(model, pipe, oriented)?;
-            incident.insert(pipe.id.as_str());
         }
     }
     for action in &model.records().records {
