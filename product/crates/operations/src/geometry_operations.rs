@@ -406,6 +406,9 @@ pub(crate) fn diff(
         change_kind: kind.into(),
     }
 }
+pub(crate) fn interpolate(a: Vec3, b: Vec3, fraction: f64) -> Vec3 {
+    add(a, scale(sub(b, a), fraction))
+}
 fn split(model: &Value, intent: &Value, payload: &Value, unit: &str) -> Result<GeometryEdit> {
     fields(
         payload,
@@ -434,7 +437,7 @@ fn split(model: &Value, intent: &Value, payload: &Value, unit: &str) -> Result<G
     metadata(&payload["new_pipe"], &mut ids, false)?;
     let a = vector(&unique(model, "nodes", text(source, "from")?)?["position"])?;
     let b = vector(&unique(model, "nodes", text(source, "to")?)?["position"])?;
-    let point = value(add(a, scale(sub(b, a), f)))?;
+    let point = value(interpolate(a, b, f))?;
     let mut node = payload["new_node"].clone();
     node["position"] = point;
     let mut first = source.clone();
