@@ -1,0 +1,29 @@
+{
+  "name": "place",
+  "description": "Set the selected test support",
+  "effect": {
+    "action": "enter",
+    "record": "support",
+    "fields": [
+      "family",
+      "hanger_type",
+      "constant_load",
+      "travel"
+    ]
+  },
+  "example": {
+    "target": "support",
+    "values": {
+      "family": "constant_effort_support",
+      "hanger_type": "constant_effort_support",
+      "constant_load": {
+        "value": 1.2,
+        "unit": "kN"
+      },
+      "travel": {
+        "value": 85,
+        "unit": "mm"
+      }
+    }
+  }
+}

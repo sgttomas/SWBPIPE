@@ -1,0 +1,572 @@
+#[path = "support/editor.rs"]
+mod fixture;
+use fixture::document;
+use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
+use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
+use open_pipe_stress_operation_applier::editor::{Catalogue, Document, Editor};
+use serde_json::{json, Value};
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct Resources(PathBuf);
+
+impl Resources {
+    fn new() -> Self {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let number = N.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!(
+            "swbpipe-test-operations-{}-{number}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory).unwrap();
+        Self(directory)
+    }
+
+    fn write(&self, name: &str, definition: &Value) {
+        fs::write(self.0.join(name), definition.to_string()).unwrap();
+    }
+
+    fn open(&self) -> Result<Catalogue, String> {
+        Catalogue::discover(&self.0)
+    }
+}
+
+impl Drop for Resources {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn placement() -> Value {
+    serde_json::from_str(include_str!("fixtures/contributions/placement.json")).unwrap()
+}
+
+fn limit() -> Value {
+    serde_json::from_str(include_str!("fixtures/contributions/limit.json")).unwrap()
+}
+
+fn example(definition: &Value) -> Value {
+    json!({"id":definition["name"],"operation":definition["name"],"arguments":definition["example"]})
+}
+
+#[derive(Clone, Default)]
+struct Limit {
+    entry: Option<Entry>,
+    checks: Rc<Cell<u32>>,
+}
+
+impl Document for Limit {
+    fn write(
+        &mut self,
+        operation: &str,
+        target: &str,
+        entries: &BTreeMap<String, Entry>,
+    ) -> Result<(), String> {
+        if operation != "set_limit" || target != "item" {
+            return Err("Unknown test target".into());
+        }
+        self.entry = Some(entries["limit"].clone());
+        Ok(())
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        self.checks.set(self.checks.get() + 1);
+        if let Some(entry) = &self.entry {
+            if !matches!(&entry.value,Datum::Quantity(q)if q.value>0. && q.unit=="MPa") {
+                return Err("Expected a positive limit in MPa".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn omitted_or_repeated_declarations_and_undeclared_writes_are_not_available() {
+    let files = Resources::new();
+    assert!(Catalogue::discover(&files.0.join("missing")).is_err());
+    assert!(files
+        .open()
+        .unwrap_err()
+        .contains("No operation declarations"));
+    files.write("first.json", &placement());
+    files.write("duplicate.json", &placement());
+    assert!(files.open().unwrap_err().contains("Duplicate operation"));
+    fs::remove_file(files.0.join("duplicate.json")).unwrap();
+    assert_eq!(files.open().unwrap().operations().count(), 1);
+    let mut missing = placement();
+    missing.as_object_mut().unwrap().remove("example");
+    files.write("first.json", &missing);
+    assert!(files.open().is_err());
+    for (pointer, replacement) in [
+        ("/name", json!("4invalid")),
+        ("/description", json!(" ")),
+        ("/effect/record", json!("unknown")),
+        ("/effect/fields", json!(["family", "family"])),
+        ("/effect/fields", json!(["kept"])),
+        ("/example/values", json!({})),
+        ("/example/values", json!({"origin":"claimed"})),
+        ("/effect/action", json!("write_file")),
+        ("/example/target", json!(" ")),
+    ] {
+        let mut spec = placement();
+        *spec.pointer_mut(pointer).unwrap() = replacement;
+        files.write("first.json", &spec);
+        assert!(files.open().is_err(), "{pointer}");
+    }
+    for fields in [json!([""]), json!(["limit", "limit"]), json!([])] {
+        let mut spec = limit();
+        spec["effect"]["fields"] = fields;
+        files.write("first.json", &spec);
+        assert!(files.open().is_err());
+    }
+    fs::write(files.0.join("first.json"), [255]).unwrap();
+    assert!(files.open().is_err());
+    fs::write(files.0.join("first.json"), r#"{"name":"one","name":"two"}"#).unwrap();
+    assert!(files.open().unwrap_err().contains("DUPLICATE-KEY"));
+    fs::remove_file(files.0.join("first.json")).unwrap();
+    files.write("wrong.txt", &placement());
+    assert!(files
+        .open()
+        .unwrap_err()
+        .contains("Unexpected operation resource"));
+    fs::remove_file(files.0.join("wrong.txt")).unwrap();
+    fs::create_dir(files.0.join("folder.json")).unwrap();
+    assert!(files
+        .open()
+        .unwrap_err()
+        .contains("Unexpected operation resource"));
+}
+
+#[test]
+fn independent_additions_are_listed_applied_and_removed_by_file() {
+    let files = Resources::new();
+    files.write("b.json", &placement());
+    let set = example(&limit());
+    let place = example(&placement());
+    let no_other = Resources::new();
+    no_other.write("only.json", &limit());
+    let other = no_other.open().unwrap();
+    let mut editor = Editor::new(&other, document(), ()).unwrap();
+    assert_eq!(
+        editor
+            .apply(Author::Person, "trial", &set.to_string())
+            .unwrap_err(),
+        "No second document is open"
+    );
+    for stage in 0..=4 {
+        match stage {
+            1 => files.write("a.json", &limit()),
+            2 => fs::remove_file(files.0.join("b.json")).unwrap(),
+            3 => files.write("b.json", &placement()),
+            4 => fs::remove_file(files.0.join("a.json")).unwrap(),
+            _ => {}
+        }
+        let available = files.open().unwrap();
+        let names: Vec<_> = available.operations().map(|op| op.name.as_str()).collect();
+        let want = match stage {
+            0 | 4 => vec!["place"],
+            2 => vec!["set_limit"],
+            _ => vec!["place", "set_limit"],
+        };
+        assert_eq!(names, want);
+        for author in [Author::Assistant, Author::Person] {
+            let mut editor = Editor::new(&available, document(), Limit::default()).unwrap();
+            let input = editor.model().stored().to_owned();
+            let mut calls = Vec::new();
+            for (name, call) in [("place", &place), ("set_limit", &set)] {
+                if names.contains(&name) {
+                    let declaration = available.operation(name).unwrap();
+                    assert_eq!(
+                        Canonical::parse(&serde_json::to_string(&declaration.example).unwrap())
+                            .unwrap(),
+                        Canonical::parse(&call["arguments"].to_string()).unwrap()
+                    );
+                    calls.push(call.clone());
+                } else {
+                    assert_eq!(
+                        editor.apply(author, "gone", &call.to_string()).unwrap_err(),
+                        format!("Unknown operation {name}")
+                    );
+                    assert_eq!(editor.model().stored(), input);
+                    assert!(editor.other().entry.is_none());
+                }
+            }
+            let wire = serde_json::to_string(&calls).unwrap();
+            let preview = editor.check(author, "one", &wire).unwrap();
+            assert_eq!(editor.model().stored(), input);
+            assert!(editor.other().entry.is_none());
+            let applied = editor.apply(author, "one", &wire).unwrap();
+            assert_eq!(applied, preview);
+            assert_eq!(applied.len(), calls.len());
+            let support = editor.model().get("support").unwrap();
+            assert_eq!(support.kept, document().get("support").unwrap().kept);
+            if names.contains(&"place") {
+                assert_eq!(support.text("hanger_type"), Some("constant_effort_support"));
+                assert_eq!(support.text("family"), Some("constant_effort_support"));
+                for (name, value, unit) in [("constant_load", 1.2, "kN"), ("travel", 85., "mm")] {
+                    let q = support.quantity(name).unwrap();
+                    assert_eq!((q.value, q.unit.as_str()), (value, unit));
+                    assert_eq!(
+                        support.fields[name]
+                            .entered
+                            .as_ref()
+                            .unwrap()
+                            .source
+                            .pending,
+                        author == Author::Assistant
+                    );
+                }
+            } else {
+                assert_eq!(editor.model().stored(), input)
+            }
+            assert_eq!(
+                Model::open(editor.model().stored()).unwrap().records(),
+                editor.model().records()
+            );
+            if names.contains(&"set_limit") {
+                let value = editor.other().entry.as_ref().unwrap();
+                assert_eq!(value.source.author, author);
+                assert_eq!(value.source.pending, author == Author::Assistant);
+                assert!(
+                    matches!(&value.value,Datum::Quantity(q) if q.value == 37. && q.unit == "MPa")
+                );
+                assert_eq!(editor.other().checks.get(), 3);
+            } else {
+                assert!(editor.other().entry.is_none());
+                assert_eq!(editor.other().checks.get(), 1)
+            }
+        }
+    }
+}
+
+#[test]
+fn a_bad_intermediate_edit_cannot_be_repaired_later_in_a_batch() {
+    let files = Resources::new();
+    files.write("place.json", &placement());
+    files.write("limit.json", &limit());
+    let operations = files.open().unwrap();
+    let call = example(&placement());
+    let set = example(&limit());
+    let mut bad_model = call.clone();
+    bad_model["id"] = json!("bad-member");
+    bad_model["arguments"]["values"]["travel"]["unit"] = json!("Pa");
+    let mut bad_limit = set.clone();
+    bad_limit["id"] = json!("bad-limit");
+    bad_limit["arguments"]["values"]["limit"]["value"] = json!(-1);
+    let mut foreign = set.clone();
+    foreign["arguments"]["target"] = json!("new");
+    let mut forged = call.clone();
+    forged["arguments"]["values"]["kept"] = json!(["x"]);
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&operations, document(), Limit::default()).unwrap();
+        let before = editor.model().stored().to_owned();
+        for (script, checks) in [
+            (bad_model.clone(), 0),
+            (bad_limit.clone(), 1),
+            (foreign.clone(), 0),
+            (forged.clone(), 0),
+            (json!([set, bad_model]), 1),
+            (json!([call, bad_limit]), 1),
+            (json!([set, forged]), 1),
+            (json!([bad_limit, set]), 1),
+            (json!([bad_model, call]), 0),
+            (json!([call, foreign]), 0),
+        ] {
+            let seen = editor.other().checks.get();
+            let text = script.to_string();
+            let reason = editor.check(author, "group", &text).unwrap_err();
+            assert_eq!(editor.apply(author, "group", &text).unwrap_err(), reason);
+            assert_eq!(editor.model().stored(), before);
+            assert!(editor.other().entry.is_none());
+            assert_eq!(editor.other().checks.get() - seen, 2 * checks);
+        }
+    }
+}
+
+#[test]
+fn an_invalid_second_document_is_refused_before_editing() {
+    let files = Resources::new();
+    files.write("limit.json", &limit());
+    let list = files.open().unwrap();
+    let model = document();
+    let invalid = Limit {
+        entry: model.get("node").unwrap().fields["x"].entered.clone(),
+        ..Limit::default()
+    };
+    assert_eq!(
+        Editor::new(&list, model, invalid).err().unwrap(),
+        "Expected a positive limit in MPa"
+    );
+    let mut bad = limit();
+    bad["example"]["values"] = json!({"other":{"value":1,"unit":"m"}});
+    files.write("limit.json", &bad);
+    assert!(files.open().unwrap_err().contains("Arguments do not match"));
+}
+
+#[test]
+fn shipped_operations_and_examples_match_the_package() {
+    let (directory, expected) = match std::env::var("SWBPIPE_EXPECTED_OPERATIONS") {
+        Ok(data) => {
+            let dir = std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("declarations");
+            let expected: BTreeMap<String, Value> = serde_json::from_str(&data).unwrap();
+            (dir, expected)
+        }
+        Err(_) => {
+            let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("declarations");
+            let expected = fs::read_dir(&dir)
+                .unwrap()
+                .map(Result::unwrap)
+                .filter(|item| item.file_name() != ".DS_Store")
+                .map(|item| {
+                    let spec: Value =
+                        serde_json::from_slice(&fs::read(item.path()).unwrap()).unwrap();
+                    (spec["name"].as_str().unwrap().to_string(), spec)
+                })
+                .collect();
+            (dir, expected)
+        }
+    };
+    let list = Catalogue::discover(&directory).unwrap();
+    let names: Vec<_> = list.operations().map(|op| &op.name).collect();
+    assert_eq!(names, expected.keys().collect::<Vec<_>>());
+    for actor in [Author::Person, Author::Assistant] {
+        for op in list.operations() {
+            let expected = Canonical::parse(&expected[&op.name].to_string()).unwrap();
+            let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
+            assert_eq!(offered, expected);
+            let mut editor = Editor::new(&list, document(), Limit::default()).unwrap();
+            let arguments = serde_json::to_value(&op.example).unwrap();
+            let call = json!({"id":"single","operation":op.name,"arguments":arguments}).to_string();
+            let change = editor.apply(actor, "single", &call).unwrap();
+            assert_eq!(change.len(), 1);
+            assert_eq!(change[0].operation, op.name);
+            assert_eq!(change[0].author, actor);
+            assert_eq!(change[0].request, "single");
+            assert!(!change[0].entries.is_empty());
+            for (key, entry) in &change[0].entries {
+                if op.name == "set_limit" {
+                    assert_eq!(editor.other().entry.as_ref(), Some(entry));
+                } else {
+                    let row = editor.model().get(&change[0].target).unwrap();
+                    assert_eq!(row.fields[key].entered.as_ref(), Some(entry));
+                }
+            }
+        }
+        let mut together = Vec::new();
+        let mut editor = Editor::new(&list, document(), Limit::default()).unwrap();
+        for spec in [placement(), limit()] {
+            let kind = spec["name"].as_str().unwrap();
+            if expected.contains_key(kind) {
+                together.push(example(&spec));
+            } else {
+                let error = editor
+                    .apply(actor, "removed", &example(&spec).to_string())
+                    .unwrap_err();
+                assert_eq!(error, format!("Unknown operation {kind}"));
+                assert_eq!(editor.model().stored(), document().stored());
+                assert!(editor.other().entry.is_none());
+            }
+        }
+        if !together.is_empty() {
+            let changes = editor
+                .apply(actor, "combined", &Value::Array(together).to_string())
+                .unwrap();
+            assert!(changes
+                .iter()
+                .all(|change| change.request == "combined" && change.author == actor));
+        }
+        let row = editor.model().get("support").unwrap();
+        assert_eq!(row.kept, document().get("support").unwrap().kept);
+        assert_eq!(
+            row.text("family"),
+            expected
+                .contains_key("place")
+                .then_some("constant_effort_support")
+        );
+        assert_eq!(
+            row.quantity("travel").map(|q| (q.value, q.unit.as_str())),
+            expected.contains_key("place").then_some((85., "mm"))
+        );
+        assert_eq!(
+            editor.other().entry.is_some(),
+            expected.contains_key("set_limit")
+        );
+    }
+}
+
+#[test]
+fn finder_metadata_does_not_hide_operations_or_invalid_definitions() {
+    let files = Resources::new();
+    fs::write(files.0.join(".DS_Store"), [0, 255, 0]).unwrap();
+    files.write("placement.json", &placement());
+    let list = files.open().unwrap();
+    assert_eq!(list.operations().count(), 1);
+    let mut editor = Editor::new(&list, document(), ()).unwrap();
+    editor
+        .apply(Author::Person, "place", &example(&placement()).to_string())
+        .unwrap();
+    assert_eq!(
+        editor.model().get("support").unwrap().text("hanger_type"),
+        Some("constant_effort_support")
+    );
+    files.write(".broken.json", &json!({}));
+    assert!(files.open().is_err());
+}
+
+#[test]
+fn changing_a_zero_sign_changes_the_stored_value_and_its_author() {
+    let files = Resources::new();
+    files.write(
+        "position.json",
+        &json!({
+            "name":"position","description":"Set elevation",
+            "effect":{"action":"enter","record":"node","fields":["z"]},
+            "example":{"target":"node","values":{"z":{"value":0,"unit":"m"}}}
+        }),
+    );
+    let list = files.open().unwrap();
+    let mut editor = Editor::new(&list, document(), ()).unwrap();
+    for (actor, number, unit, owner) in [
+        (Author::Assistant, -0.0_f64, "m", Author::Assistant),
+        (Author::Person, -0.0, "m", Author::Assistant),
+        (Author::Person, 0.0, "m", Author::Person),
+        (Author::Assistant, -0.0, "m", Author::Assistant),
+        (Author::Person, -0.0, "mm", Author::Person),
+        (Author::Assistant, 0.0, "mm", Author::Assistant),
+        (Author::Person, -0.0, "mm", Author::Person),
+    ] {
+        let text = json!({"id":"z","operation":"position",
+            "arguments":{"target":"node","values":{"z":{"value":number,"unit":unit}}}})
+        .to_string();
+        let old = editor.model().clone();
+        let preview = editor.check(actor, "move", &text).unwrap();
+        assert_eq!(editor.model().stored(), old.stored());
+        let changes = editor.apply(actor, "move", &text).unwrap();
+        let reopened = Model::open(editor.model().stored()).unwrap();
+        assert_eq!(old.state_id() != reopened.state_id(), actor == owner);
+        assert_eq!(old.stored() != reopened.stored(), actor == owner);
+        let node = reopened.get("node").unwrap();
+        for entry in [
+            node.fields["z"].entered.as_ref().unwrap(),
+            &preview[0].entries["z"],
+            &changes[0].entries["z"],
+        ] {
+            let Datum::Quantity(q) = &entry.value else {
+                panic!("expected a coordinate")
+            };
+            assert_eq!(q.value.to_bits(), number.to_bits());
+            assert_eq!(q.unit, unit);
+            assert_eq!(entry.source.author, owner);
+            assert_eq!(entry.source.pending, owner == Author::Assistant);
+            assert_eq!(
+                entry.source.origin,
+                match owner {
+                    Author::Person => Origin::Entered {},
+                    Author::Assistant => Origin::EnteredByAssistant {},
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn notes_and_confirmations_require_a_named_field_at_discovery() {
+    let files = Resources::new();
+    for action in ["note", "remove_note", "confirm"] {
+        let mut spec = json!({"name":"example", "description":"Field action",
+            "effect":{"action":action}, "example":{"target":"node","field":"x"}});
+        if action == "note" {
+            spec["example"]["note"] = json!("Valid source");
+        }
+        files.write("field.json", &spec);
+        let valid = files.open().unwrap();
+        for field in ["", " \t\n"] {
+            spec["example"]["field"] = json!(field);
+            files.write("field.json", &spec);
+            assert!(files.open().is_err(), "{action} accepted {field:?}");
+            let mut editor = Editor::new(&valid, document(), ()).unwrap();
+            assert!(editor
+                .apply(Author::Person, "test", &example(&spec).to_string())
+                .unwrap_err()
+                .contains("Arguments do not match"));
+            assert_eq!(editor.model().stored(), document().stored());
+        }
+    }
+}
+
+#[test]
+fn discovery_checks_example_values_against_the_declared_fields() {
+    let files = Resources::new();
+    let mut spec = json!({"name":"label","description":"Edit node label",
+        "effect":{"action":"enter","record":"node","fields":["name","tags","x"]},
+        "example":{"target":"node","values":{"name":"end","tags":["side"]}}});
+    files.write("label.json", &spec);
+    files.open().unwrap();
+    for values in [
+        json!({"name":true}),
+        json!({"tags":"side"}),
+        json!({"x":"3"}),
+        json!({"x":{"value":1,"unit":"Pa"}}),
+        json!({"name":" "}),
+    ] {
+        spec["example"]["values"] = values;
+        files.write("label.json", &spec);
+        assert!(files.open().is_err(), "accepted {}", spec["example"]);
+    }
+}
+
+#[test]
+fn a_batch_contains_objects_and_so_do_its_quantities() {
+    let files = Resources::new();
+    let p = placement();
+    files.write(
+        "place.json",
+        &json!([p["name"], p["description"], p["effect"], p["example"]]),
+    );
+    assert!(files.open().is_err());
+    let mut tuple = p.clone();
+    tuple["example"]["values"]["travel"] = json!([85, "mm"]);
+    files.write("place.json", &tuple);
+    assert!(files.open().is_err());
+    files.write("place.json", &p);
+    let list = files.open().unwrap();
+    let positional = json!(["id", "place", p["example"]]);
+    let mut first = example(&p);
+    first["id"] = json!("first");
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        for malformed in [positional.clone(), example(&tuple)] {
+            for bad in [
+                malformed.clone(),
+                json!([malformed]),
+                json!([first, malformed]),
+            ] {
+                let wire = bad.to_string();
+                let error = editor.check(author, "one", &wire).unwrap_err();
+                assert_eq!(editor.apply(author, "one", &wire).unwrap_err(), error);
+                assert_eq!(editor.model().stored(), document().stored());
+            }
+        }
+        editor
+            .apply(author, "valid", &json!([first]).to_string())
+            .unwrap();
+        assert_eq!(
+            editor
+                .model()
+                .get("support")
+                .unwrap()
+                .quantity("travel")
+                .unwrap()
+                .value,
+            85.
+        );
+    }
+}

@@ -3,6 +3,7 @@ name: One list of operations, acting directly
 code_paths:
   - product/crates/operations/**
   - product/checks/operation_transfer.py
+  - product/checks/operation_examples.py
 needs:
   - from: DEL-03-01
     condition: >-

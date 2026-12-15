@@ -230,6 +230,30 @@ fn canonical(text: &str) -> Result<Canonical, Vec<DocumentDiagnostic>> {
     .map_err(document_validator::malformed)
 }
 
+// Why: Serde also decodes structs from positional arrays. Only empty attribute lists may disappear on save.
+fn matches_saved(input: &Canonical, saved: &Canonical) -> bool {
+    if input == saved {
+        return true;
+    }
+    let mut raw: Value = serde_json::from_str(input.text()).unwrap();
+    let omit_empty = |row: &mut Value| {
+        if let Some(fields) = row.as_object_mut() {
+            if fields.get("kept") == Some(&Value::Array(Vec::new())) {
+                fields.remove("kept");
+            }
+        }
+    };
+    if let Some(project) = raw.get_mut("project") {
+        omit_empty(project);
+    }
+    if let Some(records) = raw.get_mut("records").and_then(Value::as_array_mut) {
+        for record in records {
+            omit_empty(record);
+        }
+    }
+    raw == serde_json::from_str::<Value>(saved.text()).unwrap()
+}
+
 impl Model {
     /// Accept the original text so integer fields are checked before rounding.
     pub fn open(input: &str) -> Result<Self, Vec<DocumentDiagnostic>> {
@@ -237,7 +261,14 @@ impl Model {
         let data = serde_json::from_str::<Draft>(received.text()).map_err(|error| {
             document_validator::invalid_document(received.text(), error.to_string())
         })?;
-        Self::from_records(data)
+        let model = Self::from_records(data)?;
+        if !matches_saved(&received, &model.saved) {
+            return Err(document_validator::invalid_document(
+                received.text(),
+                "Write named fields as JSON objects".into(),
+            ));
+        }
+        Ok(model)
     }
 
     /// Validate a complete proposed state before it can replace the present state.

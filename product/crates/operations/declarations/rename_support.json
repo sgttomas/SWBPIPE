@@ -1,0 +1,6 @@
+{
+  "name": "rename_support",
+  "description": "Change a support's number, name or tags.",
+  "effect": {"action": "enter", "record": "support", "fields": ["number", "name", "tags"]},
+  "example": {"target": "support", "values": {"number": "A2", "name": "Outlet guide", "tags": ["rack"]}}
+}

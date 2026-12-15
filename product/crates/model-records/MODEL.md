@@ -35,6 +35,9 @@ For an integer field the exact decimal value decides. Thus `2.5e2` is
 250, while `255.0000000000000000001` is refused. A byte has no sign
 on zero. Strings preserve Unicode scalar values, including those that
 the earlier receipt profile excluded. The model never normalises them.
+Records, fields, sources and quantities use JSON objects with named
+members. Positional arrays cannot replace them. Empty lists of kept
+attributes may be omitted.
 
 Use `document_validator::validation_report` for a decoded model snapshot.
 It checks the same shape as opening. The earlier slot diagnostics are
@@ -43,9 +46,11 @@ slot check gives no permission to open a historical solve request.
 
 `schemas/records.json` defines the record fields. The `project-model`
 binary generates the window types and the assistant schema from that
-catalogue and the Rust types. The validator also checks references and
-relations across records. To regenerate both outputs from the product
-directory, run
+catalogue and the Rust types. Before a model is open,
+`Domain::accepts_literal` checks an example value, including the spelling
+of any reference. Opening or changing a model also checks that each
+target exists, has the right kind and satisfies the relations across
+records. To regenerate both outputs from the product directory, run
 
 ```sh
 cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- model-types app/generated/model

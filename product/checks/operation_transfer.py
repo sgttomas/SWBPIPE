@@ -7,6 +7,7 @@ import json
 import unittest
 
 from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
+from product.runner.verification import record_move
 from product.runner.verification.history import history, tree
 
 EARLIER = "core/model_operations/operation_applier/"
@@ -131,6 +132,17 @@ class Transfer(unittest.TestCase):
         source = EARLIER + file
         target = (RECORDS if file in VALIDATOR else OPERATIONS) + file
         return history(self.root, lineage.BASELINE, self.head, source, target, self.original[source][2])
+
+    def test_only_model_records_defines_the_transferred_quantities(self):
+        prior = departures.parse(structure.source(self.root, record_move.BEFORE))["D-1", "DEL-05-01"]
+        files = {path: item for path, item in self.present.items()
+                 if path.startswith((RECORDS + "src/", OPERATIONS + "src/"))}
+        sources = record_move.committed_sources(self.root, files)
+        record_move.ownership(self.root, sources, prior)
+        for fields in ("value: f64, unit: String", "x: f64, y: f64, z: f64, unit: String"):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, "Duplicate repeats the record"):
+                planted = {**sources, OPERATIONS + "src/trial.rs": f"struct Duplicate {{ {fields} }}".encode()}
+                record_move.ownership(self.root, planted, prior)
 
     def test_history(self):
         paths = {p[len(EARLIER):] for p in self.original if p.startswith(EARLIER)}

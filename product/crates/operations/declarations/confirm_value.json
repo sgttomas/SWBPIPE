@@ -1,0 +1,6 @@
+{
+  "name": "confirm_value",
+  "description": "Confirm the value. Only the person's confirmation clears the assistant's mark.",
+  "effect": {"action": "confirm"},
+  "example": {"target": "node", "field": "x"}
+}

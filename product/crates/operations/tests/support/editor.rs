@@ -1,0 +1,36 @@
+use open_pipe_stress_canonical_json::model::Model;
+use serde_json::{json, Value};
+
+pub fn document() -> Model {
+    let person = json!({"author":"person","origin":{"kind":"entered"},"pending":false});
+    let pending =
+        json!({"author":"assistant","origin":{"kind":"entered_by_assistant"},"pending":true});
+    let field = |v: Value| json!({"entered":{"source":person, "value":v}});
+    let kept = |name: &str| {
+        json!([{"id":name,"kind":"free_text","file":"trial.pcf",
+        "source_record":"part 7","key":"SERVICE","bytes":[32,0,255,9,13,10]}])
+    };
+    let entered = |note: Option<&str>| {
+        let mut source = pending.clone();
+        if let Some(note) = note {
+            source["note"] = json!(note);
+        }
+        json!({"entered":{"source":source,"value":{"value":1.0,"unit":"m"}}})
+    };
+    let raw = json!({
+        "schema_version":"1.0.0",
+        "project":{"kind":"project","id":"project","source":person,"fields":{"up":field(json!("+Z"))}},
+        "records":[
+            {"kind":"node","id":"node","source":person,"fields":{
+                "number":{"offered":"23"},"x":entered(Some("First survey")),"y":entered(None)}},
+            {"kind":"node","id":"end","source":person,"fields":{"name":field(json!("Outlet"))}},
+            {"kind":"pipe","id":"pipe","source":person,"kept":kept("raw-pipe"),"fields":{
+                "from_node":field(json!("node")),"to_node":field(json!("end")),"line":field(json!("line"))}},
+            {"kind":"line","id":"line","source":person,"kept":kept("raw-line"),
+                "fields":{"elements":field(json!(["pipe"]))}},
+            {"kind":"support","id":"support","source":person,"kept":kept("raw-support"),
+                "fields":{"node":field(json!("node"))}}
+        ]
+    });
+    Model::open(&raw.to_string()).unwrap()
+}
