@@ -35,6 +35,9 @@ For an integer field the exact decimal value decides. Thus `2.5e2` is
 250, while `255.0000000000000000001` is refused. A byte has no sign
 on zero. Strings preserve Unicode scalar values, including those that
 the earlier receipt profile excluded. The model never normalises them.
+Records, fields, sources and quantities use JSON objects with named
+members. Positional arrays cannot replace them. Empty lists of kept
+attributes may be omitted.
 
 Use `document_validator::validation_report` for a decoded model snapshot.
 It checks the same shape as opening. The earlier slot diagnostics are

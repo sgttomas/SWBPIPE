@@ -522,3 +522,51 @@ fn discovery_checks_example_values_against_the_declared_fields() {
         assert!(files.open().is_err(), "accepted {}", spec["example"]);
     }
 }
+
+#[test]
+fn a_batch_contains_objects_and_so_do_its_quantities() {
+    let files = Resources::new();
+    let p = placement();
+    files.write(
+        "place.json",
+        &json!([p["name"], p["description"], p["effect"], p["example"]]),
+    );
+    assert!(files.open().is_err());
+    let mut tuple = p.clone();
+    tuple["example"]["values"]["travel"] = json!([85, "mm"]);
+    files.write("place.json", &tuple);
+    assert!(files.open().is_err());
+    files.write("place.json", &p);
+    let list = files.open().unwrap();
+    let positional = json!(["id", "place", p["example"]]);
+    let mut first = example(&p);
+    first["id"] = json!("first");
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        for malformed in [positional.clone(), example(&tuple)] {
+            for bad in [
+                malformed.clone(),
+                json!([malformed]),
+                json!([first, malformed]),
+            ] {
+                let wire = bad.to_string();
+                let error = editor.check(author, "one", &wire).unwrap_err();
+                assert_eq!(editor.apply(author, "one", &wire).unwrap_err(), error);
+                assert_eq!(editor.model().stored(), document().stored());
+            }
+        }
+        editor
+            .apply(author, "valid", &json!([first]).to_string())
+            .unwrap();
+        assert_eq!(
+            editor
+                .model()
+                .get("support")
+                .unwrap()
+                .quantity("travel")
+                .unwrap()
+                .value,
+            85.
+        );
+    }
+}

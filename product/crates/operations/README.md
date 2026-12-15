@@ -20,7 +20,9 @@ For example, this request changes the name of an existing node.
 The native caller passes the author and request identity separately.
 `check` previews the changes without publishing them. `apply` makes
 them directly. Either accepts one operation or a nonempty JSON array.
-Each step acts on the previous step's state and validates its result.
+A batch contains JSON objects, one per operation. Quantities use named
+`value` and `unit` members. Each step acts on the previous step's state
+and validates its result.
 A failure at any step leaves both open documents unchanged. Each receipt
 identifies the change, request, author, operation and target and records
 the affected entries with their origins.

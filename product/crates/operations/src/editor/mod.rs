@@ -11,19 +11,25 @@ use open_pipe_stress_canonical_json::model::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-fn parse<T: DeserializeOwned>(text: &str) -> Result<T, String> {
+fn parse<T: DeserializeOwned + Serialize>(text: &str) -> Result<T, String> {
     let original = Canonical::parse(text)?;
-    serde_json::from_str(original.text()).map_err(|error| error.to_string())
+    let parsed: T = serde_json::from_str(original.text()).map_err(|error| error.to_string())?;
+    // Why: A positional array can deserialize as a struct even when the caller must name its fields.
+    let encoded = serde_json::to_string(&parsed).unwrap();
+    if Canonical::parse(&encoded).unwrap() != original {
+        return Err("Write named fields as JSON objects".into());
+    }
+    Ok(parsed)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(untagged)]
 enum Batch {
     Single(Call),
     Many(Vec<Call>),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
     id: String,
@@ -233,8 +239,7 @@ fn value<'a>(row: &'a mut Record, field: &str) -> Result<&'a mut Entry, String> 
         .ok_or_else(|| format!("No entered value at {}.{field}", row.id))
 }
 
-// Stored engineering quantities distinguish the two signs of zero.
-fn same_entry_value(left: &Datum, right: &Datum) -> bool {
+fn same_stored_value(left: &Datum, right: &Datum) -> bool {
     match (left, right) {
         (Datum::Quantity(a), Datum::Quantity(b)) => {
             a.value.to_bits() == b.value.to_bits() && a.unit == b.unit
@@ -251,7 +256,7 @@ fn write_fields(row: &mut Record, values: &Values, author: Author) -> BTreeMap<S
             offered: None,
         });
         if let Some(prior) = &slot.entered {
-            if same_entry_value(&prior.value, &next.value) {
+            if same_stored_value(&prior.value, &next.value) {
                 *next = prior.clone();
             }
         }

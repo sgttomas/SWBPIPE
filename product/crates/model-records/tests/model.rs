@@ -2075,3 +2075,61 @@ fn literals_use_the_field_domain_and_live_references_still_need_a_matching_recor
     }
     round_trip(&draft(vec![support, record("node", "N")]));
 }
+
+#[test]
+fn objects_cannot_be_replaced_by_positional_arrays() {
+    let mut n = record("node", "A");
+    put(&mut n, "x", q(1.0, "m"));
+    put(&mut n, "tags", list(&["a", "b"]));
+    let mut s = record("support", "S");
+    s.kept.push(kept("a", AttributeKind::Numbered));
+    let good = round_trip(&draft(vec![n, s]));
+    let mut raw: serde_json::Value = serde_json::from_str(good.stored()).unwrap();
+    raw["project"]["kept"] = json!([]);
+    raw["records"][0]["kept"] = json!([]);
+    assert_eq!(
+        Model::open(&raw.to_string()).unwrap().stored(),
+        good.stored()
+    );
+    let node = &raw["records"][0];
+    let source = &node["source"];
+    let x = &node["fields"]["x"];
+    let file = &raw["records"][1]["kept"][0];
+    for (path, replacement) in [
+        ("", json!(["1.0.0", raw["project"], raw["records"]])),
+        ("/project", json!(["project:A", "project", source, {}, []])),
+        (
+            "/records/0",
+            json!(["A", "node", source, node["fields"], []]),
+        ),
+        (
+            "/records/0/source",
+            json!([source["origin"], "person", false]),
+        ),
+        ("/records/0/fields/x", json!([x["entered"]])),
+        (
+            "/records/0/fields/x/entered",
+            json!([x["entered"]["value"], source]),
+        ),
+        ("/records/0/fields/x/entered/value", json!([1, "m"])),
+        (
+            "/records/1/kept/0",
+            json!([
+                "a",
+                "numbered",
+                "layout:A",
+                "row:217",
+                "WALL",
+                file["bytes"]
+            ]),
+        ),
+    ] {
+        let mut changed = raw.clone();
+        *changed.pointer_mut(path).unwrap() = replacement;
+        let wire = changed.to_string();
+        let errors = Model::open(&wire).unwrap_err();
+        assert_eq!(errors[0].code, "MODEL-SHAPE", "{path}");
+        assert_eq!(good.changed_text(&wire).unwrap_err(), errors);
+        assert_eq!(validate_model_document(&changed), errors);
+    }
+}
