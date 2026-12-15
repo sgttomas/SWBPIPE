@@ -317,10 +317,14 @@ pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> 
     if y.is_none() {
         return Ok(length);
     }
-    element.orientation().map(|_| length).map_err(|error| match error {
+    element.orientation().map(|_| length).map_err(orientation_fault)
+}
+
+fn orientation_fault(error: FrameKernelError) -> OrientationFault {
+    match error {
         FrameKernelError::NonFiniteInput { name: "local_x_axis", .. } => OrientationFault::Chord("is nonfinite".into()),
         other => OrientationFault::Orientation(other),
-    })
+    }
 }
 
 /// R6 then R7 for the reconnected pipe running `from` → `to`.
@@ -932,4 +936,24 @@ fn topology_warnings(model: &Value, candidate: &Value, ends: &Ends, warnings: &m
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+    use open_pipe_stress_frame_kernel::FrameOrientation;
+
+    #[test]
+    fn an_invalid_chord_and_an_invalid_local_reference_have_distinct_causes() {
+        let invalid = [f64::INFINITY, 0., 0.];
+        let axis = [0., 1., 0.];
+        let bad_x = FrameOrientation::from_x_axis_and_y_reference(invalid, axis).unwrap_err();
+        let bad_y = FrameOrientation::from_x_axis_and_y_reference(axis, invalid).unwrap_err();
+        assert!(matches!(orientation_fault(bad_x), OrientationFault::Chord(s) if s == "is nonfinite"));
+        assert!(matches!(orientation_fault(bad_y), OrientationFault::Orientation(
+            FrameKernelError::NonFiniteInput { name: "y_reference", .. }
+        )));
+        let huge = kernel_span([-1e308, 0., 0.], [1e308, 0., 0.], "m", Some(axis));
+        assert!(matches!(huge, Err(OrientationFault::Chord(s)) if s.contains("nonfinite")));
+    }
 }
