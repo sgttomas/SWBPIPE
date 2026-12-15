@@ -549,7 +549,7 @@ mod tests {
 
     #[test]
     fn marker_matching_and_tangency_include_the_exact_limit() {
-        // Both the larger angle and the difference at the limit are exact binary fractions.
+        // Why: Exact binary fractions put this comparison on the inclusive limit.
         let stated = 1_000_000. / 524_288.;
         let boundary: f64 = 999_999. / 524_288.;
         let mut marker = new_record("original", "bend", Author::Person);
