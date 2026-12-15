@@ -1894,6 +1894,15 @@ pub fn run_linear_static_preview_with_mode(
     run_linear_static_preview_captured(request, solver_mode, None, &mut SourceRecoveryBudget::default())
 }
 
+/// Exercise the straight static path from a validated model. The exact solver
+/// receives a fresh projection of this state and only the loads the case names.
+pub fn solve_straight_model(
+    model: &open_pipe_stress_canonical_json::model::Model,
+    mode: PreviewSolverMode,
+) -> Result<MechanicsEnvelope, String> {
+    run_linear_static_preview_value_with_mode(model.straight_static_input()?, mode)
+}
+
 /// Capture the exact actual request before parsing. This is the source-block
 /// method's invocation boundary; typed reserialization cannot substitute for it.
 pub fn run_linear_static_preview_value_with_mode(

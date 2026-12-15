@@ -209,3 +209,40 @@ fn an_unmapped_mechanical_input_cannot_fall_out_of_a_straight_solve() {
         }
     }
 }
+
+#[test]
+fn no_active_member_is_silently_stripped_from_a_limited_projection() {
+    use open_pipe_stress_canonical_json::model::definition::MODEL;
+    let node_fields: Vec<_> = MODEL.records["node"]
+        .fields
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        node_fields,
+        [
+            "name",
+            "notes",
+            "number",
+            "source_frame",
+            "tags",
+            "x",
+            "y",
+            "z"
+        ]
+    );
+    for (id, name, unit) in [
+        ("anchor", "gap", "mm"),
+        ("pipe", "coating_thickness", "mm"),
+        ("section", "mill_tolerance", "1"),
+        ("material", "density", "kg/m^3"),
+    ] {
+        let mut data = loaded(1000.);
+        q(get(&mut data, id), name, 1., unit);
+        let err = input(data).unwrap_err();
+        assert!(
+            err.contains(name) && err.contains(id) && err.contains("no static mapping"),
+            "{err}"
+        );
+    }
+}

@@ -50,7 +50,6 @@ fn identified(row: &Record, mut fields: Value) -> Value {
 }
 
 fn node(row: &Record) -> Result<Value, String> {
-    check_fields(row, &["x", "y", "z", "source_frame"])?;
     let position = map([
         ("x", component(row, "x", UnitId::Meter)?),
         ("y", component(row, "y", UnitId::Meter)?),

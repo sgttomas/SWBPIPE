@@ -1,0 +1,129 @@
+//! A real solve from model records, before any window or operation is needed.
+#[path = "../../model-records/tests/support/cantilever.rs"]
+mod cantilever;
+
+use cantilever::*;
+use open_pipe_stress_canonical_json::model::{Draft, Model};
+use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
+use serde_json::{json, Value};
+
+fn solve(model: &Model, mode: PreviewSolverMode) -> Value {
+    let reply = solve_straight_model(model, mode).unwrap();
+    let env = serde_json::to_value(reply).unwrap();
+    assert_eq!(
+        env["status"]["mechanics"], "MECHANICS_SOLVED",
+        "{:?}",
+        env["diagnostics"]
+    );
+    assert_eq!(env["model_ref"], "cantilever");
+    env
+}
+
+fn reading(result: &Value, id: &str, entity: &str, unit: &str) -> f64 {
+    let rows = result["results"].as_array().unwrap();
+    let matches: Vec<_> = rows.iter().filter(|r| r["id"] == id).collect();
+    assert_eq!(matches.len(), 1, "{id}");
+    let entry = matches[0];
+    assert_eq!(entry["entity_ref"], entity);
+    assert_eq!(
+        entry["basis_ref"],
+        json!({"ref_type":"load_case","ref_id":"case"})
+    );
+    assert_eq!(entry["unit"], unit);
+    assert_eq!(entry["metadata"]["coordinate_system"], "global");
+    if entity == "anchor" {
+        assert!(entry["metadata"]["sign_convention"]
+            .as_str()
+            .unwrap()
+            .starts_with("support-on-pipe"));
+    }
+    entry["value"].as_f64().unwrap()
+}
+
+fn signed_components(result: &Value) -> [f64; 6] {
+    let reaction = |suffix: &str, unit: &str| {
+        reading(
+            result,
+            &format!("result:support-action:4:case:6:anchor:{suffix}"),
+            "anchor",
+            unit,
+        )
+    };
+    [
+        reading(result, "result:disp:tip:uy", "tip", "mm"),
+        reading(result, "result:disp:tip:uz", "tip", "mm"),
+        reaction("Fy", "N"),
+        reaction("Fz", "N"),
+        reaction("My", "N*m"),
+        reaction("Mz", "N*m"),
+    ]
+}
+
+#[test]
+fn both_modes_bind_the_case_and_reverse_only_the_affected_components() {
+    let data = loaded(1000.);
+    let model = Model::from_records(data.clone()).unwrap();
+    let reopened = Model::open(model.stored()).unwrap();
+    let edited = model.changed(loaded(-1000.)).unwrap();
+    assert_ne!(model.state_id(), edited.state_id());
+    let mut with_spectrum = data;
+    with_spectrum.records.push(row("spectrum", "S"));
+    let mut point = row("spectrum_point", "P1");
+    text(&mut point, "spectrum", "S");
+    q(&mut point, "frequency", 20.0, "Hz");
+    q(&mut point, "g_multiple", 2.0, "1");
+    with_spectrum.records.push(point);
+    let annotated = model.changed(with_spectrum).unwrap();
+    for mode in [
+        PreviewSolverMode::SparseInteractive,
+        PreviewSolverMode::DenseScrutiny,
+    ] {
+        let answer = solve(&model, mode);
+        assert_eq!(answer, solve(&reopened, mode));
+        assert_eq!(answer, solve(&annotated, mode));
+        let [y, z, fy, fz, my, mz] = signed_components(&answer);
+        assert!(y > 0.0 && z < 0.0 && fy < 0.0 && fz > 0.0 && my < 0.0 && mz < 0.0);
+        assert_eq!(
+            signed_components(&solve(&edited, mode)),
+            [-y, z, -fy, fz, my, -mz]
+        );
+    }
+}
+
+#[test]
+fn a_missing_pressure_choice_is_not_an_empty_region_list() {
+    let mut data = loaded(1000.);
+    get(&mut data, "case").fields.remove("pressure_regions");
+    let model = Model::from_records(data).unwrap();
+    assert_eq!(
+        solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap_err(),
+        "case[case].pressure_regions is missing"
+    );
+}
+
+#[test]
+fn opening_an_invalid_hanger_never_reaches_a_solve() {
+    let attempt = |input: &Draft| {
+        let raw = serde_json::to_string(input).unwrap();
+        let model = Model::open(&raw).map_err(|d| format!("{d:?}"))?;
+        solve_straight_model(&model, PreviewSolverMode::SparseInteractive)
+    };
+    for kind in [
+        "\u{feff}",
+        "invalid",
+        "variable_spring_hanger",
+        "constant_effort_support",
+    ] {
+        for family in ["guide", "anchor"] {
+            for dofs in [&["UZ"][..], &["UX", "UY", "UZ", "RX", "RY", "RZ"][..]] {
+                let mut input = loaded(1000.);
+                let support = get(&mut input, "anchor");
+                text(support, "family", family);
+                list(support, "restraints", dofs);
+                text(support, "hanger_type", kind);
+                let message = attempt(&input).unwrap_err();
+                assert!(message.contains("support[anchor].hanger_type"), "{message}");
+            }
+        }
+    }
+}
