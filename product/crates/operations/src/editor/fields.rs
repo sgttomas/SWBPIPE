@@ -142,7 +142,7 @@ fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
     })
 }
 
-fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
+pub(super) fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     creation::position(node)?;
     let mut incident = BTreeSet::new();
     for member in &model.records().records {

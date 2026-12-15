@@ -228,8 +228,15 @@ fn expanded(ids: &[String], companions: &BTreeMap<String, String>) -> Vec<String
     list
 }
 
-fn expand(row: &mut Record, companions: &BTreeMap<String, String>, author: Author) {
-    for key in ["elements", "members", "spans", "loads", "resisted_loads"] {
+pub(super) fn expand(row: &mut Record, companions: &BTreeMap<String, String>, author: Author) {
+    for key in [
+        "elements",
+        "members",
+        "spans",
+        "loads",
+        "resisted_loads",
+        "pressure_regions",
+    ] {
         if let Some(old) = row.list(key) {
             let new = expanded(old, companions);
             if new != old {

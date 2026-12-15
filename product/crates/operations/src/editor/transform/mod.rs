@@ -1,0 +1,344 @@
+//! Transform a selected run once per shared node. Derive attachment
+//! membership from the original document before changing any references.
+mod motion;
+use super::{catalogue::identified, component, fields, source, write_fields, Values};
+use motion::Motion;
+use open_pipe_stress_canonical_json::model::{
+    definition::{Form, MODEL},
+    Author, Datum, Draft, Entry, Model, Origin, Record,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Names = BTreeMap<String, String>;
+type Ids = BTreeSet<String>;
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunMode {
+    InPlace,
+    Copy,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub mode: RunMode,
+    pub pipes: Vec<String>,
+    pub transform: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identities: Option<Names>,
+}
+
+impl Run {
+    pub(super) fn check(&self, target: &str) -> Result<(), String> {
+        if self.pipes.first().map(String::as_str) != Some(target) {
+            return Err("The target must be the first pipe in the selection".into());
+        }
+        let mut seen = BTreeSet::new();
+        for id in &self.pipes {
+            if !identified(id) || !seen.insert(id) {
+                return Err(format!("Blank, padded or repeated pipe {id}"));
+            }
+        }
+        if (self.mode == RunMode::Copy) != self.identities.is_some() {
+            return Err("Supply new identities only when copying a run".into());
+        }
+        if let Some(map) = &self.identities {
+            let mut distinct = BTreeSet::new();
+            for (old, new) in map {
+                if !identified(old) || !identified(new) || !distinct.insert(new) {
+                    return Err(format!(
+                        "Give distinct, unpadded copy identities for {old} and {new}"
+                    ));
+                }
+            }
+        }
+        Motion::resolve(&self.transform).map(drop)
+    }
+
+    fn selection(&self, model: &Model) -> Result<Ids, String> {
+        let mut names = Ids::new();
+        for id in &self.pipes {
+            let pipe = model
+                .get(id)
+                .filter(|r| r.kind == "pipe")
+                .ok_or_else(|| format!("Unknown pipe {id}"))?;
+            component::check_span(model, pipe)?;
+            names.insert(id.clone());
+            for key in ["from_node", "to_node"] {
+                names.insert(pipe.text(key).unwrap().into());
+            }
+        }
+        if let Some(map) = &self.identities {
+            if !map.keys().eq(names.iter()) {
+                return Err(
+                    "The copy map must name each selected pipe and endpoint exactly once".into(),
+                );
+            }
+        }
+        Ok(names)
+    }
+
+    pub(super) fn apply(
+        &self,
+        model: &Model,
+        data: &mut Draft,
+        target: &str,
+        author: Author,
+        related: &mut Vec<String>,
+    ) -> Result<BTreeMap<String, Entry>, String> {
+        let movement = Motion::resolve(&self.transform)?;
+        let mut selected = self.selection(model)?;
+        let mut copies = self.identities.clone().unwrap_or_default();
+        let mut used = data.identities();
+        for name in copies.values() {
+            if !used.insert(name.clone()) {
+                return Err(format!("Copy identity {name} is already in use"));
+            }
+        }
+        let copying = self.mode == RunMode::Copy;
+        let prefix = copies.get(target).map_or(target, |v| v).to_owned();
+        let mut reserve = |old: &str| {
+            let mut name = format!("{prefix}:{old}");
+            while used.contains(&name) {
+                name.push(':');
+            }
+            used.insert(name.clone());
+            name
+        };
+        let shared = attachments(model, &mut selected, copying)?;
+        let mut edits = BTreeMap::new();
+        let mut retained = BTreeMap::new();
+        for row in &data.records {
+            if selected.contains(&row.id) {
+                let changes = movement.values(row)?;
+                if copying || (shared.contains(&row.id) && !changes.is_empty()) {
+                    copies
+                        .entry(row.id.clone())
+                        .or_insert_with(|| reserve(&row.id));
+                }
+                edits.insert(row.id.clone(), changes);
+                continue;
+            }
+            if ![
+                "wind_load",
+                "seismic_load",
+                "temperature_load",
+                "weight_load",
+                "pressure_load",
+            ]
+            .contains(&row.kind.as_str())
+            {
+                continue;
+            }
+            let (chosen, other) = targets(row, &selected);
+            if chosen.is_empty() {
+                continue;
+            }
+            let mut changes = movement.values(row)?;
+            if copying || (!changes.is_empty() && !other.is_empty()) {
+                copies.insert(row.id.clone(), reserve(&row.id));
+                changes.extend(chosen);
+                if !copying {
+                    retained.insert(row.id.clone(), other);
+                }
+            }
+            edits.insert(row.id.clone(), changes);
+        }
+
+        let mut entries = BTreeMap::new();
+        let mut added = Vec::new();
+        for row in &mut data.records {
+            if let Some(mut changes) = edits.remove(&row.id) {
+                remap(row, &mut changes, &copies);
+                if let Some(id) = copies.get(&row.id) {
+                    let mut next = duplicate(row, id, author);
+                    write_fields(&mut next, &changes, author);
+                    added.push(next);
+                    if let Some(kept) = retained.remove(&row.id) {
+                        write_fields(row, &kept, author);
+                    }
+                } else {
+                    let written = write_fields(row, &changes, author);
+                    if row.id == target {
+                        entries = written;
+                    }
+                }
+            }
+            if row.kind == "case" {
+                super::split::expand(row, &copies, author);
+            } else if row.kind == "line" {
+                append(row, &copies, author);
+            }
+            if row.id != target && model.get(&row.id) != Some(row) {
+                related.push(row.id.clone());
+            }
+        }
+        for row in added {
+            related.push(row.id.clone());
+            data.records.push(row);
+        }
+        Ok(entries)
+    }
+
+    pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {
+        for id in related {
+            let row = model.get(id).unwrap();
+            if row.kind == "node" {
+                fields::check_incident_spans(model, row)?;
+            }
+        }
+        for id in &self.pipes {
+            let name = self.identities.as_ref().map_or(id, |map| &map[id]);
+            component::check_span(model, model.get(name).unwrap())?;
+        }
+        Ok(())
+    }
+}
+
+fn linked(row: &Record, key: &str, selected: &Ids) -> bool {
+    row.text(key).is_some_and(|id| selected.contains(id))
+}
+
+fn attachments(model: &Model, selected: &mut Ids, copying: bool) -> Result<Ids, String> {
+    let rows = &model.records().records;
+    for row in rows {
+        if linked(row, "replaces_span", selected) {
+            selected.insert(row.id.clone());
+        }
+    }
+    let mut shared = Ids::new();
+    let mut original_frames = Ids::new();
+    let mut joint_parts = Ids::new();
+    for row in rows {
+        if row.kind == "expansion_joint" {
+            let parts = if selected.contains(&row.id) {
+                &mut joint_parts
+            } else {
+                &mut original_frames
+            };
+            for name in ["end_i_axes", "end_j_axes", "joint_axes"] {
+                if let Some(id) = row.text(name) {
+                    parts.insert(id.into());
+                }
+            }
+            parts.extend(row.list("rods").unwrap_or_default().iter().cloned());
+        }
+        if selected.contains(&row.id) {
+            selected.extend(row.list("ends").unwrap_or_default().iter().cloned());
+        }
+        if linked(row, "element", selected) || linked(row, "node", selected) {
+            selected.insert(row.id.clone());
+        }
+    }
+    shared.extend(joint_parts.intersection(&original_frames).cloned());
+    selected.extend(joint_parts);
+    for row in rows {
+        if linked(row, "support", selected) {
+            selected.insert(row.id.clone());
+        }
+        if copying {
+            if let Some(ids) = row.list("members") {
+                if ids.iter().any(|id| selected.contains(id)) {
+                    if ids.iter().any(|id| !selected.contains(id)) {
+                        return Err(format!(
+                            "Include the complete pressure region {} when copying",
+                            row.id
+                        ));
+                    }
+                    selected.insert(row.id.clone());
+                    selected.extend(row.list("terminals").unwrap_or_default().iter().cloned());
+                }
+            }
+        }
+    }
+    Ok(shared)
+}
+
+fn targets(row: &Record, selected: &Ids) -> (Values, Values) {
+    let mut chosen = Values::new();
+    let mut other = Values::new();
+    let mut active = false;
+    let mut rest = false;
+    for key in ["elements", "spans", "regions"] {
+        if let Some(ids) = row.list(key) {
+            let (a, b): (Vec<String>, Vec<String>) =
+                ids.iter().cloned().partition(|id| selected.contains(id));
+            active |= !a.is_empty();
+            rest |= !b.is_empty();
+            chosen.insert(key.into(), Datum::List(a));
+            other.insert(key.into(), Datum::List(b));
+        }
+    }
+    if !active {
+        chosen.clear();
+    }
+    if !rest {
+        other.clear();
+    }
+    (chosen, other)
+}
+
+fn append(line: &mut Record, copies: &Names, author: Author) {
+    if let Some(items) = line.list("elements") {
+        let mut list = items.to_vec();
+        list.extend(items.iter().filter_map(|id| copies.get(id).cloned()));
+        if list != items {
+            write_fields(
+                line,
+                &Values::from([("elements".into(), Datum::List(list))]),
+                author,
+            );
+        }
+    }
+}
+
+fn remap(row: &Record, changes: &mut Values, copies: &Names) {
+    let spec = &MODEL.records[&row.kind];
+    for (key, field) in &row.fields {
+        let Some(entered) = &field.entered else {
+            continue;
+        };
+        let form = MODEL.types[&spec.fields[key]].form;
+        let value = changes.get(key).unwrap_or(&entered.value);
+        match (form, value) {
+            (Form::Reference, Datum::Text(id)) => {
+                if let Some(next) = copies.get(id) {
+                    changes.insert(key.clone(), Datum::Text(next.clone()));
+                }
+            }
+            (Form::References, Datum::List(ids)) => {
+                let mapped: Vec<_> = ids
+                    .iter()
+                    .map(|id| copies.get(id).unwrap_or(id).clone())
+                    .collect();
+                if mapped != *ids {
+                    changes.insert(key.clone(), Datum::List(mapped));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn duplicate(row: &Record, id: &str, author: Author) -> Record {
+    let mut copy = row.clone();
+    copy.id = id.into();
+    copy.source = source(author);
+    copy.kept.clear();
+    copy.fields.remove("number");
+    copy.fields.remove("source_frame");
+    for field in copy.fields.values_mut() {
+        if let Some(entry) = &mut field.entered {
+            let mut new = source(author);
+            if let Origin::Library { .. } | Origin::Proposed { .. } = &entry.source.origin {
+                new.origin = entry.source.origin.clone();
+            }
+            new.note = entry.source.note.clone();
+            entry.source = new;
+        }
+    }
+    copy
+}
