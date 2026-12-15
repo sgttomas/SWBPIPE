@@ -44,7 +44,8 @@ def main() -> int:
     change.arguments(parser)
     args = parser.parse_args()
     product = ROOT / "product"
-    native = workspace.native_graph(product)
+    detached = order.detached(ROOT)
+    native = workspace.native_graph(product, detached=detached)
     if not args.run:
         packages = workspace.query(product, workspace.npm(), "query", ".workspace", "--package-lock-only")
         window = {p["location"] for p in packages}
@@ -52,6 +53,7 @@ def main() -> int:
         print(json.dumps([*builds(sorted(window)), *commands], indent=2))
         return 0
 
+    rust_inputs.sources(product, native, detached=detached)
     with tempfile.TemporaryDirectory(prefix="swbpipe-") as scratch:
         stage = Path(scratch) / "product"
         target = ["--target-dir", str(Path(scratch) / "target")]
@@ -73,7 +75,7 @@ def main() -> int:
                 output = subprocess.check_output([*command, "--target-dir", str(built),
                                                   "--message-format=json-render-diagnostics"],
                                                  cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
-                rust_inputs.compiled(product, built, native, output, detached=order.detached(ROOT))
+                rust_inputs.compiled(product, built, native, output, detached=detached)
                 shutil.rmtree(built)
             else:
                 subprocess.run(command, cwd=stage, check=True)
