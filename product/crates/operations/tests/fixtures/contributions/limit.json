@@ -1,0 +1,19 @@
+{
+  "name": "set_limit",
+  "description": "Edit a limit in the other open document",
+  "effect": {
+    "action": "other",
+    "fields": [
+      "limit"
+    ]
+  },
+  "example": {
+    "target": "item",
+    "values": {
+      "limit": {
+        "value": 37,
+        "unit": "MPa"
+      }
+    }
+  }
+}

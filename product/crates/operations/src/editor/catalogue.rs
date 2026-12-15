@@ -2,7 +2,7 @@
 use open_pipe_stress_canonical_json::model::{definition::MODEL, Datum};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub type Values = BTreeMap<String, Datum>;
 
@@ -131,12 +131,20 @@ pub struct Catalogue(BTreeMap<String, Definition>);
 impl Catalogue {
     /// Read only application resources. Operation calls cannot select this directory.
     pub fn discover(directory: &Path) -> Result<Self, String> {
-        let mut definitions = BTreeMap::new();
         let resources = std::fs::read_dir(directory).map_err(|e| e.to_string())?;
-        for resource in resources {
-            let resource = resource.map_err(|e| e.to_string())?;
-            let path = resource.path();
-            if !resource.file_type().map_err(|e| e.to_string())?.is_file()
+        Self::from_files(resources.map(|item| item.map(|entry| entry.path())))
+    }
+
+    fn from_files(
+        files: impl IntoIterator<Item = std::io::Result<PathBuf>>,
+    ) -> Result<Self, String> {
+        let mut definitions = BTreeMap::new();
+        for resource in files {
+            let path = resource.map_err(|e| e.to_string())?;
+            if !path
+                .symlink_metadata()
+                .map_err(|e| e.to_string())?
+                .is_file()
                 || path.extension().and_then(|s| s.to_str()) != Some("json")
             {
                 return Err(format!("Unexpected operation resource {}", path.display()));
@@ -166,5 +174,21 @@ impl Catalogue {
         self.0
             .get(name)
             .ok_or_else(|| format!("Unknown operation {name}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discovery_refuses_an_unreadable_directory_entry_or_a_disappeared_resource() {
+        let good = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("declarations/rename_line.json");
+        let broken = std::io::Error::other("directory changed");
+        assert_eq!(
+            Catalogue::from_files([Ok(good.clone()), Err(broken)]).unwrap_err(),
+            "directory changed"
+        );
+        assert!(Catalogue::from_files([Ok(good.join("absent.json"))]).is_err());
     }
 }

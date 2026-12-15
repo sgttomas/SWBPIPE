@@ -33,6 +33,26 @@
         "execution/PRODUCT_STRUCTURE.md",
         "core/model_operations/operation_applier/**"
       ]
+    },
+    {
+      "id": "extensions.operations",
+      "argv": ["python3", "-B", "-m", "unittest", "product.checks.operation_examples"],
+      "inputs": [
+        "product/crates/operations/**",
+        "product/crates/model-records/**",
+        "product/crates/units/**",
+        "product/crates/case-solving/**",
+        "product/crates/solver-kernel/**",
+        "product/crates/**/Cargo.toml",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/checks/operation_examples.py",
+        "product/checks/assurance_run.py",
+        "product/checks/changeset.py",
+        "product/checks/generation.py",
+        "product/checks/workspace.py",
+        "product/checks/verdict.py"
+      ]
     }
   ]
 }

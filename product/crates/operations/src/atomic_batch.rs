@@ -119,7 +119,7 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
 
     let mut candidate = None;
     let mut preflight_passed = diagnostics.is_empty();
-    if preflight_passed {
+    if let Some(verified) = operations.filter(|_| preflight_passed) {
         // Opaque token is constructed from the original base, never JSON input.
         match crate::boundary_association::preflight_batch(model, batch) {
             Err(error) => {
@@ -127,8 +127,7 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
                 diagnostics.push(diagnostic(error.code, error.message, vec![batch_id.into()]))
             }
             Ok(context) => {
-                let operations = operations.expect("preflight passed");
-                candidate = staged(model, operations, |current, index, intent| {
+                candidate = staged(model, verified, |current, index, intent| {
                     let fresh_claim = hash_evidence(current);
                     let outcome = crate::apply_operation_in_batch(
                         current,
@@ -161,7 +160,7 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
                             .iter()
                             .map(|d| serde_json::to_value(d).expect("diagnostic serializes")),
                     );
-                    if !success {
+                    let Some(next) = outcome.applied_model.filter(|_| success) else {
                         if !outcome.diagnostics.iter().any(|d| d.severity == "blocking") {
                             diagnostics.push(diagnostic(
                                 "OP-BATCH-STEP-NOT-APPLIED",
@@ -170,8 +169,8 @@ fn run_batch(model: &Value, batch: &Value, claimed: Option<&Value>, apply: bool)
                             ));
                         }
                         return Err(());
-                    }
-                    *current = outcome.applied_model.expect("success checked");
+                    };
+                    *current = next;
                     Ok(())
                 }).ok();
             }
