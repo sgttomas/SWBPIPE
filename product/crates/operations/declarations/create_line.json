@@ -1,0 +1,19 @@
+{
+  "name": "create_line",
+  "description": "Create a line with its ordered elements.",
+  "effect": {
+    "action": "create",
+    "record": "line"
+  },
+  "example": {
+    "target": "outlet-line",
+    "position": 0,
+    "values": {
+      "name": "Bypass",
+      "number": "L3",
+      "elements": [
+        "spare-pipe"
+      ]
+    }
+  }
+}

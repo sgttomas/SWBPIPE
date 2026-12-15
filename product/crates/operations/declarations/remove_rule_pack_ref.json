@@ -1,0 +1,11 @@
+{
+  "name": "remove_rule_pack_ref",
+  "description": "Remove a reference without changing the rule pack.",
+  "effect": {
+    "action": "delete",
+    "record": "rule_pack_ref"
+  },
+  "example": {
+    "target": "earlier-pack"
+  }
+}

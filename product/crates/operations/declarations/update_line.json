@@ -1,0 +1,28 @@
+{
+  "name": "update_line",
+  "description": "Change the ordered members or labels of a line.",
+  "effect": {
+    "action": "enter",
+    "record": "line",
+    "require_change": true,
+    "fields": [
+      "elements",
+      "number",
+      "name",
+      "tags",
+      "notes"
+    ]
+  },
+  "example": {
+    "target": "line",
+    "values": {
+      "elements": [
+        "pipe",
+        "spare-pipe"
+      ],
+      "tags": [
+        "return"
+      ]
+    }
+  }
+}

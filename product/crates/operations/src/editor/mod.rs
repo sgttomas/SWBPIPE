@@ -209,7 +209,7 @@ impl<'a, D: Document> Editor<'a, D> {
                 choices::pressure_choice(&self.model, &next)?;
                 match edit {
                     ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
-                    ModelEdit::Enter("point_load", _) => {
+                    ModelEdit::Enter("point_load", _, _) => {
                         creation::point(&next, next.get(target).unwrap())?
                     }
                     _ => {}

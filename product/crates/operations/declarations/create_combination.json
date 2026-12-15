@@ -1,0 +1,16 @@
+{
+  "name": "create_combination",
+  "description": "Create a combination and state its arithmetic method.",
+  "effect": {
+    "action": "create",
+    "record": "combination"
+  },
+  "example": {
+    "target": "difference",
+    "position": 0,
+    "values": {
+      "method": "algebraic",
+      "name": "Difference"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "add_rule_pack_ref",
+  "description": "Record the identity, version, checksum and status of an existing rule pack.",
+  "effect": {
+    "action": "create",
+    "record": "rule_pack_ref"
+  },
+  "example": {
+    "target": "example",
+    "position": 0,
+    "values": {
+      "name": "Invented check",
+      "version": "1",
+      "checksum": "af9b8c8b5603aa936667814797d0ae608997a7acf7eb223542c1dae6e412f6ff",
+      "redistribution_status": "invented_non_engineering_example"
+    }
+  }
+}

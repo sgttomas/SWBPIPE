@@ -12,9 +12,18 @@ pub type Values = BTreeMap<String, Datum>;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Enter { record: String, fields: Vec<String> },
-    Create { record: String },
-    Delete { record: String },
+    Enter {
+        record: String,
+        fields: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        require_change: Option<bool>,
+    },
+    Create {
+        record: String,
+    },
+    Delete {
+        record: String,
+    },
     Setting {},
     ClearSetting {},
     DisplayUnit {},
@@ -22,7 +31,9 @@ pub enum Action {
     Note {},
     RemoveNote {},
     Confirm {},
-    Other { fields: Vec<String> },
+    Other {
+        fields: Vec<String>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -73,7 +84,7 @@ pub struct Definition {
 pub(super) enum ModelEdit<'a> {
     Create(&'a str, usize, &'a Values, Option<&'a str>),
     Delete(&'a str, Option<&'a str>),
-    Enter(&'a str, &'a Values),
+    Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
     Clear(&'a str, &'a str),
     Weight(&'a str, &'a str, &'a Quantity),
@@ -135,7 +146,7 @@ impl Definition {
             return Err("Each operation needs a name and a description".into());
         }
         let fields = match &self.effect {
-            Action::Enter { record, fields } => {
+            Action::Enter { record, fields, .. } => {
                 let kind = model_kind(record)?;
                 for field in fields {
                     direct_field(field)?;
@@ -162,7 +173,7 @@ impl Definition {
             }
         }
         if let Edit::Model(
-            ModelEdit::Enter(record, values)
+            ModelEdit::Enter(record, values, _)
             | ModelEdit::Set(record, values)
             | ModelEdit::Create(record, _, values, _),
         ) = self.resolve(&self.example)?
@@ -230,11 +241,18 @@ impl Definition {
                 let field = super::choices::weight_field(basis, gravity)?;
                 Ok(Edit::Model(ModelEdit::Weight(field, basis, gravity)))
             }
-            (Action::Enter { record, fields }, Arguments::Enter { values, .. })
-                if allowed(fields, values) =>
-            {
-                Ok(Edit::Model(ModelEdit::Enter(record, values)))
-            }
+            (
+                Action::Enter {
+                    record,
+                    fields,
+                    require_change,
+                },
+                Arguments::Enter { values, .. },
+            ) if allowed(fields, values) => Ok(Edit::Model(ModelEdit::Enter(
+                record,
+                values,
+                require_change.unwrap_or(false),
+            ))),
             (Action::Other { fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
             {

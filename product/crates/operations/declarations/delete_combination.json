@@ -1,0 +1,11 @@
+{
+  "name": "delete_combination",
+  "description": "Remove a combination and its terms if nothing else depends on its result.",
+  "effect": {
+    "action": "delete",
+    "record": "combination"
+  },
+  "example": {
+    "target": "total"
+  }
+}
