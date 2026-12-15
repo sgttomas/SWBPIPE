@@ -1,5 +1,5 @@
 //! Typed component properties are checked where they are written. No modifier is inferred.
-use super::creation::{check_quantity, missing, required, span, station_limit, Range};
+use super::creation::{check_quantity, missing, required, span, station, Range};
 use crate::{bend_authoring::admissible_factor, is_rigid_family_kind};
 use open_pipe_stress_canonical_json::model::{definition::MODEL, Model, Record};
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
@@ -214,13 +214,7 @@ pub(super) fn intensification(model: &Model, row: &Record) -> Result<(), String>
     factor(row, "in_plane")?;
     factor(row, "out_of_plane")?;
     if place == "along" {
-        let at = row
-            .quantity("distance")
-            .ok_or_else(|| missing(row, "distance"))?;
-        check_quantity(row, "distance", Dimension::Length, Range::Nonnegative)?;
-        if element.kind == "pipe" && at.value > station_limit(model, element, &at.unit)? {
-            return Err(format!("{} is beyond the end of {}", row.id, element.id));
-        }
+        station(model, element, row, "distance")?;
     } else if row.entered("distance").is_some() {
         return Err("Only an along-member intensification has a distance".into());
     }

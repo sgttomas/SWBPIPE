@@ -790,3 +790,19 @@ fn a_contributed_case_edit_uses_the_model_validator_and_the_activation_check() {
         assert!(editor.model().get("load").is_some());
     }
 }
+
+#[test]
+fn a_detach_example_checks_both_section_identities_before_editing() {
+    let files = Resources::new();
+    for (old, new) in [
+        (" section", "copy"),
+        ("section", " copy"),
+        ("", "copy"),
+        ("section", ""),
+    ] {
+        let declaration = json!({"name":"test","description":"Try a detach","effect":{"action":"detach_section"},
+            "example":{"target":"pipe","section":old,"copy":new,"position":0}});
+        files.write("invalid.json", &declaration);
+        assert!(files.open().is_err());
+    }
+}

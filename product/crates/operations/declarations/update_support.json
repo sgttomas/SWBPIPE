@@ -5,6 +5,7 @@
     "action": "modify",
     "records": {
       "support": [
+        "notes",
         "node",
         "family",
         "restraints",
