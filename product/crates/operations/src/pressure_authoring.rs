@@ -411,3 +411,37 @@ pub(crate) fn resolve(
         warnings: vec![],
     }))
 }
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn both_editors_check_the_same_moduli_and_the_old_input_still_needs_provenance() {
+        let mut material = json!({
+            "elastic_modulus":{"value":200,"unit":"GPa"},
+            "shear_modulus":{"value":76,"unit":"GPa"}
+        });
+        validate_moduli(&material).unwrap();
+        assert!(validate_material(&material)
+            .unwrap_err()
+            .message
+            .contains("provenance"));
+        material["provenance"] = json!("Invented material");
+        validate_material(&material).unwrap();
+        for (key, value) in [
+            ("elastic_modulus", json!(0.0)),
+            ("elastic_modulus", json!(-1.0)),
+            ("elastic_modulus", json!("200")),
+            ("shear_modulus", json!(-1.0)),
+        ] {
+            let mut invalid = material.clone();
+            invalid[key]["value"] = value;
+            let earlier = validate_material(&invalid).unwrap_err();
+            let native = validate_moduli(&invalid).unwrap_err();
+            assert_eq!(earlier.message, native.message);
+            assert_eq!(earlier.code, native.code);
+        }
+    }
+}

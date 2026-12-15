@@ -695,3 +695,58 @@ fn the_load_and_case_snapshots_follow_each_change_of_position() {
         assert_eq!(editor.model().get("pipe"), initial.get("pipe"));
     }
 }
+
+#[test]
+fn incomplete_or_impossible_existing_records_cannot_supply_a_connection() {
+    let catalogue = catalogue();
+    let mut call = json!({"operation":"connect_pipe_run","id":"add",
+        "arguments":catalogue.operation("connect_pipe_run").unwrap().example});
+    for author in AUTHORS {
+        let mut editor = Editor::new(&catalogue, fixture::document(), ()).unwrap();
+        call["arguments"]["values"]["to_node"] = json!("node");
+        assert!(refused(&mut editor, author, &call.to_string()).contains("node.z"));
+        call["arguments"]["values"]["to_node"] = json!("end");
+        let mut data = fixture::document().records().clone();
+        cantilever::q(
+            cantilever::get(&mut data, "section"),
+            "wall_thickness",
+            100.,
+            "mm",
+        );
+        let mut too_thick =
+            Editor::new(&catalogue, Model::from_records(data).unwrap(), ()).unwrap();
+        assert!(refused(&mut too_thick, author, &call.to_string()).contains("outside radius"));
+        apply(&mut editor, author, &call);
+    }
+}
+
+#[test]
+fn explicit_zero_station_and_spring_with_no_rigid_restraints_are_preserved() {
+    let catalogue = catalogue();
+    let mut calls = cantilever();
+    let values = calls[7]["arguments"]["values"].as_object_mut().unwrap();
+    values.remove("node");
+    values.insert("element".into(), json!("pipe"));
+    values.insert("distance".into(), q(0., "mm"));
+    let spring = create(
+        "create_support",
+        "spring",
+        8,
+        json!({
+        "node":"tip","family":"variable_spring_hanger","hanger_type":"variable_spring_hanger",
+        "restraints":[],"stiffness_axis":"UZ","spring_stiffness":q(14200.,"N/m"),
+        "installed_load":q(250.,"N"),"cold_load":q(220.,"N"),"hot_load":q(190.,"N"),
+        "travel":q(0.25,"m"),"source_reference":"invented suspension"}),
+    );
+    calls.as_array_mut().unwrap().push(spring);
+    for author in AUTHORS {
+        let mut editor = Editor::new(&catalogue, start(), ()).unwrap();
+        apply(&mut editor, author, &calls);
+        let point = editor.model().get("tip-action").unwrap();
+        assert_eq!(point.quantity("distance").unwrap().value, 0.);
+        assert_eq!(point.text("element"), Some("pipe"));
+        let spring = editor.model().get("spring").unwrap();
+        assert!(spring.list("restraints").unwrap().is_empty());
+        assert_eq!(spring.quantity("spring_stiffness").unwrap().value, 14200.);
+    }
+}

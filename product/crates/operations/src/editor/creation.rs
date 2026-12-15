@@ -140,3 +140,34 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         _ => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::{source, write_fields, Values};
+    use open_pipe_stress_canonical_json::model::{Author, Datum};
+
+    #[test]
+    fn coordinates_must_convert_to_metres_before_the_kernel_sees_them() {
+        let mut row = Record {
+            id: "node".into(),
+            kind: "node".into(),
+            source: source(Author::Person),
+            fields: Default::default(),
+            kept: Vec::new(),
+        };
+        let input = |unit: &str| {
+            Values::from([(
+                "x".into(),
+                Datum::Quantity(Quantity {
+                    value: 250.,
+                    unit: unit.into(),
+                }),
+            )])
+        };
+        write_fields(&mut row, &input("Pa"), Author::Person);
+        assert!(length(&row, "x").unwrap_err().contains("conversion"));
+        write_fields(&mut row, &input("mm"), Author::Person);
+        assert_eq!(length(&row, "x").unwrap(), 0.25);
+    }
+}
