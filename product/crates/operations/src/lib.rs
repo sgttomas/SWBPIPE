@@ -28,6 +28,8 @@ mod joint_pressure_authoring;
 mod section_bindings;
 #[cfg(test)]
 mod b7b_transport_tests;
+#[cfg(test)]
+mod browser_validation_tests;
 pub use atomic_batch::{apply_operation_batch, validate_operation_batch};
 pub use display_units::convert_display_quantities;
 pub use library_apply::derived_shear_modulus_pa;
@@ -980,7 +982,7 @@ pub fn apply_operation(
 /// aborts on panic, so a recorded read that traps skips its guard and leaves its table
 /// selection set in this instance; each export clears it before it reads anything.
 /// (`wasm_exports_run_as_outermost_entries` checks that none is missed.)
-#[cfg(feature = "wasm")]
+#[cfg(any(test, feature = "wasm"))]
 mod wasm_api {
     use super::{apply_operation, validate_operation};
     use open_pipe_stress_product_physics::result_export::recorded_tables::entry_scope;
@@ -1032,13 +1034,54 @@ mod wasm_api {
         })
     }
 
+    fn unsupported_document() -> String {
+        json!({
+            "document_kind": super::document_validator::VALIDATION_DOCUMENT_KIND,
+            "blocking": true,
+            "diagnostics": [{
+                "code": super::model_document_version::MODEL_SCHEMA_VERSION_UNSUPPORTED,
+                "severity": "blocking",
+                "path": "schema_version",
+                "message": "The historical browser check accepts only 0.9.0 editor documents.",
+                "affected_refs": [],
+            }],
+        }).to_string()
+    }
+
     #[wasm_bindgen]
     pub fn validate_model_document_json(model_json: &str) -> String {
         entry_scope(|| {
-            match parse_input("model", model_json) {
-                Ok(model) => super::document_validator::validation_report(&model).to_string(),
-                Err(error) => error,
+            use super::document_validator::{has_blocking, validate_historical_slots, VALIDATION_DOCUMENT_KIND};
+            use open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION;
+            use serde::Deserialize;
+
+            // Why: Read only the version before any value parser can collapse keys or round an engineering input.
+            #[derive(Deserialize)]
+            struct Header {
+                schema_version: String,
             }
+
+            let header = match serde_json::from_str::<Header>(model_json) {
+                Ok(header) => header,
+                Err(error) if error.is_data() => return unsupported_document(),
+                Err(error) => return input_error("model", error.to_string()),
+            };
+            if header.schema_version != MODEL_SCHEMA_VERSION {
+                return unsupported_document();
+            }
+            let model = match parse_input("model", model_json) {
+                Ok(model) => model,
+                Err(error) => return error,
+            };
+            if !model.is_object() || model.get("records").is_some() {
+                return unsupported_document();
+            }
+            let diagnostics = validate_historical_slots(&model);
+            json!({
+                "document_kind": VALIDATION_DOCUMENT_KIND,
+                "blocking": has_blocking(&diagnostics),
+                "diagnostics": diagnostics,
+            }).to_string()
         })
     }
 
@@ -6037,7 +6080,6 @@ fn resolve_create_primitive_load(
 
 #[allow(clippy::too_many_arguments)]
 use open_pipe_stress_product_physics::document_members as pp_members;
-use open_pipe_stress_product_physics::operating_conditions as pp_conditions;
 use open_pipe_stress_product_physics::hydrostatic as pp_hydrostatic;
 
 /// Model document 0.9.0: authoring a member whose slice has not landed is refused by its

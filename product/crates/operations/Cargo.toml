@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # Browser-engine build (DEC-020 / ADR-0001): wasm-bindgen JSON-string exports.
-# The all-features build checks these exports alongside the native tests.
+# Native unit tests call the same exported functions without a browser.
 wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
@@ -29,3 +29,6 @@ sha2 = "0.10"
 # Pinned exactly: the wasm-bindgen CLI version must match the crate version
 # (see docs/BUILD_AND_RELEASE.md and apps/desktop wasm build script).
 wasm-bindgen = { version = "=0.2.123", optional = true }
+
+[dev-dependencies]
+wasm-bindgen = "=0.2.123"

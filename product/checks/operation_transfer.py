@@ -1,10 +1,12 @@
 """Trace the editor transfer and check the removal of its audit and result readers."""
+from contextlib import redirect_stdout
 from dataclasses import replace
+from io import StringIO
 from pathlib import Path
 import json
 import unittest
 
-from product.checks import changeset, departures, hygiene, lineage, structure, workspace
+from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
 from product.runner.verification.history import history, tree
 
 EARLIER = "core/model_operations/operation_applier/"
@@ -60,11 +62,17 @@ def body(node):
 
 
 def removed(root):
-    names = {"retained_semantics_binding", "open_pipe_stress_report_standing"}
+    names = {"retained_semantics_binding", "open_pipe_stress_report_standing",
+             "reader_verdict", "retained_precision", "semantic_contract"}
     bodies = {}
     for file in sorted(LEFT | {"src/lib.rs"}):
         data = blob(root, lineage.BASELINE, EARLIER + file)
-        for name, node in functions(hygiene.parse_source(file, data).root_node):
+        source = hygiene.parse_source(file, data).root_node
+        if file == "src/lib.rs":
+            for item in source.named_children:
+                if item.type == "use_declaration" and 38 <= item.start_point.row + 1 <= 42:
+                    names.update(n.text.decode() for n in hygiene._walk(item) if n.type == "identifier")
+        for name, node in functions(source):
             # Why: The original editor embeds native readers and browser wrappers in its library entry.
             line = node.start_point.row + 1
             if file == "src/lib.rs" and not (990 <= line <= 1170 or 1255 <= line <= 1266 or 1445 <= line <= 1575):
@@ -85,12 +93,12 @@ def detached(path, data, names, bodies):
     if not path.endswith(".rs"):
         return
     root = hygiene.parse_source(path, data).root_node
-    for node in hygiene._walk(root):
-        if node.type == "identifier" and node.text.removeprefix(b"r#").decode() in names:
-            raise ValueError(f"{path}:{node.start_point.row + 1}: excluded name {node.text.decode()}")
     for _, node in functions(root):
         if original := bodies.get(body(node)):
             raise ValueError(f"{path}:{node.start_point.row + 1}: copy of {original}")
+    for node in hygiene._walk(root):
+        if node.type in {"identifier", "type_identifier"} and node.text.removeprefix(b"r#").decode() in names:
+            raise ValueError(f"{path}:{node.start_point.row + 1}: excluded name {node.text.decode()}")
 
 
 def graph(data, directory):
@@ -197,6 +205,33 @@ class Transfer(unittest.TestCase):
                           if n == "model_checks_owned")
         with self.assertRaisesRegex(ValueError, "copy of"):
             detached(path, node.text.replace(name.encode(), b"renamed", 1), *self.excluded)
+
+    def test_absent_readers_and_audit_constants(self):
+        path = OPERATIONS + "src/nested/omitted.rs"
+        exports = blob(self.root, lineage.BASELINE, EARLIER + "src/lib.rs").splitlines()[37:42]
+        names = [word for word in b" ".join(exports).replace(b",", b" ").split()
+                 if word.startswith(b"MODEL_CHECKS_")]
+        self.assertEqual(len(names), 5)
+        for name in names:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "excluded name"):
+                detached(path, b"pub const " + name + b": usize = 0;", *self.excluded)
+        for module in ("retained_precision", "reader_verdict", "semantic_contract"):
+            for code in (
+                f"fn show() {{ open_pipe_stress_product_physics::result_export::{module}::read(); }}",
+                f"pub use open_pipe_stress_product_physics::result_export::{{{module} as read}};",
+            ):
+                with self.subTest(code=code), self.assertRaisesRegex(ValueError, "excluded name"):
+                    detached(path, code.encode(), *self.excluded)
+        detached(path, b'const TAG: &str = "reader_verdict";', *self.excluded)
+
+    def test_transfer_does_not_claim_extension_examples(self):
+        path = OPERATIONS + selection.DECLARATION
+        checks = selection.parse(path, blob(self.root, self.head, path).decode())
+        transfer, = [c for c in checks if "product.checks.operation_transfer" in c.argv]
+        output = StringIO()
+        with redirect_stdout(output):
+            selection.report(selection.Plan(set(), (transfer,), False, ()), [transfer])
+        self.assertIn("No check yet for extension examples (extensions)", output.getvalue())
 
     def test_build_graph(self):
         directory = self.root / OPERATIONS

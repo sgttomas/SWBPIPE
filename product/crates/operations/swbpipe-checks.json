@@ -1,7 +1,7 @@
 {
   "checks": [
     {
-      "id": "extensions.operations-transfer",
+      "id": "operations-transfer",
       "argv": ["python3", "-B", "-m", "unittest", "product.checks.operation_transfer"],
       "inputs": [
         "product/crates/operations/**",
@@ -16,10 +16,20 @@
         "product/checks/departures.py",
         "product/checks/hygiene.py",
         "product/checks/lineage.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/inherited.py",
+        "product/checks/model_projections.py",
+        "product/checks/order.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/selection.py",
         "product/checks/structure.py",
         "product/checks/workspace.py",
         "product/checks/verdict.py",
         "product/runner/verification/history.py",
+        "product/reference/capture/instrument.py",
+        "product/reference/capture/python_suites.py",
+        "product/reference/capture/suites.py",
+        "product/reference/raw/**",
         "execution/PRODUCT_STRUCTURE.md",
         "core/model_operations/operation_applier/**"
       ]
