@@ -1,6 +1,6 @@
 //! Creation checks after resolving the candidate's typed fields and references.
 use crate::geometry_operations::convert;
-use crate::pipe_reconnect::{kernel_orientation, OrientationFault};
+use crate::pipe_reconnect::{kernel_span, OrientationFault};
 use crate::{pressure_authoring, rich_authoring};
 use open_pipe_stress_canonical_json::model::{Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
@@ -74,7 +74,7 @@ fn material(row: &Record) -> Result<(), String> {
     pressure_authoring::validate_moduli(&values).map_err(|e| e.message)
 }
 
-pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
+pub(super) fn span(model: &Model, row: &Record, oriented: bool) -> Result<f64, String> {
     let referent = |name: &str| required(row, name).map(|id| model.get(id).unwrap());
     let from = position(referent("from_node")?)?;
     let to = position(referent("to_node")?)?;
@@ -83,14 +83,23 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
             .map(|q| q.value)
             .ok_or_else(|| missing(row, key))
     };
-    let y = [axis("local_y_x")?, axis("local_y_y")?, axis("local_y_z")?];
-    kernel_orientation(from, to, "m", Some(y)).map_err(|fault| match fault {
+    let y = if oriented {
+        Some([axis("local_y_x")?, axis("local_y_y")?, axis("local_y_z")?])
+    } else {
+        None
+    };
+    kernel_span(from, to, "m", y).map_err(|fault| match fault {
         OrientationFault::Chord(detail) => format!("Cannot connect {}: the chord {detail}", row.id),
         OrientationFault::Orientation(error) => {
             format!("Invalid local y reference on {}: {error:?}", row.id)
         }
-    })?;
-    section(referent("section")?)?;
+    })
+}
+
+pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
+    span(model, row, true)?;
+    let id = required(row, "section")?;
+    section(model.get(id).unwrap())?;
     required(row, "material")?;
     Ok(())
 }
@@ -107,12 +116,17 @@ fn support(row: &Record) -> Result<(), String> {
     Ok(())
 }
 
-fn point(row: &Record) -> Result<(), String> {
+fn point(model: &Model, row: &Record) -> Result<(), String> {
     required(row, "axes")?;
     if row.text("node").is_none() {
-        required(row, "element")?;
-        if length(row, "distance")? < 0.0 {
+        let id = required(row, "element")?;
+        let distance = length(row, "distance")?;
+        if distance < 0.0 {
             return Err("The station precedes the start of the element".into());
+        }
+        let element = model.get(id).unwrap();
+        if element.kind == "pipe" && distance > span(model, element, false)? {
+            return Err(format!("The station is beyond the end of {id}"));
         }
     }
     if ![
@@ -133,7 +147,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "section" => section(row),
         "material" => material(row),
         "support" => support(row),
-        "point_load" => point(row),
+        "point_load" => point(model, row),
         "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())
         }

@@ -54,6 +54,15 @@ field leaves the question unanswered. A point action names its case as
 well as its own target. Adding or removing the action updates both
 records together. Removing an action still used by another case fails.
 Removing a case leaves the actions available as separate records.
+A station on a straight pipe must be between its endpoints, inclusive.
+The editor checks this against the kernel length in metres. A curved
+member has a different station measure. Saving a station does not enable
+the straight solver to solve a member-station load.
+
+Ordinary entries cannot supply imported or section-derived bare weight
+or write its selection and conversion directly. Use the weight choice
+once the source is available. A manually entered weight has a separate
+field.
 
 Each affected model record has a before and an after snapshot in the
 receipt, with its position in that state. Creation has no before snapshot.

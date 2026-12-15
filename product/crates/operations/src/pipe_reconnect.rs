@@ -285,6 +285,10 @@ pub(crate) enum OrientationFault {
 /// neither reads (section validity is the solve's separate check).
 /// `y = None` checks the chord only.
 pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<(), OrientationFault> {
+    kernel_span(from, to, unit, y).map(drop)
+}
+
+pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<f64, OrientationFault> {
     let metres = |point: Vec3| -> Result<Vec3, OrientationFault> {
         let mut out = [0.0; 3];
         for i in 0..3 {
@@ -299,8 +303,8 @@ pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec
         section: FrameSection::new(1.0, 1.0, 1.0, 1.0, 1.0, 1.0).expect("unit placeholder section is valid"),
         y_reference: y.unwrap_or([0.0, 0.0, 0.0]),
     };
-    match element.length() {
-        Ok(length) if length.is_finite() => {}
+    let length = match element.length() {
+        Ok(length) if length.is_finite() => length,
         Ok(length) => return Err(OrientationFault::Chord(format!("is nonfinite (|x| = {length:e} m)"))),
         Err(_) => {
             let chord = sub(element.node_j.coordinates, element.node_i.coordinates);
@@ -309,11 +313,11 @@ pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec
                 norm(chord)
             )));
         }
-    }
+    };
     if y.is_none() {
-        return Ok(());
+        return Ok(length);
     }
-    element.orientation().map(|_| ()).map_err(|error| match error {
+    element.orientation().map(|_| length).map_err(|error| match error {
         FrameKernelError::NonFiniteInput { name: "local_x_axis", .. } => OrientationFault::Chord("is nonfinite".into()),
         other => OrientationFault::Orientation(other),
     })

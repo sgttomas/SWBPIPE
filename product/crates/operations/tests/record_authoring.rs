@@ -750,3 +750,93 @@ fn explicit_zero_station_and_spring_with_no_rigid_restraints_are_preserved() {
         assert_eq!(spring.quantity("spring_stiffness").unwrap().value, 14200.);
     }
 }
+
+#[test]
+fn ordinary_connections_cannot_supply_imported_or_derived_weight_evidence() {
+    let catalogue = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&catalogue, fixture::document(), ()).unwrap();
+        let connect = json!({"id":"add","operation":"connect_pipe_run","arguments":catalogue.operation("connect_pipe_run").unwrap().example});
+        let earlier = json!({"id":"edit","operation":"rename_line","arguments":{"target":"line","values":{"name":"provisional"}}});
+        for (key, attempt) in [
+            ("bare_basis", json!("imported")),
+            ("conversion_basis", json!("mass_per_length")),
+            ("conversion_gravity", q(9.81, "m/s^2")),
+            ("imported_weight", q(13., "kg/m")),
+            ("section_weight", q(200., "N/m")),
+        ] {
+            let mut forged = connect.clone();
+            forged["arguments"]["values"][key] = attempt;
+            refused(&mut editor, actor, &forged.to_string());
+            refused(&mut editor, actor, &json!([earlier, forged]).to_string());
+        }
+    }
+}
+
+#[test]
+fn the_diagnostic_identifies_the_unanswered_restraints() {
+    let catalogue = catalogue();
+    let missing = bad_record(&cantilever(), 5, "restraints", None);
+    for who in AUTHORS {
+        let mut editor = Editor::new(&catalogue, start(), ()).unwrap();
+        assert_eq!(
+            refused(&mut editor, who, &missing.to_string()),
+            "Missing anchor.restraints"
+        );
+    }
+}
+
+#[test]
+fn an_action_cannot_lie_beyond_the_end_of_a_straight_pipe() {
+    let catalogue = catalogue();
+    let action = bad_record(&cantilever(), 7, "node", None);
+    let action = bad_record(&action, 7, "element", Some(json!("pipe")));
+    for who in AUTHORS {
+        let mut editor = Editor::new(&catalogue, start(), ()).unwrap();
+        for station in [q(2001., "mm"), q(5., "m"), q(7., "ft")] {
+            let invalid = bad_record(&action, 7, "distance", Some(station));
+            assert!(refused(&mut editor, who, &invalid.to_string()).contains("beyond the end"));
+        }
+        let end = bad_record(&action, 7, "distance", Some(q(2., "m")));
+        apply(&mut editor, who, &end);
+        assert_eq!(
+            editor
+                .model()
+                .get("tip-action")
+                .unwrap()
+                .quantity("distance")
+                .unwrap()
+                .value,
+            2.
+        );
+    }
+}
+
+#[test]
+fn a_station_uses_the_straight_chord_only_on_a_pipe_with_known_endpoints() {
+    let list = catalogue();
+    let mut original = fixture::document().records().clone();
+    let mut bend = cantilever::row("bend", "elbow");
+    cantilever::text(&mut bend, "from_node", "origin");
+    cantilever::text(&mut bend, "to_node", "end");
+    original.records.push(bend);
+    let model = Model::from_records(original).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+        let mut load = create(
+            "create_primitive_load",
+            "station",
+            0,
+            json!({
+                "axes":"model","element":"spare-pipe","distance":q(1.,"m"),"moment_x":q(2.,"N*m")
+            }),
+        );
+        load["arguments"]["case"] = json!("case");
+        assert!(refused(&mut editor, actor, &load.to_string()).contains("spare-pipe.from_node"));
+        load["arguments"]["values"]["element"] = json!("elbow");
+        apply(&mut editor, actor, &load);
+        let entered = editor.model().get("station").unwrap();
+        assert_eq!(entered.text("element"), Some("elbow"));
+        assert_eq!(entered.quantity("distance").unwrap().value, 1.);
+    }
+}
