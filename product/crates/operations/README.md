@@ -355,7 +355,10 @@ node stay with the node. Resolve a replacement joint, pressure-region
 membership or a terminal at the departing end before moving it.
 A terminal can refer to a pipe directly or appear in the pipe's list of
 ends. Its node or stated position locates it. An outside pipe can join
-a pressure region only at a declared terminal.
+a pressure region only at a declared terminal. Same-unit coordinates and
+properties compare exactly. When two different units need conversion,
+the comparison allows four binary64 machine epsilons times the larger
+of the two absolute converted values, separately for each component.
 Member actions, end factors, wind fractions and assignments stay on
 their pipe. Reconnecting can change their physical positions and the
 length under a full-span load. Check the resulting layout before applying.

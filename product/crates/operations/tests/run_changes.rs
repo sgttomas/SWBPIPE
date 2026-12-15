@@ -1085,3 +1085,91 @@ fn a_trim_rechecks_each_terminal_and_the_same_quantity_from_all_three_records() 
         assert!(reject(&mut editor, actor, &step).contains("C.z"));
     }
 }
+
+#[test]
+fn converting_terminal_positions_does_not_detach_a_nozzle_or_hide_a_declared_region_end() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (x, unit, at, other_unit) in [
+            (3., "ft", 0.9144, "m"),
+            (914.4, "mm", 3., "ft"),
+            (36., "in", 914.4, "mm"),
+        ] {
+            let mut raw = draw(false, false, false);
+            for id in ["C", "B"] {
+                row(&mut raw, id)["fields"]["x"]["entered"]["value"] = q(x, unit);
+            }
+            attach(
+                &mut raw,
+                "end",
+                "pos-C",
+                json!({"element":"first","x":q(at,other_unit),"y":q(0.,"m"),"z":q(-0.,"in")}),
+            );
+            let before = Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            for step in [move_end("first", "to", "C", "other"), corner()] {
+                assert!(reject(&mut editor, actor, &step).contains("pos-C"));
+            }
+            attach(
+                &mut raw,
+                "pipe",
+                "outside",
+                json!({"from_node":"A","to_node":"other"}),
+            );
+            attach(
+                &mut raw,
+                "pressure_region",
+                "region",
+                json!({"members":["first"],"terminals":["pos-C"]}),
+            );
+            let command = move_end("outside", "to", "other", "C");
+            let model = Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+            let receipt = apply(&mut editor, actor, &command);
+            assert_eq!(editor.model().get("pos-C"), model.get("pos-C"));
+            assert_eq!(
+                restore(editor.model(), &receipt[0]).stored(),
+                model.stored()
+            );
+            row(&mut raw, "pos-C")["fields"]["x"]["entered"]["value"] = q(at + 1e-9, other_unit);
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            assert!(reject(&mut editor, actor, &command).contains("region"));
+            row(&mut raw, "pos-C")["fields"]
+                .as_object_mut()
+                .unwrap()
+                .remove("x");
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            assert!(reject(&mut editor, actor, &command).contains("pos-C.x"));
+        }
+    }
+}
+
+#[test]
+fn cross_unit_thickness_roundoff_does_not_hide_a_real_same_unit_difference() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut raw = draw(false, false, false);
+        let by = raw["project"]["source"].clone();
+        let thickness = |v, u| json!({"entered":{"source":by,"value":q(v,u)}});
+        row(&mut raw, "first")["fields"]["insulation_thickness"] = thickness(3., "ft");
+        row(&mut raw, "next")["fields"]["insulation_thickness"] = thickness(0.9144, "m");
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        apply(&mut editor, actor, &corner());
+        assert_eq!(
+            editor
+                .model()
+                .get("sweep")
+                .unwrap()
+                .quantity("insulation_thickness")
+                .unwrap()
+                .unit,
+            "ft"
+        );
+        row(&mut raw, "next")["fields"]["insulation_thickness"] =
+            thickness(f64::from_bits(3.0_f64.to_bits() + 1), "ft");
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &corner()).contains("insulation_thickness"));
+    }
+}

@@ -80,7 +80,7 @@ impl Connection {
                 return Err(format!("Release {} from {id} before reconnecting", row.id));
             }
             if let Some(members) = row.list("members") {
-                if interior(data, row, members, &self.node) {
+                if interior(data, row, members, &self.node)? {
                     return Err(format!(
                         "Cannot join {id} at {} inside pressure region {}. End the region there first",
                         self.node, row.id
@@ -97,18 +97,37 @@ impl Connection {
     }
 }
 
+fn same_measure(a: &Record, b: &Record, key: &str, x: f64, y: f64) -> bool {
+    let left = a.quantity(key).unwrap();
+    let right = b.quantity(key).unwrap();
+    if left.unit == right.unit {
+        return left.value == right.value;
+    }
+    // Why: Converting two different units to a common scale can round opposite ways.
+    (x - y).abs() <= 4. * f64::EPSILON * x.abs().max(y.abs())
+}
+
+pub(super) fn same_position(a: &Record, b: &Record) -> Result<bool, String> {
+    let left = creation::position(a)?;
+    let right = creation::position(b)?;
+    Ok(["x", "y", "z"]
+        .into_iter()
+        .enumerate()
+        .all(|(i, key)| same_measure(a, b, key, left[i], right[i])))
+}
+
+fn at_node(data: &Draft, end: &Record, node: &str) -> Result<bool, String> {
+    match end.text("node") {
+        Some(id) => Ok(id == node),
+        None => same_position(end, locate(data, node, "node").unwrap()),
+    }
+}
+
 fn check_terminals(data: &Draft, pipe: &Record, node: &str) -> Result<(), String> {
     let ends = pipe.list("ends").unwrap_or_default();
     for end in data.records.iter().filter(|r| r.kind == "end") {
         if end.text("element") == Some(&pipe.id) || ends.contains(&end.id) {
-            let moving = match end.text("node") {
-                Some(id) => id == node,
-                None => {
-                    let at = locate(data, node, "node").unwrap();
-                    creation::position(end)? == creation::position(at)?
-                }
-            };
-            if moving {
+            if at_node(data, end, node)? {
                 return Err(format!("{} still locates the end at {node}", end.id));
             }
         }
@@ -116,7 +135,7 @@ fn check_terminals(data: &Draft, pipe: &Record, node: &str) -> Result<(), String
     Ok(())
 }
 
-fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> bool {
+fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> Result<bool, String> {
     let find = |id: &String| data.records.iter().find(|r| r.id == *id).unwrap();
     let touches = members.iter().any(|id| {
         let member = find(id);
@@ -125,12 +144,14 @@ fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> bo
         });
         span.text("from_node") == Some(node) || span.text("to_node") == Some(node)
     });
-    touches
-        && !region
-            .list("terminals")
-            .unwrap_or_default()
-            .iter()
-            .any(|id| find(id).text("node") == Some(node))
+    if touches {
+        for id in region.list("terminals").unwrap_or_default() {
+            if at_node(data, find(id), node)? {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(touches)
 }
 
 pub(super) fn check_pipe(model: &Model, id: &str) -> Result<(), String> {
@@ -508,7 +529,7 @@ fn agrees(a: &Record, b: &Record, key: &str) -> Result<bool, String> {
         let domain = &MODEL.types[&MODEL.records["pipe"].fields[key]];
         let dimension = Dimension::from_schema_value(&domain.of[0]).unwrap();
         let magnitude = |row| creation::normalized(row, key, dimension, creation::Range::Signed);
-        return Ok(magnitude(a)? == magnitude(b)?);
+        return Ok(same_measure(a, b, key, magnitude(a)?, magnitude(b)?));
     }
     Ok(a.entered(key) == b.entered(key))
 }
