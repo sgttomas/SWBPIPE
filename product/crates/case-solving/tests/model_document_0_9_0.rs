@@ -163,6 +163,22 @@ fn e5_unused_sets_assignments_and_spectra_change_no_published_byte() {
     }
 }
 
+#[test]
+fn a_spectrum_alone_never_enters_a_static_result() {
+    for base in [model(), exact_model()] {
+        let mut annotated = base.clone();
+        annotated["spectra"] = with_unused_members(base.clone())["spectra"].clone();
+        for mode in MODES {
+            let reference = solve(&base, mode);
+            let result = solve(&annotated, mode);
+            assert_eq!(result["status"]["mechanics"], "MECHANICS_SOLVED");
+            for member in ["results", "diagnostics", "status", "summary", "numerical_quality", "formulation_basis"] {
+                assert_same_bytes(&result[member], &reference[member], &format!("{mode:?}: {member}"));
+            }
+        }
+    }
+}
+
 fn support_mut<'a>(document: &'a mut Value, id: &str) -> &'a mut Value {
     document["supports"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == id).unwrap()
 }

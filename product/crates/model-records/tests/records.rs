@@ -752,3 +752,25 @@ fn names_of_malformed_records_stay_with_their_findings() {
         }
     }
 }
+
+#[test]
+fn elongation_diagnostics_distinguish_the_setting_from_its_case_list() {
+    use model_settings::*;
+    let cases = std::collections::HashSet::from(["A"]);
+    let path = "model_settings.pressure_elongation";
+    let list = "model_settings.pressure_elongation.operating_load_cases";
+    let empty = pressure_elongation_refusals([], false, &cases);
+    assert_eq!(empty.len(), 2);
+    assert!(empty[0].message.contains(&format!(
+        "{path} is set on a document without pressure_contract"
+    )));
+    assert!(empty[1].message.contains(&format!("{list} is empty")));
+    let repeated = pressure_elongation_refusals(["A", "X", "A"], true, &cases);
+    assert_eq!(repeated.len(), 2);
+    assert!(repeated[0]
+        .message
+        .contains(&format!("{list} names `A` more than once")));
+    assert!(repeated[1]
+        .message
+        .contains(&format!("{list} names `X`, which is not a load case")));
+}
