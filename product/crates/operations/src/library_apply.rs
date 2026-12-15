@@ -168,8 +168,7 @@ pub(crate) fn writes_modifiers(intent: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// True when the change writes the user-entered bend flexibility factor k
-/// This historical predicate is unused by the editor.
+// Why: D-7 retains this historical predicate for comparison until the library move.
 #[cfg(test)]
 pub(crate) fn writes_flexibility(intent: &Value) -> bool {
     intent

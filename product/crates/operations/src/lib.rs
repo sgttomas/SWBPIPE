@@ -22,7 +22,6 @@ mod pressure_authoring;
 mod project_units_authoring;
 mod rich_authoring;
 mod section_bindings;
-#[cfg(test)]
 mod b7b_transport_tests;
 mod browser_validation_tests;
 
@@ -38,9 +37,7 @@ fn is_rigid_family_kind(kind: &str) -> bool {
     matches!(kind, "valve" | "flange" | "reducer" | "rigid" | "specialty")
 }
 
-/// Schema `Id` pattern from `schemas/model.schema.yaml`
-/// (`^[A-Za-z][A-Za-z0-9_.:-]*$`), implemented directly so the shape check
-/// stays dependency-free.
+// Why: Operation names follow the ASCII identifier rule in the model schema.
 fn is_valid_schema_id(value: &str) -> bool {
     let mut chars = value.chars();
     let Some(first) = chars.next() else {
@@ -49,7 +46,7 @@ fn is_valid_schema_id(value: &str) -> bool {
     if !first.is_ascii_alphabetic() {
         return false;
     }
-    chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | ':' | '-'))
+    chars.all(|ch| ch.is_ascii_alphanumeric() || "_.:-".contains(ch))
 }
 
 fn quantity_value_in_unit(

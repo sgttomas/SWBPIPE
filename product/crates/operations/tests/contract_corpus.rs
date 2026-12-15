@@ -194,7 +194,6 @@ const CONDITION_SET_BLOCK_CODES: [&str; 8] = [
     "OP-CONNECT-PIPE-PAYLOAD-INVALID",
 ];
 
-/// Preserve the coverage floors independently of the historical executable comparison.
 #[test]
 fn the_condition_corpus_keeps_the_accepted_blocked_and_staged_controls() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONDITION_SET_CORPUS);

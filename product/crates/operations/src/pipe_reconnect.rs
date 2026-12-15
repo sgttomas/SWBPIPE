@@ -21,7 +21,6 @@ pub(crate) enum OrientationFault {
     Orientation(FrameKernelError),
 }
 
-/// Check the physical length, and the local orientation when supplied.
 pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<f64, OrientationFault> {
     let metres = |point: Vec3| -> Result<Vec3, OrientationFault> {
         let mut out = [0.0; 3];

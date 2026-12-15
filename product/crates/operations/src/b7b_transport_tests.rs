@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! A section's allowance is an explicit input and remains separate from pressure treatment.
 use crate::editor::{Catalogue, Editor};
 use open_pipe_stress_canonical_json::model::{Author, Model};
