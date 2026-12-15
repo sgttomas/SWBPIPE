@@ -5,7 +5,7 @@ mod beam;
 mod requests;
 #[path = "support/snapshots.rs"]
 mod snapshots;
-use beam::{get, list, q, row, set, text};
+use beam::{get, list, q, row, text};
 use open_pipe_stress_canonical_json::model::*;
 use open_pipe_stress_operation_applier::editor::Editor;
 use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
@@ -334,5 +334,509 @@ fn multiple_copies_relink_each_attachment_once_and_get_no_original_attributes() 
             after.records().records.len(),
             before.records().records.len() + 14
         );
+    }
+}
+
+fn rotate_at_origin(angle: f64) -> Value {
+    let mut op = turn();
+    op["origin"] = json!({"x":0.,"y":0.,"z":0.,"unit":"m"});
+    op["angle"]["value"] = json!(angle);
+    op
+}
+fn single(pipe: &str, operation: Value) -> Value {
+    let mut input = request(operation);
+    input["arguments"]["target"] = json!(pipe);
+    input["arguments"]["run"]["pipes"] = json!([pipe]);
+    input
+}
+#[test]
+fn rotating_and_mirroring_a_tip_force_changes_the_real_reaction_in_both_solvers() {
+    let before = Model::from_records(beam::loaded(1000.)).unwrap();
+    let mut flip = mirror();
+    flip["origin"]["x"] = json!(0.);
+    for actor in AUTHORS {
+        for (movement, reaction, moment, tip) in [
+            (
+                rotate_at_origin(90.),
+                [1000., 0., 400.],
+                [800., 0., -2000.],
+                [-0.49364720160324205, 0., -0.19745888064129685],
+            ),
+            (
+                flip.clone(),
+                [0., -1000., 400.],
+                [0., 800., 2000.],
+                [0., 0.49364720160324205, -0.19745888064129685],
+            ),
+        ] {
+            let after = changed(&before, actor, &single("pipe", movement));
+            assert_eq!(after.get("anchor"), before.get("anchor"));
+            assert_eq!(after.get("tip-action").unwrap().text("node"), Some("tip"));
+            for mode in [
+                PreviewSolverMode::DenseScrutiny,
+                PreviewSolverMode::SparseInteractive,
+            ] {
+                let solved =
+                    serde_json::to_value(solve_straight_model(&after, mode).unwrap()).unwrap();
+                assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED");
+                let reading = |id: &str, unit: &str| {
+                    let value = solved["results"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|r| r["id"] == id)
+                        .unwrap();
+                    assert_eq!(value["unit"], unit);
+                    value["value"].as_f64().unwrap()
+                };
+                for (i, c) in ["x", "y", "z"].into_iter().enumerate() {
+                    close(
+                        reading(&format!("result:support-action:4:case:6:anchor:F{c}"), "N"),
+                        reaction[i],
+                    );
+                    close(
+                        reading(
+                            &format!("result:support-action:4:case:6:anchor:M{c}"),
+                            "N*m",
+                        ),
+                        moment[i],
+                    );
+                    close(reading(&format!("result:disp:tip:u{c}"), "mm"), tip[i]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn general_rotations_and_repeated_turns_agree_with_an_independent_planar_reference() {
+    let mut data = layout();
+    get(&mut data, "guide").fields.remove("restraints");
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        for steps in [1, 4] {
+            let mut commands = Vec::new();
+            for i in 0..steps {
+                let mut angle = turn();
+                angle["angle"] = json!({"value":17.,"unit":"deg"});
+                let mut call = request(angle);
+                call["id"] = json!(format!("rotate-{i}"));
+                commands.push(call);
+            }
+            let after = changed(&before, actor, &json!(commands));
+            let angle = (17. * f64::from(steps)).to_radians();
+            let (s, c) = angle.sin_cos();
+            let expected = [1. + 10. * c - 2. * s, -2. + 10. * s + 2. * c, 3.];
+            let b = coordinates(&after, "B");
+            let bound = 64.
+                * f64::EPSILON
+                * expected[0]
+                    .hypot(expected[1])
+                    .hypot(expected[2])
+                    .max(130f64.sqrt());
+            for i in 0..3 {
+                assert!((b[i] - expected[i]).abs() <= bound);
+            }
+            same(
+                components(after.get("guide").unwrap(), "direction", "1"),
+                [-s, c, 0.],
+            );
+            let (at, force, moment) = resultant(&after, "pull");
+            same(at, [1. + 7. * c, -2. + 7. * s, 3.25]);
+            same(force, [-1000. * s, 1000. * c, 0.]);
+            same(moment, [-215. * c - 60. * s, -215. * s + 60. * c, 6900.]);
+        }
+    }
+}
+
+#[test]
+fn imposed_motion_and_local_actions_follow_their_frames_including_handedness() {
+    let mut d = layout();
+    let p = get(&mut d, "run");
+    vector(p, "local_y", [0., 1., 0.], "1");
+    vector(p, "offset", [1., 2., 3.], "mm");
+    vector(p, "centre_of_gravity", [2., 3., 4.], "in");
+    text(p, "added_weight_axis", "-X");
+    let mut imposed = row("imposed_motion", "motion");
+    text(&mut imposed, "support", "guide");
+    text(&mut imposed, "axes", "model");
+    vector(&mut imposed, "movement", [1., 2., 3.], "mm");
+    vector(&mut imposed, "rotation", [4., 5., 6.], "deg");
+    let mut local = row("occasional_load", "local");
+    text(&mut local, "element", "run");
+    q(&mut local, "distance", 2., "m");
+    text(&mut local, "axes", "local");
+    vector(&mut local, "force", [1., 2., 3.], "N");
+    vector(&mut local, "moment", [4., 5., 6.], "N*m");
+    vector(&mut local, "eccentricity", [10., 20., 30.], "mm");
+    let mut uniform = row("distributed_load", "uniform");
+    text(&mut uniform, "axes", "local");
+    text(&mut uniform, "element", "run");
+    vector(&mut uniform, "", [2., 3., 4.], "N/m");
+    let mut external = uniform.clone();
+    external.id = "body".into();
+    text(&mut external, "axes", "model");
+    let mut end = node("port", [11., -2., 3.]);
+    end.kind = "end".into();
+    text(&mut end, "element", "run");
+    text(&mut end, "node", "J");
+    list(
+        get(&mut d, "C"),
+        "loads",
+        &["pull", "motion", "local", "uniform", "body"],
+    );
+    d.records.extend([imposed, local, uniform, external, end]);
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let turned = changed(&before, actor, &request(turn()));
+        for id in ["local", "uniform", "C"] {
+            assert_eq!(turned.get(id), before.get(id));
+        }
+        same(coordinates(&turned, "port"), coordinates(&turned, "J"));
+        let member = turned.get("run").unwrap();
+        same(components(member, "local_y", "1"), [-1., 0., 0.]);
+        same(components(member, "offset", "mm"), [-2., 1., 3.]);
+        same(components(member, "centre_of_gravity", "in"), [-3., 2., 4.]);
+        assert_eq!(member.text("added_weight_axis"), Some("-Y"));
+        same(
+            components(turned.get("motion").unwrap(), "movement", "mm"),
+            [-2., 1., 3.],
+        );
+        same(
+            components(turned.get("motion").unwrap(), "rotation", "deg"),
+            [-5., 4., 6.],
+        );
+        same(
+            components(turned.get("body").unwrap(), "", "N/m"),
+            [-3., 2., 4.],
+        );
+        let reflected = changed(&before, actor, &request(mirror()));
+        assert_eq!(
+            reflected.get("run").unwrap().text("added_weight_axis"),
+            Some("+X")
+        );
+        let held = reflected.get("local").unwrap();
+        same(components(held, "force", "N"), [1., 2., -3.]);
+        same(components(held, "moment", "N*m"), [-4., -5., 6.]);
+        same(components(held, "eccentricity", "mm"), [10., 20., -30.]);
+        same(
+            components(reflected.get("uniform").unwrap(), "", "N/m"),
+            [2., 3., -4.],
+        );
+        same(
+            components(reflected.get("body").unwrap(), "", "N/m"),
+            [-2., 3., 4.],
+        );
+        same(
+            components(reflected.get("motion").unwrap(), "movement", "mm"),
+            [-1., 2., 3.],
+        );
+        same(
+            components(reflected.get("motion").unwrap(), "rotation", "deg"),
+            [4., -5., -6.],
+        );
+    }
+}
+
+fn inertial_and_wind() -> Draft {
+    let mut d = layout();
+    for (id, element) in [("left-span", "return"), ("fixed-span", "outside")] {
+        let mut span = row("wind_span", id);
+        text(&mut span, "element", element);
+        q(&mut span, "start_fraction", 0.1, "1");
+        q(&mut span, "end_fraction", 0.75, "1");
+        d.records.push(span);
+    }
+    let mut wind = row("wind_load", "wind");
+    text(&mut wind, "axes", "model");
+    vector(&mut wind, "direction", [2., 3., 4.], "1");
+    q(&mut wind, "shape_factor", 1.2, "1");
+    q(&mut wind, "uniform_pressure", 3., "kPa");
+    list(&mut wind, "spans", &["left-span", "fixed-span"]);
+    let mut quake = row("seismic_load", "quake");
+    list(&mut quake, "elements", &["run", "return", "outside"]);
+    text(&mut quake, "axes", "model");
+    q(&mut quake, "acceleration_x", 2., "m/s^2");
+    q(&mut quake, "acceleration_y", 0.3, "m/s^2");
+    let mut gravity = row("seismic_load", "g-load");
+    list(&mut gravity, "elements", &["return"]);
+    text(&mut gravity, "axes", "model");
+    q(&mut gravity, "gravity", 9.81, "m/s^2");
+    vector(&mut gravity, "g", [0.25, 0.5, 0.75], "1");
+    let mut fixed = wind.clone();
+    fixed.id = "fixed".into();
+    fixed.fields.remove("spans");
+    list(&mut fixed, "elements", &["outside"]);
+    let mut thermal = row("temperature_load", "thermal");
+    q(&mut thermal, "temperature", 100., "degC");
+    list(&mut thermal, "elements", &["return", "outside"]);
+    let mut weight = row("weight_load", "gravity");
+    list(&mut weight, "elements", &["run"]);
+    q(&mut weight, "gravity", 9.81, "m/s^2");
+    list(&mut weight, "parts", &["pipe"]);
+    let case = get(&mut d, "C");
+    list(
+        case,
+        "loads",
+        &[
+            "pull", "wind", "quake", "g-load", "fixed", "thermal", "gravity",
+        ],
+    );
+    list(case, "resisted_loads", &["quake", "wind"]);
+    case.fields.get_mut("resisted_loads").unwrap().offered =
+        Some(Datum::List(vec!["quake".into()]));
+    d.records
+        .extend([wind, quake, gravity, fixed, thermal, weight]);
+    d
+}
+
+#[test]
+fn moving_a_subset_partitions_shared_directional_actions_without_reorienting_the_rest() {
+    let model = Model::from_records(inertial_and_wind()).unwrap();
+    for actor in AUTHORS {
+        let moved = changed(&model, actor, &request(turn()));
+        let fixed = moved.get("wind").unwrap();
+        assert_eq!(fixed.list("spans").unwrap(), ["fixed-span"]);
+        same(components(fixed, "direction", "1"), [2., 3., 4.]);
+        let wind = moved.get("run:wind").unwrap();
+        assert_eq!(wind.list("spans").unwrap(), ["left-span"]);
+        same(components(wind, "direction", "1"), [-3., 2., 4.]);
+        assert_eq!(number_of(&moved, "wind_load"), 3);
+        let quake = moved.get("run:quake").unwrap();
+        assert_eq!(quake.list("elements").unwrap(), ["run", "return"]);
+        close(num(quake, "acceleration_x", "m/s^2"), -0.3);
+        close(num(quake, "acceleration_y", "m/s^2"), 2.);
+        let fixed = moved.get("quake").unwrap();
+        assert_eq!(fixed.list("elements").unwrap(), ["outside"]);
+        assert_eq!(num(fixed, "acceleration_x", "m/s^2"), 2.);
+        assert_eq!(num(fixed, "acceleration_y", "m/s^2"), 0.3);
+        same(
+            components(moved.get("g-load").unwrap(), "g", "1"),
+            [-0.5, 0.25, 0.75],
+        );
+        let case = moved.get("C").unwrap();
+        assert_eq!(
+            case.list("loads").unwrap(),
+            [
+                "pull",
+                "wind",
+                "quake",
+                "g-load",
+                "fixed",
+                "thermal",
+                "gravity",
+                "run:wind",
+                "run:quake"
+            ]
+        );
+        assert_eq!(
+            case.list("resisted_loads").unwrap(),
+            ["quake", "wind", "run:quake", "run:wind"]
+        );
+        assert_eq!(
+            case.fields["resisted_loads"].offered,
+            Some(Datum::List(vec!["quake".into(), "run:quake".into()]))
+        );
+        for id in ["fixed", "left-span", "fixed-span", "thermal", "gravity"] {
+            assert_eq!(moved.get(id), model.get(id));
+        }
+        let shift = changed(&model, actor, &request(offset(0.25, 0., 0., "m")));
+        assert_eq!(shift.records().records.len(), model.records().records.len());
+        for id in ["quake", "wind", "C"] {
+            assert_eq!(shift.get(id), model.get(id));
+        }
+        let copy = changed(&model, actor, &copy_run(turn(), "copy"));
+        for id in ["wind", "quake", "g-load", "gravity", "thermal", "fixed"] {
+            assert_eq!(copy.get(id), model.get(id));
+        }
+        assert!(copy.get("copy-run:fixed").is_none());
+        assert_eq!(
+            copy.get("copy-run:thermal")
+                .unwrap()
+                .list("elements")
+                .unwrap(),
+            ["copy-return"]
+        );
+        assert_eq!(
+            copy.get("copy-run:gravity")
+                .unwrap()
+                .list("elements")
+                .unwrap(),
+            ["copy-run"]
+        );
+        assert_eq!(
+            copy.get("copy-run:wind").unwrap().list("spans").unwrap(),
+            ["copy-run:left-span"]
+        );
+        assert_eq!(
+            copy.get("copy-run:left-span").unwrap().text("element"),
+            Some("copy-return")
+        );
+    }
+}
+
+fn number_of(m: &Model, kind: &str) -> usize {
+    m.records()
+        .records
+        .iter()
+        .filter(|r| r.kind == kind)
+        .count()
+}
+
+#[test]
+fn copies_keep_actual_links_distinct_from_labels_and_reattribute_new_values() {
+    let mut d = layout();
+    let mut a = row("end", "end-a");
+    text(&mut a, "node", "A");
+    text(&mut a, "element", "run");
+    let mut b = row("end", "end-b");
+    text(&mut b, "node", "B");
+    let mut region = row("pressure_region", "pressurised");
+    list(&mut region, "terminals", &["end-a", "end-b"]);
+    list(&mut region, "members", &["run", "return"]);
+    let mut pressure = row("pressure_load", "working");
+    list(&mut pressure, "regions", &["pressurised"]);
+    q(&mut pressure, "pressure", 1., "MPa");
+    list(get(&mut d, "C"), "loads", &["pull", "working"]);
+    list(get(&mut d, "C"), "pressure_regions", &["pressurised"]);
+    list(get(&mut d, "return"), "ends", &["end-b"]);
+    let mut operating = row("operating_values", "hot-run");
+    text(&mut operating, "condition", "hot");
+    text(&mut operating, "element", "return");
+    q(&mut operating, "pressure", 14., "psi");
+    let mut test = row("test_values", "proof");
+    text(&mut test, "reuse_pressure", "hot-run");
+    text(&mut test, "case", "C");
+    text(&mut test, "element", "return");
+    let mut choice = row("support_choice", "setting");
+    text(&mut choice, "support", "guide");
+    text(&mut choice, "case", "C");
+    let mut friction = row("support", "slide");
+    text(&mut friction, "node", "A");
+    text(&mut friction, "normal_support", "guide");
+    text(&mut friction, "family", "friction");
+    let mut pair = row("intensification", "pair");
+    text(&mut pair, "place", "along");
+    text(&mut pair, "element", "run");
+    q(&mut pair, "distance", 7., "m");
+    let src = Origin::Imported {
+        file: "road.pcf".into(),
+        record: "selection".into(),
+    };
+    let original = get(&mut d, "run");
+    text(original, "name", "return");
+    list(original, "tags", &["run", "A"]);
+    list(original, "ends", &["end-a"]);
+    original.source.origin = src.clone();
+    original
+        .fields
+        .get_mut("section")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .origin = src;
+    let library = Origin::Library {
+        file: "lib".into(),
+        version: "1".into(),
+        content_sha256: "a".repeat(64),
+        record: "steel".into(),
+    };
+    original
+        .fields
+        .get_mut("material")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .origin = library.clone();
+    text(get(&mut d, "A"), "number", "109");
+    text(get(&mut d, "A"), "source_frame", "file");
+    d.records.extend([
+        a,
+        b,
+        pressure,
+        region,
+        row("condition", "hot"),
+        test,
+        operating,
+        choice,
+        friction,
+        pair,
+        row("import_frame", "file"),
+        row("node", "c-run:pair"),
+    ]);
+    let original = Model::from_records(d.clone()).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&original, actor, &copy_run(offset(5., 0., 0., "m"), "c"));
+        let pipe = after.get("c-run").unwrap();
+        assert_eq!(pipe.text("name"), Some("return"));
+        assert_eq!(pipe.list("tags").unwrap(), ["run", "A"]);
+        assert_eq!(pipe.list("ends").unwrap(), ["c-run:end-a"]);
+        assert_eq!(pipe.kept, vec![]);
+        let manual = if actor == Author::Person {
+            Origin::Entered {}
+        } else {
+            Origin::EnteredByAssistant {}
+        };
+        assert_eq!(pipe.source.origin, manual);
+        assert_eq!(
+            pipe.fields["section"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .origin,
+            manual
+        );
+        assert_eq!(
+            pipe.fields["material"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .origin,
+            library
+        );
+        assert!(after.get("c-A").unwrap().entered("number").is_none());
+        assert!(after.get("c-A").unwrap().entered("source_frame").is_none());
+        let check = |id: &str, key: &str| after.get(id).unwrap().list(key).unwrap().to_vec();
+        assert_eq!(
+            check("C", "pressure_regions"),
+            ["pressurised", "c-run:pressurised"]
+        );
+        assert_eq!(check("c-run:working", "regions"), ["c-run:pressurised"]);
+        assert_eq!(check("c-run:pressurised", "members"), ["c-run", "c-return"]);
+        assert_eq!(
+            check("c-run:pressurised", "terminals"),
+            ["c-run:end-a", "c-run:end-b"]
+        );
+        for (record, key, want) in [
+            ("end-a", "node", "c-A"),
+            ("end-b", "node", "c-B"),
+            ("end-a", "element", "c-run"),
+            ("pair:", "element", "c-run"),
+            ("hot-run", "element", "c-return"),
+            ("hot-run", "condition", "hot"),
+            ("proof", "reuse_pressure", "c-run:hot-run"),
+            ("proof", "case", "C"),
+            ("setting", "support", "c-run:guide"),
+            ("slide", "normal_support", "c-run:guide"),
+        ] {
+            assert_eq!(
+                after.get(&format!("c-run:{record}")).unwrap().text(key),
+                Some(want)
+            );
+        }
+        assert!(after.get("c-run:pair").unwrap().kind == "node");
+    }
+    list(get(&mut d, "pressurised"), "members", &["run", "outside"]);
+    let original = Model::from_records(d).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, original.clone(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &copy_run(turn(), "x")).contains("pressurised"));
     }
 }
