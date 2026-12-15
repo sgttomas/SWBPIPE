@@ -1179,3 +1179,66 @@ fn a_shallow_slope_remains_splittable_far_from_the_drawing_origin() {
         }
     }
 }
+
+#[test]
+fn an_already_valid_boundary_stays_byte_identical_when_the_cut_rounds_up() {
+    let mut data = geometry();
+    q(get(&mut data, "root"), "x", 0., "ft");
+    q(get(&mut data, "tip"), "x", 10., "ft");
+    let mut area = band("area", Some((0.1, 1.)));
+    q(&mut area, "end", 914.4, "mm");
+    data.records
+        .extend([area, force("point", "point_load", 914.4, "mm")]);
+    for (id, key) in [("area", "end"), ("point", "distance")] {
+        let old = &mut get(&mut data, id)
+            .fields
+            .get_mut(key)
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap()
+            .source;
+        old.origin = Origin::Imported {
+            file: "station.pcf".into(),
+            record: id.into(),
+        };
+        old.note = Some("From file".into());
+    }
+    let model = Model::from_records(data).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut ed = Editor::new(&ops, model.clone(), ()).unwrap();
+        let mut step = split();
+        step["arguments"]["split"]["fraction"] = json!(0.3);
+        let changes = apply(&mut ed, actor, &step);
+        assert_eq!(ed.model().get("point"), model.get("point"));
+        assert_eq!(ed.model().get("area"), model.get("area"));
+        assert_eq!(restore(ed.model(), &changes[0]).stored(), model.stored());
+    }
+}
+
+#[test]
+fn a_different_end_unit_alone_can_produce_roundoff_at_a_cut() {
+    let ops = catalogue();
+    for (end, unit, fraction, cut, bound) in
+        [(3., "ft", 0.5, 0.4572, 0.8), (100., "in", 0.7, 1.778, 2.1)]
+    {
+        let mut data = geometry();
+        q(get(&mut data, "root"), "x", 0., "m");
+        q(get(&mut data, "tip"), "x", end, unit);
+        let mut load = band("after", Some((0., bound)));
+        q(&mut load, "start", cut, "m");
+        data.records.push(load);
+        let before = Model::from_records(data).unwrap();
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+            let mut step = split();
+            step["arguments"]["split"]["fraction"] = json!(fraction);
+            apply(&mut editor, actor, &step);
+            let action = editor.model().get("after").unwrap();
+            assert_eq!(action.text("element"), Some("tail"));
+            assert_eq!(number(action, "start", "m"), 0.);
+            assert!(editor.model().get("tail:after").is_none());
+        }
+    }
+}

@@ -27,13 +27,35 @@ fn coordinate(row: &Record, key: &str) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
+/// Compare finite magnitudes brought to a common scale from different units.
+/// Use the original numbers directly when the units already agree.
+pub fn same_after_conversion(x: f64, y: f64) -> bool {
+    x.is_finite() && y.is_finite() && (x - y).abs() <= 4. * f64::EPSILON * x.abs().max(y.abs())
+}
+
 fn divides_span(a: &Record, join: &Record, b: &Record) -> Option<()> {
     let mut components = Vec::new();
+    let mut at_start = true;
+    let mut at_finish = true;
     for key in ["x", "y", "z"] {
         let start = coordinate(a, key)?;
         let finish = coordinate(b, key)?;
         let point = coordinate(join, key)?;
+        let placed = join.quantity(key).unwrap();
+        let coincides = |node: &Record, magnitude| {
+            let outer = node.quantity(key).unwrap();
+            if placed.unit == outer.unit {
+                placed.value == outer.value
+            } else {
+                same_after_conversion(point, magnitude)
+            }
+        };
+        at_start &= coincides(a, start);
+        at_finish &= coincides(b, finish);
         components.push((finish - start, point - start, start.abs().max(finish.abs())));
+    }
+    if at_start || at_finish {
+        return None;
     }
     // Why: The largest displacement is least sensitive to rounding when recovering the cut fraction.
     let (span, offset, reach) = components

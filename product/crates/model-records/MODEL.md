@@ -13,6 +13,10 @@ largest coordinate difference and checks all three coordinates. Each
 coordinate allows 64 machine epsilons times the larger endpoint magnitude
 on that axis, plus the rounding allowance on the reference axis scaled
 by the absolute slope. A fixed coordinate has no slope contribution.
+An equivalent representation of either outer endpoint cannot serve as
+an interior join. The model and editor allow four machine epsilons of
+relative conversion error across units and compare same-unit coordinates
+exactly.
 It then derives the second segment's original attributes from the first,
 changing only their model identities, and validates the complete state.
 The editor checks the geometry and the positions of attachments.

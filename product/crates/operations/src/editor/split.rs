@@ -4,7 +4,7 @@ use super::{
 };
 use crate::geometry_operations::{add, convert, scale, sub};
 use open_pipe_stress_canonical_json::model::{
-    Author, Datum, Draft, Entry, Model, Quantity, Record,
+    same_after_conversion, Author, Datum, Draft, Entry, Model, Quantity, Record,
 };
 use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
@@ -306,10 +306,11 @@ impl Cut<'_> {
         let remaining = total - q.value;
         let after = if from_cut >= remaining {
             creation::distance(self.node, self.to, &q.unit)? - remaining
-        } else if routing::same_after_conversion(q.value, cut)
+        } else if same_after_conversion(q.value, cut)
             && ["x", "y", "z"].iter().any(|key| {
                 let start = self.from.quantity(key).unwrap();
-                start.unit != q.unit && start.value != self.node.quantity(key).unwrap().value
+                (start.unit != q.unit || self.to.quantity(key).unwrap().unit != q.unit)
+                    && start.value != self.node.quantity(key).unwrap().value
             })
         {
             0.
@@ -320,6 +321,7 @@ impl Cut<'_> {
             cut: quantity(cut, &q.unit),
             after: quantity(after, &q.unit),
             distance: after,
+            needs_clamp: after == 0. && from_cut > 0.,
         })
     }
 
@@ -329,7 +331,7 @@ impl Cut<'_> {
             updates.insert("distance".into(), m.after);
             return Ok(Part::Second);
         }
-        if m.distance == 0. {
+        if m.needs_clamp {
             updates.insert("distance".into(), m.cut);
         }
         Ok(Part::First)
@@ -342,7 +344,7 @@ impl Cut<'_> {
         let start = self.measure(row, "start")?;
         let end = self.measure(row, "end")?;
         if end.distance <= 0. {
-            if end.distance == 0. {
+            if end.needs_clamp {
                 updates.insert("end".into(), end.cut);
             }
             return Ok(Part::First);
@@ -398,6 +400,7 @@ struct Measure {
     cut: Datum,
     after: Datum,
     distance: f64,
+    needs_clamp: bool,
 }
 
 #[cfg(test)]
