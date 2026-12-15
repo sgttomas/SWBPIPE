@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import extraction, numbers, prepare, record_move, recovery, replay
+from . import extraction, numbers, prepare, record_move, recovery, replay, straight
 from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -94,7 +94,9 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         counts["source_recovery"] = recovery.compare(builds)
     reactions = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
+    cantilever = straight.run(builds[1])
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
+                cantilever=cantilever,
                 supplemental_reactions=reactions, additional_trials=added)
 
 
@@ -120,6 +122,8 @@ def main():
             print(f"### Numerical change at `{new}`\n\nCompared with `{old}`. "
                   f"{result['recorded']['cases']:,} recorded cases checked. "
                   f"{result['measured']:,} independent measurements. "
+                  f"{result['cantilever']['checked']} signed cantilever components agreed across "
+                  f"{result['cantilever']['solves']} headless solves. "
                   f"Separately checked {result['supplemental_reactions']:,} reactions on original frame documents "
                   f"and {extra['frames']['reactions_per_mode']:,} per mode on completed L frames. "
                   f"With snubbers installed, {extra['snubber']['refusals']} runs still refused. "
@@ -153,8 +157,8 @@ def main():
                               f"before removal of source recovery. The largest typed error uses "
                               f"{trial['typed']['largest_use']:.4g} times the allowance. "
                               "The public answer meets all 28 values.\n")
-    # Why: Count two change checks without crediting an unmet accuracy requirement.
-    print(json.dumps(dict(passed=2, failed=0, skipped=0)))
+    # Why: The recorded, independent and straight-pipe checks give no credit for an unmet accuracy requirement.
+    print(json.dumps(dict(passed=3, failed=0, skipped=0)))
 
 
 if __name__ == "__main__":

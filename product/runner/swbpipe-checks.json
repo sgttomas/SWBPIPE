@@ -33,6 +33,7 @@
         "product.runner.verification.test_replay",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
+        "product.runner.verification.test_straight",
         "product.runner.verification.test_bindings",
         "product.runner.verification.test_history",
         "product.runner.verification.admission.test_inherited",

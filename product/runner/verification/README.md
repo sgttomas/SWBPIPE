@@ -59,6 +59,16 @@ python3 -B -m product.runner.verification.numerical --extraction \
   --base 42e0bd9970aa6f8a10626aef10148bbedf56371f --head HEAD
 ```
 
+At the introduction of the engineering encoding, the same checks run
+on both fresh builds. The earlier scientific reader and its receipts
+remain comparison evidence. The engineering reader compares canonical
+bytes and hashes on the shared domain and preserves the sign of zero on
+the six requests the earlier reader refused. At the comparison entry an
+integral combination factor re-enters as a binary64 value. Only the
+transient JSON transport can differ in spelling. Re-encoding it must
+yield identical stored bytes. Every admission and solve response must
+match the original, including the exact refusal on a large factor.
+
 The same job checks the original D-1 inventory and the recorded exact
 renames. A Rust source search reads the committed blobs, comparing
 named fields with their types, positional tuple fields in order and enum
@@ -71,8 +81,10 @@ D-9 tests. To run just the source and history check on the extraction
 commit, use `python3 -B -m product.runner.verification.record_move`.
 
 Historical model identifiers and published schema references keep their
-original spelling. The three schema files now live in
-[`model-records/schemas`](../../crates/model-records/schemas). The Python
+original spelling. The original model schema is a
+[comparison fixture](../../crates/model-records/tests/fixtures/preview-model.schema.json).
+The unchanged unit and load-reference schemas and the current field
+catalogue live in [model records](../../crates/model-records/schemas). The Python
 reader of unit dimensions moved to [schema_vocabulary.py](schema_vocabulary.py).
 
 The input census hashes reference, request, entry, case and combination
@@ -86,8 +98,9 @@ publication before SI conversion and the resulting SI quantity. A
 conversion can round two adjacent published values to the same number.
 A smaller error alone earns no exception. At the initial
 transfer and the record move the complete miss sets must agree. The ordinary comparator still
-reports each unmet value. The change check counts only two checks, the
-recorded comparison and preservation of the independent observations.
+reports each unmet value. The change check counts the recorded
+comparison, preservation of the independent observations and the
+headless cantilever trial separately.
 
 For both moves compare the passing observations too. Each
 reader keeps the source identity, original unit and signed number before
@@ -207,3 +220,24 @@ repeat the measurement with them disabled before removing anything.
 stops. A named refusal, an unexercised guard and a stop with no code
 remain distinct. Hints and pressure test ordering, work limits, fallback
 and the direction of calls across the kernel boundary.
+
+## Headless straight-pipe trial
+
+Run `python3 -B -m product.runner.verification.straight` for this trial
+alone. The numerical job also runs it on its candidate build. Each trial
+starts with invented properties, enters two nodes, one straight member
+and an anchor, then a case with an explicit empty pressure-region list
+and a force at its tip. The input passes through the model validator,
+canonical storage, reopening, the in-process solve and the command-line
+runner. No window, operations, project file or assistant is exercised.
+
+The member runs 2 m along +X. Its outside diameter is 0.2 m, wall
+thickness 0.01 m, corrosion allowance zero and elastic modulus 200 GPa.
+The transverse tip loads are +1000 N in Y and −400 N in Z. For each
+transverse component F, the displacement in metres is F L³/(3 E I),
+where I = π (D⁴ − (D − 2t)⁴)/64. The anchor acts on the pipe with
+−F and the negative of the moment of the applied force about the anchor.
+The trial also reverses the Y load. Each run checks global signed
+components in both modes against those hand values through the common
+comparison, using SI, US customary and mixed inputs. A reversed sign or
+an answer from before the change must fail.
