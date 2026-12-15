@@ -2142,15 +2142,23 @@ fn split_states() -> (Draft, Draft) {
         kept("wall", AttributeKind::Numbered),
         kept("wall:", AttributeKind::FreeText),
     ];
-    let before = draft(vec![
+    let mut before = draft(vec![
         pipe.clone(),
         record("node", "a"),
         record("node", "b"),
         record("line", "tail:wall"),
     ]);
+    for (key, value) in [("x", 4.), ("y", 2.), ("z", -1.)] {
+        put(&mut before.records[1], key, q(0., "m"));
+        put(&mut before.records[2], key, q(value, "m"));
+    }
     let mut after = before.clone();
     put(&mut after.records[0], "to_node", text("join"));
-    after.records.push(record("node", "join"));
+    let mut join = record("node", "join");
+    for (key, value) in [("x", 1000.), ("y", 500.), ("z", -250.)] {
+        put(&mut join, key, q(value, "mm"));
+    }
+    after.records.push(join);
     pipe.kept.clear();
     pipe.id = "tail".into();
     put(&mut pipe, "from_node", text("join"));
@@ -2258,4 +2266,60 @@ fn changing_a_pipe_is_not_authority_to_assign_its_file_information_elsewhere() {
         put(&mut changed.records[i], key, value);
         refuse(&before, &changed, "old", "tail");
     }
+}
+
+#[test]
+fn a_new_join_cannot_transfer_imported_bytes_to_an_off_line_pipe() {
+    let (before, after) = split_states();
+    let refuse = |src: &Draft, dst: Draft| {
+        let original = open(src);
+        assert!(original.changed(dst.clone()).is_ok());
+        let problem = original
+            .changed_after_pipe_split(dst, "old", "tail")
+            .unwrap_err();
+        assert_eq!(problem[0].code, "MODEL-SPLIT");
+        assert!(problem[0].message.contains("original chord"));
+        assert_eq!(original.records(), src);
+    };
+    for (axis, v) in [
+        ("x", 0.),
+        ("x", 4.),
+        ("x", -0.01),
+        ("x", 4.01),
+        ("x", 1.5),
+        ("y", 0.5001),
+        ("z", 0.25),
+    ] {
+        let mut off = after.clone();
+        put(&mut off.records[4], axis, q(v, "m"));
+        refuse(&before, off);
+    }
+    for i in [1, 2, 4] {
+        let mut incomplete = before.clone();
+        let mut off = after.clone();
+        if i != 4 {
+            incomplete.records[i].fields.remove("y");
+        }
+        off.records[i].fields.remove("y");
+        refuse(&incomplete, off);
+    }
+    let mut underflow = after.clone();
+    put(&mut underflow.records[4], "y", q(f64::from_bits(1), "mm"));
+    refuse(&before, underflow);
+    let mut base = before.clone();
+    let mut split = after.clone();
+    for value in [&mut base, &mut split] {
+        put(&mut value.records[1], "x", q(3., "ft"));
+        put(&mut value.records[2], "x", q(3., "ft"));
+        put(&mut value.records[1], "z", q(-6., "m"));
+        put(&mut value.records[2], "z", q(-2., "m"));
+    }
+    put(&mut split.records[4], "x", q(0.9144, "m"));
+    put(&mut split.records[4], "z", q(-5., "m"));
+    let line = open(&base)
+        .changed_after_pipe_split(split.clone(), "old", "tail")
+        .unwrap();
+    assert_eq!(line.get("tail").unwrap().kept.len(), 2);
+    put(&mut split.records[4], "x", q(0.9144 + 1e-12, "m"));
+    refuse(&base, split);
 }
