@@ -445,6 +445,14 @@ mod tests {
             fraction: 0.5,
         };
         assert_eq!(cut.measure(&action, "distance").unwrap().distance, 1.);
+        let mut at_join = action.clone();
+        set(&mut at_join, "distance", quantity(1., "mm"), Author::Person);
+        let mut changes = Values::new();
+        assert!(matches!(
+            cut.station(&at_join, &mut changes),
+            Ok(Part::First)
+        ));
+        assert!(changes.is_empty());
         assert!(Cut { node: &huge, ..cut }
             .measure(&action, "distance")
             .is_err());
