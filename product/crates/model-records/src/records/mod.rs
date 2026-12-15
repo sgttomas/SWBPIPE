@@ -882,6 +882,3 @@ pub fn support_stiffness_input(support: &PreviewSupport) -> Option<&SupportStiff
             .and_then(|hanger| hanger.stiffness.as_ref())
     })
 }
-
-#[cfg(test)]
-mod tests;

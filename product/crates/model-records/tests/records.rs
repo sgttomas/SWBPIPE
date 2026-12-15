@@ -1,14 +1,16 @@
 //! Test the record readers at the boundary where wire data becomes typed input.
-use super::case_state::input::{ElementStateInput, FitReferenceInput};
-use super::document_members::{self as dm, DirectionInput};
-use super::model_fields as fields;
-use super::model_settings::{self, ShearModelSetting};
-use super::*;
+use open_pipe_stress_canonical_json::records::case_state::input::{
+    ElementStateInput, FitReferenceInput,
+};
+use open_pipe_stress_canonical_json::records::document_members::{self as dm, DirectionInput};
+use open_pipe_stress_canonical_json::records::model_fields as fields;
+use open_pipe_stress_canonical_json::records::model_settings::{self, ShearModelSetting};
+use open_pipe_stress_canonical_json::records::*;
 use serde_json::{json, Value};
 
 fn document() -> Value {
     serde_json::from_str(include_str!(
-        "../../../../../fixtures/product_preview/invented_demo_model.json"
+        "../../../../fixtures/product_preview/invented_demo_model.json"
     ))
     .unwrap()
 }
@@ -592,8 +594,9 @@ fn spectra_preserve_both_choices_of_axes_and_check_each_number() {
     typed.g_value.as_mut().unwrap().value = f64::INFINITY;
     typed.damping_ratio = f64::NAN;
     typed.points[0] = [f64::INFINITY, f64::NAN];
-    let mut problems = dm::MemberFindings::default();
-    spectra::findings(&[typed], &mut problems);
+    let mut loaded = model(document());
+    loaded.spectra = vec![typed];
+    let problems = dm::model_findings(&loaded);
     let errors = problems.into_vec();
     assert_eq!(
         errors.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
