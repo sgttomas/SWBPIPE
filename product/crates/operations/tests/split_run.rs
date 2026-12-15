@@ -974,3 +974,169 @@ fn a_station_just_inside_a_sloped_pipes_far_end_stays_inside_in_mixed_units() {
         }
     }
 }
+
+#[test]
+fn a_new_cut_boundary_never_inherits_the_original_end_note_or_confirmation() {
+    for actor in AUTHORS {
+        let mut data = geometry();
+        let mut old = beam::source();
+        if actor == Author::Assistant {
+            old.origin = Origin::Imported {
+                file: "invented.pcf".into(),
+                record: "original".into(),
+            };
+        } else {
+            old.author = Author::Assistant;
+            old.pending = true;
+            old.origin = Origin::EnteredByAssistant {};
+        }
+        data.records
+            .extend([band("area", Some((0., 8.))), exposure("wind", 0., 1.)]);
+        for (id, begin, end) in [
+            ("area", "start", "end"),
+            ("wind", "start_fraction", "end_fraction"),
+        ] {
+            for key in [begin, end] {
+                let value = get(&mut data, id)
+                    .fields
+                    .get_mut(key)
+                    .unwrap()
+                    .entered
+                    .as_mut()
+                    .unwrap();
+                value.source = old.clone();
+                value.source.note = Some(format!("Original {key}"));
+            }
+        }
+        let original = Model::from_records(data).unwrap();
+        let after = revised(&original, actor);
+        for (id, field) in [
+            ("tail:area", "start"),
+            ("area", "end"),
+            ("tail:wind", "start_fraction"),
+            ("wind", "end_fraction"),
+        ] {
+            let entry = after.get(id).unwrap().fields[field]
+                .entered
+                .as_ref()
+                .unwrap();
+            assert_eq!(entry.source.author, actor, "{id}.{field}");
+            assert_eq!(entry.source.pending, actor == Author::Assistant);
+            assert_eq!(entry.source.note, None);
+            assert_eq!(entry.source.confirmation, None);
+            assert_eq!(
+                entry.source.origin,
+                if actor == Author::Assistant {
+                    Origin::EnteredByAssistant {}
+                } else {
+                    Origin::Entered {}
+                }
+            );
+        }
+        for (id, key) in [("area", "start"), ("wind", "start_fraction")] {
+            assert_eq!(
+                after.get(id).unwrap().fields[key],
+                original.get(id).unwrap().fields[key]
+            );
+        }
+        assert_eq!(
+            after.get("tail:wind").unwrap().fields["end_fraction"],
+            original.get("wind").unwrap().fields["end_fraction"]
+        );
+    }
+}
+
+#[test]
+fn equal_cross_unit_stations_do_not_invent_a_sliver_or_an_extra_action() {
+    let ops = catalogue();
+    for actor in AUTHORS {
+        for (span, unit, fraction, at) in [(10., "ft", 0.3, 914.4), (1., "m", 0.7, 700.)] {
+            let mut data = geometry();
+            for (id, x) in [("root", 0.), ("tip", span)] {
+                q(get(&mut data, id), "x", x, unit);
+            }
+            let mut first = band("up-to", Some((0.1, 0.5)));
+            q(&mut first, "end", at, "mm");
+            let mut second = band("after", Some((0.5, 0.95)));
+            q(&mut second, "start", at, "mm");
+            let mut case = row("case", "actions");
+            list(&mut case, "loads", &["up-to", "after", "at"]);
+            data.records
+                .extend([first, second, force("at", "point_load", at, "mm"), case]);
+            let before = Model::from_records(data).unwrap();
+            let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+            let mut command = split();
+            command["arguments"]["split"]["fraction"] = json!(fraction);
+            let steps = apply(&mut editor, actor, &command);
+            let after = editor.model();
+            assert_eq!(after.get("actions"), before.get("actions"));
+            assert_eq!(
+                after.records().records.len(),
+                before.records().records.len() + 2
+            );
+            assert_eq!(after.get("at").unwrap().text("element"), Some("pipe"));
+            assert_eq!(after.get("up-to").unwrap().text("element"), Some("pipe"));
+            assert_eq!(after.get("after").unwrap().text("element"), Some("tail"));
+            assert_eq!(number(after.get("after").unwrap(), "start", "mm"), 0.);
+            assert_eq!(restore(after, &steps[0]).stored(), before.stored());
+        }
+        let mut data = geometry();
+        q(get(&mut data, "root"), "x", 0., "m");
+        q(get(&mut data, "tip"), "x", 10., "m");
+        let x = f64::from_bits(4f64.to_bits() + 1);
+        data.records.push(force("beyond", "point_load", x, "m"));
+        let after = revised(&Model::from_records(data).unwrap(), actor);
+        assert_eq!(after.get("beyond").unwrap().text("element"), Some("tail"));
+        assert_eq!(
+            number(after.get("beyond").unwrap(), "distance", "m"),
+            x - 4.
+        );
+    }
+}
+
+#[test]
+fn a_mixed_unit_tip_load_and_a_distributed_draft_survive_without_new_answers() {
+    let ops = catalogue();
+    for actor in AUTHORS {
+        for (start, unit, end, other, length, scale) in [
+            (0., "ft", 3., "ft", 914.4, "mm"),
+            (0., "ft", 12., "ft", 3657.6, "mm"),
+            (1000., "mm", 1.01, "m", 0.01, "m"),
+        ] {
+            let mut data = geometry();
+            q(get(&mut data, "root"), "x", start, unit);
+            q(get(&mut data, "tip"), "x", end, other);
+            let mut draft = band("draft", Some((0., 1.)));
+            q(&mut draft, "end", length, scale);
+            draft.fields.remove("axes");
+            draft.fields.remove("y");
+            let mut pair = row("intensification", "tip-pair");
+            text(&mut pair, "element", "pipe");
+            text(&mut pair, "place", "along");
+            q(&mut pair, "distance", length, scale);
+            data.records
+                .extend([force("pull", "point_load", length, scale), draft, pair]);
+            let before = Model::from_records(data).unwrap();
+            let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+            let mut command = split();
+            command["arguments"]["split"]["fraction"] = json!(0.7);
+            let steps = apply(&mut editor, actor, &command);
+            let after = editor.model();
+            for (id, key) in [
+                ("pull", "distance"),
+                ("tail:draft", "end"),
+                ("tip-pair", "distance"),
+            ] {
+                let item = after.get(id).unwrap();
+                assert_eq!(item.text("element"), Some("tail"));
+                close(number(item, key, scale), length * 0.3);
+            }
+            for id in ["draft", "tail:draft"] {
+                let item = after.get(id).unwrap();
+                assert!(item.entered("axes").is_none());
+                assert!(item.entered("y").is_none());
+            }
+            assert_eq!(restore(after, &steps[0]).stored(), before.stored());
+        }
+    }
+}

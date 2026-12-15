@@ -174,6 +174,13 @@ impl Split {
                     }
                     ids.insert(name.clone());
                     let mut other = continuation(row, &name, author);
+                    // Why: A new boundary at the cut can have the same number as the original outer end.
+                    for (left, right) in [("end", "start"), ("end_fraction", "start_fraction")] {
+                        if updates.contains_key(left) {
+                            row.fields.remove(left);
+                            other.fields.remove(right);
+                        }
+                    }
                     values.insert("element".into(), Datum::Text(self.new_pipe.clone()));
                     write_fields(&mut other, &values, author);
                     companions.insert(row.id.clone(), name);
@@ -206,10 +213,12 @@ impl Split {
         routing::check_pipe(model, &self.new_pipe)?;
         for row in &model.records().records {
             if let Some(id) = row.text("element") {
-                if [first, &self.new_pipe].contains(&id)
-                    && ["wind_span", "distributed_load"].contains(&row.kind.as_str())
-                {
-                    load::check(model, row)?;
+                if [first, &self.new_pipe].contains(&id) {
+                    match row.kind.as_str() {
+                        "wind_span" => load::check(model, row)?,
+                        "distributed_load" => load::interval(model, model.get(id).unwrap(), row)?,
+                        _ => {}
+                    }
                 }
             }
         }
@@ -317,6 +326,12 @@ impl Cut<'_> {
         let remaining = total - q.value;
         let after = if from_cut >= remaining {
             creation::distance(self.node, self.to, &q.unit)? - remaining
+        } else if routing::same_after_conversion(q.value, cut)
+            && ["x", "y", "z"].iter().any(|key| {
+                let start = self.from.quantity(key).unwrap();
+                start.unit != q.unit && start.value != self.node.quantity(key).unwrap().value
+            }) {
+            0.
         } else {
             from_cut
         };
@@ -333,6 +348,9 @@ impl Cut<'_> {
             updates.insert("distance".into(), m.after);
             return Ok(Part::Second);
         }
+        if m.distance == 0. {
+            updates.insert("distance".into(), m.cut);
+        }
         Ok(Part::First)
     }
 
@@ -343,6 +361,9 @@ impl Cut<'_> {
         let start = self.measure(row, "start")?;
         let end = self.measure(row, "end")?;
         if end.distance <= 0. {
+            if end.distance == 0. {
+                updates.insert("end".into(), end.cut);
+            }
             return Ok(Part::First);
         }
         let mut right = Values::from([("end".into(), end.after)]);
