@@ -3,6 +3,7 @@
 mod authoring;
 mod catalogue;
 mod creation;
+mod support;
 use catalogue::{Edit, ModelEdit};
 
 pub use catalogue::{Action, Arguments, Catalogue, Definition, Values};
@@ -202,8 +203,12 @@ impl<'a, D: Document> Editor<'a, D> {
                     .model
                     .changed(candidate)
                     .map_err(|issues| issues[0].message.clone())?;
-                if let ModelEdit::Create(_, _, _, _) = edit {
-                    creation::check(&next, next.get(target).unwrap())?;
+                match edit {
+                    ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
+                    ModelEdit::Enter("point_load", _) => {
+                        creation::point(&next, next.get(target).unwrap())?
+                    }
+                    _ => {}
                 }
                 for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str))
                 {
