@@ -1111,6 +1111,10 @@ fn converting_terminal_positions_does_not_detach_a_nozzle_or_hide_a_declared_reg
             (3., "ft", 0.9144, "m"),
             (914.4, "mm", 3., "ft"),
             (36., "in", 914.4, "mm"),
+            (1., "ft", 12., "in"),
+            (3., "in", 76.2, "mm"),
+            (6., "in", 152.4, "mm"),
+            (22., "ft", 6.7056, "m"),
         ] {
             let mut raw = draw(false, false, false);
             for id in ["C", "B"] {
@@ -1188,5 +1192,65 @@ fn cross_unit_thickness_roundoff_does_not_hide_a_real_same_unit_difference() {
             thickness(f64::from_bits(3.0_f64.to_bits() + 1), "ft");
         let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
         assert!(reject(&mut editor, actor, &corner()).contains("insulation_thickness"));
+    }
+}
+
+#[test]
+fn converting_a_marker_cannot_leave_its_own_terminal_at_the_old_corner() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for named in [true, false] {
+            let mut raw = draw(false, false, true);
+            let mut socket = json!({"x":q(5.,"m"),"y":q(0.,"mm"),"z":q(0.,"ft")});
+            if named {
+                socket["element"] = json!("sweep");
+            } else {
+                let by = raw["project"]["source"].clone();
+                row(&mut raw, "sweep")["fields"]["ends"] =
+                    json!({"entered":{"value":["port"],"source":by}});
+            }
+            attach(&mut raw, "end", "port", socket);
+            let before = Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, before, ()).unwrap();
+            let mut intent = corner();
+            intent["arguments"]["corner"]["mode"] = json!("convert");
+            assert!(reject(&mut editor, actor, &intent).contains("port"));
+        }
+    }
+}
+
+#[test]
+fn an_outside_pipe_cannot_branch_into_an_extra_connection_on_a_region_member() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (kind, key) in [
+            ("tee", "branch_node"),
+            ("branch", "run_node"),
+            ("olet", "branch_node"),
+        ] {
+            let mut raw = draw(false, false, false);
+            attach(
+                &mut raw,
+                "pipe",
+                "outside",
+                json!({"from_node":"A","to_node":"other"}),
+            );
+            attach(
+                &mut raw,
+                kind,
+                "three",
+                json!({"from_node":"A","to_node":"B",key:"C"}),
+            );
+            attach(
+                &mut raw,
+                "pressure_region",
+                "boundary",
+                json!({"members":["three"]}),
+            );
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            let msg = reject(&mut editor, actor, &move_end("outside", "to", "other", "C"));
+            assert!(msg.contains("boundary"));
+        }
     }
 }
