@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 
 from product.reference.archive import identity, inventory
-from product.reference.translator import models, typed_only
+from product.reference.translator import models, translate, typed_only
 
 
 class Partition(unittest.TestCase):
@@ -67,3 +67,24 @@ class Partition(unittest.TestCase):
         collision["model"]["project"]["units"] = {"$binary64": typed_only.NAN}
         with self.assertRaises(ValueError):
             typed_only.marker(collision)
+
+class StoredNumbers(unittest.TestCase):
+    def test_integral_real_factor_and_opaque_values_have_different_roles(self):
+        terms = [{"factor": n} for n in (2**53 - 1, 2**53, -(2**53), 2**53 + 2, 10**80)]
+        terms.extend([{"factor": -0.0}, {"factor": True}, {"factor": "invalid"}, {}])
+        raw = {"model": {"load_cases": [], "combinations": [{"terms": terms}, {}, {"terms": None}],
+                         "provenance": {"factor": 42}}, "materials": []}
+        saved = deepcopy(raw)
+        actual = translate(raw)
+        self.assertEqual(raw, saved)
+        result = actual["model"]["combinations"][0]["terms"]
+        for before, after in zip(terms[:5], result[:5], strict=True):
+            self.assertIs(type(before["factor"]), int)
+            self.assertIs(type(after["factor"]), float)
+            self.assertEqual(float(before["factor"]), after["factor"])
+        self.assertEqual(result[5]["factor"].hex(), "-0x0.0p+0")
+        self.assertIs(result[6]["factor"], True)
+        self.assertEqual(result[7:], terms[7:])
+        self.assertIs(type(actual["model"]["provenance"]["factor"]), int)
+        self.assertEqual(identity(translate(actual)), identity(actual))
+        self.assertIsNot(actual["materials"], raw["materials"])

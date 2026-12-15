@@ -6,7 +6,7 @@ from pathlib import Path
 
 from product.checks import changeset
 from product.reference.archive import attempts, encode, identity
-from product.reference.translator import typed_only
+from product.reference.translator import translate, typed_only
 from . import prepare, replay
 from .expected.population import require
 
@@ -67,6 +67,10 @@ def compare(builds, rows):
         for (key, request), before, after in zip(batch, *responses, strict=True):
             require(key not in accepted, f"{key}: duplicate number trial")
             stored, common = checked(key, request, before, after)
+            if key in keys:
+                _, (original, _, _) = json.loads(after)
+                expected = translate(json.loads(original))
+                require(encode(expected) == encode(json.loads(stored)), f"{key}: solver translation differs")
             if not common:
                 refused.append(key)
             accepted[key] = stored

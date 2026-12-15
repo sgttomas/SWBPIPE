@@ -200,6 +200,14 @@ consuming package. The generated tree and both witness renderings have
 independent declarations in `swbpipe-checks.json`. Only the historical
 fixture generator reads the archived self-weight capture.
 
+The translator preserves the request vocabulary used by the moved solver,
+including deliberately malformed models. A combination factor is a
+binary64 real even when the canonical spelling has no decimal point.
+Other integers, including opaque data printed by earlier diagnostics,
+retain their type. The numerical comparison checks the translator against
+the model reader on the actual stored text. Only the validated engineering
+entry can open editable data.
+
 For the reference system, use `translator.weight.materialize` with the
 product generator before solving. The plan names the original selection,
 gravity and case. It also identifies the single negative control where
