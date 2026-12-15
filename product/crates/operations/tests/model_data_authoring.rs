@@ -556,8 +556,7 @@ fn bend_arc_joins_the_incoming_pipe_line() {
     assert_eq!(codes(&outcome), vec![("MODEL-ASSUMPTION-SUBJECT-MISSING", "warning")]);
 }
 
-/// The applier golden: one applied document per new operation kind, each a
-/// complete document. Its generator description is part of the original bytes.
+// Why: The generator description is part of the original bytes.
 #[test]
 fn applier_golden_records_one_document_per_new_operation_kind() {
     let mut base = every_slot();

@@ -267,7 +267,6 @@ fn contract_corpus_cases_match_the_rust_contract_reference() {
     }
 }
 
-/// Compare one case under the rules at the top of this module.
 fn check_case(case: &Value, case_id: &str) {
     let outcome = run_case(case, case_id);
     let projected = semantic_outcome(&outcome);

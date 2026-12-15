@@ -398,7 +398,6 @@ fn load_state_twin(model: &Value) -> Value {
 /// an ordinary case beside the test case; and their sparse envelopes, committed
 /// as `fixtures/results/hydrostatic_test_*-sparse_interactive.raw.json`. Both
 /// solve in both modes, and the test case reproduces the held reference rows.
-/// Compare both with the original bytes, including the historical generator name.
 #[test]
 fn the_reader_models_are_current() {
     let journey = [set_region, set_test_condition, select_contents].into_iter().fold(generate_self_weight(&fixture()), |model, step| step(&model));

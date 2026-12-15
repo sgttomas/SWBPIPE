@@ -975,7 +975,6 @@ pub fn apply_operation(
 /// structured error envelope (`document_kind`
 /// `openpipestress.desktop.wasm_engine_input_error`) instead of trapping —
 /// the shim surfaces it as an explicit diagnostic, never a silent fallback.
-/// The native feature check compiles the remaining browser exports.
 ///
 /// RT-A4 §10.4: every export runs inside `recorded_tables::entry_scope`. The wasm32 target
 /// aborts on panic, so a recorded read that traps skips its guard and leaves its table
@@ -1033,7 +1032,6 @@ mod wasm_api {
         })
     }
 
-    /// Report validation of the engineering document through the records crate.
     #[wasm_bindgen]
     pub fn validate_model_document_json(model_json: &str) -> String {
         entry_scope(|| {
