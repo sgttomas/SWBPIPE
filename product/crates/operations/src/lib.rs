@@ -65,14 +65,11 @@ fn unit_symbol_matches_dimension(symbol: &str, dimension: Dimension) -> bool {
 
 /// The same human-readable number text used for the original display comparisons.
 pub fn display_number_text(value: f64) -> String {
-    display_number(value)
-}
-
-fn display_number(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{}", value as i64)
+    // Why: The original display renders both signs of zero as 0.
+    if value == 0. {
+        "0".into()
     } else {
-        format!("{value}")
+        value.to_string()
     }
 }
 

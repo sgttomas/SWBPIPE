@@ -82,6 +82,93 @@ def compare_kinds(files, earlier):
     return set(names)
 
 
+def name_sites(root, head, names):
+    """Search every tracked product path, including unreferenced files."""
+    paths = changeset.git(root, "grep", "-I", "-l", "-z", "-F", "-f", "-", head, "--", "product",
+                          data="\n".join(sorted(names)).encode() + b"\n")
+    return {item.decode().split(":", 1)[1] for item in paths.split(b"\0") if item}
+
+
+def other_declarations(path, data, names):
+    """Distinguish a second declaration or dispatcher from a call to the list."""
+    def refuse(name):
+        raise ValueError(f"{path}: second declaration of {name}")
+
+    def resource(value):
+        if isinstance(value, list):
+            for item in value:
+                resource(item)
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in names and isinstance(item, (dict, list)):
+                    refuse(key)
+                if isinstance(item, str) and item in names:
+                    if key in {"name", "kind", "operation"} and value.keys() & {
+                        "effect", "example", "handler", "action", "dispatch", "description"
+                    }:
+                        refuse(item)
+                    if key in {"changeKind", "change_kind"} and "fieldPaths" in value:
+                        refuse(item)
+                resource(item)
+
+    text = data.decode()
+    if text.lstrip().startswith(("{", "[")):
+        try:
+            decoded = json.loads(text)
+        except json.JSONDecodeError:
+            pass
+        else:
+            resource(decoded)
+            return
+    if Path(path).suffix in {".md", ".txt"}:
+        return
+    quoted = re.compile(r"""(["'`])(""" + "|".join(map(re.escape, sorted(names))) + r""")\1""")
+    for hit in quoted.finditer(text):
+        name = hit[2]
+        before, after = text[:hit.start()].rstrip(), text[hit.end():].lstrip()
+        if (after.startswith(":") or ("tests" not in Path(path).parts and after.startswith("=>")) or
+                re.search(r"""(?:\b(?:register|declare|add_operation|register_operation|declare_operation)\s*!?\s*\(|"""
+                          r"""\b(?:name|handler)["']?\s*[:=])\s*$""", before)):
+            refuse(name)
+        if not path.endswith(".rs") or "tests" in Path(path).parts:
+            continue
+        if text.startswith("#![cfg(test)]"):
+            continue
+        # Why: The two historical self-weight planners build requests, and callers may look up a declaration.
+        if re.search(r"""(?:\bdraft\s*\(\s*request\s*,|\bchange_kind\s*:|\.operation\s*\(|["']operation["']\s*:)\s*$""", before):
+            continue
+        refuse(name)
+
+
+def held_entry(path, data):
+    """Check public operation calls and detect an old writer left outside the build."""
+    retired = {
+        "apply_operation", "apply_operation_batch", "validate_operation", "validate_operation_batch",
+        "apply_operation_json", "apply_operation_batch_json", "validate_operation_json",
+        "validate_operation_batch_json", "OperationOutcome", "check_kinds",
+        "requires_user_acceptance", "user_initiated_apply_in_local_session", "acceptance_record",
+        "user_acceptance", "acceptance", "approval",
+    }
+    root = hygiene.parse_source(path, data).root_node
+    for node in hygiene._walk(root):
+        if node.type in {"identifier", "type_identifier", "field_identifier", "string_content"}:
+            token = node.text.removeprefix(b"r#").decode()
+            if token in retired:
+                raise ValueError(f"{path}: retired operation entry or acceptance field {token}")
+    for name, node in functions(root):
+        if not any(c.type == "visibility_modifier" and c.text == b"pub" for c in node.named_children):
+            continue
+        owner = node.parent.parent
+        editor = owner and owner.type == "impl_item" and re.search(rb"\bEditor\b", owner.child_by_field_name("type").text)
+        if not editor and not re.search(r"(?:^|_)(?:apply|check|operation|edit|dispatch)(?:_|$)", name):
+            continue
+        if editor and name == "new":
+            continue
+        for arg in node.child_by_field_name("parameters").named_children:
+            if arg.type == "parameter" and re.search(rb"(?i)\b(?:Model|Draft|Document|Pack|D|Value)\b", arg.text):
+                raise ValueError(f"{path}: {name} takes a document argument {arg.text.decode()}")
+
+
 def catalog_inputs(data):
     """Recover the exact argument constraints used by the historical tests."""
     old = json.loads(data)
@@ -207,6 +294,49 @@ class Transfer(unittest.TestCase):
         for name in omitted:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"Excluded earlier operations.*{name}"):
                 compare_kinds({**files, "extra": json.dumps({"name": name})}, earlier)
+
+    def test_no_second_operation_declaration_in_the_product(self):
+        declarations = {path: blob(self.root, self.head, path) for path in self.present
+                        if path.startswith(OPERATIONS + "declarations/")}
+        names = compare_kinds(declarations, original_kinds(self.root))
+        found = name_sites(self.root, self.head, names)
+        self.assertTrue(declarations.keys() <= found)
+        # Why: The earlier argument specimen is a verbatim extraction tested against its Git object.
+        callers = found - declarations.keys() - {OPERATIONS + "tests/fixtures/earlier-arguments.json"}
+        files = {path: self.present[path][2] for path in callers}
+        data = changeset._blobs(self.root, set(files.values()))
+        for path, key in files.items():
+            other_declarations(path, data[key], names)
+        for path, source in declarations.items():
+            name = json.loads(source)["name"]
+            for suffix, duplicate in [
+                ("unused.json", source),
+                ("nested.json", b'{"operations":[' + source + b']}'),
+                ("earlier.rs", f'fn other(op:&str) {{ match op {{ "{name}" => edit(), _ => () }} }}'.encode()),
+                ("extra.rs", f'const KINDS: &[&str] = &["{name}"];'.encode()),
+                ("register.ts", f'register("{name}", apply);'.encode()),
+            ]:
+                with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
+                    other_declarations("product/unused/" + suffix, duplicate, names)
+            other_declarations("product/caller.rs", f'fn client() {{ list.operation("{name}"); }}'.encode(), names)
+
+    def test_only_the_held_editor_can_check_or_apply_a_change(self):
+        files = {path: obj[2] for path, obj in self.present.items()
+                 if path.startswith(OPERATIONS + "src/") and path.endswith(".rs")}
+        data = changeset._blobs(self.root, set(files.values()))
+        for path, key in files.items():
+            held_entry(path, data[key])
+        path = OPERATIONS + "src/unreferenced.rs"
+        for source in [b"pub fn apply_change(payload: &Model) {}",
+                       b"impl Editor { pub fn send(&self, pack: &D) {} }",
+                       b"pub fn check_operation(model: &str, input: &str) {}"]:
+            with self.assertRaisesRegex(ValueError, "document argument"):
+                held_entry(path, source)
+        for source in [b"pub fn apply_operation_json(input: &str) {}",
+                       b"struct Receipt { requires_user_acceptance: bool }",
+                       b'fn old() { emit("user_initiated_apply_in_local_session"); }']:
+            with self.assertRaisesRegex(ValueError, "retired operation"):
+                held_entry(path, source)
 
     def test_only_model_records_defines_the_transferred_quantities(self):
         prior = departures.parse(structure.source(self.root, record_move.BEFORE))["D-1", "DEL-05-01"]

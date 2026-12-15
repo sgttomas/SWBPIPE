@@ -5,7 +5,7 @@ use fixture::document;
 mod opened_records;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
-use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Document, Editor};
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Change, Document, Editor};
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -104,7 +104,11 @@ fn omitted_or_repeated_declarations_and_undeclared_writes_are_not_available() {
     files.write("first.json", &missing);
     assert!(files.open().is_err());
     for (pointer, replacement) in [
+        ("/name", json!("")),
         ("/name", json!("4invalid")),
+        ("/name", json!("name/segment")),
+        ("/name", json!("nameé")),
+        ("/name", json!(" good")),
         ("/description", json!(" ")),
         ("/effect/record", json!("unknown")),
         ("/effect/fields", json!(["family", "family"])),
@@ -1133,5 +1137,100 @@ fn contributed_edits_check_condition_assignments_and_clear_only_declared_inputs(
         }
         assert_eq!(current.text("condition"), Some("hot"));
         assert_eq!(current.text("element"), Some("pipe"));
+    }
+}
+
+#[test]
+fn the_check_and_apply_calls_take_only_the_writer_request_and_operations_for_both_documents() {
+    fn exercise<'a>(mut editor: Editor<'a, Limit>, actor: Author) {
+        let check: fn(&Editor<'a, Limit>, Author, &str, &str) -> Result<Vec<Change>, String> =
+            Editor::check;
+        let apply: fn(&mut Editor<'a, Limit>, Author, &str, &str) -> Result<Vec<Change>, String> =
+            Editor::apply;
+        let held = editor.model().stored().to_owned();
+        let steps = [example(&placement()), example(&limit())];
+        for step in &steps {
+            for (key, body) in [
+                ("model", serde_json::from_str(&held).unwrap()),
+                ("document", json!({"id":"unopened"})),
+                ("pack", json!({"limit":{"value":1.,"unit":"MPa"}})),
+                ("author", json!("person")),
+                ("acceptance", json!("user_initiated_apply_in_local_session")),
+                ("requires_user_acceptance", json!(false)),
+                ("approval", json!(true)),
+            ] {
+                for in_arguments in [false, true] {
+                    let mut bad = step.clone();
+                    if in_arguments {
+                        bad["arguments"][key] = body.clone()
+                    } else {
+                        bad[key] = body.clone()
+                    }
+                    let other = if step["id"] == steps[0]["id"] {
+                        &steps[1]
+                    } else {
+                        &steps[0]
+                    };
+                    for input in [bad.clone(), json!([other, bad])] {
+                        let text = input.to_string();
+                        let refusal = check(&editor, actor, "request", &text).unwrap_err();
+                        assert_eq!(
+                            apply(&mut editor, actor, "request", &text).unwrap_err(),
+                            refusal
+                        );
+                        assert_eq!(editor.model().stored(), held);
+                        assert!(editor.other().entry.is_none());
+                    }
+                }
+            }
+        }
+        let text = json!(steps).to_string();
+        let expected = check(&editor, actor, "request", &text).unwrap();
+        assert_eq!(editor.model().stored(), held);
+        assert!(editor.other().entry.is_none());
+        let receipt = apply(&mut editor, actor, "request", &text).unwrap();
+        assert_eq!(expected, receipt);
+        assert_eq!(receipt.len(), 2);
+        assert_eq!(
+            editor.model().get("support").unwrap().text("family"),
+            Some("constant_effort_support")
+        );
+        let limit = editor.other().entry.as_ref().unwrap();
+        assert_eq!(limit.source.author, actor);
+        assert_eq!(limit.source.pending, actor == Author::Assistant);
+        assert_eq!(json!(limit.value), json!({"value":37.,"unit":"MPa"}));
+        for step in &receipt {
+            let record = json!(step);
+            let keys = record
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(
+                keys,
+                std::collections::BTreeSet::from([
+                    "id",
+                    "operation",
+                    "author",
+                    "request",
+                    "target",
+                    "entries",
+                    "records",
+                    "affected_loads"
+                ])
+            );
+            comparable(record);
+        }
+    }
+    let files = Resources::new();
+    files.write("placement.json", &placement());
+    files.write("limit.json", &limit());
+    let list = files.open().unwrap();
+    for writer in [Author::Person, Author::Assistant] {
+        exercise(
+            Editor::new(&list, document(), Limit::default()).unwrap(),
+            writer,
+        );
     }
 }
