@@ -77,8 +77,11 @@ def definitions(file, data):
         body = node.child_by_field_name("body")
         if body is None:
             continue
-        members = sorted(tokens(member) for member in body.named_children
-                         if member.type in {"field_declaration", "enum_variant"})
+        if body.type == "ordered_field_declaration_list":
+            members = [tokens(field) for field in body.children_by_field_name("type")]
+        else:
+            members = sorted(tokens(member) for member in body.named_children
+                             if member.type in {"field_declaration", "enum_variant"})
         if members:
             name = node.child_by_field_name("name").text.decode().removeprefix("r#")
             yield name, (node.type, tuple(members))
@@ -91,7 +94,7 @@ def originals(root, prior):
         for name, signature in definitions(path, data):
             if path in prior.whole or (path, "item:" + name) in prior.shared:
                 records.append((name, signature))
-    require(len(prior.shared) == 85 and len(records) == 95, "incomplete D-1 inventory")
+    require(len(prior.shared) == 85 and len(records) == 96, "incomplete D-1 inventory")
     return records
 
 
@@ -101,7 +104,15 @@ def copies(path, data, signatures):
             raise ValueError(f"{path}: {name} repeats the record {sorted(signatures[key])}")
 
 
-def ownership(root, files, prior):
+def committed_sources(root, files):
+    """Any use of a worktree file here would compare possibly different revisions."""
+    ids = {path: entry[2] for path, entry in files.items() if path.endswith(".rs")
+           and path.startswith(("product/crates/", "product/app/", "product/runner/"))}
+    blobs = changeset._blobs(root, set(ids.values()))
+    return {path: blobs[oid] for path, oid in ids.items()}
+
+
+def ownership(root, sources, prior):
     signatures = defaultdict(set)
     names = set()
     for name, key in originals(root, prior):
@@ -109,24 +120,22 @@ def ownership(root, files, prior):
         names.add(name)
     missing = names.copy()
     items = {marker for _, marker in prior.shared}
-    for file in sorted(files):
-        if file.startswith(MODEL + "src/") and file.endswith(".rs"):
-            source = (root / file).read_bytes()
+    for file, source in sorted(sources.items()):
+        if file.startswith(MODEL + "src/"):
             items.difference_update(departures.rust_items(file, source))
             for name, key in definitions(file, source):
                 if name in names:
                     signatures[key].add(name)
                     missing.discard(name)
     require(not items and not missing, f"missing model definitions {sorted(items | missing)}")
-    require(not (prior.whole & files.keys()), "D-1 input file still in case solving")
-    for file in sorted(files):
-        if not file.endswith(".rs") or file.startswith(MODEL):
+    require(not (prior.whole & sources.keys()), "D-1 input file still in case solving")
+    for file, source in sorted(sources.items()):
+        if file.startswith(MODEL):
             continue
-        if file.startswith(SOLVER) or (file.startswith("product/crates/") and "/src/" in file):
-            source = (root / file).read_bytes()
+        if file.startswith(SOLVER) or "/src/" in file:
             copies(file, source, signatures)
             if file.startswith(tuple("product/crates/" + part + "/src/" for part in
-                                     ("case-solving", "solver-kernel", "loads", "stress-recovery", "combinations"))):
+                                     ("case-solving", "solver-kernel", "loads", "stress-recovery", "combinations", "self-weight-plan"))):
                 spectra(file, source)
             if b"validate_model_document" in source:
                 require("item:validate_model_document" not in departures.rust_items(file, source),
@@ -176,11 +185,11 @@ def audit(root, head):
     prior, current = (departures.parse(structure.source(root, rev)) for rev in (BEFORE, head))
     require(current["D-1", "DEL-05-01"].state == "closed", "D-1 still live")
     require(prior["D-9", "DEL-03-07"] == current["D-9", "DEL-03-07"], "self-weight departure changed")
-    vocabulary(current, lambda path: (root / path).read_bytes())
     readers(prior, current)
-    files = carried(root, head)
-    signatures = ownership(root, files, prior["D-1", "DEL-05-01"])
-    return dict(definitions=95, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT))
+    sources = committed_sources(root, carried(root, head))
+    vocabulary(current, sources.__getitem__)
+    signatures = ownership(root, sources, prior["D-1", "DEL-05-01"])
+    return dict(definitions=96, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT))
 
 
 if __name__ == "__main__":
