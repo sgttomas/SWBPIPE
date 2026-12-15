@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-from . import assurance_run, changeset, generation, verdict, workspace
+from . import assurance_run, changeset, generation, selection, verdict, workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = "editor_extensions"
@@ -65,6 +65,24 @@ class InstalledExamples(unittest.TestCase):
                                   r"0 filtered out; finished in [0-9.]+s", result.stdout.strip().splitlines()[-1])
             self.assertIsNotNone(report, result.stdout)
             self.assertEqual(int(report[1]), result.stdout.count(" ... ok\n"))
+
+    def test_assets_and_native_suppliers_select_the_installed_examples(self):
+        native = workspace.native_graph(ROOT / "product")
+        checks, tracked = selection.inventory(ROOT, None, None)
+        entry, = [c for c in checks if c.id == "extensions.operations"]
+        involved = set()
+        pending = {"crates/operations"}
+        while pending:
+            unit = pending.pop()
+            involved.add(unit)
+            pending.update(native[unit] - involved)
+        for path in [*(f"product/{unit}/src/lib.rs" for unit in involved),
+                     "product/crates/operations/declarations/rename_node.json",
+                     "fixtures/results/semantic_contract_v0_3_preview_physics_retained_1.json"]:
+            self.assertTrue(entry.matches(path), path)
+            self.assertIn(entry, selection.select(native, checks, tracked, {path}).checks, path)
+        unrelated = selection.select(native, checks, tracked, {"product/crates/assistant-host/src/lib.rs"})
+        self.assertNotIn(entry, unrelated.checks)
 
     def test_removal_in_both_orders(self):
         with tempfile.TemporaryDirectory() as work:

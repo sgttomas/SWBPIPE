@@ -323,9 +323,11 @@ fn shipped_operations_and_examples_match_the_package() {
             let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("declarations");
             let expected = fs::read_dir(&dir)
                 .unwrap()
+                .map(Result::unwrap)
+                .filter(|item| item.file_name() != ".DS_Store")
                 .map(|item| {
                     let spec: Value =
-                        serde_json::from_slice(&fs::read(item.unwrap().path()).unwrap()).unwrap();
+                        serde_json::from_slice(&fs::read(item.path()).unwrap()).unwrap();
                     (spec["name"].as_str().unwrap().to_string(), spec)
                 })
                 .collect();
@@ -397,4 +399,23 @@ fn shipped_operations_and_examples_match_the_package() {
             expected.contains_key("set_limit")
         );
     }
+}
+
+#[test]
+fn finder_metadata_does_not_hide_operations_or_invalid_definitions() {
+    let files = Resources::new();
+    fs::write(files.0.join(".DS_Store"), [0, 255, 0]).unwrap();
+    files.write("placement.json", &placement());
+    let list = files.open().unwrap();
+    assert_eq!(list.operations().count(), 1);
+    let mut editor = Editor::new(&list, document(), ()).unwrap();
+    editor
+        .apply(Author::Person, "place", &example(&placement()).to_string())
+        .unwrap();
+    assert_eq!(
+        editor.model().get("support").unwrap().text("hanger_type"),
+        Some("constant_effort_support")
+    );
+    files.write(".broken.json", &json!({}));
+    assert!(files.open().is_err());
 }

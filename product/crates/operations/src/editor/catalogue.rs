@@ -141,6 +141,9 @@ impl Catalogue {
         let mut definitions = BTreeMap::new();
         for resource in files {
             let path = resource.map_err(|e| e.to_string())?;
+            if path.file_name() == Some(std::ffi::OsStr::new(".DS_Store")) {
+                continue;
+            }
             if !path
                 .symlink_metadata()
                 .map_err(|e| e.to_string())?

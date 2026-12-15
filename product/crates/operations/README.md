@@ -1,8 +1,8 @@
 # Native model operations
 
 Use `editor::Editor` to change the open [engineering model](../model-records/MODEL.md).
-The native caller opens a catalogue from the application's installed
-`declarations` directory and supplies the validated model once. A second
+The native caller discovers a catalogue from a `declarations` directory
+and supplies the validated model once. A second
 open document can provide its own write and validation methods through
 `Document`. With only a model open, pass `()` for the second document.
 
@@ -25,29 +25,35 @@ A failure at any step leaves both open documents unchanged. Each receipt
 identifies the change, request, author, operation and target and records
 the affected entries with their origins.
 
-The installed operations cover labels on nodes, lines and supports,
+The current declarations cover labels on nodes, lines and supports,
 source notes and confirmation of an entered value. Refer to
 [the declarations](declarations/) for the names and examples. An edit to
 a note leaves the entered value's origin, author and pending mark intact.
 A person can clear the mark by changing the value or confirming it.
-Re-entering the same value leaves its source intact.
+Re-entering the same value leaves its source intact. The receipt identifies
+who made the request. A confirmation identifies the change within that
+request. Its caller supplies distinct change identities within the batch.
 
 ## Adding an operation
 
 A declaration carries one unique operation name, its description,
 an effect and an example the test caller can exercise. Install its JSON
-file beside the existing declarations. The record kind and fields of a
+file beside the existing declarations. Discovery ignores Finder's
+`.DS_Store` metadata. A malformed JSON declaration blocks the catalogue.
+The record kind and fields of a
 model edit must exist in the model catalogue. The caller cannot supply a
 replacement document, set an origin, write a kept attribute, or choose
 an asset path. A second document validates its own entries on a private
 copy. A provider must keep copies independent and do no file I/O in a
 write or validation method.
 
-The example check builds an integration caller in a disposable checkout.
-It adds and removes two sample declarations in both orders. Each build
-runs from an isolated copy of the executable and resources with the
-original declarations unavailable. The check also runs with an extra
-stale file, a repeated name and a missing example.
+The example check builds a native test executable in a disposable copy
+of the workspace. It adds and removes two sample declarations in both
+orders, using clean and incremental Cargo builds. The executable discovers
+the files at run time. It runs against a separate copy of the resources
+with the source declarations unavailable. The check also exercises a
+stale file, a repeated name and a missing example. It does not install
+or exercise the desktop application.
 
 ## Historical comparison
 
