@@ -460,13 +460,20 @@ frame or rod shared with an unmoved joint becomes a separate input.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
-one for the moved part. The editor preserves unchanged values, sources,
+one for the moved part. Partitioning removes exhausted lists and keeps
+any explicit empty answer. The editor preserves unchanged values, sources,
 notes and pending marks on both parts and on a frame or rod separated
 from a shared input. Gravity stays opposite project up. An explicitly
-entered added-weight axis follows the member. A named axis
-or restraint plane must remain expressible in the records. A change that
-would require an oblique named axis or reverse a positive constant effort
-on an unsigned restraint is refused as a whole.
+entered added-weight axis follows the member.
+
+A named axis or restraint plane must remain expressible in the records.
+Reversing every axis of a one-way restraint reverses its sense. A mix
+of signs needs more than one sense and is refused. The editor also
+refuses an oblique named axis and a reversal of a positive constant
+effort or spring preload without an explicit direction. A given
+direction turns with the support. The connector checks run even when
+the pivot leaves its endpoints fixed. A partial pressure region keeps
+each terminal on its own node, including one located by position.
 
 ## Expansion joints
 

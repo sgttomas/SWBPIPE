@@ -1822,3 +1822,116 @@ fn a_branch_connection_cannot_collapse_when_an_incident_run_moves() {
         }
     }
 }
+
+#[test]
+fn a_rigid_edit_keeps_a_genuine_empty_exposure_answer_and_refuses_empty_intervals() {
+    let mut d = inertial_and_wind();
+    list(get(&mut d, "wind"), "elements", &[]);
+    let original = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&original, actor, &request(turn()));
+        for id in ["wind", "run:wind"] {
+            assert_eq!(
+                after.get(id).unwrap().fields["elements"],
+                original.get("wind").unwrap().fields["elements"]
+            );
+        }
+    }
+    let mut d = layout();
+    let mut band = row("distributed_load", "empty");
+    text(&mut band, "element", "run");
+    q(&mut band, "start", 3000., "mm");
+    q(&mut band, "end", 3., "m");
+    d.records.push(band);
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "start before its end",
+    );
+}
+
+#[test]
+fn moving_an_incident_run_checks_resolved_connections_and_leaves_unanswered_drafts_alone() {
+    let mut d = layout();
+    let mut other = row("branch", "other");
+    text(&mut other, "from_node", "J");
+    text(&mut other, "to_node", "X");
+    text(&mut other, "branch_node", "untagged");
+    text(&mut other, "run_node", "unknown");
+    let mut joint = row("expansion_joint", "partial");
+    text(&mut joint, "replaces_span", "run");
+    text(&mut joint, "from_node", "J");
+    d.records.extend([
+        other,
+        joint,
+        row("node", "unknown"),
+        row("node", "untagged"),
+    ]);
+    for side in [false, true] {
+        if side {
+            vector(get(&mut d, "untagged"), "", [1., 7., 3.], "m");
+        }
+        let before = Model::from_records(d.clone()).unwrap();
+        for actor in AUTHORS {
+            let after = changed(&before, actor, &request(turn()));
+            for id in ["unknown", "untagged", "partial", "other"] {
+                assert_eq!(after.get(id), before.get(id));
+            }
+        }
+    }
+    q(get(&mut d, "untagged"), "z", f64::from_bits(1), "mm");
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "untagged.z",
+    );
+    let mut d = layout();
+    get(&mut d, "guide").fields.remove("direction_z");
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "complete nonzero direction",
+    );
+}
+
+#[test]
+fn the_editor_rechecks_unchanged_fittings_at_a_moved_auxiliary_node() {
+    for link in ["centre", "tangent"] {
+        let mut d = layout();
+        let mut fitting = row("bend", "span");
+        text(&mut fitting, "from_node", "X");
+        text(&mut fitting, "to_node", "remote");
+        text(&mut fitting, link, "J");
+        q(&mut fitting, "radius", 1., "m");
+        q(&mut fitting, "angle", 180., "deg");
+        let mut point = row("point_load", "original-action");
+        text(&mut point, "element", "span");
+        q(&mut point, "distance", 4., "m");
+        d.records
+            .extend([node("remote", [14., 3., 5.]), fitting, point]);
+        refuses(
+            &Model::from_records(d).unwrap(),
+            &request(turn()),
+            "original-action.distance",
+        );
+    }
+}
+
+#[test]
+fn a_transform_does_not_revalidate_disconnected_draft_geometry() {
+    let mut d = layout();
+    let mut isolated = pipe("unrelated", "left", "right");
+    isolated.fields.remove("line");
+    d.records.extend([
+        node("left", [100., 0., 0.]),
+        node("right", [100., 0., 0.]),
+        isolated,
+    ]);
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&before, actor, &request(turn()));
+        assert_eq!(after.get("unrelated"), before.get("unrelated"));
+        assert_eq!(after.get("left"), before.get("left"));
+        assert_eq!(after.get("right"), before.get("right"));
+    }
+}
