@@ -2,7 +2,7 @@
 use super::{
     catalogue::identified, component, creation, load, record, routing, source, write_fields, Values,
 };
-use crate::geometry_operations::{convert, interpolate};
+use crate::geometry_operations::{add, convert, scale, sub};
 use open_pipe_stress_canonical_json::model::{
     Author, Datum, Draft, Entry, Model, Quantity, Record,
 };
@@ -57,16 +57,15 @@ impl Split {
 
     fn join(&self, a: &Record, b: &Record, author: Author) -> Result<Record, String> {
         let axes = ["x", "y", "z"];
-        let mut start = [0.; 3];
-        let mut end = [0.; 3];
+        let start = axes.map(|key| a.quantity(key).unwrap().value);
+        let mut end = start;
         for (i, key) in axes.iter().enumerate() {
             let from = a.quantity(key).unwrap();
             let to = b.quantity(key).unwrap();
-            start[i] = from.value;
             end[i] = convert(to.value, &to.unit, &from.unit, Dimension::Length)
                 .map_err(|e| e.message)?;
         }
-        let point = interpolate(start, end, self.fraction);
+        let point = add(start, scale(sub(end, start), self.fraction));
         let mut node = Record {
             kind: "node".into(),
             id: self.new_node.clone(),
@@ -203,19 +202,16 @@ impl Split {
         Ok(entries)
     }
 
-    pub(super) fn verify(
-        &self,
-        model: &Model,
-        first: &str,
-        related: &[String],
-    ) -> Result<(), String> {
+    pub(super) fn verify(&self, model: &Model, first: &str) -> Result<(), String> {
         routing::check_pipe(model, first)?;
         routing::check_pipe(model, &self.new_pipe)?;
-        for id in related {
-            let row = model.get(id).unwrap();
-            match row.kind.as_str() {
-                "wind_span" | "distributed_load" => load::check(model, row)?,
-                _ => {}
+        for row in &model.records().records {
+            if let Some(id) = row.text("element") {
+                if [first, &self.new_pipe].contains(&id)
+                    && ["wind_span", "distributed_load"].contains(&row.kind.as_str())
+                {
+                    load::check(model, row)?;
+                }
             }
         }
         Ok(())
