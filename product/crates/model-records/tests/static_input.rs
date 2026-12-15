@@ -69,6 +69,11 @@ fn all_supplied_properties_and_associations_reach_their_exact_solver_members() {
 #[test]
 fn editing_one_component_does_not_change_axes_or_units_on_the_others() {
     let mut data = loaded(1000.);
+    set(
+        get(&mut data, "tip-action"),
+        "occasional",
+        Datum::Flag(true),
+    );
     q(get(&mut data, "tip"), "y", 2., "in");
     q(get(&mut data, "tip"), "z", 75., "mm");
     q(get(&mut data, "pipe"), "local_y_x", 0.5, "1");
@@ -237,6 +242,8 @@ fn no_active_member_is_silently_stripped_from_a_limited_projection() {
         ("anchor", "gap", "mm"),
         ("pipe", "coating_thickness", "mm"),
         ("section", "mill_tolerance", "1"),
+        ("section", "mill_tolerance", "mm"),
+        ("pipe", "centre_of_gravity_z", "in"),
         ("material", "density", "kg/m^3"),
     ] {
         let mut data = loaded(1000.);
@@ -343,6 +350,44 @@ fn display_units_and_imported_support_names_do_not_change_loads_or_geometry() {
         text(&mut data.project, &format!("display_{dim}"), unit);
     }
     assert_eq!(input(data).unwrap(), expected);
+}
+
+#[test]
+fn no_eccentric_force_can_turn_into_a_centred_one() {
+    for axis in ["x", "y", "z"] {
+        let mut data = loaded(1000.);
+        let key = format!("eccentricity_{axis}");
+        q(get(&mut data, "tip-action"), &key, -3., "in");
+        let issue = input(data).unwrap_err();
+        assert!(
+            issue.contains("tip-action") && issue.contains(&key),
+            "{issue}"
+        );
+    }
+}
+
+#[test]
+fn invalid_aggregate_operands_are_editable_and_do_not_change_a_case_input() {
+    let mut data = loaded(1000.);
+    let model = Model::from_records(data.clone()).unwrap();
+    let mut range = row("envelope", "E");
+    list(&mut range, "operands", &["case"]);
+    let mut term = row("term", "T");
+    text(&mut term, "combination", "C");
+    text(&mut term, "operand", "E");
+    q(&mut term, "factor", 1.25, "1");
+    data.records.extend([range, row("combination", "C"), term]);
+    for method in ["algebraic", "absolute", "srss"] {
+        text(get(&mut data, "C"), "method", method);
+        let state = model.changed(data.clone()).unwrap();
+        let reopened = Model::open(state.stored()).unwrap();
+        assert_eq!(reopened.get("T").unwrap().text("operand"), Some("E"));
+        assert_ne!(model.state_id(), reopened.state_id());
+        assert_eq!(
+            model.straight_static_input().unwrap(),
+            reopened.straight_static_input().unwrap()
+        );
+    }
 }
 
 #[test]

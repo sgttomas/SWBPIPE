@@ -203,6 +203,20 @@ fn point(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), String>
             row.id
         ));
     }
+    check_fields(
+        row,
+        &[
+            "node",
+            "axes",
+            "occasional",
+            "force_x",
+            "force_y",
+            "force_z",
+            "moment_x",
+            "moment_y",
+            "moment_z",
+        ],
+    )?;
     let target = map([("type", value("node")), ("node", required(row, "node")?)]);
     let before = loads.len();
     for (dimension, axis) in [("force", "global"), ("moment", "rotation")] {
@@ -292,6 +306,7 @@ impl Model {
                         "nominal_system",
                     ],
                 )?,
+                "combination" | "term" | "envelope" => {}
                 "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
                 | "import_frame" | "line" | "rule_pack_ref" => {}
                 _ => {

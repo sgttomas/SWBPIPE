@@ -2101,6 +2101,54 @@
       ],
       "type": "object"
     },
+    "Field_mill_tolerance": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "enum": [
+                    "1",
+                    "ft",
+                    "in",
+                    "m",
+                    "mm"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "type": "object",
+              "x-dimensions": [
+                "length",
+                "dimensionless"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_moment": {
       "additionalProperties": false,
       "properties": {
@@ -2528,7 +2576,8 @@
               "type": "string",
               "x-record-kinds": [
                 "case",
-                "combination"
+                "combination",
+                "envelope"
               ]
             }
           },
@@ -3909,6 +3958,15 @@
             "centre": {
               "$ref": "#/$defs/Field_node_ref"
             },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -4061,6 +4119,15 @@
             },
             "branch_section": {
               "$ref": "#/$defs/Field_section_ref"
+            },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -4217,6 +4284,15 @@
           "properties": {
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
+            },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "closed_end": {
               "$ref": "#/$defs/Field_end_ref"
@@ -4698,6 +4774,15 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -4854,8 +4939,14 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
-            "centre_of_gravity": {
-              "$ref": "#/$defs/Field_node_ref"
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -5195,6 +5286,15 @@
           "properties": {
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
+            },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -5662,6 +5762,21 @@
             "axes": {
               "$ref": "#/$defs/Field_coordinate_system"
             },
+            "distance": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "element": {
+              "$ref": "#/$defs/Field_element_ref"
+            },
             "force_x": {
               "$ref": "#/$defs/Field_force"
             },
@@ -5732,6 +5847,15 @@
             },
             "branch_section": {
               "$ref": "#/$defs/Field_section_ref"
+            },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -5948,6 +6072,15 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -6078,6 +6211,15 @@
               "$ref": "#/$defs/Field_coordinate_system"
             },
             "distance": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentricity_z": {
               "$ref": "#/$defs/Field_length"
             },
             "element": {
@@ -6334,8 +6476,14 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
-            "centre_of_gravity": {
-              "$ref": "#/$defs/Field_node_ref"
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -6351,6 +6499,15 @@
             },
             "conversion_gravity": {
               "$ref": "#/$defs/Field_acceleration"
+            },
+            "eccentric_offset_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentric_offset_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "eccentric_offset_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "end_a_size": {
               "$ref": "#/$defs/Field_length"
@@ -6499,8 +6656,14 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
-            "centre_of_gravity": {
-              "$ref": "#/$defs/Field_node_ref"
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
@@ -6709,7 +6872,7 @@
               "$ref": "#/$defs/Field_length"
             },
             "mill_tolerance": {
-              "$ref": "#/$defs/Field_dimensionless"
+              "$ref": "#/$defs/Field_mill_tolerance"
             },
             "modulus_y": {
               "$ref": "#/$defs/Field_section_modulus"
@@ -7150,6 +7313,15 @@
             "branch_section": {
               "$ref": "#/$defs/Field_section_ref"
             },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -7468,6 +7640,15 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
+            },
             "coating_density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -7600,8 +7781,14 @@
             "bare_basis": {
               "$ref": "#/$defs/Field_bare_basis"
             },
-            "centre_of_gravity": {
-              "$ref": "#/$defs/Field_node_ref"
+            "centre_of_gravity_x": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_y": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "centre_of_gravity_z": {
+              "$ref": "#/$defs/Field_length"
             },
             "coating_density": {
               "$ref": "#/$defs/Field_density"

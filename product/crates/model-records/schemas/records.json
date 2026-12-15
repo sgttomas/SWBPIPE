@@ -16,6 +16,7 @@
     "tags": {"form": "texts"},
     "switch": {"form": "flag"},
     "length": {"form": "quantity", "of": ["length"]},
+    "mill_tolerance": {"form": "quantity", "of": ["length", "dimensionless"]},
     "angle": {"form": "quantity", "of": ["angle"]},
     "pressure": {"form": "quantity", "of": ["pressure"]},
     "stress": {"form": "quantity", "of": ["stress"]},
@@ -85,7 +86,7 @@
       "of": ["pipe", "bend", "tee", "branch", "reducer", "valve", "flange", "expansion_joint", "rigid", "olet", "instrument", "cap", "unclassified"]
     },
     "end_ref": {"form": "reference", "of": ["end"]},
-    "result_ref": {"form": "reference", "of": ["case", "combination"]},
+    "result_ref": {"form": "reference", "of": ["case", "combination", "envelope"]},
     "envelope_operands": {"form": "references", "of": ["case", "combination", "envelope"]},
     "load_set": {
       "form": "references",
@@ -111,6 +112,14 @@
     "identity_labels": {"name": "text", "tags": "tags", "notes": "text"},
     "numbered": {"number": "text"},
     "point": {"x": "length", "y": "length", "z": "length"},
+    "point_location": {
+      "node": "node_ref",
+      "element": "element_ref",
+      "distance": "length",
+      "eccentricity_x": "length",
+      "eccentricity_y": "length",
+      "eccentricity_z": "length"
+    },
     "local_axis": {"local_y_x": "dimensionless", "local_y_y": "dimensionless", "local_y_z": "dimensionless"},
     "direction": {"direction_x": "dimensionless", "direction_y": "dimensionless", "direction_z": "dimensionless"},
     "force_moment": {
@@ -132,7 +141,7 @@
       "outside_diameter": "length",
       "wall_thickness": "length",
       "corrosion_allowance": "length",
-      "mill_tolerance": "dimensionless",
+      "mill_tolerance": "mill_tolerance",
       "area": "area",
       "second_moment_y": "second_moment_area",
       "second_moment_z": "second_moment_area",
@@ -165,7 +174,6 @@
       "rigid_body_length": "length",
       "end_a_size": "length",
       "end_b_size": "length",
-      "centre_of_gravity": "node_ref",
       "stiffness_scale": "dimensionless",
       "linear_stiffness": "linear_stiffness",
       "rotational_stiffness": "rotational_stiffness"
@@ -186,7 +194,10 @@
       "offset_x": "length",
       "offset_y": "length",
       "offset_z": "length",
-      "component_weight": "weight"
+      "component_weight": "weight",
+      "centre_of_gravity_x": "length",
+      "centre_of_gravity_y": "length",
+      "centre_of_gravity_z": "length"
     },
     "operating": {
       "temperature": "temperature",
@@ -297,7 +308,10 @@
       "fields": {
         "outlet_section": "section_ref",
         "outlet_outside_diameter": "length",
-        "outlet_wall_thickness": "length"
+        "outlet_wall_thickness": "length",
+        "eccentric_offset_x": "length",
+        "eccentric_offset_y": "length",
+        "eccentric_offset_z": "length"
       },
       "kept": true
     },
@@ -451,8 +465,8 @@
       "fields": {"temperature": "temperature", "interval": "temperature_interval"}
     },
     "point_load": {
-      "groups": ["identity_labels", "loading", "force_moment"],
-      "fields": {"node": "node_ref", "element": "element_ref", "distance": "length"}
+      "groups": ["identity_labels", "loading", "force_moment", "point_location"],
+      "fields": {}
     },
     "imposed_motion": {
       "groups": ["identity_labels", "loading"],
@@ -482,7 +496,7 @@
         "gravity": "acceleration"
       }
     },
-    "occasional_load": {"groups": ["identity_labels", "loading", "force_moment"], "fields": {"node": "node_ref"}},
+    "occasional_load": {"groups": ["identity_labels", "loading", "force_moment", "point_location"], "fields": {}},
     "distributed_load": {
       "groups": ["identity_labels", "loading"],
       "fields": {

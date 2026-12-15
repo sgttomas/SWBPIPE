@@ -60,6 +60,28 @@ fn signed_components(result: &Value) -> [f64; 6] {
 }
 
 #[test]
+fn an_unformable_envelope_operand_cannot_withhold_a_valid_case() {
+    let mut data = loaded(1000.);
+    let mode = PreviewSolverMode::SparseInteractive;
+    let original = Model::from_records(data.clone()).unwrap();
+    let expected = solve(&original, mode);
+    let mut envelope = row("envelope", "range");
+    list(&mut envelope, "operands", &["case"]);
+    let mut term = row("term", "factor");
+    text(&mut term, "combination", "sum");
+    text(&mut term, "operand", "range");
+    q(&mut term, "factor", 1.25, "1");
+    data.records
+        .extend([envelope, row("combination", "sum"), term]);
+    for method in ["algebraic", "absolute", "srss"] {
+        text(get(&mut data, "sum"), "method", method);
+        let model = original.changed(data.clone()).unwrap();
+        assert_ne!(original.state_id(), model.state_id());
+        assert_eq!(solve(&model, mode), expected);
+    }
+}
+
+#[test]
 fn both_modes_bind_the_case_and_reverse_only_the_affected_components() {
     let data = loaded(1000.);
     let model = Model::from_records(data.clone()).unwrap();

@@ -250,7 +250,7 @@ impl Validator {
             self.field(record, key, field, &MODEL.types[name], known);
         }
         match record.kind.as_str() {
-            "point_load" => {
+            "point_load" | "occasional_load" => {
                 if record.entered("node").is_some()
                     && (record.entered("element").is_some() || record.entered("distance").is_some())
                 {

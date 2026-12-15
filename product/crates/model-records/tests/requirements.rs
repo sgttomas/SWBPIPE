@@ -77,7 +77,8 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
         "force_per_length mass_per_length",
     );
     domain("weight", Form::Quantity, "force mass");
-    fields("section","outside_diameter:length wall_thickness:length mill_tolerance:dimensionless corrosion_allowance:length nominal_size:text");
+    fields("section","outside_diameter:length wall_thickness:length mill_tolerance:mill_tolerance corrosion_allowance:length nominal_size:text");
+    domain("mill_tolerance", Form::Quantity, "length dimensionless");
     fields("material","constitutive_basis:constitutive_basis datum_temperature:temperature expansion_law:material_law");
     fields(
         "material_point",
@@ -100,6 +101,16 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
         "reducer",
         "outlet_section:section_ref outlet_wall_thickness:length outlet_outside_diameter:length",
     );
+    fields(
+        "reducer",
+        "eccentric_offset_x:length eccentric_offset_y:length eccentric_offset_z:length",
+    );
+    for kind in ELEMENTS.split_whitespace() {
+        fields(
+            kind,
+            "centre_of_gravity_x:length centre_of_gravity_y:length centre_of_gravity_z:length",
+        );
+    }
     fields("expansion_joint","axial:linear_stiffness lateral_y:linear_stiffness lateral_z:linear_stiffness torsional:rotational_stiffness angular_y:rotational_stiffness angular_z:rotational_stiffness effective_area:area");
 }
 
@@ -155,6 +166,7 @@ fn each_run_has_its_own_condition_and_separate_test_inputs() {
     );
     for kind in ["point_load", "occasional_load"] {
         fields(kind,"node:node_ref force_x:force force_y:force force_z:force moment_x:moment moment_y:moment moment_z:moment axes:coordinate_system");
+        fields(kind, "element:element_ref distance:length eccentricity_x:length eccentricity_y:length eccentricity_z:length");
     }
     fields("imposed_motion","support:support_ref movement_x:length movement_y:length movement_z:length rotation_x:angle rotation_y:angle rotation_z:angle");
     fields("wind_profile", "datum_elevation:length");
@@ -184,7 +196,7 @@ fn combinations_name_each_operand_and_a_factor_while_envelopes_have_no_factor() 
         "algebraic absolute srss",
     );
     domain("factor", Form::Quantity, "dimensionless");
-    domain("result_ref", Form::Reference, "case combination");
+    domain("result_ref", Form::Reference, "case combination envelope");
     fields("envelope", "operands:envelope_operands category:category");
     domain(
         "envelope_operands",
@@ -237,7 +249,10 @@ fn import_preserves_end_details_and_unclassified_geometry_without_inventing_sect
 #[test]
 fn the_library_component_edits_have_places_for_geometry_stiffness_and_source() {
     for kind in ["valve", "flange", "reducer", "rigid"] {
-        fields(kind, "rigid_body_length:length end_a_size:length end_b_size:length centre_of_gravity:node_ref");
+        fields(
+            kind,
+            "rigid_body_length:length end_a_size:length end_b_size:length",
+        );
         fields(kind, "stiffness_scale:dimensionless linear_stiffness:linear_stiffness rotational_stiffness:rotational_stiffness");
         fields(
             kind,

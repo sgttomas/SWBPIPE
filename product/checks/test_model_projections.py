@@ -30,10 +30,25 @@ def example():
         }, kept=[dict(id="attribute", kind="free_text", file="line", source_record="r",
                       key="invented", bytes=[0, 82, 255])]),
         dict(kind="term", id="t", source=source, fields={
+            "operand": entry("E"),
+            "combination": entry("C"),
             "factor": dict(offered=dict(value=-1, unit="1"),
                            entered=dict(value=dict(value=1e80, unit="1"), source=dict(
                                origin=dict(kind="proposed", proposal="load"),
                                author="assistant", pending=True)))}),
+        dict(kind="section", id="section", source=source,
+             fields={"mill_tolerance": entry(dict(value=1.25, unit="mm"))}),
+        dict(kind="reducer", id="R", source=source, fields={
+            "eccentric_offset_y": entry(dict(value=-2, unit="in")),
+            "centre_of_gravity_x": entry(dict(value=0.24, unit="m")),
+        }),
+        dict(kind="occasional_load", id="L", source=source, fields={
+            "element": entry("R"),
+            "distance": entry(dict(value=1.5, unit="ft")),
+            "eccentricity_z": entry(dict(value=-0.125, unit="in")),
+        }),
+        dict(kind="envelope", id="E", source=source, fields={"operands": entry(["standalone"])}),
+        dict(kind="combination", id="C", source=source, fields={"method": entry("absolute")}),
     ]
     return dict(schema_version="1.0.0", project=project, records=records)
 
@@ -130,6 +145,9 @@ def test_tool_reader_accepts_mixed_data_and_refuses_malformed_authorship_and_unt
         (("records", 2, "fields", "radius", "entered", "value", "unit"), "K"),
         (("records", 2, "fields", "radius", "offered"), {"value": 3, "unit": "in"}),
         (("records", 3, "fields", "factor", "offered", "value"), 2),
+        (("records", 4, "fields", "mill_tolerance", "entered", "value", "unit"), "Pa"),
+        (("records", 5, "fields", "centre_of_gravity_x", "entered", "value", "unit"), "N"),
+        (("records", 6, "fields", "eccentricity_z", "entered", "value", "unit"), "1"),
         (("records", 3, "fields", "factor", "entered", "source", "pending"), False),
         (("records", 3, "fields", "factor", "entered", "source", "origin"), {"kind": "library", "file": "a"}),
         (("records", 0, "fields", "pressure_regions", "entered", "value"), None),
@@ -141,6 +159,9 @@ def test_tool_reader_accepts_mixed_data_and_refuses_malformed_authorship_and_unt
             owner = owner[key]
         owner[path[-1]] = change
         assert not checker.is_valid(broken), path
+    for unit in ["1", "mm", "in", "m"]:
+        data["records"][4]["fields"]["mill_tolerance"]["entered"]["value"]["unit"] = unit
+        checker.validate(data)
     start = data["records"][3]["fields"]["factor"]["entered"]["source"]
     start.update(pending=False, confirmation=dict(by="person", change="change:1"))
     checker.validate(data)

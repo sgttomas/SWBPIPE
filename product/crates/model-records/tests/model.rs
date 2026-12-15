@@ -134,7 +134,7 @@ fn full() -> Draft {
         let mut row = record(kind, kind);
         for (name, domain) in &definition.fields {
             let value = match (kind.as_str(), name.as_str()) {
-                ("point_load", "distance" | "element") => continue,
+                ("point_load" | "occasional_load", "distance" | "element") => continue,
                 ("support", "family") => text("variable_spring_hanger"),
                 ("case", "resisted_loads") => list(&["seismic_load", "occasional_load"]),
                 ("test_values", "reuse_pressure" | "reuse_contents" | "reuse_temperature") => {
@@ -151,10 +151,15 @@ fn full() -> Draft {
             data.records.push(row);
         }
     }
-    let mut interior = record("point_load", "interior");
-    put(&mut interior, "element", text("pipe"));
-    put(&mut interior, "distance", q(7., "m"));
-    data.records.push(interior);
+    for (kind, id) in [
+        ("point_load", "interior"),
+        ("occasional_load", "other-load"),
+    ] {
+        let mut interior = record(kind, id);
+        put(&mut interior, "element", text("pipe"));
+        put(&mut interior, "distance", q(7., "m"));
+        data.records.push(interior);
+    }
     data.records.push(record("case", "other"));
     let mut second = record("test_values", "reused");
     for (name, id) in [
@@ -1394,6 +1399,81 @@ fn one_weight_selection_and_one_test_support_choice_apply_only_where_entered() {
     duplicate.id = "another".into();
     data.records.push(duplicate);
     refuses(data, "MODEL-ASSIGNMENT", "support_choice[another].support");
+}
+
+#[test]
+fn mill_tolerance_keeps_the_chosen_length_or_fraction_without_conversion() {
+    for (amount, unit) in [(1.25, "mm"), (0.05, "in"), (0.001, "m"), (0.125, "1")] {
+        let mut section = record("section", "S");
+        put(&mut section, "mill_tolerance", q(amount, unit));
+        let model = round_trip(&draft(vec![section]));
+        let saved = model.get("S").unwrap();
+        assert_eq!(saved.entered("mill_tolerance"), Some(&q(amount, unit)));
+        assert_eq!(saved.entered("corrosion_allowance"), None);
+    }
+    let mut section = record("section", "S");
+    put(&mut section, "mill_tolerance", q(12., "N"));
+    refuses(
+        draft(vec![section]),
+        "MODEL-VALUE",
+        "section[S].mill_tolerance",
+    );
+}
+
+#[test]
+fn eccentric_weight_force_and_reducer_offset_have_separate_locations() {
+    let mut reducer = record("reducer", "R");
+    let mut valve = record("valve", "V");
+    let mut action = record("point_load", "point");
+    let mut occasional = record("occasional_load", "event");
+    for (axis, amount, unit) in [("x", 3., "mm"), ("y", -0.25, "in"), ("z", 0.062, "m")] {
+        put(
+            &mut reducer,
+            &format!("eccentric_offset_{axis}"),
+            q(amount, unit),
+        );
+        put(
+            &mut valve,
+            &format!("centre_of_gravity_{axis}"),
+            q(-amount, unit),
+        );
+        put(
+            &mut action,
+            &format!("eccentricity_{axis}"),
+            q(2. * amount, unit),
+        );
+        put(
+            &mut occasional,
+            &format!("eccentricity_{axis}"),
+            q(3. * amount, unit),
+        );
+    }
+    put(&mut valve, "component_weight", q(250., "N"));
+    for load in [&mut action, &mut occasional] {
+        put(load, "element", text("pipe"));
+        put(load, "distance", q(7., "m"));
+        put(load, "force_y", q(1., "kN"));
+    }
+    let mut data = draft(vec![
+        record("pipe", "pipe"),
+        reducer,
+        valve,
+        action,
+        occasional,
+    ]);
+    let state = round_trip(&data);
+    assert_eq!(
+        state.get("V").unwrap().entered("centre_of_gravity_y"),
+        Some(&q(0.25, "in"))
+    );
+    assert_eq!(
+        state.get("event").unwrap().entered("eccentricity_y"),
+        Some(&q(-0.75, "in"))
+    );
+    assert_eq!(state.get("R").unwrap().entered("offset_x"), None);
+    data.records.push(record("node", "n"));
+    put(&mut data.records[4], "node", text("n"));
+    refuses(data, "MODEL-LOAD-LOCATION", "occasional_load[event].node");
 }
 
 #[test]
