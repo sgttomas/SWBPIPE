@@ -934,3 +934,32 @@ fn a_draft_direction_or_missing_axes_can_be_corrected_in_place_without_a_new_ide
         }
     }
 }
+
+#[test]
+fn checking_a_span_ignores_an_unrelated_wind_draft_with_no_exposure() {
+    let list = catalogue();
+    let mut data: Value = serde_json::from_str(run(&list).stored()).unwrap();
+    let by = data["project"]["source"].clone();
+    data["records"].as_array_mut().unwrap().push(json!({
+        "kind":"wind_load","id":"unrelated","source":by,"fields":{}
+    }));
+    let model = Model::open(&data.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+        apply(&mut editor, actor, &extent("middle", 0.25, 0.75));
+        let change = json!({"id":"adjust","operation":"set_field","arguments":{
+            "target":"middle","record":"wind_span","values":{"end_fraction":q(0.9,"1")}}});
+        apply(&mut editor, actor, &change);
+        assert_eq!(editor.model().get("unrelated"), model.get("unrelated"));
+        assert_eq!(
+            editor
+                .model()
+                .get("middle")
+                .unwrap()
+                .quantity("end_fraction")
+                .unwrap()
+                .value,
+            0.9
+        );
+    }
+}
