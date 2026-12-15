@@ -51,7 +51,7 @@ pub(super) fn modify(
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
     let changes_entered = row.text("bare_basis") == Some("entered") && edits("entered_weight");
-    if matches!(kind, "condition" | "operating_values" | "test_values")
+    if ["condition", "operating_values", "test_values"].contains(&kind)
         && !values.keys().chain(remove).any(|key| edits(key))
     {
         return Err(format!("Unchanged {kind} {id}"));
