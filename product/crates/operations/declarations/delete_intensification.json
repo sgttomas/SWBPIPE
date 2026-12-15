@@ -1,0 +1,11 @@
+{
+  "name": "delete_intensification",
+  "description": "Remove the pair of factors at the named location.",
+  "effect": {
+    "action": "delete",
+    "record": "intensification"
+  },
+  "example": {
+    "target": "original-factors"
+  }
+}

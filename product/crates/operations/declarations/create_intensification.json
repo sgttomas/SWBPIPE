@@ -1,0 +1,24 @@
+{
+  "name": "create_intensification",
+  "description": "Supply a pair of intensification factors and the location at which they apply.",
+  "effect": {
+    "action": "create",
+    "record": "intensification"
+  },
+  "example": {
+    "target": "factors",
+    "position": 0,
+    "values": {
+      "element": "fitting",
+      "place": "end",
+      "in_plane": {
+        "value": 1.25,
+        "unit": "1"
+      },
+      "out_of_plane": {
+        "value": 1.5,
+        "unit": "1"
+      }
+    }
+  }
+}

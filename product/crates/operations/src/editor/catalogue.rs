@@ -9,6 +9,45 @@ use std::path::{Path, PathBuf};
 
 pub type Values = BTreeMap<String, Datum>;
 
+/// A declaration either fixes the record kind or requires the caller to choose one.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RecordKinds {
+    Fixed(String),
+    Choice(Vec<String>),
+}
+
+impl RecordKinds {
+    fn check(&self) -> Result<(), String> {
+        let names = match self {
+            Self::Fixed(name) => std::slice::from_ref(name),
+            Self::Choice(names) => names.as_slice(),
+        };
+        let mut seen = BTreeSet::new();
+        for name in names {
+            model_kind(name)?;
+            if name == "project" {
+                return Err("The open project cannot be created or deleted".into());
+            }
+            if !seen.insert(name) {
+                return Err(format!("Repeated record kind {name}"));
+            }
+        }
+        if seen.is_empty() {
+            return Err("Supply a record kind".into());
+        }
+        Ok(())
+    }
+
+    fn selected<'a>(&'a self, selection: Option<&'a str>) -> Result<&'a str, String> {
+        match (self, selection) {
+            (Self::Fixed(kind), None) => Ok(kind),
+            (Self::Choice(kinds), Some(name)) if kinds.iter().any(|k| k == name) => Ok(name),
+            _ => Err("Record kind does not match the declaration".into()),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
@@ -19,10 +58,10 @@ pub enum Action {
         require_change: Option<bool>,
     },
     Create {
-        record: String,
+        record: RecordKinds,
     },
     Delete {
-        record: String,
+        record: RecordKinds,
     },
     Modify {
         records: BTreeMap<String, Vec<String>>,
@@ -54,11 +93,15 @@ pub enum Arguments {
         values: Values,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
     },
     Delete {
         target: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
     },
     Modify {
         target: String,
@@ -220,10 +263,7 @@ impl Definition {
                 None
             }
             Action::Create { record } | Action::Delete { record } => {
-                model_kind(record)?;
-                if record == "project" {
-                    return Err("The open project cannot be created or deleted".into());
-                }
+                record.check()?;
                 None
             }
             Action::Other { fields } => Some(fields),
@@ -273,23 +313,37 @@ impl Definition {
                     position,
                     values,
                     case,
+                    record: choice,
                     ..
                 },
-            ) if association(record, case.as_deref()) => {
+            ) => {
+                let kind = record.selected(choice.as_deref())?;
+                if !association(kind, case.as_deref()) {
+                    return Err(format!("Arguments do not match {}", self.name));
+                }
                 for key in values.keys() {
                     direct_field(key)?;
                 }
                 Ok(Edit::Model(ModelEdit::Create(
-                    record,
+                    kind,
                     *position,
                     values,
                     case.as_deref(),
                 )))
             }
-            (Action::Delete { record }, Arguments::Delete { case, .. })
-                if case.is_none() || association(record, case.as_deref()) =>
-            {
-                Ok(Edit::Model(ModelEdit::Delete(record, case.as_deref())))
+            (
+                Action::Delete { record },
+                Arguments::Delete {
+                    case,
+                    record: choice,
+                    ..
+                },
+            ) => {
+                let kind = record.selected(choice.as_deref())?;
+                if case.is_some() && !association(kind, case.as_deref()) {
+                    return Err(format!("Arguments do not match {}", self.name));
+                }
+                Ok(Edit::Model(ModelEdit::Delete(kind, case.as_deref())))
             }
             (
                 Action::Modify { records },

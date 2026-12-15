@@ -93,12 +93,21 @@ pub(super) fn edit(
                 related.push(case.to_owned());
             }
             data.records.remove(index);
+            if super::component::is_component(kind) {
+                data.records.retain(|row| {
+                    if row.kind == "intensification" && row.text("element") == Some(target) {
+                        related.push(row.id.clone());
+                        return false;
+                    }
+                    true
+                });
+            }
             if kind == "line" {
                 release_members(data, target, &[], &mut related);
             } else if kind == "combination" {
                 remove_terms(data, target, &mut related);
             }
-            if kind == "pipe" {
+            if kind == "pipe" || super::component::is_component(kind) {
                 for line in data.records.iter_mut().filter(|row| row.kind == "line") {
                     let mut members = line.list("elements").unwrap_or_default().to_vec();
                     if crate::model_data_authoring::remove_member(&mut members, target) {

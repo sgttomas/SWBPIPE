@@ -151,6 +151,8 @@ pub(super) fn check(
         "node" => check_incident_spans(model, row),
         "pipe" => creation::pipe(model, row),
         "support" => support::check(model, row),
+        "intensification" => super::component::intensification(model, row),
+        kind if super::component::is_component(kind) => super::component::check(model, row),
         _ => Ok(()),
     }
 }

@@ -261,6 +261,10 @@ fn realization_projection(component: &Value) -> Value {
     if out.is_empty() { Value::Null } else { Value::Object(out) }
 }
 
+pub(crate) fn admissible_factor(n: f64) -> bool {
+    n.is_finite() && n > 0.0
+}
+
 /// A user-entered k: `{value, unit: "none"}`, finite and positive (PP's rule).
 fn flexibility(value: Option<&Value>) -> Result<Value, RichError> {
     let refuse = || realize_err(
@@ -271,7 +275,7 @@ fn flexibility(value: Option<&Value>) -> Result<Value, RichError> {
     if value.len() != 2 || value.get("unit").and_then(Value::as_str) != Some("none") {
         return Err(refuse());
     }
-    let k = value.get("value").and_then(Value::as_f64).filter(|k| k.is_finite() && *k > 0.0).ok_or_else(refuse)?;
+    let k = value.get("value").and_then(Value::as_f64).filter(|k| admissible_factor(*k)).ok_or_else(refuse)?;
     Ok(json!({"value": k, "unit": "none"}))
 }
 
@@ -286,7 +290,7 @@ fn directional_pair(fields: &Map<String, Value>) -> Result<Option<(Value, Value)
     let factor = |value: &Value| -> Result<Value, RichError> {
         let value = value.as_object().ok_or_else(refuse)?;
         let unit = value.get("unit").and_then(Value::as_str).filter(|u| matches!(*u, "1" | "none")).ok_or_else(refuse)?;
-        let i = value.get("value").and_then(Value::as_f64).filter(|i| i.is_finite() && *i > 0.0).ok_or_else(refuse)?;
+        let i = value.get("value").and_then(Value::as_f64).filter(|i| admissible_factor(*i)).ok_or_else(refuse)?;
         if value.len() != 2 {
             return Err(refuse());
         }

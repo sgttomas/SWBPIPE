@@ -56,6 +56,14 @@ pub fn document() -> Model {
                 "outside_diameter":q(180.,"mm"),"wall_thickness":q(8.,"mm")}},
             {"kind":"pipe","id":"bound-pipe","source":person,"kept":kept("bound-attr"),"fields":{
                 "section":field(json!("bound-size"))}},
+            {"kind":"bend","id":"fitting","source":person,"kept":kept("original-elbow"),"fields":{
+                "from_node":field(json!("origin")),"to_node":field(json!("end")),
+                "geometry_source":field(json!("Invented bend")),"radius":q(1.,"m"),"angle":q(180.,"deg"),
+                "flexibility_in_plane":q(1.2,"1"),"flexibility_out_of_plane":q(1.1,"1"),
+                "modifier_source":field(json!("Entered test factors"))}},
+            {"kind":"intensification","id":"original-factors","source":person,"fields":{
+                "element":field(json!("fitting")),"place":field(json!("start")),
+                "in_plane":q(1.25,"1"),"out_of_plane":q(1.35,"1")}},
             {"kind":"rule_pack_ref","id":"earlier-pack","source":person,"fields":{
                 "name":field(json!("Invented pack")),"version":field(json!("1")),
                 "checksum":field(json!("a".repeat(64))),

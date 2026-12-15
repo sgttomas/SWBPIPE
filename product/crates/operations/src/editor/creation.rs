@@ -14,7 +14,7 @@ pub(super) fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, Strin
     row.text(name).ok_or_else(|| missing(row, name))
 }
 
-fn length(row: &Record, name: &str) -> Result<f64, String> {
+pub(super) fn length(row: &Record, name: &str) -> Result<f64, String> {
     let q = row.quantity(name).ok_or_else(|| missing(row, name))?;
     let metres = convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)?;
     if metres == 0.0 && q.value != 0.0 {
@@ -205,7 +205,7 @@ fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
     Ok(measure(b.value, &b.unit)? - measure(a.value, &a.unit)?)
 }
 
-fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String> {
+pub(super) fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String> {
     span(model, pipe, false)?;
     // Why: Converting coordinates before taking a norm can move the endpoint by a rounding step.
     let endpoint = |key| model.get(pipe.text(key).unwrap()).unwrap();
@@ -254,6 +254,8 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
         "node" => position(row).map(drop),
         "pipe" => pipe(model, row),
+        "intensification" => super::component::intensification(model, row),
+        kind if super::component::is_component(kind) => super::component::check(model, row),
         "section" => section(row),
         "material" => material(row),
         "support" => super::support::check(model, row),
