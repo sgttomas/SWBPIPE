@@ -1,0 +1,74 @@
+//! A split is the one edit where a new pipe still represents the same
+//! imported part. Its attributes come only from the last validated state.
+use super::{Draft, Model, Record};
+use crate::document_validator::{DocumentDiagnostic, SEVERITY_BLOCKING};
+use std::collections::BTreeSet;
+
+impl Draft {
+    /// Record and original-attribute identities share one namespace.
+    pub fn identities(&self) -> BTreeSet<String> {
+        std::iter::once(&self.project)
+            .chain(&self.records)
+            .flat_map(|row| {
+                std::iter::once(row.id.clone()).chain(row.kept.iter().map(|a| a.id.clone()))
+            })
+            .collect()
+    }
+}
+
+impl Model {
+    /// The editor checks the requested cut and load positions. Here check
+    /// the original span, the new join and both outer node associations.
+    /// The supplied draft must pass the ordinary change rules on its own.
+    pub fn changed_after_pipe_split(
+        &self,
+        data: Draft,
+        first: &str,
+        second: &str,
+    ) -> Result<Self, Vec<DocumentDiagnostic>> {
+        let next = self.changed(data)?;
+        let original = self.split_source(&next, first, second).ok_or_else(|| {
+            vec![DocumentDiagnostic {
+                code: "MODEL-SPLIT",
+                severity: SEVERITY_BLOCKING,
+                path: format!("pipe[{first}]"),
+                message: format!("Expected {first} and new pipe {second} to split the original span at a new node"),
+                affected_refs: vec![first.into(), second.into()],
+            }]
+        })?;
+        let mut ids = next.data.identities();
+        let mut data = next.data;
+        let tail = &mut data.records[next.index[second]];
+        for mut item in original.kept.iter().cloned() {
+            item.id = format!("{second}:{}", item.id);
+            while !ids.insert(item.id.clone()) {
+                item.id.push(':');
+            }
+            tail.kept.push(item);
+        }
+        Self::from_records(data)
+    }
+
+    fn split_source(&self, next: &Model, first: &str, second: &str) -> Option<&Record> {
+        let old = self.get(first)?;
+        let head = next.get(first)?;
+        let tail = next.get(second)?;
+        let start = old.text("from_node")?;
+        let end = old.text("to_node")?;
+        let join = head.text("to_node")?;
+        let ids = self.data.identities();
+        if [old, head, tail].iter().any(|part| part.kind != "pipe")
+            || ids.contains(second)
+            || ids.contains(join)
+            || start == end
+            || head.text("from_node") != Some(start)
+            || tail.text("from_node") != Some(join)
+            || tail.text("to_node") != Some(end)
+            || self.get(start) != next.get(start)
+            || self.get(end) != next.get(end)
+        {
+            return None;
+        }
+        Some(old)
+    }
+}

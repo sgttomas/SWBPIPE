@@ -6,9 +6,13 @@ inputs. A validated record can still need an answer before a solve.
 `changed` and `changed_text` return a new validated state and check the
 project identity and the original attributes on surviving records.
 These ordinary edits reject kept attributes on newly added records.
-Import, splitting and restoration require their own checks on the
-complete proposed state. The operations that make a change own its
-author, request and source.
+`changed_after_pipe_split` first applies those same checks. It requires
+the two pipes to join at a fresh node between the same outer nodes.
+It then derives the second segment's original attributes from the first,
+changing only their model identities, and validates the complete state.
+The editor checks the geometry and the positions of attachments.
+Import and restoration require their own checks on the complete proposed
+state. The operations that make a change own its author, request and source.
 
 For the straight static solve a constant-effort hanger needs exactly one
 translational restraint, no additional restraints and a finite positive

@@ -2133,3 +2133,129 @@ fn objects_cannot_be_replaced_by_positional_arrays() {
         assert_eq!(validate_model_document(&changed), errors);
     }
 }
+
+fn split_states() -> (Draft, Draft) {
+    let mut pipe = record("pipe", "old");
+    put(&mut pipe, "from_node", text("a"));
+    put(&mut pipe, "to_node", text("b"));
+    pipe.kept = vec![
+        kept("wall", AttributeKind::Numbered),
+        kept("wall:", AttributeKind::FreeText),
+    ];
+    let before = draft(vec![
+        pipe.clone(),
+        record("node", "a"),
+        record("node", "b"),
+        record("line", "tail:wall"),
+    ]);
+    let mut after = before.clone();
+    put(&mut after.records[0], "to_node", text("join"));
+    after.records.push(record("node", "join"));
+    pipe.kept.clear();
+    pipe.id = "tail".into();
+    put(&mut pipe, "from_node", text("join"));
+    after.records.push(pipe);
+    (before, after)
+}
+
+#[test]
+fn a_split_derives_opaque_originals_only_from_the_existing_pipe() {
+    let (before, after) = split_states();
+    let previous = open(&before);
+    let original = &before.records[0].kept;
+    let split = previous
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .unwrap();
+    let fresh = split.get("tail").unwrap();
+    assert_eq!(&split.get("old").unwrap().kept, original);
+    assert_eq!(fresh.kept.len(), 2);
+    assert_eq!(fresh.kept[0].id, "tail:wall:");
+    assert_eq!(fresh.kept[1].id, "tail:wall::");
+    for (a, b) in fresh.kept.iter().zip(original) {
+        let mut exact = a.clone();
+        exact.id.clone_from(&b.id);
+        assert_eq!(exact, *b);
+    }
+    assert_eq!(split.records().identities().len(), 11);
+    assert_eq!(round_trip(split.records()).stored(), split.stored());
+    assert_eq!(previous.records(), &before);
+    for problem in [
+        previous.changed(split.records().clone()).unwrap_err(),
+        previous.changed_text(split.stored()).unwrap_err(),
+        previous
+            .changed_after_pipe_split(split.records().clone(), "old", "tail")
+            .unwrap_err(),
+    ] {
+        assert_eq!(problem[0].code, "MODEL-KEPT");
+        assert_eq!(problem[0].path, "pipe[tail].kept");
+    }
+    let mut forged = after;
+    forged.records[0].kept[0].bytes[0] ^= 1;
+    assert_eq!(
+        previous
+            .changed_after_pipe_split(forged, "old", "tail")
+            .unwrap_err()[0]
+            .path,
+        "pipe[old].kept"
+    );
+}
+
+#[test]
+fn changing_a_pipe_is_not_authority_to_assign_its_file_information_elsewhere() {
+    let (before, after) = split_states();
+    let refuse = |src: &Draft, dst: &Draft, first: &str, second: &str| {
+        let model = open(src);
+        let issue = model
+            .changed_after_pipe_split(dst.clone(), first, second)
+            .unwrap_err();
+        assert_eq!(issue[0].code, "MODEL-SPLIT");
+        assert!(issue[0].is_blocking());
+        assert_eq!(issue[0].path, format!("pipe[{first}]"));
+        assert_eq!(issue[0].affected_refs, [first, second]);
+        assert!(issue[0].message.contains(first));
+        assert!(issue[0].message.contains(second));
+        assert_eq!(model.records(), src);
+    };
+    refuse(&before, &after, "missing", "tail");
+    refuse(&before, &after, "old", "missing");
+    let mut no_old = after.clone();
+    no_old.records.remove(0);
+    refuse(&before, &no_old, "old", "tail");
+    for key in ["from_node", "to_node"] {
+        let mut unanswered = before.clone();
+        unanswered.records[0].fields.remove(key);
+        refuse(&unanswered, &after, "old", "tail");
+    }
+    let mut unopened = after.clone();
+    unopened.records[0].fields.remove("to_node");
+    refuse(&before, &unopened, "old", "tail");
+    for i in [0, 5] {
+        let mut other = after.clone();
+        other.records[i].kind = "bend".into();
+        refuse(&before, &other, "old", "tail");
+    }
+    let mut other = before.clone();
+    other.records[0].kind = "bend".into();
+    refuse(&other, &after, "old", "tail");
+    let mut looped = before.clone();
+    put(&mut looped.records[0], "to_node", text("a"));
+    let mut loop_tail = after.clone();
+    put(&mut loop_tail.records[5], "to_node", text("a"));
+    refuse(&looped, &loop_tail, "old", "tail");
+    for row in [record("pipe", "tail"), record("node", "join")] {
+        let mut taken = before.clone();
+        taken.records.push(row);
+        refuse(&taken, &after, "old", "tail");
+    }
+    for (i, key, value) in [
+        (0, "from_node", text("b")),
+        (5, "from_node", text("a")),
+        (5, "to_node", text("a")),
+        (1, "x", q(1., "m")),
+        (2, "y", q(1., "m")),
+    ] {
+        let mut changed = after.clone();
+        put(&mut changed.records[i], key, value);
+        refuse(&before, &changed, "old", "tail");
+    }
+}
