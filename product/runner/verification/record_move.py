@@ -153,20 +153,31 @@ def vocabulary(rows, read):
     require(b"constraint.schema.json" not in read(file), "constraint vocabulary test moved with the validator")
 
 
+SETTING_ITEMS = {
+    "ShearModelSetting", "deserialize_shear_model", "shear_model", "shear_model_refusal",
+    "SHEAR_MODEL_PATH", "SHEAR_MODEL_EULER_BERNOULLI", "SHEAR_MODEL_TIMOSHENKO",
+    "MODEL_SETTING_SHEAR_MODEL_UNKNOWN", "MODEL_SETTING_SHEAR_MODEL_WITH_PRESSURE_CONTRACT",
+    "shear_model_unknown_message", "shear_model_with_pressure_contract_message",
+}
+
+
+def readers(prior, current):
+    key = "D-4", "DEL-03-02"
+    replay = current[key]
+    settings = MODEL + "src/records/model_settings.rs"
+    conditions = SOLVER + "src/operating_conditions/"
+    paths = {conditions + file for file in ("resolution.rs", "resolution_tests.rs")}
+    items = {(settings, "item:" + name) for name in SETTING_ITEMS}
+    require(replay.state == "live" and prior[key].whole | paths <= replay.whole
+            and prior[key].shared | items <= replay.shared, "missing original pressure-free reader")
+
+
 def audit(root, head):
     prior, current = (departures.parse(structure.source(root, rev)) for rev in (BEFORE, head))
     require(current["D-1", "DEL-05-01"].state == "closed", "D-1 still live")
     require(prior["D-9", "DEL-03-07"] == current["D-9", "DEL-03-07"], "self-weight departure changed")
     vocabulary(current, lambda path: (root / path).read_bytes())
-    key = "D-4", "DEL-03-02"
-    replay = current[key]
-    settings = MODEL + "src/records/model_settings.rs"
-    reader = SOLVER + "src/operating_conditions/resolution.rs"
-    require(replay.state == "live" and prior[key].whole <= replay.whole and prior[key].shared <= replay.shared
-            and reader in replay.whole
-            and all((settings, "item:" + item) in replay.shared
-                    for item in ("ShearModelSetting", "deserialize_shear_model", "shear_model", "shear_model_refusal")),
-            "missing original pressure-free reader")
+    readers(prior, current)
     files = carried(root, head)
     signatures = ownership(root, files, prior["D-1", "DEL-05-01"])
     return dict(definitions=95, signatures=signatures, shared=85, exact_moves=len(SECOND) + len(DIRECT))

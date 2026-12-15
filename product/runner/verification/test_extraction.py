@@ -185,3 +185,25 @@ class OwnershipTests(unittest.TestCase):
                 record_move.vocabulary(rows, lambda file: read(file).replace(term, b"removed") + b"\n// " + term)
         with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
             record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";')
+
+    def test_each_pressure_free_reader_and_its_tests_remain_tracked(self):
+        from dataclasses import replace
+        from . import record_move
+
+        root = numerical.prepare.ROOT
+        prior, actual = (record_move.departures.parse(record_move.structure.source(root, rev))
+                         for rev in (record_move.BEFORE, "HEAD"))
+        key = "D-4", "DEL-03-02"
+        row = actual[key]
+        record_move.readers(prior, actual)
+        settings = {item for item in row.shared if item[0].endswith("/records/model_settings.rs")}
+        self.assertEqual(len(settings), 11)
+        for item in settings:
+            missing = replace(row, shared=row.shared - {item})
+            with self.subTest(item=item), self.assertRaisesRegex(ValueError, "pressure-free reader"):
+                record_move.readers(prior, {**actual, key: missing})
+        for leaf in ("resolution.rs", "resolution_tests.rs"):
+            file = record_move.SOLVER + "src/operating_conditions/" + leaf
+            self.assertIn(file, row.whole)
+            with self.assertRaisesRegex(ValueError, "pressure-free reader"):
+                record_move.readers(prior, {**actual, key: replace(row, paths=row.paths - {file})})
