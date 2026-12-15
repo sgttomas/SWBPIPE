@@ -745,3 +745,297 @@ fn closed_records_need_unique_ids_known_fields_and_real_references() {
         );
     }
 }
+
+#[test]
+fn labels_never_resolve_a_reference_and_a_reference_cannot_change_kind() {
+    let mut n = record("node", "n");
+    put(&mut n, "name", text("label"));
+    let mut pipe = record("pipe", "A");
+    for target in ["label", "absent", "A"] {
+        put(&mut pipe, "from_node", text(target));
+        refuses(
+            draft(vec![n.clone(), pipe.clone()]),
+            "MODEL-VALUE",
+            "pipe[A].from_node",
+        );
+    }
+    put(&mut pipe, "from_node", text("n"));
+    let mut line = record("line", "line");
+    put(&mut line, "elements", list(&["A"]));
+    let mut d = draft(vec![line, n, pipe]);
+    let model = round_trip(&d);
+    d.records.reverse();
+    let reversed = model.changed(d.clone()).unwrap();
+    assert_eq!(
+        reversed.get("line").unwrap().list("elements").unwrap(),
+        ["A"]
+    );
+    for ids in [list(&["A", "A"]), list(&["n"]), list(&["missing"])] {
+        put(&mut d.records[2], "elements", ids);
+        refuses(d.clone(), "MODEL-VALUE", "line[line].elements");
+    }
+}
+
+#[test]
+fn pressure_and_orientation_keep_independent_choices_without_filling_a_case() {
+    let mut data = draft(vec![record("import_frame", "basis"), record("node", "N")]);
+    put(
+        &mut data.project,
+        "pressure_treatment",
+        text("exact_pressure_v3"),
+    );
+    put(
+        &mut data.project,
+        "invented_values_statement",
+        text("All values in this example are invented."),
+    );
+    put(&mut data.project, "near_node_distance", q(7.5, "mm"));
+    put(&mut data.project, "short_element_length", q(0.2, "in"));
+    put(&mut data.records[1], "x", q(1.2, "m"));
+    put(&mut data.records[0], "source_up", text("-Y"));
+    put(&mut data.records[0], "transformed", Datum::Flag(true));
+    assert!(round_trip(&data).records().project.entered("up").is_none());
+    for axis in ["+X", "-X", "+Y", "-Y", "+Z", "-Z"] {
+        put(&mut data.project, "up", text(axis));
+        let m = round_trip(&data);
+        assert_eq!(m.records().project.text("up"), Some(axis));
+        assert_eq!(m.get("basis").unwrap().text("source_up"), Some("-Y"));
+        assert_eq!(m.get("N").unwrap().quantity("x").unwrap().value, 1.2);
+    }
+    data.records.push(record("case", "B"));
+    let missing = round_trip(&data);
+    assert_eq!(missing.get("B").unwrap().list("pressure_regions"), None);
+    put(&mut data.records[2], "pressure_regions", list(&[]));
+    let none = round_trip(&data);
+    assert!(none
+        .get("B")
+        .unwrap()
+        .list("pressure_regions")
+        .unwrap()
+        .is_empty());
+    assert_eq!(none.records().project, missing.records().project);
+    assert_ne!(none.state_id(), missing.state_id());
+    put(&mut data.project, "up", text("Z"));
+    refuses(data, "MODEL-VALUE", "project[project:A].up");
+}
+
+#[test]
+fn a_case_can_hold_any_load_and_offers_never_expand_a_set() {
+    let kinds = [
+        "point_load",
+        "weight_load",
+        "temperature_load",
+        "pressure_load",
+        "wind_load",
+        "seismic_load",
+        "occasional_load",
+        "distributed_load",
+        "imposed_motion",
+    ];
+    let mut data = draft(kinds.iter().map(|kind| record(kind, kind)).collect());
+    let mut case = record("case", "my-case");
+    put(&mut case, "category", text("unusual category"));
+    put(&mut case, "loads", list(&kinds));
+    put(&mut case, "snubbers_active", Datum::Flag(true));
+    let mut extra = record("point_load", "extra");
+    put(&mut extra, "occasional", Datum::Flag(true));
+    data.records.push(extra);
+    for ids in [list(&["seismic_load"]), list(&["occasional_load"])] {
+        case.fields.insert(
+            "resisted_loads".into(),
+            Field {
+                entered: None,
+                offered: Some(ids),
+            },
+        );
+        data.records.push(case.clone());
+        let m = round_trip(&data);
+        let kept = m.get("my-case").unwrap();
+        assert_eq!(kept.list("loads").unwrap(), kinds);
+        assert_eq!(kept.list("resisted_loads"), None);
+        data.records.pop();
+    }
+    let mut entered = case.clone();
+    put(&mut entered, "resisted_loads", list(&["point_load"]));
+    data.records.push(entered);
+    round_trip(&data);
+    let bad = data.records.last_mut().unwrap();
+    put(bad, "resisted_loads", list(&["extra"]));
+    assert!(refuses(
+        data.clone(),
+        "MODEL-SNUBBER",
+        "case[my-case].resisted_loads"
+    )
+    .message
+    .contains("belong"));
+    for id in ["point_load", "missing"] {
+        data.records.last_mut().unwrap().fields.insert(
+            "resisted_loads".into(),
+            Field {
+                entered: None,
+                offered: Some(list(&[id])),
+            },
+        );
+        refuses(data.clone(), "MODEL-OFFER", "case[my-case].resisted_loads");
+    }
+    let bad = data.records.last_mut().unwrap();
+    put(bad, "loads", list(&["extra"]));
+    bad.fields.insert(
+        "resisted_loads".into(),
+        Field {
+            entered: None,
+            offered: Some(list(&["extra"])),
+        },
+    );
+    round_trip(&data);
+}
+
+#[test]
+fn no_default_material_or_factor_and_no_silent_restraining_of_imports() {
+    for (kind, key, value) in [
+        ("material", "elastic_modulus", q(1.0, "Pa")),
+        ("section", "outside_diameter", q(2., "in")),
+        ("bend", "flexibility_in_plane", q(0.9, "1")),
+        ("intensification", "out_of_plane", q(1.1, "1")),
+        ("term", "factor", q(2., "1")),
+        ("term", "factor", q(1., "K")),
+        ("case", "category", text("custom")),
+        ("support_choice", "behaviour", text("locked")),
+    ] {
+        let mut row = record(kind, "x");
+        row.fields.insert(
+            key.to_string(),
+            Field {
+                offered: Some(value),
+                entered: None,
+            },
+        );
+        let issue = refuses(draft(vec![row]), "MODEL-OFFER", &format!("{kind}[x].{key}"));
+        assert!(issue.message.contains("offered value"));
+    }
+    let mut s = record("support", "u");
+    put(&mut s, "family", text("undefined"));
+    put(&mut s, "source_name", text("file support"));
+    put(&mut s, "source_symbol", text("cross"));
+    round_trip(&draft(vec![s.clone()]));
+    put(&mut s, "restraints", list(&["UZ"]));
+    let issue = refuses(draft(vec![s]), "MODEL-UNDEFINED", "support[u].restraints");
+    assert!(issue.message.contains("undefined support"));
+    for (kind, field) in [
+        ("material", "elastic_modulus"),
+        ("section", "wall_thickness"),
+        ("section", "outside_diameter"),
+        ("bend", "flexibility_in_plane"),
+        ("bend", "flexibility_out_of_plane"),
+        ("intensification", "in_plane"),
+        ("intensification", "out_of_plane"),
+    ] {
+        let t = &MODEL.records[kind].fields[field];
+        assert_eq!(MODEL.types[t].offer, None);
+    }
+}
+
+#[test]
+fn hydrostatic_inputs_do_not_require_or_inherit_an_operating_condition() {
+    let mut hydro = record("case", "test");
+    put(&mut hydro, "hydrostatic", Datum::Flag(true));
+    let mut test = record("test_values", "hydro");
+    put(&mut test, "element", text("P"));
+    put(&mut test, "case", text("test"));
+    let mut data = draft(vec![test, hydro, record("pipe", "P"), record("pipe", "Q")]);
+    assert!(round_trip(&data)
+        .get("hydro")
+        .unwrap()
+        .entered("contents_density")
+        .is_none());
+    let inputs = [
+        ("pressure", "reuse_pressure", q(2., "MPa"), q(1., "MPa")),
+        (
+            "temperature",
+            "reuse_temperature",
+            q(80., "degF"),
+            q(250., "degF"),
+        ),
+        (
+            "contents_density",
+            "reuse_contents",
+            q(900., "kg/m^3"),
+            q(720., "kg/m^3"),
+        ),
+    ];
+    let mut operating = record("operating_values", "hot");
+    put(&mut operating, "condition", text("A"));
+    put(&mut operating, "element", text("P"));
+    for (field, _, cold, hot) in &inputs {
+        put(&mut data.records[0], field, cold.clone());
+        put(&mut operating, field, hot.clone());
+    }
+    round_trip(&data);
+    data.records
+        .extend([record("condition", "A"), operating.clone()]);
+    let mut second = operating.clone();
+    second.id = "other".into();
+    put(&mut second, "element", text("Q"));
+    put(&mut second, "pressure", q(100., "Pa"));
+    data.records.push(second);
+    round_trip(&data);
+    for (field, reuse, _, _) in &inputs {
+        let mut single = data.clone();
+        put(&mut single.records[0], reuse, text("hot"));
+        let path = format!("test_values[hydro].{reuse}");
+        assert!(refuses(single.clone(), "MODEL-REUSE", &path)
+            .message
+            .contains(field));
+        single.records[0].fields.remove(*field);
+        let saved = round_trip(&single);
+        let chosen = saved.get("hydro").unwrap();
+        assert_eq!(chosen.text(reuse), Some("hot"));
+        assert_eq!(chosen.entered(field), None);
+        for (other, link, cold, _) in &inputs {
+            if other != field {
+                assert_eq!(chosen.entered(other), Some(cold));
+                assert_eq!(chosen.text(link), None);
+            }
+        }
+        put(&mut single.records[0], reuse, text("other"));
+        refuses(single, "MODEL-REUSE", &path);
+    }
+    let mut repeated = operating;
+    repeated.id = "duplicate".into();
+    data.records.push(repeated);
+    assert!(refuses(
+        data,
+        "MODEL-ASSIGNMENT",
+        "operating_values[duplicate].element"
+    )
+    .message
+    .contains("A and P"));
+}
+
+#[test]
+fn bare_weights_and_bend_planes_remain_user_choices() {
+    let mut bend = record("bend", "b");
+    put(&mut bend, "imported_weight", q(5., "kg/m"));
+    put(&mut bend, "section_weight", q(42.0, "N/m"));
+    put(&mut bend, "conversion_gravity", q(9.81, "m/s^2"));
+    put(&mut bend, "conversion_basis", text("mass_per_length"));
+    put(&mut bend, "flexibility_in_plane", q(1.5, "1"));
+    put(&mut bend, "flexibility_out_of_plane", q(2.75, "1"));
+    assert!(round_trip(&draft(vec![bend.clone()]))
+        .get("b")
+        .unwrap()
+        .text("bare_basis")
+        .is_none());
+    for choice in ["imported", "from_section"] {
+        put(&mut bend, "bare_basis", text(choice));
+        let m = round_trip(&draft(vec![bend.clone()]));
+        let read = m.get("b").unwrap();
+        assert_eq!(read.text("bare_basis"), Some(choice));
+        assert_eq!(read.quantity("imported_weight").unwrap().unit, "kg/m");
+        assert_eq!(read.quantity("section_weight").unwrap().unit, "N/m");
+        assert_ne!(
+            read.quantity("flexibility_in_plane"),
+            read.quantity("flexibility_out_of_plane")
+        );
+    }
+}
