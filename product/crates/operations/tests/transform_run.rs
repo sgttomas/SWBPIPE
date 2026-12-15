@@ -840,3 +840,206 @@ fn copies_keep_actual_links_distinct_from_labels_and_reattribute_new_values() {
         assert!(reject(&mut editor, actor, &copy_run(turn(), "x")).contains("pressurised"));
     }
 }
+
+fn refuses(before: &Model, command: &Value, part: &str) {
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let error = reject(&mut editor, actor, command);
+        assert!(error.contains(part), "{error} expected {part}");
+        let earlier = json!({"id":"rename","operation":"rename_node","arguments":{"target":"A","values":{"name":"New beginning"}}});
+        let other = reject(&mut editor, actor, &json!([earlier, command]));
+        assert_eq!(error, other);
+    }
+}
+
+#[test]
+fn input_names_and_topology_are_checked_before_any_coordinate_is_published() {
+    let before = Model::from_records(layout()).unwrap();
+    for (key, value, why) in [
+        ("pipes", json!([]), "first pipe"),
+        ("pipes", json!(["return", "run"]), "first pipe"),
+        ("pipes", json!(["run", "run"]), "repeated"),
+        ("pipes", json!(["run", " return"]), "padded"),
+        ("pipes", json!(["run", "missing"]), "Unknown pipe"),
+        ("pipes", json!(["run", "A"]), "Unknown pipe"),
+        ("mode", json!("copy"), "identities"),
+        ("identities", json!({}), "identities"),
+        ("mode", json!("unknown"), "Batch"),
+        ("kept", json!([]), "Batch"),
+        ("origin", json!({"kind":"imported"}), "Batch"),
+        ("accept", json!(true), "Batch"),
+    ] {
+        let mut operation = request(turn());
+        operation["arguments"]["run"][key] = value;
+        refuses(&before, &operation, why);
+    }
+    for (name, value, why) in [
+        ("A", "B", "already in use"),
+        ("run", "source-return", "already in use"),
+        ("J", "c-B", "distinct"),
+        ("B", " ", "unpadded"),
+        ("missing", "extra", "exactly once"),
+        (" A", "a", "unpadded"),
+    ] {
+        let mut operation = copy_run(turn(), "c");
+        operation["arguments"]["run"]["identities"][name] = json!(value);
+        refuses(&before, &operation, why);
+    }
+    let mut missing = copy_run(mirror(), "m");
+    missing["arguments"]["run"]["identities"]
+        .as_object_mut()
+        .unwrap()
+        .remove("return");
+    refuses(&before, &missing, "exactly once");
+    let mut incomplete = layout();
+    get(&mut incomplete, "B").fields.remove("z");
+    refuses(
+        &Model::from_records(incomplete).unwrap(),
+        &request(turn()),
+        "B.z",
+    );
+    refuses(&before, &request(offset(1., 5., 2., "m")), "chord");
+    let mut d = layout();
+    let mut load = row("point_load", "fixed");
+    text(&mut load, "element", "outside");
+    q(&mut load, "distance", 5., "m");
+    d.records.push(load);
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(offset(0., 4., 0., "m")),
+        "fixed.distance",
+    );
+    let mut d = layout();
+    vector(get(&mut d, "outside"), "local_y", [11., -5., 2.], "1");
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "local y",
+    );
+}
+
+#[test]
+fn malformed_or_unrepresentable_motions_and_directions_are_atomic() {
+    let before = Model::from_records(layout()).unwrap();
+    for (path, value, why) in [
+        ("kind", json!("dilate"), "Unsupported"),
+        ("origin", json!({"x":1,"y":0,"z":0,"unit":"N"}), "unit"),
+        ("axis", json!({"x":0,"y":0,"z":0}), "Degenerate"),
+        ("axis", json!({"x":1e308,"y":0,"z":0}), "Degenerate"),
+        ("axis", json!([1, 0, 0]), "object"),
+        ("angle", json!({"value":5e-324,"unit":"deg"}), "underflows"),
+        ("angle", json!({"value":18,"unit":"N"}), "unit"),
+        ("kept", json!([]), "fields"),
+    ] {
+        let mut bad = turn();
+        bad[path] = value;
+        refuses(&before, &request(bad), why);
+    }
+    refuses(
+        &before,
+        &request(offset(f64::from_bits(1), 0., 0., "mm")),
+        "nonzero",
+    );
+    refuses(&before, &request(offset(f64::MAX, 0., 0., "m")), "unit");
+    refuses(
+        &before,
+        &request(rotate_at_origin(17.)),
+        "signed model axis",
+    );
+    let mut d = layout();
+    let mut endpoint = row("end", "incomplete");
+    text(&mut endpoint, "element", "run");
+    q(&mut endpoint, "y", 1., "m");
+    d.records.push(endpoint);
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "incomplete.x",
+    );
+}
+
+#[test]
+fn planar_restraints_and_signed_axes_follow_the_representable_directions() {
+    let mut d = layout();
+    let support = get(&mut d, "guide");
+    list(support, "restraints", &["UY", "UZ", "RY", "RZ"]);
+    for (id, axis, sense) in [
+        ("up", "UY", "positive"),
+        ("down", "UY", "negative"),
+        ("both", "UY", "both"),
+        ("plain", "UX", "positive"),
+    ] {
+        let mut support = row("support", id);
+        text(&mut support, "node", "B");
+        text(&mut support, "family", "rest");
+        text(&mut support, "sense", sense);
+        list(&mut support, "restraints", &[axis]);
+        d.records.push(support);
+    }
+    let mut spring = row("support", "spring");
+    text(&mut spring, "node", "A");
+    text(&mut spring, "family", "linear_spring");
+    text(&mut spring, "stiffness_axis", "UX");
+    q(&mut spring, "spring_stiffness", 17., "N/m");
+    list(&mut spring, "restraints", &["UX", "RZ"]);
+    d.records.push(spring);
+    text(get(&mut d, "run"), "added_weight_axis", "+Y");
+    text(get(&mut d, "return"), "added_weight_axis", "-Y");
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let moved = changed(&before, actor, &request(turn()));
+        let guide = moved.get("guide").unwrap();
+        assert_eq!(guide.list("restraints").unwrap(), ["UX", "UZ", "RX", "RZ"]);
+        for (id, want) in [("up", "negative"), ("down", "positive"), ("both", "both")] {
+            let support = moved.get(id).unwrap();
+            assert_eq!(support.text("sense"), Some(want));
+            assert_eq!(support.list("restraints").unwrap(), ["UX"]);
+        }
+        assert_eq!(moved.get("plain").unwrap().text("sense"), Some("positive"));
+        assert_eq!(
+            moved.get("spring").unwrap().text("stiffness_axis"),
+            Some("UY")
+        );
+        assert_eq!(
+            moved.get("spring").unwrap().list("restraints").unwrap(),
+            ["UY", "RZ"]
+        );
+        assert_eq!(
+            moved.get("run").unwrap().text("added_weight_axis"),
+            Some("-X")
+        );
+        assert_eq!(
+            moved.get("return").unwrap().text("added_weight_axis"),
+            Some("+X")
+        );
+        let mirror = changed(&before, actor, &request(mirror()));
+        assert_eq!(
+            mirror.get("guide").unwrap().list("restraints"),
+            before.get("guide").unwrap().list("restraints")
+        );
+        assert_eq!(mirror.get("plain").unwrap().text("sense"), Some("negative"));
+    }
+}
+
+#[test]
+fn a_zero_or_uniform_environment_and_material_labels_are_not_duplicated() {
+    let before = Model::from_records(inertial_and_wind()).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let move_by_zero = request(offset(0., 0., 0., "m"));
+        apply(&mut editor, actor, &move_by_zero);
+        assert_eq!(editor.model().stored(), before.stored());
+        let mut single = copy_run(turn(), "clone");
+        single["arguments"]["run"]["identities"]["A"] = json!("clone-run:pull");
+        let copied = changed(&before, actor, &single);
+        assert_eq!(copied.get("clone-run:pull").unwrap().kind, "node");
+        assert_eq!(
+            copied.get("clone-run:pull:").unwrap().text("element"),
+            Some("clone-run")
+        );
+        let bad = json!({"id":"forge","operation":"set_field","arguments":{"record":"pipe","target":"clone-run","values":{"kept":[]}}});
+        reject(&mut editor, actor, &json!([single, bad]));
+    }
+}

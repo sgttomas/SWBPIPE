@@ -533,3 +533,164 @@ fn a_single_ended_import_or_unassigned_joint_does_not_block_a_node_move() {
         assert!(error.contains("chord"), "{error}");
     }
 }
+
+fn placed_joint() -> Value {
+    let mut call = joint();
+    let v = &mut call["arguments"]["values"];
+    v["hardware"] = json!("explicit_axial_rods_v1");
+    v["rods"] = json!(["rod"]);
+    v["end_i_offset_z"] = q(50., "mm");
+    v["end_j_offset_z"] = q(50., "mm");
+    v["work_tx_ry"] = q(11.25, "N*m");
+    v["work_ty_tz"] = q(6.125, "N*m");
+    v["work_ry_rz"] = q(-1., "N*m");
+    call
+}
+
+fn run_transform(kind: &str) -> Value {
+    let origin = json!({"x":0.,"y":0.,"z":0.,"unit":"m"});
+    let movement = match kind {
+        "rotate" => {
+            json!({"kind":"rotate","origin":origin,"axis":{"x":0.,"y":0.,"z":1.},"angle":{"value":90.,"unit":"deg"}})
+        }
+        "mirror" => json!({"kind":"mirror","origin":origin,"normal":{"x":1.,"y":0.,"z":0.}}),
+        _ => json!({"kind":"translate","translation":{"x":0.,"y":4.,"z":0.,"unit":"m"}}),
+    };
+    json!({"id":"orient","operation":"transform_pipe_run","arguments":{"target":"span","run":{
+        "pipes":["span"],"mode":"in_place","transform":movement}}})
+}
+
+#[test]
+fn rotation_and_reflection_move_the_actual_connector_frames_offsets_and_work_pairs() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut tie = rod();
+        for key in ["offset_i_z", "offset_j_z"] {
+            tie["arguments"]["values"][key] = q(0.25, "m");
+        }
+        apply(
+            &mut editor,
+            actor,
+            &json!([frame(), tie, span(), placed_joint()]),
+        );
+        let original = editor.model().clone();
+        for kind in ["rotate", "mirror", "translate"] {
+            let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+            let receipt = apply(&mut editor, actor, &run_transform(kind));
+            let joint = editor.model().get("joint").unwrap();
+            let mirrored = kind == "mirror";
+            assert_eq!(joint.text("replaces_span"), Some("span"));
+            assert_eq!(joint.list("rods").unwrap(), ["rod"]);
+            for key in ["end_i_offset_z", "end_j_offset_z"] {
+                assert_eq!(
+                    joint.quantity(key).unwrap().value,
+                    if mirrored { -50. } else { 50. }
+                );
+            }
+            for key in ["offset_i_z", "offset_j_z"] {
+                assert_eq!(
+                    editor
+                        .model()
+                        .get("rod")
+                        .unwrap()
+                        .quantity(key)
+                        .unwrap()
+                        .value,
+                    if mirrored { -0.25 } else { 0.25 }
+                );
+            }
+            for frame in ["local", "spare-frame"] {
+                let axes = editor.model().get(frame).unwrap();
+                let matrix = match kind {
+                    "rotate" => [0., -1., 0., 1., 0., 0., 0., 0., 1.],
+                    "mirror" => [-1., 0., 0., 0., 1., 0., 0., 0., -1.],
+                    _ => [1., 0., 0., 0., 1., 0., 0., 0., 1.],
+                };
+                for (key, value) in ["xx", "xy", "xz", "yx", "yy", "yz", "zx", "zy", "zz"]
+                    .into_iter()
+                    .zip(matrix)
+                {
+                    assert!((axes.quantity(key).unwrap().value - value).abs() < 1e-14);
+                }
+                assert_eq!(
+                    receipt[0]
+                        .records
+                        .iter()
+                        .filter(|p| p.after.as_ref().unwrap().record.id == frame)
+                        .count(),
+                    usize::from(kind != "translate")
+                );
+            }
+            for (key, expected) in [
+                ("work_tx_rz", -12.5),
+                ("work_tx_ry", -11.25),
+                ("work_ty_tz", -6.125),
+                ("work_ry_rz", 1.),
+            ] {
+                let prior = original.get("joint").unwrap().quantity(key).unwrap().value;
+                assert_eq!(
+                    joint.quantity(key).unwrap().value,
+                    if mirrored { expected } else { prior }
+                );
+            }
+            apply(
+                &mut editor,
+                actor,
+                &edit(
+                    "expansion_joint",
+                    "joint",
+                    json!({"work_ty_ty":q(1150.,"N*m")}),
+                ),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shared_frame_isolated_on_a_turn_and_a_copy_each_leave_the_original_users_intact() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(
+            &mut editor,
+            actor,
+            &json!([frame(), rod(), span(), placed_joint()]),
+        );
+        let mut raw = json!(editor.model().records());
+        let source = raw["project"]["source"].clone();
+        let field = |v: Value| json!({"entered":{"value":v,"source":source}});
+        raw["records"].as_array_mut().unwrap().push(json!({"kind":"expansion_joint","id":"draft",
+            "source":source,"fields":{"joint_axes":field(json!("local")),"rods":field(json!(["rod"]))}}));
+        let before = open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &run_transform("rotate"));
+        assert_eq!(
+            editor.model().get("joint").unwrap().text("joint_axes"),
+            Some("span:local")
+        );
+        assert_eq!(editor.model().get("draft"), before.get("draft"));
+        assert_eq!(editor.model().get("local"), before.get("local"));
+        assert_eq!(editor.model().get("rod"), before.get("rod"));
+        assert_eq!(
+            editor.model().get("joint").unwrap().list("rods").unwrap(),
+            ["rod"]
+        );
+        let mut copied = run_transform("mirror");
+        let run = &mut copied["arguments"]["run"];
+        run["mode"] = json!("copy");
+        run["identities"] = json!({"origin":"start-2","end":"finish-2","span":"second"});
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &copied);
+        for id in ["joint", "draft", "local", "rod", "spare-frame", "span"] {
+            assert_eq!(editor.model().get(id), before.get(id));
+        }
+        let joint = editor.model().get("second:joint").unwrap();
+        assert_eq!(joint.text("replaces_span"), Some("second"));
+        assert_eq!(joint.text("end_i_axes"), Some("second:spare-frame"));
+        assert_eq!(joint.text("end_j_axes"), Some("second:spare-frame"));
+        assert_eq!(joint.text("joint_axes"), Some("second:local"));
+        assert_eq!(joint.list("rods").unwrap(), ["second:rod"]);
+        assert_eq!(joint.text("to_node"), Some("finish-2"));
+    }
+}
