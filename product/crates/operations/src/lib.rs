@@ -1075,7 +1075,13 @@ mod wasm_api {
 
             let header = match serde_json::from_str::<Header>(model_json) {
                 Ok(header) => header,
-                Err(error) if error.is_data() => return unsupported_document(),
+                Err(error) if error.is_data() => {
+                    // Why: A bad header can stop deserialization before a later syntax error.
+                    return match serde_json::from_str::<serde::de::IgnoredAny>(model_json) {
+                        Ok(_) => unsupported_document(),
+                        Err(error) => input_error("model", error.to_string()),
+                    };
+                }
                 Err(error) => return input_error("model", error.to_string()),
             };
             if header.schema_version != MODEL_SCHEMA_VERSION {

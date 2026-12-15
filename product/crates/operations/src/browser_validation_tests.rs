@@ -53,6 +53,7 @@ fn the_browser_check_is_only_for_the_earlier_format() {
         "[]",
         "null",
         "false",
+        r#"{"schema_version":5}"#,
         r#"["0.9.0"]"#,
         r#"{"schema_version":"0.9.0","records":[]}"#,
     ] {
@@ -88,7 +89,13 @@ fn rounding_an_integer_or_collapsing_a_duplicate_cannot_make_a_record_pass() {
 
 #[test]
 fn invalid_json_keeps_the_browser_input_error_envelope() {
-    for text in ["{", r#"{"schema_version":"0.9.0","value":1e999}"#] {
+    for text in [
+        "{",
+        r#"{"schema_version":"0.9.0","value":1e999}"#,
+        r#"{"schema_version":5,"#,
+        r#"{"schema_version":"1.0.0","schema_version":"0.9.0","#,
+        r#"{"schema_version":{},"more":?}"#,
+    ] {
         let report = read(text);
         assert_eq!(
             report["document_kind"],
