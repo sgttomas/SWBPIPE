@@ -379,6 +379,14 @@ fn snubber_stiffness_belongs_to_the_single_acted_translation() {
 
 #[test]
 fn combination_edges_use_the_declared_basis_and_report_each_cycle_once() {
+    let range = json!({"combinations":[{"id":"range","basis":"range_envelope","operand_ids":["known","missing"]}],
+        "load_cases":[{"id":"known"}]});
+    let absent = expected_finding(
+        &range,
+        dm::LOAD_COMBINATION_OPERAND_UNKNOWN,
+        "combinations[0].operand_ids[1]",
+    );
+    assert_eq!(absent.refs, ["range", "missing"]);
     let no_basis = json!({"combinations":[{"id":"A","terms":[{"combination":"bad"}]}]});
     assert!(findings(&no_basis).is_empty());
     let rows = json!([
