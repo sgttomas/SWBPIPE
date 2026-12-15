@@ -371,6 +371,37 @@ fn example_document() -> Model {
     Model::open(&raw.to_string()).unwrap()
 }
 
+fn comparable(mut data: Value) -> Value {
+    fn visit(node: &mut Value) {
+        match node {
+            Value::Array(list) => list.iter_mut().for_each(visit),
+            Value::Object(fields) => {
+                for key in [
+                    "approval",
+                    "acceptance",
+                    "requires_user_acceptance",
+                    "accepted",
+                    "acceptance_record",
+                ] {
+                    assert!(!fields.contains_key(key), "Unexpected {key} in {fields:?}");
+                }
+                if let Some(Value::Object(source)) = fields.get_mut("source") {
+                    source.remove("author");
+                    source.remove("pending");
+                    source.remove("confirmation");
+                    if source["origin"]["kind"] == "entered_by_assistant" {
+                        source["origin"]["kind"] = json!("entered");
+                    }
+                }
+                fields.values_mut().for_each(visit);
+            }
+            _ => {}
+        }
+    }
+    visit(&mut data);
+    data
+}
+
 #[test]
 fn shipped_operations_and_examples_match_the_package() {
     let (directory, expected) = match std::env::var("SWBPIPE_EXPECTED_OPERATIONS") {
@@ -401,8 +432,10 @@ fn shipped_operations_and_examples_match_the_package() {
     let list = Catalogue::discover(&directory).unwrap();
     let names: Vec<_> = list.operations().map(|op| &op.name).collect();
     assert_eq!(names, expected.keys().collect::<Vec<_>>());
+    let mut results = BTreeMap::new();
     for actor in [Author::Person, Author::Assistant] {
         for op in list.operations() {
+            assert!(std::ptr::eq(list.operation(&op.name).unwrap(), op));
             let expected = Canonical::parse(&expected[&op.name].to_string()).unwrap();
             let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
             assert_eq!(offered, expected);
@@ -413,13 +446,71 @@ fn shipped_operations_and_examples_match_the_package() {
                 .unwrap()
                 .with_sources(sources);
             let arguments = serde_json::to_value(&op.example).unwrap();
-            let call = json!({"id":"single","operation":op.name,"arguments":arguments}).to_string();
+            let input = json!({"id":"single","operation":op.name,"arguments":arguments});
+            let call = input.to_string();
+            comparable(input.clone());
+            let mut as_batch = editor.clone();
+            let checked = editor.check(actor, "single", &call).unwrap();
+            assert_eq!(editor.model().stored(), original.stored());
+            assert!(editor.other().entry.is_none());
             let change = editor.apply(actor, "single", &call).unwrap();
+            assert_eq!(
+                serde_json::to_vec(&checked).unwrap(),
+                serde_json::to_vec(&change).unwrap()
+            );
+            let batch = as_batch
+                .apply(actor, "single", &json!([input]).to_string())
+                .unwrap();
+            assert_eq!(
+                serde_json::to_vec(&change).unwrap(),
+                serde_json::to_vec(&batch).unwrap()
+            );
+            assert_eq!(editor.model().stored(), as_batch.model().stored());
+            assert_eq!(editor.other().entry, as_batch.other().entry);
+            let reopened = Model::open(editor.model().stored()).unwrap();
+            assert_eq!(reopened.stored(), editor.model().stored());
+            assert_eq!(reopened.state_id(), editor.model().state_id());
+            let effect =
+                comparable(json!({"model":reopened.records(),"other":editor.other().entry}));
+            if actor == Author::Person {
+                assert!(results.insert(op.name.clone(), effect).is_none());
+            } else {
+                assert_eq!(
+                    results.remove(&op.name).unwrap(),
+                    effect,
+                    "actor effects for {}",
+                    op.name
+                );
+            }
+            comparable(json!(change));
             assert_eq!(change.len(), 1);
             assert_eq!(change[0].operation, op.name);
             assert_eq!(change[0].author, actor);
             assert_eq!(change[0].request, "single");
             let receipt = &change[0];
+            assert_eq!(receipt.target, arguments["target"]);
+            if let Some(entered) = arguments["values"].as_object() {
+                for (key, asked) in entered {
+                    assert_eq!(
+                        &json!(receipt.entries[key].value),
+                        asked,
+                        "{} {key}",
+                        op.name
+                    );
+                }
+            }
+            for pair in &receipt.records {
+                if let Some(prior) = &pair.before {
+                    assert_eq!(Some(&prior.record), original.get(&prior.record.id));
+                }
+                if let Some(next) = &pair.after {
+                    assert_eq!(Some(&next.record), reopened.get(&next.record.id));
+                }
+                if let (Some(prior), Some(next)) = (&pair.before, &pair.after) {
+                    assert_eq!(prior.record.id, next.record.id);
+                    assert_eq!(prior.record.kept, next.record.kept);
+                }
+            }
             if let Action::Delete { .. } = op.effect {
                 assert!(receipt.entries.is_empty());
                 assert!(editor.model().get(&receipt.target).is_none());
@@ -515,6 +606,7 @@ fn shipped_operations_and_examples_match_the_package() {
             expected.contains_key("set_limit")
         );
     }
+    assert!(results.is_empty());
 }
 
 #[test]

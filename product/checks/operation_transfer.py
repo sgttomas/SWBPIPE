@@ -4,6 +4,7 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 import json
+import re
 import unittest
 
 from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
@@ -30,6 +31,55 @@ CATALOG = "apps/desktop/src-tauri/resources/agent-capability-catalog.json"
 
 def blob(root, revision, path):
     return changeset.git(root, "cat-file", "blob", f"{revision}:{path}")
+
+
+def original_kinds(root):
+    """Read the five actual admission sites at the accepted revision."""
+    def source(module):
+        return blob(root, lineage.BASELINE, f"{EARLIER}src/{module}.rs").decode()
+
+    primary = source("lib").split("fn check_kinds(", 1)[1].split("if !supported_change", 1)[0]
+    names = re.findall(r'"([a-z_]+)"', primary)
+    if len(names) != 30:
+        raise ValueError("Unexpected original change-kind dispatch")
+    omitted = []
+    families = source("model_data_authoring").split("const FAMILIES:", 1)[1].split("];", 1)[0]
+    for family in re.findall(r"Family \{([^}]+)\}", families):
+        owner, = re.findall(r'object_type: "([^"]+)"', family)
+        target = omitted if owner in {"Constraint", "EquipmentInterface", "Assumption"} else names
+        target.extend(re.findall(r'(?:create|update|delete): (?:Some\()?"([a-z_]+)"', family))
+
+    for module, function, count in [
+        ("model_settings_authoring", "is_change_kind", 2),
+        ("project_units_authoring", "is_change_kind", 1),
+        ("condition_set_authoring", "operation_kind_for", 8),
+    ]:
+        text = source(module)
+        body = text.split(f"fn {function}(", 1)[1].split("\n}", 1)[0]
+        constants = dict(re.findall(r'const ([A-Z_]+): &str = "([a-z_]+)";', text))
+        admitted = [constants[k] for k in re.findall(r"\b[A-Z][A-Z_]*\b", body) if k in constants]
+        if len(admitted) != count:
+            raise ValueError(f"Unexpected original admission count in {module}")
+        names.extend(admitted)
+    if len(names) != 46 or len(omitted) != 9 or len(set(names + omitted)) != 55:
+        raise ValueError("The original editor must account for 55 distinct operations")
+    return set(names), set(omitted)
+
+
+def compare_kinds(files, earlier):
+    """Later contributions are allowed. An absent required kind or repeated identity is not."""
+    names = {}
+    for path, data in files.items():
+        name = json.loads(data)["name"]
+        if name in names:
+            raise ValueError(f"Repeated operation {name} in {path} and {names[name]}")
+        names[name] = path
+    required, omitted = earlier
+    if missing := required - names.keys():
+        raise ValueError(f"Missing earlier operations {sorted(missing)}")
+    if retired := omitted & names.keys():
+        raise ValueError(f"Excluded earlier operations {sorted(retired)}")
+    return set(names)
 
 
 def catalog_inputs(data):
@@ -136,6 +186,27 @@ class Transfer(unittest.TestCase):
         source = EARLIER + file
         target = (RECORDS if file in VALIDATOR else OPERATIONS) + file
         return history(self.root, lineage.BASELINE, self.head, source, target, self.original[source][2])
+
+    def test_the_declarations_cover_the_original_admission_sites(self):
+        earlier = original_kinds(self.root)
+        required, omitted = earlier
+        files = {path: blob(self.root, self.head, path) for path in self.present
+                 if path.startswith(OPERATIONS + "declarations/")}
+        names = compare_kinds(files, earlier)
+        self.assertEqual(len(names), len(files))
+        for path, data in files.items():
+            name = json.loads(data)["name"]
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, "Repeated operation"):
+                    compare_kinds({**files, "duplicate": data}, earlier)
+                if name in required:
+                    reduced = files.copy()
+                    del reduced[path]
+                    with self.assertRaisesRegex(ValueError, f"Missing earlier operations.*{name}"):
+                        compare_kinds(reduced, earlier)
+        for name in omitted:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, f"Excluded earlier operations.*{name}"):
+                compare_kinds({**files, "extra": json.dumps({"name": name})}, earlier)
 
     def test_only_model_records_defines_the_transferred_quantities(self):
         prior = departures.parse(structure.source(self.root, record_move.BEFORE))["D-1", "DEL-05-01"]
