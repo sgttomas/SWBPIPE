@@ -1,0 +1,800 @@
+//! Partition an invented run and compare stored locations and the resultant at its root.
+#[path = "../../model-records/tests/support/cantilever.rs"]
+mod beam;
+#[path = "support/requests.rs"]
+mod requests;
+#[path = "support/snapshots.rs"]
+mod snapshots;
+use beam::{get, list, q, row, set, text};
+use open_pipe_stress_canonical_json::model::*;
+use open_pipe_stress_operation_applier::editor::Editor;
+use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
+use requests::*;
+use serde_json::{json, Value};
+use snapshots::restore;
+use std::collections::BTreeSet;
+
+fn split() -> Value {
+    json!({"operation":"split_pipe_run","id":"split","arguments":{"target":"pipe",
+        "split":{"fraction":0.4,"new_node":"join","new_pipe":"tail"}}})
+}
+fn file_attribute(id: &str) -> KeptAttribute {
+    KeptAttribute {
+        id: id.into(),
+        kind: AttributeKind::FreeText,
+        file: "invented.pcf".into(),
+        source_record: "row 12".into(),
+        key: "WALL".into(),
+        bytes: b" WALL  7.500 \tmm\r\n\xff\0".to_vec(),
+    }
+}
+fn geometry() -> Draft {
+    let mut data = beam::geometry(beam::properties());
+    q(get(&mut data, "tip"), "x", 10000., "mm");
+    let pipe = get(&mut data, "pipe");
+    text(pipe, "line", "L");
+    text(pipe, "number", "01");
+    pipe.kept.push(file_attribute("raw"));
+    let mut line = row("line", "L");
+    list(&mut line, "elements", &["pipe"]);
+    line.kept.push(file_attribute("drawing"));
+    data.records.push(line);
+    data
+}
+fn force(id: &str, kind: &str, distance: f64, unit: &str) -> Record {
+    let mut load = row(kind, id);
+    text(&mut load, "element", "pipe");
+    q(&mut load, "distance", distance, unit);
+    text(&mut load, "axes", "model");
+    q(&mut load, "force_y", 1., "kN");
+    load
+}
+fn loaded() -> Draft {
+    let mut data = geometry();
+    let mut case = row("case", "case");
+    list(&mut case, "loads", &["pull"]);
+    data.records
+        .extend([force("pull", "point_load", 7., "m"), case]);
+    data
+}
+fn number(r: &Record, key: &str, unit: &str) -> f64 {
+    let q = r.quantity(key).unwrap();
+    assert_eq!(q.unit, unit);
+    q.value
+}
+fn close(a: f64, b: f64) {
+    assert!(
+        (a - b).abs() <= 2e-13 * b.abs().max(1.),
+        "observed {a} expected {b}"
+    );
+}
+fn revised(before: &Model, actor: Author) -> Model {
+    let ops = catalogue();
+    let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+    let step = apply(&mut editor, actor, &split());
+    let after = editor.model();
+    let change = &step[0];
+    assert_eq!(change.target, "pipe");
+    assert_eq!(change.id, "split");
+    assert_eq!(change.operation, "split_pipe_run");
+    assert_eq!(change.records[0].before.as_ref().unwrap().record.id, "pipe");
+    let mut ids = BTreeSet::new();
+    for pair in &change.records {
+        let end = pair.after.as_ref().unwrap();
+        assert!(ids.insert(end.record.id.clone()));
+        assert_eq!(after.records().records[end.position.unwrap()], end.record);
+        if let Some(old) = &pair.before {
+            assert_eq!(old.record.id, end.record.id);
+            assert_eq!(before.records().records[old.position.unwrap()], old.record);
+            assert_ne!(old.record, end.record);
+        } else {
+            assert!(before.get(&end.record.id).is_none());
+        }
+    }
+    for key in change.entries.keys() {
+        let stored = after.get("pipe").unwrap().fields[key]
+            .entered
+            .as_ref()
+            .unwrap();
+        assert_eq!(&change.entries[key], stored);
+    }
+    assert_eq!(restore(after, change).stored(), before.stored());
+    after.clone()
+}
+
+#[test]
+fn a_ten_metre_pipe_keeps_one_transverse_action_and_seven_kilonewton_metres() {
+    let mut data = loaded();
+    let pipe = get(&mut data, "pipe");
+    pipe.source.origin = Origin::Imported {
+        file: "invented.pcf".into(),
+        record: "row 12".into(),
+    };
+    pipe.fields
+        .get_mut("material")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source = pipe.source.clone();
+    let model = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&model, actor);
+        let (first, tail, node) = (
+            after.get("pipe").unwrap(),
+            after.get("tail").unwrap(),
+            after.get("join").unwrap(),
+        );
+        assert_eq!(
+            (first.text("from_node"), first.text("to_node")),
+            (Some("root"), Some("join"))
+        );
+        assert_eq!(
+            (tail.text("from_node"), tail.text("to_node")),
+            (Some("join"), Some("tip"))
+        );
+        assert_eq!(after.get("tip"), model.get("tip"));
+        assert_eq!(after.get("root"), model.get("root"));
+        assert_eq!(after.get("anchor"), model.get("anchor"));
+        assert_eq!(number(node, "x", "mm"), 4000.);
+        assert_eq!(number(node, "y", "in"), 0.);
+        assert_eq!(number(node, "z", "m"), 0.);
+        assert!(node.kept.is_empty());
+        assert_eq!(first.kept, model.get("pipe").unwrap().kept);
+        assert_eq!(first.source, model.get("pipe").unwrap().source);
+        assert_eq!(tail.kept, vec![file_attribute("tail:raw")]);
+        assert_eq!(tail.fields["material"], first.fields["material"]);
+        assert_eq!(tail.text("number"), None);
+        assert_eq!(first.text("number"), Some("01"));
+        assert_eq!(tail.text("line"), Some("L"));
+        assert_eq!(
+            after.get("L").unwrap().list("elements").unwrap(),
+            ["pipe", "tail"]
+        );
+        assert_eq!(after.get("L").unwrap().kept, model.get("L").unwrap().kept);
+        assert_eq!(after.get("case"), model.get("case"));
+        let actions: Vec<_> = after
+            .records()
+            .records
+            .iter()
+            .filter(|r| r.kind == "point_load")
+            .collect();
+        assert_eq!(actions.len(), 1);
+        let action = actions[0];
+        assert_eq!(action.id, "pull");
+        assert_eq!(action.text("element"), Some("tail"));
+        assert_eq!(number(action, "distance", "m"), 3.);
+        assert_eq!(
+            action.fields["force_y"],
+            model.get("pull").unwrap().fields["force_y"]
+        );
+        let station = number(node, "x", "mm") / 1000. + number(action, "distance", "m");
+        assert_eq!(station * number(action, "force_y", "kN") * 1000., 7000.);
+        for entry in [
+            &node.source,
+            &tail.source,
+            &first.fields["to_node"].entered.as_ref().unwrap().source,
+            &tail.fields["from_node"].entered.as_ref().unwrap().source,
+            &action.fields["element"].entered.as_ref().unwrap().source,
+            &action.fields["distance"].entered.as_ref().unwrap().source,
+        ] {
+            assert_eq!(entry.author, actor);
+            assert_eq!(entry.pending, actor == Author::Assistant);
+        }
+    }
+}
+
+#[test]
+fn two_straight_members_keep_the_static_reaction_and_tip_displacement() {
+    let before = Model::from_records(beam::loaded(1000.)).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        assert_eq!(after.get("tip-action"), before.get("tip-action"));
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            let result =
+                |m: &Model| serde_json::to_value(solve_straight_model(m, mode).unwrap()).unwrap();
+            let original = result(&before);
+            let divided = result(&after);
+            assert_eq!(divided["status"]["mechanics"], "MECHANICS_SOLVED");
+            let mut checked = BTreeSet::new();
+            for value in original["results"].as_array().unwrap() {
+                let id = value["id"].as_str().unwrap();
+                if id.contains(":6:anchor:") || id.starts_with("result:disp:tip:") {
+                    let new = divided["results"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|r| r["id"] == id)
+                        .unwrap();
+                    assert_eq!(value["unit"], new["unit"]);
+                    close(
+                        new["value"].as_f64().unwrap(),
+                        value["value"].as_f64().unwrap(),
+                    );
+                    if id.ends_with(":6:anchor:Mz") {
+                        close(new["value"].as_f64().unwrap(), -2000.);
+                    }
+                    assert!(checked.insert(id));
+                }
+            }
+            assert!(checked.len() >= 12, "{checked:?}");
+            for key in [
+                "result:disp:tip:uy",
+                "result:disp:tip:uz",
+                "result:support-action:4:case:6:anchor:Mz",
+                "result:support-action:4:case:6:anchor:My",
+            ] {
+                assert!(checked.contains(key), "{key}");
+            }
+        }
+    }
+}
+
+#[test]
+fn stations_remain_on_one_side_in_the_entered_units_and_end_factors_follow_the_outer_end() {
+    let mut data = geometry();
+    for (id, kind, value, unit) in [
+        ("before", "point_load", 500., "mm"),
+        ("at", "occasional_load", 4., "m"),
+        ("after", "occasional_load", 8000., "mm"),
+        ("at-root", "point_load", 0., "in"),
+        ("at-far-end", "point_load", 10., "m"),
+    ] {
+        let mut action = force(id, kind, value, unit);
+        q(&mut action, "moment_z", 125., "N*m");
+        for (axis, v) in [("x", 12.), ("y", -18.), ("z", 3.)] {
+            q(&mut action, &format!("eccentricity_{axis}"), v, "mm");
+        }
+        data.records.push(action);
+    }
+    for (id, place, m) in [
+        ("a", "start", None),
+        ("b", "end", None),
+        ("inside", "along", Some(2.)),
+        ("far", "along", Some(8.)),
+    ] {
+        let mut pair = row("intensification", id);
+        text(&mut pair, "element", "pipe");
+        text(&mut pair, "place", place);
+        if let Some(d) = m {
+            q(&mut pair, "distance", d, "m");
+        }
+        q(&mut pair, "in_plane", 1.2, "1");
+        q(&mut pair, "out_of_plane", 1.4, "1");
+        data.records.push(pair);
+    }
+    let model = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&model, actor);
+        assert_eq!(
+            after.records().records.len(),
+            model.records().records.len() + 2
+        );
+        for id in ["before", "at", "at-root", "a", "inside"] {
+            assert_eq!(after.get(id), model.get(id));
+        }
+        for (id, value, unit) in [
+            ("after", 4000., "mm"),
+            ("at-far-end", 6., "m"),
+            ("far", 4., "m"),
+        ] {
+            let item = after.get(id).unwrap();
+            assert_eq!(item.text("element"), Some("tail"));
+            assert_eq!(number(item, "distance", unit), value);
+            for (key, field) in &model.get(id).unwrap().fields {
+                if key != "distance" && key != "element" {
+                    assert_eq!(&item.fields[key], field);
+                }
+            }
+        }
+        assert_eq!(after.get("b").unwrap().text("element"), Some("tail"));
+    }
+}
+
+fn band(id: &str, range: Option<(f64, f64)>) -> Record {
+    let mut row = row("distributed_load", id);
+    text(&mut row, "element", "pipe");
+    text(&mut row, "axes", "local");
+    set(&mut row, "occasional", Datum::Flag(true));
+    q(&mut row, "y", 150., "N/m");
+    if let Some((a, b)) = range {
+        q(&mut row, "start", 1000. * a, "mm");
+        q(&mut row, "end", b, "m");
+    }
+    row
+}
+
+#[test]
+fn distributed_segments_preserve_every_resultant_and_their_case_and_snubber_lists() {
+    let mut data = geometry();
+    let areas = [
+        ("left", Some((1., 3.))),
+        ("up-to", Some((1., 4.))),
+        ("from", Some((4., 7.))),
+        ("right", Some((8., 9.))),
+        ("crossing", Some((2., 9.))),
+        ("entire", None),
+    ];
+    let mut ids = Vec::new();
+    for (id, range) in areas {
+        data.records.push(band(id, range));
+        ids.push(id);
+    }
+    for name in ["one", "two"] {
+        let mut case = row("case", name);
+        list(&mut case, "loads", &ids);
+        list(&mut case, "resisted_loads", &["entire", "crossing", "from"]);
+        case.fields.get_mut("resisted_loads").unwrap().offered =
+            Some(Datum::List(vec!["crossing".into(), "right".into()]));
+        data.records.push(case);
+    }
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        for name in ["one", "two"] {
+            let case = after.get(name).unwrap();
+            assert_eq!(
+                case.list("loads").unwrap(),
+                [
+                    "left",
+                    "up-to",
+                    "from",
+                    "right",
+                    "crossing",
+                    "tail:crossing",
+                    "entire",
+                    "tail:entire"
+                ]
+            );
+            assert_eq!(
+                case.list("resisted_loads").unwrap(),
+                ["entire", "tail:entire", "crossing", "tail:crossing", "from"]
+            );
+            assert_eq!(
+                case.fields["resisted_loads"].offered,
+                Some(Datum::List(vec![
+                    "crossing".into(),
+                    "tail:crossing".into(),
+                    "right".into()
+                ]))
+            );
+            assert_eq!(
+                case.fields["loads"].entered.as_ref().unwrap().source.author,
+                actor
+            );
+        }
+        for (id, range) in areas {
+            let (a, b) = range.unwrap_or((0., 10.));
+            let mut force = 0.;
+            let mut moment = 0.;
+            for r in after
+                .records()
+                .records
+                .iter()
+                .filter(|r| r.id == id || r.id == format!("tail:{id}"))
+            {
+                let (start, length) = match r.text("element").unwrap() {
+                    "pipe" => (0., 4.),
+                    "tail" => (4., 6.),
+                    _ => unreachable!(),
+                };
+                let (s, e) = if range.is_some() {
+                    (
+                        start + number(r, "start", "mm") / 1000.,
+                        start + number(r, "end", "m"),
+                    )
+                } else {
+                    assert!(r.entered("start").is_none() && r.entered("end").is_none());
+                    (start, start + length)
+                };
+                assert!(s >= a && s < e && e <= b);
+                assert_eq!(r.fields["y"], before.get(id).unwrap().fields["y"]);
+                assert_eq!(r.text("axes"), Some("local"));
+                let f = number(r, "y", "N/m") * (e - s);
+                force += f;
+                moment += f * (s + e) / 2.;
+            }
+            assert_eq!(force, 150. * (b - a));
+            assert_eq!(moment, 75. * (b * b - a * a));
+        }
+        assert_eq!(after.get("left"), before.get("left"));
+        assert_eq!(after.get("up-to"), before.get("up-to"));
+        assert_eq!(number(after.get("from").unwrap(), "start", "mm"), 0.);
+        assert_eq!(number(after.get("crossing").unwrap(), "end", "m"), 4.);
+        assert_eq!(number(after.get("tail:crossing").unwrap(), "end", "m"), 5.);
+    }
+}
+
+fn exposure(id: &str, lo: f64, hi: f64) -> Record {
+    let mut r = row("wind_span", id);
+    text(&mut r, "element", "pipe");
+    q(&mut r, "start_fraction", lo, "1");
+    q(&mut r, "end_fraction", hi, "1");
+    r
+}
+
+#[test]
+fn partial_and_whole_wind_exposures_and_element_lists_retain_the_original_lengths() {
+    let mut data = geometry();
+    let areas = [("l", 0.1, 0.2), ("m", 0.3, 0.7), ("r", 0.8, 0.9)];
+    for (id, a, b) in areas {
+        data.records.push(exposure(id, a, b));
+    }
+    for id in ["upstream", "crosswind"] {
+        let mut load = row("wind_load", id);
+        list(&mut load, "spans", &["l", "m", "r"]);
+        data.records.push(load);
+    }
+    for kind in [
+        "weight_load",
+        "seismic_load",
+        "temperature_load",
+        "pressure_load",
+        "wind_load",
+    ] {
+        let mut load = row(kind, kind);
+        list(&mut load, "elements", &["pipe"]);
+        data.records.push(load);
+    }
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        for kind in [
+            "weight_load",
+            "seismic_load",
+            "temperature_load",
+            "pressure_load",
+            "wind_load",
+        ] {
+            let element = after.get(kind).unwrap();
+            assert_eq!(element.list("elements").unwrap(), ["pipe", "tail"]);
+        }
+        for id in ["upstream", "crosswind"] {
+            assert_eq!(
+                after.get(id).unwrap().list("spans").unwrap(),
+                ["l", "m", "tail:m", "r"]
+            );
+        }
+        for (id, start, end, m0, m1) in [
+            ("l", 0.25, 0.5, 1., 2.),
+            ("m", 0.75, 1., 3., 4.),
+            ("tail:m", 0., 0.5, 4., 7.),
+            ("r", 2. / 3., 5. / 6., 8., 9.),
+        ] {
+            let piece = after.get(id).unwrap();
+            let f = number(piece, "start_fraction", "1");
+            let g = number(piece, "end_fraction", "1");
+            close(f, start);
+            close(g, end);
+            let (x, l) = match piece.text("element").unwrap() {
+                "pipe" => (0., 4.),
+                "tail" => (4., 6.),
+                _ => unreachable!(),
+            };
+            close(x + l * f, m0);
+            close(x + l * g, m1);
+        }
+    }
+}
+
+#[test]
+fn operating_and_test_assignments_keep_same_element_reuse_even_if_the_consumer_comes_first() {
+    let mut data = geometry();
+    let mut operating = row("operating_values", "run");
+    text(&mut operating, "element", "pipe");
+    text(&mut operating, "condition", "hot");
+    q(&mut operating, "temperature", 125., "degC");
+    q(&mut operating, "pressure", 2.25, "bar");
+    q(&mut operating, "contents_density", 930., "kg/m^3");
+    let mut test = row("test_values", "trial");
+    text(&mut test, "case", "hydro");
+    text(&mut test, "element", "pipe");
+    let links = ["reuse_pressure", "reuse_contents", "reuse_temperature"];
+    for key in links {
+        text(&mut test, key, "run");
+    }
+    data.records.extend([
+        test,
+        operating,
+        row("condition", "hot"),
+        row("case", "hydro"),
+        row("node", "tail:run"),
+    ]);
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        for id in ["trial", "run", "hydro", "hot", "tail:run"] {
+            assert_eq!(after.get(id), before.get(id));
+        }
+        let assignment = after.get("tail:run:").unwrap();
+        assert_eq!(assignment.text("condition"), Some("hot"));
+        assert_eq!(assignment.text("element"), Some("tail"));
+        assert_eq!(assignment.source.author, actor);
+        for key in ["temperature", "pressure", "contents_density"] {
+            assert_eq!(
+                assignment.fields[key],
+                before.get("run").unwrap().fields[key]
+            );
+        }
+        let values = after.get("tail:trial").unwrap();
+        assert_eq!(values.text("case"), Some("hydro"));
+        assert_eq!(values.text("element"), Some("tail"));
+        for key in links {
+            assert_eq!(values.text(key), Some(assignment.id.as_str()));
+            assert_eq!(
+                values.fields[key].entered.as_ref().unwrap().source.author,
+                actor
+            );
+        }
+    }
+}
+
+fn terminal(id: &str, node: &str, link: bool) -> Record {
+    let mut r = row("end", id);
+    text(&mut r, "node", node);
+    if link {
+        text(&mut r, "element", "pipe");
+    }
+    r
+}
+
+#[test]
+fn pressure_terminals_keep_their_locations_and_a_lumped_weight_is_never_doubled() {
+    let mut data = geometry();
+    let pipe = get(&mut data, "pipe");
+    list(pipe, "ends", &["outlet", "inlet", "by-position"]);
+    q(pipe, "component_weight", 55., "kg");
+    q(pipe, "added_weight", -15., "N/m");
+    q(pipe, "entered_weight", 0.75, "kg/m");
+    for (axis, v) in [("x", 3.), ("y", 0.5), ("z", -0.5)] {
+        q(pipe, &format!("centre_of_gravity_{axis}"), v, "m");
+    }
+    let mut region = row("pressure_region", "region");
+    list(&mut region, "members", &["pipe"]);
+    list(&mut region, "terminals", &["outlet", "inlet"]);
+    let mut by_position = row("end", "by-position");
+    for (key, value) in [("x", 10.), ("y", 0.), ("z", 0.)] {
+        q(&mut by_position, key, value, "m");
+    }
+    let mut inlet = terminal("inlet", "root", true);
+    inlet.fields.remove("node");
+    for key in ["x", "y", "z"] {
+        q(&mut inlet, key, 0., "m");
+    }
+    data.records.extend([
+        region,
+        terminal("outlet", "tip", true),
+        inlet,
+        by_position,
+        terminal("unlisted", "tip", true),
+        terminal("other", "tip", false),
+    ]);
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        let first = after.get("pipe").unwrap();
+        let second = after.get("tail").unwrap();
+        assert_eq!(first.list("ends").unwrap(), ["inlet"]);
+        assert_eq!(second.list("ends").unwrap(), ["outlet", "by-position"]);
+        for name in ["other", "inlet", "by-position"] {
+            assert_eq!(after.get(name), before.get(name));
+        }
+        for name in ["outlet", "unlisted"] {
+            let end = after.get(name).unwrap();
+            assert_eq!(end.text("node"), Some("tip"));
+            assert_eq!(end.text("element"), Some("tail"));
+        }
+        let region = after.get("region").unwrap();
+        assert_eq!(region.list("members").unwrap(), ["pipe", "tail"]);
+        assert_eq!(
+            region.fields["terminals"],
+            before.get("region").unwrap().fields["terminals"]
+        );
+        for key in [
+            "component_weight",
+            "centre_of_gravity_x",
+            "centre_of_gravity_y",
+            "centre_of_gravity_z",
+        ] {
+            assert_eq!(first.fields[key], before.get("pipe").unwrap().fields[key]);
+            assert!(second.entered(key).is_none());
+        }
+        for key in ["added_weight", "entered_weight"] {
+            assert_eq!(first.fields[key], second.fields[key]);
+        }
+    }
+}
+
+fn rollback(before: &Model, step: &Value, part: &str) {
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let msg = reject(&mut editor, actor, step);
+        assert!(msg.contains(part), "{msg} expected {part}");
+        let prior = json!({"id":"rename","operation":"rename_node","arguments":{"target":"root","values":{"name":"base"}}});
+        let second = reject(&mut editor, actor, &json!([prior, step]));
+        assert_eq!(msg, second);
+    }
+}
+
+#[test]
+fn both_actors_must_use_a_real_cut_new_identities_and_no_synthetic_import() {
+    let before = Model::from_records(loaded()).unwrap();
+    for (key, value, part) in [
+        ("fraction", json!(0.), "strictly"),
+        ("fraction", json!(1.), "strictly"),
+        ("fraction", json!(1.5), "strictly"),
+        ("fraction", json!(-0.01), "strictly"),
+        ("fraction", json!(1e-300), "chord"),
+        ("fraction", json!(0.9999999999999999), "chord"),
+        ("new_node", json!("root"), "already in use"),
+        ("new_node", json!("raw"), "already in use"),
+        ("new_pipe", json!("drawing"), "already in use"),
+        ("new_pipe", json!("L"), "already in use"),
+        ("new_node", json!("pipe"), "distinct"),
+        ("new_node", json!("tail"), "distinct"),
+        ("new_pipe", json!("  "), "distinct"),
+        ("new_node", json!(" join "), "distinct"),
+        ("new_pipe", json!({"id":"fake","kept":[]}), "Batch"),
+        ("origin", json!("imported"), "Batch"),
+        ("kept", json!([]), "Batch"),
+        ("file", json!("invented.pcf"), "Batch"),
+        ("approval", json!(true), "Batch"),
+    ] {
+        let mut v = split();
+        v["arguments"]["split"][key] = value;
+        rollback(&before, &v, part);
+    }
+    for wrong in ["tip", "absent"] {
+        let mut v = split();
+        v["arguments"]["target"] = json!(wrong);
+        rollback(&before, &v, "Unknown pipe");
+    }
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        for key in ["pipe", "tail"] {
+            let attempted = json!({"id":"change","operation":"set_field","arguments":{"target":key,
+                "record":"pipe","values":{"kept":[]}}});
+            reject(&mut editor, actor, &json!([split(), attempted]));
+        }
+        let later = call("delete_node", "join");
+        reject(&mut editor, actor, &json!([split(), later]));
+        for value in ["NaN", "1e999", "-0.0", "null", "1.00000000000000000000001"] {
+            let wire = split().to_string().replace("0.4", value);
+            assert!(editor.check(actor, "bad", &wire).is_err());
+            assert!(editor.apply(actor, "bad", &wire).is_err());
+            assert_eq!(editor.model().stored(), before.stored());
+        }
+    }
+}
+
+#[test]
+fn an_impossible_partition_is_refused_before_any_piece_is_published() {
+    for problem in [
+        "replaced",
+        "incomplete",
+        "wrong-end",
+        "other-owner",
+        "unplaced",
+        "missing-place",
+        "branch",
+        "orphan",
+        "start",
+        "end",
+        "inverted",
+        "invalid-force",
+        "extreme",
+        "wind",
+        "second-child",
+    ] {
+        let mut data = geometry();
+        let expected = match problem {
+            "replaced" => {
+                let mut j = row("expansion_joint", "joint");
+                text(&mut j, "replaces_span", "pipe");
+                data.records.push(j);
+                "Joint joint"
+            }
+            "incomplete" => {
+                get(&mut data, "tip").fields.remove("z");
+                "tip.z"
+            }
+            "wrong-end" => {
+                data.records.extend([
+                    row("node", "elsewhere"),
+                    terminal("lost", "elsewhere", true),
+                ]);
+                "Locate end lost"
+            }
+            "other-owner" => {
+                let mut e = terminal("foreign", "tip", false);
+                text(&mut e, "element", "other");
+                get(&mut data, "pipe").fields.remove("number");
+                list(get(&mut data, "pipe"), "ends", &["foreign"]);
+                data.records.extend([row("pipe", "other"), e]);
+                "different element"
+            }
+            "unplaced" => {
+                let mut e = row("end", "lost");
+                text(&mut e, "element", "pipe");
+                data.records.push(e);
+                "lost.x"
+            }
+            "missing-place" | "branch" => {
+                let mut e = row("intensification", "pair");
+                text(&mut e, "element", "pipe");
+                if problem == "branch" {
+                    text(&mut e, "place", "branch");
+                }
+                data.records.push(e);
+                "pair"
+            }
+            "orphan" => {
+                let mut action = force("orphan", "point_load", 0., "m");
+                action.fields.remove("distance");
+                data.records.push(action);
+                "orphan.distance"
+            }
+            "start" | "end" => {
+                let mut load = band("patch", Some((0., 3.)));
+                load.fields.remove(problem);
+                data.records.push(load);
+                "patch"
+            }
+            "inverted" => {
+                data.records.push(band("patch", Some((9., 8.))));
+                "patch"
+            }
+            "invalid-force" => {
+                data.records.push(force("f", "point_load", -0.01, "m"));
+                "f.distance"
+            }
+            "extreme" => {
+                data.records.push(force("f", "point_load", 10.001, "m"));
+                "f.distance"
+            }
+            "wind" => {
+                data.records.push(exposure("wrong", 0.3, 1.1));
+                "wrong"
+            }
+            _ => {
+                data.records.push(band("patch", Some((3., 11.))));
+                "tail:patch"
+            }
+        };
+        rollback(&Model::from_records(data).unwrap(), &split(), expected);
+    }
+}
+
+#[test]
+fn the_cut_is_applied_once_per_request_and_a_second_cut_keeps_the_same_physical_load() {
+    let before = Model::from_records(loaded()).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut other = split();
+        other["id"] = json!("second");
+        other["arguments"] =
+            json!({"target":"tail","split":{"new_node":"J2","new_pipe":"T2","fraction":0.25}});
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        reject(&mut editor, actor, &json!([other, split()]));
+        let changes = apply(&mut editor, actor, &json!([split(), other]));
+        let after = editor.model();
+        assert_eq!(
+            after.get("L").unwrap().list("elements").unwrap(),
+            ["pipe", "tail", "T2"]
+        );
+        assert_eq!(number(after.get("J2").unwrap(), "x", "mm"), 5500.);
+        assert_eq!(after.get("pull").unwrap().text("element"), Some("T2"));
+        assert_eq!(number(after.get("pull").unwrap(), "distance", "m"), 1.5);
+        assert_eq!(
+            after.get("T2").unwrap().kept,
+            vec![file_attribute("T2:tail:raw")]
+        );
+        let first = restore(after, &changes[1]);
+        assert_eq!(restore(&first, &changes[0]).stored(), before.stored());
+    }
+}
