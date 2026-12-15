@@ -108,12 +108,12 @@ impl<'a> Motion<'a> {
             }
             return Ok(());
         }
-        let first = &lengths[0].unit;
-        let (transform, before, unit) = if lengths.iter().all(|q| q.unit == *first) {
+        let [x, y, z] = lengths;
+        let (transform, before, unit) = if x.unit == y.unit && x.unit == z.unit {
             (
-                Transform::parse(self.description, first).map_err(|e| e.message)?,
+                Transform::parse(self.description, &x.unit).map_err(|e| e.message)?,
                 lengths.map(|q| q.value),
-                first.as_str(),
+                x.unit.as_str(),
             )
         } else {
             (self.movement, metres, "m")

@@ -1435,3 +1435,52 @@ fn reflecting_seismic_and_wind_directions_uses_the_model_frame_for_both_authors(
         same(p, [1. + 10. * 1f64.cos(), -2. + 10. * 1f64.sin(), 3.]);
     }
 }
+
+#[test]
+fn an_axis_mirror_in_the_recorded_unit_is_exact_and_rotational_sense_is_axial() {
+    let mut d = layout();
+    vector(get(&mut d, "A"), "", [1., 0., 0.], "in");
+    vector(get(&mut d, "J"), "", [10., 0., 0.], "in");
+    vector(get(&mut d, "B"), "", [10., 2., 0.], "in");
+    q(get(&mut d, "pull"), "distance", 3., "in");
+    let mut input = mirror();
+    input["origin"] = json!({"x":2.,"y":0.,"z":0.,"unit":"in"});
+    for axis in ["RX", "RY"] {
+        let mut restraint = row("support", axis);
+        text(&mut restraint, "node", "A");
+        text(&mut restraint, "family", "gap");
+        text(&mut restraint, "sense", "positive");
+        list(&mut restraint, "restraints", &[axis]);
+        d.records.push(restraint);
+    }
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&before, actor, &request(input.clone()));
+        assert_eq!(components(after.get("A").unwrap(), "", "in"), [3., 0., 0.]);
+        assert_eq!(components(after.get("J").unwrap(), "", "in"), [-6., 0., 0.]);
+        assert_eq!(after.get("RX").unwrap().text("sense"), Some("positive"));
+        assert_eq!(after.get("RY").unwrap().text("sense"), Some("negative"));
+    }
+}
+
+#[test]
+fn an_exact_interior_station_survives_roundoff_and_a_clipped_station_keeps_its_clearance() {
+    let mut d = layout();
+    vector(get(&mut d, "A"), "", [0., 0., 0.], "m");
+    vector(get(&mut d, "J"), "", [0.2, 0., 0.], "m");
+    let new_length = 500.2_f64 - 500.;
+    let inside = f64::from_bits(0.2_f64.to_bits() - 1);
+    assert!(new_length < inside);
+    q(get(&mut d, "pull"), "distance", inside, "m");
+    let mut other = get(&mut d, "pull").clone();
+    other.id = "stays".into();
+    q(&mut other, "distance", new_length, "m");
+    d.records.push(other);
+    let original = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&original, actor, &single("run", offset(500., 0., 0., "m")));
+        let distance = num(after.get("pull").unwrap(), "distance", "m");
+        assert_eq!(new_length - distance, 0.2 - inside);
+        assert_eq!(after.get("stays"), original.get("stays"));
+    }
+}
