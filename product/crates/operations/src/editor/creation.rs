@@ -291,6 +291,47 @@ mod tests {
     }
 
     #[test]
+    fn a_station_requires_a_length_unit_even_on_a_valid_chord() {
+        let by = Author::Person;
+        let record = |kind: &str, id: &str| Record {
+            id: id.into(),
+            kind: kind.into(),
+            source: source(by),
+            fields: Default::default(),
+            kept: Vec::new(),
+        };
+        let node = |id, x: f64| {
+            let mut row = record("node", id);
+            let point = [("x", x), ("y", 0.), ("z", 0.)].map(|(name, value)| {
+                (
+                    name.into(),
+                    Datum::Quantity(Quantity {
+                        value,
+                        unit: "mm".into(),
+                    }),
+                )
+            });
+            write_fields(&mut row, &Values::from(point), by);
+            row
+        };
+        let mut pipe = record("pipe", "p");
+        let ends = Values::from([
+            ("from_node".into(), Datum::Text("a".into())),
+            ("to_node".into(), Datum::Text("b".into())),
+        ]);
+        write_fields(&mut pipe, &ends, by);
+        let model = Model::from_records(open_pipe_stress_canonical_json::model::Draft {
+            schema_version: "1.0.0".into(),
+            project: record("project", "example"),
+            records: vec![node("a", 100.), node("b", 2100.), pipe],
+        })
+        .unwrap();
+        let span = model.get("p").unwrap();
+        assert_eq!(station_limit(&model, span, "m").unwrap(), 2.);
+        assert!(station_limit(&model, span, "N").is_err());
+    }
+
+    #[test]
     fn coordinates_must_convert_to_metres_before_the_kernel_sees_them() {
         let mut row = Record {
             id: "node".into(),

@@ -62,7 +62,8 @@ fn friction(model: &Model, row: &Record) -> Result<(), String> {
         (None, Some(_)) => Ok(()),
         (Some(id), None) => {
             let normal = model.get(id).unwrap();
-            if !["anchor", "guide", "line_stop", "rest"].contains(&required(normal, "family")?) {
+            let family = required(normal, "family")?;
+            if !["anchor", "guide", "line_stop", "rest"].contains(&family) {
                 return Err(format!("{id} cannot supply the normal reaction"));
             }
             let translations = normal
@@ -70,7 +71,7 @@ fn friction(model: &Model, row: &Record) -> Result<(), String> {
                 .unwrap_or_default()
                 .iter()
                 .any(|v| v.starts_with('U'));
-            if !translations && !direction(normal)? {
+            if !translations && (family != "rest" || !direction(normal)?) {
                 return Err(format!("{id} has no acting normal direction"));
             }
             Ok(())

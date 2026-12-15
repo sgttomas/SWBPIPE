@@ -510,3 +510,45 @@ fn input_messages_name_the_missing_material_field_and_allow_negative_forces() {
         good(&list, &with(&action, "force_y", q(-2., "kN")));
     }
 }
+
+#[test]
+fn a_directional_rest_can_supply_a_normal_only_with_a_complete_direction() {
+    let list = catalogue();
+    let mut data: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+    let source = data["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"source":source,"value":value}});
+    let row = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "support")
+        .unwrap();
+    row["fields"]["family"] = field(json!("rest"));
+    row["fields"]["restraints"] = field(json!([]));
+    row["fields"]["sense"] = field(json!("negative"));
+    let normal = with(
+        &create_support("friction", json!(["UX"])),
+        "normal_support",
+        json!("support"),
+    );
+    let call = with(&normal, "friction_coefficient", q(0.2, "1"));
+    for key in ["direction_x", "direction_y", "direction_z"] {
+        let before = Model::open(&data.to_string()).unwrap();
+        bad_on(&list, &before, &call);
+        let row = data["records"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == "support")
+            .unwrap();
+        row["fields"][key] = field(q(if key == "direction_z" { 1. } else { 0. }, "1"));
+    }
+    for actor in BOTH {
+        let mut editor = Editor::new(&list, Model::open(&data.to_string()).unwrap(), ()).unwrap();
+        editor.apply(actor, "friction", &call.to_string()).unwrap();
+        assert_eq!(
+            editor.model().get("device").unwrap().text("normal_support"),
+            Some("support")
+        );
+    }
+}
