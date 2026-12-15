@@ -34,7 +34,7 @@
 
 use crate::geometry_operations::{GeometryEdit, GeometryError};
 use crate::{canonical_json, DiffPreviewRow};
-use open_pipe_stress_units::{catalog_definitions, ReviewStatus};
+use open_pipe_stress_units::{catalog_definitions, ReviewStatus, UnitDefinition};
 use serde_json::{Map, Value};
 
 /// Sets one key of `project.units` to a canonical catalog symbol.
@@ -58,8 +58,14 @@ fn refusal(code: &'static str, message: impl Into<String>, refs: &[String]) -> G
 /// Whether a catalog entry of dimension `entry_dimension` serves `key`, as the
 /// desktop's `unitEntryMatchesDimension` matches it: the same dimension, or for
 /// `stress` a pressure entry (the catalog lists Pa and psi as pressure).
-fn serves_key(key: &str, entry_dimension: &str) -> bool {
+pub(crate) fn serves_key(key: &str, entry_dimension: &str) -> bool {
     entry_dimension == key || (key == "stress" && entry_dimension == "pressure")
+}
+
+pub(crate) fn symbols(symbol: &str) -> Vec<UnitDefinition> {
+    catalog_definitions()
+        .filter(|entry| entry.review_status == ReviewStatus::Accepted && entry.symbol == symbol)
+        .collect()
 }
 
 /// The member at `pointer`: `Ok(None)` when absent, `Ok(Some(text))` when a
@@ -161,9 +167,7 @@ pub(crate) fn resolve(model: &Value, intent: &Value) -> Result<GeometryEdit, Geo
     };
 
     // 6-7. An exact accepted catalog symbol, of the key's dimension.
-    let entries: Vec<_> = catalog_definitions()
-        .filter(|entry| entry.review_status == ReviewStatus::Accepted && entry.symbol == after)
-        .collect();
+    let entries = symbols(after);
     if entries.is_empty() {
         let hint = if after == "C" { " C is a legacy spelling; choose the catalog symbol degC." } else { "" };
         return Err(refusal(

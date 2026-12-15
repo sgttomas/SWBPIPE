@@ -76,6 +76,35 @@ pub(super) fn edit<'a>(
             data.records.remove(index);
             BTreeMap::new()
         }
+        ModelEdit::Set(kind, values) => {
+            let row = super::choices::target(data, target, kind)?;
+            let (field, next) = values.first_key_value().unwrap();
+            if row
+                .entered(field)
+                .is_some_and(|old| super::same_stored_value(old, next))
+            {
+                return Err(format!("Unchanged setting {target}.{field}"));
+            }
+            write_fields(row, values, author)
+        }
+        ModelEdit::Clear(kind, key) => {
+            let row = super::choices::target(data, target, kind)?;
+            let field = row
+                .fields
+                .get_mut(key)
+                .filter(|field| field.entered.is_some())
+                .ok_or_else(|| format!("No entered setting {target}.{key}"))?;
+            field.entered = None;
+            if field.offered.is_none() {
+                row.fields.remove(key);
+            }
+            BTreeMap::new()
+        }
+        ModelEdit::Weight(field, basis, gravity) => {
+            let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
+            let fields = super::choices::weight_choice(row, field, basis, gravity)?;
+            write_fields(row, &fields, author)
+        }
         ModelEdit::Enter(kind, values) => {
             let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
             if row.kind != kind {

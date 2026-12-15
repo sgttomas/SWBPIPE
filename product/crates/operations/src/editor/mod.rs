@@ -2,6 +2,7 @@
 //! the same private sequence as an apply. Only a complete apply publishes.
 mod authoring;
 mod catalogue;
+mod choices;
 mod creation;
 use catalogue::{Edit, ModelEdit};
 
@@ -87,6 +88,7 @@ pub struct Change {
     pub target: String,
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
+    pub affected_loads: Vec<String>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -188,6 +190,7 @@ impl<'a, D: Document> Editor<'a, D> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
         let mut records = Vec::new();
+        let mut affected_loads = Vec::new();
         let entries = match definition.resolve(&call.arguments)? {
             Edit::Other(values) => {
                 let entries = entered(values, author);
@@ -211,6 +214,7 @@ impl<'a, D: Document> Editor<'a, D> {
                         after: snapshot(&next, id),
                     });
                 }
+                affected_loads = choices::affected_by_up(&self.model, &next);
                 self.model = next;
                 changes.entries
             }
@@ -223,6 +227,7 @@ impl<'a, D: Document> Editor<'a, D> {
             target: target.into(),
             entries,
             records,
+            affected_loads,
         })
     }
 }

@@ -1,0 +1,13 @@
+{
+  "name": "set_project_unit",
+  "description": "Choose the display unit of one quantity type without converting any entered values.",
+  "effect": {
+    "action": "display_unit"
+  },
+  "example": {
+    "target": "project",
+    "values": {
+      "display_force": "kN"
+    }
+  }
+}

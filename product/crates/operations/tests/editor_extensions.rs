@@ -360,6 +360,31 @@ fn shipped_operations_and_examples_match_the_package() {
                     &removed.before.as_ref().unwrap().record,
                     document().get(&receipt.target).unwrap()
                 );
+            } else if let Action::ClearSetting {} = op.effect {
+                let args = serde_json::to_value(&op.example).unwrap();
+                let field = args["field"].as_str().unwrap();
+                assert!(receipt.entries.is_empty());
+                let changed = &receipt.records[0];
+                assert!(changed
+                    .before
+                    .as_ref()
+                    .unwrap()
+                    .record
+                    .entered(field)
+                    .is_some());
+                assert!(changed
+                    .after
+                    .as_ref()
+                    .unwrap()
+                    .record
+                    .entered(field)
+                    .is_none());
+                assert!(editor
+                    .model()
+                    .get(&receipt.target)
+                    .unwrap()
+                    .entered(field)
+                    .is_none());
             } else {
                 assert!(!receipt.entries.is_empty());
             }

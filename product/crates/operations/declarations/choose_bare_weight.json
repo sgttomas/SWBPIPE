@@ -1,0 +1,15 @@
+{
+  "name": "choose_bare_weight",
+  "description": "Select the existing bare-pipe weight source and the gravitational acceleration used to convert mass and force.",
+  "effect": {
+    "action": "bare_weight"
+  },
+  "example": {
+    "target": "pipe",
+    "basis": "imported",
+    "gravity": {
+      "value": 9.81,
+      "unit": "m/s^2"
+    }
+  }
+}

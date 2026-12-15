@@ -18,16 +18,20 @@ pub fn document() -> Model {
         json!({"entered":{"source":source,"value":{"value":1.0,"unit":"m"}}})
     };
     let q = |v: f64, unit: &str| field(json!({"value":v,"unit":unit}));
+    let imported = json!({"author":"person","origin":{"kind":"imported","file":"trial.pcf","record":"pipe:1"},"pending":false});
     let raw = json!({
         "schema_version":"1.0.0",
-        "project":{"kind":"project","id":"project","source":person,"fields":{"up":field(json!("+Z"))}},
+        "project":{"kind":"project","id":"project","source":person,"fields":{
+            "up":field(json!("+Z")),"near_node_distance":q(4.,"mm")}},
         "records":[
             {"kind":"node","id":"node","source":person,"fields":{
                 "number":{"offered":"23"},"x":entered(Some("First survey")),"y":entered(None)}},
             {"kind":"node","id":"end","source":person,"fields":{"name":field(json!("Outlet")),
                 "x":q(2000.,"mm"),"y":q(0.,"m"),"z":q(0.,"in")}},
             {"kind":"pipe","id":"pipe","source":person,"kept":kept("raw-pipe"),"fields":{
-                "from_node":field(json!("node")),"to_node":field(json!("end")),"line":field(json!("line"))}},
+                "from_node":field(json!("node")),"to_node":field(json!("end")),"line":field(json!("line")),
+                "imported_weight":{"entered":{"source":imported,"value":{"value":6.0,"unit":"kg/m"}}},
+                "section_weight":q(70.,"N/m")}},
             {"kind":"line","id":"line","source":person,"kept":kept("raw-line"),
                 "fields":{"elements":field(json!(["pipe"]))}},
             {"kind":"support","id":"support","source":person,"kept":kept("raw-support"),

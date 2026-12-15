@@ -55,6 +55,7 @@ fn apply(editor: &mut Editor<()>, who: Author, input: Value) -> Value {
         assert_eq!(
             keys,
             [
+                "affected_loads",
                 "author",
                 "entries",
                 "id",
