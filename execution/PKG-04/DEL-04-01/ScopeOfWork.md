@@ -126,6 +126,7 @@ Limits and checks at integration:
 - Preserve the identity and state of a deliberately left-out support. Its treatment in combination arithmetic remains open for discussion with the owner.
 - Which operations the one list already holds for combinations when this piece starts depends on what DEL-05-02 carries of the earlier engine (CLM-003). This piece adds those REQ-010 needs that the list lacks; its checks pass whichever the list already has.
 - DEL-05-01 can hold a term with no factor. Forming supplies none and the combination breaks rule (b).
+- DEL-05-01 can also hold an envelope reference on a term. It identifies what the person chose. Forming refuses that combination under REQ-006 and names the broken rule. The cases still solve (AC-006).
 - What a declared difference whose subtrahend is to take the minuend's final support states forms (DEL-03-13's scope leaves it unsettled). This piece forms each declared difference of the requests of DEL-03-13's kind (d) as an algebraic sum of the cases as solved, or does not form it, saying why, and lists each by name; no carried value bears on it.
 
 ## Completion and Reliance Basis — Epistemology

@@ -19,6 +19,15 @@ The model preserves signed zero and accepts finite binary64 quantities
 and factors beyond the safe integer range. It checks original attribute
 bytes as integers from 0 through 255 before rounding. A caller that parses
 the text into floating-point values first has already lost this evidence.
+For an integer field the exact decimal value decides. Thus `2.5e2` is
+250, while `255.0000000000000000001` is refused. A byte has no sign
+on zero. Strings preserve Unicode scalar values, including those that
+the earlier receipt profile excluded. The model never normalises them.
+
+Use `document_validator::validation_report` for a decoded model snapshot.
+It checks the same shape as opening. The earlier slot diagnostics are
+available through `validate_historical_slots` for comparison. A clean
+slot check gives no permission to open a historical solve request.
 
 `schemas/records.json` defines the record fields. The `project-model`
 binary generates the window types and the assistant schema from that

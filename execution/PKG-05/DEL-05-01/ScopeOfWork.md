@@ -201,7 +201,9 @@ Choices that define the product:
   references between cases or between combinations so that the person
   can correct it. DEL-03-06 refuses to solve the affected cases and
   DEL-04-01 refuses to form the affected combinations. Each names the
-  cycle. Storing the references gives no permission to use a cyclic result.
+  cycle. A term can identify an existing envelope so DEL-04-01 can
+  explain why the combination cannot be formed under PRD/REQ-018.
+  No combination rule withholds a case solve (DEL-04-01 AC-006).
 - Put the temperature, pressure and contents of an operating condition on
   its assignment to a particular run. A test has its own assignment per
   run and case. Each explicit reuse points to the operating assignment
@@ -213,6 +215,19 @@ Choices that define the product:
   alternatives, their units, the chosen basis and the gravity used for
   conversion stay distinct. A bend holds both flexibility factors, and
   each intensification record names a place and both planes.
+- Keep a mill tolerance as the person entered it. A length gives the
+  absolute wall reduction that the earlier solver accepted. A quantity
+  with unit `1` gives the fraction of the nominal wall. Recording either
+  choice preserves the basis for the reduced section of PRD/REQ-044.
+- Locate a point action at a node or by distance along an element from
+  its start. Its eccentricity is a separate offset from that point.
+  Keep a component's centre of gravity as coordinates in the model axes
+  so an eccentric weight needs no extra piping node. A reducer's eccentric
+  offset in the model axes stays separate from the run's layout offset.
+  Both the position and the force matter to the moment in PRD/REQ-094.
+- The two lengths for PRD/REQ-093 can hold an offer distinct from an
+  entered length. This supplies no starting value. Whether to offer one
+  remains with DEL-05-05.
 - The project holds the statement that example values are invented in
   `invented_values_statement`. Each external source stays associated with
   the record or value it supplied. A library source includes a digest of
@@ -228,6 +243,8 @@ Choices that define the product:
   client. Keep its declaration in `product/app/generated/model/` and the
   tool schema in `product/crates/assistant-tools/generated/model/`.
   Both are generated from the record catalogue and the shared value types.
+  The window's type for a kept attribute distinguishes it from ordinary
+  data in a read-only snapshot. This adds no field to the saved model.
 
 - One definition, in MOD-02, from which every projection is generated
   (REQ-001). How it is written and how the projections are generated are the

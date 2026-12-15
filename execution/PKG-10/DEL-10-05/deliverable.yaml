@@ -45,7 +45,8 @@ needs:
       IF-02, the model's records, holding every field these forms enter: those
       section 15 lists for DEL-05-01 (operating conditions, the loads of
       PRD/REQ-010, a load case with no field fixing it to a kind, combination
-      factors and kinds, envelopes and categories, per-case support behaviour,
+      factors and kinds, envelopes and categories including an unanswered
+      category on an unfinished case, per-case support behaviour,
       a case marked for snubbers and the loads a snubber resists); every
       quantity with its unit; and a default held as a default,
       distinguishable from an entered value, acting as designed among them
