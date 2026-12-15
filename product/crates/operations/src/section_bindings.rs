@@ -171,11 +171,12 @@ pub(super) fn assign(
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| format!("{key} must be explicit text"))?;
-    if let Some(old_id) = binding_ref(pipe)? {
+    let current = binding_ref(pipe)?;
+    if let Some(old_id) = current {
         check_cache(pipe, source(model, old_id)?)?;
     }
     if detach {
-        detach_source(binding_ref(pipe)?, id)?;
+        detach_source(current, id)?;
     }
     let props = source(model, id)?;
     let mut candidate = model.clone();
@@ -266,4 +267,21 @@ pub(super) fn validate_local(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invalid_old_section_link_cannot_be_assigned_over_or_detached() {
+        let doc = serde_json::json!({"pipe_segments":[{"id":"p","section_ref":false}]});
+        for (detach, input) in [
+            (true, r#"{"source_section_ref":"a"}"#),
+            (false, r#"{"section_ref":"a"}"#),
+        ] {
+            let message = assign(&doc, "p", detach, input).unwrap_err();
+            assert!(message.contains("section_ref"), "{message}");
+        }
+    }
 }

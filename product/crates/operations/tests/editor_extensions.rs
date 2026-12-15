@@ -752,3 +752,41 @@ fn all_record_types_in_a_field_declaration_are_checked_even_beside_a_good_exampl
         assert!(files.open().is_err());
     }
 }
+
+#[test]
+fn a_contributed_case_edit_uses_the_model_validator_and_the_activation_check() {
+    let files = Resources::new();
+    let spec = json!({"name":"change_case","description":"Test a per-case edit",
+        "effect":{"action":"modify","records":{"case":["loads","pressure_elongation"]}},
+        "example":{"record":"case","target":"case","values":{"loads":[]}}});
+    files.write("case.json", &spec);
+    let catalogue = files.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&catalogue, document(), ()).unwrap();
+        for invalid in [
+            json!({"loads":["node"]}),
+            json!({"loads":["absent"]}),
+            json!({"pressure_elongation":true}),
+        ] {
+            let mut trial = example(&spec);
+            trial["arguments"]["values"] = invalid;
+            assert!(editor.apply(author, "bad", &trial.to_string()).is_err());
+            assert_eq!(editor.model().stored(), document().stored());
+        }
+        let receipt = editor
+            .apply(author, "one", &example(&spec).to_string())
+            .unwrap();
+        assert_eq!(receipt[0].entries["loads"].source.author, author);
+        assert_eq!(
+            editor
+                .model()
+                .get("case")
+                .unwrap()
+                .list("loads")
+                .unwrap()
+                .len(),
+            0
+        );
+        assert!(editor.model().get("load").is_some());
+    }
+}
