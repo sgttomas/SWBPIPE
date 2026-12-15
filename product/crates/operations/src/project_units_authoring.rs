@@ -62,10 +62,12 @@ pub(crate) fn serves_key(key: &str, entry_dimension: &str) -> bool {
     entry_dimension == key || (key == "stress" && entry_dimension == "pressure")
 }
 
+fn accepted(entry: &UnitDefinition, symbol: &str) -> bool {
+    entry.review_status == ReviewStatus::Accepted && entry.symbol == symbol
+}
+
 pub(crate) fn symbols(symbol: &str) -> Vec<UnitDefinition> {
-    catalog_definitions()
-        .filter(|entry| entry.review_status == ReviewStatus::Accepted && entry.symbol == symbol)
-        .collect()
+    catalog_definitions().filter(|entry| accepted(entry, symbol)).collect()
 }
 
 /// The member at `pointer`: `Ok(None)` when absent, `Ok(Some(text))` when a
@@ -249,4 +251,25 @@ pub(crate) fn resolve(model: &Value, intent: &Value) -> Result<GeometryEdit, Geo
             change_kind: SET.to_string(),
         }],
     })
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_exact_accepted_display_symbol_is_available() {
+        let mut entry = symbols("mm").pop().unwrap();
+        assert!(accepted(&entry, "mm"));
+        assert!(!accepted(&entry, "m"));
+        for state in [
+            ReviewStatus::Pending,
+            ReviewStatus::Rejected,
+            ReviewStatus::Quarantined,
+            ReviewStatus::Tbd,
+        ] {
+            entry.review_status = state;
+            assert!(!accepted(&entry, "mm"));
+        }
+    }
 }
