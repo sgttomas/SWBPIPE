@@ -2,7 +2,7 @@
 //! recovery and evidence. Returns a complete case or blocking diagnostics,
 //! never a partially plausible case.
 use super::input::*;
-use super::material::{self, AnalysisBasisOverride, MaterialSelection, ResolvedMemberMaterial};
+use super::material::{self, MaterialSelection, ResolvedMemberMaterial};
 use super::temperature::TemperatureIdentity;
 use super::thermal::{
     self, CoefficientData, FitInput, NormalizedExpansionLaw, ResolvedStrain, ThermalInput,
@@ -769,19 +769,11 @@ pub(crate) fn resolve_case(
                     continue;
                 }
             };
-        let override_input =
-            element
-                .analysis_basis_override
-                .as_ref()
-                .map(|value| AnalysisBasisOverride {
-                    reason: value.reason.clone(),
-                    provenance: value.provenance.clone(),
-                });
         let resolved_material = match material::select_for_member(
             &member_material,
             &canonical_selection,
             canonical_operating.as_ref(),
-            override_input.as_ref(),
+            element.analysis_basis_override.as_ref(),
         ) {
             Ok(value) => value,
             Err(error) => {

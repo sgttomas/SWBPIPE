@@ -17,7 +17,7 @@
 //! `pressure_contract.shear_model`). `euler_bernoulli` solves exactly as absent: the
 //! same result rows and mechanics, while the model hash differs because the document
 //! differs. `timoshenko_annulus_energy_v1` selects Timoshenko straight members on the
-//! pressure-free route (DEL-05-03 Design `pf-timoshenko.md`; `crate::pf_timoshenko`),
+//! pressure-free route (DEL-05-03 Design `pf-timoshenko.md`; `crate::records::pf_timoshenko`),
 //! which removed 0.8.0's interim refusal at solve and at authoring.
 //!
 //! Model document 0.9.0 (DEL-04-07; DEL-02-01, no version step) adds `pressure_elongation`, a closed
@@ -33,7 +33,7 @@
 //! (`validation::validate_model_settings`) and the document validator
 //! (`operation_applier::document_validator`) refuse a malformed value with the
 //! same codes and messages as the accessor below.
-use crate::{PreviewModel, Quantity};
+use crate::records::{PreviewModel, Quantity};
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use serde::Deserialize;
 
@@ -245,7 +245,7 @@ pub fn shear_model_refusal(setting: ShearModelSetting, has_pressure_contract: bo
 pub struct ModelSettings {
     /// The near-duplicate node tolerance, a length quantity. Absent: 5 mm. An authored `null`
     /// is not absence: it is refused, as for the `model_settings` record itself.
-    #[serde(default, deserialize_with = "crate::deserialize_present_object")]
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_object")]
     pub node_proximity_tolerance: Option<Quantity>,
     /// The pressure-free document's beam theory (model document 0.8.0). Absent:
     /// Euler–Bernoulli. Any present value, `null` included, is kept for its named refusal.
@@ -254,7 +254,7 @@ pub struct ModelSettings {
     /// The operating load cases that include pressure elongation (model document 0.9.0,
     /// DEL-04-07). Absent: off in every case. An authored
     /// `null` is not absence: it is refused, as for the `model_settings` record itself.
-    #[serde(default, deserialize_with = "crate::deserialize_present_object")]
+    #[serde(default, deserialize_with = "crate::records::deserialize_present_object")]
     pub pressure_elongation: Option<PressureElongationSetting>,
 }
 
@@ -344,7 +344,7 @@ impl PreviewModel {
 
     /// The effective shear-model choice: the authored `model_settings.shear_model`, else
     /// Euler–Bernoulli. An unknown value reads as Euler–Bernoulli here and is refused by
-    /// [`shear_model_refusal`]; `crate::pf_timoshenko::selects` consumes the choice.
+    /// [`shear_model_refusal`]; `crate::records::pf_timoshenko::selects` consumes the choice.
     pub fn shear_model(&self) -> ShearModelSetting {
         match self.model_settings.as_ref().and_then(|settings| settings.shear_model) {
             Some(ShearModelSetting::TimoshenkoAnnulusEnergyV1) => ShearModelSetting::TimoshenkoAnnulusEnergyV1,
@@ -371,7 +371,7 @@ mod tests {
 
     fn parsed(settings: Option<serde_json::Value>) -> Result<PreviewModel, serde_json::Error> {
         let mut document: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../../fixtures/product_preview/invented_demo_model.json")).unwrap();
         match settings {
             Some(value) => document["model_settings"] = value,
             None => {

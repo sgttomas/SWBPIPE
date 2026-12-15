@@ -28,3 +28,5 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # candidate, exact ties to even — the std formatter breaks ties differently).
 # Already in the dependency closure: serde_json formats floats through ryu.
 ryu = "1"
+
+open_pipe_stress_units = { path = "../units" }

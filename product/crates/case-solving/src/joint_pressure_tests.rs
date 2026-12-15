@@ -384,7 +384,7 @@ fn reader_control_for(mode: PreviewSolverMode, anchored: bool) -> Value {
         formulation_basis: formulation_basis_for_model(&case.model),
         document_kind: "openpipestress.product_preview.mechanics_result".into(),
         run_id: "run:dormant-u5a-reader-control".into(),
-        model_ref: case.model.project.id,
+        model_ref: case.model.record.project.id,
         status: StatusEnvelope {
             mechanics: "MECHANICS_SOLVED".into(),
             rule_check: "RULE_INPUTS_INCOMPLETE".into(),
@@ -393,7 +393,7 @@ fn reader_control_for(mode: PreviewSolverMode, anchored: bool) -> Value {
         summary: Summary {
             node_count: 4,
             segment_count: 3,
-            support_count: case.model.supports.len(),
+            support_count: case.model.record.supports.len(),
             load_case_count: 1,
             component_stress_modifier_count: 0,
             curved_bend_macro_element_count: 0,

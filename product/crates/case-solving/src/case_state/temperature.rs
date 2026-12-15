@@ -14,7 +14,7 @@
 //! distinct exact temperatures stay distinct, and a set whose binary64
 //! representatives cannot preserve their exact order is refused
 //! (`LOAD_STATE_TEMPERATURE_IDENTITY_UNRESOLVED`).
-pub(crate) mod canonical_decimal;
+pub(crate) use open_pipe_stress_canonical_json::records::case_state::canonical_decimal;
 
 use crate::Quantity;
 use canonical_decimal::{canonical_decimal, kelvin_numerator, CanonicalError};

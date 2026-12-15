@@ -1,31 +1,8 @@
-//! Model document 0.9.0's document-level rules (DEL-02-01 Design
-//! `model-document-0.9.0.md` §1.3, §2.1, §2.2 and §2.4; DEL-05-02 Design
-//! `absolute-sum-srss-combinations.md` §2), implemented once. The applier's
-//! document validator (`operation_applier::document_validator`) and the solve
-//! ([`crate::operating_conditions::lower`]) give the same code and message, as
-//! for `model_settings.shear_model` (0.8.0 §1.1): the solve reads the typed model
-//! ([`model_findings`]), the validator the document's JSON ([`json_findings`]),
-//! and both reach the same rules through the views below.
-//!
-//! The rules: the condition sets' (§1.3, `crate::operating_conditions`); a
-//! support's `direction` (§2.1) and the snubber family (§2.4); a combination's
-//! `difference_basis` and `subtrahend_support_state` (§2.2); the combination
-//! operands, which name a load case first and a combination only when no load
-//! case has the id, with no diagnostic for a flat document (absolute-sum-srss §2,
-//! r1 F3); and the spectra (§2.4, `crate::spectra`). Malformed shapes are not
-//! judged here: they take the closed-record paths (the typed decode at the
-//! solve, `MODEL-SLOT-SHAPE` at the validator, which [`json_findings`] reports as
-//! [`JsonFinding::Shape`]).
-//!
-//! The interim solve behaviour of S1 is here too: the snubber's static refusal,
-//! the skew-direction refusal, the exact route's difference-basis refusal, the
-//! withholding of `minuend_final` combinations and of those naming one, and the
-//! removal of an exactly axis-aligned `direction`.
-use crate::operating_conditions::{self, ConditionSetInput, ConditionUseInput, TestConditionInput};
-use crate::spectra::{self, SpectrumInput};
-use crate::{Diagnostic, PreviewModel};
+//! Shared validation of records, independent of the mechanics and the solver mode.
+use crate::records::operating_conditions::{self, ConditionSetInput, ConditionUseInput, TestConditionInput};
+use crate::records::spectra::{self, SpectrumInput};
+use super::PreviewModel;
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
-use open_pipe_stress_frame_kernel::restraint_basis::{self, DirectionError, SkewCode, SkewRecordFacts};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -62,30 +39,6 @@ pub const SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED: &str = "SUPPORT_SKEW_
 pub const SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED: &str = "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED";
 /// §2.2 item 11: a published attributed value is outside binary64.
 pub const SUPPORT_SKEW_REACTION_RANGE_UNSUPPORTED: &str = "SUPPORT_SKEW_REACTION_RANGE_UNSUPPORTED";
-
-/// The one source of the skew code strings (M-1; §11.2): the kernel's codes by name.
-pub fn skew_code(code: SkewCode) -> &'static str {
-    match code {
-        SkewCode::DirectionInvalid => SUPPORT_DIRECTION_INVALID,
-        SkewCode::DirectionZero => SUPPORT_DIRECTION_ZERO,
-        SkewCode::ExactUnsupported => SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED,
-        SkewCode::NonlinearModelUnsupported => SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED,
-        SkewCode::RangeUnsupported => SUPPORT_DIRECTION_RANGE_UNSUPPORTED,
-        SkewCode::ImposedDisplacementSkewSupport => IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED,
-        SkewCode::NodeUnconnected => SUPPORT_DIRECTION_NODE_UNCONNECTED,
-        SkewCode::StopsPerNode => SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED,
-        SkewCode::ConstraintRedundant => SUPPORT_CONSTRAINT_REDUNDANT,
-        SkewCode::NodePrescribedMotion => SUPPORT_SKEW_NODE_PRESCRIBED_MOTION_UNSUPPORTED,
-        SkewCode::ForceScaledUnsupported => SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED,
-        SkewCode::ReactionRange => SUPPORT_SKEW_REACTION_RANGE_UNSUPPORTED,
-    }
-}
-
-/// Whether a support carries a skewed `direction` (two or more nonzero components)
-/// that the record rules admit on a static solve (not a snubber, whose refusal governs).
-pub fn is_skewed_record(support: &crate::PreviewSupport) -> bool {
-    support.family.as_deref() != Some("snubber") && support.direction.as_ref().is_some_and(is_skew)
-}
 /// A snubber restraint on a rotational DOF.
 pub const SNUBBER_ROTATIONAL_RESTRAINT_UNSUPPORTED: &str = "SNUBBER_ROTATIONAL_RESTRAINT_UNSUPPORTED";
 /// A snubber's stiffness is not on its one restraint, or not a positive finite linear stiffness.
@@ -102,7 +55,7 @@ pub const LOAD_COMBINATION_DIFFERENCE_BASIS_MISPLACED: &str = "LOAD_COMBINATION_
 /// `difference_basis` is null or not `operating_minus_sustained`.
 pub const LOAD_COMBINATION_DIFFERENCE_BASIS_UNKNOWN: &str = "LOAD_COMBINATION_DIFFERENCE_BASIS_UNKNOWN";
 /// Interim (S1 until the solver lane's 1b, which removed it from the solve and the
-/// applier: G-1 and G-2 gate a declared subtraction, `crate::difference_basis`); the code
+/// applier: G-1 and G-2 gate a declared subtraction, `crate::records::difference_basis`); the code
 /// is kept for the history of its refusals and is no longer emitted.
 pub const LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED: &str = "LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED";
 /// `difference_basis` on a document with `pressure_contract`.
@@ -163,7 +116,7 @@ impl Finding {
     /// `DUPLICATE_ID` as `validation::detect_duplicate_ids` forms it.
     pub(crate) fn duplicate_id(entity: &str, id: &str, path: &str) -> Self {
         Finding {
-            id: format!("diagnostic:id:{entity}:{}", crate::stable_suffix(id)),
+            id: format!("diagnostic:id:{entity}:{}", id.replace(':', "-")),
             code: "DUPLICATE_ID",
             path: path.into(),
             message: format!("{entity} IDs must be unique within the preview mechanics model"),
@@ -171,9 +124,6 @@ impl Finding {
         }
     }
 
-    pub(crate) fn into_diagnostic(self, severity: &str) -> Diagnostic {
-        crate::diag(&self.id, self.code, severity, self.message, self.refs)
-    }
 }
 
 /// The findings of one document, in document order.
@@ -318,7 +268,7 @@ pub(crate) fn deserialize_subtrahend_support_state<'de, D: serde::Deserializer<'
 // ---- views -------------------------------------------------------------------
 
 /// The members of a support the rules read.
-pub(crate) struct SupportView<'a> {
+pub struct SupportView<'a> {
     pub id: &'a str,
     pub family: Option<&'a str>,
     pub restraints: Vec<&'a str>,
@@ -331,12 +281,12 @@ pub(crate) struct SupportView<'a> {
 
 /// A combination term's `combination` operand as authored (a term's `load_case` is
 /// the solve's own check, `LOAD_COMBINATION_LOAD_CASE_UNKNOWN`).
-pub(crate) struct TermView<'a> {
+pub struct TermView<'a> {
     pub combination: Option<&'a str>,
 }
 
 /// The members of a combination the rules read.
-pub(crate) struct CombinationView<'a> {
+pub struct CombinationView<'a> {
     pub id: &'a str,
     pub basis: &'a str,
     pub terms: Vec<TermView<'a>>,
@@ -348,7 +298,7 @@ pub(crate) struct CombinationView<'a> {
 }
 
 /// The DOF a token names: (translational, axis 0..3), in the spellings of `Dof`.
-pub(crate) fn dof_axis(token: &str) -> Option<(bool, usize)> {
+pub fn dof_axis(token: &str) -> Option<(bool, usize)> {
     match token {
         "UX" | "Ux" | "ux" => Some((true, 0)),
         "UY" | "Uy" | "uy" => Some((true, 1)),
@@ -361,7 +311,7 @@ pub(crate) fn dof_axis(token: &str) -> Option<(bool, usize)> {
 }
 
 /// The DOF tokens that are `UX`, `UY` and `UZ`.
-pub(crate) const TRANSLATION_TOKENS: [&str; 3] = ["UX", "UY", "UZ"];
+pub const TRANSLATION_TOKENS: [&str; 3] = ["UX", "UY", "UZ"];
 
 impl SupportView<'_> {
     /// The distinct DOFs the record acts on (restraints and stiffness), or `None` when a
@@ -378,7 +328,7 @@ impl SupportView<'_> {
     }
 }
 
-fn supports_findings(supports: &[SupportView<'_>], found: &mut MemberFindings) {
+pub fn supports_findings(supports: &[SupportView<'_>], found: &mut MemberFindings) {
     for (index, support) in supports.iter().enumerate() {
         let at = format!("supports[{index}]");
         let refs = vec![support.id.to_string()];
@@ -615,19 +565,19 @@ fn all_findings(
     found
 }
 
-pub(crate) fn support_view(support: &crate::PreviewSupport) -> SupportView<'_> {
+pub fn support_view(support: &crate::records::PreviewSupport) -> SupportView<'_> {
     SupportView {
         id: &support.id,
         family: support.family.as_deref(),
         restraints: support.restraints.iter().map(String::as_str).collect(),
-        stiffness: crate::support_stiffness_input(support).map(|s| (s.dof.as_str(), s.value.value, s.value.unit.as_str())),
+        stiffness: crate::records::support_stiffness_input(support).map(|s| (s.dof.as_str(), s.value.value, s.value.unit.as_str())),
         hanger: support.hanger.is_some(),
         nonlinear: support.nonlinear.is_some(),
         direction: support.direction,
     }
 }
 
-pub(crate) fn combination_view(combination: &crate::PreviewCombination) -> CombinationView<'_> {
+pub fn combination_view(combination: &crate::records::PreviewCombination) -> CombinationView<'_> {
     CombinationView {
         id: &combination.id,
         basis: &combination.basis,
@@ -645,7 +595,7 @@ pub(crate) fn combination_view(combination: &crate::PreviewCombination) -> Combi
 }
 
 /// The solve's reading: the typed model's members.
-pub(crate) fn model_findings(model: &PreviewModel) -> MemberFindings {
+pub fn model_findings(model: &PreviewModel) -> MemberFindings {
     let pipes: Vec<_> = model.pipe_segments.iter().map(|pipe| (pipe.id.as_str(), pipe.condition_set_ref.as_deref())).collect();
     let cases: Vec<_> = model.load_cases.iter().map(|case| (case.id.as_str(), case.condition_use.as_ref())).collect();
     let supports: Vec<_> = model.supports.iter().map(support_view).collect();
@@ -683,7 +633,7 @@ fn decoded<T: serde::de::DeserializeOwned>(value: &Value, path: &str, refs: Vec<
 
 /// The validator's reading of one JSON support record (`json_findings`); a direction
 /// that is not three numbers is a shape finding and no direction.
-fn json_support_view<'a>(support: &'a Value, index: usize, shapes: &mut Vec<JsonFinding>) -> SupportView<'a> {
+pub fn json_support_view<'a>(support: &'a Value, index: usize, shapes: &mut Vec<JsonFinding>) -> SupportView<'a> {
     let id_refs = |record: &Value| text(record, "id").map(|id| vec![id.to_string()]).unwrap_or_default();
     let direction = match support.get("direction") {
         None => None,
@@ -708,33 +658,6 @@ fn json_support_view<'a>(support: &'a Value, index: usize, shapes: &mut Vec<Json
         nonlinear: support.get("nonlinear").is_some_and(|value| !value.is_null()),
         direction,
     }
-}
-
-/// R-6/R-7 S-K1 (DEL-04-03 Work `skew-restraints.md` §2.2, §9, §11.2 should-fix): the
-/// applier's direction admission for one JSON support record. The document
-/// validator's own record rules run first, through its own reading
-/// (`json_support_view`, `supports_findings`): a record they refuse, or whose
-/// direction is malformed, is left to them (`None`; one code per object). For a
-/// record they admit, a skewed vector is refused by name on a document with a
-/// pressure contract (item 2) or outside §4.2's range (item 4), with the solve's own
-/// code and message. The nonlinear-model code, a second stop, redundancy and motion
-/// are solve-time refusals.
-pub fn skew_record_refusal_json(record: &Value, pressure_contract: bool) -> Option<(&'static str, String)> {
-    let mut shapes = Vec::new();
-    let view = json_support_view(record, 0, &mut shapes);
-    let mut found = MemberFindings::default();
-    supports_findings(std::slice::from_ref(&view), &mut found);
-    if !shapes.is_empty() || !found.is_empty() || view.family == Some("snubber") {
-        return None;
-    }
-    let Some(DirectionInput::Vector(authored)) = view.direction else { return None };
-    if !is_skew(&DirectionInput::Vector(authored)) {
-        return None;
-    }
-    let facts = SkewRecordFacts { authored, pressure_contract, nonlinear_model: false };
-    let refusal = restraint_basis::judge(&facts).err()?;
-    let (_, reason) = skew_refusal_reason(&refusal)?;
-    Some((skew_code(refusal.code), format!("support `{}` {reason}", view.id)))
 }
 
 /// The validator's reading of a document's JSON: the same rules as the solve's, and
@@ -819,214 +742,11 @@ pub fn json_findings(root: &Map<String, Value>) -> Vec<JsonFinding> {
     out
 }
 
-// ---- interim solve behaviour (S1) ------------------------------------------------
-
-/// The axis of an exactly axis-aligned direction (one nonzero component).
-fn single_axis(d: [f64; 3]) -> Option<usize> {
-    let nonzero: Vec<usize> = (0..3).filter(|&axis| d[axis] != 0.0).collect();
-    (nonzero.len() == 1).then(|| nonzero[0])
-}
-
-/// §2.4's snubber refusal on every static solve, and §2.1's skew refusal (interim
-/// until the skew kernel). A skewed snubber is under the snubber's refusal.
-pub(crate) fn interim_support_refusals(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    for support in &model.supports {
-        if support.family.as_deref() == Some("snubber") {
-            diagnostics.push(crate::diag(
-                &format!("diagnostic:support:{}:snubber-dynamic-only", crate::stable_suffix(&support.id)),
-                SNUBBER_DYNAMIC_ONLY_UNSUPPORTED,
-                "blocking",
-                format!("support `{}`: {SNUBBER_DYNAMIC_ONLY_MESSAGE}", support.id),
-                vec![support.id.clone()],
-            ));
-        } else if let (true, Some(DirectionInput::Vector(authored))) = (is_skewed_record(support), support.direction) {
-            skew_admission(model, support, authored, diagnostics);
-        }
-    }
-}
-
-/// S-K1 skew admission (DEL-04-03 Work `skew-restraints.md` §2.2 items 2 to 4), one code
-/// per record, in document order: the first that applies of a pressure contract (EX), a
-/// nonlinear support anywhere in the model, and §4.2's range rule. An admitted record
-/// solves on the pressure-free linear route.
-fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authored: [f64; 3], diagnostics: &mut Vec<Diagnostic>) {
-    let facts = SkewRecordFacts {
-        authored,
-        pressure_contract: model.pressure_contract.is_some(),
-        nonlinear_model: model.supports.iter().any(|s| s.nonlinear.is_some()),
-    };
-    let Err(refusal) = restraint_basis::judge(&facts) else { return };
-    let Some((slug, reason)) = skew_refusal_reason(&refusal) else { return };
-    diagnostics.push(crate::diag(
-        &format!("diagnostic:support:{}:{slug}", crate::stable_suffix(&support.id)),
-        skew_code(refusal.code),
-        "blocking",
-        format!("support `{}` {reason}", support.id),
-        vec![support.id.clone()],
-    ));
-}
-
-/// Items 2-4's slug and reason, shared by the solve and the applier.
-fn skew_refusal_reason(refusal: &restraint_basis::SkewRefusal) -> Option<(&'static str, String)> {
-    Some(match refusal.code {
-        SkewCode::ExactUnsupported => ("direction-skew-exact", "is on a document with a pressure contract; skewed restraints are built on the pressure-free route only, so nothing is solved".to_string()),
-        SkewCode::NonlinearModelUnsupported => ("direction-skew-nonlinear-model", "is in a model with a nonlinear support; skewed restraints are built for linear models only, so nothing is solved".to_string()),
-        SkewCode::RangeUnsupported => {
-            let named = match refusal.direction {
-                Some(DirectionError::RangeUnsupported { components, scale_exponent }) => {
-                    let axes: Vec<&str> = (0..3).filter(|&i| components[i]).map(restraint_basis::axis_name).collect();
-                    format!("component(s) {} are subnormal after the exact canonical scaling 2^{scale_exponent}", axes.join(", "))
-                }
-                _ => "has a subnormal canonical component".to_string(),
-            };
-            ("direction-range", format!("has a direction whose {named}; an axis-aligned direction is the authored form if that axis is meant"))
-        }
-        // The record rules give the invalid and zero codes first (§2.2 item 1).
-        _ => return None,
-    })
-}
-
-
-/// Whether an authored direction is skewed (two or more nonzero components).
-pub fn is_skew(direction: &DirectionInput) -> bool {
-    matches!(direction, DirectionInput::Vector(d) if single_axis(*d).is_none() && d.iter().any(|c| *c != 0.0))
-}
-
-/// §2.2: a declared operating comparison is refused by name on the exact route.
-pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    if model.pressure_contract.is_none() {
-        return;
-    }
-    for combination in &model.combinations {
-        if combination.difference_basis.is_some() {
-            diagnostics.push(crate::diag(
-                &format!("diagnostic:combination:{}:difference-basis-exact", crate::stable_suffix(&combination.id)),
-                LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED,
-                "blocking",
-                format!("combination `{}` declares a difference basis on a document with a pressure contract; the exact route's operating comparison is not built", combination.id),
-                vec![combination.id.clone()],
-            ));
-        }
-    }
-}
-
-/// §2.1: an exactly axis-aligned direction takes today's path, byte for byte. It is
-/// removed, and when its axis is not the record's DOF axis, the record's DOF tokens
-/// (its single restraint and its stiffness DOF) are set to `UX`, `UY` or `UZ` for it.
-/// A record that carries a hanger keeps its direction, whose sign is the side the
-/// hanger pushes the pipe toward (DEL-04-03 REQ-014): `{0, 0, -1}` pushes along -Z. Its
-/// DOF tokens are set as for any record, and it is not skewed, so it takes the axis path.
-pub(crate) fn lower_axis_aligned_directions(model: &mut PreviewModel) {
-    for support in &mut model.supports {
-        let Some(DirectionInput::Vector(d)) = support.direction else { continue };
-        let Some(axis) = single_axis(d) else { continue };
-        if support.hanger.is_none() {
-            support.direction = None;
-        }
-        let token = TRANSLATION_TOKENS[axis];
-        let differs = |dof: &str| dof_axis(dof).is_some_and(|(_, current)| current != axis);
-        for restraint in &mut support.restraints {
-            if differs(restraint) {
-                *restraint = token.to_string();
-            }
-        }
-        if let Some(stiffness) = support.stiffness.as_mut() {
-            if differs(&stiffness.dof) {
-                stiffness.dof = token.to_string();
-            }
-        }
-        if let Some(stiffness) = support.hanger.as_mut().and_then(|hanger| hanger.stiffness.as_mut()) {
-            if differs(&stiffness.dof) {
-                stiffness.dof = token.to_string();
-            }
-        }
-    }
-}
-
-/// The interim withholding codes of one combination, in the order they are stated. RT-A5
-/// (DEL-05-02 `operating-case.md` §7.5) removed the last, `minuend_final`'s: the solve forms
-/// it, and its gates are G-1, G-2 and the held-status gates at the solve. None remains.
-fn interim_reasons(_combination: &crate::PreviewCombination) -> Vec<(&'static str, String)> {
-    Vec::new()
-}
-
-/// S1's withholding (§2.2, §2.4) as RT-A5 leaves it: no combination has an interim reason
-/// (a declared difference basis and a `minuend_final` subtrahend are gated at the solve),
-/// so nothing is withheld here; a reason would withhold its combination and each
-/// combination that names one, directly or through others
-/// (`LOAD_COMBINATION_OPERAND_WITHHELD`, absolute-sum-srss §4, naming the operand and
-/// its own code). The unsigned bases and combination operands are evaluated. The
-/// cases and the other combinations publish. Runs after validation, which judged
-/// every combination (so no cycle remains).
-pub(crate) fn withhold_interim_combinations(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    let mut withheld: HashMap<usize, &'static str> = HashMap::new();
-    for (index, combination) in model.combinations.iter().enumerate() {
-        let reasons = interim_reasons(combination);
-        for (code, message) in &reasons {
-            diagnostics.push(crate::diag(
-                &format!("diagnostic:combination:{}:{}", crate::stable_suffix(&combination.id), code.to_ascii_lowercase()),
-                code,
-                "warning",
-                message.clone(),
-                vec![combination.id.clone()],
-            ));
-        }
-        if let Some((code, _)) = reasons.first() {
-            withheld.insert(index, code);
-        }
-    }
-    if withheld.is_empty() {
-        return;
-    }
-    // Dependants, in evaluation order, so that each names its own withheld operands.
-    let plan = crate::combination_plan::Plan::new(model);
-    for &index in &plan.order {
-        if withheld.contains_key(&index) {
-            continue;
-        }
-        let combination = &model.combinations[index];
-        let Some(expression) = crate::CombinationExpression::resolve(combination) else { continue };
-        let named: Vec<(String, &'static str)> = expression
-            .targets(&plan.resolver)
-            .iter()
-            .filter_map(|target| match target {
-                crate::combination_plan::Target::Combination(id) => plan.index(id).and_then(|at| withheld.get(&at)).map(|code| (id.to_string(), *code)),
-                crate::combination_plan::Target::Case(_) => None,
-            })
-            .fold(Vec::new(), |mut out, (id, code)| {
-                if !out.iter().any(|(named, _)| *named == id) {
-                    out.push((id, code));
-                }
-                out
-            });
-        if named.is_empty() {
-            continue;
-        }
-        let pairs: Vec<(&str, &str)> = named.iter().map(|(id, code)| (id.as_str(), *code)).collect();
-        let mut refs = vec![combination.id.clone()];
-        refs.extend(named.iter().map(|(id, _)| id.clone()));
-        diagnostics.push(crate::diag(
-            &format!("diagnostic:combination:{}:{}", crate::stable_suffix(&combination.id), LOAD_COMBINATION_OPERAND_WITHHELD.to_ascii_lowercase()),
-            LOAD_COMBINATION_OPERAND_WITHHELD,
-            "warning",
-            crate::preview_physics::operand_withheld_message(&pairs),
-            refs,
-        ));
-        withheld.insert(index, LOAD_COMBINATION_OPERAND_WITHHELD);
-    }
-    let mut index = 0;
-    model.combinations.retain(|_| {
-        let keep = !withheld.contains_key(&index);
-        index += 1;
-        keep
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn support(value: Value) -> crate::PreviewSupport {
+    fn support(value: Value) -> crate::records::PreviewSupport {
         serde_json::from_value(value).unwrap()
     }
 
@@ -1038,7 +758,7 @@ mod tests {
             assert_eq!(decoded(invalid.clone()), Some(DirectionInput::Invalid), "{invalid}");
             assert_eq!(DirectionInput::of_json(&invalid), Ok(DirectionInput::Invalid), "{invalid}");
         }
-        let error = serde_json::from_value::<crate::PreviewSupport>(serde_json::json!({"id": "s", "node": "n", "restraints": ["UX"], "direction": {"x": 1, "y": 0, "z": 0, "w": 1}})).unwrap_err();
+        let error = serde_json::from_value::<crate::records::PreviewSupport>(serde_json::json!({"id": "s", "node": "n", "restraints": ["UX"], "direction": {"x": 1, "y": 0, "z": 0, "w": 1}})).unwrap_err();
         assert!(error.to_string().contains("unknown field `w`"), "{error}");
         assert_eq!(DirectionInput::of_json(&serde_json::json!({"x": 1, "y": 0, "z": 0, "w": 1})), Err("w".into()));
         assert!(support(serde_json::json!({"id": "s", "node": "n", "restraints": ["UX"]})).direction.is_none());

@@ -8,7 +8,7 @@
 //! `input` holds the closed authored DTOs; `resolve` joins them per case.
 //! Nothing here mutates the model or synthesizes material identities.
 
-pub mod input;
+pub use open_pipe_stress_canonical_json::records::case_state::input;
 pub(crate) mod material;
 pub(crate) mod resolve;
 pub(crate) mod temperature;

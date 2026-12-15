@@ -54,7 +54,7 @@ pub const EIGENLOAD: &str =
 pub const TRANSPORT_SCHEMA_SHA256: &str =
     "c1aae90fe9626666f9e823045225d694e6aad961612c0f3e5df1e127acca8ff9";
 const TRANSPORT_SCHEMA_BYTES: &str =
-    include_str!("../../../../schemas/load_reference_state.schema.json");
+    open_pipe_stress_canonical_json::records::LOAD_REFERENCE_SCHEMA;
 
 const EVIDENCE_KEYS: &[&str] = &[
     "pressure",

@@ -13,18 +13,18 @@ use open_pipe_stress_units::UnitId;
 use std::cmp::Ordering;
 
 /// D of the integer form: every admitted kelvin value is N / D.
-pub(crate) const KELVIN_DENOMINATOR: i128 = 9 * 10i128.pow(24);
+pub const KELVIN_DENOMINATOR: i128 = 9 * 10i128.pow(24);
 
 /// ±`digits`·10^`exponent`, with `digits` not divisible by 10; zero is `0`·10^0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CanonicalDecimal {
-    pub(crate) negative: bool,
-    pub(crate) digits: u64,
-    pub(crate) exponent: i32,
+pub struct CanonicalDecimal {
+    pub negative: bool,
+    pub digits: u64,
+    pub exponent: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CanonicalError {
+pub enum CanonicalError {
     NonFinite,
     /// Outside |v| <= 10^6 with e >= -24 (or the 2^-80..2^20 pre-gate).
     RangeUnsupported,
@@ -145,7 +145,7 @@ const KELVIN_DENOMINATOR_BITS: i32 = 83;
 /// The domain bounds |N| < 2^105 (a difference of two admitted kelvin
 /// numerators); the shifted numerator then has exactly 136 bits, above `i128`,
 /// and every nonzero result is a normal binary64.
-pub(crate) fn round_kelvin_ratio(numerator: i128) -> f64 {
+pub fn round_kelvin_ratio(numerator: i128) -> f64 {
     if numerator == 0 {
         return 0.0;
     }
@@ -183,7 +183,7 @@ pub(crate) fn round_kelvin_ratio(numerator: i128) -> f64 {
 /// The canonical decimal of a finite binary64 inside the domain (§1.5.1
 /// steps 1 to 5): the shortest decimal that parses back to `value`, the one
 /// closer to it when two of that length do, and the even one on an exact tie.
-pub(crate) fn canonical_decimal(value: f64) -> Result<CanonicalDecimal, CanonicalError> {
+pub fn canonical_decimal(value: f64) -> Result<CanonicalDecimal, CanonicalError> {
     if !value.is_finite() {
         return Err(CanonicalError::NonFinite);
     }
@@ -271,7 +271,7 @@ pub(crate) fn canonical_decimal(value: f64) -> Result<CanonicalDecimal, Canonica
 /// N of the exact kelvin value N / `KELVIN_DENOMINATOR` of a canonical decimal
 /// in an absolute-temperature unit's exact affine definition; `None` for a unit
 /// without one.
-pub(crate) fn kelvin_numerator(decimal: CanonicalDecimal, unit: UnitId) -> Option<i128> {
+pub fn kelvin_numerator(decimal: CanonicalDecimal, unit: UnitId) -> Option<i128> {
     // M = m·10^(e+24); the domain keeps e + 24 >= 0 and |M| <= 10^30.
     let magnitude = decimal.digits as i128 * 10i128.pow((decimal.exponent + 24) as u32);
     let m = if decimal.negative {

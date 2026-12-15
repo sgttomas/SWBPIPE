@@ -1543,7 +1543,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     const REL_TOL: f64 = 1.0e-12;
-    const UNITS_SCHEMA: &str = include_str!("../../../../schemas/units.schema.yaml");
+    const UNITS_SCHEMA: &str = include_str!("../../model-records/schemas/units.schema.json");
 
     fn assert_close(actual: f64, expected: f64) {
         let scale = expected.abs().max(1.0);

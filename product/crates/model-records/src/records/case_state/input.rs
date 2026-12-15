@@ -5,7 +5,7 @@
 //! than disappearing. Field-free branches are empty struct variants: serde's
 //! internally tagged unit variants would otherwise ignore sibling keys. Reviewed branches that this first capability does not
 //! implement still parse and then block with a targeted diagnostic.
-use crate::Quantity;
+use crate::records::Quantity;
 use serde::{Deserialize, Deserializer};
 
 /// The shared `Quantity` stays open for pre-0.4 documents; every quantity in
@@ -154,7 +154,7 @@ pub enum ExpansionLawInput {
 }
 
 impl ExpansionLawInput {
-    pub(crate) fn id(&self) -> &str {
+    pub fn id(&self) -> &str {
         match self {
             Self::EngineeringSecant { id, .. }
             | Self::EngineeringDilation { id, .. }
@@ -162,7 +162,7 @@ impl ExpansionLawInput {
             | Self::LogarithmicPerCurrentLength { id, .. } => id,
         }
     }
-    pub(crate) fn provenance(&self) -> &str {
+    pub fn provenance(&self) -> &str {
         match self {
             Self::EngineeringSecant { provenance, .. }
             | Self::EngineeringDilation { provenance, .. }
@@ -325,7 +325,7 @@ pub enum ThermalStateInput {
     },
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnalysisBasisOverrideInput {
     pub reason: String,
