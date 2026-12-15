@@ -313,6 +313,23 @@ fn example_document() -> Model {
     let field = |value: Value| json!({"entered":{"source":author,"value":value}});
     raw["project"]["fields"]["pressure_treatment"] = field(json!("exact_pressure_v3"));
     let records = raw["records"].as_array_mut().unwrap();
+    for kind in ["section", "material"] {
+        let mut copy = records
+            .iter()
+            .find(|row| row["id"] == kind)
+            .unwrap()
+            .clone();
+        copy["id"] = json!(format!("layout-{kind}"));
+        records.push(copy);
+    }
+    let quantity = |value| field(json!({"value":value,"unit":"1"}));
+    records.push(
+        json!({"source":author,"kind":"pipe","id":"next-row","fields":{
+            "section":field(json!("layout-section")), "material":field(json!("layout-material")),
+            "from_node":field(json!("origin")), "to_node":field(json!("end")),
+            "local_y_x":quantity(0.), "local_y_y":quantity(1.), "local_y_z":quantity(0.)
+        }}),
+    );
     for (kind, id, fields) in [
         ("condition", "hot", json!({"name":field(json!("Hot run"))})),
         (
@@ -372,7 +389,18 @@ fn shipped_operations_and_examples_match_the_package() {
             let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
             assert_eq!(offered, expected);
             let original = example_document();
-            let mut editor = Editor::new(&list, original.clone(), Limit::default()).unwrap();
+            let mut sources = open_pipe_stress_operation_applier::editor::Sources::default();
+            sources
+                .add_library(
+                    "sample",
+                    "opened-library.json",
+                    include_bytes!("fixtures/opened-library.json"),
+                )
+                .unwrap();
+            sources.layout(&["bound-pipe", "next-row"]).unwrap();
+            let mut editor = Editor::new(&list, original.clone(), Limit::default())
+                .unwrap()
+                .with_sources(sources);
             let arguments = serde_json::to_value(&op.example).unwrap();
             let call = json!({"id":"single","operation":op.name,"arguments":arguments}).to_string();
             let change = editor.apply(actor, "single", &call).unwrap();

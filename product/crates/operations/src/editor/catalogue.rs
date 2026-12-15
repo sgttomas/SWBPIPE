@@ -91,6 +91,9 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default_record: Option<String>,
     },
+    Library {},
+    Offer {},
+    Carry {},
     AssignSection {},
     DetachSection {},
     Setting {},
@@ -135,6 +138,11 @@ pub enum Arguments {
         values: Values,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remove: Option<Vec<String>>,
+    },
+    Library {
+        target: String,
+        library: String,
+        entry: String,
     },
     AssignSection {
         target: String,
@@ -188,6 +196,7 @@ pub(super) enum ModelEdit<'a> {
 
 pub(super) enum Edit<'a> {
     Model(ModelEdit<'a>),
+    Selected(super::sources::Selection<'a>),
     Other(&'a Values),
 }
 
@@ -198,6 +207,7 @@ impl Arguments {
             | Self::Create { target, .. }
             | Self::Delete { target, .. }
             | Self::Modify { target, .. }
+            | Self::Library { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
             | Self::Weight { target, .. }
@@ -407,6 +417,19 @@ impl Definition {
                 values,
                 remove.as_deref().unwrap_or_default(),
             ),
+            (Action::Library {}, Arguments::Library { library, entry, .. })
+                if identified(library) && identified(entry) =>
+            {
+                Ok(Edit::Selected(super::sources::Selection::Library(
+                    library, entry,
+                )))
+            }
+            (Action::Offer {}, Arguments::Select { field, .. }) if identified(field) => {
+                Ok(Edit::Selected(super::sources::Selection::Offer(field)))
+            }
+            (Action::Carry {}, Arguments::Select { field, .. }) if identified(field) => {
+                Ok(Edit::Selected(super::sources::Selection::Above(field)))
+            }
             (Action::AssignSection {}, Arguments::AssignSection { section, .. })
                 if identified(section) =>
             {

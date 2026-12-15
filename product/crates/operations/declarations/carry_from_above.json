@@ -1,0 +1,11 @@
+{
+  "name": "carry_from_above",
+  "description": "Use the value on the preceding layout row in the same column.",
+  "effect": {
+    "action": "carry"
+  },
+  "example": {
+    "target": "next-row",
+    "field": "section"
+  }
+}

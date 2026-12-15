@@ -36,7 +36,7 @@ pub(super) fn modify(
     let weight_inputs: &[&str] = match kind {
         "section" => &["outside_diameter", "wall_thickness", "area"],
         "material" => &["density"],
-        "pipe" => &["material"],
+        "pipe" => &["material", "section"],
         name if super::component::is_component(name) => &[
             "material",
             "section",

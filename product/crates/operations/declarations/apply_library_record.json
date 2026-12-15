@@ -1,0 +1,12 @@
+{
+  "name": "apply_library_record",
+  "description": "Apply a record from a library already opened by the person.",
+  "effect": {
+    "action": "library"
+  },
+  "example": {
+    "target": "fitting",
+    "library": "sample",
+    "entry": "bend-factors"
+  }
+}
