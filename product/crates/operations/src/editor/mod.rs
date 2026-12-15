@@ -214,27 +214,35 @@ impl<'a, D: Document> Editor<'a, D> {
             records: Vec::new(),
             affected_loads: Vec::new(),
         };
-        let selected;
-        let (edit, origin) = match (definition.resolve(&call.arguments)?, imported) {
+        match (definition.resolve(&call.arguments)?, imported) {
             (Edit::Other(values), None) => {
                 change.entries = entered(values, author);
                 self.other.write(&call.operation, target, &change.entries)?;
                 self.other.validate()?;
-                return Ok(change);
             }
             (Edit::Selected(selection), None) => {
-                selected = self.sources.select(&self.model, target, selection)?;
-                (
-                    ModelEdit::Modify(&selected.kind, &selected.values, &[]),
-                    Some(selected.origin),
-                )
+                let selected = self.sources.select(&self.model, target, selection)?;
+                let edit = ModelEdit::Modify(&selected.kind, &selected.values, &[]);
+                self.model_change(&mut change, edit, Some(selected.origin))?;
             }
-            (Edit::Model(edit), None) => (edit, None),
-            (Edit::Model(edit @ ModelEdit::Create(..)), origin) => (edit, origin),
+            (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
+            (Edit::Model(edit @ ModelEdit::Create(..)), origin) => {
+                self.model_change(&mut change, edit, origin)?
+            }
             _ => return Err("An import must supply a declared record creation".into()),
-        };
+        }
+        Ok(change)
+    }
+
+    fn model_change(
+        &mut self,
+        change: &mut Change,
+        edit: ModelEdit<'_>,
+        origin: Option<Origin>,
+    ) -> Result<(), String> {
+        let target = change.target.as_str();
         let mut candidate = self.model.records().clone();
-        let mut changes = authoring::edit(&mut candidate, target, edit, author, &call.id)?;
+        let mut changes = authoring::edit(&mut candidate, target, edit, change.author, &change.id)?;
         if let Some(origin) = origin {
             sources::attribute(
                 &self.model,
@@ -274,7 +282,7 @@ impl<'a, D: Document> Editor<'a, D> {
         change.affected_loads = choices::affected_by_up(&self.model, &next);
         self.model = next;
         change.entries = changes.entries;
-        Ok(change)
+        Ok(())
     }
 }
 
