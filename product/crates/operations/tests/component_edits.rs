@@ -460,6 +460,8 @@ fn a_station_needs_a_pair_and_a_valid_place_and_obeys_the_inclusive_pipe_ends() 
             let step = at(value);
             apply(&mut editor, actor, &step);
             assert_entered(&editor, &step, actor);
+            reject(&mut editor, actor, &call("delete_pipe_run", "pipe"));
+            assert!(editor.model().get("pair").is_some());
             let mut wrong = edit("intensification", "pair", json!({"place":"end"}));
             reject(&mut editor, actor, &wrong);
             wrong["arguments"]["remove"] = json!(["distance"]);
@@ -568,5 +570,33 @@ fn required_branch_and_factor_inputs_are_never_filled_by_the_editor() {
                 .remove(key);
             reject(&mut editor, actor, &step);
         }
+    }
+}
+
+#[test]
+fn a_component_weight_needs_a_complete_centre_and_a_partial_vector_is_never_a_position() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut body = body();
+        for key in [
+            "centre_of_gravity_x",
+            "centre_of_gravity_y",
+            "centre_of_gravity_z",
+        ] {
+            body.as_object_mut().unwrap().remove(key);
+        }
+        reject(&mut editor, actor, &insert("valve", "part", body));
+        let mut elbow = bend();
+        elbow["centre_of_gravity_x"] = q(1., "m");
+        reject(&mut editor, actor, &insert("bend", "part", elbow.clone()));
+        elbow["centre_of_gravity_y"] = q(0., "mm");
+        elbow["centre_of_gravity_z"] = q(1., "in");
+        let place = insert("bend", "part", elbow);
+        apply(&mut editor, actor, &place);
+        assert_entered(&editor, &place, actor);
+        let change = edit("bend", "part", json!({"component_weight":q(1.2,"kg")}));
+        apply(&mut editor, actor, &change);
+        assert_entered(&editor, &change, actor);
     }
 }

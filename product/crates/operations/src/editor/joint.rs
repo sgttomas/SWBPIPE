@@ -17,18 +17,18 @@ fn vector(row: &Record, name: &str, dim: Dimension) -> Result<[f64; 3], String> 
 }
 
 fn axes(row: &Record) -> Result<Matrix3, String> {
-    let mut axes = [[0.; 3]; 3];
-    for (line, name) in axes.iter_mut().zip(["x", "y", "z"]) {
-        for (entry, suffix) in line.iter_mut().zip(["x", "y", "z"]) {
-            *entry = normalized(
+    let axis = |name| -> Result<_, String> {
+        let entry = |suffix| {
+            normalized(
                 row,
                 &format!("{name}{suffix}"),
                 Dimension::Dimensionless,
                 Range::Signed,
-            )?;
-        }
-    }
-    Ok(axes)
+            )
+        };
+        Ok([entry("x")?, entry("y")?, entry("z")?])
+    };
+    Ok([axis("x")?, axis("y")?, axis("z")?])
 }
 
 fn rod(row: &Record) -> Result<TieRodInput, String> {
@@ -86,18 +86,19 @@ fn stiffness(row: &Record) -> Result<ScaledWorkMatrix, String> {
         return Err(format!("{}.rotation_scale must be exactly 1 rad", row.id));
     }
     let order = ["tx", "ty", "tz", "rx", "ry", "rz"];
-    let mut upper_triangle = [0.; 21];
-    let mut entries = upper_triangle.iter_mut();
+    let mut entries = Vec::new();
     for (index, first) in order.iter().enumerate() {
         for second in &order[index..] {
             let key = format!("work_{first}_{second}");
-            *entries.next().unwrap() = normalized(row, &key, Dimension::Moment, Range::Signed)?;
+            entries.push(normalized(row, &key, Dimension::Moment, Range::Signed)?);
         }
     }
     let translation_scale =
         normalized(row, "translation_scale", Dimension::Length, Range::Positive)?;
     Ok(ScaledWorkMatrix {
-        upper_triangle,
+        upper_triangle: entries
+            .try_into()
+            .expect("the upper triangle of six coordinates has 21 entries"),
         translation_scale,
     })
 }

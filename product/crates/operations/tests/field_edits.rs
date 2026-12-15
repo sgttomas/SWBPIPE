@@ -913,3 +913,33 @@ fn a_partly_drawn_run_can_be_completed_before_choosing_its_axis() {
         );
     }
 }
+
+#[test]
+fn both_unfinished_ends_can_be_answered_and_the_last_one_checks_existing_stations() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(connected().stored()).unwrap();
+    for row in raw["records"].as_array_mut().unwrap() {
+        if row["id"] == "node" || row["id"] == "end" {
+            row["fields"].as_object_mut().unwrap().remove("z");
+        }
+    }
+    let draft = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        for (first, last) in [("node", "end"), ("end", "node")] {
+            let mut editor = Editor::new(&list, draft.clone(), ()).unwrap();
+            let complete = |id: &str| change("node", id, json!({"z":q(0.,"mm")}));
+            apply(&mut editor, actor, &complete(first));
+            assert_eq!(editor.model().get(last), draft.get(last));
+            let within = if last == "end" { 1.1 } else { 1.9 };
+            let short = change("node", last, json!({"z":q(0.,"m"),"x":q(within,"m")}));
+            let message = reject(&mut editor, actor, &short);
+            assert!(
+                message.contains("station.distance is beyond the end of pipe"),
+                "{message}"
+            );
+            apply(&mut editor, actor, &complete(last));
+            assert_eq!(editor.model().get("station"), draft.get("station"));
+            assert_eq!(editor.model().get("pipe"), draft.get("pipe"));
+        }
+    }
+}

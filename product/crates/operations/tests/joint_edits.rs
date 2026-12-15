@@ -210,7 +210,10 @@ fn a_connector_cannot_supply_missing_frames_coefficients_scales_or_sources() {
                 .as_object_mut()
                 .unwrap()
                 .remove(name);
-            reject(&mut editor, actor, &missing);
+            let error = reject(&mut editor, actor, &missing);
+            if name == "rotation_scale" {
+                assert!(error.contains("joint.rotation_scale"), "{error}");
+            }
         }
         for (name, value) in [
             ("rotation_scale", q(2., "rad")),
