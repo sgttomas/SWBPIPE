@@ -1935,3 +1935,88 @@ fn a_transform_does_not_revalidate_disconnected_draft_geometry() {
         assert_eq!(after.get("right"), before.get("right"));
     }
 }
+
+#[test]
+fn a_rotation_cannot_reenter_the_component_along_its_axis_or_drop_its_pending_mark() {
+    let ops = catalogue();
+    for (writer, mover) in [
+        (Author::Person, Author::Assistant),
+        (Author::Assistant, Author::Person),
+    ] {
+        let mut d = inertial_and_wind();
+        vector(get(&mut d, "pull"), "eccentricity", [0., 0., 250.], "mm");
+        let mut editor = Editor::new(&ops, Model::from_records(d).unwrap(), ()).unwrap();
+        let force = json!({"id":"f","operation":"update_load","arguments":{"target":"pull",
+            "values":{"force_z":{"value":-400.,"unit":"N"},"moment_z":{"value":7.,"unit":"N*m"}}}});
+        let seismic = json!({"id":"s","operation":"update_load","arguments":{"target":"quake","record":"seismic_load",
+            "values":{"acceleration_z":{"value":0.75,"unit":"m/s^2"}}}});
+        let note = json!({"id":"note","operation":"set_source_note","arguments":{"target":"pull","field":"force_z","note":"Axial datum"}});
+        apply(&mut editor, writer, &json!([force, seismic, note]));
+        let before = editor.model().clone();
+        for (motion, prefix) in [(request(turn()), ""), (copy_run(turn(), "c"), "c-run:")] {
+            let moved = changed(&before, mover, &motion);
+            let pull = moved.get(&format!("{prefix}pull")).unwrap();
+            let quake = moved
+                .get(if prefix.is_empty() {
+                    "run:quake"
+                } else {
+                    "c-run:quake"
+                })
+                .unwrap();
+            for (prior, after, key) in [
+                ("pull", pull, "force_z"),
+                ("pull", pull, "moment_z"),
+                ("quake", quake, "acceleration_z"),
+            ] {
+                let existing = &before.get(prior).unwrap().fields[key];
+                assert_eq!(after.entered(key), before.get(prior).unwrap().entered(key));
+                if prefix.is_empty() || writer == Author::Assistant {
+                    assert_eq!(&after.fields[key], existing);
+                }
+            }
+            assert_eq!(
+                pull.fields["force_x"]
+                    .entered
+                    .as_ref()
+                    .unwrap()
+                    .source
+                    .author,
+                mover
+            );
+        }
+    }
+}
+
+#[test]
+fn a_wide_interval_keeps_its_unchanged_imported_start_when_its_end_rounds_down() {
+    let mut d = layout();
+    d.records.retain(|r| r.kind != "support");
+    vector(get(&mut d, "A"), "", [1., -2., 3.], "m");
+    vector(get(&mut d, "J"), "", [11., -2., 3.], "m");
+    let mut band = row("distributed_load", "range");
+    text(&mut band, "element", "run");
+    text(&mut band, "axes", "model");
+    q(&mut band, "x", 100., "N/m");
+    q(&mut band, "start", 6., "m");
+    q(&mut band, "end", 10., "m");
+    band.fields
+        .get_mut("start")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .origin = Origin::Imported {
+        file: "line.pcf".into(),
+        record: "3".into(),
+    };
+    d.records.push(band);
+    let original = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let moved = changed(&original, actor, &single("run", rotate_at_origin(10.)));
+        assert_eq!(
+            moved.get("range").unwrap().fields["start"],
+            original.get("range").unwrap().fields["start"]
+        );
+    }
+}

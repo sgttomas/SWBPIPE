@@ -141,7 +141,13 @@ impl<'a> Motion<'a> {
                 v
             }
         } else {
-            let moved = self.movement.direction(v);
+            let mut moved = self.movement.direction(v);
+            // Why: Recomputing an invariant component can round it and lose its original source.
+            for i in 0..3 {
+                if self.fixed(i) {
+                    moved[i] = v[i];
+                }
+            }
             if axial && self.reflected() {
                 scale(moved, -1.)
             } else {
