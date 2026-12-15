@@ -586,16 +586,12 @@ pub(crate) mod native {
                     "name" => "label",
                     "radius" => "geometry.bend_radius",
                     "angle" => "geometry.bend_angle",
-                    "geometry_source" if family == "bend" => {
-                        "geometry.bend_geometry_source_reference"
+                    "geometry_source" => {
+                        return COMPONENT.iter().find(|member| {
+                            member.families.contains(&family)
+                                && member.path.ends_with("_source_reference")
+                        })
                     }
-                    "geometry_source" if super::BRANCH.contains(&family) => {
-                        "geometry.branch_geometry_source_reference"
-                    }
-                    "geometry_source" if family == "expansion_joint" => {
-                        "geometry.expansion_joint_source_reference"
-                    }
-                    "geometry_source" => "geometry.rigid_component_source_reference",
                     "flexibility_in_plane" | "flexibility_out_of_plane" | "flexibility_factor" => {
                         "modifiers.flexibility_factor_user_value"
                     }
