@@ -759,3 +759,178 @@ fn an_omitted_component_names_the_input_and_a_model_kind_outside_the_declaration
         assert!(reject(&mut editor, actor, &old).contains("Record kind does not match"));
     }
 }
+
+#[test]
+fn the_original_point_action_shape_accepts_removals_and_combined_edits() {
+    let list = catalogue();
+    let base = run(&list);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        let add = add(
+            "point_load",
+            "pt1",
+            json!({"node":"tip","axes":"model",
+            "force_x":q(5.,"kN"),"force_z":q(10.,"N"),
+            "eccentricity_x":q(1.,"mm"),"eccentricity_y":q(2.,"mm"),"eccentricity_z":q(3.,"mm")}),
+        );
+        apply(&mut editor, actor, &add);
+        for (fields, remove) in [
+            (
+                json!({}),
+                json!(["eccentricity_x", "eccentricity_y", "eccentricity_z"]),
+            ),
+            (json!({"force_x":q(6.,"kN")}), json!(["force_z"])),
+            (json!({}), json!([])),
+        ] {
+            let mut implicit = json!({"id":"revise","operation":"update_load","arguments":{"target":"pt1","values":fields,"remove":remove}});
+            if remove.as_array().unwrap().is_empty() {
+                reject(&mut editor, actor, &implicit);
+                continue;
+            }
+            let mut explicit = implicit.clone();
+            explicit["arguments"]["record"] = json!("point_load");
+            let mut control = editor.clone();
+            let full = apply(&mut control, actor, &explicit);
+            for (name, id) in [("set_field", "node"), ("update_support", "fixed")] {
+                let mut ambiguous = implicit.clone();
+                ambiguous["operation"] = json!(name);
+                ambiguous["arguments"]["target"] = json!(id);
+                reject(&mut editor, actor, &ambiguous);
+            }
+            implicit["arguments"]["record"] = Value::Null;
+            reject(&mut editor, actor, &implicit);
+            implicit["arguments"]
+                .as_object_mut()
+                .unwrap()
+                .remove("record");
+            let mut invalid = implicit.clone();
+            invalid["id"] = json!("later");
+            reject(&mut editor, actor, &json!([implicit, invalid]));
+            let result = apply(&mut editor, actor, &implicit);
+            assert_eq!(json!(result), json!(full));
+            assert_eq!(editor.model().stored(), control.model().stored());
+            for name in remove.as_array().unwrap() {
+                assert!(editor
+                    .model()
+                    .get("pt1")
+                    .unwrap()
+                    .entered(name.as_str().unwrap())
+                    .is_none());
+            }
+        }
+        assert_eq!(
+            editor
+                .model()
+                .get("pt1")
+                .unwrap()
+                .quantity("force_x")
+                .unwrap()
+                .value,
+            6.
+        );
+    }
+}
+
+#[test]
+fn a_draft_direction_or_missing_axes_can_be_corrected_in_place_without_a_new_identity() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(run(&list).stored()).unwrap();
+    let by = raw["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"source":by,"value":value}});
+    for (kind, id, values) in [
+        (
+            "seismic_load",
+            "s",
+            json!({"elements":["p"],"acceleration_x":q(1.,"m/s^2")}),
+        ),
+        (
+            "weight_load",
+            "w",
+            json!({"elements":["p"],"gravity":q(10.,"m/s^2"),"parts":["pipe"],"direction_y":q(-1.,"1")}),
+        ),
+        (
+            "wind_load",
+            "air",
+            json!({"elements":["p"],"shape_factor":q(1.,"1"),"uniform_pressure":q(1.,"kPa"),
+            "direction_x":q(1.,"1"),"direction_y":q(0.,"1"),"direction_z":q(0.,"1")}),
+        ),
+        (
+            "imposed_motion",
+            "m",
+            json!({"support":"fixed","movement_y":q(-1.,"in")}),
+        ),
+        (
+            "temperature_load",
+            "t",
+            json!({"axes":"local","elements":["p"],"interval":q(-15.,"degC")}),
+        ),
+    ] {
+        let fields: Value = values
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, value)| (key.clone(), field(value.clone())))
+            .collect();
+        raw["records"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":kind,"id":id,"source":by,"fields":fields}));
+    }
+    let model = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+        let mut clear = edit("weight_load", "w", json!({"axes":"model"}));
+        clear["arguments"]["remove"] = json!(["direction_y"]);
+        apply(&mut editor, actor, &clear);
+        let revised = editor.model().get("w").unwrap();
+        assert!(revised.entered("direction_y").is_none());
+        assert_eq!(
+            revised.fields["gravity"],
+            model.get("w").unwrap().fields["gravity"]
+        );
+        for id in ["s", "air", "m", "t"] {
+            let old = model.get(id).unwrap();
+            let replacement = edit(&old.kind, id, json!({"axes":"model"}));
+            let changes = apply(&mut editor, actor, &replacement);
+            let next = editor.model().get(id).unwrap();
+            assert_eq!(old.source, next.source);
+            assert_eq!(next.text("axes"), Some("model"));
+            assert_eq!(
+                next.fields["axes"].entered.as_ref().unwrap().source.author,
+                actor
+            );
+            assert_eq!(changes[0].records[0].before.as_ref().unwrap().record, *old);
+            for (key, value) in &old.fields {
+                if key != "axes" {
+                    assert_eq!(&next.fields[key], value);
+                }
+            }
+            reject(
+                &mut editor,
+                actor,
+                &edit(&old.kind, id, json!({"axes":"local"})),
+            );
+        }
+        let span = json!({"operation":"set_field","id":"label","arguments":{"target":"wind-extent","record":"wind_span",
+            "values":{"name":"Lower half","tags":["original"],"notes":"Check exposure"}}});
+        apply(&mut editor, actor, &span);
+        let original = model.get("wind-extent").unwrap();
+        let now = editor.model().get("wind-extent").unwrap();
+        assert_eq!(now.text("name"), Some("Lower half"));
+        assert_eq!(
+            now.fields["start_fraction"],
+            original.fields["start_fraction"]
+        );
+        assert_eq!(now.fields["end_fraction"], original.fields["end_fraction"]);
+        for (op, id, kind) in [
+            ("set_field", "tip", "node"),
+            ("update_support", "fixed", "support"),
+        ] {
+            let mut request = json!({"id":"change","operation":op,"arguments":{"target":id,"values":{"notes":"Review input"},"remove":[]}});
+            let message = reject(&mut editor, actor, &request);
+            assert!(message.contains("requires a record kind"), "{message}");
+            request["arguments"]["record"] = json!(kind);
+            apply(&mut editor, actor, &request);
+        }
+    }
+}

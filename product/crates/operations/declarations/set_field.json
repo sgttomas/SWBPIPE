@@ -475,7 +475,10 @@
       ],
       "wind_span": [
         "start_fraction",
-        "end_fraction"
+        "end_fraction",
+        "name",
+        "tags",
+        "notes"
       ],
       "test_values": [
         "temperature",

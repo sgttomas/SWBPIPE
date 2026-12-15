@@ -40,16 +40,22 @@
         "movement_z",
         "rotation_x",
         "rotation_y",
-        "rotation_z"
+        "rotation_z",
+        "axes"
       ],
       "temperature_load": [
         "temperature",
-        "interval"
+        "interval",
+        "axes"
       ],
       "weight_load": [
         "gravity",
         "parts",
-        "elements"
+        "elements",
+        "axes",
+        "direction_x",
+        "direction_y",
+        "direction_z"
       ],
       "wind_load": [
         "uniform_pressure",
@@ -59,7 +65,8 @@
         "direction_y",
         "direction_z",
         "elements",
-        "spans"
+        "spans",
+        "axes"
       ],
       "seismic_load": [
         "gravity",
@@ -69,7 +76,8 @@
         "g_x",
         "g_y",
         "g_z",
-        "elements"
+        "elements",
+        "axes"
       ]
     }
   },

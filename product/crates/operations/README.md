@@ -96,7 +96,9 @@ authors.
 `create_primitive_load` attaches a new action to the named case. Its
 `record` selects the action kind. `update_load` and `delete_primitive_load`
 use the same names. For compatibility, omitting `record` on these three
-calls selects `point_load`. It never supplies missing engineering values.
+calls selects `point_load`, including when `update_load` contains a
+`remove` list. An explicit null is invalid. No kind selection supplies
+missing engineering values.
 
 - A point or occasional action names one node or one station on a member.
   An eccentricity is a separate three-component offset. A point on a node
@@ -107,17 +109,20 @@ calls selects `point_load`. It never supplies missing engineering values.
   return to the full length.
 - Imposed movement names a support. Supply signed translations, rotations
   or both in model axes. A thermal action names its elements and holds
-  either an absolute temperature or a temperature interval. To switch
+  either an absolute temperature or a temperature interval. It can omit
+  axes or specify model axes. To switch
   between these, remove the old field in the edit entering the new one.
 - A weight action names its elements, the contributing parts and its
   gravity. A seismic action names its elements and uses either signed
   accelerations or signed multiples of a stated gravity in model axes.
+  On a draft use `update_load` to supply missing model axes or remove a
+  weight direction that conflicts with gravity opposite project up.
 - Wind uses a pressure or an existing profile, a shape factor and a
   nonzero direction in model axes. List whole elements or identities
   created by `create_wind_span`. Span fractions must increase within
   zero and one. Adjacent intervals may share an endpoint. Overlap and
   simultaneous whole and partial exposure of one element are refused.
-  An explicit empty exposure remains empty. Edit fractions through
+  An explicit empty exposure remains empty. Edit fractions or labels through
   `set_field` and remove unreferenced intervals with `delete_wind_span`.
 
 The editor records inputs. Load generation, profile evaluation and

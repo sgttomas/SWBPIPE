@@ -130,7 +130,8 @@ pub enum Arguments {
     },
     Modify {
         target: String,
-        record: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        record: Option<String>,
         values: Values,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remove: Option<Vec<String>>,
@@ -387,7 +388,10 @@ impl Definition {
                 Arguments::Enter { values, .. },
             ) => modification(records, default, values, &[]),
             (
-                Action::Modify { records, .. },
+                Action::Modify {
+                    records,
+                    default_record,
+                },
                 Arguments::Modify {
                     record,
                     values,
@@ -396,7 +400,10 @@ impl Definition {
                 },
             ) => modification(
                 records,
-                record,
+                record
+                    .as_deref()
+                    .or(default_record.as_deref())
+                    .ok_or_else(|| format!("{} requires a record kind", self.name))?,
                 values,
                 remove.as_deref().unwrap_or_default(),
             ),

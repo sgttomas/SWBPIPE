@@ -148,14 +148,11 @@ fn check_arc(row: &Record, chord: f64) -> Result<(), String> {
     }
     // Why: The chord and radius determine the included angle before a plane has been specified.
     let minor = 2. * ratio.asin();
-    let included = if angle > std::f64::consts::PI {
-        std::f64::consts::TAU - minor
-    } else {
-        minor
-    };
-    let scale = angle.max(included).max(1.);
+    // Why: Both sweeps have the same chord. Compare their smaller included angle.
+    let included = angle.min(std::f64::consts::TAU - angle);
+    let scale = angle.max(minor).max(1.);
     if angle >= std::f64::consts::TAU
-        || (angle - included).abs() > crate::bend_authoring::ANGLE_MATCH * scale
+        || (included - minor).abs() > crate::bend_authoring::ANGLE_MATCH * scale
     {
         return Err(format!(
             "{}.angle conflicts with the chord and radius",
