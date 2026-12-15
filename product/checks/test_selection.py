@@ -218,6 +218,21 @@ def test_unit_files_run_the_live_audit_without_unrelated_units(tmp_path, monkeyp
     assert mixed.regressions and not mixed.workspace_target
 
 
+@pytest.mark.parametrize("path", ["product/crates/model-records/schemas/units.schema.json",
+                                  "product/crates/units/src/lib.rs"])
+def test_both_sides_of_the_unit_vocabulary_select_its_comparison(path):
+    test = "product/crates/model-records/tests/unit_schema.rs"
+    schema = "product/crates/model-records/schemas/units.schema.json"
+    graph = {"crates/model-records": {"crates/units"}, "crates/units": set()}
+    selected = selection.select(graph, [], {test, schema}, {path})
+    assert "crates/model-records" in selected.units
+    content = (ROOT / test).read_text()
+    assert "fn schema_dimension_enum_matches_crate_vocabulary()" in content
+    assert 'include_str!("../schemas/units.schema.json")' in content
+    assert (ROOT / test).parent.joinpath("../schemas/units.schema.json").samefile(ROOT / schema)
+    assert "open_pipe_stress_units::DIMENSIONS" in content
+
+
 def test_numerical_reader_runs_once_on_the_same_revision_pair():
     revisions = ("merge_group", "base", "exact")
     numerical = check("numerical-comparison", "product/runner/**")
