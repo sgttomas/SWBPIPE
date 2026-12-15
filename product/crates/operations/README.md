@@ -39,6 +39,45 @@ sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
 
+## Selecting an existing value
+
+The host can supply a `Sources` value through `Editor::with_sources`.
+The editor and its staged copies share immutable inputs. Operations take
+selection keys. They cannot open a file, supply a replacement value in
+place of a selection or assign their own origin.
+
+- `use_offered_value` reads the actual offer on the named field. The
+  proposal identity records the model state, target and field. The offer
+  remains available after entry.
+- `carry_from_above` uses the element row order supplied by the layout
+  provider. It reads the preceding row's entered value in the same
+  column. A temperature, pressure or contents entry on a condition
+  assignment requires that same condition on the preceding element.
+  The source identifies the original record and column. A missing
+  predecessor or an unanswered column cannot supply a value.
+- `apply_library_record` selects an open library by its session key and
+  a record by its identity. The native input includes a file name and
+  the bytes holding the version and typed records. The source records
+  that name and version, the SHA-256 of those exact bytes and the record
+  identity. A model retains the applied values when the library closes.
+  Changing a section through a selection uses the same invalidation and
+  physical checks as an ordinary edit. Each directional pair is applied
+  together. The [invented library](tests/fixtures/opened-library.json)
+  exercises the native input. The library reader and the application
+  controls for choosing a file belong to the libraries work.
+
+The person and assistant use the same selections. A value the assistant
+puts in carries its pending mark in addition to its source. Re-entering
+the same stored value and unit leaves its existing source untouched.
+
+The personal import provider can preview a decoded row through
+`check_import_record` and apply it through `import_record`. These methods
+take the original file and row identity from the provider and use a
+declared creation on a private copy. They are outside the operation
+catalogue, perform no file access and refuse an assistant caller. The
+[invented row](tests/fixtures/imported-row.json) tests this boundary
+without implementing a reader for any external engineering file format.
+
 ## Building a run
 
 Create the material, section and two nodes, then connect the nodes with

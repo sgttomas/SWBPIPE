@@ -410,3 +410,45 @@ fn missing_or_incompatible_columns_cannot_supply_a_carried_value() {
         assert_eq!(row.quantity("short_element_length").unwrap().value, 25.);
     }
 }
+
+#[test]
+fn neither_missing_links_nor_another_condition_can_supply_a_value_from_above() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for missing in ["condition", "element", "unrelated"] {
+            let mut data: Value = serde_json::from_str(layout().stored()).unwrap();
+            let source = data["project"]["source"].clone();
+            let rows = data["records"].as_array_mut().unwrap();
+            let target = rows.iter_mut().find(|r| r["id"] == "values-b").unwrap();
+            if missing == "unrelated" {
+                target["fields"]["condition"]["entered"]["value"] = json!("cold");
+                rows.push(json!({"kind":"condition","id":"cold","source":source,"fields":{}}));
+            } else {
+                target["fields"].as_object_mut().unwrap().remove(missing);
+            }
+            let model = Model::open(&data.to_string()).unwrap();
+            let mut layout = Sources::default();
+            layout.layout(&["bound-pipe", "pipe"]).unwrap();
+            let mut editor = Editor::new(&list, model, ()).unwrap().with_sources(layout);
+            let reason = reject(&mut editor, actor, &carry("values-b", "temperature"));
+            if missing == "unrelated" {
+                assert!(reason.contains("No matching row on bound-pipe"), "{reason}");
+            } else {
+                assert!(reason.contains(&format!("values-b.{missing}")), "{reason}");
+            }
+        }
+        let mut editor = Editor::new(&list, layout(), ()).unwrap();
+        reject(&mut editor, actor, &carry("pipe", " section"));
+        reject(&mut editor, actor, &carry("pipe", ""));
+        for (key, entry) in [
+            ("", "record"),
+            ("sample", " "),
+            (" sample", "record"),
+            ("sample", "record "),
+        ] {
+            let bad = json!({"id":"pick","operation":"apply_library_record",
+                "arguments":{"target":"fitting","library":key,"entry":entry}});
+            assert!(reject(&mut editor, actor, &bad).contains("Arguments do not match"));
+        }
+    }
+}
