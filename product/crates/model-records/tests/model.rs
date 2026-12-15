@@ -1362,6 +1362,60 @@ fn a_point_can_be_attached_to_a_station_or_node_and_never_both() {
 }
 
 #[test]
+fn library_stiffnesses_keep_their_units_reference_and_actual_source_separately() {
+    let mut valve = record("valve", "V");
+    put(&mut valve, "stiffness_scale", q(1.0e5, "1"));
+    put(&mut valve, "linear_stiffness", q(1300., "N/m"));
+    put(&mut valve, "rotational_stiffness", q(800., "N*m/rad"));
+    put(
+        &mut valve,
+        "modifier_source",
+        text("invented dimension sheet"),
+    );
+    let applied = Attribution {
+        origin: Origin::Library {
+            file: "components".into(),
+            version: "7".into(),
+            content_sha256: "6".repeat(64),
+            record: "component:2".into(),
+        },
+        author: Author::Assistant,
+        pending: true,
+        confirmation: None,
+        note: Some("trial selection".into()),
+    };
+    for field in valve.fields.values_mut() {
+        field.entered.as_mut().unwrap().source = applied.clone();
+    }
+    let model = round_trip(&draft(vec![valve.clone()]));
+    let supplied = model.get("V").unwrap();
+    assert_eq!(
+        supplied.text("modifier_source"),
+        Some("invented dimension sheet")
+    );
+    assert_eq!(supplied.entered("geometry_source"), None);
+    assert_eq!(supplied.quantity("linear_stiffness").unwrap().value, 1300.);
+    assert_eq!(
+        supplied.quantity("rotational_stiffness").unwrap().unit,
+        "N*m/rad"
+    );
+    assert_eq!(
+        supplied.fields["modifier_source"]
+            .entered
+            .as_ref()
+            .unwrap()
+            .source,
+        applied
+    );
+    put(&mut valve, "rotational_stiffness", q(800., "N/m"));
+    refuses(
+        draft(vec![valve]),
+        "MODEL-VALUE",
+        "valve[V].rotational_stiffness",
+    );
+}
+
+#[test]
 fn display_units_and_rule_pack_references_keep_their_own_vocabulary() {
     let mut data = draft(vec![record("rule_pack_ref", "rules")]);
     put(&mut data.project, "display_length", text("Pa"));

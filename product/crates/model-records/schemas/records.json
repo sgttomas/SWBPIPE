@@ -152,6 +152,24 @@
       "coating_density": "density",
       "exposed_to_wind": "switch"
     },
+    "component_sources": {"geometry_source": "text", "modifier_source": "text"},
+    "branch_geometry": {
+      "run_size": "length",
+      "header_size": "length",
+      "connection_angle": "angle",
+      "connection_type": "text",
+      "reinforcement_area": "area",
+      "flexibility_factor": "dimensionless"
+    },
+    "rigid_properties": {
+      "rigid_body_length": "length",
+      "end_a_size": "length",
+      "end_b_size": "length",
+      "centre_of_gravity": "node_ref",
+      "stiffness_scale": "dimensionless",
+      "linear_stiffness": "linear_stiffness",
+      "rotational_stiffness": "rotational_stiffness"
+    },
     "bare_weight": {
       "bare_basis": "bare_basis",
       "imported_weight": "linear_weight",
@@ -253,7 +271,7 @@
       "kept": true
     },
     "bend": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources"],
       "fields": {
         "radius": "length",
         "centre": "node_ref",
@@ -265,17 +283,17 @@
       "kept": true
     },
     "tee": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
       "fields": {"branch_node": "node_ref", "branch_section": "section_ref"},
       "kept": true
     },
     "branch": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
       "fields": {"run_node": "node_ref", "branch_node": "node_ref", "branch_section": "section_ref"},
       "kept": true
     },
     "reducer": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
       "fields": {
         "outlet_section": "section_ref",
         "outlet_outside_diameter": "length",
@@ -284,12 +302,12 @@
       "kept": true
     },
     "valve": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
       "fields": {"use_pipe_section": "switch"},
       "kept": true
     },
     "flange": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
       "fields": {"use_pipe_section": "switch"},
       "kept": true
     },
@@ -302,17 +320,22 @@
         "torsional": "rotational_stiffness",
         "angular_y": "rotational_stiffness",
         "angular_z": "rotational_stiffness",
-        "effective_area": "area"
+        "effective_area": "area",
+        "movement_limit": "length",
+        "geometry_source": "text",
+        "hardware_reference": "text",
+        "manufacturer_reference": "text",
+        "pressure_thrust_reference": "text"
       },
       "kept": true
     },
     "rigid": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
-      "fields": {"centre_of_gravity": "node_ref"},
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "rigid_properties"],
+      "fields": {},
       "kept": true
     },
     "olet": {
-      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis"],
+      "groups": ["identity_labels", "numbered", "element", "carried", "bare_weight", "local_axis", "component_sources", "branch_geometry"],
       "fields": {
         "run_node": "node_ref",
         "branch_node": "node_ref",

@@ -235,6 +235,30 @@ fn import_preserves_end_details_and_unclassified_geometry_without_inventing_sect
 }
 
 #[test]
+fn the_library_component_edits_have_places_for_geometry_stiffness_and_source() {
+    for kind in ["valve", "flange", "reducer", "rigid"] {
+        fields(kind, "rigid_body_length:length end_a_size:length end_b_size:length centre_of_gravity:node_ref");
+        fields(kind, "stiffness_scale:dimensionless linear_stiffness:linear_stiffness rotational_stiffness:rotational_stiffness");
+        fields(
+            kind,
+            "component_weight:weight geometry_source:text modifier_source:text",
+        );
+    }
+    for kind in ["branch", "tee", "olet"] {
+        fields(kind, "run_size:length header_size:length connection_angle:angle connection_type:text reinforcement_area:area");
+        fields(
+            kind,
+            "flexibility_factor:dimensionless geometry_source:text modifier_source:text",
+        );
+    }
+    fields(
+        "bend",
+        "radius:length angle:angle geometry_source:text modifier_source:text",
+    );
+    fields("expansion_joint", "movement_limit:length geometry_source:text hardware_reference:text manufacturer_reference:text pressure_thrust_reference:text");
+}
+
+#[test]
 fn the_carried_operations_have_a_place_for_stations_preferences_and_pack_references() {
     fields(
         "point_load",
