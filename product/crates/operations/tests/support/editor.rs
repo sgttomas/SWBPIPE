@@ -46,7 +46,16 @@ pub fn document() -> Model {
             {"kind":"point_load","id":"load","source":person,"fields":{
                 "node":field(json!("end")),"axes":field(json!("model")),"force_y":q(1000.,"N")}},
             {"kind":"node","id":"unused-node","source":person,"fields":{}},
-            {"kind":"pipe","id":"spare-pipe","source":person,"kept":kept("spare-attr"),"fields":{}}
+            {"kind":"pipe","id":"spare-pipe","source":person,"kept":kept("spare-attr"),"fields":{}},
+            {"kind":"case","id":"base-case","source":person,"fields":{"loads":field(json!([]))}},
+            {"kind":"combination","id":"total","source":person,"fields":{"method":field(json!("algebraic"))}},
+            {"kind":"term","id":"first-term","source":person,"fields":{
+                "combination":field(json!("total")),"operand":field(json!("base-case")),
+                "factor":q(2.0,"1")}},
+            {"kind":"rule_pack_ref","id":"earlier-pack","source":person,"fields":{
+                "name":field(json!("Invented pack")),"version":field(json!("1")),
+                "checksum":field(json!("a".repeat(64))),
+                "redistribution_status":field(json!("invented_non_engineering_example"))}}
         ]
     });
     Model::open(&raw.to_string()).unwrap()

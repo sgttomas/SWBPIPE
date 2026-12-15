@@ -33,6 +33,25 @@ fn membership(
     Ok(())
 }
 
+fn release_members(data: &mut Draft, line: &str, remaining: &[String], related: &mut Vec<String>) {
+    for member in &mut data.records {
+        if member.text("line") == Some(line) && !remaining.contains(&member.id) {
+            member.fields.remove("line");
+            related.push(member.id.clone());
+        }
+    }
+}
+
+fn remove_terms(data: &mut Draft, combination: &str, related: &mut Vec<String>) {
+    data.records.retain(|row| {
+        if row.kind == "term" && row.text("combination") == Some(combination) {
+            related.push(row.id.clone());
+            return false;
+        }
+        true
+    });
+}
+
 pub(super) fn edit(
     data: &mut Draft,
     target: &str,
@@ -74,6 +93,11 @@ pub(super) fn edit(
                 related.push(case.to_owned());
             }
             data.records.remove(index);
+            if kind == "line" {
+                release_members(data, target, &[], &mut related);
+            } else if kind == "combination" {
+                remove_terms(data, target, &mut related);
+            }
             if kind == "pipe" {
                 for line in data.records.iter_mut().filter(|row| row.kind == "line") {
                     let mut members = line.list("elements").unwrap_or_default().to_vec();
@@ -120,7 +144,13 @@ pub(super) fn edit(
             if row.kind != kind {
                 return Err(format!("{} is not a {kind}", row.id));
             }
-            write_fields(row, values, author)
+            let entries = write_fields(row, values, author);
+            if kind == "line" {
+                if let Some(Datum::List(members)) = values.get("elements") {
+                    release_members(data, target, members, &mut related);
+                }
+            }
+            entries
         }
         ModelEdit::Note(field, note) => {
             let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;

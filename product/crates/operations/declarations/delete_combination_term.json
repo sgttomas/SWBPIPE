@@ -1,0 +1,11 @@
+{
+  "name": "delete_combination_term",
+  "description": "Remove the named term without changing the factors on the others.",
+  "effect": {
+    "action": "delete",
+    "record": "term"
+  },
+  "example": {
+    "target": "first-term"
+  }
+}

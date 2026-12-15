@@ -1,0 +1,11 @@
+{
+  "name": "delete_line",
+  "description": "Remove a line, keeping the physical elements.",
+  "effect": {
+    "action": "delete",
+    "record": "line"
+  },
+  "example": {
+    "target": "line"
+  }
+}

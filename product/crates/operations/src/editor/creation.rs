@@ -194,6 +194,18 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "material" => material(row),
         "support" => super::support::check(model, row),
         "point_load" => point(model, row),
+        "line" if row.list("elements").is_none() => Err(missing(row, "elements")),
+        "rule_pack_ref" => {
+            for key in ["name", "version", "checksum", "redistribution_status"] {
+                required(row, key)?;
+            }
+            Ok(())
+        }
+        "combination" => required(row, "method").map(drop),
+        "term" => {
+            required(row, "combination")?;
+            required(row, "operand").map(drop)
+        }
         "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())
         }

@@ -1,0 +1,20 @@
+{
+  "name": "create_combination_term",
+  "description": "Create a term by naming its combination, operand and any entered factor.",
+  "effect": {
+    "action": "create",
+    "record": "term"
+  },
+  "example": {
+    "target": "second-term",
+    "position": 0,
+    "values": {
+      "combination": "total",
+      "operand": "case",
+      "factor": {
+        "value": -1,
+        "unit": "1"
+      }
+    }
+  }
+}

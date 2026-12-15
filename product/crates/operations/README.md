@@ -111,6 +111,27 @@ choice records its own author and preserves the original inputs, units,
 source and pending marks. The loads part owns the calculation of the
 resulting loads.
 
+## Lines, combinations and rule-pack references
+
+A line has an ordered list of element identities. Reordering that list
+preserves the elements, their inputs and the original line attributes.
+Removing an element from the list also clears any explicit link it held
+to that line. Deleting a line leaves its elements in place. An element
+already in another line must be released before it can join this one.
+
+Create a combination by specifying its method, then add individual terms
+in the same batch or in later requests. A term names both its combination
+and the operand by identity. Wrap an entered factor in a quantity with
+unit `1`. A missing factor stays unanswered. Saving these definitions
+does not evaluate them. Deleting a combination removes its terms and
+retains their ordered before snapshots. Incoming references from another
+combination or an envelope prevent deletion.
+
+A rule-pack reference holds the given name, identity, version, digest,
+redistribution status and optional notice. Recording a reference neither
+opens the pack nor establishes that its contents match. Removing it
+leaves the pack itself untouched.
+
 ## Adding an operation
 
 A declaration carries one unique operation name, its description,
