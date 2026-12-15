@@ -753,3 +753,28 @@ fn connector_prestress_stays_local_during_rotation_and_obeys_reflection_parity()
         }
     }
 }
+
+#[test]
+fn rotating_around_the_span_itself_must_still_validate_the_transformed_connector() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut input = joint();
+        input["arguments"]["values"]["work_ty_ty"] = q(2.5e-292, "N*m");
+        apply(&mut editor, actor, &json!([frame(), span(), input]));
+        let mut turn = run_transform("rotate");
+        turn["arguments"]["run"]["transform"]["axis"] = json!({"x":1.,"y":0.,"z":0.});
+        turn["arguments"]["run"]["transform"]["angle"] = q(37., "deg");
+        let error = reject(&mut editor, actor, &turn);
+        assert!(
+            error.contains("joint") && error.contains("range"),
+            "{error}"
+        );
+        let edit = edit(
+            "expansion_joint",
+            "joint",
+            json!({"work_tx_tx":q(1001.,"N*m")}),
+        );
+        reject(&mut editor, actor, &json!([edit, turn]));
+    }
+}
