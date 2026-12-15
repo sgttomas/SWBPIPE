@@ -934,3 +934,35 @@ fn an_additional_operation_on_an_action_obeys_the_same_load_checks() {
         assert_eq!(editor.model().stored(), before);
     }
 }
+
+#[test]
+fn a_declared_default_is_used_with_a_remove_list_in_examples_and_live_calls() {
+    let folder = Resources::new();
+    let mut contribution = json!({"name":"replace_labels","description":"Replace the node labels",
+        "effect":{"action":"modify","default_record":"node","records":{"node":["name","tags"]}},
+        "example":{"target":"end","values":{"tags":["outlet"]},"remove":["name"]}});
+    folder.write("labels.json", &contribution);
+    let catalogue = folder.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&catalogue, document(), ()).unwrap();
+        let step = example(&contribution).to_string();
+        editor.apply(author, "labels", &step).unwrap();
+        let outlet = editor.model().get("end").unwrap();
+        assert!(outlet.entered("name").is_none());
+        assert_eq!(outlet.list("tags").unwrap(), ["outlet"]);
+    }
+    contribution["example"]["record"] = Value::Null;
+    folder.write("null.json", &contribution);
+    fs::remove_file(folder.0.join("labels.json")).unwrap();
+    assert!(folder.open().is_err());
+    contribution["example"]
+        .as_object_mut()
+        .unwrap()
+        .remove("record");
+    contribution["effect"]
+        .as_object_mut()
+        .unwrap()
+        .remove("default_record");
+    folder.write("null.json", &contribution);
+    assert!(folder.open().is_err());
+}
