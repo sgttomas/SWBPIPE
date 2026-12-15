@@ -315,8 +315,14 @@ impl Validator {
     }
 
     fn hanger(&mut self, record: &Record) {
-        let family = record.text("family");
-        if let (Some(family), Some(kind)) = (family, record.text("hanger_type")) {
+        // Why: Only recognised choices can contradict one another.
+        let choice = |key: &str| {
+            record
+                .text(key)
+                .filter(|value| MODEL.types[key].of.iter().any(|item| item == *value))
+        };
+        let family = choice("family");
+        if let (Some(family), Some(kind)) = (family, choice("hanger_type")) {
             let variable =
                 |token: &str| ["spring_hanger", "variable_spring_hanger"].contains(&token);
             if family != kind && !(variable(kind) && variable(family)) {

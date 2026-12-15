@@ -393,6 +393,23 @@ fn offered_values_are_never_read_as_answers() {
 }
 
 #[test]
+fn malformed_support_tokens_do_not_suggest_a_second_family_conflict() {
+    for bad in ["family", "hanger_type"] {
+        let mut support = record("support", "support:K18");
+        put(&mut support, "family", text("spring_hanger"));
+        put(&mut support, "hanger_type", text("spring_hanger"));
+        put(&mut support, "restraints", list(&["UZ"]));
+        put(&mut support, bad, text("\u{feff}"));
+        let data = draft(vec![support]);
+        let path = format!("support[support:K18].{bad}");
+        let issue = refuses(data.clone(), "MODEL-VALUE", &path);
+        assert_eq!(issue.affected_refs, ["support:K18"]);
+        assert!(issue.is_blocking());
+        assert_eq!(Model::from_records(data).unwrap_err(), [issue]);
+    }
+}
+
+#[test]
 fn invalid_family_assignments_never_become_restraints() {
     let rigid = [
         "guide",
@@ -1326,8 +1343,11 @@ fn a_point_can_be_attached_to_a_station_or_node_and_never_both() {
     put(&mut data.records[2], "node", text("root"));
     let issue = refuses(data.clone(), "MODEL-LOAD-LOCATION", "point_load[F].node");
     assert!(issue.message.contains("one location"));
-    data.records[2].fields.remove("element");
-    refuses(data, "MODEL-LOAD-LOCATION", "point_load[F].node");
+    for missing in ["distance", "element"] {
+        let mut partial = data.clone();
+        partial.records[2].fields.remove(missing);
+        refuses(partial, "MODEL-LOAD-LOCATION", "point_load[F].node");
+    }
 }
 
 #[test]
