@@ -206,6 +206,7 @@ impl<'a, D: Document> Editor<'a, D> {
                     .model
                     .changed(candidate)
                     .map_err(|issues| issues[0].message.clone())?;
+                choices::pressure_choice(&self.model, &next)?;
                 match edit {
                     ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
                     ModelEdit::Enter("point_load", _) => {

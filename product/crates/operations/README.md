@@ -61,13 +61,15 @@ Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
 pipe prevents deletion. Both changes appear in the receipt on success.
 A constant-effort support on the straight path requires one explicit
-translation and a positive force. A named variable hanger needs the
+translation, no extra restraints and a positive force. A named variable hanger needs the
 acting spring, entered loads, travel or a movement limit and the source.
 An unclassified support from a file stays undefined until a restraint
 is supplied. It cannot be created as a new restraint in that state.
 
 A station on a straight pipe must be between its endpoints, inclusive.
-The editor checks this against the kernel length in metres. A curved
+The editor checks that the kernel accepts the chord in metres. It compares
+the station with the end in the station's unit, keeping the original
+coordinate differences where the two endpoints share a unit. A curved
 member has a different station measure. Saving a station does not enable
 the straight solver to solve a member-station load.
 
@@ -94,6 +96,8 @@ authors.
 Set or clear one model setting at a time. A project supplies the signed
 up direction, gravity, two audit lengths, pressure treatment, shear model
 and moment reference. Each case holds its own pressure-elongation choice.
+Enabling pressure elongation requires a stated project pressure treatment.
+Turn it off or clear it in each active case before removing the treatment.
 Clearing a setting keeps an offer unanswered. A display unit uses an
 accepted symbol for its dimension. Changing it leaves all original
 coordinates and quantity units in place.
@@ -108,8 +112,12 @@ section-derived and manually entered alternatives are separate fields.
 The choice requires an existing value and a positive acceleration with a
 unit. Its mass or force basis follows the selected value's unit. Each
 choice records its own author and preserves the original inputs, units,
-source and pending marks. The loads part owns the calculation of the
-resulting loads.
+source and pending marks. A different source starts a new conversion
+basis, even when both sources are masses per length or both are forces
+per length. The earlier note or confirmation belongs to the previous
+choice. The separately entered gravity keeps its attribution until its
+value changes. Repeating the same choice cannot confirm it. The loads
+part owns the calculation of the resulting loads.
 
 ## Lines, combinations and rule-pack references
 

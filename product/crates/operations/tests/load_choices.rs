@@ -521,3 +521,246 @@ fn an_explicit_zero_weight_and_an_acceleration_smaller_than_one_stay_as_entered(
         assert_eq!(row.text("bare_basis"), Some("entered"));
     }
 }
+
+fn same_dimension(imported: &str, section: &str) -> Model {
+    let mut data: Value = serde_json::from_str(loaded().stored()).unwrap();
+    let pipe = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"]["imported_weight"]["entered"]["value"] = q(6., imported);
+    pipe["fields"]["section_weight"]["entered"]["value"] = q(7., section);
+    Model::open(&data.to_string()).unwrap()
+}
+
+#[test]
+fn a_weight_source_switch_also_changes_the_meaning_of_an_identical_dimension_token() {
+    let list = catalogue();
+    for (a, b, basis) in [
+        ("kg/m", "lb/ft", "mass_per_length"),
+        ("N/m", "lbf/ft", "force_per_length"),
+    ] {
+        let initial = same_dimension(a, b);
+        for (first, second, confirm) in [
+            (Author::Assistant, Author::Person, false),
+            (Author::Person, Author::Assistant, false),
+            (Author::Assistant, Author::Assistant, true),
+            (Author::Assistant, Author::Person, true),
+        ] {
+            let mut editor = Editor::new(&list, initial.clone(), ()).unwrap();
+            run(&mut editor, first, &choose("imported", 9.81));
+            let note = call(
+                "set_source_note",
+                json!({"target":"pipe","field":"conversion_basis","note":"Based on the file"}),
+            );
+            run(&mut editor, first, &note);
+            if confirm {
+                for name in ["bare_basis", "conversion_basis", "conversion_gravity"] {
+                    let mut confirmation =
+                        call("confirm_value", json!({"target":"pipe","field":name}));
+                    confirmation["id"] = json!(format!("verified-{name}"));
+                    run(&mut editor, Author::Person, &confirmation);
+                }
+            }
+            let prior = editor.model().clone();
+            let old = prior.get("pipe").unwrap();
+            let old_class = &old.fields["conversion_basis"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source;
+            assert_eq!(old_class.note.as_deref(), Some("Based on the file"));
+            assert_eq!(old_class.confirmation.is_some(), confirm);
+            assert_eq!(old.text("conversion_basis"), Some(basis));
+            let receipt = run(&mut editor, second, &choose("from_section", 9.80665));
+            let now = editor.model().get("pipe").unwrap();
+            assert_eq!(now.text("bare_basis"), Some("from_section"));
+            assert_eq!(now.text("conversion_basis"), Some(basis));
+            assert_eq!(now.quantity("conversion_gravity").unwrap().value, 9.80665);
+            for key in ["bare_basis", "conversion_basis", "conversion_gravity"] {
+                let source = &receipt[0].entries[key].source;
+                assert_eq!(source.author, second, "{key}");
+                assert_eq!(source.pending, second == Author::Assistant, "{key}");
+                assert_eq!(
+                    source.origin,
+                    if second == Author::Assistant {
+                        Origin::EnteredByAssistant {}
+                    } else {
+                        Origin::Entered {}
+                    }
+                );
+                assert!(source.confirmation.is_none(), "{key}");
+                assert!(source.note.is_none(), "{key}");
+            }
+            let delta = &receipt[0].records[0];
+            assert_eq!(delta.before.as_ref().unwrap().record, *old);
+            assert_eq!(delta.after.as_ref().unwrap().record, *now);
+            assert_eq!(old.fields["imported_weight"], now.fields["imported_weight"]);
+            assert_eq!(old.fields["section_weight"], now.fields["section_weight"]);
+            assert_eq!(old.kept, now.kept);
+        }
+    }
+}
+
+#[test]
+fn repeating_the_choice_does_not_confirm_and_changing_gravity_changes_only_gravity() {
+    let list = catalogue();
+    let mut editor = Editor::new(&list, same_dimension("kg/m", "lb/ft"), ()).unwrap();
+    run(&mut editor, Author::Assistant, &choose("imported", 9.81));
+    let note = call(
+        "set_source_note",
+        json!({"target":"pipe","field":"conversion_basis","note":"File value"}),
+    );
+    run(&mut editor, Author::Assistant, &note);
+    let previous = editor.model().clone();
+    run(&mut editor, Author::Person, &choose("imported", 9.81));
+    assert_eq!(previous.stored(), editor.model().stored());
+    let gravity_change = run(&mut editor, Author::Person, &choose("imported", 9.8));
+    for name in ["bare_basis", "conversion_basis"] {
+        assert_eq!(
+            editor.model().get("pipe").unwrap().fields[name],
+            previous.get("pipe").unwrap().fields[name]
+        );
+        assert!(gravity_change[0].entries[name].source.pending);
+    }
+    let before = gravity_change[0].entries["conversion_gravity"].clone();
+    let switched = run(&mut editor, Author::Assistant, &choose("from_section", 9.8));
+    assert_eq!(switched[0].entries["conversion_gravity"], before);
+    assert_eq!(before.source.author, Author::Person);
+    assert!(switched[0].entries["conversion_basis"]
+        .source
+        .note
+        .is_none());
+    assert!(switched[0].entries["conversion_basis"].source.pending);
+}
+
+#[test]
+fn invalid_units_and_a_weight_that_overflows_on_conversion_are_named() {
+    let list = catalogue();
+    let mut original: Value = serde_json::from_str(loaded().stored()).unwrap();
+    let pipe = original["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"]["imported_weight"]["entered"]["value"] = q(1e308, "kN/mm");
+    let model = Model::open(&original.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+        let over = choose("imported", 9.81);
+        let reason = refuse(&mut editor, actor, &over);
+        assert!(
+            reason.contains("imported_weight") && reason.contains("finite"),
+            "{reason}"
+        );
+        refuse(&mut editor, actor, &json!([set("up", json!("+Y")), over]));
+        let mut unknown = choose("from_section", 9.81);
+        unknown["arguments"]["gravity"]["unit"] = json!("ft/s^2");
+        let message = refuse(&mut editor, actor, &unknown);
+        assert!(
+            message.contains("ft/s^2") && message.contains("unit"),
+            "{message}"
+        );
+        for name in ["near_node_distance", "short_element_length"] {
+            let error = refuse(&mut editor, actor, &set(name, q(0., "m")));
+            assert!(
+                error.contains(name) && !error.contains("node_proximity_tolerance"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn each_pressure_elongation_choice_belongs_to_one_case_and_requires_a_treatment_when_active() {
+    let list = catalogue();
+    let mut input: Value = serde_json::from_str(loaded().stored()).unwrap();
+    let other = json!({"kind":"case","id":"other","fields":{},"source":input["project"]["source"]});
+    input["records"].as_array_mut().unwrap().push(other);
+    let model = Model::open(&input.to_string()).unwrap();
+    let option = |id: &str, active: bool| {
+        call(
+            "set_model_setting",
+            json!({"target":id,"values":{"pressure_elongation":active}}),
+        )
+    };
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
+        let on = option("case", true);
+        let off = option("other", false);
+        let treatment = set("pressure_treatment", json!("exact_pressure_v3"));
+        let unset = clear("project", "pressure_treatment");
+        refuse(&mut editor, actor, &on);
+        run(&mut editor, actor, &off);
+        let other = editor.model().get("other").unwrap().clone();
+        run(&mut editor, actor, &treatment);
+        run(&mut editor, actor, &on);
+        refuse(&mut editor, actor, &unset);
+        assert_eq!(
+            editor
+                .model()
+                .get("case")
+                .unwrap()
+                .entered("pressure_elongation"),
+            Some(&Datum::Flag(true))
+        );
+        assert_eq!(editor.model().get("other"), Some(&other));
+        run(&mut editor, actor, &clear("case", "pressure_elongation"));
+        assert_eq!(editor.model().get("other"), Some(&other));
+        run(&mut editor, actor, &unset);
+        assert!(editor
+            .model()
+            .get("case")
+            .unwrap()
+            .entered("pressure_elongation")
+            .is_none());
+        assert_eq!(
+            editor
+                .model()
+                .get("other")
+                .unwrap()
+                .entered("pressure_elongation"),
+            Some(&Datum::Flag(false))
+        );
+    }
+}
+
+#[test]
+fn an_existing_draft_can_be_repaired_without_enabling_another_unanswered_case() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(loaded().stored()).unwrap();
+    let source = raw["project"]["source"].clone();
+    let first = raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "case")
+        .unwrap();
+    first["fields"]["pressure_elongation"] = json!({"entered":{"source":source,"value":true}});
+    let original = Model::open(&raw.to_string()).unwrap();
+    let mut pending = call(
+        "create_load_case",
+        json!({"target":"second","position":0,
+        "values":{"pressure_elongation":true,"loads":[]}}),
+    );
+    pending["id"] = json!("new");
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        let message = refuse(&mut editor, actor, &pending);
+        assert!(message.contains("second") && message.contains("pressure treatment"));
+        let set_up = set("up", json!("+X"));
+        run(&mut editor, actor, &set_up);
+        assert_eq!(editor.model().get("case"), original.get("case"));
+        let treatment = set("pressure_treatment", json!("exact_pressure_v3"));
+        run(&mut editor, actor, &json!([treatment, pending]));
+        let first = clear("case", "pressure_elongation");
+        run(&mut editor, actor, &first);
+        let remove = clear("project", "pressure_treatment");
+        assert!(refuse(&mut editor, actor, &remove).contains("second"));
+        run(&mut editor, actor, &clear("second", "pressure_elongation"));
+        run(&mut editor, actor, &remove);
+    }
+}

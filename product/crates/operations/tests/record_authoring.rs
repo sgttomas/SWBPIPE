@@ -990,3 +990,69 @@ fn a_created_constant_effort_support_carries_its_load_after_the_case_is_answered
         }
     }
 }
+
+#[test]
+fn an_inclined_pipe_accepts_the_exact_end_but_not_the_next_larger_station() {
+    let list = catalogue();
+    let mut failures = Vec::new();
+    for actor in AUTHORS {
+        for unit in ["m", "mm", "in", "ft"] {
+            for (a, b, c) in [
+                (3., 4., 5_f64),
+                (5., 12., 13.),
+                (7., 24., 25.),
+                (8., 15., 17.),
+                (9., 40., 41.),
+                (12., 35., 37.),
+                (20., 21., 29.),
+            ] {
+                let mut model = cantilever::loaded(1000.);
+                for (name, x, y) in [("root", 2., -5.), ("tip", 2. + a, -5. + b)] {
+                    let node = cantilever::get(&mut model, name);
+                    cantilever::q(node, "x", x, unit);
+                    cantilever::q(node, "y", y, unit);
+                    cantilever::q(node, "z", 0., unit);
+                }
+                for origin in [false, true] {
+                    if origin {
+                        for (name, x, y) in [("root", 0., 0.), ("tip", a, b)] {
+                            let node = cantilever::get(&mut model, name);
+                            cantilever::q(node, "x", x, unit);
+                            cantilever::q(node, "y", y, unit);
+                        }
+                    }
+                    let base = Model::from_records(model.clone()).unwrap();
+                    let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+                    let mut action = create(
+                        "create_primitive_load",
+                        "here",
+                        0,
+                        json!({
+                        "element":"pipe","distance":q(c,unit),"axes":"local","force_z":q(2.,"N")}),
+                    );
+                    action["arguments"]["case"] = json!("case");
+                    let beyond =
+                        bad_record(&json!([action]), 0, "distance", Some(q(c.next_up(), unit)));
+                    if editor.check(actor, "beyond", &beyond.to_string()).is_ok() {
+                        failures.push((a, b, c, unit, origin, "beyond admitted"));
+                    } else {
+                        refused(&mut editor, actor, &beyond.to_string());
+                    }
+                    if editor.check(actor, "here", &action.to_string()).is_err() {
+                        failures.push((a, b, c, unit, origin, "endpoint refused"));
+                    } else {
+                        apply(&mut editor, actor, &action);
+                        let station = editor
+                            .model()
+                            .get("here")
+                            .unwrap()
+                            .quantity("distance")
+                            .unwrap();
+                        assert_eq!((station.value, station.unit.as_str()), (c, unit));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
