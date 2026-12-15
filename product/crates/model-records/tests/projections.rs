@@ -139,7 +139,10 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                 assert!(line.contains("readonly value: number"));
             }
             Form::Choice => assert_eq!(item["enum"], json!(domain.of)),
-            Form::Digest => assert_eq!(item["pattern"],"^[0-9a-f]{64}$"),
+            Form::Digest => assert_eq!(
+                item,
+                &json!({"type":"string","pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64})
+            ),
             Form::Unit => {
                 let names=item["enum"].as_array().unwrap();
                 assert!(!names.is_empty());
@@ -209,6 +212,18 @@ fn offers_attribution_and_import_custody_are_explicit() {
         );
         for shared in ["library", "proposed", "carried"] {
             assert!(origins.contains(shared));
+        }
+        assert_eq!(fields["note"], json!({"type":"string","pattern":r"\S"}));
+        let library = fields["origin"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|variant| variant["properties"]["kind"]["const"] == "library")
+            .unwrap();
+        let digest = &defs["Field_digest"]["properties"]["entered"]["properties"]["value"];
+        assert_eq!(&library["properties"]["content_sha256"], digest);
+        for key in ["file", "version", "record"] {
+            assert_eq!(library["properties"][key], fields["note"]);
         }
         assert_eq!(fields.get("confirmation").is_some(), confirmed);
         assert_eq!(

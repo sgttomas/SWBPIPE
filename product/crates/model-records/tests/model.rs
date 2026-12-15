@@ -204,6 +204,17 @@ fn every_field_survives_and_each_entered_value_can_be_missing() {
     let missing = round_trip(&empty);
     assert!(all(missing.records()).all(|r| r.fields.is_empty()));
     assert_ne!(missing.state_id(), model.state_id());
+    let cleared = model.changed(empty).unwrap();
+    assert_eq!(cleared.stored(), missing.stored());
+    let restored = cleared.changed_text(model.stored()).unwrap();
+    assert_eq!(restored.stored(), model.stored());
+    let identities = |state: &Model| {
+        all(state.records())
+            .map(|r| (r.kind.clone(), r.id.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(identities(&model), identities(&cleared));
+    assert_eq!(identities(&restored), identities(&model));
     let mut renamed = data.clone();
     for row in all_mut(&mut renamed) {
         for (key, value) in [

@@ -142,6 +142,27 @@ def test_tool_reader_accepts_mixed_data_and_refuses_malformed_authorship_and_unt
     assert not checker.is_valid(data)
 
 
+def test_tool_reader_requires_the_actual_library_revision_and_source():
+    checker = jsonschema.Draft202012Validator(json.loads((ROOT / FILES["tool-schemas"]).read_bytes()))
+    data = example()
+    source = data["records"][3]["fields"]["factor"]["entered"]["source"]
+    origin = dict(kind="library", file="catalogue", version="2", record="E5", content_sha256="b" * 64)
+    for authorship in [dict(author="person", pending=False), dict(author="assistant", pending=True),
+                       dict(author="assistant", pending=False, confirmation=dict(by="person", change="c1"))]:
+        source.clear()
+        source.update(authorship, origin=origin)
+        checker.validate(data)
+        for token in ["bad", "A" * 64, "b" * 63, "b" * 65, "a" * 64 + "\n", " " * 64]:
+            source["origin"] = dict(origin, content_sha256=token)
+            assert not checker.is_valid(data), token
+        for key in ("file", "version", "record"):
+            source["origin"] = dict(origin, **{key: "  "})
+            assert not checker.is_valid(data), key
+        source["origin"] = origin
+        source["note"] = " "
+        assert not checker.is_valid(data)
+
+
 def test_typescript_consumer_accepts_the_document_but_rejects_bad_units_sources_and_writes(tmp_path):
     product = tmp_path / "product"
     workspace.stage_window(ROOT / "product", product)

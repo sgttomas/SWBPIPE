@@ -31,20 +31,29 @@ pub enum Origin {
     Entered {},
     EnteredByAssistant {},
     Carried {
+        #[schemars(schema_with = "projection::source_text")]
         record: String,
+        #[schemars(schema_with = "projection::source_text")]
         field: String,
     },
     Imported {
+        #[schemars(schema_with = "projection::source_text")]
         file: String,
+        #[schemars(schema_with = "projection::source_text")]
         record: String,
     },
     Proposed {
+        #[schemars(schema_with = "projection::source_text")]
         proposal: String,
     },
     Library {
+        #[schemars(schema_with = "projection::source_text")]
         file: String,
+        #[schemars(schema_with = "projection::source_text")]
         version: String,
+        #[schemars(schema_with = "projection::source_digest")]
         content_sha256: String,
+        #[schemars(schema_with = "projection::source_text")]
         record: String,
     },
 }
@@ -60,6 +69,7 @@ pub enum Author {
 #[serde(deny_unknown_fields)]
 pub struct Confirmation {
     pub by: Author,
+    #[schemars(schema_with = "projection::source_text")]
     pub change: String,
 }
 
@@ -88,7 +98,7 @@ pub struct Attribution {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
-    #[schemars(with = "String")]
+    #[schemars(schema_with = "projection::source_text")]
     pub note: Option<String>,
 }
 
@@ -137,10 +147,14 @@ pub enum AttributeKind {
 #[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptAttribute {
+    #[schemars(schema_with = "projection::source_text")]
     pub id: String,
     pub kind: AttributeKind,
+    #[schemars(schema_with = "projection::source_text")]
     pub file: String,
+    #[schemars(schema_with = "projection::source_text")]
     pub source_record: String,
+    #[schemars(schema_with = "projection::source_text")]
     pub key: String,
     pub bytes: Vec<u8>,
 }

@@ -18,6 +18,20 @@ fn variants(items: impl IntoIterator<Item = Value>) -> Value {
 fn string() -> Value {
     map([("type", value("string")), ("pattern", value(r"\S"))])
 }
+fn digest() -> Value {
+    map([
+        ("type", value("string")),
+        ("pattern", value("^[0-9a-f]{64}$")),
+        ("minLength", value(64)),
+        ("maxLength", value(64)),
+    ])
+}
+pub(super) fn source_text(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    string().try_into().unwrap()
+}
+pub(super) fn source_digest(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    digest().try_into().unwrap()
+}
 fn array(item: Value) -> Value {
     map([("type", value("array")), ("items", item)])
 }
@@ -43,10 +57,7 @@ fn value_schema(domain: &Domain) -> Value {
             ("x-record-kinds", value(&domain.of)),
         ]),
         Form::RuleStatus => choices(crate::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES),
-        Form::Digest => map([
-            ("type", value("string")),
-            ("pattern", value("^[0-9a-f]{64}$")),
-        ]),
+        Form::Digest => digest(),
         Form::Quantity | Form::Unit => {
             let symbols: BTreeSet<&str> = catalog_definitions()
                 .map(|u| u.symbol)
