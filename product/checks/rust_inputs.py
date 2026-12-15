@@ -137,42 +137,6 @@ def sources(product: Path, graph, *, detached=None):
         source_paths(product, graph, file, unit, detached=detached)
 
 
-def literal_data(file: Path):
-    """File names a native test can read directly without depending on another package."""
-    data = file.read_bytes()
-    if b"include_" not in data:
-        return
-    root = hygiene.parse_source(str(file), data).root_node
-    for node in hygiene._walk(root):
-        if node.type != "identifier" or node.text not in {b"include_str", b"include_bytes"}:
-            continue
-        bang = _next(node)
-        args = _next(bang) if bang and bang.type == "!" else None
-        if args and args.type == "token_tree" and len(args.named_children) == 1:
-            literal = re.fullmatch(rb'"([^"\\]+)"', args.named_children[0].text)
-            if literal:
-                yield (file.parent / literal[1].decode()).resolve()
-
-
-def data_readers(root: Path, native, tracked, paths):
-    """Select direct readers without changing the production graph or adding their dependents."""
-    if not native or not paths:
-        return set()
-    changed = {(root / path).resolve() for path in paths}
-    owners = sorted(native, key=len, reverse=True)
-    found = set()
-    for name in tracked:
-        if not name.endswith(".rs"):
-            continue
-        owner = next((unit for unit in owners if name.startswith(f"product/{unit}/")), None)
-        if owner is None or owner in found:
-            continue
-        file = root / name
-        if not changed.isdisjoint(literal_data(file)):
-            found.add(owner)
-    return found
-
-
 def _test_inputs(product, owner, graph, inputs):
     support = [product / dep / "tests/support" for dep in graph[owner.relative_to(product).as_posix()]]
     foreign = {p for p in inputs if not p.is_relative_to(owner)
@@ -184,7 +148,19 @@ def _test_inputs(product, owner, graph, inputs):
     for file in inputs:
         if file.suffix != ".rs" or not file.is_relative_to(owner):
             continue
-        foreign.difference_update(literal_data(file))
+        data = file.read_bytes()
+        if b"include_" not in data:
+            continue
+        root = hygiene.parse_source(str(file), data).root_node
+        for node in hygiene._walk(root):
+            if node.type != "identifier" or node.text not in {b"include_str", b"include_bytes"}:
+                continue
+            bang = _next(node)
+            args = _next(bang) if bang and bang.type == "!" else None
+            if args and args.type == "token_tree" and len(args.named_children) == 1:
+                literal = re.fullmatch(rb'"([^"\\]+)"', args.named_children[0].text)
+                if literal:
+                    foreign.discard((file.parent / literal[1].decode()).resolve())
     if foreign:
         raise ValueError(f"{owner}: foreign compiler input in test {sorted(foreign)}")
 

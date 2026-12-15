@@ -9,7 +9,7 @@ import sys
 import tempfile
 import venv
 
-from . import changeset, departures, gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
+from . import changeset, departures, gate_trials, generation, native_readers, rust_inputs, selection, structure, verdict, workspace
 
 
 NUMERICAL = selection.NUMERICAL
@@ -68,9 +68,11 @@ def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     if paths and not selected.fallback:
-        detached = {path for (name, _), row in live.items() if name == "D-9" for path in row.paths}
-        readers = rust_inputs.data_readers(root, native, tracked - detached, paths)
-        selected = replace(selected, units=selected.units | readers)
+        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
+        if readers is None:
+            selected = selection.Plan(set(graph), tuple(checks), True, tuple(sorted(paths)))
+        else:
+            selected = replace(selected, units=selected.units | readers)
     selection.report(selected, checks)
     return selected
 

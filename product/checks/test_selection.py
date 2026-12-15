@@ -620,3 +620,83 @@ def test_data_only_change_runs_the_consumer_even_without_a_cargo_edge(generated,
             assert result.returncode == 0 and "test compare_table ... ok" in result.stdout
         else:
             assert result.returncode != 0 and "test compare_table ... FAILED" in result.stdout
+
+
+@pytest.mark.parametrize("unit,macro", [
+    ("runner/bindings/sample", 'std::include_str!("{path}")'),
+    ("runner/bindings/sample", 'include_bytes!(r"{path}")'),
+    ("runner/bindings/sample", 'include_str!(r##"{path}"##)'),
+    ("runner/bindings/sample", 'include_str!(/* shared input */ "{path}",)'),
+    ("runner/bindings/sample", 'include_str!(concat!("{folder}", "table.txt"))'),
+    ("runner/bindings/sample", '::core::include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/units/table.txt"))'),
+    ("crates/results", 'std::include_bytes!("{path}")'),
+])
+def test_rust_data_syntax_and_feature_targets(generated, unit, macro):
+    root, _ = generated
+    provider = "runner" if unit == "crates/results" else "crates/units"
+    graph = {unit: set(), provider: set(), "app": {unit}}
+    asset = root / "product" / provider / "table.txt"
+    asset.parent.mkdir(exist_ok=True, parents=True)
+    asset.write_text("1")
+    source = root / "product" / unit / "tests/extra.rs"
+    source.parent.mkdir(exist_ok=True, parents=True)
+    folder = "../" * (unit.count("/") + 2) + provider + "/"
+    expression = macro.format(path=folder + asset.name, folder=folder)
+    source.write_text(f'#[cfg(feature = "extra")] #[test] fn read() {{ let _ = {expression}; }}')
+    base = commit(root)
+    asset.write_text("2")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.units == {unit, provider}
+    assert not selected.fallback
+
+
+def test_run_time_source_scans_and_original_inputs_reach_native_tests():
+    graph = change.workspace.native_graph(ROOT / "product")
+    for path, units in [
+        ("product/crates/case-solving/src/deep/added.rs", {"crates/solver-kernel", "crates/results"}),
+        ("product/crates/self-weight-plan/src/lib.rs", {"crates/results"}),
+        ("product/runner/src/lib.rs", {"crates/results"}),
+        ("product/crates/case-solving/tests/fixtures/preview_physics_invented_model.json", {"crates/results"}),
+        ("product/crates/case-solving/tests/fixtures/preview_physics_unicode_ids_model.json", {"crates/results"}),
+        ("product/crates/self-weight-plan/tests/fixtures/applied_self_weight_v1.json", {"crates/results"}),
+    ]:
+        selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+        assert units <= selected.units, path
+        assert not selected.fallback
+
+
+def test_an_unresolved_native_input_runs_the_full_plan(generated):
+    root, _ = generated
+    graph = {"crates/units": set(), "crates/results": set(), "runner": set()}
+    source = root / "product/runner/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('fn read() { let _ = include_bytes!(env!("TEST_INPUT")); }')
+    asset = root / "product/crates/units/table.txt"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("before")
+    base = commit(root)
+    asset.write_text("after")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.units == graph.keys()
+    assert selected.fallback == ("product/crates/units/table.txt",)
+    assert selected.regressions and selected.workspace_target is None
+    assert [check.id for check in selected.checks] == ["reference-models"]
+
+
+def test_runtime_inputs_follow_the_test_directory_boundaries():
+    parts, _, live = change.layout(ROOT)
+    graph = {"crates/solver-kernel": set(), "crates/case-solving": set(), "crates/results": set()}
+    tests = {"product/crates/results/tests/retained_precision_carriers.rs",
+             "product/crates/solver-kernel/src/nonlinear_integration/structural_adapter/k5_tests.rs"}
+    for name, expected in [
+        ("product/crates/case-solving/src/a.rs", {"crates/solver-kernel", "crates/results"}),
+        ("product/crates/case-solving/src/tests/a.rs", {"crates/solver-kernel"}),
+        ("product/crates/case-solving/tests/a.rs", set()),
+        ("product/crates/case-solving/fixtures/a.rs", set()),
+        ("product/crates/case-solving/src/a.txt", set()),
+        ("product/runner/bindings/sample/src/lib.rs", {"crates/results"}),
+        ("product/app/src/main.rs", {"crates/results"}),
+    ]:
+        assert change.native_readers.readers(ROOT, graph, tests, {name}, parts, live, set()) == expected

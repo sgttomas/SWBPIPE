@@ -59,6 +59,22 @@ attribute and signature lines in the same package-relative harness. No
 other ignore attribute may appear in the product. A change that removes
 such a test removes its row and is reviewed as a check change.
 
+A native test can depend on another package's data without linking its
+code. The planner selects the package that reads a changed file through
+`include_str!` or `include_bytes!`, including tests in nested packages and
+feature builds. An unresolved include selects the full plan. These reads
+confer no permission to compile a source module from another package.
+Test-only data dependencies do not propagate to a reader's dependents.
+
+The kernel tests scan the case-solving source tree at run time. The results
+tests inspect Rust sources across the repository and read models from the
+historical hash inputs. Their selection follows the same directory limits
+and the same original and moved locations as those tests. Register a new
+cross-package run-time read in `native_readers.py` with a test of a change
+to that input alone. A separate build unit of a numerical part also needs
+its own input pattern in the numerical comparison, including the self-weight
+plan while it is part of loads under D-5.
+
 When the results unit is built and selected, the workspace and assurance
 commands supply its retained hash test with the JSON and JSONL files
 walked at `a47e75ffc9`. The original tree determines names and order.
