@@ -41,7 +41,7 @@ def _next(node):
 
 
 def _implicit_module(file, node, detached):
-    """Follow ordinary mod declarations even when their enclosing feature is off."""
+    # Why: Cargo can enable a module in a different feature set from the default build.
     name = node.child_by_field_name("name").text.decode().removeprefix("r#")
     parent = node.parent
     path = Path(name)
