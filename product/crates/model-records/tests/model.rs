@@ -2356,3 +2356,46 @@ fn the_split_must_be_strictly_interior_even_on_a_translated_axis_aligned_pipe() 
         assert_eq!(error[0].code, "MODEL-SPLIT");
     }
 }
+
+#[test]
+fn a_rounded_fraction_on_a_long_coordinate_cannot_reassign_an_off_line_join() {
+    for (along, rise) in [("x", "z"), ("y", "x"), ("z", "y")] {
+        let (mut before, mut after) = split_states();
+        for draft in [&mut before, &mut after] {
+            for i in [1, 2] {
+                for axis in ["x", "y", "z"] {
+                    put(&mut draft.records[i], axis, q(0., "m"));
+                }
+            }
+            put(&mut draft.records[1], along, q(50., "m"));
+            put(&mut draft.records[2], along, q(50.2, "m"));
+            put(&mut draft.records[2], rise, q(0.002, "m"));
+        }
+        let m = open(&before);
+        for axis in ["x", "y", "z"] {
+            put(&mut after.records[4], axis, q(0., "m"));
+        }
+        for fraction in [0.1, 0.25, 0.75] {
+            put(
+                &mut after.records[4],
+                along,
+                q(50. + (50.2 - 50.) * fraction, "m"),
+            );
+            put(&mut after.records[4], rise, q(0.002 * fraction, "m"));
+            assert!(m
+                .changed_after_pipe_split(after.clone(), "old", "tail")
+                .is_ok());
+            put(
+                &mut after.records[4],
+                rise,
+                q(0.002 * fraction + 1e-10, "m"),
+            );
+            assert_eq!(
+                m.changed_after_pipe_split(after.clone(), "old", "tail")
+                    .unwrap_err()[0]
+                    .code,
+                "MODEL-SPLIT"
+            );
+        }
+    }
+}
