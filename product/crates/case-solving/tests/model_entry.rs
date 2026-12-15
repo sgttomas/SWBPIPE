@@ -207,3 +207,58 @@ fn valid_hangers_and_an_explicit_guide_reach_their_own_laws() {
         }
     }
 }
+
+#[test]
+fn constant_effort_is_applied_in_full_or_the_engineering_entry_refuses_it() {
+    let mut draft = suspended("constant_effort_support");
+    q(get(&mut draft, "hanger"), "constant_load", 200., "N");
+    draft
+        .records
+        .push(behaviour("setting", "case", "hanger", "as_designed"));
+    let valid = Model::from_records(draft.clone()).unwrap();
+    for mode in [
+        PreviewSolverMode::SparseInteractive,
+        PreviewSolverMode::DenseScrutiny,
+    ] {
+        let solved = solve(&Model::open(valid.stored()).unwrap(), mode);
+        let [_, uz, _, fz, _, _] = signed_components(&solved);
+        assert!((uz + 0.09872944032064843).abs() < 1e-13);
+        assert!((fz - 200.).abs() < 1e-9);
+        let applied = reading(
+            &solved,
+            "result:support-action:4:case:6:hanger:Fz",
+            "hanger",
+            "N",
+        );
+        assert!((applied - 200.).abs() < 1e-9);
+        for dofs in [&[][..], &["RZ"][..], &["UX", "UZ"][..]] {
+            let mut data = draft.clone();
+            list(get(&mut data, "hanger"), "restraints", dofs);
+            let input = Model::from_records(data).unwrap();
+            let open = Model::open(input.stored()).unwrap();
+            match solve_straight_model(&open, mode) {
+                Err(error) => assert!(error.contains("support[hanger].restraints"), "{error}"),
+                Ok(envelope) => {
+                    let response = serde_json::to_value(envelope).unwrap();
+                    panic!("ambiguous hanger {dofs:?} returned {} with [uy,uz,Fy,Fz,My,Mz] {:?} and {:?}",
+                        response["status"]["mechanics"],signed_components(&response),
+                        response["diagnostics"].as_array().unwrap().iter().map(|d|&d["code"]).collect::<Vec<_>>());
+                }
+            }
+        }
+        let mut absent = draft.clone();
+        get(&mut absent, "hanger").fields.remove("constant_load");
+        let missing = Model::from_records(absent).unwrap();
+        assert_eq!(
+            solve_straight_model(&missing, mode).unwrap_err(),
+            "support[hanger].constant_load is missing"
+        );
+        for magnitude in [-1., 0., 1e308] {
+            let mut data = draft.clone();
+            q(get(&mut data, "hanger"), "constant_load", magnitude, "kN");
+            let input = Model::from_records(data).unwrap();
+            let error = solve_straight_model(&input, mode).unwrap_err();
+            assert!(error.contains("support[hanger].constant_load"), "{error}");
+        }
+    }
+}
