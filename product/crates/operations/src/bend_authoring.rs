@@ -20,7 +20,7 @@ pub(crate) const CURVED: &str = "curved_bend_macro_element";
 const GEOMETRY_ONLY: &str = "mechanics_geometry_only";
 /// PP's rule for an authored bend angle against the arc's included angle
 /// (`DEC_070_CURVED_BEND_ANGLE_MATCH_TOLERANCE`, relative to max(|φ|, 1)).
-const ANGLE_MATCH: f64 = 1.0e-6;
+pub(crate) const ANGLE_MATCH: f64 = 1.0e-6;
 const REALIZATION_KEYS: &[&str] = &[
     "solver_consumption",
     "flexibility_factor_user_value",

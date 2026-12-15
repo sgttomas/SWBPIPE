@@ -85,20 +85,35 @@ fn stiffness(row: &Record) -> Result<ScaledWorkMatrix, String> {
     if scale.value != 1. || scale.unit != "rad" {
         return Err(format!("{}.rotation_scale must be exactly 1 rad", row.id));
     }
-    let order = ["tx", "ty", "tz", "rx", "ry", "rz"];
-    let mut entries = Vec::new();
-    for (index, first) in order.iter().enumerate() {
-        for second in &order[index..] {
-            let key = format!("work_{first}_{second}");
-            entries.push(normalized(row, &key, Dimension::Moment, Range::Signed)?);
-        }
-    }
+    // Upper triangle in kernel coordinate order. Its size is checked at compile time.
+    let term = |key| normalized(row, key, Dimension::Moment, Range::Signed);
+    let upper_triangle = [
+        term("work_tx_tx")?,
+        term("work_tx_ty")?,
+        term("work_tx_tz")?,
+        term("work_tx_rx")?,
+        term("work_tx_ry")?,
+        term("work_tx_rz")?,
+        term("work_ty_ty")?,
+        term("work_ty_tz")?,
+        term("work_ty_rx")?,
+        term("work_ty_ry")?,
+        term("work_ty_rz")?,
+        term("work_tz_tz")?,
+        term("work_tz_rx")?,
+        term("work_tz_ry")?,
+        term("work_tz_rz")?,
+        term("work_rx_rx")?,
+        term("work_rx_ry")?,
+        term("work_rx_rz")?,
+        term("work_ry_ry")?,
+        term("work_ry_rz")?,
+        term("work_rz_rz")?,
+    ];
     let translation_scale =
         normalized(row, "translation_scale", Dimension::Length, Range::Positive)?;
     Ok(ScaledWorkMatrix {
-        upper_triangle: entries
-            .try_into()
-            .expect("the upper triangle of six coordinates has 21 entries"),
+        upper_triangle,
         translation_scale,
     })
 }

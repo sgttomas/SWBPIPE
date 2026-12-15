@@ -276,7 +276,27 @@ pub(super) fn station(
         ));
     }
     let at = row.quantity(key).unwrap();
-    if element.kind == "pipe" && at.value > station_limit(model, element, &at.unit)? {
+    let limit = match element.kind.as_str() {
+        "pipe" => Some(station_limit(model, element, &at.unit)?),
+        "bend" => match (element.quantity("radius"), element.quantity("angle")) {
+            (Some(radius), Some(_)) => {
+                let r = convert(radius.value, &radius.unit, &at.unit, Dimension::Length)
+                    .map_err(|error| error.message)?;
+                let angle = normalized(element, "angle", Dimension::Angle, Range::Positive)?;
+                let arc = r * angle;
+                if !arc.is_finite() || arc <= 0. {
+                    return Err(format!(
+                        "{} has no usable arc length in {}",
+                        element.id, at.unit
+                    ));
+                }
+                Some(arc)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if limit.is_some_and(|end| at.value > end) {
         return Err(format!(
             "{}.{} is beyond the end of {}",
             row.id, key, element.id

@@ -139,10 +139,37 @@ fn branch(row: &Record) -> Result<(), String> {
     Ok(())
 }
 
+fn check_arc(row: &Record, chord: f64) -> Result<(), String> {
+    let radius = super::creation::normalized(row, "radius", Dimension::Length, Range::Positive)?;
+    let angle = super::creation::normalized(row, "angle", Dimension::Angle, Range::Positive)?;
+    let ratio = (chord / 2.) / radius;
+    if ratio > 1. {
+        return Err(format!("{} has a chord longer than its diameter", row.id));
+    }
+    // Why: The chord and radius determine the included angle before a plane has been specified.
+    let minor = 2. * ratio.asin();
+    let included = if angle > std::f64::consts::PI {
+        std::f64::consts::TAU - minor
+    } else {
+        minor
+    };
+    let scale = angle.max(included).max(1.);
+    if angle >= std::f64::consts::TAU
+        || (angle - included).abs() > crate::bend_authoring::ANGLE_MATCH * scale
+    {
+        return Err(format!(
+            "{}.angle conflicts with the chord and radius",
+            row.id
+        ));
+    }
+    Ok(())
+}
+
 fn bend(row: &Record) -> Result<(), String> {
-    present(row, &["geometry_source", "angle", "modifier_source"])?;
-    lengths(row, &["radius"])?;
-    check_quantity(row, "angle", Dimension::Angle, Range::Positive)?;
+    present(
+        row,
+        &["geometry_source", "radius", "angle", "modifier_source"],
+    )?;
     factor(row, "flexibility_in_plane")?;
     factor(row, "flexibility_out_of_plane")
 }
@@ -151,7 +178,10 @@ pub(super) fn check_span(model: &Model, row: &Record) -> Result<(), String> {
     let oriented = ["local_y_x", "local_y_y", "local_y_z"]
         .iter()
         .any(|key| row.entered(key).is_some());
-    span(model, row, oriented)?;
+    let chord = span(model, row, oriented)?;
+    if row.kind == "bend" && row.quantity("radius").is_some() && row.quantity("angle").is_some() {
+        check_arc(row, chord)?;
+    }
     if row.kind == "expansion_joint" {
         super::joint::check(model, row)?;
     }
