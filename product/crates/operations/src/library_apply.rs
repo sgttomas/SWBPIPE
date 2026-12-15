@@ -526,7 +526,7 @@ mod tests {
     }
 }
 
-/// In-memory selections supplied by a native reader. Opening a file stays with the host.
+// Why: The native host opens files. The editor can only select an entry already supplied to it.
 pub(crate) mod native {
     use super::{check_value, Member, COMPONENT, MATERIAL, SECTION};
     use crate::editor::{parse, Values};

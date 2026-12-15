@@ -815,4 +815,109 @@ mod held_records {
             }
         }
     }
+
+    #[test]
+    fn library_values_cannot_replace_placement_identity_or_half_a_directional_pair() {
+        let mut sources = Sources::default();
+        for key in ["", " ", " key", "key "] {
+            assert!(sources.add_library(key, SOURCE, &original()).is_err());
+        }
+        for (name, data) in [
+            (SOURCE, vec![255]),
+            ("", original()),
+            (" ", original()),
+            (SOURCE, b"{".to_vec()),
+            (
+                SOURCE,
+                br#"{"version":"v","version":"v2","records":{}}"#.to_vec(),
+            ),
+        ] {
+            assert!(sources.add_library("slot", name, &data).is_err());
+        }
+        let q = |n, unit: &str| json!({"value":n,"unit":unit});
+        for (kind, values) in [
+            ("unknown", json!({"name":"Unrecognized"})),
+            ("section", json!({})),
+            ("material", json!({"kept":true})),
+            ("material", json!({"elastic_modulus":q(1.,"m")})),
+            ("material", json!({"elastic_modulus":q(-1.,"GPa")})),
+            ("section", json!({"material":"other"})),
+            ("section", json!({"notes":"not a section property"})),
+            ("intensification", json!({"place":"end"})),
+            ("intensification", json!({"in_plane":q(1.5,"1")})),
+            ("bend", json!({"from_node":"origin"})),
+            ("bend", json!({"geometry_source":true})),
+            ("valve", json!({"modifier_source":" "})),
+            ("valve", json!({"linear_stiffness":q(0.,"N/m")})),
+            ("pipe", json!({"to_node":"end"})),
+            ("support", json!({"family":"guide"})),
+            ("node", json!({"name":"Overwrite"})),
+        ] {
+            let raw = json!({"version":"v1","records":{"r":{"kind":kind,"values":values}}});
+            assert!(
+                sources
+                    .add_library("slot", SOURCE, raw.to_string().as_bytes())
+                    .is_err(),
+                "{raw}"
+            );
+        }
+        for raw in [
+            json!({"version":"v1","records":{}}),
+            json!({"version":" ","records":{"r":{"kind":"material","values":{"name":"Test"}}}}),
+            json!({"version":"v1","records":{" r":{"kind":"material","values":{"name":"Test"}}}}),
+            json!({"version":"v1","records":{"":{"kind":"material","values":{"name":"Test"}}}}),
+            json!({"version":"v1","records":{"r":{"kind":"material","origin":"person","values":{"name":"Test"}}}}),
+        ] {
+            assert!(
+                sources
+                    .add_library("slot", SOURCE, raw.to_string().as_bytes())
+                    .is_err(),
+                "{raw}"
+            );
+        }
+        sources.add_library("slot", SOURCE, &original()).unwrap();
+    }
+
+    #[test]
+    fn property_selection_uses_the_carried_family_rules_and_editor_checks_the_result() {
+        let q = |n, unit: &str| json!({"value":n,"unit":unit});
+        let mut inputs = Sources::default();
+        let valid = json!({"version":"v","records":{
+            "elastic":{"kind":"material","values":{"name":"Invented material","expansion_coefficient":q(1e-5,"1/K")}},
+            "section":{"kind":"section","values":{"name":"Invented section","outside_diameter":q(0.24,"m"),"wall_thickness":q(120.,"mm")}},
+            "bend":{"kind":"bend","values":{"name":"Selection","geometry_source":"Invented dimensions","radius":q(1.,"m"),"angle":q(150.,"deg")}},
+            "branch":{"kind":"branch","values":{"geometry_source":"Invented branch","header_size":q(100.,"mm"),"run_size":q(0.3,"m"),
+                "connection_angle":q(60.,"deg"),"reinforcement_area":q(0.0001,"m^2"),"flexibility_factor":q(1.1,"1"),"modifier_source":"Stated factor"}},
+            "rigid":{"kind":"reducer","values":{"geometry_source":"Invented reducer","rigid_body_length":q(200.,"mm"),
+                "end_a_size":q(0.1,"m"),"end_b_size":q(0.08,"m"),"component_weight":q(120.,"N")}},
+            "joint":{"kind":"expansion_joint","values":{"geometry_source":"Invented joint","effective_area":q(0.1,"m^2"),"movement_limit":q(30.,"mm")}}
+        }});
+        inputs
+            .add_library("sample", SOURCE, valid.to_string().as_bytes())
+            .unwrap();
+        let list = catalogue();
+        let mut base = Editor::new(&list, held::document(), ())
+            .unwrap()
+            .with_sources(inputs);
+        for actor in AUTHORS {
+            let mut editor = base.clone();
+            let material = select("material", "elastic");
+            let apply_section = select("section", "section");
+            reject(&mut editor, actor, &apply_section);
+            reject(&mut editor, actor, &json!([material, apply_section]));
+            reject(&mut editor, actor, &select("fitting", "bend"));
+            apply(&mut editor, actor, &material);
+            assert_eq!(
+                editor
+                    .model()
+                    .get("material")
+                    .unwrap()
+                    .quantity("expansion_coefficient")
+                    .unwrap()
+                    .value,
+                1e-5
+            );
+        }
+        reject(&mut base, Author::Person, &select("node", "branch"));
+    }
 }
