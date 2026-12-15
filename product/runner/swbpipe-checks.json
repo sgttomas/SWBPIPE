@@ -13,6 +13,7 @@
         "product/crates/solver-kernel/**",
         "product/crates/results/**",
         "product/crates/loads/**",
+        "product/crates/self-weight-plan/**",
         "product/crates/stress-recovery/**",
         "product/crates/case-solving/**",
         "product/crates/combinations/**",

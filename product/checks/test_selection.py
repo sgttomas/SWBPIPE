@@ -96,7 +96,7 @@ def generated(tmp_path, monkeypatch):
     parts, locations = structure.read(ROOT)
     for name in ("MOD-03", "MOD-07"):
         parts[name] = replace(parts[name], planned=True)
-    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
     (tmp_path / SCRIPT).write_text(
@@ -300,7 +300,7 @@ def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypa
     file.parent.mkdir(parents=True)
     file.touch()
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], {entry}))
-    monkeypatch.setattr(structure, "read", lambda root: (parts, set()))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, set(), {}))
     args = Namespace(group="numerical")
     assert change.plan(tmp_path, args, {}, {}, candidate=("base", set())).checks == ()
     parts[unit].planned = False
@@ -429,7 +429,7 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
     git(tmp_path, "init", "-q")
     module = tmp_path / "product/checks/change.py"
     monkeypatch.setattr(change, "__file__", str(module))
-    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
     native = {"crates/solver-kernel": set(), "runner": {"crates/solver-kernel"}}
@@ -522,3 +522,101 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     assert len(set(combined.register_targets)) == len(combined.register_targets) == 5
     change.external(ROOT, combined)
     assert commands == [([sys.executable, "-m", "pytest", "-q", *combined.register_targets], "pytest")]
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group"])
+def test_native_tests_reading_data_outside_the_build_graph(generated, event, monkeypatch):
+    root, _ = generated
+    graph = {"crates/units": set(), "crates/operations": set(), "app": {"crates/operations"},
+             "runner": set(), "runner/bindings/sample": set(), "crates/results": {"crates/units"}}
+    asset = root / "product/crates/units/tests/fixtures/two words.json"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("1")
+    for unit, macro in (("crates/operations", "include_str"), ("runner/bindings/sample", "include_bytes")):
+        source = root / "product" / unit / "tests/support/read.rs"
+        source.parent.mkdir(parents=True)
+        up = "../" * (unit.count("/") + 3)
+        source.write_text(f'fn sample() {{ let _ = {macro}!("{up}crates/units/tests/fixtures/two words.json"); }}')
+    unrelated = root / "product/app/src/lib.rs"
+    unrelated.parent.mkdir(parents=True)
+    unrelated.write_text('// include_str!("../../crates/units/tests/fixtures/two words.json");')
+    dormant = "product/runner/tests/detached.rs"
+    (root / dormant).parent.mkdir()
+    (root / dormant).write_text('fn read() { let _ = include_str!("../../crates/units/tests/fixtures/two words.json"); }')
+    parts, locations, _ = change.layout(root)
+    live = {("D-9", "fixture"): Namespace(paths={dormant}, operation="")}
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, live))
+    args = Namespace(event=event, base=commit(root), head="HEAD")
+    asset.write_text("2")
+    commit(root)
+    for remove in (False, True):
+        if remove:
+            asset.unlink()
+            commit(root)
+        selected = change.plan(root, args, graph, {})
+        assert selected.units == {"crates/units", "crates/results", "crates/operations", "runner/bindings/sample"}
+        assert not selected.fallback
+    asset.write_text("1")
+    asset.with_name("other.json").write_text("3")
+    commit(root)
+    assert change.plan(root, args, graph, {}).units == {"crates/units", "crates/results"}
+
+
+def test_native_data_readers_in_the_product():
+    graph = change.workspace.native_graph(ROOT / "product")
+    cases = {
+        "product/crates/combinations/src/lib.rs": "crates/solver-kernel",
+        "product/crates/case-solving/src/lib.rs": "crates/results",
+        "product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json": "crates/results",
+        "product/crates/self-weight-plan/tests/fixtures/applied_self_weight_v1.json": "crates/case-solving",
+    }
+    for path, reader in cases.items():
+        selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+        assert reader in selected.units, path
+        assert not selected.fallback
+
+
+def test_separate_loads_unit_runs_the_numerical_comparison(monkeypatch):
+    path = "product/crates/self-weight-plan/src/lib.rs"
+    graph = change.workspace.native_graph(ROOT / "product")
+    selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+    assert [c.id for c in selected.checks].count("numerical-comparison") == 1
+    assert not selected.fallback
+    checks, tracked = selection.inventory(ROOT, None, None)
+    narrowed = [replace(c, inputs=tuple(p for p in c.inputs if p != "product/crates/self-weight-plan/**"))
+                if c.id == "numerical-comparison" else c for c in checks]
+    monkeypatch.setattr(selection, "inventory", lambda *args: (narrowed, tracked))
+    with pytest.raises(ValueError, match="missing numerical comparison inputs.*self-weight-plan"):
+        change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+
+
+def test_data_only_change_runs_the_consumer_even_without_a_cargo_edge(generated, tmp_path_factory):
+    root, _ = generated
+    product = root / "product"
+    (product / "Cargo.toml").write_text('[workspace]\nresolver="3"\nmembers=["crates/*"]\n')
+    for name in ("units", "results", "operations"):
+        unit = product / "crates" / name
+        (unit / "src").mkdir(parents=True)
+        (unit / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n')
+        (unit / "src/lib.rs").touch()
+    sample = product / "crates/units/table.txt"
+    sample.write_text("0")
+    (product / "crates/results/src/lib.rs").write_text(
+        '#[test] fn compare_table() { assert_eq!(include_str!("../../units/table.txt"), "1"); }\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    graph = change.workspace.native_graph(product)
+    assert not graph["crates/results"]
+    args = Namespace(event="pull_request", base=commit(root), head="HEAD")
+    build = tmp_path_factory.mktemp("native-inputs")
+    for number in ("1", "2"):
+        sample.write_text(number)
+        commit(root)
+        selected = change.plan(root, args, graph, {})
+        assert selected.units == {"crates/units", "crates/results"}
+        command, = change.workspace.cargo_tests(product, "crates/results", all_features=False)
+        command.extend(["--offline", "--target-dir", str(build)])
+        result = subprocess.run(command, cwd=product, capture_output=True, text=True)
+        if number == "1":
+            assert result.returncode == 0 and "test compare_table ... ok" in result.stdout
+        else:
+            assert result.returncode != 0 and "test compare_table ... FAILED" in result.stdout
