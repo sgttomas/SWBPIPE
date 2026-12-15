@@ -85,7 +85,7 @@ fn stiffness(row: &Record) -> Result<ScaledWorkMatrix, String> {
     if scale.value != 1. || scale.unit != "rad" {
         return Err(format!("{}.rotation_scale must be exactly 1 rad", row.id));
     }
-    // Upper triangle in kernel coordinate order. Its size is checked at compile time.
+    // Why: The kernel requires exactly 21 entries in this order. A fixed array checks the count at compile time.
     let term = |key| normalized(row, key, Dimension::Moment, Range::Signed);
     let upper_triangle = [
         term("work_tx_tx")?,
