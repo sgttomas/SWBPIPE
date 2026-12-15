@@ -15,7 +15,7 @@ def part(path: str) -> bool:
 def detached_files(product: Path):
     """A staged build can lack the project record. Sparse workspace builds pass the Git result explicitly."""
     root = product.resolve().parent
-    return order.detached(root) if (root / structure.RECORD).is_file() else frozenset()
+    return order.detached(root) if structure.checked_out(root) else frozenset()
 
 
 def targets(product: Path, directory: Path, package: dict, *, detached=None):
