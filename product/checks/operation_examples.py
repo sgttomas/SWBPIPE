@@ -17,7 +17,7 @@ DIRECT = "direct_edits"
 LABELS = "both_actors_edit_labels_notes_and_confirmations_by_identity"
 SHIPPED = "shipped_operations_and_examples_match_the_package"
 # Why: The last pre-cutover tree runs the old contracts without installing another editor in the product.
-EARLIER_ENTRY = "3377d933efa9753bc5f8470de61ad685d6997477"
+EARLIER_ENTRY = "65da7d6b9e5b9a43649af1bd89758f2403c13dcb"
 
 
 def inventory(folder):

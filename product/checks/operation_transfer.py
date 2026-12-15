@@ -89,6 +89,37 @@ def name_sites(root, head, names):
     return {item.decode().split(":", 1)[1] for item in paths.split(b"\0") if item}
 
 
+def test_reference(tree, path, offset):
+    """Recognize an assertion or its input without exempting a test directory."""
+    node = tree.descendant_for_byte_range(offset, offset + 1)
+    while node is not None:
+        if node.type == "tuple_expression" and node.parent.type == "array_expression":
+            return True
+        if node.type == "macro_invocation":
+            return node.children[0].text in {b"assert", b"assert_eq", b"assert_ne"}
+        if node.type == "call_expression":
+            name = node.child_by_field_name("function").text.rsplit(b".", 1)[-1]
+            return name in {b"call", b"example", b"create", b"delete", b"after", b"enter", b"select"}
+        if node.type == "const_item":
+            return path == OPERATIONS + "tests/contract_corpus.rs" and node.child_by_field_name("name").text in {
+                b"REQUIRED_ACCEPTED_KINDS", b"CONDITION_SET_KINDS"}
+        if node.type == "let_declaration":
+            return node.child_by_field_name("pattern").text == b"required" and node.child_by_field_name("value").type == "array_expression"
+        if node.type == "for_expression":
+            return node.child_by_field_name("value").type == "array_expression"
+        if node.type in {"if_expression", "match_arm"}:
+            payload = node.child_by_field_name("consequence" if node.type == "if_expression" else "value")
+            if payload.type == "block" and len(payload.named_children) == 1 and payload.named_children[0].type == "string_literal":
+                return True
+            return b"assert" in payload.text and not re.search(rb"\b(?:edit|apply|dispatch|register)\s*\(", payload.text)
+        if node.type == "closure_expression":
+            return node.text.startswith(b'|o|') and b'["change_kind"] ==' in node.text
+        if node.type in {"function_item", "expression_statement"}:
+            break
+        node = node.parent
+    return False
+
+
 def other_declarations(path, data, names):
     """Distinguish a second declaration or dispatcher from a call to the list."""
     def refuse(name):
@@ -98,18 +129,15 @@ def other_declarations(path, data, names):
         if isinstance(value, list):
             for item in value:
                 resource(item)
-        if isinstance(value, dict):
+        elif isinstance(value, dict):
             for key, item in value.items():
-                if key in names and isinstance(item, (dict, list)):
+                if key in names:
                     refuse(key)
-                if isinstance(item, str) and item in names:
-                    if key in {"name", "kind", "operation"} and value.keys() & {
-                        "effect", "example", "handler", "action", "dispatch", "description"
-                    }:
-                        refuse(item)
-                    if key in {"changeKind", "change_kind"} and "fieldPaths" in value:
-                        refuse(item)
+                if key == "operation" and "arguments" in value and not value.keys() & {"effect", "example", "handler"}:
+                    continue
                 resource(item)
+        elif isinstance(value, str) and value in names:
+            refuse(value)
 
     text = data.decode()
     if text.lstrip().startswith(("{", "[")):
@@ -120,23 +148,34 @@ def other_declarations(path, data, names):
         else:
             resource(decoded)
             return
-    if Path(path).suffix in {".md", ".txt"}:
+    suffix = Path(path).suffix
+    if suffix in {".md", ".txt"}:
         return
+    if suffix in {".yml", ".yaml", ".toml"}:
+        # Why: These resource formats also allow bare identifiers and YAML sequences.
+        for word in re.findall(r"[A-Za-z][A-Za-z0-9_.:-]*", text):
+            if word.rstrip(":") in names:
+                refuse(word.rstrip(":"))
+        return
+    tree = None
     quoted = re.compile(r"""(["'`])(""" + "|".join(map(re.escape, sorted(names))) + r""")\1""")
     for hit in quoted.finditer(text):
         name = hit[2]
-        before, after = text[:hit.start()].rstrip(), text[hit.end():].lstrip()
-        if (after.startswith(":") or ("tests" not in Path(path).parts and after.startswith("=>")) or
-                re.search(r"""(?:\b(?:register|declare|add_operation|register_operation|declare_operation)\s*!?\s*\(|"""
-                          r"""\b(?:name|handler)["']?\s*[:=])\s*$""", before)):
-            refuse(name)
-        if not path.endswith(".rs") or "tests" in Path(path).parts:
-            continue
-        if text.startswith("#![cfg(test)]"):
-            continue
+        before = text[:hit.start()].rstrip()
         # Why: The two historical self-weight planners build requests, and callers may look up a declaration.
         if re.search(r"""(?:\bdraft\s*\(\s*request\s*,|\bchange_kind\s*:|\.operation\s*\(|["']operation["']\s*:)\s*$""", before):
             continue
+        if path.startswith("product/reference/") and before.endswith('["change_kind"] !='):
+            continue
+        if suffix == ".rs" and ("tests" in Path(path).parts or text.startswith("#![cfg(test)]")):
+            # Why: A Rust macro contains tokens, so calls nested inside json! and vec! have no call node.
+            if re.search(r'(?:\b(?:call|enter|example|create)\s*\(|"(?:action|change_kind)"\s*:|'
+                         r'\["operation"\]\s*=\s*json!\()\s*$', before):
+                continue
+            if tree is None:
+                tree = hygiene.parse_source(path, data).root_node
+            if test_reference(tree, path, len(text[:hit.start(2)].encode())):
+                continue
         refuse(name)
 
 
@@ -315,6 +354,12 @@ class Transfer(unittest.TestCase):
                 ("earlier.rs", f'fn other(op:&str) {{ match op {{ "{name}" => edit(), _ => () }} }}'.encode()),
                 ("extra.rs", f'const KINDS: &[&str] = &["{name}"];'.encode()),
                 ("register.ts", f'register("{name}", apply);'.encode()),
+                ("list.ts", f'export const OPERATIONS = ["{name}"] as const;'.encode()),
+                ("map.ts", f'new Map([["{name}", applyStep]])'.encode()),
+                ("kinds.py", f'KINDS = ["{name}"]'.encode()),
+                ("list.yaml", f"operations:\n  - {name}".encode()),
+                ("list.json", json.dumps({"operations": [name]}).encode()),
+                ("tests/dispatch.rs", f'fn routed(op:&str) {{ if op == "{name}" {{ edit() }} }}'.encode()),
             ]:
                 with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations("product/unused/" + suffix, duplicate, names)

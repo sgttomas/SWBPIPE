@@ -554,8 +554,10 @@ are separate consumers of this list.
 - The [example check](../../checks/operation_examples.py) also builds the
   earlier editor and its original contract tests in a disposable export.
   Its comparison uses the existing fixtures and expected results. The
-  current tests exercise the same subject areas through the native
-  editor, including direct entry by both authors and receipt replay.
+  native suites check the declared operations separately. They cover
+  direct entry by both authors, stored values, preview, refusals and
+  restoration from receipts. Historical output comparisons belong to
+  the exported editor at the parent of the changeover.
 
 From the repository root, run the native tests and check the history,
 exclusions, library paths and resolved build graph with the project
