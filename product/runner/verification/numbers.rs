@@ -6,7 +6,10 @@ fn record(input: &str) -> serde_json::Value {
     use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
     let stored = Canonical::parse(input).unwrap();
     assert_eq!(Canonical::parse(stored.text()).unwrap(), stored);
-    serde_json::json!([stored.text(), stored.sha256()])
+    let restored = open_pipe_stress_canonical_json::records::replay_request(&stored).unwrap();
+    let transport = restored.to_string();
+    assert_eq!(Canonical::parse(&transport).unwrap(), stored);
+    serde_json::json!([stored.text(), stored.sha256(), transport])
 }
 
 #[cfg(not(engineering))]

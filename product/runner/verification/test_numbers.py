@@ -6,9 +6,9 @@ from product.reference.archive import encode
 from . import extraction, numbers, replay
 
 
-def readings(text, receipt=None):
+def readings(text, receipt=None, transport=None):
     received = receipt or {"Ok": text}
-    return encode([received, None]), encode([received, [text, sha256(text.encode()).hexdigest()]])
+    return encode([received, None]), encode([received, [text, sha256(text.encode()).hexdigest(), transport or text]])
 
 
 class NumberTests(TestCase):
@@ -38,6 +38,13 @@ class NumberTests(TestCase):
                 numbers.checked("test", request, old, readings(changed, original)[1])
         with self.assertRaisesRegex(ValueError, "unexpected original"):
             numbers.checked("test", request, *readings("[1]", {"Err": "new refusal"}))
+
+    def test_storage_and_replay_only_differ_in_the_representation_of_a_number(self):
+        raw = '{"factor":9007199254740992}'
+        restored = '{"factor":9007199254740992.0}'
+        self.assertEqual(numbers.checked("factor", {}, *readings(raw, transport=restored)), (restored.encode(), True))
+        with self.assertRaisesRegex(ValueError, "changed transported request"):
+            numbers.checked("factor", {}, *readings(raw, transport='{"factor":9007199254740994.0}'))
 
     def test_the_runner_reads_the_stored_number_token(self):
         solver = Mock()

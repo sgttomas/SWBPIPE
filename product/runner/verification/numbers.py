@@ -25,19 +25,20 @@ def program(build, output, *, engineering):
 
 def checked(key, request, earlier, current):
     previous, _ = json.loads(earlier)
-    original, (text, digest) = json.loads(current)
+    original, (text, digest, transport) = json.loads(current)
     require(previous == original, f"{key}: comparison receipt changed")
     data = text.encode()
     require(digest == sha256(data).hexdigest(), f"{key}: wrong record digest")
+    normalized = encode(json.loads(data, parse_int=float))
+    require(normalized == encode(json.loads(transport, parse_int=float)), f"{key}: changed transported request")
     if "Ok" in original:
         require(data == original["Ok"].encode(), f"{key}: changed canonical bytes")
-        return data, True
+        return transport.encode(), True
     require(original == {"Err": "BINARY64-JSON-NEGATIVE-ZERO"}, f"{key}: unexpected original refusal")
     # Why: A zero elsewhere in the document cannot account for the sign at this field.
     received = encode(json.loads(encode(request), parse_int=float))
-    stored = encode(json.loads(data, parse_int=float))
-    require(received == stored and b"-0.0" in stored, f"{key}: changed signed input")
-    return data, False
+    require(received == normalized and b"-0.0" in normalized, f"{key}: changed signed input")
+    return transport.encode(), False
 
 
 def inputs(root, rows):

@@ -882,3 +882,24 @@ pub fn support_stiffness_input(support: &PreviewSupport) -> Option<&SupportStiff
             .and_then(|hanger| hanger.stiffness.as_ref())
     })
 }
+
+/// Read a stored historical request for the comparison entry. Its combination
+/// factors are binary64 values, even when their shortest spelling is integral.
+/// Preserve the token kinds of opaque data that the old diagnostics display.
+pub fn replay_request(saved: &crate::binary64::engineering::Canonical) -> Result<serde_json::Value, serde_json::Error> {
+    let mut request: serde_json::Value = serde_json::from_str(saved.text())?;
+    if let Some(combinations) = request.pointer_mut("/model/combinations").and_then(serde_json::Value::as_array_mut) {
+        for combination in combinations {
+            if let Some(terms) = combination.get_mut("terms").and_then(serde_json::Value::as_array_mut) {
+                for term in terms {
+                    if let Some(factor) = term.get_mut("factor") {
+                        if let Some(value) = factor.as_f64() {
+                            *factor = serde_json::Value::from(value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(request)
+}

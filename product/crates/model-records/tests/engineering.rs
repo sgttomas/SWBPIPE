@@ -273,3 +273,36 @@ fn a_declared_bound_is_distinct_from_a_wrong_kind_or_non_integer() {
         assert_eq!(checked(value).unwrap().text(), value);
     }
 }
+
+#[test]
+fn an_integral_factor_reenters_as_a_real_without_retyping_diagnostic_data() {
+    use open_pipe_stress_canonical_json::records::replay_request;
+    let original = r#"{"model":{"combinations":[{"terms":[{"factor":9007199254740992.0},{"factor":-9007199254740992},{"factor":1e80},{"factor":-0.0},{"factor":"invalid"},{}]},{"terms":null},{}],"metadata":{"factor":7}}}"#;
+    let stored = canonical(original);
+    let raw: serde_json::Value = serde_json::from_str(stored.text()).unwrap();
+    assert!(raw["model"]["combinations"][0]["terms"][0]["factor"].is_u64());
+    let restored = replay_request(&stored).unwrap();
+    let terms = &restored["model"]["combinations"][0]["terms"];
+    for (i, factor) in [9007199254740992., -9007199254740992., 1e80, -0.0_f64]
+        .into_iter()
+        .enumerate()
+    {
+        assert!(terms[i]["factor"].is_f64());
+        assert_eq!(
+            terms[i]["factor"].as_f64().unwrap().to_bits(),
+            factor.to_bits()
+        );
+    }
+    assert_eq!(terms[4]["factor"], "invalid");
+    assert!(terms[5].get("factor").is_none());
+    assert_eq!(restored["model"]["metadata"]["factor"].as_u64(), Some(7));
+    assert_eq!(canonical(&restored.to_string()), stored);
+    for unchanged in ["null", "[]", r#"{"model":{"combinations":null}}"#] {
+        assert_eq!(
+            replay_request(&canonical(unchanged)).unwrap().to_string(),
+            unchanged
+        );
+    }
+    let nested = format!("{}0{}", "[".repeat(250), "]".repeat(250));
+    assert!(replay_request(&canonical(&nested)).is_err());
+}
