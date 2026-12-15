@@ -28,9 +28,11 @@ def build(product, cache, incremental):
     # Why: Only the disposable repeat must reuse the last compilation after a declaration is removed.
     env["CARGO_INCREMENTAL"] = "1" if incremental else "0"
     result = subprocess.run(args, cwd=product, env=env, text=True, capture_output=True)
-    if result.returncode:
-        raise ValueError(result.stderr + result.stdout[-1600:])
     messages = [json.loads(line) for line in result.stdout.splitlines()]
+    if result.returncode:
+        errors = [entry["message"]["rendered"] for entry in messages
+                  if entry["reason"] == "compiler-message" and entry["message"]["level"] == "error"]
+        raise ValueError(result.stderr + "".join(errors)[:2600])
     if messages[-1] != {"reason": "build-finished", "success": True}:
         raise ValueError("Incomplete editor build")
     path, = [message["executable"] for message in messages if message["reason"] == "compiler-artifact"
@@ -64,17 +66,15 @@ class InstalledExamples(unittest.TestCase):
     def test_removal_in_both_orders(self):
         with tempfile.TemporaryDirectory() as work:
             scratch = Path(work)
-            product = assurance_run.export(ROOT, changeset.commit(ROOT, "HEAD"), scratch / "source",
-                                            ("product/Cargo.toml", "product/Cargo.lock", "product/crates",
-                                             "product/app", "product/runner"))
+            product = assurance_run.export(ROOT, changeset.commit(ROOT, "HEAD"), scratch / "source", native_inputs=True)
             unit = product / "crates/operations"
             inputs = unit / "declarations"
             samples = unit / "tests/fixtures/contributions"
-            original = inventory(product)
+            original = inventory(unit)
             bundled = {file.name: file.read_bytes() for file in inputs.iterdir()}
             additions = {file.name: file.read_bytes() for file in samples.iterdir()}
             self.assertEqual(set(additions), {"placement.json", "limit.json"})
-            a, b = additions
+            a, b = sorted(additions)
             for number, stage in enumerate([(), (a,), (a, b), (b,), (a, b), (a,), ()]):
                 files = dict(bundled)
                 for name, data in additions.items():
@@ -85,9 +85,9 @@ class InstalledExamples(unittest.TestCase):
                         (inputs / name).unlink(missing_ok=True)
                 expected = {json.loads(data)["name"]: json.loads(data) for data in files.values()}
                 self.assertEqual(len(expected), len(files))
-                snapshot = original | {(inputs / name).relative_to(product): sha256(additions[name]).digest()
+                snapshot = original | {(inputs / name).relative_to(unit): sha256(additions[name]).digest()
                                        for name in stage}
-                self.assertEqual(inventory(product), snapshot)
+                self.assertEqual(inventory(unit), snapshot)
                 for incremental in (True, False):
                     cache = scratch / ("incremental" if incremental else "fresh")
                     with self.subTest(stage=number, incremental=incremental):
@@ -118,4 +118,4 @@ class InstalledExamples(unittest.TestCase):
                                 self.execute(program, expected, failure="missing field")
                         finally:
                             parked.rename(inputs)
-                        self.assertEqual(inventory(product), snapshot)
+                        self.assertEqual(inventory(unit), snapshot)
