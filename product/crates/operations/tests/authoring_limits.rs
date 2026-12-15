@@ -377,3 +377,39 @@ fn optional_section_properties_are_positive_and_a_nonzero_layer_cannot_disappear
         &with(&pipe, "insulation_thickness", q(f64::from_bits(1), "mm")),
     );
 }
+
+#[test]
+fn missing_inputs_name_the_actual_support_and_field() {
+    let list = catalogue();
+    let variable = variable("variable_spring_hanger");
+    let linear = with(
+        &create_support("linear_spring", json!(["UZ"])),
+        "stiffness_axis",
+        json!("UZ"),
+    );
+    let gap = with(
+        &create_support("gap", json!(["UX"])),
+        "sense",
+        json!("positive"),
+    );
+    for author in BOTH {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        for (key, call) in [
+            ("spring_stiffness", without(&variable, "spring_stiffness")),
+            ("spring_stiffness", linear.clone()),
+            (
+                "friction_coefficient",
+                create_support("friction", json!(["UY"])),
+            ),
+            ("gap", gap.clone()),
+            ("stiffness_axis", without(&variable, "stiffness_axis")),
+            ("snubber_response", create_support("snubber", json!(["UZ"]))),
+        ] {
+            let wire = call.to_string();
+            let expected = format!("Missing device.{key}");
+            assert_eq!(editor.check(author, "input", &wire).unwrap_err(), expected);
+            assert_eq!(editor.apply(author, "input", &wire).unwrap_err(), expected);
+            assert_eq!(editor.model().stored(), fixture::document().stored());
+        }
+    }
+}
