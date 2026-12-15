@@ -678,3 +678,43 @@ fn generation_inputs_do_not_infer_gravity_targets_or_a_second_source_of_wind_pre
         );
     }
 }
+
+#[test]
+fn the_load_kind_must_be_declared_and_an_opened_incomplete_wind_span_cannot_supply_a_bound() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(run(&list).stored()).unwrap();
+    raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "wind-extent")
+        .unwrap()["fields"]
+        .as_object_mut()
+        .unwrap()
+        .remove("end_fraction");
+    let base = Model::open(&raw.to_string()).unwrap();
+    for author in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        for kind in ["node", "case", "unrecognized", "point_load "] {
+            reject(
+                &mut editor,
+                author,
+                &add(
+                    kind,
+                    "wrong",
+                    json!({"axes":"model","node":"tip","force_y":q(1.,"N")}),
+                ),
+            );
+            reject(&mut editor, author, &delete(kind, "load"));
+        }
+        let step = wind(json!({"spans":["wind-extent"]}));
+        let error = reject(&mut editor, author, &step);
+        assert!(error.contains("wind-extent.end_fraction"), "{error}");
+        let supply = json!({"id":"finish","operation":"set_field","arguments":{"record":"wind_span","target":"wind-extent","values":{"end_fraction":q(1.,"1")}}});
+        apply(&mut editor, author, &json!([supply, step]));
+        assert_eq!(
+            editor.model().get("wind").unwrap().list("spans").unwrap(),
+            ["wind-extent"]
+        );
+    }
+}

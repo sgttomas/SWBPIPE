@@ -910,3 +910,27 @@ fn a_declaration_can_retain_the_original_call_shape_while_extending_a_record_cho
         .unwrap_err()
         .contains("Undeclared default record material"));
 }
+
+#[test]
+fn an_additional_operation_on_an_action_obeys_the_same_load_checks() {
+    let folder = Resources::new();
+    let spec = json!({"name":"choose_load_axes","description":"Set the axes",
+        "effect":{"action":"enter","record":"point_load","fields":["axes"]},
+        "example":{"target":"load","values":{"axes":"model"}}});
+    folder.write("axes.json", &spec);
+    let list = folder.open().unwrap();
+    for who in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        let mut step = example(&spec);
+        editor.apply(who, "apply", &step.to_string()).unwrap();
+        step["arguments"]["values"]["axes"] = json!("local");
+        let before = editor.model().stored().to_owned();
+        let error = editor.check(who, "invalid", &step.to_string()).unwrap_err();
+        assert!(error.contains("local action needs a member"), "{error}");
+        assert_eq!(
+            editor.apply(who, "invalid", &step.to_string()).unwrap_err(),
+            error
+        );
+        assert_eq!(editor.model().stored(), before);
+    }
+}
