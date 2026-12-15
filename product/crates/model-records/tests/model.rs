@@ -1269,6 +1269,15 @@ fn bare_weights_and_bend_planes_remain_user_choices() {
         .is_none());
     for choice in ["imported", "from_section"] {
         put(&mut bend, "bare_basis", text(choice));
+        put(
+            &mut bend,
+            "conversion_basis",
+            text(if choice == "imported" {
+                "mass_per_length"
+            } else {
+                "force_per_length"
+            }),
+        );
         let m = round_trip(&draft(vec![bend.clone()]));
         let read = m.get("b").unwrap();
         assert_eq!(read.text("bare_basis"), Some(choice));
@@ -1669,4 +1678,152 @@ fn display_units_and_rule_pack_references_keep_their_own_vocabulary() {
         text("unknown"),
     );
     round_trip(&data);
+}
+#[test]
+fn edits_cannot_introduce_original_attributes_by_copying_or_replacing_a_record() {
+    let mut old = record("pipe", "original");
+    old.kept.push(kept("a", AttributeKind::FreeText));
+    let initial = round_trip(&draft(vec![old.clone()]));
+    let mut replacement = old.clone();
+    replacement.id = "copy".into();
+    replacement.kept[0].id = "b".into();
+    for rows in [
+        vec![old.clone(), replacement.clone()],
+        vec![replacement.clone()],
+    ] {
+        let data = draft(rows);
+        let error = initial.changed(data.clone()).unwrap_err();
+        assert_eq!(error[0].path, "pipe[copy].kept");
+        assert_eq!(error[0].code, "MODEL-KEPT");
+        assert_eq!(
+            initial
+                .changed_text(&serde_json::to_string(&data).unwrap())
+                .unwrap_err(),
+            error
+        );
+    }
+    replacement.kept.clear();
+    let edited = initial
+        .changed(draft(vec![old.clone(), replacement]))
+        .unwrap();
+    assert_eq!(edited.get("original").unwrap().kept, old.kept);
+    assert!(edited.get("copy").unwrap().kept.is_empty());
+    let no_records = initial.changed(draft(vec![])).unwrap();
+    assert!(no_records.changed(draft(vec![old])).is_err());
+}
+
+#[test]
+fn line_membership_cannot_disagree_between_the_line_and_the_element() {
+    let mut pipe = record("pipe", "P");
+    put(&mut pipe, "line", text("L"));
+    let line = record("line", "L");
+    let other = record("line", "second");
+    let mut data = draft(vec![pipe, line, other]);
+    round_trip(&data);
+    put(&mut data.records[1], "elements", list(&[]));
+    refuses(data.clone(), "MODEL-LINE", "pipe[P].line");
+    put(&mut data.records[1], "elements", list(&["P"]));
+    round_trip(&data);
+    put(&mut data.records[2], "elements", list(&["P"]));
+    let conflict = refuses(data.clone(), "MODEL-LINE", "line[second].elements");
+    assert!(conflict.message.contains("P") && conflict.message.contains("L"));
+    data.records[1].fields.clear();
+    refuses(data.clone(), "MODEL-LINE", "pipe[P].line");
+    data.records.reverse();
+    refuses(data.clone(), "MODEL-LINE", "pipe[P].line");
+    put(&mut data.records[2], "line", text("second"));
+    round_trip(&data);
+}
+
+#[test]
+fn a_named_open_branch_end_cannot_be_recorded_as_joined() {
+    let mut end = record("end", "end");
+    put(&mut end, "kind", text("branch_open"));
+    let mut outlet = record("olet", "O");
+    put(&mut outlet, "open_connection", Datum::Flag(false));
+    let mut data = draft(vec![outlet, end]);
+    round_trip(&data);
+    put(&mut data.records[0], "ends", list(&["end"]));
+    refuses(data.clone(), "MODEL-CONNECTION", "olet[O].open_connection");
+    put(&mut data.records[1], "kind", text("connected"));
+    round_trip(&data);
+    put(&mut data.records[0], "ends", list(&["gone"]));
+    refuses(data, "MODEL-VALUE", "olet[O].ends");
+}
+
+#[test]
+fn the_selected_weight_determines_the_dimension_of_the_source_for_conversion() {
+    let mut incomplete = record("pipe", "missing");
+    put(&mut incomplete, "bare_basis", text("imported"));
+    put(&mut incomplete, "conversion_basis", text("mass_per_length"));
+    put(&mut incomplete, "entered_weight", q(30., "N/m"));
+    let held = round_trip(&draft(vec![incomplete]));
+    assert!(held
+        .get("missing")
+        .unwrap()
+        .quantity("imported_weight")
+        .is_none());
+    for (choice, field) in [
+        ("imported", "imported_weight"),
+        ("from_section", "section_weight"),
+        ("entered", "entered_weight"),
+    ] {
+        for (unit, source, other) in [
+            ("kg/m", "mass_per_length", "force_per_length"),
+            ("N/m", "force_per_length", "mass_per_length"),
+        ] {
+            let mut pipe = record("pipe", "P");
+            put(&mut pipe, "bare_basis", text(choice));
+            put(&mut pipe, field, q(3., unit));
+            round_trip(&draft(vec![pipe.clone()]));
+            put(&mut pipe, "conversion_basis", text(source));
+            round_trip(&draft(vec![pipe.clone()]));
+            put(&mut pipe, "conversion_basis", text(other));
+            let issue = refuses(
+                draft(vec![pipe]),
+                "MODEL-WEIGHT",
+                "pipe[P].conversion_basis",
+            );
+            assert!(issue.message.contains(unit) && issue.message.contains(field));
+        }
+    }
+}
+
+#[test]
+fn a_historical_origin_remains_traceable_after_its_source_is_gone() {
+    let mut pipe = record("pipe", "P");
+    put(&mut pipe, "name", text("new line"));
+    let previous = record("pipe", "earlier");
+    for origin in [
+        Origin::Carried {
+            record: "earlier".into(),
+            field: "name".into(),
+        },
+        Origin::Proposed {
+            proposal: "chosen-at-entry".into(),
+        },
+    ] {
+        pipe.fields
+            .get_mut("name")
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap()
+            .source
+            .origin = origin.clone();
+        let data = draft(vec![previous.clone(), pipe.clone()]);
+        let start = round_trip(&data);
+        let edited = start.changed(draft(vec![pipe.clone()])).unwrap();
+        let closed = Model::open(edited.stored()).unwrap();
+        assert!(closed.get("earlier").is_none());
+        assert_eq!(
+            closed.get("P").unwrap().fields["name"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .origin,
+            origin
+        );
+    }
 }

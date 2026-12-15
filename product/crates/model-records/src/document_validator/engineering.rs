@@ -170,6 +170,19 @@ fn issues(data: &Draft) -> Findings {
             }
         }
     }
+    let mut lines = BTreeMap::new();
+    for line in records.clone().filter(|row| row.kind == "line") {
+        for id in line.list("elements").unwrap_or_default() {
+            if let Some(other) = lines.insert(id.as_str(), line.id.as_str()) {
+                check.problem(
+                    line,
+                    "elements",
+                    "MODEL-LINE",
+                    format!("{id} already belongs to {other}"),
+                );
+            }
+        }
+    }
     let mut assignments = BTreeSet::new();
     for record in records {
         if std::ptr::eq(record, &data.project) != (record.kind == "project") {
@@ -181,6 +194,22 @@ fn issues(data: &Draft) -> Findings {
             );
         }
         check.record(record, &known);
+        if let Some(line) = record.text("line") {
+            let disagrees = match lines.get(record.id.as_str()) {
+                Some(owner) => *owner != line,
+                None => known
+                    .get(line)
+                    .is_some_and(|row| row.list("elements").is_some()),
+            };
+            if disagrees {
+                check.problem(
+                    record,
+                    "line",
+                    "MODEL-LINE",
+                    format!("Conflicts with the membership of {line}"),
+                );
+            }
+        }
         let pair = match record.kind.as_str() {
             "operating_values" => Some(("condition", "element")),
             "test_values" => Some(("case", "element")),
@@ -249,7 +278,23 @@ impl Validator {
             };
             self.field(record, key, field, &MODEL.types[name], known);
         }
+        self.weight_basis(record);
         match record.kind.as_str() {
+            "olet" => {
+                if record.entered("open_connection") == Some(&Datum::Flag(false))
+                    && record.list("ends").unwrap_or_default().iter().any(|id| {
+                        known.get(id.as_str()).and_then(|end| end.text("kind"))
+                            == Some("branch_open")
+                    })
+                {
+                    self.problem(
+                        record,
+                        "open_connection",
+                        "MODEL-CONNECTION",
+                        "A branch end is marked open".into(),
+                    );
+                }
+            }
             "point_load" | "occasional_load" => {
                 if record.entered("node").is_some()
                     && (record.entered("element").is_some() || record.entered("distance").is_some())
@@ -262,6 +307,30 @@ impl Validator {
             "case" => self.snubbers(record),
             "test_values" => self.reuse(record, known),
             _ => {}
+        }
+    }
+
+    fn weight_basis(&mut self, record: &Record) {
+        let field = match record.text("bare_basis") {
+            Some("imported") => "imported_weight",
+            Some("from_section") => "section_weight",
+            Some("entered") => "entered_weight",
+            _ => return,
+        };
+        let other = match record.text("conversion_basis") {
+            Some("mass_per_length") => Dimension::ForcePerLength,
+            Some("force_per_length") => Dimension::MassPerLength,
+            _ => return,
+        };
+        if let Some(q) = record.quantity(field) {
+            if unit_by_symbol(&q.unit, other).is_ok() {
+                self.problem(
+                    record,
+                    "conversion_basis",
+                    "MODEL-WEIGHT",
+                    format!("Conflicts with {field} in {}", q.unit),
+                );
+            }
         }
     }
 
@@ -409,16 +478,18 @@ pub(crate) fn preserved(previous: &Model, next: &Model) -> Result<(), Findings> 
             "Project identity changed".into(),
         );
     }
-    for record in &previous.records().records {
-        if let Some(other) = next.get(&record.id) {
-            if other.kept != record.kept {
-                check.problem(
-                    record,
-                    "kept",
-                    "MODEL-KEPT",
-                    "Original attributes are read-only".into(),
-                );
-            }
+    for record in &next.records().records {
+        let original = previous
+            .get(&record.id)
+            .map(|old| old.kept.as_slice())
+            .unwrap_or_default();
+        if record.kept != original {
+            check.problem(
+                record,
+                "kept",
+                "MODEL-KEPT",
+                "Original attributes are read-only".into(),
+            );
         }
     }
     outcome(check.found)
