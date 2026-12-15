@@ -86,6 +86,39 @@ pub(super) fn edit(
             }
             BTreeMap::new()
         }
+        ModelEdit::Set(kind, values) => {
+            let row = super::choices::target(data, target, kind)?;
+            let (field, next) = values.first_key_value().unwrap();
+            if row
+                .entered(field)
+                .is_some_and(|old| super::same_stored_value(old, next))
+            {
+                return Err(format!("Unchanged setting {target}.{field}"));
+            }
+            write_fields(row, values, author)
+        }
+        ModelEdit::Clear(kind, key) => {
+            let row = super::choices::target(data, target, kind)?;
+            let field = row
+                .fields
+                .get_mut(key)
+                .filter(|field| field.entered.is_some())
+                .ok_or_else(|| format!("No entered setting {target}.{key}"))?;
+            field.entered = None;
+            if field.offered.is_none() {
+                row.fields.remove(key);
+            }
+            BTreeMap::new()
+        }
+        ModelEdit::Weight(field, basis, gravity) => {
+            let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
+            let fields = super::choices::weight_choice(row, field, basis, gravity)?;
+            // Why: The conversion basis describes the selected source, even when two sources have the same dimension.
+            if row.text("bare_basis") != Some(basis) {
+                row.fields.remove("conversion_basis");
+            }
+            write_fields(row, &fields, author)
+        }
         ModelEdit::Enter(kind, values) => {
             let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
             if row.kind != kind {

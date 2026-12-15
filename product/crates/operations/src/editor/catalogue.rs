@@ -1,7 +1,7 @@
 //! Definitions are data supplied by the application when it opens the editor.
 use open_pipe_stress_canonical_json::model::{
     definition::{RecordType, MODEL},
-    Datum,
+    Datum, Quantity,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +15,10 @@ pub enum Action {
     Enter { record: String, fields: Vec<String> },
     Create { record: String },
     Delete { record: String },
+    Setting {},
+    ClearSetting {},
+    DisplayUnit {},
+    BareWeight {},
     Note {},
     RemoveNote {},
     Confirm {},
@@ -39,6 +43,11 @@ pub enum Arguments {
         target: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
+    },
+    Weight {
+        target: String,
+        basis: String,
+        gravity: Quantity,
     },
     Note {
         target: String,
@@ -65,6 +74,9 @@ pub(super) enum ModelEdit<'a> {
     Create(&'a str, usize, &'a Values, Option<&'a str>),
     Delete(&'a str, Option<&'a str>),
     Enter(&'a str, &'a Values),
+    Set(&'a str, &'a Values),
+    Clear(&'a str, &'a str),
+    Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
     Confirm(&'a str),
 }
@@ -80,6 +92,7 @@ impl Arguments {
             Self::Enter { target, .. }
             | Self::Create { target, .. }
             | Self::Delete { target, .. }
+            | Self::Weight { target, .. }
             | Self::Note { target, .. }
             | Self::Select { target, .. } => target,
         }
@@ -149,7 +162,9 @@ impl Definition {
             }
         }
         if let Edit::Model(
-            ModelEdit::Enter(record, values) | ModelEdit::Create(record, _, values, _),
+            ModelEdit::Enter(record, values)
+            | ModelEdit::Set(record, values)
+            | ModelEdit::Create(record, _, values, _),
         ) = self.resolve(&self.example)?
         {
             if values.is_empty() {
@@ -200,6 +215,20 @@ impl Definition {
                 if case.is_none() || association(record, case.as_deref()) =>
             {
                 Ok(Edit::Model(ModelEdit::Delete(record, case.as_deref())))
+            }
+            (Action::Setting {}, Arguments::Enter { values, .. }) => Ok(Edit::Model(
+                ModelEdit::Set(super::choices::setting(values)?, values),
+            )),
+            (Action::ClearSetting {}, Arguments::Select { field, .. }) => Ok(Edit::Model(
+                ModelEdit::Clear(super::choices::owner(field)?, field),
+            )),
+            (Action::DisplayUnit {}, Arguments::Enter { values, .. }) => {
+                super::choices::display_unit(values)?;
+                Ok(Edit::Model(ModelEdit::Set("project", values)))
+            }
+            (Action::BareWeight {}, Arguments::Weight { basis, gravity, .. }) => {
+                let field = super::choices::weight_field(basis, gravity)?;
+                Ok(Edit::Model(ModelEdit::Weight(field, basis, gravity)))
             }
             (Action::Enter { record, fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>

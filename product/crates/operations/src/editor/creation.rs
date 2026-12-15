@@ -154,22 +154,29 @@ pub(super) fn span(model: &Model, row: &Record, oriented: bool) -> Result<f64, S
     })
 }
 
+pub(super) fn weight_dimension(row: &Record, field: &str) -> Result<Dimension, String> {
+    let q = row.quantity(field).ok_or_else(|| missing(row, field))?;
+    if q.value < 0. {
+        return Err(format!("Negative bare weight on {}.{field}", row.id));
+    }
+    let basis = if open_pipe_stress_units::unit_by_symbol(&q.unit, Dimension::MassPerLength).is_ok()
+    {
+        Dimension::MassPerLength
+    } else {
+        Dimension::ForcePerLength
+    };
+    check_quantity(row, field, basis, Range::Nonnegative)?;
+    Ok(basis)
+}
+
 pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     span(model, row, true)?;
     let id = required(row, "section")?;
     section(model.get(id).unwrap())?;
     let id = required(row, "material")?;
     material(model.get(id).unwrap())?;
-    if let Some(weight) = row.quantity("entered_weight") {
-        let basis =
-            if open_pipe_stress_units::unit_by_symbol(&weight.unit, Dimension::MassPerLength)
-                .is_ok()
-            {
-                Dimension::MassPerLength
-            } else {
-                Dimension::ForcePerLength
-            };
-        check_quantity(row, "entered_weight", basis, Range::Nonnegative)?;
+    if row.entered("entered_weight").is_some() {
+        weight_dimension(row, "entered_weight")?;
     }
     for layer in ["insulation", "lining", "coating"] {
         check_quantity(

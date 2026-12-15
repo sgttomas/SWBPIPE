@@ -1,0 +1,11 @@
+{
+  "name": "clear_model_setting",
+  "description": "Remove one entered setting and leave any offered value unanswered.",
+  "effect": {
+    "action": "clear_setting"
+  },
+  "example": {
+    "target": "project",
+    "field": "near_node_distance"
+  }
+}
