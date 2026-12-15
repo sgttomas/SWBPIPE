@@ -52,6 +52,17 @@ fn remove_terms(data: &mut Draft, combination: &str, related: &mut Vec<String>) 
     });
 }
 
+pub(super) fn clear_entry(row: &mut Record, key: &str) -> bool {
+    let Some(field) = row.fields.get_mut(key) else {
+        return false;
+    };
+    let changed = field.entered.take().is_some();
+    if field.offered.is_none() {
+        row.fields.remove(key);
+    }
+    changed
+}
+
 pub(super) fn edit(
     data: &mut Draft,
     target: &str,
@@ -148,14 +159,19 @@ pub(super) fn edit(
         }
         ModelEdit::Clear(kind, key) => {
             let row = super::choices::target(data, target, kind)?;
-            let field = row
-                .fields
-                .get_mut(key)
-                .filter(|field| field.entered.is_some())
-                .ok_or_else(|| format!("No entered setting {target}.{key}"))?;
-            field.entered = None;
-            if field.offered.is_none() {
-                row.fields.remove(key);
+            if !clear_entry(row, key) {
+                return Err(format!("No entered setting {target}.{key}"));
+            }
+            BTreeMap::new()
+        }
+        ModelEdit::ClearFields(kind, keys) => {
+            let row = super::choices::target(data, target, kind)?;
+            let mut changed = false;
+            for key in keys {
+                changed |= clear_entry(row, key);
+            }
+            if !changed {
+                return Err(format!("No selected fields on {target}"));
             }
             BTreeMap::new()
         }

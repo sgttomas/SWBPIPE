@@ -131,6 +131,16 @@ pub(super) fn pressure_choice(before: &Model, after: &Model) -> Result<(), Strin
         .is_some();
     let active = Some(&Datum::Flag(true));
     for case in &after.records().records {
+        if case.entered("hydrostatic") == active {
+            let was = before
+                .get(&case.id)
+                .and_then(|row| row.entered("hydrostatic"));
+            if cleared || was != active {
+                return Err(crate::condition_set_authoring::pressure_free_test_message(
+                    &case.id,
+                ));
+            }
+        }
         if case.entered("pressure_elongation") == active {
             let was = before
                 .get(&case.id)

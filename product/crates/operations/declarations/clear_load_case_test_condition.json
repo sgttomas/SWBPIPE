@@ -1,0 +1,15 @@
+{
+  "name": "clear_load_case_test_condition",
+  "description": "Clear the test choice and keep the separate test inputs.",
+  "effect": {
+    "action": "clear_fields",
+    "record": "case",
+    "fields": [
+      "hydrostatic"
+    ]
+  },
+  "example": {
+    "target": "test-case",
+    "field": "hydrostatic"
+  }
+}

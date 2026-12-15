@@ -1,0 +1,28 @@
+{
+  "name": "update_condition_set",
+  "description": "Edit the condition label or the values of one assignment without moving it to another element.",
+  "effect": {
+    "action": "modify",
+    "default_record": "condition",
+    "records": {
+      "condition": [
+        "name",
+        "number",
+        "tags",
+        "notes"
+      ],
+      "operating_values": [
+        "temperature",
+        "pressure",
+        "contents_name",
+        "contents_density"
+      ]
+    }
+  },
+  "example": {
+    "target": "hot",
+    "values": {
+      "name": "Warm run"
+    }
+  }
+}

@@ -476,6 +476,15 @@
       "wind_span": [
         "start_fraction",
         "end_fraction"
+      ],
+      "test_values": [
+        "temperature",
+        "pressure",
+        "contents_name",
+        "contents_density",
+        "reuse_temperature",
+        "reuse_pressure",
+        "reuse_contents"
       ]
     }
   },

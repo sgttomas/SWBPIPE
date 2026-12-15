@@ -307,6 +307,35 @@ fn an_invalid_second_document_is_refused_before_editing() {
     assert!(files.open().unwrap_err().contains("Arguments do not match"));
 }
 
+fn example_document() -> Model {
+    let mut raw: Value = serde_json::from_str(document().stored()).unwrap();
+    let author = raw["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"source":author,"value":value}});
+    raw["project"]["fields"]["pressure_treatment"] = field(json!("exact_pressure_v3"));
+    let records = raw["records"].as_array_mut().unwrap();
+    for (kind, id, fields) in [
+        ("condition", "hot", json!({"name":field(json!("Hot run"))})),
+        (
+            "condition",
+            "unused-condition",
+            json!({"name":field(json!("Spare"))}),
+        ),
+        (
+            "case",
+            "run-case",
+            json!({"temperature_condition":field(json!("hot"))}),
+        ),
+        (
+            "case",
+            "test-case",
+            json!({"hydrostatic":field(json!(true))}),
+        ),
+    ] {
+        records.push(json!({"source":author,"kind":kind,"id":id,"fields":fields}));
+    }
+    Model::open(&raw.to_string()).unwrap()
+}
+
 #[test]
 fn shipped_operations_and_examples_match_the_package() {
     let (directory, expected) = match std::env::var("SWBPIPE_EXPECTED_OPERATIONS") {
@@ -342,7 +371,8 @@ fn shipped_operations_and_examples_match_the_package() {
             let expected = Canonical::parse(&expected[&op.name].to_string()).unwrap();
             let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
             assert_eq!(offered, expected);
-            let mut editor = Editor::new(&list, document(), Limit::default()).unwrap();
+            let original = example_document();
+            let mut editor = Editor::new(&list, original.clone(), Limit::default()).unwrap();
             let arguments = serde_json::to_value(&op.example).unwrap();
             let call = json!({"id":"single","operation":op.name,"arguments":arguments}).to_string();
             let change = editor.apply(actor, "single", &call).unwrap();
@@ -358,9 +388,12 @@ fn shipped_operations_and_examples_match_the_package() {
                 assert!(removed.after.is_none());
                 assert_eq!(
                     &removed.before.as_ref().unwrap().record,
-                    document().get(&receipt.target).unwrap()
+                    original.get(&receipt.target).unwrap()
                 );
-            } else if let Action::ClearSetting {} = op.effect {
+            } else if matches!(
+                op.effect,
+                Action::ClearSetting {} | Action::ClearFields { .. }
+            ) {
                 let args = serde_json::to_value(&op.example).unwrap();
                 let field = args["field"].as_str().unwrap();
                 assert!(receipt.entries.is_empty());

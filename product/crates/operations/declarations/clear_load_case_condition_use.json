@@ -1,0 +1,19 @@
+{
+  "name": "clear_load_case_condition_use",
+  "description": "Clear one selected condition field, or all choices in this group when no field is specified.",
+  "effect": {
+    "action": "clear_fields",
+    "record": "case",
+    "fields": [
+      "temperature_condition",
+      "pressure_condition",
+      "contents_condition",
+      "use_added_weight",
+      "use_wind_exposure"
+    ]
+  },
+  "example": {
+    "target": "run-case",
+    "field": "temperature_condition"
+  }
+}
