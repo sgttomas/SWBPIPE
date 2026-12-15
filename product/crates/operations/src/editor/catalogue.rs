@@ -15,6 +15,8 @@ pub enum Action {
     Enter {
         record: String,
         fields: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        require_change: Option<bool>,
     },
     Create {
         record: String,
@@ -104,7 +106,7 @@ pub struct Definition {
 pub(super) enum ModelEdit<'a> {
     Create(&'a str, usize, &'a Values, Option<&'a str>),
     Delete(&'a str, Option<&'a str>),
-    Enter(&'a str, &'a Values),
+    Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
     Clear(&'a str, &'a str),
     Modify(&'a str, &'a Values, &'a [String]),
@@ -207,7 +209,7 @@ impl Definition {
             return Err("Each operation needs a name and a description".into());
         }
         let fields = match &self.effect {
-            Action::Enter { record, fields } => {
+            Action::Enter { record, fields, .. } => {
                 check_fields(record, fields)?;
                 None
             }
@@ -234,7 +236,7 @@ impl Definition {
             }
         }
         if let Edit::Model(
-            ModelEdit::Enter(record, values)
+            ModelEdit::Enter(record, values, _)
             | ModelEdit::Set(record, values)
             | ModelEdit::Modify(record, values, _)
             | ModelEdit::Create(record, _, values, _),
@@ -334,11 +336,18 @@ impl Definition {
                 let field = super::choices::weight_field(basis, gravity)?;
                 Ok(Edit::Model(ModelEdit::Weight(field, basis, gravity)))
             }
-            (Action::Enter { record, fields }, Arguments::Enter { values, .. })
-                if allowed(fields, values) =>
-            {
-                Ok(Edit::Model(ModelEdit::Enter(record, values)))
-            }
+            (
+                Action::Enter {
+                    record,
+                    fields,
+                    require_change,
+                },
+                Arguments::Enter { values, .. },
+            ) if allowed(fields, values) => Ok(Edit::Model(ModelEdit::Enter(
+                record,
+                values,
+                require_change.unwrap_or(false),
+            ))),
             (Action::Other { fields }, Arguments::Enter { values, .. })
                 if allowed(fields, values) =>
             {

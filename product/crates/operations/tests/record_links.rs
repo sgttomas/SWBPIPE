@@ -348,3 +348,77 @@ fn an_unanswered_member_list_is_distinct_from_an_explicit_empty_line() {
         );
     }
 }
+
+#[test]
+fn first_stating_a_line_cannot_erase_its_preexisting_links() {
+    let list = catalogue();
+    let mut data = fixture::document().records().clone();
+    let owner = data
+        .records
+        .iter_mut()
+        .find(|row| row.id == "line")
+        .unwrap();
+    owner.fields.remove("elements");
+    let original = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        reject(
+            &mut editor,
+            actor,
+            &change_line("line", json!({"elements":[]})),
+        );
+        reject(
+            &mut editor,
+            actor,
+            &change_line("line", json!({"elements":["spare-pipe"]})),
+        );
+        let first = change_line("line", json!({"elements":["pipe"]}));
+        let change = apply(&mut editor, actor, &first);
+        assert_eq!(change[0].records.len(), 1);
+        assert_eq!(editor.model().get("pipe"), original.get("pipe"));
+        let empty = change_line("line", json!({"elements":[]}));
+        let release = apply(&mut editor, actor, &empty);
+        assert_eq!(release[0].records.len(), 2);
+        assert!(editor
+            .model()
+            .get("pipe")
+            .unwrap()
+            .entered("line")
+            .is_none());
+        let mut deleted = Editor::new(&list, original.clone(), ()).unwrap();
+        let receipts = apply(&mut deleted, actor, &call("delete_line", "line"));
+        assert_eq!(receipts[0].records.len(), 2);
+        assert!(deleted
+            .model()
+            .get("pipe")
+            .unwrap()
+            .entered("line")
+            .is_none());
+    }
+}
+
+#[test]
+fn updating_a_line_requires_a_real_change_and_preserves_any_equal_entries() {
+    let list = catalogue();
+    for author in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let same = change_line("line", json!({"elements":["pipe"]}));
+        assert!(reject(&mut editor, author, &same).contains("Unchanged"));
+        let update = change_line("line", json!({"elements":["pipe"],"name":"Outlet"}));
+        let receipt = apply(&mut editor, author, &update);
+        assert_eq!(receipt[0].entries["elements"].source.author, Author::Person);
+        assert_eq!(receipt[0].entries["name"].source.author, author);
+        reject(&mut editor, author, &update);
+        reject(
+            &mut editor,
+            author,
+            &change_line("line", json!({"name":"Outlet"})),
+        );
+        let changed = change_line("line", json!({"name":"Return"}));
+        apply(&mut editor, author, &changed);
+        assert_eq!(
+            editor.model().get("line").unwrap().text("name"),
+            Some("Return")
+        );
+    }
+}

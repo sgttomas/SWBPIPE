@@ -216,7 +216,7 @@ impl<'a, D: Document> Editor<'a, D> {
                         fields::check_section(&next, next.get(target).unwrap())?
                     }
                     ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
-                    ModelEdit::Enter("point_load", _) => {
+                    ModelEdit::Enter("point_load", _, _) => {
                         creation::point(&next, next.get(target).unwrap())?
                     }
                     _ => {}
