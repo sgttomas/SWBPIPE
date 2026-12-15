@@ -37,7 +37,7 @@ fn lengths(row: &Record, keys: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-fn vector(row: &Record, name: &str, needed: bool) -> Result<(), String> {
+pub(super) fn vector(row: &Record, name: &str, needed: bool) -> Result<(), String> {
     let axes = ["x", "y", "z"].map(|suffix| format!("{name}_{suffix}"));
     if needed || axes.iter().any(|key| row.entered(key).is_some()) {
         for key in axes {

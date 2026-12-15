@@ -1,9 +1,17 @@
 {
   "name": "create_primitive_load",
-  "description": "Create a point action in the named case.",
+  "description": "Create an action and attach it to the named case.",
   "effect": {
     "action": "create",
-    "record": "point_load"
+    "record": {
+      "default": "point_load",
+      "alternatives": [
+        "occasional_load",
+        "distributed_load",
+        "imposed_motion",
+        "temperature_load"
+      ]
+    }
   },
   "example": {
     "target": "pull",

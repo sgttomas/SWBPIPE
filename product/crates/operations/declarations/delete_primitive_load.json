@@ -1,9 +1,17 @@
 {
   "name": "delete_primitive_load",
-  "description": "Remove the point action and its membership in the selected case.",
+  "description": "Remove an action and its membership in the named case.",
   "effect": {
     "action": "delete",
-    "record": "point_load"
+    "record": {
+      "default": "point_load",
+      "alternatives": [
+        "occasional_load",
+        "distributed_load",
+        "imposed_motion",
+        "temperature_load"
+      ]
+    }
   },
   "example": {
     "target": "load",

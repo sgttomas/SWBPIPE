@@ -7,6 +7,7 @@ mod component;
 mod creation;
 mod fields;
 mod joint;
+mod load;
 mod support;
 use catalogue::{Edit, ModelEdit};
 
@@ -218,9 +219,7 @@ impl<'a, D: Document> Editor<'a, D> {
                         fields::check_section(&next, next.get(target).unwrap())?
                     }
                     ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
-                    ModelEdit::Enter("point_load", _, _) => {
-                        creation::point(&next, next.get(target).unwrap())?
-                    }
+                    ModelEdit::Enter(..) => load::check(&next, next.get(target).unwrap())?,
                     _ => {}
                 }
                 for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str))

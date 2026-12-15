@@ -208,6 +208,6 @@ pub(super) fn check(
         "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
         kind if super::component::is_component(kind) => super::component::check(model, row),
-        _ => Ok(()),
+        _ => super::load::check(model, row),
     }
 }

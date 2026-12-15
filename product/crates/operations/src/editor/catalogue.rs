@@ -9,22 +9,30 @@ use std::path::{Path, PathBuf};
 
 pub type Values = BTreeMap<String, Datum>;
 
-/// A declaration either fixes the record kind or requires the caller to choose one.
+/// A declaration can keep an existing call shape when it adds other record kinds.
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum RecordKinds {
     Fixed(String),
     Choice(Vec<String>),
+    WithDefault {
+        default: String,
+        alternatives: Vec<String>,
+    },
 }
 
 impl RecordKinds {
     fn check(&self) -> Result<(), String> {
-        let names = match self {
-            Self::Fixed(name) => std::slice::from_ref(name),
-            Self::Choice(names) => names.as_slice(),
+        let (default, names) = match self {
+            Self::Fixed(name) => (None, std::slice::from_ref(name)),
+            Self::Choice(names) => (None, names.as_slice()),
+            Self::WithDefault {
+                default,
+                alternatives,
+            } => (Some(default), alternatives.as_slice()),
         };
         let mut seen = BTreeSet::new();
-        for name in names {
+        for name in names.iter().chain(default) {
             model_kind(name)?;
             if name == "project" {
                 return Err("The open project cannot be created or deleted".into());
@@ -33,7 +41,7 @@ impl RecordKinds {
                 return Err(format!("Repeated record kind {name}"));
             }
         }
-        if seen.is_empty() {
+        if names.is_empty() {
             return Err("Supply a record kind".into());
         }
         Ok(())
@@ -42,6 +50,14 @@ impl RecordKinds {
     fn selected<'a>(&'a self, selection: Option<&'a str>) -> Result<&'a str, String> {
         match (self, selection) {
             (Self::Fixed(kind), None) => Ok(kind),
+            (Self::WithDefault { default, .. }, None) => Ok(default),
+            (
+                Self::WithDefault {
+                    default,
+                    alternatives,
+                },
+                Some(name),
+            ) if name == default || alternatives.iter().any(|k| k == name) => Ok(name),
             (Self::Choice(kinds), Some(name)) if kinds.iter().any(|k| k == name) => Ok(name),
             _ => Err("Record kind does not match the declaration".into()),
         }
@@ -65,6 +81,8 @@ pub enum Action {
     },
     Modify {
         records: BTreeMap<String, Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_record: Option<String>,
     },
     AssignSection {},
     DetachSection {},
@@ -256,7 +274,15 @@ impl Definition {
                 check_fields(record, fields)?;
                 None
             }
-            Action::Modify { records } => {
+            Action::Modify {
+                records,
+                default_record,
+            } => {
+                if let Some(default) = default_record {
+                    if !records.contains_key(default) {
+                        return Err(format!("Undeclared default record {default}"));
+                    }
+                }
                 for (kind, fields) in records {
                     check_fields(kind, fields)?;
                 }
@@ -346,7 +372,14 @@ impl Definition {
                 Ok(Edit::Model(ModelEdit::Delete(kind, case.as_deref())))
             }
             (
-                Action::Modify { records },
+                Action::Modify {
+                    records,
+                    default_record: Some(default),
+                },
+                Arguments::Enter { values, .. },
+            ) => modification(records, default, values, &[]),
+            (
+                Action::Modify { records, .. },
                 Arguments::Modify {
                     record,
                     values,

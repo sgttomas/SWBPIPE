@@ -268,8 +268,9 @@ pub(super) fn station(
     element: &Record,
     row: &Record,
     key: &str,
-) -> Result<(), String> {
-    if length(row, key)? < 0.0 {
+) -> Result<f64, String> {
+    let distance = length(row, key)?;
+    if distance < 0.0 {
         return Err(format!(
             "{}.{} precedes the start of {}",
             row.id, key, element.id
@@ -282,29 +283,7 @@ pub(super) fn station(
             row.id, key, element.id
         ));
     }
-    Ok(())
-}
-
-pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
-    let axes = required(row, "axes")?;
-    if row.text("node").is_none() {
-        let id = required(row, "element")?;
-        station(model, model.get(id).unwrap(), row, "distance")?;
-    } else if axes != "model" {
-        return Err("A local action needs a member".into());
-    }
-    let mut present = false;
-    for (name, dimension) in [("force", Dimension::Force), ("moment", Dimension::Moment)] {
-        for axis in ["x", "y", "z"] {
-            let key = format!("{name}_{axis}");
-            present |= row.entered(&key).is_some();
-            check_quantity(row, &key, dimension, Range::Signed)?;
-        }
-    }
-    if !present {
-        return Err(format!("Enter a force or moment for {}", row.id));
-    }
-    Ok(())
+    Ok(distance)
 }
 
 pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
@@ -317,7 +296,6 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "section" => section(row),
         "material" => material(row),
         "support" => super::support::check(model, row),
-        "point_load" => point(model, row),
         "line" if row.list("elements").is_none() => Err(missing(row, "elements")),
         "rule_pack_ref" => {
             for key in ["name", "version", "checksum", "redistribution_status"] {
@@ -333,7 +311,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
             Err("Create an empty case before assigning its loads".into())
         }
-        _ => Ok(()),
+        _ => super::load::check(model, row),
     }
 }
 

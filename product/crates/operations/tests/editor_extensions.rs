@@ -876,3 +876,37 @@ fn a_new_record_choice_cannot_place_a_component_without_a_placement_rule() {
         assert_eq!(editor.model().stored(), before);
     }
 }
+
+#[test]
+fn a_declaration_can_retain_the_original_call_shape_while_extending_a_record_choice() {
+    let folder = Resources::new();
+    let declared = json!({"default":"node","alternatives":["material"]});
+    let spec = json!({"name":"extra_record","description":"Choose a record","effect":{"action":"create","record":declared},
+        "example":{"target":"new","position":0,"values":{"x":{"value":0.,"unit":"m"}}}});
+    folder.write("extra.json", &spec);
+    assert!(folder.open().is_ok());
+    for invalid in [
+        json!({"default":"unknown","alternatives":["node"]}),
+        json!({"default":"project","alternatives":["node"]}),
+        json!({"default":"node","alternatives":["node"]}),
+        json!({"default":"node","alternatives":[]}),
+        json!({"default":"node","alternatives":["project"]}),
+        json!({"default":"node","alternatives":["material"],"extra":false}),
+    ] {
+        let mut broken = spec.clone();
+        broken["effect"]["record"] = invalid;
+        folder.write("extra.json", &broken);
+        assert!(folder.open().is_err(), "{broken}");
+    }
+    let mut update = json!({"name":"enter_text","description":"Label a record","effect":{"action":"modify",
+        "default_record":"node","records":{"node":["name"],"section":["name"]}},
+        "example":{"target":"node","values":{"name":"A"}}});
+    folder.write("extra.json", &update);
+    assert!(folder.open().is_ok());
+    update["effect"]["default_record"] = json!("material");
+    folder.write("extra.json", &update);
+    assert!(folder
+        .open()
+        .unwrap_err()
+        .contains("Undeclared default record material"));
+}
