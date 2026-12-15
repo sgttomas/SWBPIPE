@@ -1,0 +1,11 @@
+{
+  "name": "assign_section",
+  "description": "Use a named section on a pipe. Its dimensions follow the section identity.",
+  "effect": {
+    "action": "assign_section"
+  },
+  "example": {
+    "target": "pipe",
+    "section": "section"
+  }
+}

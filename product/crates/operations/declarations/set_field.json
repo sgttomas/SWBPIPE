@@ -1,0 +1,81 @@
+{
+  "name": "set_field",
+  "description": "Set or explicitly remove the listed fields on a single record. An edit never changes its identity.",
+  "effect": {
+    "action": "modify",
+    "records": {
+      "section": [
+        "name",
+        "number",
+        "tags",
+        "notes",
+        "outside_diameter",
+        "wall_thickness",
+        "corrosion_allowance",
+        "mill_tolerance",
+        "area",
+        "second_moment_y",
+        "second_moment_z",
+        "torsion_constant",
+        "modulus_y",
+        "modulus_z",
+        "nominal_size",
+        "nominal_system"
+      ],
+      "material": [
+        "name",
+        "number",
+        "tags",
+        "notes",
+        "constitutive_basis",
+        "elastic_modulus",
+        "shear_modulus",
+        "poisson_ratio",
+        "density",
+        "expansion_coefficient",
+        "datum_temperature",
+        "expansion_law"
+      ],
+      "node": [
+        "name",
+        "number",
+        "tags",
+        "notes",
+        "x",
+        "y",
+        "z"
+      ],
+      "pipe": [
+        "name",
+        "number",
+        "tags",
+        "notes",
+        "material",
+        "local_y_x",
+        "local_y_y",
+        "local_y_z",
+        "installation_temperature",
+        "insulation_thickness",
+        "insulation_density",
+        "lining_thickness",
+        "lining_density",
+        "coating_thickness",
+        "coating_density",
+        "exposed_to_wind",
+        "entered_weight",
+        "added_weight",
+        "added_weight_axis"
+      ]
+    }
+  },
+  "example": {
+    "target": "section",
+    "record": "section",
+    "values": {
+      "wall_thickness": {
+        "value": 12.5,
+        "unit": "mm"
+      }
+    }
+  }
+}

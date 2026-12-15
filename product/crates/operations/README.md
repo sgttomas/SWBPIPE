@@ -119,6 +119,29 @@ choice. The separately entered gravity keeps its attribution until its
 value changes. Repeating the same choice cannot confirm it. The loads
 part owns the calculation of the resulting loads.
 
+## Editing and sharing properties
+
+`set_field` names the record kind, the target and the fields to enter.
+An optional `remove` list clears specific entered fields. An omitted field
+stays as it was. A field cannot be set and removed together. `update_support`
+uses the same form to define an imported support or replace its acting
+data while retaining the file's identity, original attributes and labels.
+The destination must still pass its physical checks. On a node move the
+editor rechecks the incident straight spans and their station loads.
+
+`assign_section` makes a pipe refer to a shared section. Editing that
+section changes all its uses. `detach_section` requires the current
+section identity, a new identity and the position for a separate copy.
+It preserves the entered quantities, units and their sources. The author
+of the operation owns the new record and link. Both changes are visible
+in the receipt.
+
+Changing a section's dimensions, its stated area, a material's density
+or the pipe's binding can invalidate a section-derived weight. The editor
+removes the stale alternative and, if it was selected, its conversion
+basis. The original imported weight and the explicit selection stay on
+the element. No other source silently replaces the missing quantity.
+
 ## Lines, combinations and rule-pack references
 
 A line has an ordered list of element identities. Reordering that list

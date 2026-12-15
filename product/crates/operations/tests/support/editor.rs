@@ -52,6 +52,10 @@ pub fn document() -> Model {
             {"kind":"term","id":"first-term","source":person,"fields":{
                 "combination":field(json!("total")),"operand":field(json!("base-case")),
                 "factor":q(2.0,"1")}},
+            {"kind":"section","id":"bound-size","source":person,"fields":{
+                "outside_diameter":q(180.,"mm"),"wall_thickness":q(8.,"mm")}},
+            {"kind":"pipe","id":"bound-pipe","source":person,"kept":kept("bound-attr"),"fields":{
+                "section":field(json!("bound-size"))}},
             {"kind":"rule_pack_ref","id":"earlier-pack","source":person,"fields":{
                 "name":field(json!("Invented pack")),"version":field(json!("1")),
                 "checksum":field(json!("a".repeat(64))),

@@ -1,0 +1,13 @@
+{
+  "name": "detach_section",
+  "description": "Give the pipe a separate section with the same entered properties and sources.",
+  "effect": {
+    "action": "detach_section"
+  },
+  "example": {
+    "target": "bound-pipe",
+    "section": "bound-size",
+    "copy": "local-size",
+    "position": 0
+  }
+}

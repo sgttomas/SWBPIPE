@@ -69,7 +69,7 @@ pub(super) fn check_quantity(
     Ok(())
 }
 
-fn section(row: &Record) -> Result<(), String> {
+pub(super) fn section(row: &Record) -> Result<(), String> {
     let diameter = length(row, "outside_diameter")?;
     let wall = length(row, "wall_thickness")?;
     if wall >= diameter / 2.0 {
@@ -108,7 +108,7 @@ fn section(row: &Record) -> Result<(), String> {
         .map_err(|e| e.message)
 }
 
-fn material(row: &Record) -> Result<(), String> {
+pub(super) fn material(row: &Record) -> Result<(), String> {
     check_quantity(row, "density", Dimension::Density, Range::Positive)?;
     let other = if row.entered("constitutive_basis").is_some() {
         "poisson_ratio"

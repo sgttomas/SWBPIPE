@@ -719,3 +719,36 @@ fn declarations_need_unpadded_identities_and_a_create_example_with_entered_field
         .contains("target"));
     assert!(editor.other().entry.is_none());
 }
+
+#[test]
+fn all_record_types_in_a_field_declaration_are_checked_even_beside_a_good_example() {
+    let files = Resources::new();
+    let good = json!({"name":"edit","description":"Test a named field","effect":{"action":"modify",
+        "records":{"node":["name"]}},"example":{"record":"node","target":"node","values":{"name":"New"}}});
+    files.write("write.json", &good);
+    files.open().unwrap();
+    for (kind, fields) in [
+        ("support", json!([])),
+        ("node", json!(["name", "name"])),
+        ("pipe", json!(["kept"])),
+        ("assumption", json!(["name"])),
+        ("section", json!(["undeclared"])),
+        ("pipe", json!(["bare_basis"])),
+    ] {
+        let mut spec = good.clone();
+        spec["effect"]["records"][kind] = fields;
+        files.write("write.json", &spec);
+        assert!(files.open().is_err(), "{kind}");
+    }
+    for example in [
+        json!({"record":"node","target":"node","values":{"name":true}}),
+        json!({"record":"node","target":"node","values":{"name":"A"},"remove":["name"]}),
+        json!({"record":"node","target":"node","values":{"name":"A"},"remove":["kept"]}),
+        json!({"record":"line","target":"line","values":{"name":"B"}}),
+    ] {
+        let mut spec = good.clone();
+        spec["example"] = example;
+        files.write("write.json", &spec);
+        assert!(files.open().is_err());
+    }
+}

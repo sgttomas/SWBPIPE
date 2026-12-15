@@ -12,9 +12,21 @@ pub type Values = BTreeMap<String, Datum>;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Enter { record: String, fields: Vec<String> },
-    Create { record: String },
-    Delete { record: String },
+    Enter {
+        record: String,
+        fields: Vec<String>,
+    },
+    Create {
+        record: String,
+    },
+    Delete {
+        record: String,
+    },
+    Modify {
+        records: BTreeMap<String, Vec<String>>,
+    },
+    AssignSection {},
+    DetachSection {},
     Setting {},
     ClearSetting {},
     DisplayUnit {},
@@ -22,7 +34,9 @@ pub enum Action {
     Note {},
     RemoveNote {},
     Confirm {},
-    Other { fields: Vec<String> },
+    Other {
+        fields: Vec<String>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -43,6 +57,23 @@ pub enum Arguments {
         target: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
+    },
+    Modify {
+        target: String,
+        record: String,
+        values: Values,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<Vec<String>>,
+    },
+    AssignSection {
+        target: String,
+        section: String,
+    },
+    DetachSection {
+        target: String,
+        section: String,
+        copy: String,
+        position: usize,
     },
     Weight {
         target: String,
@@ -76,6 +107,8 @@ pub(super) enum ModelEdit<'a> {
     Enter(&'a str, &'a Values),
     Set(&'a str, &'a Values),
     Clear(&'a str, &'a str),
+    Modify(&'a str, &'a Values, &'a [String]),
+    Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
     Confirm(&'a str),
@@ -92,6 +125,9 @@ impl Arguments {
             Self::Enter { target, .. }
             | Self::Create { target, .. }
             | Self::Delete { target, .. }
+            | Self::Modify { target, .. }
+            | Self::AssignSection { target, .. }
+            | Self::DetachSection { target, .. }
             | Self::Weight { target, .. }
             | Self::Note { target, .. }
             | Self::Select { target, .. } => target,
@@ -129,6 +165,42 @@ fn direct_field(field: &str) -> Result<(), String> {
     }
 }
 
+fn check_fields(record: &str, fields: &[String]) -> Result<(), String> {
+    let kind = model_kind(record)?;
+    let mut unique = BTreeSet::new();
+    for field in fields {
+        direct_field(field)?;
+        if !kind.fields.contains_key(field) || !unique.insert(field) {
+            return Err(format!("Unknown or repeated field {field} on {record}"));
+        }
+    }
+    if fields.is_empty() {
+        return Err(format!("No fields on {record}"));
+    }
+    Ok(())
+}
+
+fn modification<'a>(
+    records: &'a BTreeMap<String, Vec<String>>,
+    record: &'a str,
+    values: &'a Values,
+    remove: &'a [String],
+) -> Result<Edit<'a>, String> {
+    let allowed = records
+        .get(record)
+        .ok_or_else(|| format!("Cannot edit a {record} with this operation"))?;
+    let mut touched = BTreeSet::new();
+    for key in values.keys().chain(remove) {
+        if !allowed.contains(key) || !touched.insert(key) {
+            return Err(format!("Unknown or repeated edit to {record}.{key}"));
+        }
+    }
+    if touched.is_empty() {
+        return Err("Give at least one field to change".into());
+    }
+    Ok(Edit::Model(ModelEdit::Modify(record, values, remove)))
+}
+
 impl Definition {
     fn check(&self) -> Result<(), String> {
         if !crate::is_valid_schema_id(&self.name) || self.description.trim().is_empty() {
@@ -136,14 +208,14 @@ impl Definition {
         }
         let fields = match &self.effect {
             Action::Enter { record, fields } => {
-                let kind = model_kind(record)?;
-                for field in fields {
-                    direct_field(field)?;
-                    if !kind.fields.contains_key(field) {
-                        return Err(format!("Unknown field {field} on {record}"));
-                    }
+                check_fields(record, fields)?;
+                None
+            }
+            Action::Modify { records } => {
+                for (kind, fields) in records {
+                    check_fields(kind, fields)?;
                 }
-                Some(fields)
+                None
             }
             Action::Create { record } | Action::Delete { record } => {
                 model_kind(record)?;
@@ -164,6 +236,7 @@ impl Definition {
         if let Edit::Model(
             ModelEdit::Enter(record, values)
             | ModelEdit::Set(record, values)
+            | ModelEdit::Modify(record, values, _)
             | ModelEdit::Create(record, _, values, _),
         ) = self.resolve(&self.example)?
         {
@@ -216,6 +289,37 @@ impl Definition {
             {
                 Ok(Edit::Model(ModelEdit::Delete(record, case.as_deref())))
             }
+            (
+                Action::Modify { records },
+                Arguments::Modify {
+                    record,
+                    values,
+                    remove,
+                    ..
+                },
+            ) => modification(
+                records,
+                record,
+                values,
+                remove.as_deref().unwrap_or_default(),
+            ),
+            (Action::AssignSection {}, Arguments::AssignSection { section, .. })
+                if identified(section) =>
+            {
+                Ok(Edit::Model(ModelEdit::Section(section, None)))
+            }
+            (
+                Action::DetachSection {},
+                Arguments::DetachSection {
+                    section,
+                    copy,
+                    position,
+                    ..
+                },
+            ) if identified(section) && identified(copy) => Ok(Edit::Model(ModelEdit::Section(
+                section,
+                Some((copy, *position)),
+            ))),
             (Action::Setting {}, Arguments::Enter { values, .. }) => Ok(Edit::Model(
                 ModelEdit::Set(super::choices::setting(values)?, values),
             )),

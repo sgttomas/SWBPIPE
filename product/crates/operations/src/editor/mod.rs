@@ -4,6 +4,7 @@ mod authoring;
 mod catalogue;
 mod choices;
 mod creation;
+mod fields;
 mod support;
 use catalogue::{Edit, ModelEdit};
 
@@ -208,6 +209,12 @@ impl<'a, D: Document> Editor<'a, D> {
                     .map_err(|issues| issues[0].message.clone())?;
                 choices::pressure_choice(&self.model, &next)?;
                 match edit {
+                    ModelEdit::Modify(_, values, remove) => {
+                        fields::check(&next, next.get(target).unwrap(), values, remove)?
+                    }
+                    ModelEdit::Section(..) => {
+                        fields::check_section(&next, next.get(target).unwrap())?
+                    }
                     ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
                     ModelEdit::Enter("point_load", _) => {
                         creation::point(&next, next.get(target).unwrap())?

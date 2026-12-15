@@ -120,6 +120,13 @@ fn check_cache(pipe: &Value, props: &Value) -> BindingResult<()> {
     geometry(section)
 }
 
+pub(super) fn detach_source(current: Option<&str>, requested: &str) -> BindingResult<()> {
+    if current != Some(requested) {
+        return Err("Detach source does not match the current shared Section".into());
+    }
+    Ok(())
+}
+
 fn binding_ref(pipe: &Value) -> BindingResult<Option<&str>> {
     match pipe.get("section_ref") {
         None => Ok(None),
@@ -167,8 +174,8 @@ pub(super) fn assign(
     if let Some(old_id) = binding_ref(pipe)? {
         check_cache(pipe, source(model, old_id)?)?;
     }
-    if detach && binding_ref(pipe)? != Some(id) {
-        return Err("Detach source does not match the current shared Section".into());
+    if detach {
+        detach_source(binding_ref(pipe)?, id)?;
     }
     let props = source(model, id)?;
     let mut candidate = model.clone();
