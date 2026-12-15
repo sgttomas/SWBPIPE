@@ -1140,3 +1140,42 @@ fn a_mixed_unit_tip_load_and_a_distributed_draft_survive_without_new_answers() {
         }
     }
 }
+
+#[test]
+fn a_shallow_slope_remains_splittable_far_from_the_drawing_origin() {
+    let ops = catalogue();
+    for actor in AUTHORS {
+        for (offset, run, rise, unit, elevation) in [
+            (50., 0.2, 0.002, "m", "m"),
+            (500., 0.5, 0.01, "m", "m"),
+            (1000., 3., 1., "ft", "in"),
+            (-2500., 1.25, 0.3, "m", "m"),
+            (5000., 5., 0.01, "m", "m"),
+        ] {
+            let mut d = geometry();
+            q(get(&mut d, "root"), "x", offset, unit);
+            q(get(&mut d, "root"), "z", 0., elevation);
+            q(get(&mut d, "tip"), "x", offset + run, unit);
+            q(get(&mut d, "tip"), "z", rise, elevation);
+            let before = Model::from_records(d).unwrap();
+            for fraction in [0.1, 0.25, 0.5, 0.75, 0.9] {
+                let mut command = split();
+                command["arguments"]["split"]["fraction"] = json!(fraction);
+                let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+                let receipt = apply(&mut editor, actor, &command);
+                let after = editor.model();
+                let join = after.get("join").unwrap();
+                assert_eq!(
+                    number(join, "x", unit),
+                    offset + ((offset + run) - offset) * fraction
+                );
+                assert_eq!(number(join, "z", elevation), rise * fraction);
+                assert_eq!(
+                    after.get("tail").unwrap().kept,
+                    vec![file_attribute("tail:raw")]
+                );
+                assert_eq!(restore(after, &receipt[0]).stored(), before.stored());
+            }
+        }
+    }
+}

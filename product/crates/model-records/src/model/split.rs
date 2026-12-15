@@ -36,7 +36,7 @@ fn divides_span(a: &Record, join: &Record, b: &Record) -> Option<()> {
         components.push((finish - start, point - start, start.abs().max(finish.abs())));
     }
     // Why: The largest displacement is least sensitive to rounding when recovering the cut fraction.
-    let (span, offset, _) = components
+    let (span, offset, reach) = components
         .iter()
         .max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
         .unwrap();
@@ -44,10 +44,13 @@ fn divides_span(a: &Record, join: &Record, b: &Record) -> Option<()> {
     if !(fraction > 0. && fraction < 1.) {
         return None;
     }
+    // Why: Rounding the coordinate used for the fraction also affects every nonzero rise.
+    let reference_error = 64. * f64::EPSILON * reach;
     components
         .iter()
         .all(|(length, distance, scale)| {
-            (length * fraction - distance).abs() <= 64. * f64::EPSILON * scale
+            let propagated = (length / span).abs() * reference_error;
+            (length * fraction - distance).abs() <= 64. * f64::EPSILON * scale + propagated
         })
         .then_some(())
 }
