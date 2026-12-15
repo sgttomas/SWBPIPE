@@ -8,6 +8,7 @@ import re
 import unittest
 
 from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
+from product.checks.operation_examples import EARLIER_ENTRY
 from product.runner.verification import record_move
 from product.runner.verification.history import history, tree
 
@@ -89,39 +90,62 @@ def name_sites(root, head, names):
     return {item.decode().split(":", 1)[1] for item in paths.split(b"\0") if item}
 
 
-def test_reference(tree, path, offset):
-    """Recognize an assertion or its input without exempting a test directory."""
-    node = tree.descendant_for_byte_range(offset, offset + 1)
-    while node is not None:
-        if node.type == "tuple_expression" and node.parent.type == "array_expression":
-            return True
-        if node.type == "macro_invocation":
-            return node.children[0].text in {b"assert", b"assert_eq", b"assert_ne"}
-        if node.type == "call_expression":
-            name = node.child_by_field_name("function").text.rsplit(b".", 1)[-1]
-            return name in {b"call", b"example", b"create", b"delete", b"after", b"enter", b"select"}
-        if node.type == "const_item":
-            return path == OPERATIONS + "tests/contract_corpus.rs" and node.child_by_field_name("name").text in {
-                b"REQUIRED_ACCEPTED_KINDS", b"CONDITION_SET_KINDS"}
-        if node.type == "let_declaration":
-            return node.child_by_field_name("pattern").text == b"required" and node.child_by_field_name("value").type == "array_expression"
-        if node.type == "for_expression":
-            return node.child_by_field_name("value").type == "array_expression"
-        if node.type in {"if_expression", "match_arm"}:
-            payload = node.child_by_field_name("consequence" if node.type == "if_expression" else "value")
-            if payload.type == "block" and len(payload.named_children) == 1 and payload.named_children[0].type == "string_literal":
-                return True
-            return b"assert" in payload.text and not re.search(rb"\b(?:edit|apply|dispatch|register)\s*\(", payload.text)
-        if node.type == "closure_expression":
-            return node.text.startswith(b'|o|') and b'["change_kind"] ==' in node.text
-        if node.type in {"function_item", "expression_statement"}:
-            break
-        node = node.parent
-    return False
+# Why: These existing callers include test input matrices, expected results and two historical draft writers.
+# An exception applies only to the exact reviewed Git blob at its existing path and its original operation names.
+REVIEWED_CALLERS = {
+    "product/crates/case-solving/src/self_weight.rs",
+    "product/crates/self-weight-plan/src/lib.rs",
+    "product/crates/case-solving/tests/exact_route_limitations.rs",
+    "product/crates/case-solving/tests/rt_a3_reducer_2b_reference_system.rs",
+    "product/crates/self-weight-plan/tests/applied_self_weight.rs",
+    "product/reference/fixtures/reference_system/generate_reference_system.py",
+    "product/reference/validation/benchmarks/physics_audit_regression/tests/authored_units_product.rs",
+} | {OPERATIONS + "tests/" + stem + ".rs" for stem in (
+    "action_edits", "annotated_cantilever", "authoring_limits", "component_edits", "condition_edits",
+    "direct_edits", "field_edits", "joint_edits", "record_authoring", "record_links", "run_changes",
+    "split_run", "transform_run", "load_choices", "value_origins")}
+
+
+def request_field(root, offset):
+    """A call has exactly an identity, an operation and arguments. Inspect its own fields, including siblings."""
+    node = root.descendant_for_byte_range(offset, offset + 1)
+    if node.type not in {"string_content", "string_fragment"}:
+        return False
+    literal = node.parent
+    field = literal.parent
+    if not field:
+        return False
+    keys = []
+    if field.type == "token_tree" and field.text.startswith(b"{"):
+        # Why: In json! the Rust grammar exposes punctuation and balanced subtrees, not field initializers.
+        items = [n for n in field.children if n.type not in {"block_comment", "line_comment"}]
+        key = None
+        for i, item in enumerate(items):
+            if item.type == ":":
+                keys.append(items[i - 1].text.strip(b'"'))
+                if items[i + 1] == literal:
+                    key = keys[-1]
+    elif field.type in {"pair", "field_initializer"} and field.child_by_field_name("value") == literal:
+        key = None
+        for item in field.parent.named_children:
+            if item.type in {"line_comment", "block_comment", "comment"}:
+                continue
+            if item.type in {"shorthand_field_initializer", "shorthand_property_identifier"}:
+                keys.append(item.text)
+            elif item.type in {"field_initializer", "pair"}:
+                ident = item.child_by_field_name("key" if item.type == "pair" else "field")
+                keys.append(ident.text.strip(b"'\x22"))
+                if item == field:
+                    key = keys[-1]
+            else:
+                return False
+    else:
+        return False
+    return key == b"operation" and sorted(keys) == [b"arguments", b"id", b"operation"]
 
 
 def other_declarations(path, data, names):
-    """Distinguish a second declaration or dispatcher from a call to the list."""
+    """Fail on an unrecognized reference, including bare names and uncompiled dispatch tables."""
     def refuse(name):
         raise ValueError(f"{path}: second declaration of {name}")
 
@@ -130,15 +154,18 @@ def other_declarations(path, data, names):
             for item in value:
                 resource(item)
         elif isinstance(value, dict):
+            call = (value.keys() == {"id", "operation", "arguments"} and isinstance(value["id"], str)
+                    and isinstance(value["operation"], str) and isinstance(value["arguments"], dict))
             for key, item in value.items():
                 if key in names:
                     refuse(key)
-                if key == "operation" and "arguments" in value and not value.keys() & {"effect", "example", "handler"}:
-                    continue
-                resource(item)
+                if not (call and key == "operation"):
+                    resource(item)
         elif isinstance(value, str) and value in names:
             refuse(value)
 
+    if not names:
+        return
     text = data.decode()
     if text.lstrip().startswith(("{", "[")):
         try:
@@ -151,31 +178,46 @@ def other_declarations(path, data, names):
     suffix = Path(path).suffix
     if suffix in {".md", ".txt"}:
         return
-    if suffix in {".yml", ".yaml", ".toml"}:
-        # Why: These resource formats also allow bare identifiers and YAML sequences.
-        for word in re.findall(r"[A-Za-z][A-Za-z0-9_.:-]*", text):
-            if word.rstrip(":") in names:
-                refuse(word.rstrip(":"))
-        return
     tree = None
-    quoted = re.compile(r"""(["'`])(""" + "|".join(map(re.escape, sorted(names))) + r""")\1""")
-    for hit in quoted.finditer(text):
-        name = hit[2]
-        before = text[:hit.start()].rstrip()
-        # Why: The two historical self-weight planners build requests, and callers may look up a declaration.
-        if re.search(r"""(?:\bdraft\s*\(\s*request\s*,|\bchange_kind\s*:|\.operation\s*\(|["']operation["']\s*:)\s*$""", before):
+    pattern = r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")(?!\w)"
+    for hit in re.finditer(pattern, text):
+        name = hit[0]
+        before, after = text[:hit.start()], text[hit.end():]
+        if before.endswith("declarations/") and after.startswith(".json"):
             continue
-        if path.startswith("product/reference/") and before.endswith('["change_kind"] !='):
+        if path == "product/checks/operation_transfer.py" and before.endswith("create/Support/") and after.startswith("/supports"):
             continue
-        if suffix == ".rs" and ("tests" in Path(path).parts or text.startswith("#![cfg(test)]")):
-            # Why: A Rust macro contains tokens, so calls nested inside json! and vec! have no call node.
-            if re.search(r'(?:\b(?:call|enter|example|create)\s*\(|"(?:action|change_kind)"\s*:|'
-                         r'\["operation"\]\s*=\s*json!\()\s*$', before):
+        quoted = before.endswith(('"', "'", "`")) and after.startswith(before[-1])
+        if quoted:
+            prefix, tail = before[:-1].rstrip(), after[1:].lstrip()
+            if re.search(r"\.operation\s*\($", prefix) and tail.startswith(")"):
                 continue
-            if tree is None:
-                tree = hygiene.parse_source(path, data).root_node
-            if test_reference(tree, path, len(text[:hit.start(2)].encode())):
-                continue
+            if path.startswith(OPERATIONS + "tests/") and suffix == ".rs":
+                if b'#[path = "support/native.rs"]' in data or b'#[path = "support/requests.rs"]' in data:
+                    if re.search(r'(?<![\w.])t\.example\($', prefix) and tail.startswith(")"):
+                        continue
+                    if (re.search(r'(?<![\w.])(?:create|call|enter)\s*\($', prefix)
+                            and re.match(r',\s*(?:"|&format!\(|&name\s*,|[\w\[\]".]+\.as_str\(\)|id\s*,)', tail)):
+                        continue
+                if path.endswith("/agent_w9a_journey.rs") and (
+                    prefix.endswith("after(route,") or prefix.endswith('["change_kind"] ==')):
+                    continue
+                if path.endswith("/editor_extensions.rs") and prefix.endswith('"effect":{"action":'):
+                    continue
+                if path.endswith("/contract_corpus.rs"):
+                    if tree is None:
+                        tree = hygiene.parse_source(path, data).root_node
+                    node = tree.descendant_for_byte_range(len(before.encode()), len(before.encode()) + 1)
+                    array = node.parent.parent
+                    if array.type == "array_expression" and array.parent.type == "const_item":
+                        if array.parent.child_by_field_name("name").text in {b"REQUIRED_ACCEPTED_KINDS", b"CONDITION_SET_KINDS"}:
+                            continue
+            if suffix in {".rs", ".ts", ".js", ".tsx", ".jsx", ".mts", ".mjs"} and re.search(
+                    r"""\boperation["']?\s*:$""", prefix):
+                if tree is None:
+                    tree = hygiene.parse_source(path, data).root_node
+                if request_field(tree, len(before.encode())):
+                    continue
         refuse(name)
 
 
@@ -344,8 +386,12 @@ class Transfer(unittest.TestCase):
         callers = found - declarations.keys() - {OPERATIONS + "tests/fixtures/earlier-arguments.json"}
         files = {path: self.present[path][2] for path in callers}
         data = changeset._blobs(self.root, set(files.values()))
+        prior = tree(self.root, EARLIER_ENTRY)
+        earlier_names = {json.loads(blob(self.root, EARLIER_ENTRY, path))["name"] for path in prior
+                         if path.startswith(OPERATIONS + "declarations/")}
         for path, key in files.items():
-            other_declarations(path, data[key], names)
+            unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
+            other_declarations(path, data[key], names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
             for suffix, duplicate in [
@@ -364,6 +410,53 @@ class Transfer(unittest.TestCase):
                 with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations("product/unused/" + suffix, duplicate, names)
             other_declarations("product/caller.rs", f'fn client() {{ list.operation("{name}"); }}'.encode(), names)
+
+    def test_dispatchers_cannot_look_like_requests_or_test_inputs(self):
+        names = {json.loads(blob(self.root, self.head, p))["name"] for p in self.present
+                 if p.startswith(OPERATIONS + "declarations/")}
+        for name in sorted(names):
+            for path, source in [
+                ("app/index.ts", "export const operations = { KIND: applyValue };"),
+                ("app/index.ts", "export const handlers = { KIND(a: unknown) { return edit(a); } };"),
+                ("app/index.ts", "export interface Ops { KIND(a: unknown): void; }"),
+                ("app/index.ts", 'const entries = [{change_kind: "KIND", run: applyValue}];'),
+                ("app/index.ts", 'const entries = [{"operation": "KIND", handler: applyValue}];'),
+                ("api.js", 'const entries = [{operation: "KIND", id: "a", arguments: {}, run: applyValue}];'),
+                ("extra.py", 'REGISTRY = [{"operation": "KIND", "handler": apply_value}]'),
+                ("kinds.sh", "KINDS=(KIND another)"),
+                ("kinds.toml", '[operations.KIND]\nhandler = "apply"'),
+                ("kinds.toml", 'operations.KIND = "apply"'),
+                ("extra.json", '{"operations":[{"operation":"KIND","arguments":{"type":"object"},'
+                               '"description":"Set field","dispatch":"apply_value"}]}'),
+                ("extra.json", '{"id":"c","operation":"KIND","arguments":{},"action":"mutate"}'),
+                ("src/map.rs", 'const T: &[Entry] = &[Entry { change_kind: "KIND", run: action }];'),
+                ("src/map.rs", '#![cfg(test)]\nstatic MAP: &[(&str, fn())] = &[("KIND", handler)];'),
+                ("tests/map.rs", 'const MAP: &[(&str, fn())] = &[("KIND", handler)];'),
+                ("tests/map.rs", 'let table = [("KIND", handler as fn(&mut Model))];'),
+                ("tests/map.rs", 'let table = HashMap::from([("KIND", handler as fn())]);'),
+                ("tests/map.rs", 'registry.create("KIND", handler);'),
+                ("tests/map.rs", 'let required = ["KIND"]; register_all(&required);'),
+                ("tests/map.rs", 'for op in ["KIND"] { register(op); }'),
+                ("tests/map.rs", 'for k in ["KIND"] { route(model, k); }'),
+                ("tests/map.rs", 'if op == "KIND" { assert!(ok); handle_value(); }'),
+                ("tests/map.rs", 'match op { "KIND" => assert!(apply(model).is_ok()), _ => () }'),
+            ]:
+                with self.subTest(operation=name, source=source), self.assertRaisesRegex(ValueError, "second declaration"):
+                    other_declarations("product/" + path, source.replace("KIND", name).encode(), names)
+            for path, request in [
+                ("app/index.ts", 'invoke({id: "c1", operation: "KIND", arguments: {target: "n1"}});'),
+                ("app/index.ts", 'list.operation("KIND")'),
+                ("caller.rs", 'fn run() { let step = Call { id: "c1", operation: "KIND", arguments }; }'),
+                ("caller.rs", 'fn run() { let step = json!({"id":"1","operation":"KIND","arguments":args}); }'),
+                ("caller.json", '{"id":"q","operation":"KIND","arguments":{"target":"n1"}}'),
+            ]:
+                other_declarations("product/" + path, request.replace("KIND", name).encode(), names)
+        for path in REVIEWED_CALLERS:
+            if path in self.present:
+                source = blob(self.root, self.head, path)
+                extra = b'\nconst DISPATCH: &[(&str, fn())] = &[("' + min(names).encode() + b'", handler)];'
+                with self.subTest(changed_caller=path), self.assertRaisesRegex(ValueError, "second declaration"):
+                    other_declarations(path, source + extra, names)
 
     def test_only_the_held_editor_can_check_or_apply_a_change(self):
         files = {path: obj[2] for path, obj in self.present.items()
@@ -508,6 +601,9 @@ class Transfer(unittest.TestCase):
         path = OPERATIONS + selection.DECLARATION
         checks = selection.parse(path, blob(self.root, self.head, path).decode())
         transfer, = [c for c in checks if "product.checks.operation_transfer" in c.argv]
+        for path in ["product/app/index.ts", "product/window/other/commands.js", "product/crates/new/tests/map.rs",
+                     "product/extra/catalog.yaml", "product/checks/operation_examples.py"]:
+            self.assertTrue(transfer.matches(path), path)
         output = StringIO()
         with redirect_stdout(output):
             selection.report(selection.Plan(set(), (transfer,), False, ()), [transfer])
