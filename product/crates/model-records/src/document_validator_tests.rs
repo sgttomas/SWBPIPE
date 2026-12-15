@@ -37,7 +37,8 @@ fn blocks(document: &Value, code: &str, path: &str) {
     let input = serde_json::to_string(document).unwrap();
     for result in [Model::open(&input), empty.changed_text(&input)] {
         let issues = result.unwrap_err();
-        assert!(issues.iter().any(|d| d.is_blocking() && d.code == code && d.path == path), "{issues:?}");
+        let names: Vec<_> = issues.iter().map(|d| (d.code, d.severity, d.path.as_str())).collect();
+        assert!(names.contains(&(code, SEVERITY_BLOCKING, path)), "{issues:?}");
     }
     let found = findings(document);
     let blocking: Vec<_> = found.iter().filter(|item| item.1 == SEVERITY_BLOCKING).collect();
