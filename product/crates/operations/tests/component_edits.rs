@@ -820,3 +820,86 @@ fn changing_a_reducers_outlet_or_material_invalidates_only_the_derived_choice() 
         assert_eq!(editor.model().stored(), original.stored());
     }
 }
+
+#[test]
+fn matching_a_bend_respects_both_sweeps_and_the_carried_angle_tolerance() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let curve = |id: &str, radius, angle| {
+            let mut data = bend();
+            data["radius"] = q(radius, "m");
+            data["angle"] = q(angle, "rad");
+            insert("bend", id, data)
+        };
+        let small_radius = 1. / (0.5e-6_f64).sin();
+        for (name, radius, angle) in [
+            ("large-sweep", 2., 5. * std::f64::consts::PI / 3.),
+            ("boundary", small_radius, 2e-6),
+            ("near", 1. / (0.15_f64).sin(), 0.3 + 0.75e-6),
+            ("relative", 1. / (1.25_f64).sin(), 2.5 - 2e-6),
+        ] {
+            let step = curve(name, radius, angle);
+            apply(&mut editor, actor, &step);
+            assert_entered(&editor, &step, actor);
+        }
+        reject(&mut editor, actor, &curve("outside", small_radius, 2.01e-6));
+        reject(
+            &mut editor,
+            actor,
+            &curve("full", 1e8, std::f64::consts::TAU),
+        );
+        let tip = create(
+            "create_node",
+            "tip",
+            0,
+            json!({"x":q(500.,"mm"),"y":q(0.,"m"),"z":q(0.,"m")}),
+        );
+        let mut short = curve("short", 0.25, std::f64::consts::PI);
+        short["arguments"]["values"]["to_node"] = json!("tip");
+        let mut at = factors("inside", "short", "along");
+        at["arguments"]["values"]["distance"] = q(0.75, "m");
+        apply(&mut editor, actor, &json!([tip, short, at]));
+        assert_entered(&editor, &at, actor);
+    }
+}
+
+#[test]
+fn an_unfinished_bend_uses_no_invented_radius_or_angle() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for missing in ["angle", "radius"] {
+            let mut raw: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+            let fitting = raw["records"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|r| r["id"] == "fitting")
+                .unwrap();
+            fitting["fields"].as_object_mut().unwrap().remove(missing);
+            let original =
+                open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+            apply(
+                &mut editor,
+                actor,
+                &edit("node", "bend-end", json!({"x":q(3.,"m")})),
+            );
+            assert_eq!(editor.model().get("fitting"), original.get("fitting"));
+        }
+        let mut raw: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+        let fitting = raw["records"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == "fitting")
+            .unwrap();
+        fitting["fields"]["radius"]["entered"]["value"] = q(0., "m");
+        let original =
+            open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, original, ()).unwrap();
+        let mut at = factors("zero", "fitting", "along");
+        at["arguments"]["values"]["distance"] = q(0., "m");
+        assert!(reject(&mut editor, actor, &at).contains("no usable arc length"));
+    }
+}
