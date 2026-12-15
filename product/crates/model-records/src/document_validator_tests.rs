@@ -24,6 +24,21 @@ fn findings(document: &Value) -> Vec<(&'static str, &'static str, String)> {
 /// Exactly one blocking finding, with this code at this path.
 #[track_caller]
 fn blocks(document: &Value, code: &str, path: &str) {
+    use crate::model::{Attribution, Author, Draft, Model, Origin, Record};
+    let empty = Model::from_records(Draft {
+        schema_version: crate::model::definition::MODEL.version.clone(),
+        project: Record {
+            id: "example".into(), kind: "project".into(), fields: Default::default(), kept: vec![],
+            source: Attribution { origin: Origin::Entered {}, author: Author::Person,
+                                  pending: false, confirmation: None, note: None },
+        },
+        records: vec![],
+    }).unwrap();
+    let input = serde_json::to_string(document).unwrap();
+    for result in [Model::open(&input), empty.changed_text(&input)] {
+        let issues = result.unwrap_err();
+        assert!(issues.iter().any(|d| d.is_blocking() && d.code == code && d.path == path), "{issues:?}");
+    }
     let found = findings(document);
     let blocking: Vec<_> = found.iter().filter(|item| item.1 == SEVERITY_BLOCKING).collect();
     assert!(

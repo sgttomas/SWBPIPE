@@ -63,7 +63,7 @@ fn unique(values: &[String]) -> bool {
 
 fn sourced(source: &Attribution) -> bool {
     let identified = match &source.origin {
-        Origin::Entered => true,
+        Origin::Entered {} => true,
         Origin::Carried { record, field } => nonblank(record) && nonblank(field),
         Origin::Imported { file, record } => nonblank(file) && nonblank(record),
         Origin::Proposed { proposal } => nonblank(proposal),
@@ -155,12 +155,12 @@ fn issues(data: &Draft) -> Findings {
     for record in records.clone() {
         known.insert(record.id.as_str(), record);
         for id in std::iter::once(&record.id).chain(record.kept.iter().map(|a| &a.id)) {
-            if !nonblank(id) || !ids.insert(id) {
+            if !nonblank(id) || id.trim() != id || !ids.insert(id) {
                 check.problem(
                     record,
                     "id",
                     "MODEL-IDENTITY",
-                    format!("Missing or repeated identity {id}"),
+                    format!("Blank, padded or repeated identity {id}"),
                 );
             }
         }

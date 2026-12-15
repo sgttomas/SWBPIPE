@@ -12,7 +12,7 @@ pub mod definition;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Origin {
-    Entered,
+    Entered {},
     Carried {
         record: String,
         field: String,
@@ -213,9 +213,17 @@ impl Model {
         Ok(next)
     }
 
+    /// An operation supplying text must keep number tokens intact until validation.
+    pub fn changed_text(&self, input: &str) -> Result<Self, Vec<DocumentDiagnostic>> {
+        let next = Self::open(input)?;
+        document_validator::preserved(self, &next)?;
+        Ok(next)
+    }
+
     pub fn from_records(data: Draft) -> Result<Self, Vec<DocumentDiagnostic>> {
         document_validator::validate_records(&data)?;
-        let saved = canonical(&serde_json::to_string(&data).unwrap())?;
+        // Why: Only finite quantities and typed original bytes can reach serialization.
+        let saved = canonical(&serde_json::to_string(&data).unwrap()).unwrap();
         let index = data
             .records
             .iter()
