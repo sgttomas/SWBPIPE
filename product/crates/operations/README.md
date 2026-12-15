@@ -353,7 +353,9 @@ and the destination node. The other end stays fixed. A replacement
 orientation and rechecks absolute stations. Supports and actions on a
 node stay with the node. Resolve a replacement joint, pressure-region
 membership or a terminal at the departing end before moving it.
-An outside pipe can join a pressure region only at a declared terminal.
+A terminal can refer to a pipe directly or appear in the pipe's list of
+ends. Its node or stated position locates it. An outside pipe can join
+a pressure region only at a declared terminal.
 Member actions, end factors, wind fractions and assignments stay on
 their pipe. Reconnecting can change their physical positions and the
 length under a full-span load. Check the resulting layout before applying.
@@ -372,7 +374,10 @@ kernel. The two legs keep their own identities and the arc joins their
 line between them. The legs must agree on the properties used for the
 bend. New values from those legs belong to the actor inserting the bend
 and appear in the receipt. A marker retains its own stated properties
-and their sources. A conflict with the legs prevents conversion.
+and their sources. The editor compares entered quantities in common units.
+It preserves a value stated only on the marker. A conflicting answer or
+line prevents conversion. Filling a missing material or section clears
+any stale section weight and its dependent basis.
 Release attachments on the corner or the legs that would
 need to be located again before trimming them. The receipt includes
 the retired corner, both tangents, both edited legs, the bend and any

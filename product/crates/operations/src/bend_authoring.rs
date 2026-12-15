@@ -90,9 +90,6 @@ pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
 fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
 pub(crate) fn norm(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
@@ -101,7 +98,8 @@ pub(crate) fn unit(a: Vec3) -> Option<Vec3> {
     (length.is_finite() && length > 0.0).then(|| a.map(|v| v / length))
 }
 pub(crate) fn tangent_slope(incoming: Vec3, outgoing: Vec3) -> f64 {
-    norm(cross(incoming, outgoing)) / (1.0 + dot(incoming, outgoing))
+    // Why: Adding one to the dot product loses the remaining angle near a reversal.
+    norm(sub(incoming, outgoing)) / norm(sub(incoming, negate(outgoing)))
 }
 pub(crate) fn valid_turn(angle: f64) -> bool {
     angle > TANGENCY_TOLERANCE_RAD && angle < std::f64::consts::PI - 1.0e-9

@@ -1,12 +1,11 @@
 //! Reconnect one end or trim two incident straight pipes to a circular bend.
 use super::{
-    catalogue::identified, choices::target, component, creation, fields, record, source,
-    write_fields, Values,
+    catalogue::identified, component, creation, fields, record, source, write_fields, Values,
 };
 use crate::bend_authoring::{norm, sub, tangent_slope, unit, valid_turn, ANGLE_MATCH};
 use crate::geometry_operations::convert;
 use open_pipe_stress_canonical_json::model::{
-    Author, Datum, Draft, Entry, Model, Quantity, Record,
+    definition::MODEL, Author, Datum, Draft, Entry, Model, Quantity, Record,
 };
 use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
@@ -63,6 +62,15 @@ impl Connection {
         id: &str,
         author: Author,
     ) -> Result<Written, String> {
+        let moving = locate(data, id, "pipe")?;
+        let key = match self.end {
+            PipeEnd::From => "from_node",
+            PipeEnd::To => "to_node",
+        };
+        if moving.text(key) != Some(&self.previous) {
+            return Err(format!("Expected {id}.{key} to be {}", self.previous));
+        }
+        check_terminals(data, moving, &self.previous)?;
         for row in &data.records {
             if row.text("replaces_span") == Some(id)
                 || row
@@ -79,30 +87,33 @@ impl Connection {
                     ));
                 }
             }
-            if row.kind == "end"
-                && row.text("element") == Some(id)
-                && row.text("node") == Some(&self.previous)
-            {
-                return Err(format!(
-                    "{} still locates the end at {}",
-                    row.id, self.previous
-                ));
-            }
         }
-        let pipe = target(data, id, "pipe")?;
-        let key = match self.end {
-            PipeEnd::From => "from_node",
-            PipeEnd::To => "to_node",
-        };
-        if pipe.text(key) != Some(&self.previous) {
-            return Err(format!("Expected {id}.{key} to be {}", self.previous));
-        }
+        let pipe = record(data, id).unwrap();
         let mut values = Values::from([(key.into(), Datum::Text(self.node.clone()))]);
         if let Some(y) = self.local_y {
             reference(&mut values, y);
         }
         Ok(write_fields(pipe, &values, author))
     }
+}
+
+fn check_terminals(data: &Draft, pipe: &Record, node: &str) -> Result<(), String> {
+    let ends = pipe.list("ends").unwrap_or_default();
+    for end in data.records.iter().filter(|r| r.kind == "end") {
+        if end.text("element") == Some(&pipe.id) || ends.contains(&end.id) {
+            let moving = match end.text("node") {
+                Some(id) => id == node,
+                None => {
+                    let at = locate(data, node, "node").unwrap();
+                    creation::position(end)? == creation::position(at)?
+                }
+            };
+            if moving {
+                return Err(format!("{} still locates the end at {node}", end.id));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn interior(data: &Draft, region: &Record, members: &[String], node: &str) -> bool {
@@ -300,7 +311,7 @@ impl Corner {
 
     fn check_references(&self, data: &Draft) -> Result<(), String> {
         for row in &data.records {
-            if row.kind == "line" {
+            if ["line", "end"].contains(&row.kind.as_str()) {
                 continue;
             }
             for leg in [&self.incoming, &self.outgoing] {
@@ -368,12 +379,17 @@ impl Corner {
         let outgoing = locate(data, &self.outgoing, "pipe")?;
         let (in_key, a) = direction(data, incoming, &self.node)?;
         let (out_key, b) = direction(data, outgoing, &self.node)?;
+        check_terminals(data, incoming, &self.node)?;
+        check_terminals(data, outgoing, &self.node)?;
         let geometry = turn(a, creation::position(corner)?, b, radius)?;
         let mut bend = self.bend(data, id, author)?;
         check_angle(&bend, geometry.angle)?;
         let line = owner(data, incoming);
         if line != owner(data, outgoing) {
             return Err("The straight legs belong to different lines".into());
+        }
+        if owner(data, &bend).is_some_and(|name| Some(name) != line) {
+            return Err(format!("{id} already belongs to a different line"));
         }
         let line = line.map(str::to_owned);
         let mut values = Values::new();
@@ -389,18 +405,21 @@ impl Corner {
             "coating_density",
             "exposed_to_wind",
         ] {
-            if incoming.entered(key) != outgoing.entered(key) {
+            if !agrees(incoming, outgoing, key)? {
                 return Err(format!("Corner legs disagree on {key}"));
             }
             if let Some(answer) = incoming.entered(key) {
-                if let Some(prior) = bend.entered(key) {
-                    if !super::same_stored_value(prior, answer) {
+                if bend.entered(key).is_some() {
+                    if !agrees(incoming, &bend, key)? {
                         return Err(format!("{id} disagrees with the legs on {key}"));
                     }
                 } else {
                     values.insert(key.into(), answer.clone());
                 }
             }
+        }
+        if values.contains_key("section") || values.contains_key("material") {
+            fields::invalidate_weight(&mut bend);
         }
         values.extend([
             ("from_node".into(), Datum::Text(self.tangent_in.clone())),
@@ -484,6 +503,16 @@ impl Corner {
     }
 }
 
+fn agrees(a: &Record, b: &Record, key: &str) -> Result<bool, String> {
+    if let (Some(_), Some(_)) = (a.quantity(key), b.quantity(key)) {
+        let domain = &MODEL.types[&MODEL.records["pipe"].fields[key]];
+        let dimension = Dimension::from_schema_value(&domain.of[0]).unwrap();
+        let magnitude = |row| creation::normalized(row, key, dimension, creation::Range::Signed);
+        return Ok(magnitude(a)? == magnitude(b)?);
+    }
+    Ok(a.entered(key) == b.entered(key))
+}
+
 fn check_angle(marker: &Record, angle: f64) -> Result<(), String> {
     if marker.entered("angle").is_some() {
         let existing =
@@ -564,6 +593,13 @@ mod tests {
             check_angle(&marker, outside).unwrap_err(),
             "original conflicts with the corner angle"
         );
+        write_fields(
+            &mut marker,
+            &Values::from([("angle".into(), quantity(0.25, "rad"))]),
+            Author::Person,
+        );
+        check_angle(&marker, 0.250_000_9).unwrap();
+        assert!(check_angle(&marker, 0.250_001_1).is_err());
         check_tangent("first", 0.001).unwrap();
         assert_eq!(
             check_tangent("last", f64::from_bits(0.001_f64.to_bits() + 1)).unwrap_err(),

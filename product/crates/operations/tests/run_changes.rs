@@ -887,3 +887,218 @@ fn reconnecting_an_outside_pipe_requires_an_explicit_terminal_at_the_region_node
         }
     }
 }
+
+#[test]
+fn completing_a_marker_invalidates_only_a_weight_whose_inputs_change() {
+    let list = catalogue();
+    let mut command = corner();
+    command["arguments"]["corner"]["mode"] = json!("convert");
+    for actor in AUTHORS {
+        for omitted in ["section", "material", "neither"] {
+            let mut raw = draw(false, false, true);
+            let by = row(&mut raw, "sweep")["source"].clone();
+            let field = |value: Value| json!({"entered":{"value":value,"source":by}});
+            let fields = &mut row(&mut raw, "sweep")["fields"];
+            for key in ["section", "material"] {
+                if key != omitted {
+                    fields[key] = field(json!(key));
+                }
+            }
+            fields["section_weight"] = field(q(12.34, "N/m"));
+            fields["bare_basis"] = field(json!("from_section"));
+            fields["conversion_basis"] = field(json!("force_per_length"));
+            fields["conversion_gravity"] = field(q(9.81, "m/s^2"));
+            let before = Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            let changes = apply(&mut editor, actor, &command);
+            let arc = editor.model().get("sweep").unwrap();
+            for key in ["section_weight", "conversion_basis"] {
+                assert_eq!(
+                    arc.entered(key).is_some(),
+                    omitted == "neither",
+                    "{omitted} {key}"
+                );
+            }
+            for key in ["bare_basis", "conversion_gravity"] {
+                assert_eq!(arc.fields[key], before.get("sweep").unwrap().fields[key]);
+            }
+            for key in ["material", "section"] {
+                assert_eq!(changes[0].entries.contains_key(key), key == omitted);
+            }
+            assert_eq!(
+                restore(editor.model(), &changes[0]).stored(),
+                before.stored()
+            );
+        }
+    }
+}
+
+#[test]
+fn terminals_may_be_linked_from_either_side_and_located_by_node_or_position() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for named in [true, false] {
+            for forward in [false, true] {
+                for moving in [true, false] {
+                    let mut raw = draw(false, false, false);
+                    let at = if moving { "C" } else { "A" };
+                    let mut end = if named {
+                        json!({"node":at})
+                    } else {
+                        json!({"x":q(if moving{5.}else{0.},"m"),"y":q(0.,"ft"),"z":q(0.,"mm")})
+                    };
+                    if forward {
+                        let by = raw["project"]["source"].clone();
+                        row(&mut raw, "first")["fields"]["ends"] =
+                            json!({"entered":{"source":by,"value":["nozzle"]}});
+                    } else {
+                        end["element"] = json!("first");
+                    }
+                    attach(&mut raw, "end", "nozzle", end);
+                    let before = Model::open(&raw.to_string()).unwrap();
+                    let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+                    let step = move_end("first", "to", "C", "other");
+                    if moving {
+                        assert!(reject(&mut editor, actor, &step).contains("nozzle"));
+                        reject(&mut editor, actor, &corner());
+                        let earlier = json!({"id":"rename","operation":"rename_node","arguments":{"target":"other","values":{"name":"test"}}});
+                        reject(&mut editor, actor, &json!([earlier, step]));
+                    } else {
+                        let receipt = apply(&mut editor, actor, &step);
+                        assert_eq!(editor.model().get("nozzle"), before.get("nozzle"));
+                        assert_eq!(
+                            restore(editor.model(), &receipt[0]).stored(),
+                            before.stored()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn marker_ownership_and_physically_equal_thicknesses_survive_conversion() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut raw = draw(false, false, true);
+        let by = raw["project"]["source"].clone();
+        let field = |v: Value| json!({"entered":{"source":by,"value":v}});
+        for (id, t) in [
+            ("first", q(50., "mm")),
+            ("next", q(0.05, "m")),
+            ("sweep", q(0.05, "m")),
+        ] {
+            row(&mut raw, id)["fields"]["insulation_thickness"] = field(t);
+        }
+        let mut step = corner();
+        step["arguments"]["corner"]["mode"] = json!("convert");
+        let before = Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        apply(&mut editor, actor, &step);
+        assert_eq!(
+            editor.model().get("sweep").unwrap().fields["insulation_thickness"],
+            before.get("sweep").unwrap().fields["insulation_thickness"]
+        );
+        attach(&mut raw, "line", "other-line", json!({}));
+        row(&mut raw, "sweep")["fields"]["line"] = field(json!("other-line"));
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &step).contains("line"));
+        for leg in ["first", "next"] {
+            row(&mut raw, leg)["fields"]
+                .as_object_mut()
+                .unwrap()
+                .remove("line");
+        }
+        row(&mut raw, "L")["fields"]["elements"] = field(json!([]));
+        row(&mut raw, "other-line")["fields"]["elements"] = field(json!(["sweep"]));
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &step).contains("line"));
+    }
+}
+
+#[test]
+fn near_reversals_use_the_available_leg_length_without_losing_the_radius() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for delta in [0.0005_f64, 0.0001] {
+            let mut raw = draw(false, false, false);
+            row(&mut raw, "A")["fields"]["x"]["entered"]["value"] = q(-50000., "m");
+            row(&mut raw, "C")["fields"]["x"]["entered"]["value"] = q(0., "m");
+            row(&mut raw, "B")["fields"]["x"]["entered"]["value"] = q(-50000. * delta.cos(), "m");
+            row(&mut raw, "B")["fields"]["y"]["entered"]["value"] = q(50000. * delta.sin(), "m");
+            let mut step = corner();
+            step["arguments"]["corner"]["radius"] = q(1., "m");
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            apply(&mut editor, actor, &step);
+            let tangent = editor.model().get("T1").unwrap();
+            let distance = 1. / (0.5 * delta).tan();
+            assert!((tangent.quantity("x").unwrap().value + distance).abs() < 2e-14 * distance);
+            let sweep = editor
+                .model()
+                .get("sweep")
+                .unwrap()
+                .quantity("angle")
+                .unwrap();
+            assert!((sweep.value - (std::f64::consts::PI - delta)).abs() < 1e-14);
+        }
+    }
+}
+
+#[test]
+fn a_trim_rechecks_each_terminal_and_the_same_quantity_from_all_three_records() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (leg, at) in [("first", "A"), ("next", "B")] {
+            let mut raw = draw(false, false, false);
+            attach(&mut raw, "end", "socket", json!({"element":leg,"node":at}));
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            apply(&mut editor, actor, &corner());
+            assert_eq!(editor.model().get("socket").unwrap().text("node"), Some(at));
+            row(&mut raw, "socket")["fields"]["node"]["entered"]["value"] = json!("C");
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            assert!(reject(&mut editor, actor, &corner()).contains("socket"));
+        }
+        for bad in ["first", "next", "sweep"] {
+            let mut raw = draw(false, false, true);
+            let by = raw["project"]["source"].clone();
+            for leg in ["first", "next", "sweep"] {
+                let value = if leg == bad {
+                    q(1e308, "lb/in^3")
+                } else {
+                    q(12., "kg/m^3")
+                };
+                row(&mut raw, leg)["fields"]["coating_density"] =
+                    json!({"entered":{"source":by,"value":value}});
+            }
+            let mut step = corner();
+            step["arguments"]["corner"]["mode"] = json!("convert");
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            let message = reject(&mut editor, actor, &step);
+            assert!(
+                message.contains(&format!("{bad}.coating_density")),
+                "{message}"
+            );
+        }
+        let mut raw = draw(false, false, false);
+        attach(&mut raw, "end", "unknown", json!({"element":"first"}));
+        let step = move_end("first", "to", "C", "other");
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &step).contains("unknown.x"));
+        let by = raw["project"]["source"].clone();
+        for key in ["x", "y", "z"] {
+            row(&mut raw, "unknown")["fields"][key] =
+                json!({"entered":{"source":by,"value":q(0.,"m")}});
+        }
+        row(&mut raw, "C")["fields"]
+            .as_object_mut()
+            .unwrap()
+            .remove("z");
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &step).contains("C.z"));
+    }
+}
