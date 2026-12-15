@@ -673,3 +673,21 @@ fn only_a_load_can_declare_case_membership_and_the_case_must_be_named() {
         }
     }
 }
+
+#[test]
+fn a_contributed_entry_cannot_overwrite_a_weight_source_or_its_decision() {
+    let files = Resources::new();
+    for name in [
+        "bare_basis",
+        "conversion_basis",
+        "conversion_gravity",
+        "imported_weight",
+        "section_weight",
+    ] {
+        let spec = json!({"name":"write","description":"Try a reserved field",
+          "effect":{"action":"enter","record":"pipe","fields":["name",name]},
+          "example":{"target":"pipe","values":{"name":"Test"}}});
+        files.write("edit.json", &spec);
+        assert!(files.open().is_err(), "published {name}");
+    }
+}

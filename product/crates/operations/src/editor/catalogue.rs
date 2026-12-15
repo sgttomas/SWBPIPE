@@ -115,6 +115,16 @@ fn association(kind: &str, case: Option<&str>) -> bool {
     }
 }
 
+fn direct_field(field: &str) -> Result<(), String> {
+    match field {
+        "imported_weight" | "section_weight" | "conversion_gravity" | "conversion_basis"
+        | "bare_basis" => Err(format!(
+            "{field} requires the actual weight source or an explicit selection"
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Definition {
     fn check(&self) -> Result<(), String> {
         if !crate::is_valid_schema_id(&self.name) || self.description.trim().is_empty() {
@@ -124,6 +134,7 @@ impl Definition {
             Action::Enter { record, fields } => {
                 let kind = model_kind(record)?;
                 for field in fields {
+                    direct_field(field)?;
                     if !kind.fields.contains_key(field) {
                         return Err(format!("Unknown field {field} on {record}"));
                     }
@@ -182,12 +193,17 @@ impl Definition {
                     case,
                     ..
                 },
-            ) if association(record, case.as_deref()) => Ok(Edit::Model(ModelEdit::Create(
-                record,
-                *position,
-                values,
-                case.as_deref(),
-            ))),
+            ) if association(record, case.as_deref()) => {
+                for key in values.keys() {
+                    direct_field(key)?;
+                }
+                Ok(Edit::Model(ModelEdit::Create(
+                    record,
+                    *position,
+                    values,
+                    case.as_deref(),
+                )))
+            }
             (Action::Delete { record }, Arguments::Delete { case, .. })
                 if case.is_none() || association(record, case.as_deref()) =>
             {
