@@ -139,6 +139,9 @@ fn full() -> Draft {
                 ("wind_span", "start_fraction") => q(0.1, "1"),
                 ("wind_span", "end_fraction") => q(0.7, "1"),
                 ("wind_load", "elements") => list(&["valve"]),
+                ("wind_load", "uniform_pressure") | ("case", "modulus_basis_temperature") => {
+                    continue
+                }
                 ("support", "constant_load" | "snubber_response" | "snubber_stiffness") => continue,
                 ("case", "resisted_loads") => list(&["seismic_load", "occasional_load"]),
                 ("test_values", "reuse_pressure" | "reuse_contents" | "reuse_temperature") => {
@@ -173,7 +176,12 @@ fn full() -> Draft {
     put(&mut snubber, "snubber_response", text("elastic"));
     put(&mut snubber, "snubber_stiffness", q(1.3e6, "N/m"));
     data.records.push(snubber);
-    data.records.push(record("case", "other"));
+    let mut flat = record("wind_load", "uniform");
+    put(&mut flat, "uniform_pressure", q(240., "Pa"));
+    data.records.push(flat);
+    let mut other = record("case", "other");
+    put(&mut other, "modulus_basis_temperature", q(165., "degC"));
+    data.records.push(other);
     let mut second = record("test_values", "reused");
     for (name, id) in [
         ("case", "other"),
@@ -1931,4 +1939,93 @@ fn wind_exposure_distinguishes_whole_partial_empty_and_unanswered() {
     );
     put(&mut data.records[0], "spans", list(&["whole"]));
     refuses(data, "MODEL-VALUE", "wind_load[wind].spans");
+}
+#[test]
+fn a_case_selects_material_points_by_one_shared_basis_or_an_interpolation_temperature() {
+    let mut case = record("case", "C");
+    put(&mut case, "modulus_basis", text("hot"));
+    let mut items = vec![case, record("material_basis", "hot")];
+    for (material, id, e, unit) in [
+        ("steel", "point1", 180., "GPa"),
+        ("second", "point2", 80., "GPa"),
+    ] {
+        let mut point = record("material_point", id);
+        put(&mut point, "basis", text("hot"));
+        put(&mut point, "material", text(material));
+        put(&mut point, "temperature", q(175., "degC"));
+        put(&mut point, "elastic_modulus", q(e, unit));
+        items.extend([record("material", material), point]);
+    }
+    let mut data = draft(items);
+    let original = round_trip(&data);
+    assert_eq!(
+        original.get("C").unwrap().text("modulus_basis"),
+        Some("hot")
+    );
+    let mut duplicate = data.records[3].clone();
+    duplicate.id = "another".into();
+    let mut repeated = data.clone();
+    repeated.records.push(duplicate);
+    refuses(
+        repeated,
+        "MODEL-ASSIGNMENT",
+        "material_point[another].material",
+    );
+    let mut bad = data.clone();
+    put(&mut bad.records[0], "modulus_basis", text("point1"));
+    refuses(bad, "MODEL-VALUE", "case[C].modulus_basis");
+    put(
+        &mut data.records[0],
+        "modulus_basis_temperature",
+        q(210., "degF"),
+    );
+    let issue = refuses(
+        data.clone(),
+        "MODEL-MODULUS",
+        "case[C].modulus_basis_temperature",
+    );
+    assert!(issue.message.contains("named basis"));
+    data.records[0].fields.remove("modulus_basis");
+    let interpolated = round_trip(&data);
+    let choice = interpolated.get("C").unwrap();
+    assert!(choice.text("modulus_basis").is_none());
+    assert_eq!(
+        choice.entered("modulus_basis_temperature"),
+        Some(&q(210., "degF"))
+    );
+    assert!(choice.text("temperature_condition").is_none());
+}
+
+#[test]
+fn a_uniform_wind_is_explicit_and_separate_from_a_profile() {
+    let mut load = record("wind_load", "W");
+    put(&mut load, "uniform_pressure", q(355., "Pa"));
+    put(&mut load, "shape_factor", q(0.8, "1"));
+    let mut data = draft(vec![load, record("wind_profile", "profile")]);
+    let flat = round_trip(&data);
+    assert!(flat.get("W").unwrap().text("profile").is_none());
+    put(&mut data.records[0], "profile", text("profile"));
+    let issue = refuses(data.clone(), "MODEL-WIND", "wind_load[W].uniform_pressure");
+    assert!(issue.message.contains("profile"));
+    data.records[0].fields.remove("uniform_pressure");
+    let variable = round_trip(&data);
+    assert_eq!(variable.get("W").unwrap().text("profile"), Some("profile"));
+    assert_eq!(
+        variable.get("W").unwrap().entered("shape_factor"),
+        Some(&q(0.8, "1"))
+    );
+}
+
+#[test]
+fn a_tee_keeps_distinct_factors_for_the_header_and_the_branch() {
+    let mut data = draft(vec![record("tee", "tee")]);
+    for (id, k) in [("header", 1.4), ("branch", 2.15)] {
+        let mut factor = record("intensification", id);
+        put(&mut factor, "element", text("tee"));
+        put(&mut factor, "place", text(id));
+        put(&mut factor, "in_plane", q(k, "1"));
+        put(&mut factor, "out_of_plane", q(k + 0.25, "1"));
+        data.records.push(factor)
+    }
+    round_trip(&data);
 }

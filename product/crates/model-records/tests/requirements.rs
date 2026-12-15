@@ -93,6 +93,14 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
         "radius:length flexibility_in_plane:dimensionless flexibility_out_of_plane:dimensionless",
     );
     fields("intensification","element:element_ref place:station distance:length in_plane:dimensionless out_of_plane:dimensionless");
+    domain("station", Form::Choice, "start end along header branch");
+    domain("material_basis_ref", Form::Reference, "material_basis");
+    fields("material_basis", "name:text");
+    fields("material_point", "basis:material_basis_ref");
+    fields(
+        "case",
+        "modulus_basis:material_basis_ref modulus_basis_temperature:temperature",
+    );
     for kind in ["valve", "flange"] {
         fields(kind, "use_pipe_section:switch");
     }
@@ -177,6 +185,10 @@ fn each_run_has_its_own_condition_and_separate_test_inputs() {
         "profile:wind_profile_ref elevation:length pressure:pressure speed:velocity",
     );
     fields("wind_load","profile:wind_profile_ref direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless elements:element_list spans:wind_span_list");
+    fields(
+        "wind_load",
+        "uniform_pressure:pressure shape_factor:dimensionless",
+    );
     domain("wind_span_list", Form::References, "wind_span");
     fields(
         "wind_span",

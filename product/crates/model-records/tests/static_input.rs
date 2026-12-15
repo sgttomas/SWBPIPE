@@ -487,6 +487,23 @@ fn invalid_aggregate_operands_are_editable_and_do_not_change_a_case_input() {
 }
 
 #[test]
+fn the_straight_solver_cannot_discard_a_material_selection() {
+    for selection in ["modulus_basis", "modulus_basis_temperature"] {
+        let mut data = loaded(1000.);
+        if selection == "modulus_basis" {
+            data.records.push(row("material_basis", "operating"));
+            text(get(&mut data, "case"), selection, "operating");
+        } else {
+            q(get(&mut data, "case"), selection, 175., "degC");
+        }
+        assert_eq!(
+            input(data).unwrap_err(),
+            format!("case[case].{selection} has no static mapping yet")
+        );
+    }
+}
+
+#[test]
 fn a_direct_load_and_operating_assignment_cannot_trigger_a_silent_choice() {
     for (member, kind, field, direct, selected, unit) in [
         (

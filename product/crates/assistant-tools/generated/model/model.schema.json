@@ -2149,6 +2149,35 @@
       ],
       "type": "object"
     },
+    "Field_material_basis_ref": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "material_basis"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_material_law": {
       "additionalProperties": false,
       "properties": {
@@ -3140,6 +3169,7 @@
                 "start",
                 "end",
                 "along",
+                "header",
                 "branch"
               ]
             }
@@ -3868,6 +3898,9 @@
           "$ref": "#/$defs/Record_material"
         },
         {
+          "$ref": "#/$defs/Record_material_basis"
+        },
+        {
           "$ref": "#/$defs/Record_material_point"
         },
         {
@@ -4580,6 +4613,12 @@
             },
             "loads": {
               "$ref": "#/$defs/Field_load_set"
+            },
+            "modulus_basis": {
+              "$ref": "#/$defs/Field_material_basis_ref"
+            },
+            "modulus_basis_temperature": {
+              "$ref": "#/$defs/Field_temperature"
             },
             "name": {
               "$ref": "#/$defs/Field_text"
@@ -5793,12 +5832,53 @@
       ],
       "type": "object"
     },
+    "Record_material_basis": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "notes": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "tags": {
+              "$ref": "#/$defs/Field_tags"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+          "type": "string"
+        },
+        "kind": {
+          "const": "material_basis"
+        },
+        "source": {
+          "$ref": "#/$defs/Attribution"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
     "Record_material_point": {
       "additionalProperties": false,
       "properties": {
         "fields": {
           "additionalProperties": false,
           "properties": {
+            "basis": {
+              "$ref": "#/$defs/Field_material_basis_ref"
+            },
             "density": {
               "$ref": "#/$defs/Field_density"
             },
@@ -8243,11 +8323,17 @@
             "profile": {
               "$ref": "#/$defs/Field_wind_profile_ref"
             },
+            "shape_factor": {
+              "$ref": "#/$defs/Field_dimensionless"
+            },
             "spans": {
               "$ref": "#/$defs/Field_wind_span_list"
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"
+            },
+            "uniform_pressure": {
+              "$ref": "#/$defs/Field_pressure"
             }
           },
           "required": [],

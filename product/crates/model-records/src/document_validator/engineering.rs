@@ -211,6 +211,7 @@ fn issues(data: &Draft) -> Findings {
             }
         }
         let pair = match record.kind.as_str() {
+            "material_point" => Some(("basis", "material")),
             "operating_values" => Some(("condition", "element")),
             "test_values" => Some(("case", "element")),
             "support_choice" => Some(("case", "support")),
@@ -304,7 +305,31 @@ impl Validator {
                 }
             }
             "support" => self.hanger(record),
-            "case" => self.snubbers(record),
+            "case" => {
+                self.snubbers(record);
+                if record.entered("modulus_basis").is_some()
+                    && record.entered("modulus_basis_temperature").is_some()
+                {
+                    self.problem(
+                        record,
+                        "modulus_basis_temperature",
+                        "MODEL-MODULUS",
+                        "Choose a named basis or an interpolation temperature".into(),
+                    );
+                }
+            }
+            "wind_load" => {
+                if record.entered("profile").is_some()
+                    && record.entered("uniform_pressure").is_some()
+                {
+                    self.problem(
+                        record,
+                        "uniform_pressure",
+                        "MODEL-WIND",
+                        "Choose a wind profile or a uniform pressure".into(),
+                    );
+                }
+            }
             "test_values" => self.reuse(record, known),
             _ => {}
         }

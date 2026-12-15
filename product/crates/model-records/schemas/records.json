@@ -67,12 +67,13 @@
     "curve_scale": {"form": "choice", "of": ["linear", "log"]},
     "spectrum_x": {"form": "choice", "of": ["frequency", "period"]},
     "spectrum_y": {"form": "choice", "of": ["acceleration", "g_multiple"]},
-    "station": {"form": "choice", "of": ["start", "end", "along", "branch"]},
+    "station": {"form": "choice", "of": ["start", "end", "along", "header", "branch"]},
     "translation": {"form": "choice", "of": ["UX", "UY", "UZ"]},
     "restraints": {"form": "set", "of": ["UX", "UY", "UZ", "RX", "RY", "RZ"]},
     "parts": {"form": "set", "of": ["pipe", "contents", "insulation", "lining", "coating", "components"]},
     "node_ref": {"form": "reference", "of": ["node"]},
     "material_ref": {"form": "reference", "of": ["material"]},
+    "material_basis_ref": {"form": "reference", "of": ["material_basis"]},
     "section_ref": {"form": "reference", "of": ["section"]},
     "line_ref": {"form": "reference", "of": ["line"]},
     "support_ref": {"form": "reference", "of": ["support"]},
@@ -270,9 +271,15 @@
       "groups": ["identity_labels", "numbered", "properties"],
       "fields": {"constitutive_basis": "constitutive_basis", "datum_temperature": "temperature", "expansion_law": "material_law"}
     },
+    "material_basis": {"groups": ["identity_labels"], "fields": {}},
     "material_point": {
       "groups": ["identity_labels", "properties"],
-      "fields": {"material": "material_ref", "temperature": "temperature", "engineering_strain": "dimensionless"}
+      "fields": {
+        "material": "material_ref",
+        "basis": "material_basis_ref",
+        "temperature": "temperature",
+        "engineering_strain": "dimensionless"
+      }
     },
     "section": {
       "groups": ["identity_labels", "numbered", "section_properties"],
@@ -484,7 +491,12 @@
     },
     "wind_load": {
       "groups": ["identity_labels", "loading", "element_target", "direction"],
-      "fields": {"profile": "wind_profile_ref", "spans": "wind_span_list"}
+      "fields": {
+        "profile": "wind_profile_ref",
+        "uniform_pressure": "pressure",
+        "shape_factor": "dimensionless",
+        "spans": "wind_span_list"
+      }
     },
     "wind_span": {
       "groups": ["identity_labels"],
@@ -522,6 +534,8 @@
       "groups": ["identity_labels", "numbered", "category"],
       "fields": {
         "loads": "load_set",
+        "modulus_basis": "material_basis_ref",
+        "modulus_basis_temperature": "temperature",
         "temperature_condition": "condition_ref",
         "pressure_condition": "condition_ref",
         "contents_condition": "condition_ref",

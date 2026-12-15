@@ -218,7 +218,16 @@ Choices that define the product:
   Keep the signed axis and force per length of an added weight. A wind
   load can identify whole elements and multiple exposed spans on a single
   element, with start and end fractions measured from its start. Preserve
-  the difference between no choice and an explicitly empty list.
+  the difference between no choice and an explicitly empty list. A uniform
+  wind pressure and a profile are alternative inputs. Keep the entered
+  shape factor, without assuming a pressure or an elevation.
+- Preserve the material selections used by the earlier solver. A named
+  basis identifies one point for each material that uses it. Each point
+  has its own identity. This lets different materials share the selection
+  without sharing a record identity. A case may instead specify the
+  temperature for interpolation. This is separate from a thermal load.
+  At a branch, the header and the branch can have distinct intensification
+  factors (P-21a and P-22).
 - An offered hanger setting is still unanswered. The straight static
   entry can use the existing hanger law only when each applicable case
   explicitly selects it for that hanger. DEL-03-03 owns the other
