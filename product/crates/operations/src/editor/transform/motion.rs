@@ -28,7 +28,8 @@ fn put(values: &mut Values, key: &str, number: f64, unit: &str) {
     );
 }
 
-pub(super) struct Motion<'a> {
+#[derive(Clone, Copy)]
+pub(in crate::editor) struct Motion<'a> {
     description: &'a Value,
     movement: Transform,
 }
@@ -60,7 +61,7 @@ impl<'a> Motion<'a> {
         })
     }
 
-    pub(super) fn translated(&self) -> bool {
+    fn translated(&self) -> bool {
         if let Transform::Translate(_) = self.movement {
             true
         } else {
@@ -68,7 +69,7 @@ impl<'a> Motion<'a> {
         }
     }
 
-    pub(super) fn reflected(&self) -> bool {
+    fn reflected(&self) -> bool {
         if let Transform::Mirror { .. } = self.movement {
             true
         } else {
@@ -77,21 +78,39 @@ impl<'a> Motion<'a> {
     }
 
     fn position(&self, row: &Record, values: &mut Values) -> Result<(), String> {
-        creation::position(row)?;
+        let metres = creation::position(row)?;
         let keys = ["x", "y", "z"];
         let lengths = keys.map(|name| row.quantity(name).unwrap());
-        let common = &lengths[0].unit;
-        let transform = Transform::parse(self.description, common).map_err(|e| e.message)?;
-        let lengths_in = |q: &Quantity| in_units(q.value, &q.unit, common, Dimension::Length);
-        let before = [
-            lengths_in(lengths[0])?,
-            lengths_in(lengths[1])?,
-            lengths_in(lengths[2])?,
-        ];
+        if let Transform::Translate(_) = self.movement {
+            let offset = &self.description["translation"];
+            let unit = offset["unit"].as_str().unwrap();
+            for (key, q) in keys.into_iter().zip(lengths) {
+                let step = in_units(
+                    offset[key].as_f64().unwrap(),
+                    unit,
+                    &q.unit,
+                    Dimension::Length,
+                )?;
+                if step != 0. {
+                    put(values, key, q.value + step, &q.unit);
+                }
+            }
+            return Ok(());
+        }
+        let first = &lengths[0].unit;
+        let (transform, before, unit) = if lengths.iter().all(|q| q.unit == *first) {
+            (
+                Transform::parse(self.description, first).map_err(|e| e.message)?,
+                lengths.map(|q| q.value),
+                first.as_str(),
+            )
+        } else {
+            (self.movement, metres, "m")
+        };
         let after = transform.point(before);
-        for (i, q) in lengths.iter().enumerate() {
+        for (i, q) in lengths.into_iter().enumerate() {
             if before[i] != after[i] {
-                let value = in_units(after[i], common, &q.unit, Dimension::Length)?;
+                let value = in_units(after[i], unit, &q.unit, Dimension::Length)?;
                 put(values, keys[i], value, &q.unit);
             }
         }
@@ -194,14 +213,6 @@ impl<'a> Motion<'a> {
     }
 
     fn support(&self, row: &Record, values: &mut Values) -> Result<(), String> {
-        self.vector(
-            row,
-            values,
-            "direction",
-            Dimension::Dimensionless,
-            false,
-            false,
-        )?;
         if let Some(key) = row.text("stiffness_axis") {
             values.insert(
                 "stiffness_axis".into(),
@@ -271,32 +282,20 @@ impl<'a> Motion<'a> {
         Ok(())
     }
 
-    fn connector(&self, row: &Record, values: &mut Values) -> Result<(), String> {
-        for key in ["end_i_offset", "end_j_offset", "reference_translation"] {
-            self.vector(row, values, key, Dimension::Length, true, false)?;
-        }
-        self.vector(
-            row,
-            values,
-            "reference_rotation",
-            Dimension::Angle,
-            true,
-            true,
-        )?;
-        if self.reflected() {
-            // Why: In the new local frame the work matrix changes by the signs of both coordinates.
-            let negative = ["tz", "rx", "ry"];
-            for (key, _) in row.fields.range("work_".to_owned()..) {
-                if let Some(pair) = key.strip_prefix("work_") {
-                    let (a, b) = pair.split_once('_').unwrap();
-                    if negative.contains(&a) != negative.contains(&b) {
-                        let q = row.quantity(key).unwrap();
+    fn reflect_work(row: &Record, values: &mut Values) {
+        // Why: In the new local frame the work matrix changes by the signs of both coordinates.
+        let negative = ["tz", "rx", "ry"];
+        for key in row.fields.keys() {
+            if let Some(pair) = key.strip_prefix("work_") {
+                let (a, b) = pair.split_once('_').unwrap();
+                if negative.contains(&a) != negative.contains(&b) {
+                    let q = row.quantity(key).unwrap();
+                    if q.value != 0. {
                         put(values, key, -q.value, &q.unit);
                     }
                 }
             }
         }
-        Ok(())
     }
 
     pub(super) fn values(&self, row: &Record) -> Result<Values, String> {
@@ -309,20 +308,12 @@ impl<'a> Motion<'a> {
         if self.translated() {
             return Ok(changes);
         }
+        use Dimension::{
+            Acceleration, Angle, Dimensionless, Force, ForcePerLength, Length, Moment,
+        };
         let local = row.text("axes") == Some("local");
-        match row.kind.as_str() {
+        let groups: &[(&str, Dimension, bool, bool)] = match row.kind.as_str() {
             "pipe" | "expansion_joint" => {
-                self.vector(
-                    row,
-                    &mut changes,
-                    "local_y",
-                    Dimension::Dimensionless,
-                    false,
-                    false,
-                )?;
-                for key in ["offset", "centre_of_gravity"] {
-                    self.vector(row, &mut changes, key, Dimension::Length, false, false)?;
-                }
                 if let Some(axis) = row.text("added_weight_axis") {
                     changes.insert(
                         "added_weight_axis".into(),
@@ -330,74 +321,55 @@ impl<'a> Motion<'a> {
                     );
                 }
                 if row.kind == "expansion_joint" {
-                    self.connector(row, &mut changes)?;
+                    if self.reflected() {
+                        Self::reflect_work(row, &mut changes);
+                    }
+                    for (key, basis, axial) in [
+                        ("end_i_offset", Length, false),
+                        ("end_j_offset", Length, false),
+                        ("reference_translation", Length, false),
+                        ("reference_rotation", Angle, true),
+                    ] {
+                        self.vector(row, &mut changes, key, basis, true, axial)?;
+                    }
                 }
+                &[
+                    ("local_y", Dimensionless, false, false),
+                    ("offset", Length, false, false),
+                    ("centre_of_gravity", Length, false, false),
+                ]
             }
-            "support" => self.support(row, &mut changes)?,
-            "point_load" | "occasional_load" => {
-                self.vector(row, &mut changes, "force", Dimension::Force, local, false)?;
-                self.vector(row, &mut changes, "moment", Dimension::Moment, local, true)?;
-                self.vector(
-                    row,
-                    &mut changes,
-                    "eccentricity",
-                    Dimension::Length,
-                    local,
-                    false,
-                )?;
+            "support" => {
+                self.support(row, &mut changes)?;
+                &[("direction", Dimensionless, false, false)]
             }
-            "distributed_load" => self.vector(
-                row,
-                &mut changes,
-                "",
-                Dimension::ForcePerLength,
-                local,
-                false,
-            )?,
-            "imposed_motion" => {
-                self.vector(
-                    row,
-                    &mut changes,
-                    "movement",
-                    Dimension::Length,
-                    false,
-                    false,
-                )?;
-                self.vector(row, &mut changes, "rotation", Dimension::Angle, false, true)?;
+            "point_load" | "occasional_load" => &[
+                ("force", Force, local, false),
+                ("moment", Moment, local, true),
+                ("eccentricity", Length, local, false),
+            ],
+            "distributed_load" => &[("", ForcePerLength, local, false)],
+            "imposed_motion" => &[
+                ("movement", Length, false, false),
+                ("rotation", Angle, false, true),
+            ],
+            "seismic_load" => &[
+                ("acceleration", Acceleration, false, false),
+                ("g", Dimensionless, false, false),
+            ],
+            "wind_load" => &[("direction", Dimensionless, false, false)],
+            "joint_axes" => {
+                self.frame(row, &mut changes)?;
+                &[]
             }
-            "seismic_load" => {
-                self.vector(
-                    row,
-                    &mut changes,
-                    "acceleration",
-                    Dimension::Acceleration,
-                    false,
-                    false,
-                )?;
-                self.vector(
-                    row,
-                    &mut changes,
-                    "g",
-                    Dimension::Dimensionless,
-                    false,
-                    false,
-                )?;
-            }
-            "wind_load" => self.vector(
-                row,
-                &mut changes,
-                "direction",
-                Dimension::Dimensionless,
-                false,
-                false,
-            )?,
-            "joint_axes" => self.frame(row, &mut changes)?,
-            "tie_rod" => {
-                for key in ["offset_i", "offset_j"] {
-                    self.vector(row, &mut changes, key, Dimension::Length, true, false)?;
-                }
-            }
-            _ => {}
+            "tie_rod" => &[
+                ("offset_i", Length, true, false),
+                ("offset_j", Length, true, false),
+            ],
+            _ => &[],
+        };
+        for &(key, basis, relative, axial) in groups {
+            self.vector(row, &mut changes, key, basis, relative, axial)?;
         }
         Ok(changes)
     }

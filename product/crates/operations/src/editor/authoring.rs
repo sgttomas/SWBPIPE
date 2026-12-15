@@ -176,7 +176,9 @@ pub(super) fn edit(
             corner.insert(data, target, author, &mut related, radius)?
         }
         ModelEdit::Split(plan) => plan.insert(original, data, target, author, &mut related)?,
-        ModelEdit::Transform(run) => run.apply(original, data, target, author, &mut related)?,
+        ModelEdit::Transform(run, motion) => {
+            run.apply(original, data, target, author, &mut related, motion)?
+        }
         ModelEdit::Section(section, copy) => {
             super::fields::section(data, target, section, copy, author, &mut related)?
         }

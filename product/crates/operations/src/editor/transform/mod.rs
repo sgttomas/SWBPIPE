@@ -2,7 +2,7 @@
 //! membership from the original document before changing any references.
 mod motion;
 use super::{catalogue::identified, component, fields, source, write_fields, Values};
-use motion::Motion;
+pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
     Author, Datum, Draft, Entry, Model, Origin, Record,
@@ -32,7 +32,7 @@ pub struct Run {
 }
 
 impl Run {
-    pub(super) fn check(&self, target: &str) -> Result<(), String> {
+    pub(super) fn check(&self, target: &str) -> Result<Motion<'_>, String> {
         if self.pipes.first().map(String::as_str) != Some(target) {
             return Err("The target must be the first pipe in the selection".into());
         }
@@ -55,7 +55,7 @@ impl Run {
                 }
             }
         }
-        Motion::resolve(&self.transform).map(drop)
+        Motion::resolve(&self.transform)
     }
 
     fn selection(&self, model: &Model) -> Result<Ids, String> {
@@ -88,8 +88,8 @@ impl Run {
         target: &str,
         author: Author,
         related: &mut Vec<String>,
+        movement: Motion<'_>,
     ) -> Result<BTreeMap<String, Entry>, String> {
-        let movement = Motion::resolve(&self.transform)?;
         let mut selected = self.selection(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
         let mut used = data.identities();
@@ -191,15 +191,15 @@ impl Run {
     }
 
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {
+        for id in &self.pipes {
+            let name = self.identities.as_ref().map_or(id, |map| &map[id]);
+            component::check_span(model, model.get(name).unwrap())?;
+        }
         for id in related {
             let row = model.get(id).unwrap();
             if row.kind == "node" {
                 fields::check_incident_spans(model, row)?;
             }
-        }
-        for id in &self.pipes {
-            let name = self.identities.as_ref().map_or(id, |map| &map[id]);
-            component::check_span(model, model.get(name).unwrap())?;
         }
         Ok(())
     }

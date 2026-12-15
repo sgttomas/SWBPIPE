@@ -492,6 +492,7 @@ fn split(model: &Value, intent: &Value, payload: &Value, unit: &str) -> Result<G
     })
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Transform {
     Translate(Vec3),
     Rotate {

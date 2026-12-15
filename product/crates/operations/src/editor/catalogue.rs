@@ -211,7 +211,7 @@ pub(super) enum ModelEdit<'a> {
     Reconnect(&'a super::routing::Connection),
     Corner(&'a super::routing::Corner, f64),
     Split(&'a super::split::Split),
-    Transform(&'a super::transform::Run),
+    Transform(&'a super::transform::Run, super::transform::Motion<'a>),
     Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
@@ -458,8 +458,8 @@ impl Definition {
                 Ok(Edit::Model(ModelEdit::Split(split)))
             }
             (Action::Transform {}, Arguments::Transform { run, target }) => {
-                run.check(target)?;
-                Ok(Edit::Model(ModelEdit::Transform(run)))
+                let motion = run.check(target)?;
+                Ok(Edit::Model(ModelEdit::Transform(run, motion)))
             }
             (
                 Action::SelectRecord {},
