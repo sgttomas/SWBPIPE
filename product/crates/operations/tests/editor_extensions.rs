@@ -1,6 +1,8 @@
 #[path = "support/editor.rs"]
 mod fixture;
 use fixture::document;
+#[path = "support/opened_records.rs"]
+mod opened_records;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
 use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Document, Editor};
@@ -389,14 +391,7 @@ fn shipped_operations_and_examples_match_the_package() {
             let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
             assert_eq!(offered, expected);
             let original = example_document();
-            let mut sources = open_pipe_stress_operation_applier::editor::Sources::default();
-            sources
-                .add_library(
-                    "sample",
-                    "opened-library.json",
-                    include_bytes!("fixtures/opened-library.json"),
-                )
-                .unwrap();
+            let mut sources = opened_records::sources();
             sources.layout(&["bound-pipe", "next-row"]).unwrap();
             let mut editor = Editor::new(&list, original.clone(), Limit::default())
                 .unwrap()

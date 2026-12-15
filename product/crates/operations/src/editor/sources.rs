@@ -1,12 +1,11 @@
 //! Inputs supplied by the native host. A call selects a value without supplying its attribution.
 use super::{parse, record, same_stored_value, Call, Change, Document, Editor, Values};
-use crate::library_apply::native::Library;
 use open_pipe_stress_canonical_json::model::{Author, Draft, Entry, Model, Origin, Record};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub(super) enum Selection<'a> {
-    Library(&'a str, &'a str),
+    Provided(&'a str, &'a str),
     Above(&'a str),
     Offer(&'a str),
 }
@@ -17,22 +16,28 @@ pub(super) struct Selected {
     pub origin: Origin,
 }
 
-/// Opened libraries and the row order provided by the layout table.
+pub(crate) trait RecordProvider: Send + Sync {
+    fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String>;
+}
+
+/// Open record providers and the row order supplied by the layout table.
 /// These are native inputs to a session, never parameters of a model edit.
 #[derive(Default)]
 pub struct Sources {
-    libraries: BTreeMap<String, Library>,
+    providers: BTreeMap<String, Box<dyn RecordProvider>>,
     above: BTreeMap<String, String>,
 }
 
 impl Sources {
-    /// Bind one session key to an already supplied library. The bytes include its version.
-    pub fn add_library(&mut self, key: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
-        if key.is_empty() || key.trim() != key || self.libraries.contains_key(key) {
-            return Err(format!("Invalid or repeated library key {key}"));
+    pub(crate) fn add_provider(
+        &mut self,
+        key: &str,
+        provider: impl RecordProvider + 'static,
+    ) -> Result<(), String> {
+        if key.is_empty() || key.trim() != key || self.providers.contains_key(key) {
+            return Err(format!("Invalid or repeated provider key {key}"));
         }
-        self.libraries
-            .insert(key.into(), Library::read(file, bytes)?);
+        self.providers.insert(key.into(), Box::new(provider));
         Ok(())
     }
 
@@ -61,10 +66,10 @@ impl Sources {
             .get(target)
             .ok_or_else(|| format!("Unknown record {target}"))?;
         let (values, origin) = match selection {
-            Selection::Library(key, entry) => self
-                .libraries
+            Selection::Provided(key, entry) => self
+                .providers
                 .get(key)
-                .ok_or_else(|| format!("No open library {key}"))?
+                .ok_or_else(|| format!("No open record provider {key}"))?
                 .select(&row.kind, entry)?,
             Selection::Above(field) => self.carry(model, row, field)?,
             Selection::Offer(field) => {
@@ -89,9 +94,10 @@ impl Sources {
     }
 
     fn carry(&self, model: &Model, row: &Record, field: &str) -> Result<(Values, Origin), String> {
+        let is_element = |kind: &str| kind == "pipe" || super::component::is_component(kind);
         let element = match row.kind.as_str() {
-            "pipe"
-                if [
+            kind if is_element(kind)
+                && [
                     "material",
                     "section",
                     "installation_temperature",
@@ -124,8 +130,8 @@ impl Sources {
             .above
             .get(element)
             .ok_or_else(|| format!("No row above {element}"))?;
-        let from = if row.kind == "pipe" {
-            model.get(id).filter(|source| source.kind == "pipe")
+        let from = if is_element(&row.kind) {
+            model.get(id).filter(|source| is_element(&source.kind))
         } else {
             let condition = super::creation::required(row, "condition")?;
             model.records().records.iter().find(|other| {

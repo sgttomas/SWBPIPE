@@ -11,6 +11,7 @@ mod load;
 mod sources;
 mod support;
 use catalogue::{Edit, ModelEdit};
+pub(crate) use sources::RecordProvider;
 pub use sources::Sources;
 
 pub use catalogue::{Action, Arguments, Catalogue, Definition, RecordKinds, Values};
@@ -243,7 +244,24 @@ impl<'a, D: Document> Editor<'a, D> {
         let target = change.target.as_str();
         let mut candidate = self.model.records().clone();
         let mut changes = authoring::edit(&mut candidate, target, edit, change.author, &change.id)?;
+        let from_layout = if let Some(Origin::Carried { .. }) = &origin {
+            true
+        } else {
+            false
+        };
         if let Some(origin) = origin {
+            if let ModelEdit::Create(_, _, _, Some(case)) = edit {
+                // Why: Adding an imported action writes the case list as well as the action.
+                let case = record(&mut candidate, case).unwrap();
+                case.fields
+                    .get_mut("loads")
+                    .unwrap()
+                    .entered
+                    .as_mut()
+                    .unwrap()
+                    .source
+                    .origin = origin.clone();
+            }
             sources::attribute(
                 &self.model,
                 &mut candidate,
@@ -258,6 +276,9 @@ impl<'a, D: Document> Editor<'a, D> {
             .map_err(|issues| issues[0].message.clone())?;
         choices::pressure_choice(&self.model, &next)?;
         match edit {
+            ModelEdit::Modify(kind, ..) if from_layout && kind != "operating_values" => {
+                creation::carried(&next, next.get(target).unwrap())?
+            }
             ModelEdit::Modify(_, values, remove) => {
                 fields::check(&next, next.get(target).unwrap(), values, remove)?
             }

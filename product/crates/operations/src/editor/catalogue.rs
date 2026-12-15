@@ -91,7 +91,7 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default_record: Option<String>,
     },
-    Library {},
+    SelectRecord {},
     Offer {},
     Carry {},
     AssignSection {},
@@ -139,9 +139,9 @@ pub enum Arguments {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remove: Option<Vec<String>>,
     },
-    Library {
+    SelectRecord {
         target: String,
-        library: String,
+        provider: String,
         entry: String,
     },
     AssignSection {
@@ -207,7 +207,7 @@ impl Arguments {
             | Self::Create { target, .. }
             | Self::Delete { target, .. }
             | Self::Modify { target, .. }
-            | Self::Library { target, .. }
+            | Self::SelectRecord { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
             | Self::Weight { target, .. }
@@ -417,13 +417,14 @@ impl Definition {
                 values,
                 remove.as_deref().unwrap_or_default(),
             ),
-            (Action::Library {}, Arguments::Library { library, entry, .. })
-                if identified(library) && identified(entry) =>
-            {
-                Ok(Edit::Selected(super::sources::Selection::Library(
-                    library, entry,
-                )))
-            }
+            (
+                Action::SelectRecord {},
+                Arguments::SelectRecord {
+                    provider, entry, ..
+                },
+            ) if identified(provider) && identified(entry) => Ok(Edit::Selected(
+                super::sources::Selection::Provided(provider, entry),
+            )),
             (Action::Offer {}, Arguments::Select { field, .. }) if identified(field) => {
                 Ok(Edit::Selected(super::sources::Selection::Offer(field)))
             }

@@ -626,7 +626,7 @@ mod held_records {
     }
     fn select(target: &str, entry: &str) -> Value {
         json!({"operation":"apply_library_record","id":format!("select-{target}"),
-            "arguments":{"target":target,"library":"sample","entry":entry}})
+            "arguments":{"target":target,"provider":"sample","entry":entry}})
     }
     fn valve() -> Value {
         let q = |n, unit: &str| json!({"value":n,"unit":unit});
@@ -760,7 +760,7 @@ mod held_records {
             let step = select("fitting", "bend-factors");
             let first = apply(&mut editor, actor, &step);
             let mut second = step.clone();
-            second["arguments"]["library"] = json!("other");
+            second["arguments"]["provider"] = json!("other");
             let next = apply(&mut editor, actor, &second);
             for (receipt, digest) in [(&first, DIGEST), (&next, changed_digest.as_str())] {
                 assert_eq!(
@@ -797,6 +797,16 @@ mod held_records {
                 late["id"] = json!("late");
                 reject(&mut editor, actor, &json!([step, late]));
             }
+        for (key, entry) in [
+            ("", "record"),
+            ("sample", " "),
+            (" sample", "record"),
+            ("sample", "record "),
+        ] {
+            let bad = json!({"id":"pick","operation":"apply_library_record",
+                "arguments":{"target":"fitting","provider":key,"entry":entry}});
+            assert!(reject(&mut editor, actor, &bad).contains("Arguments do not match"));
+        }
             for key in [
                 "origin",
                 "file",
@@ -919,5 +929,82 @@ mod held_records {
             );
         }
         reject(&mut base, Author::Person, &select("node", "branch"));
+    }
+
+    #[test]
+    fn a_library_cannot_mix_modifiers_with_a_stale_source_or_give_a_body_weight_to_a_bend() {
+        let q = |value, unit: &str| json!({"value":value,"unit":unit});
+        let mut sources = Sources::default();
+        let record = |kind: &str, values: Value| json!({"version":"v1","records":{"item":{"kind":kind,"values":values}}});
+        for (kind, values) in [
+            (
+                "bend",
+                json!({"flexibility_in_plane":q(2.4,"1"),"modifier_source":"Partial"}),
+            ),
+            (
+                "bend",
+                json!({"flexibility_out_of_plane":q(2.4,"1"),"modifier_source":"Partial"}),
+            ),
+            (
+                "bend",
+                json!({"flexibility_in_plane":q(1.25,"1"),"flexibility_out_of_plane":q(1.4,"1")}),
+            ),
+            ("branch", json!({"flexibility_factor":q(2.,"1")})),
+            ("valve", json!({"linear_stiffness":q(20.,"N/m")})),
+            ("flange", json!({"rotational_stiffness":q(30.,"N*m/rad")})),
+            ("valve", json!({"stiffness_scale":q(2.,"1")})),
+            ("valve", json!({"component_weight":q(-1.,"kg")})),
+        ] {
+            let spec = record(kind, values);
+            assert!(
+                sources
+                    .add_library("trial", SOURCE, spec.to_string().as_bytes())
+                    .is_err(),
+                "{spec}"
+            );
+        }
+        for kind in ["bend", "branch", "tee", "expansion_joint"] {
+            let spec = record(kind, json!({"component_weight":q(50.,"N")}));
+            assert!(
+                sources
+                    .add_library("trial", SOURCE, spec.to_string().as_bytes())
+                    .is_err(),
+                "{spec}"
+            );
+        }
+    }
+
+    #[test]
+    fn rigid_weight_keeps_the_selected_mass_or_force_unit_and_scaling_source() {
+        let list = catalogue();
+        let mut sources = Sources::default();
+        let data = json!({"version":"trial-2","records":{
+            "mass":{"kind":"valve","values":{"component_weight":{"value":65.,"unit":"kg"},
+                "stiffness_scale":{"value":1.5,"unit":"1"},"modifier_source":"Scale reference"}},
+            "force":{"kind":"valve","values":{"component_weight":{"value":640.,"unit":"N"}}}
+        }});
+        sources
+            .add_library("sample", SOURCE, data.to_string().as_bytes())
+            .unwrap();
+        let base = Editor::new(&list, held::document(), ())
+            .unwrap()
+            .with_sources(sources);
+        for actor in AUTHORS {
+            let mut editor = base.clone();
+            apply(&mut editor, actor, &valve());
+            for (id, value, unit) in [("mass", 65., "kg"), ("force", 640., "N")] {
+                let change = apply(&mut editor, actor, &select("valve", id));
+                let valve = editor.model().get("valve").unwrap();
+                let weight = valve.quantity("component_weight").unwrap();
+                assert_eq!((weight.value, weight.unit.as_str()), (value, unit));
+                assert_eq!(valve.quantity("stiffness_scale").unwrap().value, 1.5);
+                assert_eq!(valve.text("modifier_source"), Some("Scale reference"));
+                assert_eq!(change[0].entries["component_weight"].source.author, actor);
+                assert_eq!(
+                    change[0].entries["component_weight"].source.pending,
+                    actor == Author::Assistant
+                );
+            }
+        }
     }
 }
