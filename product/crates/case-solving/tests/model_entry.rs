@@ -262,3 +262,37 @@ fn constant_effort_is_applied_in_full_or_the_engineering_entry_refuses_it() {
         }
     }
 }
+
+#[test]
+fn no_inactive_hanger_axis_can_be_reported_as_a_solved_restraint() {
+    for family in [
+        "constant_effort_support",
+        "variable_spring_hanger",
+        "spring_hanger",
+    ] {
+        let mut data = suspended(family);
+        list(get(&mut data, "hanger"), "restraints", &["RX", "UZ"]);
+        q(get(&mut data, "tip-action"), "moment_x", 1000., "N*m");
+        data.records
+            .push(behaviour("choice", "case", "hanger", "as_designed"));
+        let model = Model::from_records(data).unwrap();
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            match solve_straight_model(&Model::open(model.stored()).unwrap(), mode) {
+                Err(message) => {
+                    assert!(message.contains("support[hanger].restraints"), "{message}")
+                }
+                Ok(result) => {
+                    let response = serde_json::to_value(result).unwrap();
+                    panic!(
+                        "{family} returned {} with RX stated and tip rotation {} rad",
+                        response["status"]["mechanics"],
+                        reading(&response, "result:disp:tip:rx", "tip", "rad")
+                    );
+                }
+            }
+        }
+    }
+}
