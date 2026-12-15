@@ -223,10 +223,7 @@ fn rejects_bad_syntax_ambiguous_names_and_unrepresentable_numbers() {
 fn historical_limits_are_evidence_only() {
     use open_pipe_stress_canonical_json::binary64::MAX_NUMBER_BYTES;
     let token = format!("1.{}", "0".repeat(MAX_NUMBER_BYTES - 2));
-    let exact = format!(
-        r#"{{"key with a prefix":[-{token_prefix},{token}]}}"#,
-        token_prefix = "12.5"
-    );
+    let exact = format!(r#"{{"key with a prefix":[-12.5,{token}]}}"#);
     assert_eq!(
         canonical_json_binary64_v1_text(&exact).unwrap(),
         canonical(&exact).text()
@@ -252,5 +249,27 @@ fn historical_limits_are_evidence_only() {
             canonical_json_binary64_v1_text(token).unwrap_err(),
             format!("BINARY64-JSON-{code}")
         );
+    }
+}
+
+#[test]
+fn a_declared_bound_is_distinct_from_a_wrong_kind_or_non_integer() {
+    let checked = |text: &str| Canonical::declared(text, |_| Some(-1..=3));
+    for value in ["-2", "4", "1.5e1"] {
+        assert_eq!(
+            checked(value).unwrap_err(),
+            "BINARY64-JSON-EXACT-INTEGER-RANGE"
+        );
+    }
+    assert_eq!(
+        checked("3.00000000000000001").unwrap_err(),
+        "BINARY64-JSON-EXACT-INTEGER-TOKEN"
+    );
+    assert_eq!(
+        checked("2.99").unwrap_err(),
+        "BINARY64-JSON-EXACT-INTEGER-TOKEN"
+    );
+    for value in ["-1", "3"] {
+        assert_eq!(checked(value).unwrap().text(), value);
     }
 }

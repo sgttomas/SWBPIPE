@@ -114,6 +114,7 @@ class ExtractionTests(unittest.TestCase):
               patch.object(replay, "models", return_value={}),
               patch.object(replay, "requests", return_value=(12, [None] * 4610)) as requests,
               patch.object(replay, "bound_records", return_value=dict.fromkeys(range(1839))),
+              patch.object(extraction.numbers, "compare", return_value={}),
               patch.object(replay, "conversions", side_effect=lambda _: Counter()),
               patch.object(extraction, "ThreadPoolExecutor") as threads,
               patch.object(extraction.held, "verify") as held):

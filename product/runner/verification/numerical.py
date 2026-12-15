@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import extraction, prepare, record_move, recovery, replay
+from . import extraction, numbers, prepare, record_move, recovery, replay
 from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -65,7 +65,7 @@ def check_publications(before, after):
 
 
 def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False):
-    records_move = extraction.closing(root, old, new) or repeat_extraction
+    records_move = extraction.closing(root, old, new) or repeat_extraction or numbers.introduced(root, old, new)
     transfer = first_move or records_move
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)

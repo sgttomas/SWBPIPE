@@ -4,7 +4,6 @@
 use super::{error, Parser};
 use crate::ecma_number_to_string;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 /// One spelling for a model, its saved state and its content identifier.
@@ -25,10 +24,7 @@ impl Canonical {
     ) -> Result<Self, String> {
         let mut parser = Parser {
             input,
-            offset: 0,
-            nodes: 0,
-            path_bytes: 0,
-            numbers: BTreeMap::new(),
+            ..Parser::default()
         };
         let mut tree = Tree::default();
         let mut path = Vec::new();

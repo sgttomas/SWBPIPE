@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from product.checks import departures, structure
 from product.reference.archive import encode
-from . import held, replay
+from . import held, numbers, replay
 from .expected import live
 from .expected.population import require
 
@@ -17,11 +17,11 @@ def closing(root, base, head):
     return before != after
 
 
-def check(pair, builds, metadata, records):
+def check(pair, builds, metadata, records, stored=None):
     row, request = pair
     key = row["id"]
     try:
-        counts = replay.solve(row, request, builds, metadata, records.get(key, {}))
+        counts = replay.solve(row, request, builds, metadata, records.get(key, {}), stored=stored)
         if "pressure_contract" in request["model"]:
             counts["declared"] += 1
         else:
@@ -48,10 +48,11 @@ def compare(builds, jobs=2):
     typed, wire = replay.requests(rows, builds, after)
     replay.same(typed, 12, "typed nonfinite refusal controls")
     replay.same(len(wire), 4610, "wire requests")
+    stored = numbers.compare(builds, rows)
     counts = replay.conversions(builds)
     counts.update(requests=len(records), typed_controls=typed)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for result in pool.map(lambda pair: check(pair, builds, metadata, records), wire):
+        for result in pool.map(lambda pair: check(pair, builds, metadata, records, stored[pair[0]["id"]]), wire):
             counts.update(result)
     for name, total in dict(requests=1839, cases=2155, values=1194056, json_requests=4610,
                             declared=2756, undeclared=1854, typed_alternatives=33,

@@ -44,7 +44,8 @@ class Build:
         argv = [self.profile / "openpipestress-runner", verb, "--input", "-", *options]
         if self.original:
             argv.append("--explicit-local-private-intent")
-        proc = subprocess.run(argv, input=encode(body), stdout=subprocess.PIPE, cwd=self.root)
+        data = body if isinstance(body, bytes) else encode(body)
+        proc = subprocess.run(argv, input=data, stdout=subprocess.PIPE, cwd=self.root)
         if proc.returncode not in (0, 1, 2):
             proc.check_returncode()
         if self.original:
@@ -197,8 +198,10 @@ def bound_records(root, rows):
     return records
 
 
-def check_bound(build, key, request, metadata, cases, *, solved=None):
+def check_bound(build, key, request, metadata, cases, *, solved=None, stored=None):
     body = {"request": metadata, "solve": {"preview_model": request}}
+    if stored is not None:
+        body = b'{"request":' + encode(metadata) + b',"solve":{"preview_model":' + stored + b'}}'
     envelope = build.command("solve", body)[1]["mechanics_envelope"]
     if solved is not None:
         same(encode(envelope), encode(solved), "runner and value entry")
@@ -226,7 +229,7 @@ def recorded(build, metadata, jobs):
     return counts
 
 
-def solve(row, request, builds, metadata, cases):
+def solve(row, request, builds, metadata, cases, *, stored=None):
     old, new = builds
     key, original = row["id"], row["request"]
     plain = encode(original)
@@ -235,6 +238,8 @@ def solve(row, request, builds, metadata, cases):
     earlier = old.call("value", plain)
     current = new.call("value", data)
     same(earlier, current, "ordered admission or solve bytes")
+    if stored is not None:
+        same(current, new.call("value", stored), "admission or solve after canonical encoding")
     _, solved = json.loads(current)
     counts = Counter(json_requests=1)
     if key == STALE:
@@ -254,7 +259,7 @@ def solve(row, request, builds, metadata, cases):
         same(right["status"]["mechanics"], row["dense"], "dense status")
         counts["dense_alternatives"] += 1
     if row.get("group") in BOUND:
-        counts.update(check_bound(new, key, request, metadata, cases, solved=solved["Ok"]))
+        counts.update(check_bound(new, key, request, metadata, cases, solved=solved["Ok"], stored=stored))
     return counts
 
 

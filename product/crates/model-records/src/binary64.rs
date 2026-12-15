@@ -118,13 +118,7 @@ pub(crate) fn parse_with_byte_limit(
     if input.len() > byte_limit {
         return Err(error("BYTE-LIMIT"));
     }
-    let mut parser = Parser {
-        input,
-        offset: 0,
-        nodes: 0,
-        path_bytes: 0,
-        numbers: BTreeMap::new(),
-    };
+    let mut parser = Parser { input, ..Parser::default() };
     let value = parser.value(0, "")?;
     parser.whitespace();
     if parser.offset != input.len() {
@@ -295,6 +289,7 @@ fn write_value(value: &Value, output: &mut String) {
     }
 }
 
+#[derive(Default)]
 struct Parser<'a> {
     input: &'a str,
     offset: usize,
