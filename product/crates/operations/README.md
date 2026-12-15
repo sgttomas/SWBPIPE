@@ -132,8 +132,9 @@ that a normal reaction needed by a friction support remains available.
 
 On a node move the editor rechecks the incident straight spans, their
 point and occasional actions, distributed load limits and intensification
-stations. The endpoints determine the length even before the local y
-direction is chosen. An existing local y must still work on the new span.
+stations. Either end of an unfinished span can be completed first. As soon
+as both positions are known the editor checks the length, even before the
+local y direction is chosen. An existing local y must still work on the new span.
 Fractional wind limits stay attached at their original fractions.
 
 `assign_section` makes a pipe refer to a shared section. Editing that
