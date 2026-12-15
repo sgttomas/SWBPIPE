@@ -42,7 +42,8 @@ pub fn canonical_decimal(value: f64) -> Result<CanonicalDecimal, CanonicalError>
     }
     Ok(CanonicalDecimal {
         negative: value.is_sign_negative(),
-        digits: digits.parse().expect("finite binary64 has at most 17 significant digits"),
+        // Why: The shortest representation of a finite nonzero binary64 has one to seventeen digits.
+        digits: digits.parse().unwrap(),
         exponent,
     })
 }

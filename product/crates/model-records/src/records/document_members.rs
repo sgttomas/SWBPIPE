@@ -173,43 +173,44 @@ impl<'de> Deserialize<'de> for Component {
     }
 }
 
-pub(crate) fn deserialize_direction<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DirectionInput>, D::Error> {
-    struct DirectionVisitor;
-    impl<'de> serde::de::Visitor<'de> for DirectionVisitor {
-        type Value = DirectionInput;
-        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-            formatter.write_str("any JSON value")
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            let mut components = [None, None, None];
-            let mut seen = [false; 3];
-            while let Some(key) = map.next_key::<String>()? {
-                let slot = match key.as_str() {
-                    "x" => 0,
-                    "y" => 1,
-                    "z" => 2,
-                    other => return Err(serde::de::Error::unknown_field(other, &["x", "y", "z"])),
-                };
-                if seen[slot] {
-                    return Err(serde::de::Error::duplicate_field(["x", "y", "z"][slot]));
-                }
-                seen[slot] = true;
-                components[slot] = map.next_value::<Component>()?.0;
-            }
-            Ok(DirectionInput::of_components(components))
-        }
-        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
-            Ok(DirectionInput::Invalid)
-        }
-        fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_unit<E>(self) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
-        fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+struct DirectionVisitor;
+impl<'de> serde::de::Visitor<'de> for DirectionVisitor {
+    type Value = DirectionInput;
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("any JSON value")
     }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut components = [None, None, None];
+        let mut seen = [false; 3];
+        while let Some(key) = map.next_key::<String>()? {
+            let slot = match key.as_str() {
+                "x" => 0,
+                "y" => 1,
+                "z" => 2,
+                other => return Err(serde::de::Error::unknown_field(other, &["x", "y", "z"])),
+            };
+            if seen[slot] {
+                return Err(serde::de::Error::duplicate_field(["x", "y", "z"][slot]));
+            }
+            seen[slot] = true;
+            components[slot] = map.next_value::<Component>()?.0;
+        }
+        Ok(DirectionInput::of_components(components))
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+        Ok(DirectionInput::Invalid)
+    }
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_unit<E>(self) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+    fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(DirectionInput::Invalid) }
+}
+
+pub(crate) fn deserialize_direction<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DirectionInput>, D::Error> {
     deserializer.deserialize_any(DirectionVisitor).map(Some)
 }
 
@@ -480,7 +481,8 @@ fn combinations_findings(views: &[CombinationView<'_>], load_cases: &[&str], fou
                     if !edges[index].contains(&target) {
                         edges[index].push(target);
                     }
-                    if declared && (path.ends_with(".minuend_id") || path.ends_with(".subtrahend_id")) {
+                    // Why: Only a subtraction can declare the basis, and both of its operands must be load cases.
+                    if declared {
                         found.push(Finding::new(LOAD_COMBINATION_DIFFERENCE_BASIS_OPERAND_NOT_LOAD_CASE, &path,
                             format!("{path} `{id}` of combination `{}` is a combination; a declared operating comparison names load cases only.", view.id),
                             vec![view.id.to_string(), id.to_string()]));
@@ -743,5 +745,45 @@ mod tests {
         assert_eq!(operands.id("combo"), Operand::Combination(1));
         assert_eq!(operands.combination("shared"), Operand::Combination(0));
         assert_eq!(operands.id("none"), Operand::Unknown);
+    }
+
+    #[test]
+    fn directions_reject_bad_numbers_on_each_axis() {
+        let known = [Some(2.0), Some(-1.5), Some(3.5)];
+        assert_eq!(DirectionInput::of_components(known), DirectionInput::Vector([2.0,-1.5,3.5]));
+        for axis in 0..3 {
+            for bad in [None, Some(f64::NAN), Some(f64::INFINITY), Some(f64::NEG_INFINITY)] {
+                let mut xyz = known;
+                xyz[axis] = bad;
+                assert_eq!(DirectionInput::of_components(xyz), DirectionInput::Invalid);
+            }
+        }
+        for (i, key) in ["UX","UY","UZ","RX","RY","RZ"].into_iter().enumerate() {
+            assert_eq!(dof_axis(key), Some((i < 3, i % 3)));
+        }
+        assert!(dof_axis("FZ").is_none());
+    }
+
+    #[test]
+    fn malformed_direction_input_keeps_the_typed_refusal() {
+        use serde::de::{self,Visitor};
+        for token in ["true", "-2", "2", "2.3", "null", "[]", r#""u""#] {
+            let mut input = serde_json::Deserializer::from_str(token);
+            assert_eq!(deserialize_direction(&mut input).unwrap(), Some(DirectionInput::Invalid));
+        }
+        let null = DirectionVisitor.visit_none::<de::value::Error>().unwrap();
+        assert_eq!(null, DirectionInput::Invalid);
+        let bytes = de::value::BytesDeserializer::<de::value::Error>::new(b"wrong");
+        assert!(deserialize_direction(bytes).unwrap_err().to_string().contains("any JSON value"));
+        for token in [r#"{"x":0,"x":1}"#,r#"{"x":1,"y":}"#,r#"{"z":true,"y""#,r#"{"x":0,}"#,"[1,]"] {
+            let mut input=serde_json::Deserializer::from_str(token);
+            assert!(deserialize_direction(&mut input).is_err(),"{token}");
+        }
+        for key in ["x","y","z"] {
+            let token=format!(r#"{{"{key}":0,"{key}":1}}"#);
+            let mut input=serde_json::Deserializer::from_str(&token);
+            let reason=deserialize_direction(&mut input).unwrap_err().to_string();
+            assert!(reason.contains(&format!("duplicate field `{key}`")),"{reason}");
+        }
     }
 }

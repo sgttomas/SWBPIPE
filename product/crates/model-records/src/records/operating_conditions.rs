@@ -348,6 +348,7 @@ mod tests {
 
     #[test]
     fn temperatures_take_normalization_first_then_the_exact_range() {
+        assert_eq!(below_zero_kelvin(f64::NAN, UnitId::Kelvin), Err(CanonicalError::NonFinite));
         assert!(codes(set_with(q(350.1, "degC"))).is_empty());
         assert!(codes(set_with(q(1.0e6, "K"))).is_empty());
         assert!(codes(set_with(q(1e-24, "K"))).is_empty());

@@ -356,9 +356,10 @@ fn combination_edges_use_the_declared_basis_and_report_each_cycle_once() {
     let rows = json!([
         {"id":"range","basis":"range_envelope","operand_ids":["B","C","A"]},
         {"id":"B","basis":"absolute_sum","terms":[{"factor":2,"combination":"C"},{"factor":-1,"combination":"C"}]},
-        {"id":"C","basis":"srss","terms":[{"factor":4,"combination":"B"},{"factor":5,"load_case":"A"}]},
+        {"id":"C","basis":"srss","terms":[{"factor":4,"combination":"B"},{"factor":5,"load_case":"A"},{"factor":1,"combination":"leaf"}]},
         {"id":"self","basis":"result_state_subtraction","minuend_id":"self","subtrahend_id":"A"},
         {"id":"other","basis":"mechanics","terms":[{"factor":1,"combination":"range"}]},
+        {"id":"leaf","basis":"mechanics","terms":[{"factor":1,"load_case":"A"}]},
         {"id":"incomplete","basis":"other","operand_ids":["bad"]}]);
     let source = json!({"load_cases":[{"id":"A"}],"combinations":rows});
     let cycles = findings(&source);
