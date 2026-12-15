@@ -542,6 +542,7 @@ fn placed_joint() -> Value {
     v["end_i_offset_z"] = q(50., "mm");
     v["end_j_offset_z"] = q(50., "mm");
     v["work_tx_ry"] = q(11.25, "N*m");
+    v["work_tx_rx"] = q(1., "N*m");
     v["work_ty_tz"] = q(6.125, "N*m");
     v["work_ry_rz"] = q(-1., "N*m");
     call
@@ -625,6 +626,7 @@ fn rotation_and_reflection_move_the_actual_connector_frames_offsets_and_work_pai
             for (key, expected) in [
                 ("work_tx_rz", -12.5),
                 ("work_tx_ry", -11.25),
+                ("work_tx_rx", -1.),
                 ("work_ty_tz", -6.125),
                 ("work_ry_rz", 1.),
             ] {
@@ -674,6 +676,8 @@ fn a_shared_frame_isolated_on_a_turn_and_a_copy_each_leave_the_original_users_in
             Some("span:local")
         );
         assert_eq!(editor.model().get("draft"), before.get("draft"));
+        let retained = &editor.model().get("span:local").unwrap().fields["zz"];
+        assert_eq!(retained, &before.get("local").unwrap().fields["zz"]);
         assert_eq!(editor.model().get("local"), before.get("local"));
         assert_eq!(editor.model().get("rod"), before.get("rod"));
         assert_eq!(

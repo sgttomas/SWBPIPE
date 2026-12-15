@@ -444,7 +444,9 @@ For `copy` mode, add `identities` to `run`. This object maps every
 selected pipe and every distinct endpoint to a new identity. The operation
 gives copied attachments their own unused identities and reconnects their
 references. The copies have no original file attributes or imported node
-numbers. A load case lists its copies in request order. A copy that takes
+numbers. A copy identifies the actor placing it. An unchanged pending
+value still carries the assistant's original mark on both copies. A load
+case lists its copies in request order. A copy that takes
 members of a pressure region needs the whole region. A batch can place
 several copies, each with its own map.
 
@@ -458,7 +460,10 @@ frame or rod shared with an unmoved joint becomes a separate input.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
-one for the moved part. Gravity stays opposite project up. A named axis
+one for the moved part. The editor preserves unchanged values, sources,
+notes and pending marks on both parts and on a frame or rod separated
+from a shared input. Gravity stays opposite project up. An explicitly
+entered added-weight axis follows the member. A named axis
 or restraint plane must remain expressible in the records. A change that
 would require an oblique named axis or reverse a positive constant effort
 on an unsigned restraint is refused as a whole.
