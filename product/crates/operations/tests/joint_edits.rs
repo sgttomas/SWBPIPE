@@ -664,6 +664,10 @@ fn a_shared_frame_isolated_on_a_turn_and_a_copy_each_leave_the_original_users_in
             "source":source,"fields":{"joint_axes":field(json!("local")),"rods":field(json!(["rod"]))}}));
         let before = open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
         let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let mut unchanged = run_transform("rotate");
+        unchanged["arguments"]["run"]["transform"]["angle"] = q(0., "rad");
+        apply(&mut editor, actor, &unchanged);
+        assert_eq!(editor.model().stored(), before.stored());
         apply(&mut editor, actor, &run_transform("rotate"));
         assert_eq!(
             editor.model().get("joint").unwrap().text("joint_axes"),

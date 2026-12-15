@@ -288,8 +288,10 @@ impl<'a> Motion<'a> {
             };
             let vector = [entry(&keys[0])?, entry(&keys[1])?, entry(&keys[2])?];
             let transformed = self.direction(vector, false, suffix == "z");
-            for (key, value) in keys.iter().zip(transformed) {
-                put(values, key, value, "1");
+            for ((key, old), value) in keys.iter().zip(vector).zip(transformed) {
+                if old != value {
+                    put(values, key, value, "1");
+                }
             }
         }
         Ok(())

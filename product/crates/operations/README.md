@@ -424,6 +424,45 @@ and source associations under fresh identities. The caller cannot
 supply any of them. The receipt includes both sides of each change
 and the positions of all new records.
 
+## Moving and copying connected runs
+
+The [transform example](declarations/transform_pipe_run.json) rotates two
+pipes around a stated pivot. The target must be the first of the distinct
+identities in `run.pipes`. A translation takes a `translation` vector.
+A rotation takes an `origin`, an `axis` and an `angle`. A mirror takes
+an `origin` and a plane `normal`. Each vector names x, y and z. A position
+or translation also gives its length unit.
+
+In `in_place` mode, each selected node moves once. Every incident pipe
+keeps the connection, including a pipe outside the selection. The editor
+checks the stored spans and the stations on those neighbours. A load at
+the far end stays there even if the stored length changes by a rounding
+step. Supports and nodal actions follow their nodes. An attached terminal
+can identify its node directly or give its position.
+
+For `copy` mode, add `identities` to `run`. This object maps every
+selected pipe and every distinct endpoint to a new identity. The operation
+gives copied attachments their own unused identities and reconnects their
+references. The copies have no original file attributes or imported node
+numbers. A load case lists its copies in request order. A copy that takes
+members of a pressure region needs the whole region. A batch can place
+several copies, each with its own map.
+
+Model-axis forces, eccentricities, distributed loads and imposed movements
+turn with the run. Moments and rotations are axial vectors. A mirror
+reverses their sign relative to ordinary reflected vectors. Local actions
+follow their member frame, with the third direction reversed on reflection
+to keep the frame right-handed. The same convention applies to connector
+frames, local offsets, prestress and coupled work coefficients. A changed
+frame or rod shared with an unmoved joint becomes a separate input.
+
+If a wind or seismic action needs a new direction on only part of its
+exposure, the case keeps the original action on the other part and gains
+one for the moved part. Gravity stays opposite project up. A named axis
+or restraint plane must remain expressible in the records. A change that
+would require an oblique named axis or reverse a positive constant effort
+on an unsigned restraint is refused as a whole.
+
 ## Expansion joints
 
 Create the straight span and the frames the joint uses. A frame or tie
