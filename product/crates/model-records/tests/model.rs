@@ -730,6 +730,22 @@ fn kept_source_bytes_stay_at_their_own_record_and_cannot_be_overwritten() {
 }
 
 #[test]
+fn losing_the_record_array_cannot_turn_a_current_model_into_a_clean_historical_report() {
+    let base = round_trip(&draft(vec![record("node", "x")]));
+    let mut raw: serde_json::Value = serde_json::from_str(base.stored()).unwrap();
+    raw.as_object_mut().unwrap().remove("records");
+    let wire = raw.to_string();
+    let finding = Model::open(&wire).unwrap_err();
+    assert_eq!(finding[0].code, "MODEL-SHAPE");
+    assert!(finding[0].is_blocking());
+    assert_eq!(base.changed_text(&wire).unwrap_err(), finding);
+    let report = open_pipe_stress_canonical_json::document_validator::validation_report(&raw);
+    assert_eq!(report["blocking"], true);
+    assert_eq!(report["diagnostics"][0]["code"], "MODEL-SHAPE");
+    assert!(validate_model_document(&raw)[0].is_blocking());
+}
+
+#[test]
 fn closed_records_need_unique_ids_known_fields_and_real_references() {
     let base = draft(vec![]);
     let model = open(&base);

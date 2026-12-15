@@ -1,4 +1,41 @@
-# Canonical JSON profiles
+# Model records
+
+Use `model::Model::open` on the original text of an editable model.
+`Model::from_records` checks a typed `Draft`. A draft may lack engineering
+inputs. A validated record can still need an answer before a solve.
+`changed` and `changed_text` return a new validated state and check the
+project identity and the original attributes on surviving records.
+The operations that make a change own its author, request and source.
+
+Read `Record::entered` for an answer. An offer can remain beside an
+entered value and never supplies one. The source of an applied library
+value identifies its file, version, content digest and entry. A reference
+the engineer gives for a component modifier is a separate entered value.
+It can have a source and note of its own.
+
+`Model::stored` gives the canonical model text. `Model::state_id` is the
+SHA-256 of those UTF-8 bytes. Both use `binary64::engineering::Canonical`.
+The model preserves signed zero and accepts finite binary64 quantities
+and factors beyond the safe integer range. It checks original attribute
+bytes as integers from 0 through 255 before rounding. A caller that parses
+the text into floating-point values first has already lost this evidence.
+
+`schemas/records.json` defines the record fields. The `project-model`
+binary generates the window types and the assistant schema from that
+catalogue and the Rust types. The validator also checks references and
+relations across records. To regenerate both outputs from the product
+directory, run
+
+```sh
+cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- model-types app/generated/model
+cargo run --locked -p open_pipe_stress_canonical_json --bin project-model -- tool-schemas crates/assistant-tools/generated/model
+```
+
+The following notes describe the earlier JSON profiles. Their receipt
+restrictions apply to historical comparisons. Use the model entry points
+above for editable data.
+
+## Earlier canonical JSON profiles
 
 The existing unrestricted `canonical_json`, checked `openpipestress_jcs_ijson_v1`
 APIs and `openpipestress_jcs_ijson` executable retain their historical behavior.

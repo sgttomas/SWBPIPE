@@ -201,15 +201,16 @@ pub fn has_blocking(diagnostics: &[DocumentDiagnostic]) -> bool {
     diagnostics.iter().any(DocumentDiagnostic::is_blocking)
 }
 
-/// Validate a model document's model-data slots. Returns every finding in
-/// document order; an empty list means the slots are well formed. A value
-/// that is not an object has no slots to check and returns no findings (the
-/// callers' own shape checks name it).
+/// Check the current record document or the data slots of a historical input.
+/// Only Model::open accepts a model from text. The historical slot check
+/// leaves the outer shape to its caller and cannot admit an editable model.
 pub fn validate_model_document(model: &Value) -> Vec<DocumentDiagnostic> {
     let Some(root) = model.as_object() else {
         return Vec::new();
     };
-    if root.contains_key("records") {
+    if root.contains_key("records")
+        || root.get("schema_version").and_then(Value::as_str) == Some(crate::model::definition::MODEL.version.as_str())
+    {
         return engineering::diagnostics(model);
     }
     let mut checker = Validator { found: Vec::new() };
