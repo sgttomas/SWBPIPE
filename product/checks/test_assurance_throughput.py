@@ -321,3 +321,53 @@ def test_two_units_with_no_quick_tests_in_the_consumer_fall_back_to_the_whole_pl
         commands.calls.clear()
         assert suite.run("mutant", origin=origin) is detected
         assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == ran
+
+
+def test_changed_integration_tests_run_before_rebuilding_unrelated_quick_targets(product):
+    commands = Recorder()
+    # Why: Running a quick test can still require rebuilding and linking every test binary in the package.
+    irrelevant = [f"old{i}" for i in range(8)]
+    write(product, {f"crates/a/tests/{name}.rs": "#[test] fn earlier() { assert!(a::value() < 10); }\n"
+                    for name in irrelevant})
+    changed = {"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"}
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    clean = suite.run("clean")
+    assert clean == [10, 1]
+    assert suite.run("instrumented") == clean
+    origin = "product/crates/a/src/lib.rs"
+    starts = [list(argv) for _, argv in suite.stops(origin)]
+    assert starts[0] == [*suite.defaults["crates/a"], "--test", "quick"]
+    assert starts[1] == [*suite.defaults["crates/b"], "--test", "next"]
+    assert len(starts) == 3 and set(starts[2]) >= {*irrelevant, "slow"}
+    assert "quick" not in starts[2]
+    lib = product / "crates/a/src/lib.rs"
+    for replacement, expected in [("-1", 1), ("100", 2), ("10", 3), ("2", 3)]:
+        lib.write_text(LIB.replace("1 }", replacement + " }"))
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is True
+        assert cargo_runs(commands) == [cmd for target in starts[:expected] for cmd in [[*target, "--no-run"], target]]
+    lib.write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert [cmd for cmd in cargo_runs(commands) if cmd[-1] != "--no-run"] == [
+        *starts, *(test for _, test in suite.tests)]
+
+
+def test_changed_targets_share_the_clean_time_bound_and_use_the_exact_cargo_source(product, monkeypatch):
+    write(product, {
+        "crates/a/Cargo.toml": ('[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n'
+                                '[[test]]\nname = "entry"\npath = "trials/special.rs"\n'),
+        "crates/a/trials/special.rs": "#[test] fn another() {}\n",
+    })
+    changes = {"product/crates/a/trials/special.rs", "product/crates/a/tests/slow.rs",
+               "product/crates/b/tests/quick.rs", "product/crates/a/src/lib.rs"}
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths=changes)
+    suite.timings = {("a", "src/lib.rs"): (1., 2), ("a", "tests/quick.rs"): (1., 1),
+                     ("a", "tests/slow.rs"): (0., 0), ("a", "trials/special.rs"): (2., 1)}
+    origin = "product/crates/a/src/lib.rs"
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 4.)
+    assert [cmd[len(suite.defaults["crates/a"]):] for _, cmd in suite.stops(origin)] == [
+        ["--test", "entry"], ["--lib", "--test", "quick"]]
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    assert [cmd[len(suite.defaults["crates/a"]):] for _, cmd in suite.stops(origin)] == [
+        ["--lib", "--test", "quick"]]

@@ -6,6 +6,9 @@ license = "MIT"
 description = "SWBPIPE native model editor"
 publish = false
 
+[package.metadata.swbpipe]
+test-optimised = false
+
 [lib]
 name = "open_pipe_stress_operation_applier"
 path = "src/lib.rs"

@@ -164,8 +164,9 @@ def killed(result, kind, admitted=None, *, complete=True):
 
 
 class Suite:
-    def __init__(self, product, commands, native, changed, planned, *, detached=frozenset()):
+    def __init__(self, product, commands, native, changed, planned, *, detached=frozenset(), changed_paths=()):
         self.detached = detached
+        self.changed_paths = frozenset(changed_paths)
         self.product = product
         self.commands = commands
         self.native = native
@@ -228,22 +229,30 @@ class Suite:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
     def stops(self, origin):
-        """Each unit's quickest whole test targets, within FIRST_STOP seconds of clean run in total, as a mutant's
-        first stop, the changed unit's first."""
+        """Try changed integration tests before the other quick targets, preserving the full fallback."""
         own = [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
+        remaining = []
         for unit in own + [unit for unit in self.units if unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
-            flags, spent = [], 0.0
+            changed, others, spent = [], [], 0.0
             for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
                                            in self.timings.items()
                                            if name == package and ran and (name, harness) in self.targets):
                 if spent + seconds > FIRST_STOP:
                     break
-                flags += self.targets[package, harness]
+                flags = self.targets[package, harness]
+                # Why: Cargo builds every named binary up front, even if the first test detects the mutation.
+                if flags[0] == "--test" and f"product/{unit}/{harness}" in self.changed_paths:
+                    changed.extend(flags)
+                else:
+                    others.extend(flags)
                 spent += seconds
-            if flags:
-                yield self.product, [*argv, *flags]
+            if changed:
+                yield self.product, [*argv, *changed]
+            if others:
+                remaining.append((self.product, [*argv, *others]))
+        yield from remaining
 
     def execute(self, cwd, test, mode, *, complete=True):
         argv = test
