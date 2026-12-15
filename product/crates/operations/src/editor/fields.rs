@@ -131,6 +131,18 @@ pub(super) fn check_section(model: &Model, row: &Record) -> Result<(), String> {
     creation::section(model.get(id).unwrap())
 }
 
+fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
+    let ends = [member.text("from_node"), member.text("to_node")];
+    if !ends.contains(&Some(node.id.as_str())) {
+        return false;
+    }
+    // Why: The first endpoint of an unfinished run must be editable before the second is known.
+    ends.into_iter().all(|id| {
+        id.and_then(|id| model.get(id))
+            .is_some_and(|end| ["x", "y", "z"].iter().all(|key| end.entered(key).is_some()))
+    })
+}
+
 fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     creation::position(node)?;
     let mut incident = BTreeSet::new();
@@ -145,10 +157,7 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
             }
             continue;
         }
-        if ["from_node", "to_node"]
-            .iter()
-            .any(|key| pipe.text(key) == Some(&node.id))
-        {
+        if measurable_incident(model, pipe, node) {
             let oriented = ["local_y_x", "local_y_y", "local_y_z"]
                 .iter()
                 .any(|key| pipe.entered(key).is_some());
