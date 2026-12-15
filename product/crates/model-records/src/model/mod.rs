@@ -8,6 +8,21 @@ use std::collections::BTreeMap;
 
 pub mod definition;
 pub mod projection;
+mod solve;
+
+use serde_json::Value;
+
+fn value(data: impl Serialize) -> Value {
+    serde_json::to_value(data).unwrap()
+}
+fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    Value::Object(
+        fields
+            .into_iter()
+            .map(|(name, data)| (name.to_owned(), data))
+            .collect(),
+    )
+}
 
 /// The source of a value survives confirmation and a change of label.
 #[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

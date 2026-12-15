@@ -1,0 +1,299 @@
+//! Map the Phase 2 static path to the original exact solver vocabulary.
+//! A result must never depend on an offered value or omit an active load.
+use super::{map, value, Model, Record};
+use open_pipe_stress_units::{convert, unit_by_symbol, UnitId};
+use serde_json::Value;
+
+fn missing(row: &Record, field: &str) -> String {
+    format!("{}[{}].{field} is missing", row.kind, row.id)
+}
+
+fn required(row: &Record, field: &str) -> Result<Value, String> {
+    row.entered(field)
+        .map(value)
+        .ok_or_else(|| missing(row, field))
+}
+
+fn component(row: &Record, field: &str, unit: UnitId) -> Result<Value, String> {
+    let q = row.quantity(field).ok_or_else(|| missing(row, field))?;
+    // Why: The validator checks the dimension and finiteness of each of these fields.
+    let source = unit_by_symbol(&q.unit, unit.definition().dimension).unwrap();
+    let result = convert(q.value, source, unit).unwrap();
+    if result == 0.0 && q.value != 0.0 {
+        return Err(format!(
+            "{}[{}].{field} underflows in the solver basis",
+            row.kind, row.id
+        ));
+    }
+    Ok(value(result))
+}
+
+fn check_fields(row: &Record, active: &[&str]) -> Result<(), String> {
+    for (name, field) in &row.fields {
+        if field.entered.is_some()
+            && !active.contains(&name.as_str())
+            && !["name", "number", "notes", "tags"].contains(&name.as_str())
+        {
+            return Err(format!(
+                "{}[{}].{name} has no static mapping yet",
+                row.kind, row.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn identified(row: &Record, mut fields: Value) -> Value {
+    fields["id"] = value(&row.id);
+    fields["provenance"] = value(&row.id);
+    fields
+}
+
+fn node(row: &Record) -> Result<Value, String> {
+    check_fields(row, &["x", "y", "z", "source_frame"])?;
+    let position = map([
+        ("x", component(row, "x", UnitId::Meter)?),
+        ("y", component(row, "y", UnitId::Meter)?),
+        ("z", component(row, "z", UnitId::Meter)?),
+    ]);
+    Ok(identified(row, map([("position", position)])))
+}
+
+fn material(row: &Record) -> Result<Value, String> {
+    check_fields(
+        row,
+        &["constitutive_basis", "elastic_modulus", "poisson_ratio"],
+    )?;
+    Ok(identified(
+        row,
+        map([
+            ("constitutive_basis", required(row, "constitutive_basis")?),
+            ("elastic_modulus", required(row, "elastic_modulus")?),
+            ("poisson_ratio", required(row, "poisson_ratio")?),
+        ]),
+    ))
+}
+
+fn member(row: &Record, model: &Model) -> Result<Value, String> {
+    check_fields(
+        row,
+        &[
+            "from_node",
+            "to_node",
+            "line",
+            "material",
+            "section",
+            "local_y_x",
+            "local_y_y",
+            "local_y_z",
+        ],
+    )?;
+    let section = model
+        .get(row.text("section").ok_or_else(|| missing(row, "section"))?)
+        .unwrap();
+    let shape = map([
+        ("outside_diameter", required(section, "outside_diameter")?),
+        ("wall_thickness", required(section, "wall_thickness")?),
+        (
+            "corrosion_allowance",
+            required(section, "corrosion_allowance")?,
+        ),
+    ]);
+    let direction = map([
+        ("x", component(row, "local_y_x", UnitId::One)?),
+        ("y", component(row, "local_y_y", UnitId::One)?),
+        ("z", component(row, "local_y_z", UnitId::One)?),
+    ]);
+    Ok(identified(
+        row,
+        map([
+            ("from", required(row, "from_node")?),
+            ("to", required(row, "to_node")?),
+            ("material", required(row, "material")?),
+            ("section", shape),
+            ("y_reference", direction),
+        ]),
+    ))
+}
+
+fn support(row: &Record) -> Result<Value, String> {
+    check_fields(
+        row,
+        &[
+            "node",
+            "family",
+            "restraints",
+            "source_name",
+            "source_symbol",
+            "source_frame",
+        ],
+    )?;
+    let family = row.text("family").ok_or_else(|| missing(row, "family"))?;
+    if !["anchor", "guide", "line_stop"].contains(&family) {
+        return Err(format!(
+            "support[{}].family {family} has no rigid mapping",
+            row.id
+        ));
+    }
+    Ok(identified(
+        row,
+        map([
+            ("node", required(row, "node")?),
+            ("family", value(family)),
+            ("restraints", required(row, "restraints")?),
+        ]),
+    ))
+}
+
+fn point(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), String> {
+    if row.kind != "point_load" {
+        return Err(format!("{}[{}] is not a point action", row.kind, row.id));
+    }
+    if row.text("axes") != Some("model") {
+        return Err(format!(
+            "point_load[{}].axes requires model coordinates",
+            row.id
+        ));
+    }
+    let target = map([("type", value("node")), ("node", required(row, "node")?)]);
+    let before = loads.len();
+    for (dimension, axis) in [("force", "global"), ("moment", "rotation")] {
+        for component in ["x", "y", "z"] {
+            let key = format!("{dimension}_{component}");
+            if let Some(quantity) = row.quantity(&key) {
+                let id = format!(
+                    "action:{}:{case}:{}:{}:{key}",
+                    case.len(),
+                    row.id.len(),
+                    row.id
+                );
+                loads.push(map([
+                    ("id", value(id)),
+                    ("provenance", value(&row.id)),
+                    ("target", target.clone()),
+                    ("category", value(format!("concentrated_{dimension}"))),
+                    ("dimension", value(dimension)),
+                    ("direction", value(format!("{axis}_{component}"))),
+                    ("magnitude", value(quantity)),
+                ]));
+            }
+        }
+    }
+    if before == loads.len() {
+        return Err(missing(row, "force or moment"));
+    }
+    Ok(())
+}
+
+fn case(row: &Record, model: &Model) -> Result<Value, String> {
+    check_fields(row, &["category", "pressure_regions", "loads"])?;
+    let regions = row
+        .list("pressure_regions")
+        .ok_or_else(|| missing(row, "pressure_regions"))?;
+    if !regions.is_empty() {
+        return Err(format!(
+            "case[{}].pressure_regions requires pressure inputs",
+            row.id
+        ));
+    }
+    let mut loads = Vec::new();
+    for load in row.list("loads").ok_or_else(|| missing(row, "loads"))? {
+        point(model.get(load).unwrap(), &row.id, &mut loads)?;
+    }
+    Ok(identified(
+        row,
+        map([
+            ("pressure_regions", value(regions)),
+            ("primitive_loads", Value::Array(loads)),
+        ]),
+    ))
+}
+
+impl Model {
+    /// Input for the existing exact solver on straight pipes, rigid restraints
+    /// and explicit point actions. The returned data is a transient projection.
+    pub fn straight_static_input(&self) -> Result<Value, String> {
+        let project = &self.records().project;
+        if project.text("up").is_none() {
+            return Err(missing(project, "up"));
+        }
+        let contract = map([
+            ("version", value("3.0.0")),
+            ("mode", required(project, "pressure_treatment")?),
+            ("shear_model", required(project, "shear_model")?),
+        ]);
+        let mut nodes = Vec::new();
+        let mut pipes = Vec::new();
+        let mut materials = Vec::new();
+        let mut supports = Vec::new();
+        let mut cases = Vec::new();
+        for row in &self.records().records {
+            match row.kind.as_str() {
+                "node" => nodes.push(node(row)?),
+                "pipe" => pipes.push(member(row, self)?),
+                "material" => materials.push(material(row)?),
+                "support" => supports.push(support(row)?),
+                "case" => cases.push(case(row, self)?),
+                "section" => check_fields(
+                    row,
+                    &[
+                        "outside_diameter",
+                        "wall_thickness",
+                        "corrosion_allowance",
+                        "nominal_size",
+                        "nominal_system",
+                    ],
+                )?,
+                "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
+                | "import_frame" | "line" => {}
+                _ => {
+                    return Err(format!(
+                        "{}[{}] requires a separate solver mapping",
+                        row.kind, row.id
+                    ))
+                }
+            }
+        }
+        if cases.is_empty() {
+            return Err(missing(project, "load_cases"));
+        }
+        let units = map([
+            ("length", value("m")),
+            ("force", value("N")),
+            ("angle", value("rad")),
+            ("temperature", value("degC")),
+            ("pressure", value("Pa")),
+            ("stress", value("Pa")),
+        ]);
+        let status = map([
+            ("mechanics", value("ready_for_preview_diagnostics")),
+            ("professional_acceptance", value("not_provided")),
+            (
+                "rule_check",
+                value("not_performed_user_rule_inputs_missing"),
+            ),
+        ]);
+        let model = map([
+            ("schema_version", value("0.9.0")),
+            (
+                "document_kind",
+                value("openpipestress.product_preview.model"),
+            ),
+            (
+                "project",
+                map([("id", value(&project.id)), ("units", units)]),
+            ),
+            ("analysis_status", status),
+            ("pressure_contract", contract),
+            ("nodes", Value::Array(nodes)),
+            ("supports", Value::Array(supports)),
+            ("materials", Value::Array(materials)),
+            ("pipe_segments", Value::Array(pipes)),
+            ("load_cases", Value::Array(cases)),
+        ]);
+        Ok(map([
+            ("model", model),
+            ("materials", Value::Array(Vec::new())),
+        ]))
+    }
+}

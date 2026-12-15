@@ -1,0 +1,211 @@
+//! Check model contents independently of any solver result.
+#[path = "support/cantilever.rs"]
+mod cantilever;
+use cantilever::*;
+use open_pipe_stress_canonical_json::model::*;
+use serde_json::{json, Value};
+
+fn input(data: Draft) -> Result<Value, String> {
+    Model::from_records(data).unwrap().straight_static_input()
+}
+
+#[test]
+fn all_supplied_properties_and_associations_reach_their_exact_solver_members() {
+    let baseline = loaded(1000.);
+    let request = input(baseline.clone()).unwrap();
+    let point = |axis: &str, f: f64| {
+        json!({
+        "target":{"type":"node","node":"tip"},"category":"concentrated_force",
+        "provenance":"tip-action","dimension":"force","direction":format!("global_{axis}"),
+        "magnitude":{"value":f,"unit":"N"},"id":format!("action:4:case:10:tip-action:force_{axis}")})
+    };
+    let expected = json!({
+        "materials":[],
+        "model":{
+            "schema_version":"0.9.0","document_kind":"openpipestress.product_preview.model",
+            "analysis_status":{"mechanics":"ready_for_preview_diagnostics",
+                "professional_acceptance":"not_provided","rule_check":"not_performed_user_rule_inputs_missing"},
+            "project":{"id":"cantilever","units":{"length":"m","angle":"rad","stress":"Pa","pressure":"Pa","force":"N","temperature":"degC"}},
+            "pressure_contract":{"mode":"exact_pressure_v3","version":"3.0.0","shear_model":"euler_bernoulli"},
+            "nodes":[{"id":"root","provenance":"root","position":{"x":0.0,"y":0.0,"z":0.0}},
+                     {"id":"tip","provenance":"tip","position":{"x":2.0,"y":0.0,"z":0.0}}],
+            "supports":[{"id":"anchor","node":"root","provenance":"anchor","family":"anchor",
+                         "restraints":["UX","UY","UZ","RX","RY","RZ"]}],
+            "pipe_segments":[{"id":"pipe","provenance":"pipe","from":"root","to":"tip","material":"material",
+                "y_reference":{"x":0.0,"y":1.0,"z":0.0},"section":{"outside_diameter":{"value":0.2,"unit":"m"},
+                    "wall_thickness":{"value":0.01,"unit":"m"},"corrosion_allowance":{"value":0.0,"unit":"m"}}}],
+            "materials":[{"id":"material","provenance":"material","elastic_modulus":{"value":200000000000.0,"unit":"Pa"},
+                "poisson_ratio":{"value":0.3,"unit":"1"},"constitutive_basis":"homogeneous_isotropic_E_nu_v1"}],
+            "load_cases":[{"id":"case","provenance":"case","pressure_regions":[],"primitive_loads":[point("y",1000.),point("z",-400.)]}]
+        }
+    });
+    assert_eq!(request, expected);
+    let mut decorated = baseline;
+    decorated.records.extend([
+        row("spectrum", "response"),
+        row("spectrum_point", "reading"),
+        row("intended_finding", "finding"),
+        row("import_frame", "map"),
+        row("line", "line"),
+    ]);
+    for rec in &mut decorated.records {
+        text(rec, "name", "renamed");
+        list(rec, "tags", &["checked"]);
+        text(rec, "notes", "local note");
+        if matches!(rec.kind.as_str(), "support" | "pipe" | "case" | "node") {
+            text(rec, "number", "7");
+        }
+    }
+    get(&mut decorated, "tip").fields.insert(
+        "number".to_string(),
+        Field {
+            offered: Some(Datum::Text("9".into())),
+            entered: None,
+        },
+    );
+    assert_eq!(input(decorated).unwrap(), expected);
+}
+
+#[test]
+fn editing_one_component_does_not_change_axes_or_units_on_the_others() {
+    let mut data = loaded(1000.);
+    q(get(&mut data, "tip"), "y", 2., "in");
+    q(get(&mut data, "tip"), "z", 75., "mm");
+    q(get(&mut data, "pipe"), "local_y_x", 0.5, "1");
+    q(get(&mut data, "pipe"), "local_y_z", -0.25, "1");
+    for (f, v) in [
+        ("force_x", 1.),
+        ("moment_x", 4.),
+        ("moment_y", 5.),
+        ("moment_z", 6.),
+    ] {
+        q(
+            get(&mut data, "tip-action"),
+            f,
+            v,
+            if f.starts_with("moment") { "N*m" } else { "N" },
+        );
+    }
+    let request = input(data).unwrap();
+    let model = &request["model"];
+    assert_eq!(
+        model["nodes"][1]["position"],
+        json!({"x":2.0,"y":0.0508,"z":0.075})
+    );
+    assert_eq!(
+        model["pipe_segments"][0]["y_reference"],
+        json!({"x":0.5,"y":1.0,"z":-0.25})
+    );
+    let loads = model["load_cases"][0]["primitive_loads"]
+        .as_array()
+        .unwrap();
+    assert_eq!(loads.len(), 6);
+    for (row, (component, amount)) in loads.iter().zip([
+        ("global_x", 1.),
+        ("global_y", 1000.),
+        ("global_z", -400.),
+        ("rotation_x", 4.),
+        ("rotation_y", 5.),
+        ("rotation_z", 6.),
+    ]) {
+        assert_eq!(row["direction"], component);
+        assert_eq!(row["magnitude"]["value"], amount);
+        if component.starts_with("rotation") {
+            assert_eq!(row["magnitude"]["unit"], "N*m");
+            assert_eq!(row["category"], "concentrated_moment");
+            assert_eq!(row["dimension"], "moment");
+        }
+    }
+}
+
+#[test]
+fn the_solver_cut_does_not_fill_missing_member_data_or_an_unanswered_pressure_choice() {
+    for data in [properties(), geometry(properties())] {
+        assert_eq!(
+            input(data).unwrap_err(),
+            "project[cantilever].load_cases is missing"
+        );
+    }
+    let good = loaded(1000.);
+    for (id, fields) in [
+        ("cantilever", "up pressure_treatment shear_model"),
+        (
+            "material",
+            "elastic_modulus poisson_ratio constitutive_basis",
+        ),
+        (
+            "section",
+            "outside_diameter wall_thickness corrosion_allowance",
+        ),
+        ("tip", "x y z"),
+        (
+            "pipe",
+            "from_node to_node local_y_x local_y_y local_y_z section material",
+        ),
+        ("anchor", "node family restraints"),
+        ("case", "loads pressure_regions"),
+        ("tip-action", "node"),
+    ] {
+        for field in fields.split_whitespace() {
+            let mut trial = good.clone();
+            let row = get(&mut trial, id);
+            row.fields.remove(field).unwrap();
+            let expected = format!("{}[{id}].{field} is missing", row.kind);
+            assert_eq!(input(trial).unwrap_err(), expected);
+        }
+    }
+    let mut data = good.clone();
+    q(get(&mut data, "tip"), "z", f64::from_bits(1), "mm");
+    assert!(input(data).unwrap_err().contains("underflows"));
+    let mut empty = good;
+    let load = get(&mut empty, "tip-action");
+    load.fields.remove("force_y");
+    load.fields.remove("force_z");
+    assert_eq!(
+        input(empty).unwrap_err(),
+        "point_load[tip-action].force or moment is missing"
+    );
+}
+
+#[test]
+fn an_unmapped_mechanical_input_cannot_fall_out_of_a_straight_solve() {
+    let mut hydro = loaded(1000.);
+    set(get(&mut hydro, "case"), "hydrostatic", Datum::Flag(true));
+    assert_eq!(
+        input(hydro).unwrap_err(),
+        "case[case].hydrostatic has no static mapping yet"
+    );
+    let mut load = loaded(1000.);
+    text(get(&mut load, "tip-action"), "axes", "local");
+    assert!(input(load)
+        .unwrap_err()
+        .contains("requires model coordinates"));
+    let mut other = loaded(1000.);
+    other.records.insert(0, row("valve", "V"));
+    assert!(input(other)
+        .unwrap_err()
+        .contains("requires a separate solver mapping"));
+    let mut gravity = loaded(1000.);
+    gravity.records.push(row("weight_load", "g"));
+    list(get(&mut gravity, "case"), "loads", &["g"]);
+    assert_eq!(
+        input(gravity).unwrap_err(),
+        "weight_load[g] is not a point action"
+    );
+    let mut pressurized = loaded(1000.);
+    pressurized.records.push(row("pressure_region", "r"));
+    list(get(&mut pressurized, "case"), "pressure_regions", &["r"]);
+    assert!(input(pressurized)
+        .unwrap_err()
+        .contains("requires pressure inputs"));
+    for family in ["guide", "line_stop", "rest"] {
+        let mut next = loaded(1000.);
+        text(get(&mut next, "anchor"), "family", family);
+        let result = input(next);
+        if family == "rest" {
+            assert!(result.unwrap_err().contains("has no rigid mapping"));
+        } else {
+            assert_eq!(result.unwrap()["model"]["supports"][0]["family"], family);
+        }
+    }
+}

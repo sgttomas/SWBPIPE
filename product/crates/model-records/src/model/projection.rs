@@ -1,22 +1,10 @@
 //! Generate the tool schema first. The window receives the types of those same records.
 use super::definition::{Domain, Form, Offer, MODEL};
-use super::{Attribution, KeptAttribute};
+use super::{map, value, Attribution, KeptAttribute};
 use open_pipe_stress_units::catalog_definitions;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
-
-fn value(data: impl Serialize) -> Value {
-    serde_json::to_value(data).unwrap()
-}
-fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
-    Value::Object(
-        fields
-            .into_iter()
-            .map(|(name, data)| (name.to_owned(), data))
-            .collect(),
-    )
-}
 
 fn reference(name: &str) -> Value {
     map([("$ref", value(format!("#/$defs/{name}")))])
