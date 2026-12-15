@@ -90,8 +90,7 @@ def name_sites(root, head, names):
     return {item.decode().split(":", 1)[1] for item in paths.split(b"\0") if item}
 
 
-# Why: These existing callers include test input matrices, expected results and two historical draft writers.
-# An exception applies only to the exact reviewed Git blob at its existing path and its original operation names.
+# Why: Recognize reviewed test matrices and draft writers only at the same path, blob and operation population.
 REVIEWED_CALLERS = {
     "product/crates/case-solving/src/self_weight.rs",
     "product/crates/self-weight-plan/src/lib.rs",
@@ -117,7 +116,7 @@ def request_field(root, offset):
         return False
     keys = []
     if field.type == "token_tree" and field.text.startswith(b"{"):
-        # Why: In json! the Rust grammar exposes punctuation and balanced subtrees, not field initializers.
+        # Why: In json! the grammar exposes punctuation and balanced subtrees for the request fields.
         items = [n for n in field.children if n.type not in {"block_comment", "line_comment"}]
         key = None
         for i, item in enumerate(items):

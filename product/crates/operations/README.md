@@ -551,6 +551,12 @@ are separate consumers of this list.
 - The transfer check obtains the 55 historical kinds directly from the
   five admission sites in Git. The native catalogue must include all 46
   retained kinds and omit the nine belonging to excluded records.
+  Every product change selects the search for additional declarations.
+  The search recognizes calls by their fields and examines both quoted
+  names and bare identifiers. The earlier test matrices and load plans
+  have been read as callers. That finding applies only to the original
+  names in the exact files at their reviewed paths. A change to a file
+  or a new name brings the relevant references back into the search.
 - The [example check](../../checks/operation_examples.py) also builds the
   earlier editor and its original contract tests in a disposable export.
   Its comparison uses the existing fixtures and expected results. The
