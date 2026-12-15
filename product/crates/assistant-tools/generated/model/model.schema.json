@@ -20,7 +20,109 @@
               "type": "string"
             },
             "origin": {
-              "$ref": "#/$defs/Origin"
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "entered",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "carried",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record",
+                    "field"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "imported",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "file",
+                    "record"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "proposed",
+                      "type": "string"
+                    },
+                    "proposal": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "proposal"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_sha256": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "library",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "file",
+                    "version",
+                    "content_sha256",
+                    "record"
+                  ],
+                  "type": "object"
+                }
+              ]
             },
             "pending": {
               "const": false
@@ -44,7 +146,88 @@
               "type": "string"
             },
             "origin": {
-              "$ref": "#/$defs/Origin"
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "entered_by_assistant",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "carried",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record",
+                    "field"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "proposed",
+                      "type": "string"
+                    },
+                    "proposal": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "proposal"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_sha256": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "library",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "file",
+                    "version",
+                    "content_sha256",
+                    "record"
+                  ],
+                  "type": "object"
+                }
+              ]
             },
             "pending": {
               "const": true
@@ -71,7 +254,88 @@
               "type": "string"
             },
             "origin": {
-              "$ref": "#/$defs/Origin"
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "entered_by_assistant",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "carried",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "record",
+                    "field"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "proposed",
+                      "type": "string"
+                    },
+                    "proposal": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "proposal"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_sha256": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "library",
+                      "type": "string"
+                    },
+                    "record": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "file",
+                    "version",
+                    "content_sha256",
+                    "record"
+                  ],
+                  "type": "object"
+                }
+              ]
             },
             "pending": {
               "const": false
@@ -3177,6 +3441,19 @@
         {
           "additionalProperties": false,
           "properties": {
+            "kind": {
+              "const": "entered_by_assistant",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "field": {
               "type": "string"
             },
@@ -3236,6 +3513,9 @@
         {
           "additionalProperties": false,
           "properties": {
+            "content_sha256": {
+              "type": "string"
+            },
             "file": {
               "type": "string"
             },
@@ -3254,6 +3534,7 @@
             "kind",
             "file",
             "version",
+            "content_sha256",
             "record"
           ],
           "type": "object"

@@ -29,6 +29,7 @@ fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Origin {
     Entered {},
+    EnteredByAssistant {},
     Carried {
         record: String,
         field: String,
@@ -43,6 +44,7 @@ pub enum Origin {
     Library {
         file: String,
         version: String,
+        content_sha256: String,
         record: String,
     },
 }

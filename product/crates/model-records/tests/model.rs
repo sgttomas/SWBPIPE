@@ -235,6 +235,7 @@ fn every_origin_and_the_mark_belong_to_each_value_and_record() {
             proposal: "case:proposal".into(),
         },
         Origin::Library {
+            content_sha256: "a".repeat(64),
             file: "library".into(),
             version: "2".into(),
             record: "catalogue:1".into(),
@@ -250,6 +251,11 @@ fn every_origin_and_the_mark_belong_to_each_value_and_record() {
             }
         }
         round_trip(&data);
+        let source_origin = match origin {
+            Origin::Imported { .. } => continue,
+            Origin::Entered {} => Origin::EnteredByAssistant {},
+            origin => origin,
+        };
         for decision in [
             None,
             Some(Confirmation {
@@ -258,7 +264,7 @@ fn every_origin_and_the_mark_belong_to_each_value_and_record() {
             }),
         ] {
             let source = Attribution {
-                origin: origin.clone(),
+                origin: source_origin.clone(),
                 author: Author::Assistant,
                 pending: decision.is_none(),
                 confirmation: decision,
@@ -454,6 +460,33 @@ fn source_shape_confirmation_and_values_are_independent() {
     );
     for source in [
         Attribution {
+            origin: Origin::EnteredByAssistant {},
+            ..person()
+        },
+        Attribution {
+            author: Author::Assistant,
+            pending: true,
+            ..person()
+        },
+        Attribution {
+            author: Author::Assistant,
+            pending: true,
+            origin: Origin::Imported {
+                file: "f".into(),
+                record: "r".into(),
+            },
+            ..person()
+        },
+        Attribution {
+            origin: Origin::Library {
+                file: "lib".into(),
+                version: "2".into(),
+                record: "a".into(),
+                content_sha256: "invalid".into(),
+            },
+            ..person()
+        },
+        Attribution {
             pending: true,
             ..person()
         },
@@ -501,6 +534,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             origin: Origin::Library {
+                content_sha256: "a".repeat(64),
                 file: "".into(),
                 version: "1".into(),
                 record: "r".into(),
@@ -509,6 +543,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             origin: Origin::Library {
+                content_sha256: "a".repeat(64),
                 file: "t".into(),
                 version: "".into(),
                 record: "r".into(),
@@ -517,6 +552,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             origin: Origin::Library {
+                content_sha256: "a".repeat(64),
                 file: "t".into(),
                 version: "3".into(),
                 record: "".into(),
@@ -525,6 +561,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             author: Author::Assistant,
+            origin: Origin::EnteredByAssistant {},
             confirmation: Some(Confirmation {
                 by: Author::Assistant,
                 change: "c".into(),
@@ -533,6 +570,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             author: Author::Assistant,
+            origin: Origin::EnteredByAssistant {},
             confirmation: Some(Confirmation {
                 by: Author::Person,
                 change: "".into(),
@@ -541,6 +579,7 @@ fn source_shape_confirmation_and_values_are_independent() {
         },
         Attribution {
             author: Author::Assistant,
+            origin: Origin::EnteredByAssistant {},
             pending: true,
             confirmation: Some(Confirmation {
                 by: Author::Person,
@@ -1060,4 +1099,62 @@ fn only_kept_octets_take_the_byte_bounds() {
         Model::open(r#"{"records":[{"kept":[{"bytes":[1.5]}]}]}"#).unwrap_err()[0].code,
         "MODEL-TEXT"
     );
+}
+
+#[test]
+fn source_identity_and_confirmation_do_not_depend_on_notes_or_a_library_name_alone() {
+    let mut states = BTreeSet::new();
+    for digest in ["0".repeat(64), "1".repeat(64)] {
+        let mut item = record("material", "m");
+        put(&mut item, "elastic_modulus", q(2.0, "Pa"));
+        let entry = item
+            .fields
+            .get_mut("elastic_modulus")
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap();
+        entry.source = Attribution {
+            author: Author::Assistant,
+            pending: true,
+            note: None,
+            confirmation: None,
+            origin: Origin::Library {
+                file: "both".into(),
+                version: "same".into(),
+                content_sha256: digest,
+                record: "sample".into(),
+            },
+        };
+        let mut data = draft(vec![item]);
+        let previous = round_trip(&data);
+        let current = &mut data.records[0]
+            .fields
+            .get_mut("elastic_modulus")
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap()
+            .source;
+        current.pending = false;
+        current.confirmation = Some(Confirmation {
+            by: Author::Person,
+            change: "c".into(),
+        });
+        let confirmed = previous.changed(data.clone()).unwrap();
+        assert_eq!(confirmed.state_id(), round_trip(&data).state_id());
+        let source = |m: &Model| {
+            m.get("m").unwrap().fields["elastic_modulus"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .clone()
+        };
+        assert_eq!(source(&previous).origin, source(&confirmed).origin);
+        assert!(source(&previous).pending);
+        assert!(!source(&confirmed).pending);
+        assert!(states.insert(confirmed.state_id()));
+        assert!(states.insert(previous.state_id()));
+    }
 }

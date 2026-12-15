@@ -188,6 +188,21 @@ fn offers_attribution_and_import_custody_are_explicit() {
         let fields = &one["properties"];
         assert_eq!(fields["author"]["const"], author);
         assert_eq!(fields["pending"]["const"], pending);
+        let origins = fields["origin"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["properties"]["kind"]["const"].as_str().unwrap())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(origins.contains("entered"), author == "person");
+        assert_eq!(origins.contains("imported"), author == "person");
+        assert_eq!(
+            origins.contains("entered_by_assistant"),
+            author == "assistant"
+        );
+        for shared in ["library", "proposed", "carried"] {
+            assert!(origins.contains(shared));
+        }
         assert_eq!(fields.get("confirmation").is_some(), confirmed);
         assert_eq!(
             one["required"]

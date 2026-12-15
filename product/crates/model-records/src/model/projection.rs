@@ -104,8 +104,27 @@ fn field_schema(domain: &Domain) -> Value {
     variants([given, object(map([("offered", offered)]), &["offered"])])
 }
 
+fn origins(defs: &Map<String, Value>, assistant: bool) -> Value {
+    let choices = defs["Origin"]["oneOf"].as_array().unwrap();
+    variants(
+        choices
+            .iter()
+            .filter(|item| {
+                let name = &item["properties"]["kind"]["const"];
+                if assistant {
+                    name != "imported" && name != "entered"
+                } else {
+                    name != "entered_by_assistant"
+                }
+            })
+            .cloned(),
+    )
+}
+
 fn sources(defs: &mut Map<String, Value>) {
     let base = &defs["Attribution"];
+    let direct = origins(defs, false);
+    let applied = origins(defs, true);
     let mut pending = base.clone();
     pending["properties"]
         .as_object_mut()
@@ -117,6 +136,9 @@ fn sources(defs: &mut Map<String, Value>) {
     person["properties"]["author"] = constant("person");
     person["properties"]["pending"] = constant(false);
     let mut confirmed = base.clone();
+    person["properties"]["origin"] = direct;
+    pending["properties"]["origin"] = applied.clone();
+    confirmed["properties"]["origin"] = applied;
     confirmed["properties"]["author"] = constant("assistant");
     confirmed["properties"]["pending"] = constant(false);
     confirmed["required"]

@@ -63,15 +63,24 @@ fn unique(values: &[String]) -> bool {
 
 fn sourced(source: &Attribution) -> bool {
     let identified = match &source.origin {
-        Origin::Entered {} => true,
+        Origin::Entered {} => source.author == Author::Person,
+        Origin::EnteredByAssistant {} => source.author == Author::Assistant,
         Origin::Carried { record, field } => nonblank(record) && nonblank(field),
-        Origin::Imported { file, record } => nonblank(file) && nonblank(record),
+        Origin::Imported { file, record } => {
+            source.author == Author::Person && nonblank(file) && nonblank(record)
+        }
         Origin::Proposed { proposal } => nonblank(proposal),
         Origin::Library {
             file,
             version,
+            content_sha256,
             record,
-        } => nonblank(file) && nonblank(version) && nonblank(record),
+        } => {
+            nonblank(file)
+                && nonblank(version)
+                && nonblank(record)
+                && super::is_sha256_hex(content_sha256)
+        }
     };
     let decision = match (source.author, source.pending, &source.confirmation) {
         (Author::Person, false, None) | (Author::Assistant, true, None) => true,
