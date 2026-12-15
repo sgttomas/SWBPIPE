@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset
-from product.reference.archive import encode
+from product.reference.archive import encode, identity, inventory
 from product.reference.comparison import compare_expected
 from . import prepare, replay
 from .expected.live import present_metadata
@@ -55,12 +55,22 @@ def comparison(key, sign, actual):
     return compare_expected(reading(hand(sign)), reading(actual))
 
 
+def original_hanger(root):
+    key = "f989b4980985efffb0a555d373397866343c7c2afb13359b7cccb3e972c65357"
+    item, = (row for row in inventory(root / "product/reference/baseline") if row["id"] == key)
+    require(identity(item["request"]) == key, "changed original hanger request")
+    support, = (row for row in item["request"]["model"]["supports"] if row["id"] == "support:K18")
+    require(support["restraints"] == ["UZ"] and support["family"] == "spring_hanger"
+            and support["hanger"]["hanger_type"] == "\ufeff", "changed historical hanger assignment")
+    return support
+
+
 def run(build):
     crates = {name: prepare.library(build.profile, name)
               for name in ("open_pipe_stress_product_physics", "open_pipe_stress_canonical_json", "serde_json")}
     prepare.compile_rust(build.profile, Path(__file__).with_suffix(".rs"), build.profile / "straight", crates)
     results = {}
-    for line in build.call("straight", b"").splitlines():
+    for line in build.call("straight", encode(original_hanger(build.root))).splitlines():
         trial = json.loads(line)
         system, sign, mode, key = (trial[name] for name in ("system", "sign", "mode", "identity"))
         tag = (system, sign, mode)

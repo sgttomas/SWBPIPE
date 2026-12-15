@@ -4,7 +4,8 @@ mod cantilever;
 use cantilever::{geometry, get, loaded, properties, q};
 use open_pipe_stress_canonical_json::model::{Draft, Model};
 use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
-use serde_json::json;
+use serde_json::{json, Value};
+use std::io;
 
 fn entered(system: &str, fy: f64) -> Draft {
     let mut data = loaded(fy);
@@ -49,7 +50,36 @@ fn entered(system: &str, fy: f64) -> Draft {
     data
 }
 
+fn original_hanger() {
+    let raw: Value = serde_json::from_reader(io::stdin()).unwrap();
+    let id = raw["id"].as_str().unwrap();
+    let family = raw["family"].as_str().unwrap();
+    let token = raw["hanger"]["hanger_type"].as_str().unwrap();
+    assert_eq!(id, "support:K18");
+    assert_eq!(token, "\u{feff}");
+    let mut state = cantilever::suspended(family);
+    let row = get(&mut state, "hanger");
+    row.id = id.into();
+    cantilever::text(row, "hanger_type", token);
+    cantilever::list(row, "restraints", &[raw["restraints"][0].as_str().unwrap()]);
+    let model = Model::from_records(loaded(1000.)).unwrap();
+    let text = serde_json::to_string(&state).unwrap();
+    for trial in [
+        Model::from_records(state.clone()),
+        Model::open(&text),
+        model.changed(state),
+        model.changed_text(&text),
+    ] {
+        let issues = trial.unwrap_err();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].path, format!("support[{id}].hanger_type"));
+        assert_eq!(issues[0].affected_refs, [id]);
+        assert!(issues[0].is_blocking());
+    }
+}
+
 fn main() {
+    original_hanger();
     let start = Model::from_records(properties()).unwrap();
     let placed = start.changed(geometry(start.records().clone())).unwrap();
     assert_ne!(start.state_id(), placed.state_id());

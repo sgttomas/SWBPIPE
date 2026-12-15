@@ -18,6 +18,11 @@ def envelope():
 
 
 class StraightTests(unittest.TestCase):
+    def test_the_malformed_assignment_is_read_from_the_preserved_request(self):
+        original = straight.original_hanger(straight.prepare.ROOT)
+        self.assertEqual(original["id"], "support:K18")
+        self.assertEqual(original["hanger"], {"hanger_type": "\ufeff"})
+
     def test_hand_values_require_opposite_signed_transverse_forces_and_unequal_deflections(self):
         x, y, z, *loads = straight.hand(1)
         self.assertEqual(x,0.)
