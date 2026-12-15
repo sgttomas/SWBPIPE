@@ -384,6 +384,8 @@ fn changes_to_section_geometry_or_density_cannot_keep_stale_section_weights() {
             for edit in [
                 assign("pipe", "section"),
                 detach("pipe", "section", "copy", 1),
+                change("pipe", "pipe", json!({"entered_weight":q(50.,"kg/m")})),
+                change("pipe", "pipe", json!({"entered_weight":q(490.5,"N/m")})),
                 change("section", "section", json!({"wall_thickness":q(10.,"mm")})),
                 change("section", "section", json!({"name":"Nominal section"})),
                 change("material", "material", json!({"density":q(7800.,"kg/m^3")})),
