@@ -246,3 +246,17 @@ fn no_active_member_is_silently_stripped_from_a_limited_projection() {
         );
     }
 }
+
+#[test]
+fn offered_category_does_not_affect_the_load_case_or_its_result_basis() {
+    let mut data = loaded(1000.);
+    let expected = input(data.clone()).unwrap();
+    get(&mut data, "case").fields.insert(
+        "category".into(),
+        Field {
+            entered: None,
+            offered: Some(Datum::Text("operating".into())),
+        },
+    );
+    assert_eq!(input(data).unwrap(), expected);
+}
