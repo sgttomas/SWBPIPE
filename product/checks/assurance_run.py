@@ -11,7 +11,7 @@ import signal
 import subprocess
 import time
 
-from . import changeset, hash_corpus, inherited, selection, verdict, workspace
+from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict, workspace
 
 
 # Why: Targets this quick in total in the clean run cost little to try before the whole plan.
@@ -164,7 +164,8 @@ def killed(result, kind, admitted=None, *, complete=True):
 
 
 class Suite:
-    def __init__(self, product, commands, native, changed, planned):
+    def __init__(self, product, commands, native, changed, planned, *, detached=frozenset()):
+        self.detached = detached
         self.product = product
         self.commands = commands
         self.native = native
@@ -172,7 +173,7 @@ class Suite:
         if native:
             if not commands.require(product, ["rustc", "--version"]).startswith(b"rustc 1.97.1 "):
                 raise ValueError("requires Rust 1.97.1")
-            graph = workspace.native_graph(product)
+            graph = workspace.native_graph(product, detached=detached)
         else:
             if not commands.require(product, ["node", "--version"]).startswith(b"v24."):
                 raise ValueError("requires Node 24")
@@ -194,8 +195,10 @@ class Suite:
                 plan = workspace.cargo_tests(product, unit, all_features=True)
                 self.defaults[unit] = plan[0]
                 self.tests.extend((product, argv) for argv in plan)
-            self.targets = _targets(json.loads(commands.require(
-                product, ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"])))
+            metadata = json.loads(commands.require(
+                product, ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"]))
+            self.targets = _targets(metadata)
+            self.target = Path(metadata["target_directory"])
         else:
             for unit in self.units:
                 script = json.loads((product / unit / "package.json").read_bytes())["scripts"]["test"]
@@ -251,6 +254,8 @@ class Suite:
                 if mode == "instrumented" and b"error[E0015]" in build.stderr:
                     raise ValueError("Rust instrumented build failed: runtime probe required in a const context")
                 raise ValueError(f"Rust {mode} build failed (exit {build.returncode})")
+            if self.detached:
+                rust_inputs.feature_inputs(cwd, self.target, self.detached)
         else:
             reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
             argv = [*test, "--test-reporter=" + reporter]

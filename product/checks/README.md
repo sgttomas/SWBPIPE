@@ -353,7 +353,9 @@ solver entries during extraction. D-4 still names the readers that
 replay the historical pressure-free inputs. D-9 names each detached
 test separately. The workspace rejects a detached file in a declared
 target or source module even when the feature is off. It checks the
-compiler input lists as well.
+compiler input lists as well. Before feature-enabled tests run, the
+workspace and assurance jobs check their builds for detached files
+pulled in by macros.
 
 The [unit vocabulary reader](../runner/verification/schema_vocabulary.py)
 now reads the [unit schema](../crates/model-records/schemas/units.schema.json).

@@ -157,7 +157,8 @@ def assess(root, event, base, head, *, changes=None):
         changes = lineage.for_source_checks(root, base, head, raw)
     record = structure.source(root, head)
     parts, outside = structure.parse(record)
-    units = order.roots(parts, [r for r in departures.parse(record).values() if r.state == "live"])
+    rows = departures.parse(record)
+    units = order.roots(parts, [r for r in rows.values() if r.state == "live"])
     planned = {p.path for p in parts.values() if p.planned}
     mutation = event not in ("pull_request", "merge_group")
     summary = dict(head=head, base=base, target=target, event=event, mode="coverage+mutation" if mutation else "coverage",
@@ -194,6 +195,8 @@ def assess(root, event, base, head, *, changes=None):
         commands = Commands()
         issues = []
         suites = []
+        detached = {folder / path for (name, _), row in rows.items()
+                    if name == "D-9" and row.state == "live" for path in row.paths}
         candidate = None
         for native, entries in groups.items():
             if not entries:
@@ -201,7 +204,7 @@ def assess(root, event, base, head, *, changes=None):
             for _, source in entries:
                 if (folder / source.path).read_bytes() != source.data:
                     raise ValueError(f"{source.path}: wrong candidate bytes")
-            suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned)
+            suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned, detached=detached)
             if native:
                 commands.corpus = hash_corpus.prepare(root, head, suite.units, folder.parent)
             else:

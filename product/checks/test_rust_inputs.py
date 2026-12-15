@@ -294,3 +294,31 @@ def test_test_input_evidence_belongs_to_the_compiled_target(product):
         file.write_text(lookalike)
         with pytest.raises(ValueError, match="foreign compiler input in test"):
             rust_inputs._test_inputs(product, owner, graph, [file, other])
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_feature_macro_cannot_execute_a_detached_test(product, tmp_path, nested):
+    from product.checks.assurance_run import Commands, Suite
+    from tools.ci import crate_check
+
+    detached = detached_example(product)
+    unit = product / "crates/kernel"
+    target = unit / ("tests/item.rs" if nested else "tests/vocabularies/main.rs")
+    body = "mod vocabularies { mod library; }" if nested else "mod library;"
+    target.write_text('macro_rules! emit { ($($t:tt)*) => { $($t)* }; }\n'
+                      f'#[cfg(feature="extra")] emit!({body});\n')
+    with (unit / "Cargo.toml").open("a") as file:
+        file.write(f'\n[features]\nextra = []\n[[test]]\nname="feature"\npath="{target.relative_to(unit)}"\n'
+                   'required-features = ["extra"]\n')
+    subprocess.run(["git", "add", "."], cwd=product, check=True)
+    graph = workspace.native_graph(product)
+    rust_inputs.sources(product, graph)
+    blocked = order.detached(product.parent)
+    assert detached.resolve() in blocked
+    commands = workspace.cargo_tests(product, "crates/kernel", all_features=True)
+    for i, argv in enumerate(commands[1:]):
+        with pytest.raises(ValueError, match="detached test reached the compiler"):
+            crate_check.check_features(product, tmp_path / f"build-{i}", argv, blocked)
+    suite = Suite(product, Commands(), True, {"crates/kernel"}, set(), detached=blocked)
+    with pytest.raises(ValueError, match="detached test reached the compiler"):
+        suite.execute(product, commands[-1], "clean")

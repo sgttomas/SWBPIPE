@@ -37,6 +37,14 @@ def tests(product: Path, native, window, selected: set[str]):
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
 
 
+def check_features(product, target, command, detached):
+    """A macro can emit a module that does not exist in the default build."""
+    if detached and ("--features" in command or "--all-features" in command):
+        build = [*command, "--target-dir", str(target), "--no-run"]
+        subprocess.run(build, cwd=product, env=verdict.isolate_cargo(dict(os.environ), build), check=True)
+        rust_inputs.feature_inputs(product, target, detached)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
@@ -82,6 +90,8 @@ def main() -> int:
         corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))
         for path, kind, command in tests(product, native, window, selected.units):
             cargo = kind == "cargo"
+            if cargo:
+                check_features(product, Path(scratch) / "target", command, detached)
             verdict.run(command + (target if cargo else []), product if cargo else stage, kind,
                         empty_ok=path in planned, corpus=corpus)
     return 0
