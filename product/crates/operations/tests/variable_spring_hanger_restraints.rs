@@ -12,8 +12,8 @@ use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
-const REFERENCE_SYSTEM: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
-const PREVIEW_MODEL: &str = include_str!("../../../product_physics/tests/fixtures/preview_physics_invented_model.json");
+const REFERENCE_SYSTEM: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
+const PREVIEW_MODEL: &str = include_str!("../../case-solving/tests/fixtures/preview_physics_invented_model.json");
 
 fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
@@ -105,7 +105,7 @@ fn create_admits_an_actually_empty_list_for_an_explicit_translational_dof() {
         assert_eq!(canonical_json(&redone), canonical_json(&created));
         let reopened: Value = serde_json::from_str(&serde_json::to_string(&created).unwrap()).unwrap();
         assert_eq!(canonical_json(&reopened), canonical_json(&created));
-        assert!(!open_pipe_stress_operation_applier::validate_model_document(&reopened).iter().any(|d| d.is_blocking()));
+        assert!(!open_pipe_stress_canonical_json::document_validator::validate_historical_slots(&reopened).iter().any(|d| d.is_blocking()));
     }
 }
 

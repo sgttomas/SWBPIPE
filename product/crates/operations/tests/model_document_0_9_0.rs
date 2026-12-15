@@ -3,7 +3,7 @@
 //! solve's code and message for every document-level rule, and a document carrying every
 //! 0.9.0 member opens, validates and edits, keeping the members byte for byte. Every
 //! document is built at the public `MODEL_SCHEMA_VERSION`. Invented data only.
-use open_pipe_stress_operation_applier::document_validator::{validate_model_document, SLOT_SHAPE};
+use open_pipe_stress_canonical_json::document_validator::{validate_historical_slots, SLOT_SHAPE};
 use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION};
 use serde_json::{json, Value};
@@ -66,7 +66,7 @@ fn members(document: &Value) -> Value {
 }
 
 fn blocking(document: &Value) -> Vec<(String, String)> {
-    validate_model_document(document).into_iter().filter(|d| d.is_blocking()).map(|d| (d.code.to_string(), d.message)).collect()
+    validate_historical_slots(document).into_iter().filter(|d| d.is_blocking()).map(|d| (d.code.to_string(), d.message)).collect()
 }
 
 /// A document carrying every 0.9.0 member, interim ones included, validates with no

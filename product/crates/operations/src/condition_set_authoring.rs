@@ -361,7 +361,7 @@ pub(crate) fn classify(candidate: &Value, preview: &Value) -> Vec<JudgedFinding>
 /// validator blocks it (the common path then reports the validator's findings,
 /// which the preview would repeat).
 pub(crate) fn judgement(candidate: &Value) -> Vec<JudgedFinding> {
-    if document_validator::has_blocking(&document_validator::validate_model_document(candidate)) {
+    if document_validator::has_blocking(&document_validator::validate_historical_slots(candidate)) {
         return Vec::new();
     }
     classify(candidate, &pp_conditions::preview_operating_conditions(candidate))

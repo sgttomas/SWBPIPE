@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn u5a_pressure_edit_keeps_old_versions_closed_and_validates_the_dormant_area_payload() {
         let references: Value = serde_json::from_str(include_str!(
-            "../../../../validation/references/t4_i12/u3_reference_cases.json"
+            "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
         ))
         .unwrap();
         let mut model = references["cases"]["U3-SYS-DEMO-CONNECTOR-001"]["inputs"]
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn u5b_hardware_edit_validates_the_rods_on_current_exact_documents_only() {
         let references: Value = serde_json::from_str(include_str!(
-            "../../../../validation/references/t4_i12/u3_reference_cases.json"
+            "../../../reference/validation/references/t4_i12/u3_reference_cases.json"
         ))
         .unwrap();
         let mut model = references["cases"]["U3-SYS-DEMO-CONNECTOR-001"]["inputs"]

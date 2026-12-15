@@ -39,11 +39,12 @@
 //! refuse it as `SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`, and that is asserted here unchanged.
 //! The embedded agent's propose-operations description states the same admission; a test here
 //! reads the rule it states against the engine's answers.
-use open_pipe_stress_operation_applier::{apply_operation, canonical_json, model_checks, sha256_hex, validate_model_document, validate_operation, OperationOutcome};
+use open_pipe_stress_canonical_json::document_validator::validate_historical_slots;
+use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome};
 use serde_json::{json, Value};
 
-const REFERENCE_SYSTEM: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
-const CATALOG: &str = include_str!("../../../../apps/desktop/src-tauri/resources/agent-capability-catalog.json");
+const REFERENCE_SYSTEM: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
+const CATALOG: &str = include_str!("fixtures/earlier-arguments.json");
 
 fn q(value: f64, unit: &str) -> Value {
     json!({"value": value, "unit": unit})
@@ -188,13 +189,14 @@ fn stored<'a>(model: &'a Value, id: &str) -> &'a Value {
 /// The solve's blocking support findings on a model (its other findings, such as a missing
 /// pipe on these one-node models, are not this test's).
 fn support_findings(model: &Value) -> Vec<String> {
-    let checks = model_checks(model);
-    assert_eq!(checks["checked"], json!(true), "{checks}");
-    checks["diagnostics"].as_array().unwrap().iter()
-        .filter(|d| d["severity"] == "blocking")
-        .filter_map(|d| d["code"].as_str())
+    let request = json!({"model": model, "materials": []});
+    open_pipe_stress_product_physics::LinearStaticPreviewRequest::solve_input_checks_value(request)
+        .unwrap()
+        .findings()
+        .into_iter()
+        .filter(|finding| finding.severity == "blocking")
+        .map(|finding| finding.code)
         .filter(|code| code.starts_with("SUPPORT_") || code.starts_with("NONLINEAR_"))
-        .map(str::to_string)
         .collect()
 }
 
@@ -205,7 +207,7 @@ fn each_behaviour_is_created_with_an_actually_empty_list() {
         let created = applied(&base(), &create(&record));
         assert_eq!(canonical_json(stored(&created, "support:nl")), canonical_json(&record), "{name}: stored as authored");
         assert!(support_findings(&created).is_empty(), "{name}: {:?}", support_findings(&created));
-        assert!(!validate_model_document(&created).iter().any(|d| d.is_blocking()), "{name}");
+        assert!(!validate_historical_slots(&created).iter().any(|d| d.is_blocking()), "{name}");
         // Undo by the inverse delete and redo by the same create.
         let undone = applied(&created, &delete(&record));
         assert_eq!(undone, base(), "{name}");
@@ -492,8 +494,7 @@ fn the_reference_systems_rs_lo1_is_authored_as_stored() {
 #[test]
 fn the_agents_description_states_the_engines_rule() {
     let catalog: Value = serde_json::from_str(CATALOG).unwrap();
-    let description = catalog["tools"].as_array().unwrap().iter()
-        .find(|tool| tool["name"] == "swbpipe_propose_operations").unwrap()["description"].as_str().unwrap();
+    let description = catalog["restraints"].as_str().unwrap();
     let start = description.find("create/Support/create_support/supports").expect("the create_support entry");
     let clause = &description[start..];
     let clause = &clause[clause.find("restraints (").unwrap() + "restraints (".len()..];

@@ -1,18 +1,8 @@
-//! Structured editor-operation validation, diff preview, and apply seam.
+//! The historical editor accepts version 0.9.0 documents. Its check and
+//! apply paths refuse the engineering format. A preview has no side effects,
+//! and only a successful apply returns a changed copy.
 //!
-//! This crate is the DEL-16-02 / DEL-16-03 runtime seam for the desktop app:
-//! it consumes the UI's structured `EditorOperationIntent` records, validates
-//! them against a model document without mutating it, produces deterministic
-//! diff-preview rows, and — only for `apply` — returns a *new* model document
-//! with the single validated change applied plus an honest acceptance receipt.
-//!
-//! Boundary rules carried from the PKG-16 contracts:
-//! - the input model document is never mutated in place;
-//! - blocked operations are findings, not silent fallbacks (no invented
-//!   values, no ungoverned unit conversion, no geometry defaults);
-//! - receipts record a user-initiated local-session acceptance basis only and
-//!   never a professional, certification, sealing, approval, authentication,
-//!   or code-compliance claim.
+//! The old receipt describes a local edit. It conveys no professional approval.
 
 use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension};
 use serde::Serialize;
@@ -24,7 +14,7 @@ mod bend_authoring;
 mod boundary_association;
 mod condition_set_authoring;
 mod display_units;
-pub mod document_validator;
+use open_pipe_stress_canonical_json::document_validator;
 mod geometry_operations;
 mod library_apply;
 mod model_data_authoring;
@@ -32,14 +22,7 @@ mod model_settings_authoring;
 mod project_units_authoring;
 mod pipe_reconnect;
 mod rich_authoring;
-mod retained_semantics_binding;
-pub use retained_semantics_binding::retained_precision_semantics_json;
 mod load_state_authoring;
-mod model_checks;
-pub use model_checks::{
-    model_checks, model_checks_owned, model_checks_text, MODEL_CHECKS_DOCUMENT_KIND, MODEL_CHECKS_INPUT_TOO_LARGE,
-    MODEL_CHECKS_MAX_BROWSER_INPUT_BYTES, MODEL_CHECKS_MAX_RESPONSE_BYTES, MODEL_CHECKS_MAX_TEXT_BYTES,
-};
 mod pressure_authoring;
 mod joint_pressure_authoring;
 mod section_bindings;
@@ -48,7 +31,6 @@ mod b7b_transport_tests;
 pub use atomic_batch::{apply_operation_batch, validate_operation_batch};
 pub use display_units::convert_display_quantities;
 pub use library_apply::derived_shear_modulus_pa;
-pub use document_validator::{validate_model_document, DocumentDiagnostic};
 pub mod model_document_version;
 pub use model_document_version::{evaluate_model_document_version, ModelDocumentVersion};
 
@@ -987,199 +969,13 @@ pub fn apply_operation(
     run(model, intent, claimed_model_hash, Mode::Apply)
 }
 
-/// The Rust retained-precision reader (`result_export::retained_precision`)
-/// over JSON text: the desktop's only retained reader, through `wasm_api`
-/// (b7-plan Unit R, R1). `invocation_json` `None`, or the text `null`, reads
-/// the statement unbound, as `openpipestress-runner read` reads a null
-/// invocation.
-/// Returns the reader's outcome (`retained_precision::outcome_json`) as JSON
-/// text, or the parse error of an input that is not JSON.
-pub fn retained_precision_outcome_json(
-    source_json: &str,
-    invocation_json: Option<&str>,
-) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::retained_precision as rp;
-    let source = parse_reader_input("source", source_json)?;
-    let invocation = invocation_json
-        .map(|text| parse_reader_input("invocation", text))
-        .transpose()?
-        .filter(|invocation| !invocation.is_null());
-    Ok(rp::outcome_json(&rp::validate(&source, invocation.as_ref())).to_string())
-}
-
-/// The reader's metadata-only transport checks
-/// (`retained_precision::validate_transport_metadata`) over JSON text, with
-/// the outcome as [`retained_precision_outcome_json`] returns it.
-pub fn retained_precision_transport_outcome_json(source_json: &str) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::retained_precision as rp;
-    let source = parse_reader_input("source", source_json)?;
-    Ok(rp::outcome_json(&rp::validate_transport_metadata(&source)).to_string())
-}
-
-/// DEL-07-05's numerical health indicator over JSON text: the reader's
-/// historical health projection (`report_standing::historical_health`).
-/// `reader_findings_json` is the Rust reader's findings for the same result, as
-/// that function describes; an absent or `null` value reads as absent. Errors
-/// only on input that is not JSON.
-pub fn numerical_health_json(source_json: &str, reader_findings_json: Option<&str>) -> Result<String, String> {
-    let source = parse_reader_input("source", source_json)?;
-    let findings = optional_reader_input("reader_findings", reader_findings_json)?;
-    open_pipe_stress_report_standing::historical_health::numerical_health_json(&source, findings.as_ref())
-}
-
-/// b7-plan R2: the base-route readers' verdicts (`result_export::reader_verdict`)
-/// over JSON text, through `wasm_api` for the desktop. An absent or `null`
-/// model or invocation reads as absent.
-fn optional_reader_input(label: &str, text: Option<&str>) -> Result<Option<Value>, String> {
-    Ok(text
-        .map(|text| parse_reader_input(label, text))
-        .transpose()?
-        .filter(|value| !value.is_null()))
-}
-/// The dispatch entry: route, table binding, header refusal and standing.
-pub fn reader_dispatch_json(
-    source_json: &str,
-    model_json: Option<&str>,
-    invocation_json: Option<&str>,
-) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let source = parse_reader_input("source", source_json)?;
-    let model = optional_reader_input("model", model_json)?;
-    let invocation = optional_reader_input("invocation", invocation_json)?;
-    Ok(rv::dispatch(&source, model.as_ref(), invocation.as_ref()).to_string())
-}
-/// DEL-08-01 REQ-024 and DEL-05-02 Standing, for the report builder: the
-/// reader's standing, its readability verdict beside it, and, for a readable
-/// solved result, the standing record a report states
-/// (`open_pipe_stress_report_standing::report_standing`), as
-/// `{standing, readability, numerical_standing, standing_refusal}`.
-/// `numerical_standing` is null for a result the reader cannot read or whose
-/// mechanics are not solved, and where a tag lies outside the historical
-/// vocabularies, whose refusal `standing_refusal` then names. The native host re-derives the record and requires it equal.
-pub fn reader_report_standing_json(
-    source_json: &str,
-    model_json: &str,
-    invocation_json: Option<&str>,
-) -> Result<String, String> {
-    reader_report_standing(source_json, model_json, invocation_json).map(|reading| reading.to_string())
-}
-/// [`reader_report_standing_json`]'s reading before it is serialised, for a
-/// caller that composes from the standing record while its inputs' leases are
-/// held (the native host's frame statements, DEL-08-01 REQ-024).
-pub fn reader_report_standing(
-    source_json: &str,
-    model_json: &str,
-    invocation_json: Option<&str>,
-) -> Result<Value, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    use open_pipe_stress_report_standing::{reader_readability, report_standing};
-    let source = parse_reader_input("source", source_json)?;
-    let model = parse_reader_input("model", model_json)?;
-    let invocation = optional_reader_input("invocation", invocation_json)?;
-    let standing = rv::standing(&source, Some(&model), invocation.as_ref());
-    let readability = reader_readability::readability(&source, &standing);
-    let (record, refusal) = if readability["readable"] == true && readability["solved"] == true {
-        match report_standing::historical_standing_record(&source, &model, &standing) {
-            Ok(record) => (record, Value::Null),
-            Err(refusal) => (Value::Null, Value::String(refusal)),
-        }
-    } else {
-        (Value::Null, Value::Null)
-    };
-    Ok(serde_json::json!({"standing": standing, "readability": readability, "numerical_standing": record, "standing_refusal": refusal}))
-}
-/// One named reader's raw validation (`reader_verdict::READERS`).
-pub fn reader_validate_json(
-    reader: &str,
-    source_json: &str,
-    model_json: Option<&str>,
-    invocation_json: Option<&str>,
-) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let source = parse_reader_input("source", source_json)?;
-    let model = optional_reader_input("model", model_json)?;
-    let invocation = optional_reader_input("invocation", invocation_json)?;
-    Ok(rv::validate(reader, &source, model.as_ref(), invocation.as_ref()).to_string())
-}
-/// One named reader's transport checks.
-pub fn reader_transport_json(reader: &str, source_json: &str) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let source = parse_reader_input("source", source_json)?;
-    Ok(rv::transport(reader, &source).to_string())
-}
-/// One row's semantics under its source's table (the legacy table without one).
-pub fn reader_row_semantics_json(row_json: &str, source_json: Option<&str>) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let row = parse_reader_input("row", row_json)?;
-    let source = optional_reader_input("source", source_json)?;
-    Ok(rv::row_semantics(&row, source.as_ref()).to_string())
-}
-/// [`reader_row_semantics_json`] of each row of a JSON array, in order, with the
-/// source parsed and read once: the array of the outcomes a call per row returns.
-pub fn reader_row_semantics_each_json(rows_json: &str, source_json: Option<&str>) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let Value::Array(rows) = parse_reader_input("rows", rows_json)? else {
-        return Err("WASM-ENGINE-INPUT-JSON-INVALID: rows is not a JSON array".into());
-    };
-    let source = optional_reader_input("source", source_json)?;
-    Ok(rv::row_semantics_each(&rows, source.as_ref()).to_string())
-}
-
-/// RT-A4 §10.4: [`reader_row_semantics_each_json`] of a recorded statement under its record's
-/// binding (`reader_verdict::row_semantics_each_recorded`): a registry variant's rows read
-/// under that variant's table, for the recorded-run display and compare paths only.
-pub fn reader_recorded_row_semantics_each_json(binding_json: &str, rows_json: &str, source_json: &str) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let binding = parse_reader_input("binding", binding_json)?;
-    let Value::Array(rows) = parse_reader_input("rows", rows_json)? else {
-        return Err("WASM-ENGINE-INPUT-JSON-INVALID: rows is not a JSON array".into());
-    };
-    let source = parse_reader_input("source", source_json)?;
-    Ok(rv::row_semantics_each_recorded(&rows, &source, &binding).to_string())
-}
-
-/// RT-A4 §10.4 (DEL-05-02 `absolute-sum-srss-combinations.md`, "Recorded results from
-/// before RT-A4"): the recorded-run read entries (`reader_verdict::*_recorded`) over JSON
-/// text, under the record's binding `{id, sha256}`: `dispatch`, `preview-physics`,
-/// `preview-physics-transport`, `retained-precision` and `retained-precision-transport`.
-/// Each returns its current entry's outcome shape. The desktop calls this only from its
-/// recorded-run read and compare paths (`resultReader.ts` `recordedRead`).
-pub fn reader_recorded_json(
-    entry: &str,
-    binding_json: &str,
-    source_json: &str,
-    model_json: Option<&str>,
-    invocation_json: Option<&str>,
-) -> Result<String, String> {
-    use open_pipe_stress_product_physics::result_export::reader_verdict as rv;
-    let binding = parse_reader_input("binding", binding_json)?;
-    let source = parse_reader_input("source", source_json)?;
-    let model = optional_reader_input("model", model_json)?;
-    let invocation = optional_reader_input("invocation", invocation_json)?;
-    let outcome = match entry {
-        "dispatch" => rv::dispatch_recorded(&source, &binding, model.as_ref(), invocation.as_ref()),
-        "preview-physics" => rv::validate_recorded(entry, &source, &binding, model.as_ref(), None),
-        "preview-physics-transport" => rv::transport_recorded("preview-physics", &source, &binding),
-        "retained-precision" => rv::retained_recorded(&source, &binding, invocation.as_ref()),
-        "retained-precision-transport" => rv::retained_transport_recorded(&source, &binding),
-        other => return Err(format!("WASM-ENGINE-INPUT-JSON-INVALID: no recorded reader {other}")),
-    };
-    Ok(outcome.to_string())
-}
-
-fn parse_reader_input(label: &str, text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|error| {
-        format!("WASM-ENGINE-INPUT-JSON-INVALID: {label} is not valid JSON: {error}")
-    })
-}
-
 /// JSON-string boundary for the wasm32 browser-engine build (`--features
 /// wasm`; DEC-020 / ADR-0001). The exports accept and return JSON strings so
 /// the JavaScript shim stays a thin transport. Malformed input JSON returns a
 /// structured error envelope (`document_kind`
 /// `openpipestress.desktop.wasm_engine_input_error`) instead of trapping —
 /// the shim surfaces it as an explicit diagnostic, never a silent fallback.
-/// Native builds and tests do not compile this module.
+/// The native feature check compiles the remaining browser exports.
 ///
 /// RT-A4 §10.4: every export runs inside `recorded_tables::entry_scope`. The wasm32 target
 /// aborts on panic, so a recorded read that traps skips its guard and leaves its table
@@ -1237,30 +1033,13 @@ mod wasm_api {
         })
     }
 
-    /// W-13 §5.3: the one model-document validator, for the webview open
-    /// path. Returns the validation report (`document_validator::validation_report`)
-    /// as JSON text, or the input-error envelope when the text is not JSON.
+    /// Report validation of the engineering document through the records crate.
     #[wasm_bindgen]
     pub fn validate_model_document_json(model_json: &str) -> String {
         entry_scope(|| {
             match parse_input("model", model_json) {
                 Ok(model) => super::document_validator::validation_report(&model).to_string(),
                 Err(error) => error,
-            }
-        })
-    }
-
-    /// B11 on-demand model checks (DEL-04-06 Design `on-demand-model-checks.md`):
-    /// the solve's own checks before stiffness formation, without solving.
-    /// Returns `model_checks_text`'s bounded report as JSON text: a model text
-    /// above the browser bound is refused unparsed, and a text that is not JSON
-    /// returns the input-error envelope.
-    #[wasm_bindgen]
-    pub fn model_checks_json(model_json: &str) -> String {
-        entry_scope(|| {
-            match super::model_checks_text(model_json) {
-                Ok(report) => report.to_string(),
-                Err(error) => input_error("model", error.to_string()),
             }
         })
     }
@@ -1442,137 +1221,6 @@ mod wasm_api {
         })
     }
 
-    /// The retained-precision reader on these source bytes, bound to the
-    /// invocation's bytes when one is given (R1: the desktop's only retained
-    /// reader). Returns the outcome JSON; throws only on input that is not JSON.
-    #[wasm_bindgen]
-    pub fn validate_retained_precision_json(
-        source_json: &str,
-        invocation_json: Option<String>,
-    ) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::retained_precision_outcome_json(source_json, invocation_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// The reader's metadata-only transport checks on these source bytes.
-    #[wasm_bindgen]
-    pub fn validate_retained_precision_transport_json(source_json: &str) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::retained_precision_transport_outcome_json(source_json)
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// R2: standing and classification over the registration's accepted verdict.
-    #[wasm_bindgen]
-    pub fn retained_precision_semantics_json(
-        source_json: &str, validation_json: &str, requested_json: &str,
-    ) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::retained_precision_semantics_json(source_json, validation_json, requested_json)
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// R2: the base readers' dispatch verdict (route, binding, refusal, standing).
-    #[wasm_bindgen]
-    pub fn reader_dispatch_json(
-        source_json: &str,
-        model_json: Option<String>,
-        invocation_json: Option<String>,
-    ) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_dispatch_json(source_json, model_json.as_deref(), invocation_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// R2: one named base reader's raw validation.
-    #[wasm_bindgen]
-    pub fn reader_validate_json(
-        reader: &str,
-        source_json: &str,
-        model_json: Option<String>,
-        invocation_json: Option<String>,
-    ) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_validate_json(reader, source_json, model_json.as_deref(), invocation_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// R2: one named base reader's transport checks.
-    #[wasm_bindgen]
-    pub fn reader_transport_json(reader: &str, source_json: &str) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_transport_json(reader, source_json).map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// RT-A4 §10.4: a recorded-run read entry under the record's binding.
-    #[wasm_bindgen]
-    pub fn reader_recorded_json(
-        entry: &str,
-        binding_json: &str,
-        source_json: &str,
-        model_json: Option<String>,
-        invocation_json: Option<String>,
-    ) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_recorded_json(entry, binding_json, source_json, model_json.as_deref(), invocation_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// RT-A4 §10.4: each row's semantics of a recorded statement under the record's binding.
-    #[wasm_bindgen]
-    pub fn reader_recorded_row_semantics_each_json(binding_json: &str, rows_json: &str, source_json: &str) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_recorded_row_semantics_each_json(binding_json, rows_json, source_json)
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// R2: one result row's semantics under its source's table.
-    #[wasm_bindgen]
-    pub fn reader_row_semantics_json(row_json: &str, source_json: Option<String>) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_row_semantics_json(row_json, source_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// The row semantics of each row of a JSON array, the source read once.
-    #[wasm_bindgen]
-    pub fn reader_row_semantics_each_json(rows_json: &str, source_json: Option<String>) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_row_semantics_each_json(rows_json, source_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// DEL-08-01 REQ-024: the reader's standing, readability and report
-    /// standing record for the report builder.
-    #[wasm_bindgen]
-    pub fn reader_report_standing_json(source_json: &str, model_json: &str, invocation_json: Option<String>) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::reader_report_standing_json(source_json, model_json, invocation_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
-
-    /// DEL-07-05 numerical health: the per-case presentation projection of the
-    /// ordinary solve's diagnostics, with `verdict_only` over the reader's
-    /// findings when given. Presentation only; never admission or standing.
-    #[wasm_bindgen]
-    pub fn numerical_health_json(source_json: &str, reader_findings_json: Option<String>) -> Result<String, JsError> {
-        entry_scope(|| {
-            super::numerical_health_json(source_json, reader_findings_json.as_deref())
-                .map_err(|error| JsError::new(&error))
-        })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2810,7 +2458,7 @@ fn run_with_context(
     // result whose model-data slots are malformed is refused (the operation
     // is blocked and no document is returned); warnings ride along.
     if let Some(candidate) = &applied_model {
-        let findings = document_validator::validate_model_document(candidate);
+        let findings = document_validator::validate_historical_slots(candidate);
         if document_validator::has_blocking(&findings) {
             checker.schema_blocked = true;
             applied_model = None;

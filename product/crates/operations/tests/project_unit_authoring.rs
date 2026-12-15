@@ -7,8 +7,9 @@
 //! once a node exists; a key absent from an opened document is set from
 //! `before: not_present`; a legacy `C` is replaced by `degC`; and the inverse
 //! change restores the exact prior document. All data are invented.
+use open_pipe_stress_canonical_json::document_validator::validate_historical_slots;
 use open_pipe_stress_operation_applier::{
-    apply_operation, apply_operation_batch, canonical_json, sha256_hex, validate_model_document, validate_operation,
+    apply_operation, apply_operation_batch, canonical_json, sha256_hex, validate_operation,
     validate_operation_batch, OperationOutcome,
 };
 use serde_json::{json, Value};
@@ -90,7 +91,7 @@ fn applied(model: &Value, intent: &Value) -> (Value, OperationOutcome) {
     assert_eq!(serde_json::to_value(&preview.diff_preview).unwrap(), serde_json::to_value(&outcome.diff_preview).unwrap());
     let next = outcome.applied_model.clone().unwrap();
     assert_eq!(outcome.applied_model_backend_hash.as_deref(), Some(model_hash(&next).as_str()));
-    assert!(validate_model_document(&next).is_empty(), "the result is a valid document");
+    assert!(validate_historical_slots(&next).is_empty(), "the result is a valid document");
     (next, outcome)
 }
 
@@ -390,7 +391,7 @@ fn a_batch_applies_a_unit_change_and_rolls_it_back_when_a_later_operation_fails(
     assert_eq!(outcome["validation"]["application_status"], json!("applied_to_session_model"), "{:?}", batch_codes(&outcome));
     let next = outcome["applied_model"].clone();
     assert_eq!(bytes(&next), bytes(&with_unit(&with_unit(&model, "force", Some("lbf")), "angle", Some("deg"))));
-    assert!(validate_model_document(&next).is_empty());
+    assert!(validate_historical_slots(&next).is_empty());
     assert_eq!(bytes(&model), original, "the input is never mutated");
 
     // A later operation refused for each of three reasons: the length lock, a

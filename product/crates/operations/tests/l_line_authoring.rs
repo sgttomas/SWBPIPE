@@ -12,23 +12,24 @@
 //! B7b: the corner document is the current 0.9.0 pressure-free document; the
 //! user enters each member's corrosion allowance (an explicit zero) before
 //! activating the complete `3.0.0/exact_pressure_v3` contract (euler_bernoulli).
-//! T4-I7's frozen 0.3.0 sketch is unchanged; its copy is re-authored to 0.9.0
-//! by the one shared rule (`core/product_physics/tests/common/current_model.rs`).
+//! Only the in-memory copy of the original sketch gets the editor version,
+//! the beam theory and an explicit zero corrosion allowance on each span.
 use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex, validate_operation};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-#[path = "../../../product_physics/tests/common/current_model.rs"]
-mod current_model;
+const EDITOR_VERSION: &str = "0.9.0";
 
-const I7_DOCUMENTS: &str = include_str!("../../../../validation/references/t4_i7/u2_document_sketches.json");
+fn pressure_contract() -> Value {
+    json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"})
+}
+
+const I7_DOCUMENTS: &str = include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
 const PROVENANCE: &str = "invented T4-U2 authoring input (from T4-I7's L line); not library, component, catalog or code-rule data";
 /// The desktop's authoring check reads these bytes: the corner document, the
 /// document authored from it here, and PP's sparse pressure-2 result for it.
-/// Regenerate with `T4_U2_WRITE_L_LINE_FIXTURE=1`; otherwise they must be current.
 const FIXTURE: &str = include_str!("../../../../fixtures/model_operations/pressure_v3_l_line_authoring.json");
-const FIXTURE_PATH: &str = "../../../fixtures/model_operations/pressure_v3_l_line_authoring.json";
 
 fn i7_l_line() -> Value {
     let documents: Value = serde_json::from_str(I7_DOCUMENTS).unwrap();
@@ -75,7 +76,7 @@ fn codes(model: &Value, intent: &Value) -> Vec<String> {
 /// no corrosion allowance yet), with a legacy E/G material.
 fn corner_document() -> Value {
     let mut model = i7_l_line();
-    model["schema_version"] = json!(current_model::CURRENT_MODEL_VERSION);
+    model["schema_version"] = json!(EDITOR_VERSION);
     model.as_object_mut().unwrap().remove("pressure_contract");
     model["project"]["id"] = json!("project:t4-u2-l-line-authoring");
     let nodes = model["nodes"].as_array_mut().unwrap();
@@ -142,8 +143,8 @@ fn authored(material_op: bool) -> Value {
     }
     let regions = reference["load_cases"][0]["pressure_regions"].clone();
     model = apply(&model, &structured("update_load", "Load", "case:u2", "pressure_regions", None, &regions));
-    let profile = json!({"schema_version": current_model::CURRENT_MODEL_VERSION, "pressure_contract": current_model::current_contract()});
-    model = apply(&model, &structured("set_field", "Model", "project:t4-u2-l-line-authoring", "pressure_profile", Some(&json!({"schema_version": current_model::CURRENT_MODEL_VERSION})), &profile));
+    let profile = json!({"schema_version": EDITOR_VERSION, "pressure_contract": pressure_contract()});
+    model = apply(&model, &structured("set_field", "Model", "project:t4-u2-l-line-authoring", "pressure_profile", Some(&json!({"schema_version": EDITOR_VERSION})), &profile));
     // Pressure elongation (DEL-04-07): the operating case is named, as today's mechanics.
     let elongation = canonical_json(&json!({"operating_load_cases": ["case:u2"]}));
     model = apply(&model, &intent("modify", "set_model_setting", "Project", "project:t4-u2-l-line-authoring", "model_settings.pressure_elongation", "not_present", &elongation, "none", "dimensionless"));
@@ -179,8 +180,8 @@ fn the_l_line_is_authored_from_its_corner_and_solves_under_pressure_1_in_both_mo
     assert_eq!(bend["modifiers"]["flexibility_factor_user_value"], json!({"value": 2.0, "unit": "none"}));
     assert_eq!(bend["geometry"]["bend_pipe_ref"], "pipe:BEND");
     assert!(bend["geometry"].get("bend_angle").is_none() && bend["geometry"].get("bend_plane_orientation").is_none());
-    assert_eq!(model["pressure_contract"], current_model::current_contract());
-    assert_eq!(model["schema_version"], current_model::CURRENT_MODEL_VERSION);
+    assert_eq!(model["pressure_contract"], pressure_contract());
+    assert_eq!(model["schema_version"], EDITOR_VERSION);
     for pipe in model["pipe_segments"].as_array().unwrap() {
         assert_eq!(pipe["section"]["corrosion_allowance"], json!({"value": 0.0, "unit": "m"}), "{}", pipe["id"]);
     }
@@ -191,7 +192,14 @@ fn the_l_line_is_authored_from_its_corner_and_solves_under_pressure_1_in_both_mo
     // T4-I7's hand-placed document: the same geometry, loads and k (its frozen
     // 0.3.0 copy re-authored to the current document).
     let mut reference = i7_l_line();
-    current_model::reauthor_model(&mut reference);
+    assert_eq!(reference["schema_version"], "0.3.0");
+    assert_eq!(reference["pressure_contract"], json!({"version":"3.0.0","mode":"exact_pressure_v3"}));
+    reference["schema_version"] = json!(EDITOR_VERSION);
+    reference["pressure_contract"] = pressure_contract();
+    for pipe in reference["pipe_segments"].as_array_mut().unwrap() {
+        assert!(pipe["section"].get("corrosion_allowance").is_none());
+        pipe["section"]["corrosion_allowance"] = json!({"value": 0.0, "unit": "m"});
+    }
     reference["project"]["id"] = model["project"]["id"].clone();
     reference["model_settings"] = json!({"pressure_elongation": {"operating_load_cases": ["case:u2"]}});
     for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
@@ -479,11 +487,7 @@ fn the_desktop_l_line_fixture_is_current() {
         "sparse_result": solve(&authored, PreviewSolverMode::SparseInteractive),
     });
     let bytes = serde_json::to_string_pretty(&fixture).unwrap() + "\n";
-    if std::env::var_os("T4_U2_WRITE_L_LINE_FIXTURE").is_some() {
-        std::fs::write(FIXTURE_PATH, &bytes).unwrap();
-        return;
-    }
-    assert!(FIXTURE == bytes, "the desktop L-line fixture is stale; regenerate it");
+    assert!(FIXTURE == bytes, "the authored L line differs from the earlier fixture");
 }
 
 /// An objective connector replaces a straight span only: a realized arc span is refused.

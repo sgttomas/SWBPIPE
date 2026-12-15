@@ -3,9 +3,10 @@
 //! `provenance_record` carriage of the create kinds, and real solves of a
 //! model holding an inserted E/nu/G material on the exact and pressure-free
 //! routes. Every value here is invented.
+use open_pipe_stress_canonical_json::document_validator::{has_blocking, validate_historical_slots};
 use open_pipe_stress_operation_applier::{
-    apply_operation, apply_operation_batch, canonical_json, sha256_hex, validate_model_document,
-    validate_operation, document_validator::has_blocking,
+    apply_operation, apply_operation_batch, canonical_json, sha256_hex,
+    validate_operation,
 };
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode,
@@ -96,7 +97,7 @@ fn applied(model: &Value, op: &Value) -> (Value, Vec<String>) {
         serde_json::to_value(&outcome.diff_preview).unwrap()
     );
     let next = outcome.applied_model.unwrap_or_else(|| panic!("{:?}", outcome.diagnostics));
-    assert!(!has_blocking(&validate_model_document(&next)), "{:?}", validate_model_document(&next));
+    assert!(!has_blocking(&validate_historical_slots(&next)), "{:?}", validate_historical_slots(&next));
     (next, outcome.diff_preview.iter().map(|row| format!("{}:{}", row.entity_ref, row.field_path)).collect())
 }
 
@@ -135,7 +136,7 @@ fn insert_and_use(model: &Value, material: &Value) -> Value {
     let outcome = apply_operation_batch(model, &batch, Some(&claim(model)));
     let next = outcome["applied_model"].clone();
     assert!(next.is_object(), "{}", outcome["diagnostics"]);
-    assert!(!has_blocking(&validate_model_document(&next)));
+    assert!(!has_blocking(&validate_historical_slots(&next)));
     next
 }
 

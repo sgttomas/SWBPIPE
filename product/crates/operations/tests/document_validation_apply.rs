@@ -238,7 +238,7 @@ fn add_load_on_a_padded_node_twin_is_refused() {
     let mut model = every_slot();
     model["nodes"].as_array_mut().unwrap().push(json!({"id": "node:N-2 ", "label": "Invented alternate target",
         "position": {"x": 9.0, "y": 0.0, "z": 0.0}, "provenance": "invented_example"}));
-    let admission = open_pipe_stress_operation_applier::validate_model_document(&model);
+    let admission = open_pipe_stress_canonical_json::document_validator::validate_historical_slots(&model);
     assert!(admission.iter().any(|item| item.code == "MODEL-ID-SURROUNDING-WHITESPACE" && item.path == "nodes[3].id" && item.is_blocking()));
 
     refused_for_padded_id(&apply_operation(&model, &add_load("node:N-2 "), None), "nodes[3].id");
@@ -325,7 +325,7 @@ fn white_space_only_node_ids_are_refused_through_apply() {
     assert!(messages[1].contains("(at nodes[4].id)"), "{}", messages[1]);
 }
 
-const REFERENCE_SYSTEM: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
+const REFERENCE_SYSTEM: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
 
 /// The reviewers' connector-rod case: a hardware edit giving the connector's
 /// two rods the ids `rod:a` and `rod:a ` is refused at the padded rod; the
