@@ -96,7 +96,7 @@ def generated(tmp_path, monkeypatch):
     parts, locations = structure.read(ROOT)
     for name in ("MOD-03", "MOD-07"):
         parts[name] = replace(parts[name], planned=True)
-    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
     (tmp_path / OUTPUT).mkdir(parents=True)
     (tmp_path / INPUT).write_text("kept")
     (tmp_path / SCRIPT).write_text(
@@ -300,7 +300,7 @@ def test_missing_numerical_declaration_fails_before_selection(tmp_path, monkeypa
     file.parent.mkdir(parents=True)
     file.touch()
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], {entry}))
-    monkeypatch.setattr(structure, "read", lambda root: (parts, set()))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, set(), {}))
     args = Namespace(group="numerical")
     assert change.plan(tmp_path, args, {}, {}, candidate=("base", set())).checks == ()
     parts[unit].planned = False
@@ -429,7 +429,7 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
     git(tmp_path, "init", "-q")
     module = tmp_path / "product/checks/change.py"
     monkeypatch.setattr(change, "__file__", str(module))
-    monkeypatch.setattr(structure, "read", lambda root: (parts, locations))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
     native = {"crates/solver-kernel": set(), "runner": {"crates/solver-kernel"}}
@@ -522,3 +522,268 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     assert len(set(combined.register_targets)) == len(combined.register_targets) == 5
     change.external(ROOT, combined)
     assert commands == [([sys.executable, "-m", "pytest", "-q", *combined.register_targets], "pytest")]
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group"])
+def test_native_tests_reading_data_outside_the_build_graph(generated, event, monkeypatch):
+    root, _ = generated
+    graph = {"crates/units": set(), "crates/operations": set(), "app": {"crates/operations"},
+             "runner": set(), "runner/bindings/sample": set(), "crates/results": {"crates/units"}}
+    asset = root / "product/crates/units/tests/fixtures/two words.json"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("1")
+    for unit, macro in (("crates/operations", "include_str"), ("runner/bindings/sample", "include_bytes")):
+        source = root / "product" / unit / "tests/support/read.rs"
+        source.parent.mkdir(parents=True)
+        up = "../" * (unit.count("/") + 3)
+        source.write_text(f'fn sample() {{ let _ = {macro}!("{up}crates/units/tests/fixtures/two words.json"); }}')
+    unrelated = root / "product/app/src/lib.rs"
+    unrelated.parent.mkdir(parents=True)
+    unrelated.write_text('// include_str!("../../crates/units/tests/fixtures/two words.json");')
+    dormant = "product/runner/tests/detached.rs"
+    (root / dormant).parent.mkdir()
+    (root / dormant).write_text('fn read() { let _ = include_str!("../../crates/units/tests/fixtures/two words.json"); }')
+    parts, locations, _ = change.layout(root)
+    live = {("D-9", "fixture"): Namespace(paths={dormant}, operation="")}
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, live))
+    args = Namespace(event=event, base=commit(root), head="HEAD")
+    asset.write_text("2")
+    commit(root)
+    for remove in (False, True):
+        if remove:
+            asset.unlink()
+            commit(root)
+        selected = change.plan(root, args, graph, {})
+        assert selected.units == {"crates/units", "crates/results", "crates/operations", "runner/bindings/sample"}
+        assert not selected.fallback
+    asset.write_text("1")
+    asset.with_name("other.json").write_text("3")
+    commit(root)
+    assert change.plan(root, args, graph, {}).units == {"crates/units", "crates/results"}
+
+
+def test_native_data_readers_in_the_product():
+    graph = change.workspace.native_graph(ROOT / "product")
+    cases = {
+        "product/crates/combinations/src/lib.rs": "crates/solver-kernel",
+        "product/crates/case-solving/src/lib.rs": "crates/results",
+        "product/crates/case-solving/tests/fixtures/exact_pressure_connected_request.json": "crates/results",
+        "product/crates/self-weight-plan/tests/fixtures/applied_self_weight_v1.json": "crates/case-solving",
+    }
+    for path, reader in cases.items():
+        selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+        assert reader in selected.units, path
+        assert not selected.fallback
+
+
+def test_separate_loads_unit_runs_the_numerical_comparison(monkeypatch):
+    path = "product/crates/self-weight-plan/src/lib.rs"
+    graph = change.workspace.native_graph(ROOT / "product")
+    selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+    assert [c.id for c in selected.checks].count("numerical-comparison") == 1
+    assert not selected.fallback
+    checks, tracked = selection.inventory(ROOT, None, None)
+    narrowed = [replace(c, inputs=tuple(p for p in c.inputs if p != "product/crates/self-weight-plan/**"))
+                if c.id == "numerical-comparison" else c for c in checks]
+    monkeypatch.setattr(selection, "inventory", lambda *args: (narrowed, tracked))
+    with pytest.raises(ValueError, match="missing numerical comparison inputs.*self-weight-plan"):
+        change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+
+
+def test_data_only_change_runs_the_consumer_even_without_a_cargo_edge(generated, tmp_path_factory):
+    root, _ = generated
+    product = root / "product"
+    (product / "Cargo.toml").write_text('[workspace]\nresolver="3"\nmembers=["crates/*"]\n')
+    for name in ("units", "results", "operations"):
+        unit = product / "crates" / name
+        (unit / "src").mkdir(parents=True)
+        (unit / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2024"\n')
+        (unit / "src/lib.rs").touch()
+    sample = product / "crates/units/table.txt"
+    sample.write_text("0")
+    (product / "crates/results/src/lib.rs").write_text(
+        '#[test] fn compare_table() { assert_eq!(include_str!("../../units/table.txt"), "1"); }\n')
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    graph = change.workspace.native_graph(product)
+    assert not graph["crates/results"]
+    args = Namespace(event="pull_request", base=commit(root), head="HEAD")
+    build = tmp_path_factory.mktemp("native-inputs")
+    for number in ("1", "2"):
+        sample.write_text(number)
+        commit(root)
+        selected = change.plan(root, args, graph, {})
+        assert selected.units == {"crates/units", "crates/results"}
+        command, = change.workspace.cargo_tests(product, "crates/results", all_features=False)
+        command.extend(["--offline", "--target-dir", str(build)])
+        result = subprocess.run(command, cwd=product, capture_output=True, text=True)
+        if number == "1":
+            assert result.returncode == 0 and "test compare_table ... ok" in result.stdout
+        else:
+            assert result.returncode != 0 and "test compare_table ... FAILED" in result.stdout
+
+
+@pytest.mark.parametrize("unit,macro", [
+    ("runner/bindings/sample", 'std::include_str!("{path}")'),
+    ("runner/bindings/sample", 'include_bytes!(r"{path}")'),
+    ("runner/bindings/sample", 'include_str!(r##"{path}"##)'),
+    ("runner/bindings/sample", 'include_str!(/* shared input */ "{path}",)'),
+    ("runner/bindings/sample", 'include_str!(concat!("{folder}", "table.txt"))'),
+    ("runner/bindings/sample", '::core::include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/units/table.txt"))'),
+    ("crates/results", 'std::include_bytes!("{path}")'),
+])
+def test_rust_data_syntax_and_feature_targets(generated, unit, macro):
+    root, _ = generated
+    provider = "runner" if unit == "crates/results" else "crates/units"
+    graph = {unit: set(), provider: set(), "app": {unit}}
+    asset = root / "product" / provider / "table.txt"
+    asset.parent.mkdir(exist_ok=True, parents=True)
+    asset.write_text("1")
+    source = root / "product" / unit / "tests/extra.rs"
+    source.parent.mkdir(exist_ok=True, parents=True)
+    folder = "../" * (unit.count("/") + 2) + provider + "/"
+    expression = macro.format(path=folder + asset.name, folder=folder)
+    source.write_text(f'#[cfg(feature = "extra")] #[test] fn read() {{ let _ = {expression}; }}')
+    base = commit(root)
+    asset.write_text("2")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.units == {unit, provider}
+    assert not selected.fallback
+
+
+def test_run_time_source_scans_and_original_inputs_reach_native_tests():
+    graph = change.workspace.native_graph(ROOT / "product")
+    for path, units in [
+        ("product/crates/case-solving/src/deep/added.rs", {"crates/solver-kernel", "crates/results"}),
+        ("product/crates/self-weight-plan/src/lib.rs", {"crates/results"}),
+        ("product/runner/src/lib.rs", {"crates/results"}),
+        ("product/crates/case-solving/tests/fixtures/preview_physics_invented_model.json", {"crates/results"}),
+        ("product/crates/case-solving/tests/fixtures/preview_physics_unicode_ids_model.json", {"crates/results"}),
+        ("product/crates/self-weight-plan/tests/fixtures/applied_self_weight_v1.json", {"crates/results"}),
+    ]:
+        selected = change.plan(ROOT, Namespace(), graph, {}, candidate=(None, {path}))
+        assert units <= selected.units, path
+        assert not selected.fallback
+
+
+def test_an_unresolved_native_input_runs_the_full_plan(generated):
+    root, _ = generated
+    graph = {"crates/units": set(), "crates/results": set(), "runner": set()}
+    source = root / "product/runner/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('fn read() { let _ = include_bytes!(env!("TEST_INPUT")); }')
+    asset = root / "product/crates/units/table.txt"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("before")
+    base = commit(root)
+    asset.write_text("after")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.units == graph.keys()
+    assert selected.fallback == ("product/crates/units/table.txt",)
+    assert selected.regressions and selected.workspace_target is None
+    assert [check.id for check in selected.checks] == ["reference-models"]
+
+
+def test_runtime_inputs_follow_the_test_directory_boundaries():
+    parts, _, live = change.layout(ROOT)
+    graph = {"crates/solver-kernel": set(), "crates/case-solving": set(), "crates/results": set()}
+    tests = {"product/crates/results/tests/retained_precision_carriers.rs",
+             "product/crates/solver-kernel/src/nonlinear_integration/structural_adapter/k5_tests.rs"}
+    for name, expected in [
+        ("product/crates/case-solving/src/a.rs", {"crates/solver-kernel", "crates/results"}),
+        ("product/crates/case-solving/src/tests/a.rs", {"crates/solver-kernel"}),
+        ("product/crates/case-solving/tests/a.rs", set()),
+        ("product/crates/case-solving/fixtures/a.rs", set()),
+        ("product/crates/case-solving/src/a.txt", set()),
+        ("product/runner/bindings/sample/src/lib.rs", {"crates/results"}),
+        ("product/app/src/main.rs", {"crates/results"}),
+    ]:
+        assert change.native_readers.readers(ROOT, graph, tests, {name}, parts, live, set()) == expected
+
+
+@pytest.mark.parametrize("declaration", [
+    'mod shared { include!("../../../../crates/units/src/lib.rs"); }',
+    '#[path = "../../../../crates/units/src/lib.rs"] mod shared;',
+])
+def test_runner_binding_compiling_another_packages_source(generated, declaration, tmp_path_factory):
+    root, _ = generated
+    product = root / "product"
+    binding = "runner/bindings/sample"
+    (product / "Cargo.toml").write_text(
+        '[workspace]\nresolver="3"\nmembers=["crates/*", "runner/bindings/*"]\n')
+    for path in ("crates/units", "crates/operations", binding):
+        package = product / path
+        (package / "src").mkdir(parents=True)
+        (package / "Cargo.toml").write_text(
+            f'[package]\nname="{package.name}"\nversion="0.1.0"\nedition="2024"\n')
+        (package / "src/lib.rs").touch()
+    source = product / "crates/units/src/lib.rs"
+    reader = product / binding / "tests/read.rs"
+    reader.parent.mkdir()
+    reader.write_text(declaration + '\n#[test] fn observes_value() { assert_eq!(shared::VALUE, 1); }\n')
+    source.write_text("pub const VALUE: i32 = 1;\n")
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    baseline = commit(root)
+    native = change.workspace.native_graph(product)
+    assert native[binding] == set()
+    command, = change.workspace.cargo_tests(product, binding, all_features=False)
+    command.extend(["--offline", "--target-dir", str(tmp_path_factory.mktemp("binding-source"))])
+    subprocess.run(command, cwd=product, check=True)
+    source.write_text("pub const VALUE: i32 = 2;\n")
+    commit(root)
+    result = subprocess.run(command, cwd=product, capture_output=True, text=True)
+    assert result.returncode != 0 and "test observes_value ... FAILED" in result.stdout
+    for event in ("pull_request", "merge_group"):
+        actual = change.plan(root, Namespace(event=event, base=baseline, head="HEAD"), native, {})
+        assert actual.units == {"crates/units", binding} and not actual.fallback
+
+
+def test_indirect_macro_in_a_binding_requires_full_selection(generated):
+    root, _ = generated
+    source = root / "product/runner/bindings/example/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('macro_rules! m { ($read:ident) => { $read!("../../../../crates/units/data.txt") }; } const X: &str = m!(include_str);')
+    asset = root / "product/crates/units/data.txt"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("a")
+    base = commit(root)
+    asset.write_text("b")
+    commit(root)
+    graph = {"crates/units": set(), "runner/bindings/example": set(), "runner": set()}
+    plan = change.plan(root, Namespace(event="merge_group", base=base, head="HEAD"), graph, {})
+    assert plan.fallback and plan.units == graph.keys()
+
+
+def test_unknown_and_direct_reads_in_one_package_are_order_independent(generated):
+    root, _ = generated
+    assets = root / "product/crates/units"
+    assets.mkdir(parents=True)
+    sample = assets / "data.txt"
+    sample.write_text("before")
+    direct = root / "product/runner/tests/direct.rs"
+    direct.parent.mkdir(parents=True)
+    direct.write_text('fn show() { let _ = include_str!("../../crates/units/data.txt"); }')
+    opaque = direct.with_name("opaque.rs")
+    opaque.write_text('fn show() { let _ = include_str!(env!("EXAMPLE")); }')
+    graph = {"runner": set(), "crates/units": set(), "app": set()}
+    paths = {sample.relative_to(root).as_posix()}
+    for order in [(direct, opaque), (opaque, direct)]:
+        tracked = [file.relative_to(root).as_posix() for file in order]
+        assert change.native_readers.readers(root, graph, tracked, paths, {}, {}, set()) == {"runner"}
+
+
+def test_undeclared_production_module_in_binding_requires_full_selection(generated):
+    root, _ = generated
+    source = root / "product/runner/bindings/example/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('#[path = "../../../../crates/units/src/lib.rs"] mod shared;')
+    provider = root / "product/crates/units/src/lib.rs"
+    provider.parent.mkdir(parents=True)
+    provider.write_text("pub const VALUE: i32 = 1;")
+    base = commit(root)
+    graph = {"crates/units": set(), "runner/bindings/example": set(), "runner": {"runner/bindings/example"}}
+    provider.write_text("pub const VALUE: i32 = 2;")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.fallback and selected.units == graph.keys()
