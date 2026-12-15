@@ -700,3 +700,90 @@ def test_runtime_inputs_follow_the_test_directory_boundaries():
         ("product/app/src/main.rs", {"crates/results"}),
     ]:
         assert change.native_readers.readers(ROOT, graph, tests, {name}, parts, live, set()) == expected
+
+
+@pytest.mark.parametrize("declaration", [
+    'mod shared { include!("../../../../crates/units/src/lib.rs"); }',
+    '#[path = "../../../../crates/units/src/lib.rs"] mod shared;',
+])
+def test_runner_binding_compiling_another_packages_source(generated, declaration, tmp_path_factory):
+    root, _ = generated
+    product = root / "product"
+    binding = "runner/bindings/sample"
+    (product / "Cargo.toml").write_text(
+        '[workspace]\nresolver="3"\nmembers=["crates/*", "runner/bindings/*"]\n')
+    for path in ("crates/units", "crates/operations", binding):
+        package = product / path
+        (package / "src").mkdir(parents=True)
+        (package / "Cargo.toml").write_text(
+            f'[package]\nname="{package.name}"\nversion="0.1.0"\nedition="2024"\n')
+        (package / "src/lib.rs").touch()
+    source = product / "crates/units/src/lib.rs"
+    reader = product / binding / "tests/read.rs"
+    reader.parent.mkdir()
+    reader.write_text(declaration + '\n#[test] fn observes_value() { assert_eq!(shared::VALUE, 1); }\n')
+    source.write_text("pub const VALUE: i32 = 1;\n")
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True)
+    baseline = commit(root)
+    native = change.workspace.native_graph(product)
+    assert native[binding] == set()
+    command, = change.workspace.cargo_tests(product, binding, all_features=False)
+    command.extend(["--offline", "--target-dir", str(tmp_path_factory.mktemp("binding-source"))])
+    subprocess.run(command, cwd=product, check=True)
+    source.write_text("pub const VALUE: i32 = 2;\n")
+    commit(root)
+    result = subprocess.run(command, cwd=product, capture_output=True, text=True)
+    assert result.returncode != 0 and "test observes_value ... FAILED" in result.stdout
+    for event in ("pull_request", "merge_group"):
+        actual = change.plan(root, Namespace(event=event, base=baseline, head="HEAD"), native, {})
+        assert actual.units == {"crates/units", binding} and not actual.fallback
+
+
+def test_indirect_macro_in_a_binding_requires_full_selection(generated):
+    root, _ = generated
+    source = root / "product/runner/bindings/example/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('macro_rules! m { ($read:ident) => { $read!("../../../../crates/units/data.txt") }; } const X: &str = m!(include_str);')
+    asset = root / "product/crates/units/data.txt"
+    asset.parent.mkdir(parents=True)
+    asset.write_text("a")
+    base = commit(root)
+    asset.write_text("b")
+    commit(root)
+    graph = {"crates/units": set(), "runner/bindings/example": set(), "runner": set()}
+    plan = change.plan(root, Namespace(event="merge_group", base=base, head="HEAD"), graph, {})
+    assert plan.fallback and plan.units == graph.keys()
+
+
+def test_unknown_and_direct_reads_in_one_package_are_order_independent(generated):
+    root, _ = generated
+    assets = root / "product/crates/units"
+    assets.mkdir(parents=True)
+    sample = assets / "data.txt"
+    sample.write_text("before")
+    direct = root / "product/runner/tests/direct.rs"
+    direct.parent.mkdir(parents=True)
+    direct.write_text('fn show() { let _ = include_str!("../../crates/units/data.txt"); }')
+    opaque = direct.with_name("opaque.rs")
+    opaque.write_text('fn show() { let _ = include_str!(env!("EXAMPLE")); }')
+    graph = {"runner": set(), "crates/units": set(), "app": set()}
+    paths = {sample.relative_to(root).as_posix()}
+    for order in [(direct, opaque), (opaque, direct)]:
+        tracked = [file.relative_to(root).as_posix() for file in order]
+        assert change.native_readers.readers(root, graph, tracked, paths, {}, {}, set()) == {"runner"}
+
+
+def test_undeclared_production_module_in_binding_requires_full_selection(generated):
+    root, _ = generated
+    source = root / "product/runner/bindings/example/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('#[path = "../../../../crates/units/src/lib.rs"] mod shared;')
+    provider = root / "product/crates/units/src/lib.rs"
+    provider.parent.mkdir(parents=True)
+    provider.write_text("pub const VALUE: i32 = 1;")
+    base = commit(root)
+    graph = {"crates/units": set(), "runner/bindings/example": set(), "runner": {"runner/bindings/example"}}
+    provider.write_text("pub const VALUE: i32 = 2;")
+    commit(root)
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.fallback and selected.units == graph.keys()

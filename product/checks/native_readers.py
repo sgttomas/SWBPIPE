@@ -35,22 +35,34 @@ def _text(items, directory):
     return "".join(fragments)
 
 
-def _includes(file, directory):
+def _includes(file, directory, *, modules):
     data = file.read_bytes()
-    if b"include_" not in data:
+    if b"include" not in data and not (modules and b"path" in data):
         return
     tree = hygiene.parse_source(str(file), data).root_node
     for item in hygiene._walk(tree):
-        if item.type != "identifier" or item.text.removeprefix(b"r#") not in {b"include_str", b"include_bytes"}:
+        if modules and item.type == "attribute":
+            key = item.named_children[0].text.removeprefix(b"r#")
+            if key == b"path":
+                value = item.child_by_field_name("value")
+                path = _text([value], directory) if value and item.parent.parent.type == "source_file" else None
+                yield (file.parent / path).resolve() if path is not None else None, True
+            elif key == b"cfg_attr" and b"path" in item.text:
+                yield None, True
+        if item.type != "identifier":
+            continue
+        macro = item.text.removeprefix(b"r#")
+        source = modules and macro == b"include"
+        if not source and macro not in {b"include_str", b"include_bytes"}:
             continue
         name = item.parent if item.parent.type == "scoped_identifier" else item
         bang = rust_inputs._next(name)
         token = rust_inputs._next(bang) if bang and bang.type == "!" else None
         if token and token.type == "token_tree":
             path = _text(_arguments(token), directory)
-            yield (file.parent / path).resolve() if path is not None else None
-        elif name.parent.type in {"use_declaration", "use_as_clause", "use_list"}:
-            yield None
+            yield (file.parent / path).resolve() if path is not None else None, source
+        elif name.parent.type in {"use_declaration", "use_as_clause", "use_list", "token_tree"}:
+            yield None, source
 
 
 def _runtime(root, native, tracked, paths, parts, live):
@@ -79,7 +91,7 @@ def _runtime(root, native, tracked, paths, parts, live):
 def readers(root: Path, native, tracked, paths, parts, live, selected):
     """A test-only read selects its own package. An unresolved input requires full selection."""
     detached = {path for (name, _), row in live.items() if name == "D-9" for path in row.paths}
-    active = tracked - detached
+    active = tracked if not detached else tracked - detached
     found = _runtime(root, native, active, paths, parts, live)
     unresolved = set()
     changed = {(root / path).resolve() for path in paths}
@@ -89,12 +101,17 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
         if not name.endswith(".rs"):
             continue
         owner = next((unit for unit in owners if name.startswith(f"product/{unit}/")), None)
-        if owner is None or owner in selected or owner in found:
+        if owner is None or owner in selected:
             continue
-        for path in _includes(root / name, product / owner):
+        modules = not rust_inputs.part(owner)
+        if not modules and owner in found:
+            continue
+        for path, source in _includes(root / name, product / owner, modules=modules):
+            # Why: A source inclusion outside a test can also change downstream compiled modules.
+            if source and not name.startswith(f"product/{owner}/tests/") and (path is None or path in changed):
+                return None
             if path is None:
                 unresolved.add(owner)
             elif path in changed:
                 found.add(owner)
-                break
     return None if unresolved - found else found

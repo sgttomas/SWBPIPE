@@ -62,9 +62,12 @@ such a test removes its row and is reviewed as a check change.
 A native test can depend on another package's data without linking its
 code. The planner selects the package that reads a changed file through
 `include_str!` or `include_bytes!`, including tests in nested packages and
-feature builds. An unresolved include selects the full plan. These reads
-confer no permission to compile a source module from another package.
-Test-only data dependencies do not propagate to a reader's dependents.
+feature builds. Runner tests can also compile a file through `include!` or
+a module path. If the affected source can reach a runner build outside its
+tests without a known dependency edge, the planner selects the full suite.
+An unresolved data include also requires the full plan unless the reader
+already runs. Test-only data dependencies do not propagate to a reader's
+dependents. These rules grant no permission to compile foreign source.
 
 The kernel tests scan the case-solving source tree at run time. The results
 tests inspect Rust sources across the repository and read models from the
