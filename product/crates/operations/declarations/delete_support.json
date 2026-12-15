@@ -1,0 +1,11 @@
+{
+  "name": "delete_support",
+  "description": "Delete the selected support if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "support"
+  },
+  "example": {
+    "target": "support"
+  }
+}

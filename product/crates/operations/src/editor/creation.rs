@@ -1,0 +1,357 @@
+//! Creation checks after resolving the candidate's typed fields and references.
+use crate::geometry_operations::convert;
+use crate::pipe_reconnect::{kernel_span, OrientationFault};
+use crate::{pressure_authoring, rich_authoring};
+use open_pipe_stress_canonical_json::model::{Model, Quantity, Record};
+use open_pipe_stress_units::Dimension;
+use serde_json::{to_value, Value};
+
+pub(super) fn missing(row: &Record, name: &str) -> String {
+    format!("Missing {}.{}", row.id, name)
+}
+
+pub(super) fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, String> {
+    row.text(name).ok_or_else(|| missing(row, name))
+}
+
+fn length(row: &Record, name: &str) -> Result<f64, String> {
+    let q = row.quantity(name).ok_or_else(|| missing(row, name))?;
+    let metres = convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)?;
+    if metres == 0.0 && q.value != 0.0 {
+        return Err(format!("{}.{name} underflows in metres", row.id));
+    }
+    Ok(metres)
+}
+
+pub(super) fn position(node: &Record) -> Result<[f64; 3], String> {
+    Ok([length(node, "x")?, length(node, "y")?, length(node, "z")?])
+}
+
+pub(super) fn inputs(row: &Record, keys: &[&str]) -> Value {
+    keys.iter()
+        .filter_map(|&key| {
+            row.entered(key)
+                .map(|v| (key.to_owned(), to_value(v).unwrap()))
+        })
+        .collect()
+}
+
+pub(super) enum Range {
+    Positive,
+    Nonnegative,
+    Signed,
+}
+
+pub(super) fn check_quantity(
+    row: &Record,
+    key: &str,
+    dimension: Dimension,
+    range: Range,
+) -> Result<(), String> {
+    if let Some(q) = row.quantity(key) {
+        let raw = to_value(q).unwrap();
+        let result = match range {
+            Range::Positive => rich_authoring::quantity(&raw, dimension, true),
+            Range::Nonnegative => rich_authoring::nonnegative(&raw, dimension),
+            Range::Signed => {
+                rich_authoring::quantity(&raw, dimension, false).map_err(|mut error| {
+                    error.message =
+                        "The signed component must be finite after unit conversion".into();
+                    error
+                })
+            }
+        };
+        let normalized = result.map_err(|e| format!("{}.{key}: {}", row.id, e.message))?;
+        if normalized == 0. && q.value != 0. {
+            return Err(format!("{}.{key} underflows in the solver basis", row.id));
+        }
+    }
+    Ok(())
+}
+
+fn section(row: &Record) -> Result<(), String> {
+    let diameter = length(row, "outside_diameter")?;
+    let wall = length(row, "wall_thickness")?;
+    if wall >= diameter / 2.0 {
+        return Err("Wall thickness must be less than the outside radius".into());
+    }
+    for (key, dimension) in [
+        ("area", Dimension::Area),
+        ("second_moment_y", Dimension::SecondMomentArea),
+        ("second_moment_z", Dimension::SecondMomentArea),
+        ("torsion_constant", Dimension::SecondMomentArea),
+        ("modulus_y", Dimension::SectionModulus),
+        ("modulus_z", Dimension::SectionModulus),
+    ] {
+        check_quantity(row, key, dimension, Range::Positive)?;
+    }
+    let mut values = inputs(
+        row,
+        &[
+            "outside_diameter",
+            "wall_thickness",
+            "corrosion_allowance",
+            "mill_tolerance",
+        ],
+    );
+    if let Some(tolerance) = row.quantity("mill_tolerance") {
+        if tolerance.unit == "1" {
+            values["mill_tolerance"] = to_value(Quantity {
+                value: wall * tolerance.value,
+                unit: "m".into(),
+            })
+            .unwrap();
+        }
+    }
+    rich_authoring::validate_pipe_section_inputs(&values)
+        .map(drop)
+        .map_err(|e| e.message)
+}
+
+fn material(row: &Record) -> Result<(), String> {
+    check_quantity(row, "density", Dimension::Density, Range::Positive)?;
+    let other = if row.entered("constitutive_basis").is_some() {
+        "poisson_ratio"
+    } else {
+        "shear_modulus"
+    };
+    for key in ["elastic_modulus", other] {
+        if row.entered(key).is_none() {
+            return Err(missing(row, key));
+        }
+    }
+    let values = inputs(
+        row,
+        &[
+            "constitutive_basis",
+            "elastic_modulus",
+            "poisson_ratio",
+            "shear_modulus",
+        ],
+    );
+    pressure_authoring::validate_moduli(&values).map_err(|e| e.message)
+}
+
+pub(super) fn span(model: &Model, row: &Record, oriented: bool) -> Result<f64, String> {
+    let referent = |name: &str| required(row, name).map(|id| model.get(id).unwrap());
+    let from = position(referent("from_node")?)?;
+    let to = position(referent("to_node")?)?;
+    let axis = |key: &str| {
+        row.quantity(key)
+            .map(|q| q.value)
+            .ok_or_else(|| missing(row, key))
+    };
+    let y = if oriented {
+        Some([axis("local_y_x")?, axis("local_y_y")?, axis("local_y_z")?])
+    } else {
+        None
+    };
+    kernel_span(from, to, "m", y).map_err(|fault| match fault {
+        OrientationFault::Chord(detail) => format!("Cannot connect {}: the chord {detail}", row.id),
+        OrientationFault::Orientation(error) => {
+            format!("Invalid local y reference on {}: {error:?}", row.id)
+        }
+    })
+}
+
+pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
+    span(model, row, true)?;
+    let id = required(row, "section")?;
+    section(model.get(id).unwrap())?;
+    let id = required(row, "material")?;
+    material(model.get(id).unwrap())?;
+    if let Some(weight) = row.quantity("entered_weight") {
+        let basis =
+            if open_pipe_stress_units::unit_by_symbol(&weight.unit, Dimension::MassPerLength)
+                .is_ok()
+            {
+                Dimension::MassPerLength
+            } else {
+                Dimension::ForcePerLength
+            };
+        check_quantity(row, "entered_weight", basis, Range::Nonnegative)?;
+    }
+    for layer in ["insulation", "lining", "coating"] {
+        check_quantity(
+            row,
+            &format!("{layer}_thickness"),
+            Dimension::Length,
+            Range::Nonnegative,
+        )?;
+        check_quantity(
+            row,
+            &format!("{layer}_density"),
+            Dimension::Density,
+            Range::Nonnegative,
+        )?;
+    }
+    Ok(())
+}
+
+fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
+    let measure = |value, source: &str| {
+        convert(value, source, unit, Dimension::Length).map_err(|e| e.message)
+    };
+    if a.unit == b.unit {
+        return measure(b.value - a.value, &a.unit);
+    }
+    Ok(measure(b.value, &b.unit)? - measure(a.value, &a.unit)?)
+}
+
+fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String> {
+    span(model, pipe, false)?;
+    // Why: Converting coordinates before taking a norm can move the endpoint by a rounding step.
+    let endpoint = |key| model.get(pipe.text(key).unwrap()).unwrap();
+    let from = endpoint("from_node");
+    let to = endpoint("to_node");
+    ["x", "y", "z"]
+        .into_iter()
+        .try_fold(0.0_f64, |length, axis| {
+            let a = from.quantity(axis).unwrap();
+            let b = to.quantity(axis).unwrap();
+            separation(a, b, unit).map(|delta| length.hypot(delta))
+        })
+}
+
+pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
+    let axes = required(row, "axes")?;
+    if row.text("node").is_none() {
+        let id = required(row, "element")?;
+        let distance = length(row, "distance")?;
+        if distance < 0.0 {
+            return Err("The station precedes the start of the element".into());
+        }
+        let element = model.get(id).unwrap();
+        let station = row.quantity("distance").unwrap();
+        if element.kind == "pipe" && station.value > station_limit(model, element, &station.unit)? {
+            return Err(format!("The station is beyond the end of {id}"));
+        }
+    } else if axes != "model" {
+        return Err("A local action needs a member".into());
+    }
+    let mut present = false;
+    for (name, dimension) in [("force", Dimension::Force), ("moment", Dimension::Moment)] {
+        for axis in ["x", "y", "z"] {
+            let key = format!("{name}_{axis}");
+            present |= row.entered(&key).is_some();
+            check_quantity(row, &key, dimension, Range::Signed)?;
+        }
+    }
+    if !present {
+        return Err(format!("Enter a force or moment for {}", row.id));
+    }
+    Ok(())
+}
+
+pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
+    match row.kind.as_str() {
+        "node" => position(row).map(drop),
+        "pipe" => pipe(model, row),
+        "section" => section(row),
+        "material" => material(row),
+        "support" => super::support::check(model, row),
+        "point_load" => point(model, row),
+        "case" if row.list("loads").is_some_and(|loads| !loads.is_empty()) => {
+            Err("Create an empty case before assigning its loads".into())
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::{source, write_fields, Values};
+    use open_pipe_stress_canonical_json::model::{Author, Datum};
+
+    #[test]
+    fn station_differences_keep_the_entered_scale_and_refuse_incompatible_lengths() {
+        let a = Quantity {
+            value: 1.,
+            unit: "m".into(),
+        };
+        let b = Quantity {
+            value: 3000.,
+            unit: "mm".into(),
+        };
+        let other = Quantity {
+            value: 5000.,
+            unit: "mm".into(),
+        };
+        let bad = Quantity {
+            value: 1.,
+            unit: "N".into(),
+        };
+        assert_eq!(separation(&a, &b, "mm").unwrap(), 2000.);
+        assert_eq!(separation(&b, &a, "mm").unwrap(), -2000.);
+        assert_eq!(separation(&b, &other, "m").unwrap(), 2.);
+        assert!(separation(&a, &bad, "m").is_err());
+        assert!(separation(&bad, &b, "m").is_err());
+        assert!(separation(&b, &other, "Pa").is_err());
+    }
+
+    #[test]
+    fn a_station_requires_a_length_unit_even_on_a_valid_chord() {
+        let by = Author::Person;
+        let record = |kind: &str, id: &str| Record {
+            id: id.into(),
+            kind: kind.into(),
+            source: source(by),
+            fields: Default::default(),
+            kept: Vec::new(),
+        };
+        let node = |id, x: f64| {
+            let mut row = record("node", id);
+            let point = [("x", x), ("y", 0.), ("z", 0.)].map(|(name, value)| {
+                (
+                    name.into(),
+                    Datum::Quantity(Quantity {
+                        value,
+                        unit: "mm".into(),
+                    }),
+                )
+            });
+            write_fields(&mut row, &Values::from(point), by);
+            row
+        };
+        let mut pipe = record("pipe", "p");
+        let ends = Values::from([
+            ("from_node".into(), Datum::Text("a".into())),
+            ("to_node".into(), Datum::Text("b".into())),
+        ]);
+        write_fields(&mut pipe, &ends, by);
+        let model = Model::from_records(open_pipe_stress_canonical_json::model::Draft {
+            schema_version: "1.0.0".into(),
+            project: record("project", "example"),
+            records: vec![node("a", 100.), node("b", 2100.), pipe],
+        })
+        .unwrap();
+        let span = model.get("p").unwrap();
+        assert_eq!(station_limit(&model, span, "m").unwrap(), 2.);
+        assert!(station_limit(&model, span, "N").is_err());
+    }
+
+    #[test]
+    fn coordinates_must_convert_to_metres_before_the_kernel_sees_them() {
+        let mut row = Record {
+            id: "node".into(),
+            kind: "node".into(),
+            source: source(Author::Person),
+            fields: Default::default(),
+            kept: Vec::new(),
+        };
+        let input = |unit: &str| {
+            Values::from([(
+                "x".into(),
+                Datum::Quantity(Quantity {
+                    value: 250.,
+                    unit: unit.into(),
+                }),
+            )])
+        };
+        write_fields(&mut row, &input("Pa"), Author::Person);
+        assert!(length(&row, "x").unwrap_err().contains("conversion"));
+        write_fields(&mut row, &input("mm"), Author::Person);
+        assert_eq!(length(&row, "x").unwrap(), 0.25);
+    }
+}

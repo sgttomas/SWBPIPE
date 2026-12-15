@@ -1,0 +1,11 @@
+{
+  "name": "delete_material",
+  "description": "Delete the selected material if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "material"
+  },
+  "example": {
+    "target": "material"
+  }
+}

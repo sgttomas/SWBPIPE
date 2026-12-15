@@ -1,0 +1,116 @@
+//! Edit records on the private batch copy, including a load's case membership.
+use super::{record, source, value, write_fields, ModelEdit, Values};
+use open_pipe_stress_canonical_json::model::{Author, Confirmation, Datum, Draft, Entry, Record};
+use std::collections::BTreeMap;
+
+pub(super) struct Effect {
+    pub entries: BTreeMap<String, Entry>,
+    pub related: Vec<String>,
+}
+
+fn membership(
+    data: &mut Draft,
+    case: &str,
+    target: &str,
+    attach: bool,
+    author: Author,
+) -> Result<(), String> {
+    let row = record(data, case)
+        .filter(|row| row.kind == "case")
+        .ok_or_else(|| format!("Unknown case {case}"))?;
+    let mut loads = row.list("loads").unwrap_or_default().to_vec();
+    if attach {
+        loads.push(target.to_owned());
+    } else {
+        let index = loads
+            .iter()
+            .position(|id| id == target)
+            .ok_or_else(|| format!("Case {case} does not contain {target}"))?;
+        loads.remove(index);
+    }
+    let update = Values::from([("loads".into(), Datum::List(loads))]);
+    write_fields(row, &update, author);
+    Ok(())
+}
+
+pub(super) fn edit(
+    data: &mut Draft,
+    target: &str,
+    edit: ModelEdit<'_>,
+    author: Author,
+    id: &str,
+) -> Result<Effect, String> {
+    let mut related = Vec::new();
+    let entries = match edit {
+        ModelEdit::Create(kind, position, values, case) => {
+            if position > data.records.len() {
+                return Err(format!(
+                    "Record position {position} is past the end of the model"
+                ));
+            }
+            let mut row = Record {
+                id: target.into(),
+                kind: kind.into(),
+                source: source(author),
+                fields: BTreeMap::new(),
+                kept: Vec::new(),
+            };
+            let entries = write_fields(&mut row, values, author);
+            if let Some(case) = case {
+                membership(data, case, target, true, author)?;
+                related.push(case.to_owned());
+            }
+            data.records.insert(position, row);
+            entries
+        }
+        ModelEdit::Delete(kind, case) => {
+            let index = data
+                .records
+                .iter()
+                .position(|row| row.id == target && row.kind == kind)
+                .ok_or_else(|| format!("Unknown {kind} {target}"))?;
+            if let Some(case) = case {
+                membership(data, case, target, false, author)?;
+                related.push(case.to_owned());
+            }
+            data.records.remove(index);
+            if kind == "pipe" {
+                for line in data.records.iter_mut().filter(|row| row.kind == "line") {
+                    let mut members = line.list("elements").unwrap_or_default().to_vec();
+                    if crate::model_data_authoring::remove_member(&mut members, target) {
+                        let change = Values::from([("elements".into(), Datum::List(members))]);
+                        write_fields(line, &change, author);
+                        related.push(line.id.clone());
+                    }
+                }
+            }
+            BTreeMap::new()
+        }
+        ModelEdit::Enter(kind, values) => {
+            let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
+            if row.kind != kind {
+                return Err(format!("{} is not a {kind}", row.id));
+            }
+            write_fields(row, values, author)
+        }
+        ModelEdit::Note(field, note) => {
+            let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
+            let entry = value(row, field)?;
+            entry.source.note = note.map(String::from);
+            BTreeMap::from([(field.into(), entry.clone())])
+        }
+        ModelEdit::Confirm(field) => {
+            let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
+            let entry = value(row, field)?;
+            if entry.source.pending && author == Author::Person {
+                entry.source.pending = false;
+                entry.source.confirmation = Some(Confirmation {
+                    by: author,
+                    change: id.to_owned(),
+                });
+            }
+            BTreeMap::from([(field.into(), entry.clone())])
+        }
+    };
+    Ok(Effect { entries, related })
+}

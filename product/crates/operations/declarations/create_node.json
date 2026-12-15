@@ -1,0 +1,27 @@
+{
+  "name": "create_node",
+  "description": "Create a node at the entered coordinates.",
+  "effect": {
+    "action": "create",
+    "record": "node"
+  },
+  "example": {
+    "target": "outlet",
+    "position": 0,
+    "values": {
+      "x": {
+        "value": 2,
+        "unit": "m"
+      },
+      "y": {
+        "value": 0,
+        "unit": "mm"
+      },
+      "z": {
+        "value": 0,
+        "unit": "in"
+      },
+      "number": "30"
+    }
+  }
+}

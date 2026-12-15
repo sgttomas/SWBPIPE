@@ -285,6 +285,10 @@ pub(crate) enum OrientationFault {
 /// neither reads (section validity is the solve's separate check).
 /// `y = None` checks the chord only.
 pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<(), OrientationFault> {
+    kernel_span(from, to, unit, y).map(drop)
+}
+
+pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<f64, OrientationFault> {
     let metres = |point: Vec3| -> Result<Vec3, OrientationFault> {
         let mut out = [0.0; 3];
         for i in 0..3 {
@@ -299,8 +303,8 @@ pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec
         section: FrameSection::new(1.0, 1.0, 1.0, 1.0, 1.0, 1.0).expect("unit placeholder section is valid"),
         y_reference: y.unwrap_or([0.0, 0.0, 0.0]),
     };
-    match element.length() {
-        Ok(length) if length.is_finite() => {}
+    let length = match element.length() {
+        Ok(length) if length.is_finite() => length,
         Ok(length) => return Err(OrientationFault::Chord(format!("is nonfinite (|x| = {length:e} m)"))),
         Err(_) => {
             let chord = sub(element.node_j.coordinates, element.node_i.coordinates);
@@ -309,14 +313,18 @@ pub(crate) fn kernel_orientation(from: Vec3, to: Vec3, unit: &str, y: Option<Vec
                 norm(chord)
             )));
         }
-    }
+    };
     if y.is_none() {
-        return Ok(());
+        return Ok(length);
     }
-    element.orientation().map(|_| ()).map_err(|error| match error {
+    element.orientation().map(|_| length).map_err(orientation_fault)
+}
+
+fn orientation_fault(error: FrameKernelError) -> OrientationFault {
+    match error {
         FrameKernelError::NonFiniteInput { name: "local_x_axis", .. } => OrientationFault::Chord("is nonfinite".into()),
         other => OrientationFault::Orientation(other),
-    })
+    }
 }
 
 /// R6 then R7 for the reconnected pipe running `from` → `to`.
@@ -928,4 +936,34 @@ fn topology_warnings(model: &Value, candidate: &Value, ends: &Ends, warnings: &m
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+    use open_pipe_stress_frame_kernel::FrameOrientation;
+
+    #[test]
+    fn the_chord_length_in_metres_is_the_same_with_or_without_a_transverse_reference() {
+        let from = [1000.0, -500.0, 20.0];
+        let to = [4000.0, 3500.0, 20.0];
+        for reference in [None, Some([0.0, 0.0, 1.0])] {
+            let span = kernel_span(from, to, "mm", reference);
+            assert!(matches!(span, Ok(length) if length == 5.0));
+        }
+    }
+
+    #[test]
+    fn an_invalid_chord_and_an_invalid_local_reference_have_distinct_causes() {
+        let invalid = [f64::INFINITY, 0., 0.];
+        let axis = [0., 1., 0.];
+        let bad_x = FrameOrientation::from_x_axis_and_y_reference(invalid, axis).unwrap_err();
+        let bad_y = FrameOrientation::from_x_axis_and_y_reference(axis, invalid).unwrap_err();
+        assert!(matches!(orientation_fault(bad_x), OrientationFault::Chord(s) if s == "is nonfinite"));
+        assert!(matches!(orientation_fault(bad_y), OrientationFault::Orientation(
+            FrameKernelError::NonFiniteInput { name: "y_reference", .. }
+        )));
+        let huge = kernel_span([-1e308, 0., 0.], [1e308, 0., 0.], "m", Some(axis));
+        assert!(matches!(huge, Err(OrientationFault::Chord(s)) if s.contains("nonfinite")));
+    }
 }

@@ -1,22 +1,35 @@
 //! Direct changes to documents held by the native editor. Each check runs
 //! the same private sequence as an apply. Only a complete apply publishes.
+mod authoring;
 mod catalogue;
-use catalogue::{Edit, FieldEdit};
+mod creation;
+mod support;
+use catalogue::{Edit, ModelEdit};
 
 pub use catalogue::{Action, Arguments, Catalogue, Definition, Values};
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{
-    Attribution, Author, Confirmation, Datum, Draft, Entry, Field, Model, Origin, Record,
+    Attribution, Author, Datum, Draft, Entry, Field, Model, Origin, Record,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+fn input(text: &str) -> Result<Canonical, String> {
+    Canonical::declared(text, |path| match path {
+        [args, key] if (args == "arguments" || args == "example") && key == "position" => {
+            Some(0..=usize::MAX as i128)
+        }
+        [_, args, key] if args == "arguments" && key == "position" => Some(0..=usize::MAX as i128),
+        _ => None,
+    })
+}
+
 fn parse<T: DeserializeOwned + Serialize>(text: &str) -> Result<T, String> {
-    let original = Canonical::parse(text)?;
+    let original = input(text)?;
     let parsed: T = serde_json::from_str(original.text()).map_err(|error| error.to_string())?;
     // Why: A positional array can deserialize as a struct even when the caller must name its fields.
     let encoded = serde_json::to_string(&parsed).unwrap();
-    if Canonical::parse(&encoded).unwrap() != original {
+    if input(&encoded).unwrap() != original {
         return Err("Write named fields as JSON objects".into());
     }
     Ok(parsed)
@@ -37,6 +50,33 @@ struct Call {
     arguments: Arguments,
 }
 
+/// A position is zero-based in the record list. The project is outside that list.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Snapshot {
+    pub position: Option<usize>,
+    pub record: Record,
+}
+
+/// Both sides of each affected record, including any original file attributes.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RecordChange {
+    pub before: Option<Snapshot>,
+    pub after: Option<Snapshot>,
+}
+
+fn snapshot(model: &Model, target: &str) -> Option<Snapshot> {
+    let row = model.get(target)?;
+    let position = model
+        .records()
+        .records
+        .iter()
+        .position(|item| item.id == target);
+    Some(Snapshot {
+        position,
+        record: row.clone(),
+    })
+}
+
 /// Every entry carries its actual origin. A note or confirmation can
 /// have a different author from the value it refers to.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -47,6 +87,7 @@ pub struct Change {
     pub author: Author,
     pub target: String,
     pub entries: BTreeMap<String, Entry>,
+    pub records: Vec<RecordChange>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -147,6 +188,7 @@ impl<'a, D: Document> Editor<'a, D> {
     fn step(&mut self, author: Author, request: &str, call: &Call) -> Result<Change, String> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
+        let mut records = Vec::new();
         let entries = match definition.resolve(&call.arguments)? {
             Edit::Other(values) => {
                 let entries = entered(values, author);
@@ -156,37 +198,27 @@ impl<'a, D: Document> Editor<'a, D> {
             }
             Edit::Model(edit) => {
                 let mut candidate = self.model.records().clone();
-                let row = record(&mut candidate, target)
-                    .ok_or_else(|| format!("Unknown record {target}"))?;
-                let changes = match edit {
-                    FieldEdit::Enter(kind, values) => {
-                        if row.kind != kind {
-                            return Err(format!("{} is not a {kind}", row.id));
-                        }
-                        write_fields(row, values, author)
-                    }
-                    FieldEdit::Note(field, note) => {
-                        let entry = value(row, field)?;
-                        entry.source.note = note.map(String::from);
-                        BTreeMap::from([(field.into(), entry.clone())])
-                    }
-                    FieldEdit::Confirm(field) => {
-                        let entry = value(row, field)?;
-                        if entry.source.pending && author == Author::Person {
-                            entry.source.pending = false;
-                            entry.source.confirmation = Some(Confirmation {
-                                by: author,
-                                change: call.id.clone(),
-                            });
-                        }
-                        BTreeMap::from([(field.into(), entry.clone())])
-                    }
-                };
-                self.model = self
+                let changes = authoring::edit(&mut candidate, target, edit, author, &call.id)?;
+                let next = self
                     .model
                     .changed(candidate)
                     .map_err(|issues| issues[0].message.clone())?;
-                changes
+                match edit {
+                    ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
+                    ModelEdit::Enter("point_load", _) => {
+                        creation::point(&next, next.get(target).unwrap())?
+                    }
+                    _ => {}
+                }
+                for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str))
+                {
+                    records.push(RecordChange {
+                        before: snapshot(&self.model, id),
+                        after: snapshot(&next, id),
+                    });
+                }
+                self.model = next;
+                changes.entries
             }
         };
         Ok(Change {
@@ -196,6 +228,7 @@ impl<'a, D: Document> Editor<'a, D> {
             request: request.into(),
             target: target.into(),
             entries,
+            records,
         })
     }
 }
@@ -206,18 +239,22 @@ fn record<'a>(data: &'a mut Draft, target: &str) -> Option<&'a mut Record> {
         .find(|row| row.id == target)
 }
 
-fn entered(values: &Values, author: Author) -> BTreeMap<String, Entry> {
+fn source(author: Author) -> Attribution {
     let origin = match author {
         Author::Person => Origin::Entered {},
         Author::Assistant => Origin::EnteredByAssistant {},
     };
-    let source = Attribution {
+    Attribution {
         author,
         origin,
         pending: author == Author::Assistant,
         confirmation: None,
         note: None,
-    };
+    }
+}
+
+fn entered(values: &Values, author: Author) -> BTreeMap<String, Entry> {
+    let source = source(author);
     values
         .iter()
         .map(|(field, value)| {

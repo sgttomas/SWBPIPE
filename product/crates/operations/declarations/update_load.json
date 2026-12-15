@@ -1,0 +1,25 @@
+{
+  "name": "update_load",
+  "description": "Edit the entered forces and moments of a point action.",
+  "effect": {
+    "action": "enter",
+    "record": "point_load",
+    "fields": [
+      "force_x",
+      "force_y",
+      "force_z",
+      "moment_x",
+      "moment_y",
+      "moment_z"
+    ]
+  },
+  "example": {
+    "target": "load",
+    "values": {
+      "force_y": {
+        "value": -1000,
+        "unit": "N"
+      }
+    }
+  }
+}

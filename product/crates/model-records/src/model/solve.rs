@@ -1,7 +1,7 @@
 //! Map the Phase 2 static path to the original exact solver vocabulary.
 //! A result must never depend on an offered value or omit an active load.
-use super::{map, value, Model, Record};
-use open_pipe_stress_units::{convert, unit_by_symbol, UnitId};
+use super::{map, value, Model, Quantity, Record};
+use open_pipe_stress_units::{convert, unit_by_symbol, Dimension, UnitId};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -150,6 +150,51 @@ fn check_hanger_choices(
     Ok(())
 }
 
+impl Record {
+    /// The straight solver applies a constant force along one declared translation.
+    /// A draft can still be saved while the acting axis or the force is unanswered.
+    pub fn constant_effort_load(&self) -> Result<&Quantity, String> {
+        let axes = self.list("restraints").unwrap_or_default();
+        if axes.len() != 1 || !["UX", "UY", "UZ"].contains(&axes[0].as_str()) {
+            return Err(format!(
+                "support[{}].restraints needs exactly one translation for constant effort",
+                self.id
+            ));
+        }
+        let load = self
+            .quantity("constant_load")
+            .ok_or_else(|| missing(self, "constant_load"))?;
+        let force = unit_by_symbol(&load.unit, Dimension::Force)
+            .and_then(|source| convert(load.value, source, UnitId::Newton));
+        if !force.is_ok_and(|n| n > 0.0 && n.is_finite()) {
+            return Err(format!(
+                "support[{}].constant_load must be positive and finite in N",
+                self.id
+            ));
+        }
+        Ok(load)
+    }
+
+    /// A variable spring contributes only the stiffness on its specified axis.
+    pub fn spring_hanger_axis(&self) -> Result<&str, String> {
+        let axis = self
+            .text("stiffness_axis")
+            .ok_or_else(|| missing(self, "stiffness_axis"))?;
+        if self
+            .list("restraints")
+            .unwrap_or_default()
+            .iter()
+            .any(|dof| dof != axis)
+        {
+            return Err(format!(
+                "support[{}].restraints includes a direction outside the spring axis {axis}",
+                self.id
+            ));
+        }
+        Ok(axis)
+    }
+}
+
 fn support(row: &Record) -> Result<Value, String> {
     let family = row.text("family").ok_or_else(|| missing(row, "family"))?;
     let mut active = vec![
@@ -182,7 +227,7 @@ fn support(row: &Record) -> Result<Value, String> {
             ]);
             if family == "constant_effort_support" {
                 active.push("constant_load");
-                hanger["constant_load"] = required(row, "constant_load")?;
+                hanger["constant_load"] = value(row.constant_effort_load()?);
             } else {
                 active.extend([
                     "installed_load",
@@ -195,7 +240,7 @@ fn support(row: &Record) -> Result<Value, String> {
                     hanger[key] = required(row, key)?;
                 }
                 hanger["stiffness"] = map([
-                    ("dof", required(row, "stiffness_axis")?),
+                    ("dof", value(row.spring_hanger_axis()?)),
                     ("value", required(row, "spring_stiffness")?),
                 ]);
             }

@@ -25,17 +25,71 @@ A batch contains JSON objects, one per operation. Quantities use named
 and validates its result.
 A failure at any step leaves both open documents unchanged. Each receipt
 identifies the change, request, author, operation and target and records
-the affected entries with their origins.
+the affected entries with their origins. The `entries` map holds the
+target's written values and is empty on deletion. The `records` list
+holds all model effects. A change to a load's membership, for example,
+includes the case's old and new load lists and their attribution.
 
-The current declarations cover labels on nodes, lines and supports,
-source notes and confirmation of an entered value. Refer to
-[the declarations](declarations/) for the names and examples. An edit to
-a note leaves the entered value's origin, author and pending mark intact.
+See [the declarations](declarations/) for the names and examples.
+Labels on nodes, lines and supports use stable record identities. An edit
+to a note leaves the entered value's origin, author and pending mark intact.
 A person can clear the mark by changing the value or confirming it.
 Re-entering the same stored value leaves its source intact. Changing the
 sign of a zero quantity or its unit changes the entry. The receipt identifies
 who made the request. A confirmation identifies the change within that
 request. Its caller supplies distinct change identities within the batch.
+
+## Building a run
+
+Create the material, section and two nodes, then connect the nodes with
+an explicit local y reference. The editor checks the material, section and layer dimensions and uses
+the solver's frame construction on coordinates converted to metres. The
+model retains each entered unit. Changes to the sign or unit of a force
+use the same entry rules as a coordinate.
+
+Create each record at a zero-based `position` in the current record list.
+The position equal to the current length appends the record. Positions
+are checked as exact integers from the original text. For example, a
+decimal fraction that would round to one still fails.
+
+An empty case can state `"pressure_regions": []` explicitly. Omitting that
+field leaves the question unanswered. A point action names its case as
+well as its own target. Adding or removing the action updates both
+records together. Removing an action still used by another case fails.
+Removing a case leaves the actions available as separate records.
+Deleting a pipe removes it from its line, preserving the other members in
+order, even when that leaves an empty line. A load still attached to the
+pipe prevents deletion. Both changes appear in the receipt on success.
+A constant-effort support on the straight path requires one explicit
+translation, no extra restraints and a positive force. A named variable hanger needs the
+acting spring, entered loads, travel or a movement limit and the source.
+An unclassified support from a file stays undefined until a restraint
+is supplied. It cannot be created as a new restraint in that state.
+
+A station on a straight pipe must be between its endpoints, inclusive.
+The editor checks that the kernel accepts the chord in metres. It compares
+the station with the end in the station's unit, keeping the original
+coordinate differences where the two endpoints share a unit. A curved
+member has a different station measure. Saving a station does not enable
+the straight solver to solve a member-station load.
+
+Ordinary entries cannot supply imported or section-derived bare weight
+or write its selection and conversion directly. Use the weight choice
+once the source is available. A manually entered weight has a separate
+field.
+
+Each affected model record has a before and an after snapshot in the
+receipt, with its position in that state. Creation has no before snapshot.
+Deletion has no after snapshot. A deleted record's original attributes
+remain in its before snapshot. The project is outside the record list
+and has no position. The editor does not keep a change history. The original record attribution
+and the entries' marks are separate. Confirming a field preserves the
+creator of the record.
+
+The [cantilever trial](tests/record_authoring.rs) starts with project
+choices alone, builds and reopens a complete run, solves it and reverses
+one force. It exercises individual edits and an atomic batch for both
+authors.
 
 ## Adding an operation
 

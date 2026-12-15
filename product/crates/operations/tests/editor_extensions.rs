@@ -3,7 +3,7 @@ mod fixture;
 use fixture::document;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
-use open_pipe_stress_operation_applier::editor::{Catalogue, Document, Editor};
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Document, Editor};
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -350,7 +350,19 @@ fn shipped_operations_and_examples_match_the_package() {
             assert_eq!(change[0].operation, op.name);
             assert_eq!(change[0].author, actor);
             assert_eq!(change[0].request, "single");
-            assert!(!change[0].entries.is_empty());
+            let receipt = &change[0];
+            if let Action::Delete { .. } = op.effect {
+                assert!(receipt.entries.is_empty());
+                assert!(editor.model().get(&receipt.target).is_none());
+                let removed = &receipt.records[0];
+                assert!(removed.after.is_none());
+                assert_eq!(
+                    &removed.before.as_ref().unwrap().record,
+                    document().get(&receipt.target).unwrap()
+                );
+            } else {
+                assert!(!receipt.entries.is_empty());
+            }
             for (key, entry) in &change[0].entries {
                 if op.name == "set_limit" {
                     assert_eq!(editor.other().entry.as_ref(), Some(entry));
@@ -569,4 +581,116 @@ fn a_batch_contains_objects_and_so_do_its_quantities() {
             85.
         );
     }
+}
+
+#[test]
+fn discovery_refuses_an_incompatible_create_or_delete_example() {
+    let folder = Resources::new();
+    let mut spec = json!({"name":"add","description":"Insert a test node",
+        "effect":{"action":"create","record":"node"},
+        "example":{"target":"B","position":0,"values":{"x":{"value":1,"unit":"m"},
+            "y":{"value":2,"unit":"m"},"z":{"value":3,"unit":"m"}}}});
+    for kind in ["project", "not-present"] {
+        for action in ["create", "delete"] {
+            spec["effect"] = json!({"action":action,"record":kind});
+            folder.write("example.json", &spec);
+            let error = folder.open().unwrap_err();
+            assert!(error.contains(if kind == "project" {
+                "open project"
+            } else {
+                "Unknown record kind"
+            }));
+        }
+    }
+    spec["effect"] = json!({"action":"create","record":"node"});
+    for values in [json!({"x":{"value":2,"unit":"Pa"}}), json!({"kept":true})] {
+        let mut malformed = spec.clone();
+        malformed["example"]["values"] = values;
+        folder.write("example.json", &malformed);
+        assert!(folder.open().unwrap_err().contains("Invalid example"));
+    }
+    let raw = spec
+        .to_string()
+        .replace("\"position\":0", "\"position\":0.00000000000000000001");
+    fs::write(folder.0.join("example.json"), raw).unwrap();
+    assert!(folder.open().unwrap_err().contains("EXACT-INTEGER-TOKEN"));
+    folder.write("example.json", &spec);
+    let list = folder.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        let receipt = editor
+            .apply(author, "example", &example(&spec).to_string())
+            .unwrap();
+        assert_eq!(editor.model().records().records[0].id, "B");
+        assert_eq!(
+            receipt[0].records[0].after.as_ref().unwrap().position,
+            Some(0)
+        );
+    }
+}
+
+#[test]
+fn only_a_load_can_declare_case_membership_and_the_case_must_be_named() {
+    let files = Resources::new();
+    for (record, case) in [("node", "case"), ("point_load", " "), ("point_load", "")] {
+        for action in ["create", "delete"] {
+            let mut example = json!({"target":"item","case":case});
+            if action == "create" {
+                example["position"] = json!(0);
+                example["values"] = json!({"name":"example"});
+            }
+            let spec = json!({
+                "name":"trial","description":"Test a case association",
+                "effect":{"action":action,"record":record},"example":example
+            });
+            files.write("case.json", &spec);
+            assert!(files.open().unwrap_err().contains("Arguments do not match"));
+        }
+    }
+}
+
+#[test]
+fn a_contributed_entry_cannot_overwrite_a_weight_source_or_its_decision() {
+    let files = Resources::new();
+    for name in [
+        "bare_basis",
+        "conversion_basis",
+        "conversion_gravity",
+        "imported_weight",
+        "section_weight",
+    ] {
+        let spec = json!({"name":"write","description":"Try a reserved field",
+          "effect":{"action":"enter","record":"pipe","fields":["name",name]},
+          "example":{"target":"pipe","values":{"name":"Test"}}});
+        files.write("edit.json", &spec);
+        assert!(files.open().is_err(), "published {name}");
+    }
+}
+
+#[test]
+fn declarations_need_unpadded_identities_and_a_create_example_with_entered_fields() {
+    let files = Resources::new();
+    let mut place = placement();
+    place["example"]["target"] = json!(" support");
+    files.write("one.json", &place);
+    assert!(files.open().is_err());
+    let mut spec = json!({"name":"attach","description":"Apply a force",
+        "effect":{"action":"create","record":"point_load"},
+        "example":{"target":"load","position":0,"case":"case ","values":{"node":"end"}}});
+    files.write("one.json", &spec);
+    assert!(files.open().is_err());
+    spec["example"]["case"] = json!("case");
+    spec["example"]["values"] = json!({});
+    files.write("one.json", &spec);
+    assert!(files.open().is_err());
+    files.write("one.json", &limit());
+    let list = files.open().unwrap();
+    let mut editor = Editor::new(&list, document(), Limit::default()).unwrap();
+    let mut request = example(&limit());
+    request["arguments"]["target"] = json!(" item ");
+    assert!(editor
+        .apply(Author::Person, "bad", &request.to_string())
+        .unwrap_err()
+        .contains("target"));
+    assert!(editor.other().entry.is_none());
 }

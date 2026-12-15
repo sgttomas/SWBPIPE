@@ -1,0 +1,30 @@
+{
+  "name": "connect_pipe_run",
+  "description": "Connect two nodes using the specified material, section and local y reference.",
+  "effect": {
+    "action": "create",
+    "record": "pipe"
+  },
+  "example": {
+    "target": "span",
+    "position": 0,
+    "values": {
+      "from_node": "origin",
+      "to_node": "end",
+      "section": "section",
+      "material": "material",
+      "local_y_x": {
+        "value": 0,
+        "unit": "1"
+      },
+      "local_y_y": {
+        "value": 1,
+        "unit": "1"
+      },
+      "local_y_z": {
+        "value": 0,
+        "unit": "1"
+      }
+    }
+  }
+}

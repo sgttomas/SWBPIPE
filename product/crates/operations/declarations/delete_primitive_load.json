@@ -1,0 +1,12 @@
+{
+  "name": "delete_primitive_load",
+  "description": "Remove the point action and its membership in the selected case.",
+  "effect": {
+    "action": "delete",
+    "record": "point_load"
+  },
+  "example": {
+    "target": "load",
+    "case": "case"
+  }
+}

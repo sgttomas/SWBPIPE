@@ -1,0 +1,11 @@
+{
+  "name": "delete_load_case",
+  "description": "Delete the selected load case if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "case"
+  },
+  "example": {
+    "target": "case"
+  }
+}
