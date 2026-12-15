@@ -497,3 +497,27 @@ fn a_new_pipe_can_receive_an_entered_weight_before_selecting_it() {
         assert_eq!(editor.model().get("pipe"), original.get("pipe"));
     }
 }
+
+#[test]
+fn an_explicit_zero_weight_and_an_acceleration_smaller_than_one_stay_as_entered() {
+    let list = catalogue();
+    let mut data: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+    let pipe = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"]["entered_weight"] = pipe["fields"]["section_weight"].clone();
+    pipe["fields"]["entered_weight"]["entered"]["value"] = q(0., "kg/m");
+    let initial = Model::open(&data.to_string()).unwrap();
+    for author in AUTHORS {
+        let mut editor = Editor::new(&list, initial.clone(), ()).unwrap();
+        run(&mut editor, author, &choose("entered", 0.225));
+        let row = editor.model().get("pipe").unwrap();
+        assert_eq!(row.quantity("entered_weight").unwrap().value, 0.);
+        assert_eq!(row.quantity("conversion_gravity").unwrap().value, 0.225);
+        assert_eq!(row.text("conversion_basis"), Some("mass_per_length"));
+        assert_eq!(row.text("bare_basis"), Some("entered"));
+    }
+}
