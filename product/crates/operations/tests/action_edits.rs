@@ -389,7 +389,8 @@ fn ordered_fractional_exposure_rechecks_referenced_spans_without_double_counting
     for actor in AUTHORS {
         let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
         for (from, to) in [(-0.001, 0.5), (0.1, 1.001), (0.75, 0.25), (0.5, 0.5)] {
-            reject(&mut editor, actor, &extent("invalid", from, to));
+            let reason = reject(&mut editor, actor, &extent("invalid", from, to));
+            assert!(reason.contains("0 <= start < end <= 1"), "{reason}");
         }
         for key in ["element", "start_fraction", "end_fraction"] {
             let mut bad = extent("bad", 0., 1.);
