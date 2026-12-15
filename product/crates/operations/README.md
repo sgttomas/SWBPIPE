@@ -445,8 +445,11 @@ selected pipe and every distinct endpoint to a new identity. The operation
 gives copied attachments their own unused identities and reconnects their
 references. The copies have no original file attributes or imported node
 numbers. A copy identifies the actor placing it. An unchanged pending
-value still carries the assistant's original mark on both copies. A load
-case lists its copies in request order. A copy that takes
+value still carries the assistant's mark on both copies. Taking a copy
+does not perform another layout carry. A pending value carried onto the
+original row appears on the copy as entered by the assistant. A library
+value or proposal retains its source. A load case lists its copies in
+request order. A copy that takes
 members of a pressure region needs the whole region. A batch can place
 several copies, each with its own map.
 
@@ -472,8 +475,8 @@ of signs needs more than one sense and is refused. The editor also
 refuses an oblique named axis and a reversal of a positive constant
 effort or spring preload without an explicit direction. A given
 direction turns with the support. The connector checks run even when
-the pivot leaves its endpoints fixed. A partial pressure region keeps
-each terminal on its own node, including one located by position.
+the pivot leaves its endpoints fixed. A terminal located by position follows
+its node even when the pressure region lies outside the selected run.
 
 ## Expansion joints
 

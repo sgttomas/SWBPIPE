@@ -214,6 +214,9 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
+            if row.kind == "distributed_load" {
+                super::load::interval(before, previous, row)?;
+            }
             let mut shifted_end = None;
             let metres = |q: &Quantity| {
                 crate::quantity_value_in_unit(q, "m", open_pipe_stress_units::Dimension::Length)
@@ -233,12 +236,27 @@ impl Run {
                         || shifted_end.is_some_and(|limit| metres(q) >= limit)
                     {
                         let value = length - (original - q.value);
-                        let adjusted = Quantity {
+                        let mut adjusted = Quantity {
                             value,
                             unit: q.unit.clone(),
                         };
                         if key == "end" {
                             shifted_end = Some(metres(&adjusted));
+                        } else if let Some(limit) = shifted_end {
+                            // Why: Different units can round the two bounds of a valid interval onto one station.
+                            if metres(&adjusted) >= limit {
+                                let inside = crate::geometry_operations::convert(
+                                    limit.next_down(),
+                                    "m",
+                                    &q.unit,
+                                    open_pipe_stress_units::Dimension::Length,
+                                )
+                                .map_err(|e| e.message)?;
+                                adjusted.value = inside.min(length);
+                                if metres(&adjusted) >= limit {
+                                    adjusted.value = adjusted.value.next_down();
+                                }
+                            }
                         }
                         corrections.push((
                             index,
@@ -336,24 +354,24 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
             owners.entry(end).or_default().push(member);
         }
         if let Some(ids) = member.list("members") {
-            if ids.iter().any(|id| selected.contains(id)) {
-                if ids.iter().all(|id| selected.contains(id)) {
-                    if copying {
-                        selected.insert(member.id.clone());
-                    }
-                    selected.extend(member.list("terminals").unwrap_or_default().iter().cloned());
-                } else if copying {
-                    return Err(format!(
-                        "Include the complete pressure region {} when copying",
-                        member.id
-                    ));
-                } else {
-                    for end in member.list("terminals").unwrap_or_default() {
-                        regions
-                            .entry(end)
-                            .or_default()
-                            .extend(ids.iter().map(|id| model.get(id).unwrap()));
-                    }
+            let included = ids.iter().any(|id| selected.contains(id));
+            if included && ids.iter().all(|id| selected.contains(id)) {
+                if copying {
+                    selected.insert(member.id.clone());
+                }
+                selected.extend(member.list("terminals").unwrap_or_default().iter().cloned());
+            } else if copying && included {
+                return Err(format!(
+                    "Include the complete pressure region {} when copying",
+                    member.id
+                ));
+            } else {
+                // Why: An unselected region can still have a terminal on a node shared with the run.
+                for end in member.list("terminals").unwrap_or_default() {
+                    regions
+                        .entry(end)
+                        .or_default()
+                        .extend(ids.iter().map(|id| model.get(id).unwrap()));
                 }
             }
         }
@@ -372,7 +390,7 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
             }
             continue;
         }
-        if copying && !members.is_empty() {
+        if copying && (!members.is_empty() || regions.contains_key(end.id.as_str())) {
             continue;
         }
         if end.text("node").is_some() {
@@ -385,8 +403,11 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
             .iter()
             .chain(regions.get(end.id.as_str()).into_iter().flatten())
         {
+            let span = member
+                .text("replaces_span")
+                .map_or(*member, |id| model.get(id).unwrap());
             for key in ["from_node", "to_node", "branch_node", "run_node"] {
-                if let Some(node) = member.text(key) {
+                if let Some(node) = span.text(key) {
                     if selected.contains(node)
                         && super::routing::same_position(end, model.get(node).unwrap())?
                     {
@@ -471,10 +492,12 @@ fn duplicate(row: &Record, id: &str, author: Author) -> Record {
     for field in copy.fields.values_mut() {
         if let Some(entry) = &mut field.entered {
             // Why: Copying a run cannot confirm a value still awaiting a person's decision.
-            if entry.source.pending {
-                continue;
-            }
-            let mut new = source(author);
+            let writer = if entry.source.pending {
+                Author::Assistant
+            } else {
+                author
+            };
+            let mut new = source(writer);
             if let Origin::Library { .. } | Origin::Proposed { .. } = &entry.source.origin {
                 new.origin = entry.source.origin.clone();
             }

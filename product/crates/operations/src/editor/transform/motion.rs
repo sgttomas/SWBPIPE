@@ -252,10 +252,20 @@ impl<'a> Motion<'a> {
             Some("negative") => Some("positive"),
             _ => None,
         };
+        let restraint = |axis: &str| -> Result<_, String> {
+            let (name, reversed) = self.named_axis(axis)?;
+            if reversed && !directed && family == "constant_effort_support" {
+                return Err(format!(
+                    "{} cannot reverse a positive constant effort on an unsigned restraint",
+                    row.id
+                ));
+            }
+            Ok((name, reversed))
+        };
         if let Some(reverse) = opposite.filter(|_| !directed) {
             let mut sense = None;
             for (index, axis) in axes.iter().enumerate() {
-                let (name, reversed) = self.named_axis(axis)?;
+                let (name, reversed) = restraint(axis)?;
                 if sense
                     .replace(reversed)
                     .is_some_and(|previous| previous != reversed)
@@ -279,14 +289,7 @@ impl<'a> Motion<'a> {
                     .collect();
                 match present.as_slice() {
                     [(index, axis)] => {
-                        let (name, reversed) = self.named_axis(axis)?;
-                        mapped[*index] = name;
-                        if reversed && !directed && family == "constant_effort_support" {
-                            return Err(format!(
-                                "{} cannot reverse a positive constant effort on an unsigned restraint",
-                                row.id
-                            ));
-                        }
+                        mapped[*index] = restraint(axis)?.0;
                     }
                     [(i, _), (j, _)] => {
                         // Why: Two restrained axes still describe a plane when the basis rotates within it.
