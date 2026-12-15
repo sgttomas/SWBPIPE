@@ -51,7 +51,6 @@ pub struct MaterialTemperaturePointInputAtMain {
     pub provenance: Option<String>,
 }
 
-/// A parse's outcome: the parsed value's `Debug` text, or the refusal.
 type Outcome = Result<String, String>;
 
 fn at_main<L: DeserializeOwned + Default + std::fmt::Debug>(parse: Result<MaterialRecordWireAtMain<L>, serde_json::Error>) -> Outcome {
@@ -64,8 +63,6 @@ fn at_head<L: DeserializeOwned + Default + std::fmt::Debug>(parse: Result<Closed
     parse.map(|r| format!("{:?} {:?}", r.material, r.expansion_laws)).map_err(|e| e.to_string())
 }
 
-/// Both levels' records (the model's laws typed, the request's ignored),
-/// read from the text and, where the text is a JSON value, from the value.
 fn outcomes(text: &str) -> Vec<(&'static str, Outcome, Outcome)> {
     let mut pairs = vec![
         ("model text", at_main(serde_json::from_str::<MaterialRecordWireAtMain<Vec<ExpansionLawInput>>>(text)),
@@ -82,8 +79,6 @@ fn outcomes(text: &str) -> Vec<(&'static str, Outcome, Outcome)> {
     pairs
 }
 
-/// How a record's outcomes compare: the same value, both refused, or the
-/// intended change (main accepted, the head refuses an unknown key).
 #[derive(Debug, PartialEq)]
 enum Compared {
     Same,
@@ -101,7 +96,7 @@ fn compare(text: &str) -> Compared {
             _ => panic!("{level}: the material record reads differently from main:\n  text {text}\n  main {main:?}\n  head {head:?}"),
         });
     }
-    // The text's verdict; a value has no duplicate key, so its levels may read the same where the text is refused.
+    // Why: Only the original text can expose duplicate keys.
     verdicts.remove(0)
 }
 
@@ -140,14 +135,12 @@ fn regression_cases_read_as_at_main() {
     for (text, expected) in cases {
         assert_eq!(compare(&text), expected, "{text}");
     }
-    // Duplicate known keys keep their typed refusal, with a position from the text.
     let text = format!(r#"{{"id":"m",{Q},{}}}"#, Q.replace("200", "1"));
     let refusal = serde_json::from_str::<ClosedMaterialRecord<IgnoredAny>>(&text).map(drop).unwrap_err().to_string();
     assert!(refusal.contains("duplicate field `elastic_modulus`") && refusal.contains("line 1 column"), "{refusal}");
 }
 
-/// The text of every element of an array held under a `materials` key, at
-/// any depth of a JSON text (the raw slices, never a parsed value).
+// Why: Parsing an object before comparison could hide duplicate material fields.
 fn material_slices(text: &str) -> Vec<&str> {
     struct Scan<'a> { b: &'a [u8], i: usize, found: Vec<(usize, usize)> }
     impl Scan<'_> {
@@ -169,7 +162,7 @@ fn material_slices(text: &str) -> Vec<&str> {
                         if self.b[self.i] == b'}' { self.i += 1; break; }
                         let (a, z) = self.string();
                         self.ws();
-                        self.i += 1; // ':'
+                        self.i += 1;
                         self.value(&self.b[a..z] == b"materials");
                         self.ws();
                         if self.b[self.i] == b',' { self.i += 1; }

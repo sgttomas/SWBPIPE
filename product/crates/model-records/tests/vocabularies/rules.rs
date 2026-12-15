@@ -20,7 +20,6 @@ fn rules_vocabulary_matches_the_record_validator() {
     };
     let stored = project(&pack["checksums"]["rule_pack_checksum"]);
     let computed = project(&serde_json::to_value(compute_rule_pack_checksum(&pack).unwrap()).unwrap());
-    // Every common member is present in both records.
     for record in [&stored, &computed] {
         assert!(record.as_object().unwrap().values().all(|value| !value.is_null()), "{record}");
     }

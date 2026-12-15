@@ -15,9 +15,7 @@ pub const SUPPORT_DIRECTION_ZERO: &str = "SUPPORT_DIRECTION_ZERO";
 pub const SUPPORT_DIRECTION_RECORD_UNSUPPORTED: &str = "SUPPORT_DIRECTION_RECORD_UNSUPPORTED";
 /// `direction` on a record whose DOF is rotational.
 pub const SUPPORT_DIRECTION_ROTATIONAL_UNSUPPORTED: &str = "SUPPORT_DIRECTION_ROTATIONAL_UNSUPPORTED";
-/// Solve and applier only; interim until the skew kernel: two or more nonzero components.
-/// No longer emitted since S-K1 (DEL-04-03 Work `skew-restraints.md` §2.2); kept for the
-/// history of its refusals.
+/// Historical diagnostic for unsupported inclined restraints.
 pub const SUPPORT_DIRECTION_SKEW_UNSUPPORTED: &str = "SUPPORT_DIRECTION_SKEW_UNSUPPORTED";
 /// §2.2 item 2: a skewed record on a document with a `pressure_contract` (S-K5 removes it).
 pub const SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED: &str = "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED";
@@ -66,8 +64,7 @@ pub const LOAD_COMBINATION_DIFFERENCE_BASIS_OPERAND_NOT_LOAD_CASE: &str = "LOAD_
 pub const LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_MISPLACED: &str = "LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_MISPLACED";
 /// `subtrahend_support_state` is null or not `own` or `minuend_final`.
 pub const LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_UNKNOWN: &str = "LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_UNKNOWN";
-/// Interim until RT-A5 (DEL-05-02 `operating-case.md` §7.5), which removed it from the solve
-/// and the applier: a `minuend_final` combination was withheld. Kept for its history.
+/// Historical diagnostic for withheld combinations using the minuend's final support state.
 pub const LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_UNSUPPORTED: &str = "LOAD_COMBINATION_SUBTRAHEND_SUPPORT_STATE_UNSUPPORTED";
 /// Interim until the RT-A4 wiring slice, which removed it from the solve; the
 /// applier keeps the code for its own refusals' history and no longer emits it.
@@ -102,7 +99,6 @@ impl Finding {
         Finding { id: format!("diagnostic:model:{path}:{}", code.to_ascii_lowercase()), code, path: path.into(), message, refs }
     }
 
-    /// `EMPTY_ID` as `validation::detect_empty_ids` forms it.
     pub(crate) fn empty_id(entity: &str, path: &str) -> Self {
         Finding {
             id: format!("diagnostic:id:{entity}:empty"),
@@ -113,7 +109,6 @@ impl Finding {
         }
     }
 
-    /// `DUPLICATE_ID` as `validation::detect_duplicate_ids` forms it.
     pub(crate) fn duplicate_id(entity: &str, id: &str, path: &str) -> Self {
         Finding {
             id: format!("diagnostic:id:{entity}:{}", id.replace(':', "-")),
@@ -142,8 +137,6 @@ impl MemberFindings {
     }
 }
 
-// ---- decoded members ---------------------------------------------------------
-
 /// An authored `direction`: three finite components, or a value the rules refuse
 /// as `SUPPORT_DIRECTION_INVALID` (null, not an object, a missing, non-number or
 /// non-finite component). An undeclared key is a closed-record refusal.
@@ -164,14 +157,13 @@ impl DirectionInput {
     /// The value as the validator reads it; `Err` names an undeclared key.
     pub fn of_json(value: &Value) -> Result<Self, String> {
         let Some(members) = value.as_object() else { return Ok(DirectionInput::Invalid) };
-        if let Some(key) = members.keys().find(|key| !matches!(key.as_str(), "x" | "y" | "z")) {
+        if let Some(key) = members.keys().find(|key| !["x", "y", "z"].contains(&key.as_str())) {
             return Err(key.clone());
         }
         Ok(Self::of_components(["x", "y", "z"].map(|axis| members.get(axis).and_then(Value::as_f64))))
     }
 }
 
-/// A JSON number, or another value (drained), for a component.
 struct Component(Option<f64>);
 
 impl<'de> Deserialize<'de> for Component {
@@ -181,7 +173,6 @@ impl<'de> Deserialize<'de> for Component {
     }
 }
 
-/// Any present `direction`, null included, decoded for its named rules.
 pub(crate) fn deserialize_direction<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DirectionInput>, D::Error> {
     struct DirectionVisitor;
     impl<'de> serde::de::Visitor<'de> for DirectionVisitor {
@@ -256,7 +247,6 @@ impl SubtrahendSupportStateSetting {
     }
 }
 
-/// Any present value, null included, kept for its named refusal.
 pub(crate) fn deserialize_difference_basis<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<DifferenceBasisSetting>, D::Error> {
     Value::deserialize(deserializer).map(|value| Some(DifferenceBasisSetting::of(&value)))
 }
@@ -264,8 +254,6 @@ pub(crate) fn deserialize_difference_basis<'de, D: serde::Deserializer<'de>>(des
 pub(crate) fn deserialize_subtrahend_support_state<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<SubtrahendSupportStateSetting>, D::Error> {
     Value::deserialize(deserializer).map(|value| Some(SubtrahendSupportStateSetting::of(&value)))
 }
-
-// ---- views -------------------------------------------------------------------
 
 /// The members of a support the rules read.
 pub struct SupportView<'a> {
@@ -314,8 +302,7 @@ pub fn dof_axis(token: &str) -> Option<(bool, usize)> {
 pub const TRANSLATION_TOKENS: [&str; 3] = ["UX", "UY", "UZ"];
 
 impl SupportView<'_> {
-    /// The distinct DOFs the record acts on (restraints and stiffness), or `None` when a
-    /// token is not a DOF.
+    // Why: Repeated spellings of the same restraint still act on one degree of freedom.
     fn dofs(&self) -> Option<Vec<(bool, usize)>> {
         let mut dofs = Vec::new();
         for token in self.restraints.iter().copied().chain(self.stiffness.map(|(dof, _, _)| dof)) {
@@ -348,15 +335,10 @@ pub fn supports_findings(supports: &[SupportView<'_>], found: &mut MemberFinding
             continue;
         }
         let dofs = support.dofs();
-        let admitted_family = matches!(support.family, Some("line_stop" | "spring" | "snubber"));
+        let admitted_family = support.family.is_some_and(|family| ["line_stop", "spring", "snubber"].contains(&family));
         let one = dofs.as_ref().filter(|dofs| dofs.len() == 1).map(|dofs| dofs[0]);
-        // A snubber is admitted with exactly one restraint, any stiffness being on that DOF.
         let snubber_shape = !snubber || support.restraints.len() == 1;
-        // DEL-04-03 REQ-014, DEL-04-11 REQ-014: a record that carries a hanger, of
-        // either hanger family, takes a direction, the line along which the hanger
-        // pushes the pipe; it is admitted as a line_stop or spring record is, under the
-        // same nonlinear and one-DOF rules. A hanger-family record with no hanger member
-        // keeps the family's words.
+        // Why: A hanger direction specifies the line of its force, even with no family tag on old input.
         if !admitted_family && !support.hanger {
             found.push(refuse(SUPPORT_DIRECTION_RECORD_UNSUPPORTED, "is admitted only on an explicit line_stop, spring or snubber family"));
         } else if support.nonlinear {
@@ -378,7 +360,7 @@ pub fn supports_findings(supports: &[SupportView<'_>], found: &mut MemberFinding
 fn snubber_findings(support: &SupportView<'_>, at: &str, refs: &[String], found: &mut MemberFindings) {
     let refuse = |code: &'static str, path: String, reason: String| Finding::new(code, &path, format!("{path} of snubber `{}` {reason}.", support.id), refs.to_vec());
     for (k, token) in support.restraints.iter().enumerate() {
-        if matches!(dof_axis(token), Some((false, _))) {
+        if let Some((false, _)) = dof_axis(token) {
             found.push(refuse(SNUBBER_ROTATIONAL_RESTRAINT_UNSUPPORTED, format!("{at}.restraints[{k}]"),
                 format!("`{token}` is rotational; a snubber restrains UX, UY or UZ only")));
         }
@@ -396,8 +378,7 @@ fn snubber_findings(support: &SupportView<'_>, at: &str, refs: &[String], found:
     }
 }
 
-/// What an operand id names: a load case first, a combination (its first index)
-/// only when no load case has the id (absolute-sum-srss §2, r1 F3), or nothing.
+// Why: A name shared by a case and a combination resolves to the case unless explicitly qualified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Operand {
     LoadCase,
@@ -405,7 +386,6 @@ pub(crate) enum Operand {
     Unknown,
 }
 
-/// The id resolution of one document.
 pub(crate) struct Operands<'a> {
     load_cases: HashSet<&'a str>,
     combinations: HashMap<&'a str, usize>,
@@ -420,7 +400,6 @@ impl<'a> Operands<'a> {
         Operands { load_cases: load_cases.collect(), combinations: by_id }
     }
 
-    /// A `minuend_id`, `subtrahend_id` or `operand_ids` entry.
     pub(crate) fn id(&self, id: &str) -> Operand {
         if self.load_cases.contains(id) {
             Operand::LoadCase
@@ -429,14 +408,12 @@ impl<'a> Operands<'a> {
         }
     }
 
-    /// A term's `combination`, which names a combination by kind.
     pub(crate) fn combination(&self, id: &str) -> Operand {
         self.combinations.get(id).map_or(Operand::Unknown, |index| Operand::Combination(*index))
     }
 }
 
-/// The operand references of a combination that its basis reads: (path, id, resolution).
-/// A term's `load_case` names a load case and is the solve's own check.
+// Why: Only references read by this combination basis create edges in its graph.
 fn operand_refs<'v>(view: &'v CombinationView<'_>, at: &str, operands: &Operands<'_>) -> Vec<(String, &'v str, Operand)> {
     let mut refs = Vec::new();
     match view.basis {
@@ -513,8 +490,7 @@ fn combinations_findings(views: &[CombinationView<'_>], load_cases: &[&str], fou
             }
         }
     }
-    // Cycles: each strongly connected set of combinations with an edge inside it, once,
-    // at its first combination in the array, naming every combination on it.
+    // Why: Each cycle needs one finding at the first record of its strongly connected component.
     let reach: Vec<Vec<bool>> = (0..views.len()).map(|from| reachable(&edges, from)).collect();
     let mut reported = vec![false; views.len()];
     for first in 0..views.len() {
@@ -533,7 +509,6 @@ fn combinations_findings(views: &[CombinationView<'_>], load_cases: &[&str], fou
     }
 }
 
-/// Which combinations `from` reaches by one or more edges.
 fn reachable(edges: &[Vec<usize>], from: usize) -> Vec<bool> {
     let mut seen = vec![false; edges.len()];
     let mut stack = edges[from].clone();
@@ -546,8 +521,6 @@ fn reachable(edges: &[Vec<usize>], from: usize) -> Vec<bool> {
     seen
 }
 
-/// Every document-level rule of the 0.9.0 members, over the views, in document order.
-#[allow(clippy::too_many_arguments)]
 fn all_findings(
     sets: &[ConditionSetInput],
     pipes: &[(&str, Option<&str>)],
@@ -620,7 +593,6 @@ fn text<'a>(record: &'a Value, key: &str) -> Option<&'a str> {
     record.get(key).and_then(Value::as_str)
 }
 
-/// A new record decoded with the solve's own closed types; a failure is a shape finding.
 fn decoded<T: serde::de::DeserializeOwned>(value: &Value, path: &str, refs: Vec<String>, shapes: &mut Vec<JsonFinding>) -> Option<T> {
     match serde_json::from_value::<T>(value.clone()) {
         Ok(decoded) => Some(decoded),

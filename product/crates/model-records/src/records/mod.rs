@@ -51,11 +51,7 @@ pub struct PreviewModel {
     /// Model document 0.9.0's `spectra` (`spectra`), read by no solve; the lowering removes them.
     pub spectra: Vec<spectra::SpectrumInput>,
 }
-/// One material record as authored: the unchanged `MaterialInput` fields
-/// (typed, so duplicate keys and positions keep their serde errors) and the
-/// material-owned `expansion_laws` key. Every other key is collected in
-/// `others` exactly as the flattened form buffers it; `ClosedMaterialRecord`
-/// accepts only model document 0.7.0's annotations there.
+// Why: Keep material fields typed so duplicate keys and error positions survive flattening.
 #[derive(Deserialize)]
 struct MaterialRecordWire<L> {
     #[serde(flatten)]
@@ -84,21 +80,13 @@ impl<'de, L: Deserialize<'de> + Default> Deserialize<'de> for ClosedMaterialReco
         Ok(Self { material, expansion_laws })
     }
 }
-/// Wire form of `PreviewModel`; identical fields and defaults, except that each
-/// material record is split into its unchanged `MaterialInput` and its optional
-/// `expansion_laws`, so the new key is never silently discarded.
-///
-/// Closed record (`model_fields`): an undeclared key refuses by name instead of
-/// being dropped. `data_boundary` and `diagnostics`, and model document 0.7.0's
-/// `lines`, `unresolved_assumptions`, `constraints`, `equipment_interfaces` and
-/// `rule_pack_refs`, are declared document members the solve never reads
-/// (accepted and ignored).
+// Why: A closed solver input must distinguish annotations from unknown or misspelled properties.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreviewModelWire {
     #[serde(default, deserialize_with = "deserialize_present_object")]
     pressure_contract: Option<PressureContractInput>,
-    // Rejection-only presence: never an accepted alias of the contract field.
+    // Why: A misplaced shear setting must be diagnosed even when its value is null.
     #[serde(default, deserialize_with = "deserialize_rejected_presence")]
     shear_model: bool,
     schema_version: String,
@@ -126,27 +114,20 @@ struct PreviewModelWire {
     condition_sets: Option<Vec<operating_conditions::ConditionSetInput>>,
     #[serde(default, deserialize_with = "deserialize_present_value")]
     spectra: Option<Vec<spectra::SpectrumInput>>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    data_boundary: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    diagnostics: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    lines: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    unresolved_assumptions: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    constraints: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    equipment_interfaces: serde::de::IgnoredAny,
-    #[serde(default)]
-    #[allow(dead_code)]
-    rule_pack_refs: serde::de::IgnoredAny,
+    #[serde(default, rename = "data_boundary")]
+    _data_boundary: serde::de::IgnoredAny,
+    #[serde(default, rename = "diagnostics")]
+    _diagnostics: serde::de::IgnoredAny,
+    #[serde(default, rename = "lines")]
+    _lines: serde::de::IgnoredAny,
+    #[serde(default, rename = "unresolved_assumptions")]
+    _unresolved_assumptions: serde::de::IgnoredAny,
+    #[serde(default, rename = "constraints")]
+    _constraints: serde::de::IgnoredAny,
+    #[serde(default, rename = "equipment_interfaces")]
+    _equipment_interfaces: serde::de::IgnoredAny,
+    #[serde(default, rename = "rule_pack_refs")]
+    _rule_pack_refs: serde::de::IgnoredAny,
 }
 impl<'de> Deserialize<'de> for PreviewModel {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -223,8 +204,7 @@ where
 #[derive(Debug, Clone, Deserialize)]
 pub struct Project {
     pub id: String,
-    // Retain authored metadata, including malformed/missing values, so the
-    // solver boundary can report a structured unit-input diagnostic.
+    // Why: The solver reports malformed or absent unit metadata with a specific diagnostic.
     #[serde(default)]
     pub units: serde_json::Value,
 }
@@ -447,11 +427,7 @@ pub struct ComponentGeometryInput {
     pub pressure_thrust_reference: Option<String>,
     #[serde(default)]
     pub expansion_joint_source_reference: Option<String>,
-    /// W-15 slice c (DEL-03-05 Design `eccentric-reducer-offset.md` §2): a
-    /// reducer's declared eccentric offset, a length vector in global axes
-    /// under the R-c1 convention (`rigid_component::eccentric_offset_ends`).
-    /// The solve checks it against the node geometry, which governs; it never
-    /// places, moves or re-forms anything.
+    /// Eccentric reducer offset in global axes, checked against the entered node geometry.
     #[serde(default, deserialize_with = "model_fields::closed_optional_vector_quantity")]
     pub eccentric_offset: Option<VectorQuantity>,
 }
@@ -464,9 +440,7 @@ pub struct ComponentModifierInput {
     pub branch_header_sif_user_value: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub branch_branch_sif_user_value: Option<Quantity>,
-    /// T4-U4b (model 0.6.0, DEL-04-07 Design u4b-u5b-implementation.md §2.6):
-    /// the directional user SIF multiplying M_z of a realized arc's tangent
-    /// frame. Both of the pair or neither, with `source_reference`.
+    /// In-plane intensification factor at the tangent frame. It is paired with the out-of-plane factor.
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub sif_in_plane_user_value: Option<Quantity>,
     /// T4-U4b: the directional user SIF multiplying M_y of the tangent frame.
@@ -697,11 +671,7 @@ pub struct WindGenerationInput {
     /// block, and a pipe named here must not also appear in
     /// `exposed_pipe_refs`.
     pub exposed_spans: Vec<WindExposedSpanInput>,
-    /// Whether the document authored `exposed_pipe_refs` (an empty list
-    /// included). Private presence only: never serialized, read by the
-    /// operating-condition wind-exposure conflict (DEL-02-01 Design
-    /// `model-document-0.9.0.md` §1.3, §1.7). A value built in code with this
-    /// false still counts as authored when its list is non-empty.
+    /// Records an explicit choice of exposed pipes, even when that choice is an empty list.
     pub exposed_pipe_refs_authored: bool,
     /// Whether the document authored `exposed_spans` (an empty list included).
     pub exposed_spans_authored: bool,
@@ -718,10 +688,7 @@ impl WindGenerationInput {
         self.exposed_spans_authored || !self.exposed_spans.is_empty()
     }
 }
-/// Closed wire form of `WindGenerationInput` (`model_fields` reads its keys):
-/// the same members and defaults, with each list's presence kept. A present
-/// list decodes exactly as the plain `Vec` did, so `null` and malformed values
-/// keep their errors.
+// Why: Explicitly empty wind exposure and absent exposure have different meanings.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WindGenerationWire {
@@ -821,7 +788,6 @@ impl PreviewCombinationTerm {
         !self.load_case_absent
     }
 }
-/// Wire form of `PreviewCombinationTerm`: the closed record's fields.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreviewCombinationTermWire {

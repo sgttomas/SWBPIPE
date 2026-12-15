@@ -2560,7 +2560,7 @@ fn run_linear_static_preview_observed_inner(
     }
     if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
         envelope.formulation_basis = basis;
-        validation::state_applied_branch_factors(&model.record.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); } // Operating-case slice 1b: each declared subtraction's two content multisets.
+        validation::state_applied_branch_factors(&model.record.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); }
         if let (Some(records), Some(serde_json::Value::Object(evidence))) = (held_derivation, envelope.contract_evidence.as_mut()) { evidence.insert(held_status::DERIVATION_MEMBER.to_string(), serde_json::Value::Array(records)); }
     }
     preview_physics::state_operand_standing(&mut envelope, preview_operands);

@@ -1,38 +1,6 @@
-//! Model-level settings carried by the model document (DEL-02-01 Design
-//! `model-document-0.7.0.md` §3.8): the optional top-level `model_settings`
-//! record. Its one member, `node_proximity_tolerance`, is the length within which
-//! the near-duplicate node check treats two nodes as near duplicates. The owner's
-//! ruling fixes a 5 mm default "and give the user the means to change it"; the
-//! setting lives in the document so the desktop and the headless runner warn
-//! identically. An absent record or member means the default, and the product
-//! never writes the default into a document the user did not author.
-//!
-//! Model document 0.8.0 (DEL-02-01 Design `model-document-0.8.0.md` §1.1; Agent 0's
-//! decision in its §0) adds a second member, `shear_model`: `euler_bernoulli` or
-//! `timoshenko_annulus_energy_v1`, the exact contract's vocabulary. Absent means
-//! Euler–Bernoulli. An explicit user set of `euler_bernoulli` writes the member, as
-//! for the tolerance; the product never writes the default into a document the
-//! user did not author, and clear restores the absent form (MD8 §0, R7-1). It is
-//! refused on a document with `pressure_contract` (that document's choice is
-//! `pressure_contract.shear_model`). `euler_bernoulli` solves exactly as absent: the
-//! same result rows and mechanics, while the model hash differs because the document
-//! differs. `timoshenko_annulus_energy_v1` selects Timoshenko straight members on the
-//! pressure-free route (DEL-05-03 Design `pf-timoshenko.md`; `crate::records::pf_timoshenko`),
-//! which removed 0.8.0's interim refusal at solve and at authoring.
-//!
-//! Model document 0.9.0 (DEL-04-07; DEL-02-01, no version step) adds `pressure_elongation`, a closed
-//! record `{operating_load_cases: [id, ...]}`: the load cases of a pressure document in
-//! which pressure elongation (the closed-end free pressure strain) applies. Absent means
-//! off: no case includes it. The product never writes an empty record; switching off
-//! removes the member. It is refused by name without `pressure_contract`, for an id that
-//! names no load case, and for an empty or duplicated list ([`pressure_elongation_refusals`]).
-//! The exact route reads [`PreviewModel::pressure_elongation_included`] per case.
-//!
-//! The topology check (`topology::append_topology_diagnostics`) reads it through
-//! [`PreviewModel::node_proximity_tolerance_m`]. The solve's validation
-//! (`validation::validate_model_settings`) and the document validator
-//! (`operation_applier::document_validator`) refuse a malformed value with the
-//! same codes and messages as the accessor below.
+//! Setting values are preserved as authored. The earlier pressure-free
+//! shear option is read solely for replay. A pressure document carries its
+//! shear choice on the pressure contract.
 use crate::records::{PreviewModel, Quantity};
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
 use serde::Deserialize;
@@ -168,9 +136,7 @@ impl ShearModelSetting {
     }
 }
 
-/// Any present value, `null` included, decoded to its setting (absence is the field default).
-/// The visitor builds no value: a string is matched in place and dropped, and any other value
-/// (an array or object drained as `IgnoredAny`) is `Unknown`, so the decode allocates nothing.
+// Why: Explicit null and a missing shear choice produce different diagnostics.
 fn deserialize_shear_model<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<ShearModelSetting>, D::Error> {
     struct ShearModelVisitor;
     impl<'de> serde::de::Visitor<'de> for ShearModelVisitor {
@@ -251,9 +217,7 @@ pub struct ModelSettings {
     /// Euler–Bernoulli. Any present value, `null` included, is kept for its named refusal.
     #[serde(default, deserialize_with = "deserialize_shear_model")]
     pub shear_model: Option<ShearModelSetting>,
-    /// The operating load cases that include pressure elongation (model document 0.9.0,
-    /// DEL-04-07). Absent: off in every case. An authored
-    /// `null` is not absence: it is refused, as for the `model_settings` record itself.
+    /// Load cases that include pressure elongation. Absence leaves it off.
     #[serde(default, deserialize_with = "crate::records::deserialize_present_object")]
     pub pressure_elongation: Option<PressureElongationSetting>,
 }
@@ -352,11 +316,7 @@ impl PreviewModel {
         }
     }
 
-    /// Whether the load case `load_case_id` includes pressure elongation (DEL-04-07:
-    /// `elongation_included(case) = setting lists case.id`).
-    /// False when `model_settings.pressure_elongation` is absent (the default, off) or does
-    /// not list the case. It judges nothing: a setting refused by
-    /// [`pressure_elongation_refusals`] never reaches a solve.
+    /// Whether a named case includes pressure elongation.
     pub fn pressure_elongation_included(&self, load_case_id: &str) -> bool {
         self.model_settings
             .as_ref()

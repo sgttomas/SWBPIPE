@@ -128,8 +128,7 @@ pub struct ConditionUseInput {
     pub wind_exposure: Option<bool>,
 }
 
-/// A load case's hydrostatic test condition (closed; DEL-05-01 Design
-/// `hydrostatic-test.md` §2). Both members are entered; nothing is defaulted.
+/// The earlier hydrostatic test declaration, including its explicit restraint choice.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestConditionInput {
@@ -150,7 +149,6 @@ pub enum HeldSupports {
     None,
 }
 
-/// What a set's quantity is, for its admission rule.
 #[derive(Clone, Copy)]
 enum ValueKind {
     AbsoluteTemperature,
@@ -179,9 +177,7 @@ impl ValueKind {
     }
 }
 
-/// Whether an absolute temperature lies below zero kelvin: exactly, from its
-/// canonical decimal, inside the exact domain; by the binary64 conversion outside
-/// it, where the sign is not in doubt.
+// Why: The sign near absolute zero must come from exact decimal conversion.
 fn below_zero_kelvin(value: f64, unit: UnitId) -> Result<bool, CanonicalError> {
     match canonical_decimal(value) {
         Ok(decimal) => Ok(kelvin_numerator(decimal, unit).is_some_and(|numerator| numerator < 0)),
@@ -197,11 +193,7 @@ fn below_zero_kelvin(value: f64, unit: UnitId) -> Result<bool, CanonicalError> {
     }
 }
 
-/// §1.3's quantity rules, with normalization first (§1.5.1 "One implementation"):
-/// a unit outside the catalog or of the wrong dimension, a non-finite value or one
-/// below zero kelvin is `OPERATING_CONDITION_QUANTITY_INVALID` whatever its
-/// magnitude; an otherwise valid absolute temperature outside the exact domain is
-/// `OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED`.
+// Why: A physically invalid temperature takes precedence over a conversion range error.
 fn quantity(quantity: &Quantity, kind: ValueKind, path: &str, refs: &[String], found: &mut MemberFindings) {
     let invalid = |reason: String| Finding::new(OPERATING_CONDITION_QUANTITY_INVALID, path, format!("{path} is not {}: {reason}.", kind.what()), refs.to_vec());
     let Ok(unit) = unit_by_symbol(&quantity.unit, kind.dimension()) else {
@@ -349,7 +341,7 @@ mod tests {
             "conditions": [{"key": "OPE", "temperature": {"value": 0.0, "unit": "K"}}],
         }))
         .unwrap();
-        // Set after the decode: a non-finite value has no JSON form.
+        // Why: Nonfinite input is reachable only by direct construction.
         set.conditions.as_mut().unwrap()[0].temperature = Some(temperature);
         set
     }
@@ -362,7 +354,7 @@ mod tests {
         assert_eq!(codes(set_with(q(1.5e-24, "K"))), [OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED]);
         assert_eq!(codes(set_with(q(1.000001e6, "K"))), [OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED]);
         assert_eq!(codes(set_with(q(1e-310, "K"))), [OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED]);
-        // Below zero kelvin is invalid whatever its magnitude, in or out of the range.
+        // Why: Temperatures below absolute zero remain invalid outside the conversion range.
         assert_eq!(codes(set_with(q(-273.16, "degC"))), [OPERATING_CONDITION_QUANTITY_INVALID]);
         assert_eq!(codes(set_with(q(-2.0e6, "degC"))), [OPERATING_CONDITION_QUANTITY_INVALID]);
         assert_eq!(codes(set_with(q(-1.5e-24, "K"))), [OPERATING_CONDITION_QUANTITY_INVALID]);
