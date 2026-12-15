@@ -41,9 +41,10 @@ impl Model {
         let tail = &mut data.records[next.index[second]];
         for mut item in original.kept.iter().cloned() {
             item.id = format!("{second}:{}", item.id);
-            while !ids.insert(item.id.clone()) {
+            while ids.contains(&item.id) {
                 item.id.push(':');
             }
+            ids.insert(item.id.clone());
             tail.kept.push(item);
         }
         Self::from_records(data)
