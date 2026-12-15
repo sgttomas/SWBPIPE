@@ -1043,3 +1043,119 @@ fn a_zero_or_uniform_environment_and_material_labels_are_not_duplicated() {
         reject(&mut editor, actor, &json!([single, bad]));
     }
 }
+
+#[test]
+fn a_copy_takes_the_selected_ports_and_leaves_external_terminations_with_their_members() {
+    let mut d = layout();
+    let mut port = node("pipe-port", [1., -2., 3.]);
+    port.kind = "end".into();
+    list(get(&mut d, "run"), "ends", &["pipe-port"]);
+    let mut named = row("end", "fixed-port");
+    text(&mut named, "node", "J");
+    text(&mut named, "element", "outside");
+    let mut remote = node("located", [11., -2., 3.]);
+    remote.kind = "end".into();
+    list(get(&mut d, "outside"), "ends", &["located"]);
+    let mut implicit = row("end", "region-port");
+    vector(&mut implicit, "", [11., 0., 3.], "m");
+    let mut region = row("pressure_region", "area");
+    list(&mut region, "members", &["run", "return"]);
+    list(&mut region, "terminals", &["region-port"]);
+    let mut unselected = row("pressure_region", "fixed-area");
+    list(&mut unselected, "members", &["outside"]);
+    let mut choice = row("support_choice", "offered");
+    text(&mut choice, "case", "C");
+    text(&mut choice, "support", "guide");
+    choice.fields.insert(
+        "behaviour".into(),
+        Field {
+            entered: None,
+            offered: Some(Datum::Text("as_designed".into())),
+        },
+    );
+    d.records
+        .extend([port, named, remote, implicit, region, unselected, choice]);
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let copied = changed(&before, actor, &copy_run(offset(1., 2., 3., "m"), "copy"));
+        assert!(copied.get("copy-run:fixed-port").is_none());
+        assert!(copied.get("copy-run:located").is_none());
+        assert!(copied.get("copy-run:fixed-area").is_none());
+        assert_eq!(coordinates(&copied, "copy-run:pipe-port"), [2., 0., 6.]);
+        assert_eq!(
+            copied.get("copy-run").unwrap().list("ends").unwrap(),
+            ["copy-run:pipe-port"]
+        );
+        assert_eq!(
+            copied
+                .get("copy-run:area")
+                .unwrap()
+                .list("terminals")
+                .unwrap(),
+            ["copy-run:region-port"]
+        );
+        assert_eq!(
+            num(copied.get("copy-run:region-port").unwrap(), "z", "m"),
+            6.
+        );
+        assert_eq!(
+            copied.get("copy-run:offered").unwrap().fields["behaviour"],
+            before.get("offered").unwrap().fields["behaviour"]
+        );
+        let moved = changed(&before, actor, &request(turn()));
+        same(coordinates(&moved, "located"), [1., 8., 3.]);
+        let end = moved.get("region-port").unwrap();
+        same(components(end, "", "m"), [-1., 8., 3.]);
+        assert_eq!(moved.get("fixed-port").unwrap().text("node"), Some("J"));
+    }
+}
+
+#[test]
+fn the_target_entries_are_the_changed_pipe_values_and_copied_notes_keep_their_text() {
+    let mut d = layout();
+    let first = get(&mut d, "run");
+    vector(first, "local_y", [0., 1., 0.], "1");
+    first
+        .fields
+        .get_mut("section")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .note = Some("Selected section series".into());
+    let before = Model::from_records(d).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let applied = apply(&mut editor, actor, &request(turn()));
+        let first = editor.model().get("run").unwrap();
+        let entries = &applied[0].entries;
+        assert_eq!(entries.len(), 2);
+        for key in ["local_y_x", "local_y_y"] {
+            assert_eq!(entries[key], *first.fields[key].entered.as_ref().unwrap());
+        }
+        let copied = changed(&before, actor, &copy_run(turn(), "c"));
+        let section = &copied.get("c-run").unwrap().fields["section"];
+        assert_eq!(
+            section.entered.as_ref().unwrap().source.note.as_deref(),
+            Some("Selected section series")
+        );
+    }
+}
+
+#[test]
+fn a_passive_restraint_cannot_reverse_an_active_positive_force_silently() {
+    let mut d = layout();
+    let mut hanger = row("support", "constant");
+    text(&mut hanger, "node", "J");
+    text(&mut hanger, "family", "constant_effort_support");
+    list(&mut hanger, "restraints", &["UY"]);
+    q(&mut hanger, "constant_load", 2300., "N");
+    d.records.push(hanger);
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "constant",
+    );
+}

@@ -233,8 +233,8 @@ fn attachments(model: &Model, selected: &mut Ids, copying: bool) -> Result<Ids, 
             }
             parts.extend(row.list("rods").unwrap_or_default().iter().cloned());
         }
-        if selected.contains(&row.id) {
-            selected.extend(row.list("ends").unwrap_or_default().iter().cloned());
+        if row.kind == "end" {
+            continue;
         }
         if linked(row, "element", selected) || linked(row, "node", selected) {
             selected.insert(row.id.clone());
@@ -246,22 +246,70 @@ fn attachments(model: &Model, selected: &mut Ids, copying: bool) -> Result<Ids, 
         if linked(row, "support", selected) {
             selected.insert(row.id.clone());
         }
-        if copying {
-            if let Some(ids) = row.list("members") {
-                if ids.iter().any(|id| selected.contains(id)) {
-                    if ids.iter().any(|id| !selected.contains(id)) {
-                        return Err(format!(
-                            "Include the complete pressure region {} when copying",
-                            row.id
-                        ));
+    }
+    terminals(model, selected, copying)?;
+    Ok(shared)
+}
+
+fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), String> {
+    let rows = &model.records().records;
+    let mut owners: BTreeMap<&str, Vec<&Record>> = BTreeMap::new();
+    for member in rows {
+        for end in member.list("ends").unwrap_or_default() {
+            owners.entry(end).or_default().push(member);
+        }
+        if let Some(ids) = member.list("members") {
+            if ids.iter().any(|id| selected.contains(id)) {
+                if ids.iter().all(|id| selected.contains(id)) {
+                    if copying {
+                        selected.insert(member.id.clone());
                     }
-                    selected.insert(row.id.clone());
-                    selected.extend(row.list("terminals").unwrap_or_default().iter().cloned());
+                    selected.extend(member.list("terminals").unwrap_or_default().iter().cloned());
+                } else if copying {
+                    return Err(format!(
+                        "Include the complete pressure region {} when copying",
+                        member.id
+                    ));
                 }
             }
         }
     }
-    Ok(shared)
+    for end in rows.iter().filter(|row| row.kind == "end") {
+        let members = owners.entry(&end.id).or_default();
+        if let Some(id) = end.text("element") {
+            members.push(model.get(id).unwrap());
+        }
+        if members.iter().any(|r| selected.contains(&r.id)) {
+            selected.insert(end.id.clone());
+        }
+        if selected.contains(&end.id) {
+            if copying && end.text("element").is_some_and(|id| !selected.contains(id)) {
+                return Err(format!("{} belongs to a member outside the copy", end.id));
+            }
+            continue;
+        }
+        if copying && !members.is_empty() {
+            continue;
+        }
+        if end.text("node").is_some() {
+            if linked(end, "node", selected) {
+                selected.insert(end.id.clone());
+            }
+            continue;
+        }
+        for member in members.iter() {
+            for key in ["from_node", "to_node", "branch_node", "run_node"] {
+                if let Some(node) = member.text(key) {
+                    if selected.contains(node)
+                        && super::routing::same_position(end, model.get(node).unwrap())?
+                    {
+                        selected.insert(end.id.clone());
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn targets(row: &Record, selected: &Ids) -> (Values, Values) {

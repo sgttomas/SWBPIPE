@@ -189,21 +189,17 @@ impl<'a> Motion<'a> {
             _ => [0., 0., 1.],
         };
         let direction = self.direction(basis, false, kind == "R");
-        let index = direction
+        let mut principal = direction
             .iter()
-            .position(|v| v.abs() > 64. * f64::EPSILON)
-            .unwrap();
-        if direction
-            .iter()
-            .filter(|v| v.abs() > 64. * f64::EPSILON)
-            .count()
-            != 1
-        {
+            .enumerate()
+            .filter(|(_, component)| component.abs() > 64. * f64::EPSILON);
+        let (index, coordinate) = principal.next().unwrap();
+        if principal.next().is_some() {
             return Err(format!(
                 "Cannot express the transformed {label} as one signed model axis"
             ));
         }
-        let reversed = direction[index] < 0.;
+        let reversed = coordinate.is_sign_negative();
         let prefix = match (kind, reversed) {
             ("+", true) | ("-", false) => "-",
             ("-", true) => "+",
@@ -233,6 +229,12 @@ impl<'a> Motion<'a> {
                 [(index, axis)] => {
                     let (name, reversed) = self.named_axis(axis)?;
                     mapped[*index] = name;
+                    if reversed && row.text("family") == Some("constant_effort_support") {
+                        return Err(format!(
+                            "{} cannot reverse a positive constant effort on an unsigned restraint",
+                            row.id
+                        ));
+                    }
                     if reversed && axes.len() == 1 && row.entered("direction_x").is_none() {
                         let sense = match row.text("sense") {
                             Some("positive") => Some("negative"),
