@@ -264,10 +264,9 @@ impl Cut<'_> {
         let at = if let Some(node) = row.text("node") {
             [self.from.id == node, self.to.id == node]
         } else {
-            let point = creation::position(row)?;
             [
-                creation::position(self.from)? == point,
-                creation::position(self.to)? == point,
+                routing::same_position(row, self.from)?,
+                routing::same_position(row, self.to)?,
             ]
         };
         match at {

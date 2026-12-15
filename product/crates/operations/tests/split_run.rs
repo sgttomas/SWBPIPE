@@ -904,3 +904,29 @@ fn a_sloping_pipe_keeps_exact_dyadic_coordinates_in_its_mixed_input_units() {
         assert_eq!(editor.model().get("join").unwrap(), join);
     }
 }
+
+#[test]
+fn a_position_only_terminal_can_be_in_different_units_from_its_outer_node() {
+    let mut data = geometry();
+    q(get(&mut data, "tip"), "x", 3., "ft");
+    let mut end = row("end", "port");
+    text(&mut end, "element", "pipe");
+    q(&mut end, "x", 0.9144, "m");
+    q(&mut end, "y", 0., "mm");
+    q(&mut end, "z", -0., "in");
+    data.records.push(end);
+    list(get(&mut data, "pipe"), "ends", &["port"]);
+    let before = Model::from_records(data).unwrap();
+    for actor in AUTHORS {
+        let after = revised(&before, actor);
+        assert_eq!(after.get("pipe").unwrap().list("ends"), Some(&[][..]));
+        assert_eq!(after.get("tail").unwrap().list("ends").unwrap(), ["port"]);
+        assert_eq!(after.get("port").unwrap().text("element"), Some("tail"));
+        for key in ["x", "y", "z"] {
+            assert_eq!(
+                after.get("port").unwrap().fields[key],
+                before.get("port").unwrap().fields[key]
+            );
+        }
+    }
+}
