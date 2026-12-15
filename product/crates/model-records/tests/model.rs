@@ -2399,3 +2399,26 @@ fn a_rounded_fraction_on_a_long_coordinate_cannot_reassign_an_off_line_join() {
         }
     }
 }
+
+#[test]
+fn projected_coordinate_uncertainty_decreases_with_a_shallower_slope() {
+    let (mut before, mut after) = split_states();
+    for d in [&mut before, &mut after] {
+        for (i, x, z) in [(1, 500., 0.), (2, 516., 1.)] {
+            put(&mut d.records[i], "x", q(x, "m"));
+            put(&mut d.records[i], "z", q(z, "m"));
+        }
+    }
+    put(&mut after.records[4], "x", q(504., "m"));
+    put(&mut after.records[4], "z", q(0.25, "m"));
+    let original = open(&before);
+    let legitimate = original
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .unwrap();
+    assert_eq!(legitimate.get("tail").unwrap().kept.len(), 2);
+    put(&mut after.records[4], "z", q(0.25 + 1e-11, "m"));
+    let issue = original
+        .changed_after_pipe_split(after, "old", "tail")
+        .unwrap_err();
+    assert_eq!(issue[0].code, "MODEL-SPLIT");
+}
