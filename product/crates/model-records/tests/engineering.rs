@@ -218,3 +218,39 @@ fn rejects_bad_syntax_ambiguous_names_and_unrepresentable_numbers() {
         );
     }
 }
+
+#[test]
+fn historical_limits_are_evidence_only() {
+    use open_pipe_stress_canonical_json::binary64::MAX_NUMBER_BYTES;
+    let token = format!("1.{}", "0".repeat(MAX_NUMBER_BYTES - 2));
+    let exact = format!(
+        r#"{{"key with a prefix":[-{token_prefix},{token}]}}"#,
+        token_prefix = "12.5"
+    );
+    assert_eq!(
+        canonical_json_binary64_v1_text(&exact).unwrap(),
+        canonical(&exact).text()
+    );
+    let longer = format!("{token}0");
+    assert_eq!(
+        canonical_json_binary64_v1_text(&longer).unwrap_err(),
+        "BINARY64-JSON-NUMBER-LIMIT"
+    );
+    assert_eq!(canonical(&longer).text(), "1");
+    for text in ["0", "-1", "-1e-2", "-1e20"] {
+        assert_eq!(
+            canonical_json_binary64_v1_text(text).unwrap(),
+            canonical(text).text()
+        );
+    }
+    for (token, code) in [
+        ("-0e5", "NEGATIVE-ZERO"),
+        ("1e400", "OVERFLOW"),
+        ("-2e-500", "NONZERO-UNDERFLOW"),
+    ] {
+        assert_eq!(
+            canonical_json_binary64_v1_text(token).unwrap_err(),
+            format!("BINARY64-JSON-{code}")
+        );
+    }
+}

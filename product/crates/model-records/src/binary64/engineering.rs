@@ -83,10 +83,8 @@ impl Group {
     }
 
     fn next(&mut self, parser: &mut Parser<'_>) -> Result<Option<String>, String> {
-        parser.whitespace();
         let end = self.delimiters().1 as u8;
-        if parser.peek() == Some(end) {
-            parser.consume(end)?;
+        if parser.consume(end).is_ok() {
             if let Kind::Object = self.kind {
                 self.members
                     .sort_unstable_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
@@ -145,11 +143,11 @@ impl Tree {
         }
         let text = match parser.peek() {
             Some(b'{') => {
-                parser.consume(b'{')?;
+                parser.consume(b'{').unwrap();
                 return Ok(self.start(Kind::Object));
             }
             Some(b'[') => {
-                parser.consume(b'[')?;
+                parser.consume(b'[').unwrap();
                 return Ok(self.start(Kind::Array));
             }
             Some(b'"') => quote(&parser.read_string()?),
@@ -219,8 +217,7 @@ fn quote(text: &str) -> String {
     serde_json::to_string(text).unwrap()
 }
 
-/// The scanner has established JSON number syntax. Apply the power of ten
-/// to the original digits and require an exact integral result before conversion.
+// Why: Applying the exponent to the original digits keeps a fraction just outside a bound visible.
 fn integer(token: &str) -> Result<i128, String> {
     let negative = token.starts_with('-');
     let unsigned = token.trim_start_matches('-');
