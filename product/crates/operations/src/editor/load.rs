@@ -78,21 +78,17 @@ fn targets(row: &Record) -> Result<(), String> {
 
 fn thermal(row: &Record) -> Result<(), String> {
     targets(row)?;
-    match (row.quantity("temperature"), row.quantity("interval")) {
-        (Some(_), None) => {
-            check_quantity(row, "temperature", Dimension::Temperature, Range::Positive)
+    let (key, dimension, range) = match (row.quantity("temperature"), row.quantity("interval")) {
+        (Some(_), None) => ("temperature", Dimension::Temperature, Range::Positive),
+        (None, Some(_)) => ("interval", Dimension::TemperatureInterval, Range::Signed),
+        _ => {
+            return Err(format!(
+                "{} needs either a temperature or a temperature interval",
+                row.id
+            ))
         }
-        (None, Some(_)) => check_quantity(
-            row,
-            "interval",
-            Dimension::TemperatureInterval,
-            Range::Signed,
-        ),
-        _ => Err(format!(
-            "{} needs either a temperature or a temperature interval",
-            row.id
-        )),
-    }
+    };
+    normalized(row, key, dimension, range).map(drop)
 }
 
 fn distributed(model: &Model, row: &Record) -> Result<(), String> {
@@ -160,13 +156,13 @@ fn seismic(row: &Record) -> Result<(), String> {
     let any = |keys: [&str; 3]| keys.iter().any(|key| row.entered(key).is_some());
     let acceleration = any(["acceleration_x", "acceleration_y", "acceleration_z"]);
     let factors = any(["g_x", "g_y", "g_z"]);
-    match (acceleration, factors) {
-        (true, false) if row.entered("gravity").is_none() => components(
+    match (factors, row.entered("gravity")) {
+        (false, None) => components(
             row,
             &[("acceleration", Dimension::Acceleration)],
             "an acceleration",
         ),
-        (false, true) => {
+        (true, _) if !acceleration => {
             let g = gravity(row)?;
             for key in ["g_x", "g_y", "g_z"] {
                 if let Some(factor) = row.quantity(key) {

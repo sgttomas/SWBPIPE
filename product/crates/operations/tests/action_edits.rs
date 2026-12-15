@@ -718,3 +718,43 @@ fn the_load_kind_must_be_declared_and_an_opened_incomplete_wind_span_cannot_supp
         );
     }
 }
+
+#[test]
+fn an_omitted_component_names_the_input_and_a_model_kind_outside_the_declaration_is_refused() {
+    let list = catalogue();
+    let base = run(&list);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        for (kind, target, what) in [
+            (
+                "point_load",
+                json!({"axes":"model","node":"tip"}),
+                "a force or moment",
+            ),
+            (
+                "distributed_load",
+                json!({"axes":"model","element":"p"}),
+                "a distributed force",
+            ),
+            (
+                "imposed_motion",
+                json!({"axes":"model","support":"fixed"}),
+                "a movement or rotation",
+            ),
+            (
+                "seismic_load",
+                json!({"axes":"model","elements":["p"]}),
+                "an acceleration",
+            ),
+        ] {
+            let reason = reject(&mut editor, actor, &add(kind, "missing", target));
+            assert_eq!(reason, format!("Enter {what} for missing"));
+        }
+        let old = add(
+            "pressure_load",
+            "unsupported",
+            json!({"elements":["p"],"pressure":q(10.,"kPa")}),
+        );
+        assert!(reject(&mut editor, actor, &old).contains("Record kind does not match"));
+    }
+}
