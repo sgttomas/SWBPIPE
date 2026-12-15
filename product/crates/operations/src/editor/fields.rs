@@ -3,7 +3,7 @@ use super::{creation, record, same_stored_value, source, support, write_fields, 
 use open_pipe_stress_canonical_json::model::{Author, Datum, Draft, Entry, Model, Record};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn invalidate_weight(row: &mut Record) -> bool {
+pub(super) fn invalidate_weight(row: &mut Record) -> bool {
     if row.fields.remove("section_weight").is_none() {
         return false;
     }
