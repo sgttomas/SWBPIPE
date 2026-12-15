@@ -78,6 +78,9 @@ fn targets(row: &Record) -> Result<(), String> {
 
 fn thermal(row: &Record) -> Result<(), String> {
     targets(row)?;
+    if row.entered("axes").is_some() {
+        model_axes(row)?;
+    }
     let (key, dimension, range) = match (row.quantity("temperature"), row.quantity("interval")) {
         (Some(_), None) => ("temperature", Dimension::Temperature, Range::Positive),
         (None, Some(_)) => ("interval", Dimension::TemperatureInterval, Range::Signed),
@@ -204,7 +207,12 @@ fn extent(span: &Record) -> Result<(&str, f64, f64), String> {
 
 fn check_exposure(model: &Model, span: &Record) -> Result<(), String> {
     extent(span)?;
-    for load in &model.records().records {
+    for load in model
+        .records()
+        .records
+        .iter()
+        .filter(|row| row.kind == "wind_load")
+    {
         if load
             .list("spans")
             .is_some_and(|members| members.contains(&span.id))
