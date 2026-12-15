@@ -204,13 +204,13 @@ fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String
     let endpoint = |key| model.get(pipe.text(key).unwrap()).unwrap();
     let from = endpoint("from_node");
     let to = endpoint("to_node");
-    let mut chord = [0.0; 3];
-    for (index, axis) in ["x", "y", "z"].into_iter().enumerate() {
-        let a = from.quantity(axis).unwrap();
-        let b = to.quantity(axis).unwrap();
-        chord[index] = separation(a, b, unit)?;
-    }
-    Ok(chord[0].hypot(chord[1]).hypot(chord[2]))
+    ["x", "y", "z"]
+        .into_iter()
+        .try_fold(0.0_f64, |length, axis| {
+            let a = from.quantity(axis).unwrap();
+            let b = to.quantity(axis).unwrap();
+            separation(a, b, unit).map(|delta| length.hypot(delta))
+        })
 }
 
 pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
