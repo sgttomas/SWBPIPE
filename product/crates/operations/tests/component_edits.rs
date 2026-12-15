@@ -730,3 +730,93 @@ fn a_stored_bend_needs_representable_lengths_before_it_can_locate_an_action() {
         }
     }
 }
+
+#[test]
+fn a_rigid_member_keeps_its_station_and_a_changing_chord_must_fit_the_bend() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let mut station = factors("on-valve", "valve", "along");
+        station["arguments"]["values"]["distance"] = q(100., "mm");
+        apply(
+            &mut editor,
+            actor,
+            &json!([insert("valve", "valve", body()), station]),
+        );
+        assert_entered(&editor, &station, actor);
+        let turn = edit("node", "end", json!({"x":q(0.,"m"),"y":q(2.,"m")}));
+        apply(&mut editor, actor, &turn);
+        assert_entered(&editor, &station, actor);
+        let rotate_bend = edit("node", "bend-end", json!({"x":q(0.,"m"),"y":q(6.,"m")}));
+        apply(&mut editor, actor, &rotate_bend);
+        assert_eq!(
+            editor.model().get("fitting"),
+            fixture::document().get("fitting")
+        );
+        reject(
+            &mut editor,
+            actor,
+            &edit("node", "bend-start", json!({"y":q(2.,"m")})),
+        );
+    }
+}
+
+#[test]
+fn changing_a_reducers_outlet_or_material_invalidates_only_the_derived_choice() {
+    let list = catalogue();
+    let mut setup = Editor::new(&list, fixture::document(), ()).unwrap();
+    let mut inlet = body();
+    inlet["outlet_section"] = json!("bound-size");
+    inlet["section"] = json!("section");
+    apply(
+        &mut setup,
+        Author::Person,
+        &insert("reducer", "unit", inlet),
+    );
+    let mut raw: Value = serde_json::from_str(setup.model().stored()).unwrap();
+    let by = raw["project"]["source"].clone();
+    let row = raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "unit")
+        .unwrap();
+    for (name, value) in [
+        ("section_weight", q(10., "kg/m")),
+        ("bare_basis", json!("from_section")),
+        ("conversion_basis", json!("mass_per_length")),
+        ("conversion_gravity", q(9.81, "m/s^2")),
+    ] {
+        row["fields"][name] = json!({"entered":{"value":value,"source":by}});
+    }
+    let original = open_pipe_stress_canonical_json::model::Model::open(&raw.to_string()).unwrap();
+    let previous = original.get("unit").unwrap();
+    for actor in AUTHORS {
+        for values in [
+            json!({"outlet_section":"section"}),
+            json!({"material":"material"}),
+            json!({"section":"bound-size"}),
+            json!({"outlet_outside_diameter":q(180.,"mm"),"outlet_wall_thickness":q(8.,"mm")}),
+        ] {
+            let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+            let receipt = apply(&mut editor, actor, &edit("reducer", "unit", values));
+            let after = editor.model().get("unit").unwrap();
+            assert_eq!(
+                &receipt[0].records[0].before.as_ref().unwrap().record,
+                previous
+            );
+            assert!(after.entered("section_weight").is_none());
+            assert!(after.entered("conversion_basis").is_none());
+            for key in ["bare_basis", "conversion_gravity", "component_weight"] {
+                assert_eq!(after.fields[key], previous.fields[key]);
+            }
+        }
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        apply(
+            &mut editor,
+            actor,
+            &edit("reducer", "unit", json!({"outlet_section":"bound-size"})),
+        );
+        assert_eq!(editor.model().stored(), original.stored());
+    }
+}

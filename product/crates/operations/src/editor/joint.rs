@@ -243,7 +243,10 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         [x, y, z, rx, ry, rz],
     )
     .map_err(|error| format!("{}: {error}", row.id))?;
-    if row.text("reference_state") == Some("stress_free") && !connector.stress_free() {
+    let reference = connector
+        .reference_load()
+        .map_err(|error| format!("{} reference load: {error}", row.id))?;
+    if row.text("reference_state") == Some("stress_free") && reference.is_some() {
         return Err(format!(
             "{} has a nonzero reference force in a stress-free state",
             row.id

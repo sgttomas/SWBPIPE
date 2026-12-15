@@ -151,6 +151,8 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
             super::component::check_span(model, member)?;
             if member.kind == "pipe" {
                 incident.insert(member.id.as_str());
+            } else if member.text("replaces_span").is_some() {
+                super::joint::check(model, member)?;
             }
         }
     }

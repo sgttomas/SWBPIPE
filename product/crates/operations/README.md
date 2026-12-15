@@ -258,9 +258,13 @@ radian. State the pressure model and hardware explicitly. An effective
 area needs its basis and source. Explicit rods require a nonempty list
 of rod identities. An untied joint omits the list.
 
-The editor uses the frame kernel to check the assembled inputs, including
-the axes, coupled stiffness matrix, reference force and any rods. It
-rechecks affected joints after a change to a frame, rod or endpoint.
+The editor checks the individual fields of a standalone frame or rod.
+When a joint uses them, the frame kernel checks the assembled axes,
+coupled stiffness matrix, reference load and rods together. Even a
+prestressed joint must have a representable reference load. A change
+to a linked frame, rod or endpoint rechecks the assembly. An imported
+component with a single endpoint has no chord to check. An unassigned
+joint with both ends has a chord but no replacement span to assemble.
 The check constructs the element without solving a load case.
 Use `delete_joint_input` to remove an unused frame or rod.
 

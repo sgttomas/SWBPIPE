@@ -410,3 +410,110 @@ fn changing_a_linked_frame_checks_the_open_drafts_actual_end_and_axis_records() 
         }
     }
 }
+
+fn prestress(stiffness: f64, displacement: f64) -> Value {
+    let mut fields =
+        json!({"reference_state":"prestressed","reference_translation_x":q(displacement,"m")});
+    let axes = ["tx", "ty", "tz", "rx", "ry", "rz"];
+    for (index, first) in axes.iter().enumerate() {
+        for second in &axes[index..] {
+            fields[format!("work_{first}_{second}")] =
+                q(if first == second { stiffness } else { 0. }, "N*m");
+        }
+    }
+    fields
+}
+
+#[test]
+fn an_unrepresentable_reference_force_blocks_the_whole_change_on_creation_and_edit() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(&mut editor, actor, &json!([frame(), span()]));
+        let mut existing = editor.clone();
+        apply(&mut existing, actor, &joint());
+        for (stiffness, displacement) in [(1e150, 1e200), (1e-160, 1e-160)] {
+            let values = prestress(stiffness, displacement);
+            let mut insert = joint();
+            insert["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .extend(values.as_object().unwrap().clone());
+            let update = edit("expansion_joint", "joint", values);
+            for (state, step) in [(&mut editor, insert), (&mut existing, update)] {
+                let reason = reject(state, actor, &step);
+                assert!(
+                    reason.contains("joint") && reason.contains("reference load"),
+                    "{reason}"
+                );
+                let prior = edit("material", "material", json!({"name":"Another label"}));
+                let reason = reject(state, actor, &json!([prior, step]));
+                assert!(reason.contains("reference load"), "{reason}");
+            }
+        }
+        let good = edit("expansion_joint", "joint", prestress(1000., 0.025));
+        apply(&mut existing, actor, &good);
+        let row = existing.model().get("joint").unwrap();
+        assert_eq!(
+            row.quantity("reference_translation_x").unwrap().value,
+            0.025
+        );
+        assert_eq!(row.text("reference_state"), Some("prestressed"));
+    }
+}
+
+#[test]
+fn a_single_ended_import_or_unassigned_joint_does_not_block_a_node_move() {
+    let list = catalogue();
+    let mut data: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+    let by = data["project"]["source"].clone();
+    let field = |value: &str| json!({"entered":{"source":by,"value":value}});
+    for kind in [
+        "cap",
+        "unclassified",
+        "olet",
+        "instrument",
+        "pipe",
+        "bend",
+        "expansion_joint",
+    ] {
+        let mut fields = json!({"from_node":field("end")});
+        if kind == "olet" {
+            fields["branch_node"] = field("origin");
+        }
+        if kind == "expansion_joint" || kind == "bend" {
+            fields["to_node"] = field("origin");
+        }
+        data["records"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":kind,"id":format!("draft-{kind}"),"source":by,"fields":fields}));
+    }
+    let original = open_pipe_stress_canonical_json::model::Model::open(&data.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+        let step = edit("node", "end", json!({"x":q(3.,"m")}));
+        apply(&mut editor, actor, &step);
+        assert_eq!(
+            editor
+                .model()
+                .get("end")
+                .unwrap()
+                .quantity("x")
+                .unwrap()
+                .value,
+            3.
+        );
+        for row in &original.records().records {
+            if row.id != "end" {
+                assert_eq!(editor.model().get(&row.id), Some(row));
+            }
+        }
+        let error = reject(
+            &mut editor,
+            actor,
+            &edit("node", "end", json!({"x":q(0.,"m")})),
+        );
+        assert!(error.contains("chord"), "{error}");
+    }
+}
