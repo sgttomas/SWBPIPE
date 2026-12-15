@@ -628,3 +628,23 @@ fn discovery_refuses_an_incompatible_create_or_delete_example() {
         );
     }
 }
+
+#[test]
+fn only_a_load_can_declare_case_membership_and_the_case_must_be_named() {
+    let files = Resources::new();
+    for (record, case) in [("node", "case"), ("point_load", " "), ("point_load", "")] {
+        for action in ["create", "delete"] {
+            let mut example = json!({"target":"item","case":case});
+            if action == "create" {
+                example["position"] = json!(0);
+                example["values"] = json!({"name":"example"});
+            }
+            let spec = json!({
+                "name":"trial","description":"Test a case association",
+                "effect":{"action":action,"record":record},"example":example
+            });
+            files.write("case.json", &spec);
+            assert!(files.open().unwrap_err().contains("Arguments do not match"));
+        }
+    }
+}
