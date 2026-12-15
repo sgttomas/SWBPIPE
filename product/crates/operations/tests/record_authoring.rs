@@ -905,3 +905,40 @@ fn deleting_a_pipe_removes_only_its_own_membership_and_preserves_both_originals(
         }
     }
 }
+
+#[test]
+fn a_known_pipe_length_locates_the_station_even_before_local_y_is_chosen() {
+    let list = catalogue();
+    let mut initial = cantilever::loaded(1000.);
+    let pipe = cantilever::get(&mut initial, "pipe");
+    for axis in ["local_y_x", "local_y_y", "local_y_z"] {
+        pipe.fields.remove(axis).unwrap();
+    }
+    let before = Model::from_records(initial).unwrap();
+    for author in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let mut load = create(
+            "create_primitive_load",
+            "first",
+            0,
+            json!({
+            "element":"pipe","distance":q(2000.,"mm"),"axes":"model","force_x":q(-10.,"N")}),
+        );
+        load["arguments"]["case"] = json!("case");
+        apply(&mut editor, author, &load);
+        assert_eq!(editor.model().get("pipe"), before.get("pipe"));
+        assert_eq!(
+            editor
+                .model()
+                .get("first")
+                .unwrap()
+                .quantity("distance")
+                .unwrap()
+                .value,
+            2000.
+        );
+        load["arguments"]["target"] = json!("past");
+        load["arguments"]["values"]["distance"] = q(2001., "mm");
+        assert!(refused(&mut editor, author, &load.to_string()).contains("beyond the end"));
+    }
+}
