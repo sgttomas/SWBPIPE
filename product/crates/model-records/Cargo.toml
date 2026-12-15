@@ -2,7 +2,7 @@
 name = "open_pipe_stress_canonical_json"
 version = "0.1.0"
 edition = "2021"
-description = "RFC 8785 (JCS) canonical JSON serialization shared by every OpenPipeStress hash seam"
+description = "SWBPIPE model records, document validation and canonical JSON"
 publish = false
 
 [package.metadata.swbpipe]

@@ -18,7 +18,7 @@
 //! disposition that the library-import policy quarantines.
 //!
 //! Physics validity and admission remain the solver's; the record shapes are
-//! the schema's (`schemas/model.schema.yaml`). No JSON Schema library is used.
+//! the schema's (`schemas/model.schema.json`). No JSON Schema library is used.
 //! Nothing here evaluates a constraint or an interface (OD-1): the records are
 //! data slots only.
 
@@ -108,18 +108,7 @@ pub const CONSTRAINT_STATES: [&str; 5] = [
     "blocked_by_missing_data",
 ];
 
-/// Every identity that operations or other records name, as a path from the
-/// document root: a member name, or `*` for each item of an array; the last
-/// segment is the member holding the id. These are the record identities of
-/// `schemas/model.schema.yaml` and `schemas/load_reference_state.schema.json`
-/// (those typed `Id`, the string-typed `id` of reference configurations and
-/// expansion laws, `rule_pack_id`, a boundary association's `boundary_id` and
-/// a connector rod's `id`). Not covered: `diagnostics[].id` and a component's
-/// `completeness[].finding_id`, labels of a finding that no operation, record
-/// or solve names. The desktop's panels look a diagnostic up by its id, with
-/// exact equality and never trimmed, so no trim can choose between two there.
-/// References (`from`, `node`, `minuend_id`, `library_id`, …) are not
-/// identities.
+// Why: Only record identities must be unique. References and finding labels may repeat.
 const IDENTITIES: [&[&str]; 24] = [
     &["project", "id"],
     &["nodes", "*", "id"],
