@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
-from . import structure
+from . import model_projections, structure
 
 DECLARATION = "swbpipe-checks.json"
 NUMERICAL = "numerical-comparison"
@@ -169,6 +169,7 @@ def inventory(root: Path, base: str | None, changed: set[str] | None) -> tuple[l
             checks.extend(parse(path, (root / path).read_text(encoding="utf-8")))
     if len({check.id for check in checks}) != len(checks):
         raise ValueError("Duplicate check id")
+    model_projections.validate(checks, tracked)
     outputs = [c.output for c in checks if c.output]
     for path in outputs:
         if any(path != other and path.startswith(other + "/") for other in outputs) or outputs.count(path) > 1:

@@ -1,0 +1,52 @@
+{
+  "checks": [
+    {
+      "id": "model-types",
+      "argv": [
+        "cargo",
+        "run",
+        "--locked",
+        "--manifest-path",
+        "product/Cargo.toml",
+        "--package",
+        "open_pipe_stress_canonical_json",
+        "--bin",
+        "project-model",
+        "--",
+        "model-types",
+        "{output}"
+      ],
+      "inputs": [
+        "product/Cargo.lock",
+        "product/Cargo.toml",
+        "product/crates/model-records/**",
+        "product/crates/units/**"
+      ],
+      "output": "product/app/generated/model"
+    },
+    {
+      "id": "tool-schemas",
+      "argv": [
+        "cargo",
+        "run",
+        "--locked",
+        "--manifest-path",
+        "product/Cargo.toml",
+        "--package",
+        "open_pipe_stress_canonical_json",
+        "--bin",
+        "project-model",
+        "--",
+        "tool-schemas",
+        "{output}"
+      ],
+      "inputs": [
+        "product/Cargo.lock",
+        "product/Cargo.toml",
+        "product/crates/model-records/**",
+        "product/crates/units/**"
+      ],
+      "output": "product/crates/assistant-tools/generated/model"
+    }
+  ]
+}

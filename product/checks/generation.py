@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from . import model_projections
+
 
 def _files(directory: Path):
     """Enumerate regular files, rejecting links and surfacing directory read errors."""
@@ -45,8 +47,10 @@ def _stage(root: Path, source: Path, output: Path, expected: dict[Path, Path]) -
             raise ValueError("Generated files differ between Git and checkout: " + ", ".join(map(str, sorted(changed))))
     else:
         paths = (path.relative_to(root) for path in _files(root / "product"))
+    # Why: Neither model projection can use the committed copy of the other one as its source.
+    omitted = model_projections.FOLDERS if output in model_projections.FOLDERS else {output}
     for relative in sorted(paths):
-        if relative.is_relative_to(output):
+        if any(relative.is_relative_to(directory) for directory in omitted):
             continue
         path = _unlinked(root, relative)
         if not path.is_file():
