@@ -694,3 +694,54 @@ fn a_shared_frame_isolated_on_a_turn_and_a_copy_each_leave_the_original_users_in
         assert_eq!(joint.text("to_node"), Some("finish-2"));
     }
 }
+
+#[test]
+fn connector_prestress_stays_local_during_rotation_and_obeys_reflection_parity() {
+    let list = catalogue();
+    let mut input = placed_joint();
+    let data = &mut input["arguments"]["values"];
+    data["reference_state"] = json!("prestressed");
+    for (axis, t, a) in [("x", 1., 0.002), ("y", -2., 0.003), ("z", 3., -0.004)] {
+        data[format!("reference_translation_{axis}")] = q(t, "mm");
+        data[format!("reference_rotation_{axis}")] = q(a, "rad");
+    }
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(&mut editor, actor, &json!([frame(), rod(), span(), input]));
+        let base = editor.model().clone();
+        for (kind, t, rotation) in [
+            ("rotate", [1., -2., 3.], [0.002, 0.003, -0.004]),
+            ("mirror", [1., -2., -3.], [-0.002, -0.003, -0.004]),
+        ] {
+            let mut ed = Editor::new(&list, base.clone(), ()).unwrap();
+            apply(&mut ed, actor, &run_transform(kind));
+            let joint = ed.model().get("joint").unwrap();
+            for (i, axis) in ["x", "y", "z"].iter().enumerate() {
+                assert_eq!(
+                    joint
+                        .quantity(&format!("reference_translation_{axis}"))
+                        .unwrap()
+                        .value,
+                    t[i]
+                );
+                assert_eq!(
+                    joint
+                        .quantity(&format!("reference_rotation_{axis}"))
+                        .unwrap()
+                        .value,
+                    rotation[i]
+                );
+            }
+            assert_eq!(joint.text("reference_state"), Some("prestressed"));
+            apply(
+                &mut ed,
+                actor,
+                &edit(
+                    "expansion_joint",
+                    "joint",
+                    json!({"work_tx_tx":q(1001.,"N*m")}),
+                ),
+            );
+        }
+    }
+}

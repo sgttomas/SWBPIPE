@@ -1296,3 +1296,142 @@ fn an_oblique_rotation_cannot_be_recorded_as_a_different_named_axis() {
         );
     }
 }
+
+#[test]
+fn always_check_the_station_on_the_original_and_the_transformed_pipe() {
+    let mut d = layout();
+    q(get(&mut d, "pull"), "distance", 10.5, "m");
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "beyond the original",
+    );
+    for original in [true, false] {
+        let mut d = layout();
+        q(get(&mut d, "pull"), "distance", 1000., "mm");
+        q(get(&mut d, "J"), "y", 8., "m");
+        let x = if original { 1e307 } else { 1. };
+        q(get(&mut d, "A"), "x", x * 0.3048, "m");
+        q(get(&mut d, "J"), "x", x, "ft");
+        let amount = if original { 0. } else { 2e306 };
+        refuses(
+            &Model::from_records(d).unwrap(),
+            &single("run", offset(amount, 1., 0., "m")),
+            "unit",
+        );
+    }
+}
+
+#[test]
+fn a_partial_region_can_follow_an_in_place_move_and_ambiguous_copy_links_are_rejected() {
+    let mut d = layout();
+    let mut area = row("pressure_region", "boundary");
+    list(&mut area, "members", &["return", "outside"]);
+    let mut attached = row("end", "attached");
+    text(&mut attached, "node", "J");
+    let mut outside = row("end", "outside-port");
+    text(&mut outside, "node", "X");
+    let mut positioned = node("external", [12., 3., 5.]);
+    positioned.kind = "end".into();
+    text(&mut positioned, "element", "outside");
+    d.records.extend([area, attached, outside, positioned]);
+    let before = Model::from_records(d.clone()).unwrap();
+    for actor in AUTHORS {
+        let moved = changed(&before, actor, &request(turn()));
+        for id in ["boundary", "outside-port", "external", "attached"] {
+            assert_eq!(moved.get(id), before.get(id));
+        }
+        let mut all = d.clone();
+        list(get(&mut all, "boundary"), "members", &["return"]);
+        let copied = changed(
+            &Model::from_records(all.clone()).unwrap(),
+            actor,
+            &copy_run(turn(), "new"),
+        );
+        assert_eq!(
+            copied.get("new-run:attached").unwrap().text("node"),
+            Some("new-J")
+        );
+        assert!(copied.get("new-run:outside-port").is_none());
+        list(get(&mut all, "run"), "ends", &["external"]);
+        refuses(
+            &Model::from_records(all).unwrap(),
+            &copy_run(turn(), "invalid"),
+            "external belongs",
+        );
+    }
+    get(&mut d, "external").fields.remove("z");
+    refuses(
+        &Model::from_records(d).unwrap(),
+        &request(turn()),
+        "external.z",
+    );
+}
+
+#[test]
+fn zero_angle_and_named_directions_at_the_rotation_precision_limit_are_reproducible() {
+    let mut d = layout();
+    text(get(&mut d, "run"), "added_weight_axis", "+Z");
+    text(get(&mut d, "guide"), "sense", "positive");
+    let before = Model::from_records(d).unwrap();
+    let angle = 64. * f64::EPSILON;
+    for actor in AUTHORS {
+        let unchanged = changed(&before, actor, &request(rotate_at_origin(0.)));
+        assert_eq!(unchanged.stored(), before.stored());
+        let mut step = rotate_at_origin(90.);
+        step["angle"] = json!({"value":angle,"unit":"rad"});
+        let moved = changed(&before, actor, &request(step.clone()));
+        assert_eq!(
+            moved.get("guide").unwrap().list("restraints").unwrap(),
+            ["UY"]
+        );
+        assert_eq!(
+            moved.get("run").unwrap().text("added_weight_axis"),
+            Some("+Z")
+        );
+        step["angle"]["value"] = json!(f64::from_bits(angle.to_bits() + 1));
+        refuses(&before, &request(step), "axis");
+        let turned = changed(&before, actor, &request(turn()));
+        assert_eq!(turned.get("guide").unwrap().text("sense"), Some("positive"));
+        let mut quarter = turn();
+        quarter["axis"] = json!({"x":1.,"y":0.,"z":0.});
+        let turned = changed(&before, actor, &request(quarter));
+        assert_eq!(
+            turned.get("run").unwrap().text("added_weight_axis"),
+            Some("-Y")
+        );
+        assert_eq!(
+            turned.get("guide").unwrap().list("restraints").unwrap(),
+            ["UZ"]
+        );
+    }
+}
+
+#[test]
+fn reflecting_seismic_and_wind_directions_uses_the_model_frame_for_both_authors() {
+    let original = Model::from_records(inertial_and_wind()).unwrap();
+    for actor in AUTHORS {
+        let after = changed(&original, actor, &request(mirror()));
+        same(
+            components(after.get("g-load").unwrap(), "g", "1"),
+            [-0.25, 0.5, 0.75],
+        );
+        same(
+            components(after.get("run:wind").unwrap(), "direction", "1"),
+            [-2., 3., 4.],
+        );
+        same(
+            components(after.get("run:quake").unwrap(), "acceleration", "m/s^2"),
+            [-2., 0.3, 0.],
+        );
+        assert_eq!(after.get("fixed"), original.get("fixed"));
+        let mut turned = turn();
+        turned["angle"] = json!({"value":1.,"unit":"rad"});
+        let mut layout = layout();
+        layout.records.retain(|r| r.kind != "support");
+        let m = Model::from_records(layout).unwrap();
+        let turned = changed(&m, actor, &request(turned));
+        let p = coordinates(&turned, "J");
+        same(p, [1. + 10. * 1f64.cos(), -2. + 10. * 1f64.sin(), 3.]);
+    }
+}
