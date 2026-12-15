@@ -118,6 +118,12 @@ def test_tool_reader_accepts_mixed_data_and_refuses_malformed_authorship_and_unt
     data = example()
     checker.validate(data)
     for path, change in [
+        (("project", "id"), " p1 "),
+        (("project", "id"), "p1\n"),
+        (("records", 2, "kept", 0, "id"), " padded"),
+        (("records", 2, "kept", 0, "file"), " "),
+        (("records", 2, "kept", 0, "source_record"), ""),
+        (("records", 2, "kept", 0, "key"), "\t"),
         (("project", "fields", "up", "entered", "value"), "up"),
         (("records", 2, "kept", 0, "bytes"), [0, 256]),
         (("records", 2, "fields", "radius", "entered", "value"), {"value": 2}),
@@ -138,6 +144,9 @@ def test_tool_reader_accepts_mixed_data_and_refuses_malformed_authorship_and_unt
     start = data["records"][3]["fields"]["factor"]["entered"]["source"]
     start.update(pending=False, confirmation=dict(by="person", change="change:1"))
     checker.validate(data)
+    start["confirmation"]["change"] = " "
+    assert not checker.is_valid(data)
+    start["confirmation"]["change"] = "change:1"
     start["confirmation"]["by"] = "assistant"
     assert not checker.is_valid(data)
 
@@ -168,11 +177,17 @@ def test_typescript_consumer_accepts_the_document_but_rejects_bad_units_sources_
     workspace.stage_window(ROOT / "product", product)
     workspace.install_window(product)
     script = product / "consumer.ts"
-    imports = 'import type { Model, Field_length, Attribution, KeptAttribute } from "./app/generated/model/model.js";\n'
+    imports = 'import type { Model, Field_length, Attribution, KeptAttribute, Record_bend } from "./app/generated/model/model.js";\n'
     good = imports + f"const model: Model = {json.dumps(example())};\n"
     command = ["node", "node_modules/typescript/bin/tsc", "--noEmit", "--strict",
                "--target", "ES2022", "--module", "NodeNext", script.name]
-    script.write_text(good)
+    script.write_text(good + """
+type IsKept<T> = "__kept" extends keyof T ? true : false;
+const retained: IsKept<KeptAttribute> = true;
+const originalBytes: IsKept<NonNullable<Record_bend["kept"]>> = true;
+const ordinaryRows: IsKept<Model["records"]> = false;
+const ordinaryField: IsKept<Field_length> = false;
+""")
     subprocess.run(command, cwd=product, check=True)
     script.write_text(good + """declare const kept: KeptAttribute;
 kept.bytes[0] = 2;

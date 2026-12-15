@@ -18,6 +18,21 @@ fn variants(items: impl IntoIterator<Item = Value>) -> Value {
 fn string() -> Value {
     map([("type", value("string")), ("pattern", value(r"\S"))])
 }
+fn identity() -> Value {
+    // Why: The final lookahead excludes even a trailing line break in a JSON identity.
+    map([
+        ("type", value("string")),
+        ("pattern", value(r"^\S(?:[\s\S]*\S)?(?![\s\S])")),
+    ])
+}
+fn target(domain: &Domain) -> Value {
+    let mut shape = identity();
+    shape["x-record-kinds"] = value(&domain.of);
+    shape
+}
+pub(super) fn source_id(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    identity().try_into().unwrap()
+}
 fn digest() -> Value {
     map([
         ("type", value("string")),
@@ -51,11 +66,7 @@ fn value_schema(domain: &Domain) -> Value {
     match domain.form {
         Form::Text => string(),
         Form::Flag => map([("type", value("boolean"))]),
-        Form::Reference => map([
-            ("type", value("string")),
-            ("pattern", value(r"\S")),
-            ("x-record-kinds", value(&domain.of)),
-        ]),
+        Form::Reference => target(domain),
         Form::RuleStatus => choices(crate::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES),
         Form::Digest => digest(),
         Form::Quantity | Form::Unit => {
@@ -79,14 +90,13 @@ fn value_schema(domain: &Domain) -> Value {
         }
         Form::Choice => choices(&domain.of),
         Form::Texts | Form::Set | Form::References => {
-            let mut items = if domain.form == Form::Set {
+            let items = if domain.form == Form::Set {
                 choices(&domain.of)
+            } else if domain.form == Form::References {
+                target(domain)
             } else {
                 string()
             };
-            if domain.form == Form::References {
-                items["x-record-kinds"] = value(&domain.of);
-            }
             let mut data = array(items);
             data["uniqueItems"] = value(true);
             data
@@ -193,7 +203,7 @@ pub fn tool_schema() -> Value {
             .collect();
         let mut shape = object(
             map([
-                ("id", string()),
+                ("id", identity()),
                 ("kind", constant(name)),
                 ("source", reference("Attribution")),
                 ("fields", object(Value::Object(properties), &[])),
@@ -235,6 +245,15 @@ fn union(items: &Value, render: fn(&Value) -> String) -> String {
         .join(" | ")
 }
 fn type_name(node: &Value) -> String {
+    let shape = structural_type(node);
+    if node["readOnly"] == true {
+        format!("Kept<{shape}>")
+    } else {
+        shape
+    }
+}
+
+fn structural_type(node: &Value) -> String {
     if let Some(link) = node["$ref"].as_str() {
         return link.strip_prefix("#/$defs/").unwrap().to_owned();
     }
@@ -273,7 +292,9 @@ fn type_name(node: &Value) -> String {
 
 /// Type declarations contain no executable code or imports from other product parts.
 pub fn window_types(schema: &Value) -> String {
-    let mut output = String::new();
+    // Why: Readonly snapshots are universal. The kept mark additionally rules out an edit by operation.
+    let mut output =
+        String::from("export type Kept<T> = T & { readonly __kept?: unique symbol };\n");
     for (name, definition) in schema["$defs"].as_object().unwrap() {
         output.push_str(&format!(
             "export type {name} = {};\n",

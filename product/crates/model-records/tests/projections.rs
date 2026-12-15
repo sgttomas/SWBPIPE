@@ -59,7 +59,10 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
         let spec = &defs[&key];
         closed(spec, &["id", "kind", "source", "fields"]);
         let row = &spec["properties"];
-        assert_eq!(row["id"], json!({"type":"string","pattern":r"\S"}));
+        assert_eq!(
+            row["id"],
+            json!({"type":"string","pattern":r"^\S(?:[\s\S]*\S)?(?![\s\S])"})
+        );
         assert_eq!(row["kind"], json!({"const":kind}));
         assert_eq!(row["source"], json!({"$ref":"#/$defs/Attribution"}));
         let decl = types
@@ -83,7 +86,7 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
             assert!(decl.contains(&format!("readonly {field}?: Field_{domain}")));
         }
         assert_eq!(
-            decl.contains("readonly kept?: ReadonlyArray<KeptAttribute>"),
+            decl.contains("readonly kept?: Kept<ReadonlyArray<KeptAttribute>>"),
             layout.kept
         );
         if layout.kept {
@@ -149,10 +152,11 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                 assert!(names.iter().all(|unit|domain.accepts_unit(unit.as_str().unwrap())));
             }
             Form::RuleStatus => assert_eq!(item["enum"],json!(open_pipe_stress_canonical_json::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES)),
-            Form::Reference => assert_eq!(
-                *item,
-                json!({"type":"string","pattern":r"\S","x-record-kinds":domain.of})
-            ),
+            Form::Reference => {
+                assert_eq!(item["type"], "string");
+                assert_eq!(item["pattern"], defs["Record_project"]["properties"]["id"]["pattern"]);
+                assert_eq!(item["x-record-kinds"], json!(domain.of));
+            }
             Form::Text => assert_eq!(*item, json!({"type":"string","pattern":r"\S"})),
             Form::Flag => assert_eq!(*item, json!({"type":"boolean"})),
             form => {
@@ -161,6 +165,7 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                 match form {
                     Form::Set => assert_eq!(item["items"]["enum"], json!(domain.of)),
                     Form::References => {
+                        assert_eq!(item["items"]["pattern"], defs["Record_project"]["properties"]["id"]["pattern"]);
                         assert_eq!(item["items"]["x-record-kinds"], json!(domain.of))
                     }
                     _ => assert_eq!(item["items"], json!({"type":"string","pattern":r"\S"})),
@@ -182,6 +187,35 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
     );
     assert!(!types.contains("default"));
     assert!(!schema.to_string().contains("\"default\":"));
+}
+
+#[test]
+fn the_window_marks_only_kept_values_and_follows_each_read_only_declaration() {
+    let source = tool_schema();
+    let types = window_types(&source);
+    assert!(types.contains("export type Kept<T> = T & { readonly __kept?: unique symbol };"));
+    assert!(types.contains("export type KeptAttribute = Kept<{"));
+    let count = MODEL.records.values().filter(|r| r.kept).count();
+    assert_eq!(types.matches("Kept<").count(), count + 2);
+    let mut altered = source.clone();
+    altered["$defs"]["KeptAttribute"]
+        .as_object_mut()
+        .unwrap()
+        .remove("readOnly")
+        .unwrap();
+    let unmarked = window_types(&altered);
+    assert_ne!(types, unmarked);
+    assert!(unmarked.contains("export type KeptAttribute = {"));
+    for (kind, layout) in &MODEL.records {
+        if layout.kept {
+            let mut altered = source.clone();
+            altered["$defs"][format!("Record_{kind}")]["properties"]["kept"]["readOnly"] =
+                json!(false);
+            let unmarked = window_types(&altered);
+            assert_ne!(types, unmarked);
+            assert_eq!(unmarked.matches("Kept<").count(), count + 1);
+        }
+    }
 }
 
 #[test]

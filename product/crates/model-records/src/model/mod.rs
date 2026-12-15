@@ -147,7 +147,7 @@ pub enum AttributeKind {
 #[derive(schemars::JsonSchema, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptAttribute {
-    #[schemars(schema_with = "projection::source_text")]
+    #[schemars(schema_with = "projection::source_id")]
     pub id: String,
     pub kind: AttributeKind,
     #[schemars(schema_with = "projection::source_text")]
