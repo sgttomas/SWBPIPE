@@ -1158,3 +1158,139 @@ fn source_identity_and_confirmation_do_not_depend_on_notes_or_a_library_name_alo
         assert!(states.insert(previous.state_id()));
     }
 }
+
+#[test]
+fn a_dependency_can_be_stored_for_correction_without_choosing_a_category_or_factor() {
+    let mut a = record("case", "A");
+    let mut b = record("case", "B");
+    put(&mut a, "omit_lifted_in", text("B"));
+    put(&mut b, "omit_lifted_in", text("A"));
+    let mut first = record("term", "item");
+    put(&mut first, "combination", text("difference"));
+    put(&mut first, "operand", text("difference"));
+    let mut group = record("combination", "difference");
+    put(&mut group, "method", text("algebraic"));
+    let open = round_trip(&draft(vec![a, b, group, first]));
+    assert_eq!(open.get("A").unwrap().text("omit_lifted_in"), Some("B"));
+    assert_eq!(open.get("B").unwrap().text("omit_lifted_in"), Some("A"));
+    assert_eq!(open.get("item").unwrap().quantity("factor"), None);
+    assert_eq!(open.get("difference").unwrap().text("category"), None);
+    assert_eq!(open.get("B").unwrap().text("category"), None);
+    assert!(open.straight_static_input().is_err());
+    for value in [
+        9007199254740991.,
+        9007199254740992.,
+        9007199254740994.,
+        -0.0,
+        -1.0e80,
+        1.0e80,
+    ] {
+        let mut state = open.records().clone();
+        put(&mut state.records[3], "factor", q(value, "1"));
+        let read = round_trip(&state);
+        assert_eq!(
+            read.get("item")
+                .unwrap()
+                .quantity("factor")
+                .unwrap()
+                .value
+                .to_bits(),
+            value.to_bits()
+        );
+    }
+}
+
+#[test]
+fn a_file_can_give_ends_and_labels_without_implying_dimensions_or_support_laws() {
+    let mut row = record("unclassified", "component");
+    put(&mut row, "ends", list(&["C", "A", "B"]));
+    let file = Origin::Imported {
+        file: "invented".into(),
+        record: "row:35".into(),
+    };
+    row.source.origin = file.clone();
+    let mut data = draft(vec![row]);
+    for (key, category) in [
+        ("A", "nozzle"),
+        ("B", "equipment"),
+        ("C", "closed"),
+        ("join", "branch_open"),
+    ] {
+        let mut end = record("end", key);
+        put(&mut end, "nominal_size", text("2 1/2"));
+        put(&mut end, "nominal_system", text("inch"));
+        put(&mut end, "kind", text(category));
+        put(&mut end, "x", q(82., "in"));
+        data.records.push(end);
+    }
+    let mut branch = record("olet", "branch");
+    put(&mut branch, "open_connection", Datum::Flag(true));
+    put(&mut branch, "ends", list(&["join"]));
+    data.records.push(branch);
+    let mut unassigned = record("support", "mark");
+    put(&mut unassigned, "family", text("undefined"));
+    put(&mut unassigned, "source_name", text("stand"));
+    put(&mut unassigned, "source_symbol", text("S-20"));
+    data.records.push(unassigned);
+    let model = round_trip(&data);
+    let component = model.get("component").unwrap();
+    assert_eq!(component.list("ends").unwrap(), ["C", "A", "B"]);
+    assert_eq!(component.source.origin, file);
+    assert!(component.entered("section").is_none());
+    assert!(component.entered("material").is_none());
+    assert!(model.get("mark").unwrap().list("restraints").is_none());
+    assert!(model.get("branch").unwrap().text("run_node").is_none());
+}
+
+#[test]
+fn one_weight_selection_and_one_test_support_choice_apply_only_where_entered() {
+    assert!(!MODEL.records["section"].fields.contains_key("bare_basis"));
+    let mut pipe = record("pipe", "P");
+    put(&mut pipe, "imported_weight", q(5.0, "kg/m"));
+    put(&mut pipe, "section_weight", q(5.0 * 9.81, "N/m"));
+    put(&mut pipe, "conversion_gravity", q(9.81, "m/s^2"));
+    put(&mut pipe, "conversion_basis", text("force_per_length"));
+    let mut data = draft(vec![pipe, record("support", "A")]);
+    for (id, behaviour) in [
+        ("operating", "as_designed"),
+        ("test", "locked"),
+        ("off", "left_out"),
+    ] {
+        let mut case = record("case", id);
+        put(&mut case, "friction_active", Datum::Flag(true));
+        let mut row = record("support_choice", &format!("choice-{id}"));
+        put(&mut row, "case", text(id));
+        put(&mut row, "support", text("A"));
+        put(&mut row, "behaviour", text(behaviour));
+        put(&mut row, "friction_override", Datum::Flag(false));
+        if id == "test" {
+            put(&mut case, "hydrostatic", Datum::Flag(true));
+        }
+        data.records.extend([case, row]);
+    }
+    let held = round_trip(&data);
+    let read = held.get("P").unwrap();
+    assert!(read.text("bare_basis").is_none());
+    assert_eq!(
+        read.quantity("imported_weight").unwrap().value
+            * read.quantity("conversion_gravity").unwrap().value,
+        read.quantity("section_weight").unwrap().value
+    );
+    for (id, behaviour) in [
+        ("operating", "as_designed"),
+        ("test", "locked"),
+        ("off", "left_out"),
+    ] {
+        let row = held.get(&format!("choice-{id}")).unwrap();
+        assert_eq!(row.text("behaviour"), Some(behaviour));
+        assert_eq!(row.entered("friction_override"), Some(&Datum::Flag(false)));
+        assert_eq!(
+            held.get(id).unwrap().entered("friction_active"),
+            Some(&Datum::Flag(true))
+        );
+    }
+    let mut duplicate = data.records[3].clone();
+    duplicate.id = "another".into();
+    data.records.push(duplicate);
+    refuses(data, "MODEL-ASSIGNMENT", "support_choice[another].support");
+}

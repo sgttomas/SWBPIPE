@@ -6128,23 +6128,8 @@
             "area": {
               "$ref": "#/$defs/Field_area"
             },
-            "bare_basis": {
-              "$ref": "#/$defs/Field_bare_basis"
-            },
-            "conversion_basis": {
-              "$ref": "#/$defs/Field_weight_basis"
-            },
-            "conversion_gravity": {
-              "$ref": "#/$defs/Field_acceleration"
-            },
             "corrosion_allowance": {
               "$ref": "#/$defs/Field_length"
-            },
-            "entered_weight": {
-              "$ref": "#/$defs/Field_linear_weight"
-            },
-            "imported_weight": {
-              "$ref": "#/$defs/Field_linear_weight"
             },
             "mill_tolerance": {
               "$ref": "#/$defs/Field_dimensionless"
@@ -6178,9 +6163,6 @@
             },
             "second_moment_z": {
               "$ref": "#/$defs/Field_second_moment_area"
-            },
-            "section_weight": {
-              "$ref": "#/$defs/Field_linear_weight"
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"

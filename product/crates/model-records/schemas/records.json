@@ -227,7 +227,7 @@
       "fields": {"material": "material_ref", "temperature": "temperature", "engineering_strain": "dimensionless"}
     },
     "section": {
-      "groups": ["identity_labels", "numbered", "section_properties", "bare_weight"],
+      "groups": ["identity_labels", "numbered", "section_properties"],
       "fields": {"nominal_size": "text", "nominal_system": "nominal_system"}
     },
     "pipe": {

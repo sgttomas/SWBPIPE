@@ -190,6 +190,45 @@ hangers, cold spring and a support attached to another node of the piping.
 
 Choices that define the product:
 
+- An editable state can be incomplete. An unanswered field has no entry.
+  A case or combination can lack its category, and a term can lack its
+  factor. This lets the person save work without supplying an answer for
+  them. The five category names and proposal factors of ±1 are offers.
+  DEL-04-01 refuses to form a combination that lacks a factor. A category
+  changes no calculation.
+- References use identities. A reference to a missing record or to the
+  wrong kind of record is malformed. The records can hold a cycle of
+  references between cases or between combinations so that the person
+  can correct it. DEL-03-06 refuses to solve the affected cases and
+  DEL-04-01 refuses to form the affected combinations. Each names the
+  cycle. Storing the references gives no permission to use a cyclic result.
+- Put the temperature, pressure and contents of an operating condition on
+  its assignment to a particular run. A test has its own assignment per
+  run and case. Each explicit reuse points to the operating assignment
+  for that run. Neither an operating condition nor the test limits the set
+  of loads in a case. A list of no pressure regions is an answer. Omitting
+  it leaves the question open.
+- Keep the bare-weight choice on the element. A shared section must not
+  choose a weight for all its uses. The imported and section-derived
+  alternatives, their units, the chosen basis and the gravity used for
+  conversion stay distinct. A bend holds both flexibility factors, and
+  each intensification record names a place and both planes.
+- The project holds the statement that example values are invented in
+  `invented_values_statement`. Each external source stays associated with
+  the record or value it supplied. A library source includes a digest of
+  the file contents because two files can have the same name and version.
+  Only a person imports. A proposal or a library source survives application
+  by the assistant, with authorship and the pending mark stored separately.
+- Preserve the identities and order of the ends of an imported component,
+  its nominal sizes as labels, and its original attributes and file references.
+  Branch connections, instruments and caps retain their kinds. An open
+  branch connection and an unclassified component remain distinct. Neither
+  an equipment connection nor a nozzle implies a restraint.
+- The window reads model types through the application core's TypeScript
+  client. Keep its declaration in `product/app/generated/model/` and the
+  tool schema in `product/crates/assistant-tools/generated/model/`.
+  Both are generated from the record catalogue and the shared value types.
+
 - One definition, in MOD-02, from which every projection is generated
   (REQ-001). How it is written and how the projections are generated are the
   work's to choose; what is generated is checked against its generator by
@@ -210,13 +249,13 @@ Choices that define the product:
   recorded result is captured again (REQ-011).
 
 - **VER-001** — Executable check (observes the projections against the generator's output; DEL-01-02's generator comparison): generate the window's types and the tool schemas from the definition and compare byte for byte with the committed files; a hand edit or a stale file fails; a search of the product finds no other definition of a model record.
-- **VER-002** — Judgment by an independent reviewer agent that did not write the definition: builds a field inventory from each requirement of `docs/PRD.md` §4 and from decomposition §15's MOD-02 list, then finds each field in the definition and names any missing.
-- **VER-003** — Executable check (observes each record kind after a write and read): for every record kind in the definition, a set of valid records of that kind in which each field the definition gives that kind is filled in at least one valid record (identity, labels, units, source notes, origins, an unconfirmed value carrying the assistant's mark, and a separately confirmed value carrying the confirmation without the mark included) is written to its stored form, read back and compared equal; a kind with no record, or a field filled in no valid record of its kind, fails by name.
+- **VER-002** — Judgment by an independent reviewer agent that did not write the definition: builds a field inventory from each requirement of `docs/PRD.md` §4 and from decomposition §15's MOD-02 list, then finds each field in the definition and names any missing. Check its form, the number of values and how it relates to the other records. A matching name alone is insufficient. Preserve the required forms in executable tests independent of the generator.
+- **VER-003** — Executable check (observes each record kind after a write and read): for every record kind in the definition, a set of valid records of that kind in which each field the definition gives that kind is filled in at least one valid record (identity, labels, units, source notes, origins, an unconfirmed value carrying the assistant's mark, and a separately confirmed value carrying the confirmation without the mark included) is written to its stored form, read back and compared equal; a kind with no record, or a field filled in no valid record of its kind, fails by name. Also round-trip every entered-value field unanswered and check that none has acquired a value.
 - **VER-004** — Executable check (observes identities): on a test model holding every record kind, every record has an identity and none repeats; changing each other field of a record, and writing and reading the model, leaves every identity unchanged.
-- **VER-005** — Executable check (observes identities and references): renames the number, name and tag of a node, a line and a support, and compares every identity and every reference to them before and after.
+- **VER-005** — Executable check (observes identities and references): renames each number, name and tag on every labelled kind, including nodes, lines and supports. Compare every identity and reference before and after.
 - **VER-006** — Executable check (observes the definition's quantity fields and a mixed-unit model): every quantity field requires a unit; a quantity without one is refused; a model mixing SI and US customary quantities round-trips with each unit kept.
 - **VER-007** — Executable check (observes every entered-value field of the definition): each accepts a source note, and the note survives a round trip with its value.
-- **VER-008** — Executable check (observes how each defaulted field is held): for every field the definition gives a default, the population taken from the definition, per-case support behaviour among them, a model in which the default was offered and not put there holds the offered value marked as a default and no entered value, before anyone puts it in; after it is put there, the field holds an entered value, distinguishable from any default still offered.
+- **VER-008** — Executable check (observes how each defaulted field is held): for every field the definition gives a default, the population taken from the definition and checked against the offers required by the PRD, including node numbers, per-case support behaviour, resisted loads, categories and proposal factors, a model in which the default was offered and not put there holds the offered value marked as a default and no entered value, before anyone puts it in; after it is put there, the field holds an entered value, distinguishable from any default still offered.
 - **VER-009** — Executable check (observes the definition and its projections): a search finds no default or fixed value on any field of pipe dimensions, material properties, flexibility factors or stress intensification factors.
 - **VER-010** — Executable check using DEL-01-03’s build-order check and a source search. MOD-02 depends on MOD-01 alone. Every whole file and shared definition recorded for D-1 is gone from MOD-07 when D-1 closes. Leaving a recorded definition in a different file of MOD-07 fails. The source search must find no model record still defined in case solving, even with a changed name.
 - **VER-011** — Executable check (observes history and content): for each carried part CLM-002 names, the document validator and its tests included, the history of each carried file reaches its location at `a47e75ffc9`; the unit and load-reference schemas compare equal to those at `a47e75ffc9`; the definition holds lining, coating and spectra; a model with spectra and the same model without them give identical result bytes, and a search of the parts that solve finds no read of the spectra; MOD-02 has no separate state-record serializer. Check schema and projections for excluded options. Comparison with a named reference (the pressure-free route at the extraction base) replays original requests via test readers, observing the held solve and standing against that base. Verify D-4 still names each actual path. A file alone cannot demonstrate replay.

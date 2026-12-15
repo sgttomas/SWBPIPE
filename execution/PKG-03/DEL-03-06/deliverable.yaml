@@ -67,9 +67,8 @@ needs:
       whose lifted rests it is solved, or none (DEL-05-01: REQ-002, AC-002).
       The solve reads it and this piece's operation writes it (REQ-001,
       REQ-005, AC-005). VER-004 builds from the records, without the
-      operations, models holding cycles of one, two and three cases;
-      DEL-05-01's scope does not say whether its validator admits such a
-      model, which this scope leaves unsettled.
+      operations, models holding cycles of one, two and three cases.
+      DEL-05-01 admits those references. The solve must refuse the cycle.
   - from: DEL-05-02
     condition: >-
       IF-08, the extension point of operations and history (MOD-09): an

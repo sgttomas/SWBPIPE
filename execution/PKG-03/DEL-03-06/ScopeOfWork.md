@@ -124,10 +124,9 @@ Not settled by the sources, and stated here as such:
   PRD/REQ-023 gives a friction support "out of contact" as one of its states.
   The checks' friction supports stay in contact in the other case, so either
   reading passes them.
-- Whether a change that would close a cycle is also refused when it is made,
-  by the operation or by the records' validator (`DEL-05-01`), as well as at
-  the solve. The checks give the solve a model that holds a cycle, built from
-  the records, and pass either reading of the operation.
+- Whether the operation refuses a change that would close a cycle.
+  DEL-05-01 can hold the references. The checks build cycles directly
+  from the records and require refusal at the solve either way.
 - Whether a dependent case whose other case was refused is itself refused
   (and so given by the admission check run alone) or ends not solved as an
   outcome. Either passes, where the solve and the check alone agree (AC-006).
