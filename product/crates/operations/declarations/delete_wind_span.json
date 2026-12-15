@@ -1,0 +1,11 @@
+{
+  "name": "delete_wind_span",
+  "description": "Remove an unused wind exposure.",
+  "effect": {
+    "action": "delete",
+    "record": "wind_span"
+  },
+  "example": {
+    "target": "wind-extent"
+  }
+}

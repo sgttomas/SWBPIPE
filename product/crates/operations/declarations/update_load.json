@@ -1,6 +1,6 @@
 {
   "name": "update_load",
-  "description": "Edit entered components or station limits while keeping the action on its target.",
+  "description": "Change signed components, station limits, thermal inputs or the elements and parameters for a generated action.",
   "effect": {
     "action": "modify",
     "default_record": "point_load",
@@ -45,6 +45,31 @@
       "temperature_load": [
         "temperature",
         "interval"
+      ],
+      "weight_load": [
+        "gravity",
+        "parts",
+        "elements"
+      ],
+      "wind_load": [
+        "uniform_pressure",
+        "profile",
+        "shape_factor",
+        "direction_x",
+        "direction_y",
+        "direction_z",
+        "elements",
+        "spans"
+      ],
+      "seismic_load": [
+        "gravity",
+        "acceleration_x",
+        "acceleration_y",
+        "acceleration_z",
+        "g_x",
+        "g_y",
+        "g_z",
+        "elements"
       ]
     }
   },

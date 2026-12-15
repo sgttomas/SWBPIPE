@@ -91,6 +91,38 @@ choices alone, builds and reopens a complete run, solves it and reverses
 one force. It exercises individual edits and an atomic batch for both
 authors.
 
+## Load inputs
+
+`create_primitive_load` attaches a new action to the named case. Its
+`record` selects the action kind. `update_load` and `delete_primitive_load`
+use the same names. For compatibility, omitting `record` on these three
+calls selects `point_load`. It never supplies missing engineering values.
+
+- A point or occasional action names one node or one station on a member.
+  An eccentricity is a separate three-component offset. A point on a node
+  uses model axes. A load at a station can use local axes.
+- A distributed force names an element and its axes. For part of the
+  element supply both distances from the start, in increasing order.
+  Omit both for a whole-element action. Clear both in the same edit to
+  return to the full length.
+- Imposed movement names a support. Supply signed translations, rotations
+  or both in model axes. A thermal action names its elements and holds
+  either an absolute temperature or a temperature interval. To switch
+  between these, remove the old field in the edit entering the new one.
+- A weight action names its elements, the contributing parts and its
+  gravity. A seismic action names its elements and uses either signed
+  accelerations or signed multiples of a stated gravity in model axes.
+- Wind uses a pressure or an existing profile, a shape factor and a
+  nonzero direction in model axes. List whole elements or identities
+  created by `create_wind_span`. Span fractions must increase within
+  zero and one. Adjacent intervals may share an endpoint. Overlap and
+  simultaneous whole and partial exposure of one element are refused.
+  An explicit empty exposure remains empty. Edit fractions through
+  `set_field` and remove unreferenced intervals with `delete_wind_span`.
+
+The editor records inputs. Load generation, profile evaluation and
+the solver's admission of a case are separate steps.
+
 ## Project and weight choices
 
 Set or clear one model setting at a time. A project supplies the signed
@@ -239,9 +271,12 @@ an asset path. A second document validates its own entries on a private
 copy. A provider must keep copies independent and do no file I/O in a
 write or validation method.
 
-A creation or deletion declaration gives either one fixed record kind
-or a nonempty list of distinct kinds. For a list, each call and the
-example must name its choice in `record`. For a fixed kind, omit it.
+A creation or deletion declaration can give one fixed record kind or
+a nonempty list of distinct kinds. For a list, each call and the example
+must name its choice in `record`. For a fixed kind, omit it. A provider
+extending an existing call can instead declare a `default` and distinct
+`alternatives`. A multi-record field edit can name a `default_record`
+from its declared kinds for the same purpose.
 
 The example check builds a native test executable in a disposable copy
 of the workspace. It adds and removes two sample declarations in both

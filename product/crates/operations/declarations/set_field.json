@@ -472,6 +472,10 @@
         "stiffness",
         "reference_extension",
         "source_reference"
+      ],
+      "wind_span": [
+        "start_fraction",
+        "end_fraction"
       ]
     }
   },

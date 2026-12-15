@@ -363,3 +363,318 @@ fn a_temperature_and_an_interval_are_distinct_answers_and_the_target_is_fixed() 
         }
     }
 }
+
+fn wind(values: Value) -> Value {
+    let mut fields = json!({"axes":"model","uniform_pressure":q(1250.,"Pa"),"shape_factor":q(1.2,"1"),
+        "direction_x":q(0.,"1"),"direction_y":q(-1.,"1"),"direction_z":q(0.,"1")});
+    fields
+        .as_object_mut()
+        .unwrap()
+        .extend(values.as_object().unwrap().clone());
+    add("wind_load", "wind", fields)
+}
+fn extent(id: &str, start: f64, end: f64) -> Value {
+    create(
+        "create_wind_span",
+        id,
+        0,
+        json!({"element":"p","start_fraction":q(start,"1"),"end_fraction":q(end,"1")}),
+    )
+}
+
+#[test]
+fn ordered_fractional_exposure_rechecks_referenced_spans_without_double_counting() {
+    let list = catalogue();
+    let base = run(&list);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        for (from, to) in [(-0.001, 0.5), (0.1, 1.001), (0.75, 0.25), (0.5, 0.5)] {
+            reject(&mut editor, actor, &extent("invalid", from, to));
+        }
+        for key in ["element", "start_fraction", "end_fraction"] {
+            let mut bad = extent("bad", 0., 1.);
+            bad["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            reject(&mut editor, actor, &bad);
+        }
+        let entries = [
+            extent("half", 0., 0.5),
+            extent("top", 0.5, 1.),
+            extent("across", 0.25, 0.75),
+        ];
+        apply(&mut editor, actor, &json!(entries));
+        reject(&mut editor, actor, &call("delete_pipe_run", "p"));
+        for bad in [
+            json!({}),
+            json!({"elements":["p","p"]}),
+            json!({"elements":["not-here"]}),
+            json!({"elements":["p"],"spans":["half"]}),
+            json!({"spans":["half","across"]}),
+            json!({"spans":["top","across"]}),
+            json!({"spans":["p"]}),
+            json!({"elements":["p"],"direction_y":q(0.,"1")}),
+            json!({"elements":["p"],"axes":"local"}),
+            json!({"elements":["p"],"uniform_pressure":q(1e308,"GPa")}),
+        ] {
+            reject(&mut editor, actor, &wind(bad));
+        }
+        for key in [
+            "uniform_pressure",
+            "shape_factor",
+            "direction_x",
+            "direction_y",
+            "direction_z",
+            "axes",
+        ] {
+            let mut bad = wind(json!({"elements":["p"]}));
+            bad["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            reject(&mut editor, actor, &bad);
+        }
+        let selected = wind(json!({"spans":["top","half"],"elements":["fitting"]}));
+        apply(&mut editor, actor, &selected);
+        let load = editor.model().get("wind").unwrap().clone();
+        assert_eq!(load.list("spans").unwrap(), ["top", "half"]);
+        assert_eq!(load.quantity("uniform_pressure").unwrap().value, 1250.);
+        assert_eq!(load.quantity("direction_y").unwrap().value, -1.);
+        assert_eq!(
+            load.fields["spans"].entered.as_ref().unwrap().source.author,
+            actor
+        );
+        let boundary = |to| {
+            json!({"operation":"set_field","id":"adjust","arguments":{
+            "record":"wind_span","target":"half","values":{"end_fraction":q(to,"1")}}})
+        };
+        let message = reject(&mut editor, actor, &boundary(0.51));
+        assert!(message.contains("overlap"), "{message}");
+        reject(
+            &mut editor,
+            actor,
+            &json!([
+                edit("wind_load", "wind", json!({"shape_factor":q(1.5,"1")})),
+                boundary(0.75)
+            ]),
+        );
+        apply(&mut editor, actor, &boundary(0.4));
+        assert_eq!(editor.model().get("wind"), Some(&load));
+        assert_eq!(
+            editor
+                .model()
+                .get("half")
+                .unwrap()
+                .quantity("end_fraction")
+                .unwrap()
+                .value,
+            0.4
+        );
+        reject(&mut editor, actor, &call("delete_wind_span", "top"));
+        let whole = edit(
+            "wind_load",
+            "wind",
+            json!({"elements":["p"],"spans":[],"uniform_pressure":q(1.,"kPa")}),
+        );
+        apply(&mut editor, actor, &whole);
+        let row = editor.model().get("wind").unwrap();
+        assert_eq!(row.list("elements").unwrap(), ["p"]);
+        assert_eq!(row.quantity("uniform_pressure").unwrap().unit, "kPa");
+        assert!(row.list("spans").unwrap().is_empty());
+        apply(
+            &mut editor,
+            actor,
+            &edit("wind_load", "wind", json!({"elements":[]})),
+        );
+        assert!(editor
+            .model()
+            .get("wind")
+            .unwrap()
+            .list("elements")
+            .unwrap()
+            .is_empty());
+        apply(
+            &mut editor,
+            actor,
+            &json!([
+                delete("wind_load", "wind"),
+                call("delete_wind_span", "half"),
+                call("delete_wind_span", "top"),
+                call("delete_wind_span", "across")
+            ]),
+        );
+        assert!(editor.model().get("half").is_none());
+    }
+}
+
+#[test]
+fn explicit_weight_and_seismic_inputs_keep_their_separate_gravity_and_authorship() {
+    let list = catalogue();
+    let base = run(&list);
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        let weight = add(
+            "weight_load",
+            "self",
+            json!({"parts":["pipe","contents"],"elements":["p"],"gravity":q(9.8,"m/s^2")}),
+        );
+        let seismic = add(
+            "seismic_load",
+            "inertia",
+            json!({"axes":"model","elements":["p"],"g_x":q(-0.2,"1"),"g_z":q(0.1,"1"),"gravity":q(9.81,"m/s^2")}),
+        );
+        apply(&mut editor, actor, &json!([weight, seismic]));
+        let w = editor.model().get("self").unwrap().clone();
+        let s = editor.model().get("inertia").unwrap().clone();
+        assert_eq!(w.quantity("gravity").unwrap().value, 9.8);
+        assert_eq!(s.quantity("gravity").unwrap().value, 9.81);
+        assert_eq!(s.quantity("g_x").unwrap().value, -0.2);
+        assert_eq!(w.list("parts").unwrap(), ["pipe", "contents"]);
+        let up = json!({"id":"vertical","operation":"set_model_setting","arguments":{"target":"project","values":{"up":"-X"}}});
+        let changes = apply(&mut editor, actor, &up);
+        assert_eq!(changes[0].affected_loads, ["self"]);
+        assert_eq!(editor.model().get("inertia"), Some(&s));
+        assert_eq!(editor.model().get("self"), Some(&w));
+        let mut switch = edit(
+            "seismic_load",
+            "inertia",
+            json!({"acceleration_z":q(-1.,"m/s^2")}),
+        );
+        reject(&mut editor, actor, &switch);
+        switch["arguments"]["remove"] = json!(["g_x", "g_z"]);
+        reject(&mut editor, actor, &switch);
+        switch["arguments"]["remove"] = json!(["g_x", "g_z", "gravity"]);
+        apply(&mut editor, actor, &switch);
+        let acceleration = editor.model().get("inertia").unwrap();
+        assert_eq!(acceleration.quantity("acceleration_z").unwrap().value, -1.);
+        assert!(acceleration.entered("gravity").is_none());
+        assert_eq!(
+            acceleration.fields["acceleration_z"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .author,
+            actor
+        );
+        apply(
+            &mut editor,
+            actor,
+            &edit(
+                "weight_load",
+                "self",
+                json!({"parts":["components"],"elements":["fitting"]}),
+            ),
+        );
+        let revised = editor.model().get("self").unwrap();
+        assert_eq!(revised.list("parts").unwrap(), ["components"]);
+        assert_eq!(revised.fields["gravity"], w.fields["gravity"]);
+        let remove = json!([
+            delete("weight_load", "self"),
+            delete("seismic_load", "inertia")
+        ]);
+        apply(&mut editor, actor, &remove);
+        assert_eq!(
+            editor.model().get("case").unwrap().list("loads").unwrap(),
+            ["load"]
+        );
+    }
+}
+
+#[test]
+fn generation_inputs_do_not_infer_gravity_targets_or_a_second_source_of_wind_pressure() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(run(&list).stored()).unwrap();
+    let by = raw["project"]["source"].clone();
+    raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"wind_profile","id":"profile","source":by,
+        "fields":{"datum_elevation":{"entered":{"value":q(5.,"m"),"source":by}}}}));
+    let base = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+        let uniform = wind(json!({"elements":["p"]}));
+        apply(&mut editor, actor, &uniform);
+        let mut switch = edit("wind_load", "wind", json!({"profile":"profile"}));
+        reject(&mut editor, actor, &switch);
+        switch["arguments"]["remove"] = json!(["uniform_pressure"]);
+        apply(&mut editor, actor, &switch);
+        let profile = editor.model().get("wind").unwrap().clone();
+        assert_eq!(profile.text("profile"), Some("profile"));
+        assert!(profile.quantity("uniform_pressure").is_none());
+        let mut weight = add(
+            "weight_load",
+            "w",
+            json!({"axes":"model","gravity":q(9.8,"m/s^2"),"elements":["p"],"parts":["pipe"]}),
+        );
+        let seismic = add(
+            "seismic_load",
+            "s",
+            json!({"axes":"model","elements":["p"],"gravity":q(10.,"m/s^2"),"g_x":q(-1.,"1")}),
+        );
+        for step in [&weight, &seismic] {
+            for name in step["arguments"]["values"].as_object().unwrap().keys() {
+                let mut bad = step.clone();
+                bad["arguments"]["values"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(name);
+                if step == &weight && name == "axes" {
+                    continue;
+                }
+                reject(&mut editor, actor, &bad);
+            }
+            for (key, bad) in [
+                ("axes", json!("local")),
+                ("elements", json!([])),
+                ("gravity", q(0., "m/s^2")),
+                ("gravity", q(-1., "m/s^2")),
+                ("gravity", q(1., "N")),
+            ] {
+                let mut invalid = step.clone();
+                invalid["arguments"]["values"][key] = bad;
+                reject(&mut editor, actor, &invalid);
+            }
+        }
+        for (key, value) in [
+            ("parts", json!([])),
+            ("parts", json!(["pipe", "pipe"])),
+            ("direction_y", q(-1., "1")),
+            ("direction_x", q(0., "1")),
+            ("direction_z", q(1., "1")),
+        ] {
+            let mut invalid = weight.clone();
+            invalid["arguments"]["values"][key] = value;
+            reject(&mut editor, actor, &invalid);
+        }
+        for (factor, acceleration) in [(1e308, 10.), (5e-324, 0.1)] {
+            let mut invalid = seismic.clone();
+            invalid["arguments"]["values"]["gravity"] = q(acceleration, "m/s^2");
+            invalid["arguments"]["values"]["g_x"] = q(factor, "1");
+            let message = reject(&mut editor, actor, &invalid);
+            assert!(message.contains("s.g_x"), "{message}");
+            reject(&mut editor, actor, &json!([weight, invalid]));
+        }
+        weight["arguments"]["values"]["parts"] = json!(["pipe", "lining", "coating", "components"]);
+        let mut explicit = seismic;
+        explicit["arguments"]["values"]["g_x"] = q(0., "1");
+        explicit["arguments"]["values"]["g_y"] = q(-1e80, "1");
+        apply(&mut editor, actor, &json!([weight, explicit]));
+        let change_up = json!({"id":"vertical","operation":"set_model_setting","arguments":{"target":"project","values":{"up":"+Y"}}});
+        let after = apply(&mut editor, actor, &change_up);
+        assert_eq!(after[0].affected_loads, ["w", "wind"]);
+        assert_eq!(editor.model().get("wind"), Some(&profile));
+        assert_eq!(
+            editor
+                .model()
+                .get("s")
+                .unwrap()
+                .quantity("g_y")
+                .unwrap()
+                .value,
+            -1e80
+        );
+    }
+}

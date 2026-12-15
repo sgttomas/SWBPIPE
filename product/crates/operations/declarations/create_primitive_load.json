@@ -9,7 +9,10 @@
         "occasional_load",
         "distributed_load",
         "imposed_motion",
-        "temperature_load"
+        "temperature_load",
+        "weight_load",
+        "wind_load",
+        "seismic_load"
       ]
     }
   },
