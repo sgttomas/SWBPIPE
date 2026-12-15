@@ -413,3 +413,100 @@ fn missing_inputs_name_the_actual_support_and_field() {
         }
     }
 }
+
+#[test]
+fn named_hanger_and_anchor_inputs_cannot_claim_inactive_restraints() {
+    let list = catalogue();
+    for hanger in [constant(), variable("variable_spring_hanger")] {
+        bad(&list, &with(&hanger, "restraints", json!(["RX", "UZ"])));
+    }
+    bad(
+        &list,
+        &with(
+            &variable("variable_spring_hanger"),
+            "restraints",
+            json!(["UX"]),
+        ),
+    );
+    for family in ["anchor", "guide", "line_stop"] {
+        let mut attempt = create_support(family, json!([]));
+        for (axis, n) in [
+            ("direction_x", 1.),
+            ("direction_y", 0.),
+            ("direction_z", 0.),
+        ] {
+            attempt = with(&attempt, axis, q(n, "1"));
+        }
+        bad(&list, &attempt);
+    }
+    let spring = create_support("linear_spring", json!(["UX"]));
+    bad(
+        &list,
+        &with(&spring, "rotational_stiffness", q(12., "N*m/rad")),
+    );
+}
+
+#[test]
+fn a_friction_support_cannot_receive_a_normal_from_an_unrestrained_guide() {
+    let list = catalogue();
+    let mut source: Value = serde_json::from_str(fixture::document().stored()).unwrap();
+    let support = source["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "support")
+        .unwrap();
+    let by = support["source"].clone();
+    support["fields"]["family"] = json!({"entered":{"value":"guide","source":by}});
+    let mut load = create_support("friction", json!(["UY"]));
+    load = with(&load, "friction_coefficient", q(0.2, "1"));
+    load = with(&load, "normal_support", json!("support"));
+    for axes in [json!([]), json!(["RX"])] {
+        let s = source["records"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == "support")
+            .unwrap();
+        s["fields"]["restraints"] = json!({"entered":{"value":axes,"source":by}});
+        bad_on(&list, &Model::open(&source.to_string()).unwrap(), &load);
+    }
+}
+
+#[test]
+fn nonphysical_weights_and_underflowing_coordinates_cannot_become_new_records() {
+    let list = catalogue();
+    let connect = example(&list, "connect_pipe_run");
+    for unit in ["kg/m", "N/m"] {
+        bad(&list, &with(&connect, "entered_weight", q(-45., unit)));
+        good(&list, &with(&connect, "entered_weight", q(0., unit)));
+    }
+    let coordinate = example(&list, "create_node");
+    bad(&list, &with(&coordinate, "x", q(f64::from_bits(1), "mm")));
+}
+
+#[test]
+fn input_messages_name_the_missing_material_field_and_allow_negative_forces() {
+    let list = catalogue();
+    for who in BOTH {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let material = example(&list, "create_material");
+        for key in ["elastic_modulus", "poisson_ratio"] {
+            let invalid = without(&material, key);
+            let message = editor
+                .apply(who, "trial", &invalid.to_string())
+                .unwrap_err();
+            assert!(message.contains(&format!("steel.{key}")), "{message}");
+        }
+        let action = example(&list, "update_load");
+        let wrong = with(&action, "force_y", q(-1e308, "kN"));
+        let reason = editor.apply(who, "trial", &wrong.to_string()).unwrap_err();
+        assert!(
+            reason.contains("load.force_y")
+                && reason.contains("finite")
+                && !reason.contains("positive"),
+            "{reason}"
+        );
+        good(&list, &with(&action, "force_y", q(-2., "kN")));
+    }
+}

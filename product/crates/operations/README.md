@@ -61,13 +61,15 @@ Deleting a pipe removes it from its line, preserving the other members in
 order, even when that leaves an empty line. A load still attached to the
 pipe prevents deletion. Both changes appear in the receipt on success.
 A constant-effort support on the straight path requires one explicit
-translation and a positive force. A named variable hanger needs the
+translation, no extra restraints and a positive force. A named variable hanger needs the
 acting spring, entered loads, travel or a movement limit and the source.
 An unclassified support from a file stays undefined until a restraint
 is supplied. It cannot be created as a new restraint in that state.
 
 A station on a straight pipe must be between its endpoints, inclusive.
-The editor checks this against the kernel length in metres. A curved
+The editor checks that the kernel accepts the chord in metres. It compares
+the station with the end in the station's unit, keeping the original
+coordinate differences where the two endpoints share a unit. A curved
 member has a different station measure. Saving a station does not enable
 the straight solver to solve a member-station load.
 

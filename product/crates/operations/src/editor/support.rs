@@ -27,6 +27,7 @@ fn hanger(row: &Record, family: &str, axes: &[String]) -> Result<(), String> {
         row.constant_effort_load()?;
     } else {
         let dof = required(row, "stiffness_axis")?;
+        row.spring_hanger_axis()?;
         let spring = row
             .quantity("spring_stiffness")
             .ok_or_else(|| missing(row, "spring_stiffness"))?;
@@ -64,6 +65,14 @@ fn friction(model: &Model, row: &Record) -> Result<(), String> {
             if !["anchor", "guide", "line_stop", "rest"].contains(&required(normal, "family")?) {
                 return Err(format!("{id} cannot supply the normal reaction"));
             }
+            let translations = normal
+                .list("restraints")
+                .unwrap_or_default()
+                .iter()
+                .any(|v| v.starts_with('U'));
+            if !translations && !direction(normal)? {
+                return Err(format!("{id} has no acting normal direction"));
+            }
             Ok(())
         }
         _ => Err("Friction needs exactly one normal reaction value or source".into()),
@@ -99,6 +108,11 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
             return hanger(row, family, axes)
         }
         "linear_spring" => {
+            if row.entered("rotational_stiffness").is_some()
+                && !axes.iter().any(|v| v.starts_with('R'))
+            {
+                return Err(format!("{} needs an acting rotational restraint", row.id));
+            }
             if row.entered("spring_stiffness").is_some() {
                 if !directed {
                     required(row, "stiffness_axis")?;
@@ -122,7 +136,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
         }
         _ => {}
     }
-    if axes.is_empty() && !directed {
+    if axes.is_empty() && (!directed || ["anchor", "guide", "line_stop"].contains(&family)) {
         return Err(format!(
             "Support {} needs an explicit restraint direction",
             row.id

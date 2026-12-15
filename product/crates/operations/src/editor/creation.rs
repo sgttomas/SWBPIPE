@@ -16,7 +16,11 @@ pub(super) fn required<'a>(row: &'a Record, name: &str) -> Result<&'a str, Strin
 
 fn length(row: &Record, name: &str) -> Result<f64, String> {
     let q = row.quantity(name).ok_or_else(|| missing(row, name))?;
-    convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)
+    let metres = convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message)?;
+    if metres == 0.0 && q.value != 0.0 {
+        return Err(format!("{}.{name} underflows in metres", row.id));
+    }
+    Ok(metres)
 }
 
 pub(super) fn position(node: &Record) -> Result<[f64; 3], String> {
@@ -49,7 +53,13 @@ pub(super) fn check_quantity(
         let result = match range {
             Range::Positive => rich_authoring::quantity(&raw, dimension, true),
             Range::Nonnegative => rich_authoring::nonnegative(&raw, dimension),
-            Range::Signed => rich_authoring::quantity(&raw, dimension, false),
+            Range::Signed => {
+                rich_authoring::quantity(&raw, dimension, false).map_err(|mut error| {
+                    error.message =
+                        "The signed component must be finite after unit conversion".into();
+                    error
+                })
+            }
         };
         let normalized = result.map_err(|e| format!("{}.{key}: {}", row.id, e.message))?;
         if normalized == 0. && q.value != 0. {
@@ -100,6 +110,16 @@ fn section(row: &Record) -> Result<(), String> {
 
 fn material(row: &Record) -> Result<(), String> {
     check_quantity(row, "density", Dimension::Density, Range::Positive)?;
+    let other = if row.entered("constitutive_basis").is_some() {
+        "poisson_ratio"
+    } else {
+        "shear_modulus"
+    };
+    for key in ["elastic_modulus", other] {
+        if row.entered(key).is_none() {
+            return Err(missing(row, key));
+        }
+    }
     let values = inputs(
         row,
         &[
@@ -140,6 +160,17 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     section(model.get(id).unwrap())?;
     let id = required(row, "material")?;
     material(model.get(id).unwrap())?;
+    if let Some(weight) = row.quantity("entered_weight") {
+        let basis =
+            if open_pipe_stress_units::unit_by_symbol(&weight.unit, Dimension::MassPerLength)
+                .is_ok()
+            {
+                Dimension::MassPerLength
+            } else {
+                Dimension::ForcePerLength
+            };
+        check_quantity(row, "entered_weight", basis, Range::Nonnegative)?;
+    }
     for layer in ["insulation", "lining", "coating"] {
         check_quantity(
             row,
@@ -157,6 +188,31 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
+fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
+    let measure = |value, source: &str| {
+        convert(value, source, unit, Dimension::Length).map_err(|e| e.message)
+    };
+    if a.unit == b.unit {
+        return measure(b.value - a.value, &a.unit);
+    }
+    Ok(measure(b.value, &b.unit)? - measure(a.value, &a.unit)?)
+}
+
+fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String> {
+    span(model, pipe, false)?;
+    // Why: Converting coordinates before taking a norm can move the endpoint by a rounding step.
+    let endpoint = |key| model.get(pipe.text(key).unwrap()).unwrap();
+    let from = endpoint("from_node");
+    let to = endpoint("to_node");
+    let mut chord = [0.0; 3];
+    for (index, axis) in ["x", "y", "z"].into_iter().enumerate() {
+        let a = from.quantity(axis).unwrap();
+        let b = to.quantity(axis).unwrap();
+        chord[index] = separation(a, b, unit)?;
+    }
+    Ok(chord[0].hypot(chord[1]).hypot(chord[2]))
+}
+
 pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
     let axes = required(row, "axes")?;
     if row.text("node").is_none() {
@@ -166,7 +222,8 @@ pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
             return Err("The station precedes the start of the element".into());
         }
         let element = model.get(id).unwrap();
-        if element.kind == "pipe" && distance > span(model, element, false)? {
+        let station = row.quantity("distance").unwrap();
+        if element.kind == "pipe" && station.value > station_limit(model, element, &station.unit)? {
             return Err(format!("The station is beyond the end of {id}"));
         }
     } else if axes != "model" {
@@ -206,6 +263,32 @@ mod tests {
     use super::*;
     use crate::editor::{source, write_fields, Values};
     use open_pipe_stress_canonical_json::model::{Author, Datum};
+
+    #[test]
+    fn station_differences_keep_the_entered_scale_and_refuse_incompatible_lengths() {
+        let a = Quantity {
+            value: 1.,
+            unit: "m".into(),
+        };
+        let b = Quantity {
+            value: 3000.,
+            unit: "mm".into(),
+        };
+        let other = Quantity {
+            value: 5000.,
+            unit: "mm".into(),
+        };
+        let bad = Quantity {
+            value: 1.,
+            unit: "N".into(),
+        };
+        assert_eq!(separation(&a, &b, "mm").unwrap(), 2000.);
+        assert_eq!(separation(&b, &a, "mm").unwrap(), -2000.);
+        assert_eq!(separation(&b, &other, "m").unwrap(), 2.);
+        assert!(separation(&a, &bad, "m").is_err());
+        assert!(separation(&bad, &b, "m").is_err());
+        assert!(separation(&b, &other, "Pa").is_err());
+    }
 
     #[test]
     fn coordinates_must_convert_to_metres_before_the_kernel_sees_them() {
