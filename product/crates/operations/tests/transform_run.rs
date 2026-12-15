@@ -2020,3 +2020,254 @@ fn a_wide_interval_keeps_its_unchanged_imported_start_when_its_end_rounds_down()
         );
     }
 }
+
+#[test]
+fn a_neighbouring_pressure_region_keeps_its_position_only_port_at_the_shared_node() {
+    let mut d = layout();
+    let mut region = row("pressure_region", "neighbour");
+    list(&mut region, "members", &["outside"]);
+    list(&mut region, "terminals", &["port-j", "port-x"]);
+    let mut j = node("port-j", [11., -2., 3.]);
+    let mut x = node("port-x", [12., 3., 5.]);
+    j.kind = "end".into();
+    x.kind = "end".into();
+    d.records.extend([
+        region,
+        j,
+        x,
+        node("K", [0., 0., 0.]),
+        pipe("branch", "K", "X"),
+    ]);
+    get(&mut d, "branch").fields.remove("line");
+    let ops = catalogue();
+    for replaced in [false, true] {
+        let mut data = d.clone();
+        if replaced {
+            let mut joint = row("expansion_joint", "expansion");
+            text(&mut joint, "replaces_span", "outside");
+            data.records.push(joint);
+            list(get(&mut data, "neighbour"), "members", &["expansion"]);
+        }
+        let original = Model::from_records(data).unwrap();
+        let connect = json!({"id":"join","operation":"reconnect_pipe_run","arguments":{
+        "target":"branch","connection":{"end":"to","previous":"X","node":"J"}}});
+        for actor in AUTHORS {
+            for movement in [offset(0., 5., 0., "m"), turn()] {
+                let after = changed(&original, actor, &single("run", movement));
+                assert_eq!(coordinates(&after, "port-j"), coordinates(&after, "J"));
+                assert_eq!(after.get("port-x"), original.get("port-x"));
+                assert_eq!(after.get("neighbour"), original.get("neighbour"));
+                let mut editor = Editor::new(&ops, after, ()).unwrap();
+                apply(&mut editor, actor, &connect);
+                assert_eq!(
+                    editor.model().get("branch").unwrap().text("to_node"),
+                    Some("J")
+                );
+            }
+            let copy = changed(&original, actor, &copy_run(turn(), "c"));
+            assert_eq!(copy.get("port-j"), original.get("port-j"));
+            assert!(copy.get("c-run:port-j").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_copy_keeps_a_pending_assistant_value_without_claiming_a_new_layout_carry() {
+    use open_pipe_stress_operation_applier::editor::Sources;
+    let mut d = layout();
+    q(get(&mut d, "outside"), "insulation_thickness", 50., "mm");
+    let original = Model::from_records(d).unwrap();
+    let ops = catalogue();
+    let key = "insulation_thickness";
+    for writer in AUTHORS {
+        let mut inputs = Sources::default();
+        inputs.layout(&["outside", "run"]).unwrap();
+        let mut editor = Editor::new(&ops, original.clone(), ())
+            .unwrap()
+            .with_sources(inputs);
+        apply(
+            &mut editor,
+            writer,
+            &json!({"id":"above","operation":"carry_from_above",
+            "arguments":{"target":"run","field":key}}),
+        );
+        apply(
+            &mut editor,
+            writer,
+            &json!({"id":"note","operation":"set_source_note",
+            "arguments":{"target":"run","field":key,"note":"Insulated run"}}),
+        );
+        let before = editor.model().clone();
+        let prior = &before.get("run").unwrap().fields[key];
+        assert!(matches!(
+            prior.entered.as_ref().unwrap().source.origin,
+            Origin::Carried { .. }
+        ));
+        for copier in AUTHORS {
+            let after = changed(&before, copier, &copy_run(turn(), "c"));
+            assert_eq!(&after.get("run").unwrap().fields[key], prior);
+            let copy = after.get("c-run").unwrap();
+            assert_eq!(num(copy, key, "mm"), 50.);
+            let by = &copy.fields[key].entered.as_ref().unwrap().source;
+            let pending = writer == Author::Assistant || copier == Author::Assistant;
+            assert_eq!(by.pending, pending);
+            assert_eq!(
+                by.author,
+                if pending {
+                    Author::Assistant
+                } else {
+                    Author::Person
+                }
+            );
+            assert_eq!(
+                by.origin,
+                if pending {
+                    Origin::EnteredByAssistant {}
+                } else {
+                    Origin::Entered {}
+                }
+            );
+            assert_eq!(by.note.as_deref(), Some("Insulated run"));
+            assert_eq!(by.confirmation, None);
+        }
+    }
+}
+
+#[test]
+fn stating_a_sense_cannot_permit_an_unsigned_constant_load_to_reverse() {
+    let ops = catalogue();
+    let original = Model::from_records(layout()).unwrap();
+    let mirror = json!({"kind":"mirror","origin":{"x":0,"y":0,"z":0,"unit":"m"},
+        "normal":{"x":0,"y":0,"z":1}});
+    for (actor, sense) in [
+        (Author::Person, "positive"),
+        (Author::Assistant, "negative"),
+    ] {
+        let mut editor = Editor::new(&ops, original.clone(), ()).unwrap();
+        let support = create(
+            "create_support",
+            "h1",
+            0,
+            json!({"node":"J","family":"constant_effort_support",
+            "hanger_type":"constant_effort_support","source_reference":"Invented hanger","restraints":["UZ"],"sense":sense,"travel":{"value":0.25,"unit":"m"},
+            "constant_load":{"value":125.,"unit":"N"}}),
+        );
+        apply(&mut editor, actor, &support);
+        for motion in [about_x(90.), mirror.clone()] {
+            refuses(editor.model(), &request(motion.clone()), "constant effort");
+            refuses(editor.model(), &copy_run(motion, "c"), "constant effort");
+        }
+        let moved = changed(editor.model(), actor, &request(about_x(-90.)));
+        let h = moved.get("h1").unwrap();
+        assert_eq!(h.list("restraints").unwrap(), ["UY"]);
+        assert_eq!(h.text("sense"), Some(sense));
+        assert_eq!(num(h, "constant_load", "N"), 125.);
+    }
+}
+
+#[test]
+fn the_first_axis_of_a_vector_keeps_its_units_note_and_pending_mark_on_a_roll() {
+    let mut d = layout();
+    vector(get(&mut d, "run"), "offset", [3., -2., 4.], "mm");
+    let source = &mut get(&mut d, "run")
+        .fields
+        .get_mut("offset_x")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source;
+    source.author = Author::Assistant;
+    source.pending = true;
+    source.origin = Origin::Proposed {
+        proposal: "offset".to_owned(),
+    };
+    source.note = Some("Axial offset".to_owned());
+    let before = Model::from_records(d).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        let receipt = apply(&mut editor, actor, &request(about_x(90.)));
+        assert!(!receipt[0].entries.contains_key("offset_x"));
+        let current = editor.model().get("run").unwrap();
+        assert_eq!(
+            current.fields["offset_x"],
+            before.get("run").unwrap().fields["offset_x"]
+        );
+        same(components(current, "offset", "mm"), [3., -4., -2.]);
+    }
+}
+
+#[test]
+fn a_one_step_interval_in_different_units_stays_distinct_and_editable() {
+    let ops = catalogue();
+    for (angle, start, unit, end, other) in [
+        (10., 10000_f64, "mm", 10., "m"),
+        (124., 10000., "mm", 10., "m"),
+        (72., 10., "m", 10000., "mm"),
+        (253., 2. / 0.0254, "in", 2., "m"),
+        (343., 2. / 0.0254, "in", 2., "m"),
+        (309., 1. / 0.0254, "in", 1., "m"),
+    ] {
+        let mut d = layout();
+        d.records.retain(|v| v.kind != "support" && v.id != "pull");
+        list(get(&mut d, "C"), "loads", &["edge"]);
+        let si = |v: f64, u: &str| match u {
+            "mm" => v * 0.001,
+            "in" => v * 0.0254,
+            "m" => v,
+            _ => panic!("Unexpected unit {u}"),
+        };
+        vector(get(&mut d, "A"), "", [1., -2., 3.], "m");
+        vector(get(&mut d, "J"), "", [1. + si(end, other), -2., 3.], "m");
+        let mut band = row("distributed_load", "edge");
+        text(&mut band, "element", "run");
+        text(&mut band, "axes", "model");
+        q(
+            &mut band,
+            "start",
+            f64::from_bits(start.to_bits() - 1),
+            unit,
+        );
+        q(&mut band, "end", end, other);
+        q(&mut band, "x", 10., "N/m");
+        d.records.push(band);
+        let original = Model::from_records(d).unwrap();
+        let edit = json!({"id":"change","operation":"update_load","arguments":{"target":"edge","record":"distributed_load",
+            "values":{"x":{"value":12.,"unit":"N/m"}}}});
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&ops, original.clone(), ()).unwrap();
+            apply(&mut editor, actor, &edit);
+            let after = changed(&original, actor, &single("run", rotate_at_origin(angle)));
+            let new = after.get("edge").unwrap();
+            let width = si(num(new, "end", other), other) - si(num(new, "start", unit), unit);
+            assert!(
+                width > 0. && width <= 8. * f64::EPSILON * 10.,
+                "width {width}"
+            );
+            let mut editor = Editor::new(&ops, after, ()).unwrap();
+            apply(&mut editor, actor, &edit);
+        }
+    }
+}
+
+#[test]
+fn an_unrepresentable_translation_cannot_leave_a_load_start_before_its_member() {
+    let mut d = layout();
+    d.records.retain(|r| r.id != "pull");
+    list(get(&mut d, "C"), "loads", &["band"]);
+    q(get(&mut d, "J"), "y", -1.5, "m");
+    let mut band = row("distributed_load", "band");
+    text(&mut band, "element", "run");
+    text(&mut band, "axes", "model");
+    q(&mut band, "x", 10., "N/m");
+    q(&mut band, "start", 6., "m");
+    q(&mut band, "end", 10., "m");
+    d.records.push(band);
+    let original = Model::from_records(d).unwrap();
+    refuses(
+        &original,
+        &single("run", offset(1e20, 0., 0., "m")),
+        "precedes the start",
+    );
+}
