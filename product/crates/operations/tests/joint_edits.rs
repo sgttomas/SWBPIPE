@@ -1,0 +1,366 @@
+//! An invented expansion joint replacing a two metre pipe, built only by public editor calls.
+#[path = "support/editor.rs"]
+mod fixture;
+#[path = "support/requests.rs"]
+mod requests;
+use open_pipe_stress_canonical_json::model::Author;
+use open_pipe_stress_operation_applier::editor::Editor;
+use requests::*;
+use serde_json::{json, Value};
+
+fn q(value: f64, unit: &str) -> Value {
+    json!({"value":value,"unit":unit})
+}
+
+fn edit(kind: &str, target: &str, values: Value) -> Value {
+    json!({"id":format!("change-{target}"),"operation":"set_field","arguments":{"record":kind,"target":target,"values":values}})
+}
+
+fn attachment(kind: &str, id: &str, values: Value) -> Value {
+    let mut request = create("create_joint_input", id, 0, values);
+    request["arguments"]["record"] = json!(kind);
+    request
+}
+
+fn remove(kind: &str, id: &str) -> Value {
+    let name = if kind == "expansion_joint" {
+        "delete_component"
+    } else {
+        "delete_joint_input"
+    };
+    let mut step = call(name, id);
+    step["arguments"]["record"] = json!(kind);
+    step
+}
+
+fn frame() -> Value {
+    let mut axes = json!({});
+    for i in ["x", "y", "z"] {
+        for j in ["x", "y", "z"] {
+            axes[format!("{i}{j}")] = q(if i == j { 1. } else { 0. }, "1");
+        }
+    }
+    attachment("joint_axes", "local", axes)
+}
+
+fn rod() -> Value {
+    attachment(
+        "tie_rod",
+        "rod",
+        json!({
+        "law":"bilateral_linear","source_reference":"Invented rod",
+        "offset_i_x":q(0.,"in"),"offset_i_y":q(200.,"mm"),"offset_i_z":q(0.,"m"),
+        "offset_j_x":q(0.,"mm"),"offset_j_y":q(0.2,"m"),"offset_j_z":q(0.,"m"),
+        "stiffness":q(10000.,"N/m"),"reference_extension":q(-0.1,"mm")}),
+    )
+}
+
+fn span() -> Value {
+    create(
+        "connect_pipe_run",
+        "span",
+        0,
+        json!({"from_node":"origin","to_node":"end",
+        "material":"material","section":"section","local_y_x":q(0.,"1"),
+        "local_y_y":q(1.,"1"),"local_y_z":q(0.,"1")}),
+    )
+}
+
+fn joint() -> Value {
+    let mut values = json!({
+        "from_node":"origin","to_node":"end","replaces_span":"span",
+        "motion_basis":"symmetric_midpoint_small_rotation_v1",
+        "end_i_axes":"spare-frame","end_j_axes":"spare-frame","joint_axes":"local",
+        "source_reference":"Invented expansion joint","measurement_restraints":"Both ends supported",
+        "basis_transform_reference":"Entered local directions","validity_statement":"Invented test of input handling",
+        "temperature_applicability":"fixed_installed_parameters_v1","installed_reference_temperature":q(20.,"degC"),
+        "reference_state":"stress_free","calibration":"constant_structural_elasticity_v1",
+        "installed_geometry":"Two metres at installation","includes_pressure_dependent_tangent":false,
+        "stiffness_representation":"scaled_work_coefficients_v1",
+        "stiffness_source_reference":"Invented coupled matrix",
+        "stiffness_measurement_restraints":"Fixed first end","stiffness_basis_transform_reference":"Local coordinates",
+        "translation_scale":q(1000.,"mm"),"rotation_scale":q(1.,"rad"),
+        "pressure_model":"unpressurized","hardware":"untied"
+    });
+    for coordinate in ["x", "y", "z"] {
+        for key in ["end_i_offset", "end_j_offset", "reference_translation"] {
+            values[format!("{key}_{coordinate}")] = q(0., "mm");
+        }
+        values[format!("reference_rotation_{coordinate}")] = q(0., "rad");
+    }
+    let axes = ["tx", "ty", "tz", "rx", "ry", "rz"];
+    for (i, a) in axes.iter().enumerate() {
+        for b in &axes[i..] {
+            values[format!("work_{a}_{b}")] = q(if a == b { 1000. } else { 0. }, "N*m");
+        }
+    }
+    values["work_tx_rz"] = q(-12.5, "N*m");
+    let mut call = create("insert_component_symbol", "joint", 0, values);
+    call["arguments"]["record"] = json!("expansion_joint");
+    call
+}
+
+fn pressurized() -> Value {
+    json!({"pressure_model":"constant_effective_area_reference_v1","thrust_basis":"internal_differential_zero_external_v1",
+        "effective_area":q(0.025,"m^2"),"pressure_thrust_reference":"Invented pressure source"})
+}
+
+#[test]
+fn all_twenty_one_terms_frames_and_rod_inputs_survive_edits_and_reopening() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        let initial = [frame(), rod(), span(), joint()];
+        let changes = apply(&mut editor, actor, &json!(initial));
+        for (step, receipt) in initial.iter().zip(changes) {
+            let row = editor.model().get(&receipt.target).unwrap();
+            let values = step["arguments"]["values"].as_object().unwrap();
+            assert_eq!(values.len(), row.fields.len());
+            for (name, value) in values {
+                assert_eq!(json!(row.entered(name)), *value, "{name}");
+                let source = &row.fields[name].entered.as_ref().unwrap().source;
+                assert_eq!(source.author, actor);
+                assert_eq!(source.pending, actor == Author::Assistant);
+            }
+        }
+        let prior = editor.model().get("joint").unwrap().clone();
+        assert_eq!(
+            prior
+                .fields
+                .keys()
+                .filter(|key| key.starts_with("work_"))
+                .count(),
+            21
+        );
+        let mut values = pressurized();
+        values["hardware"] = json!("explicit_axial_rods_v1");
+        values["rods"] = json!(["rod"]);
+        values["work_tx_rz"] = q(-17.25, "N*m");
+        let step = edit("expansion_joint", "joint", values);
+        let revision = apply(&mut editor, actor, &step);
+        assert_eq!(
+            revision[0].records[0].before.as_ref().unwrap().record,
+            prior
+        );
+        let after = editor.model().get("joint").unwrap();
+        assert_eq!(after.quantity("work_tx_rz").unwrap().value, -17.25);
+        assert_eq!(after.quantity("effective_area").unwrap().value, 0.025);
+        assert_eq!(after.list("rods").unwrap(), ["rod"]);
+        for (key, value) in &prior.fields {
+            if key != "work_tx_rz" && key != "hardware" && key != "pressure_model" {
+                assert_eq!(&after.fields[key], value, "{key}");
+            }
+        }
+        for (kind, id) in [
+            ("joint_axes", "local"),
+            ("joint_axes", "spare-frame"),
+            ("tie_rod", "rod"),
+        ] {
+            reject(&mut editor, actor, &remove(kind, id));
+        }
+        reject(&mut editor, actor, &call("delete_pipe_run", "span"));
+        apply(
+            &mut editor,
+            actor,
+            &edit("tie_rod", "rod", json!({"stiffness":q(12500.,"N/m")})),
+        );
+        apply(
+            &mut editor,
+            actor,
+            &edit(
+                "joint_axes",
+                "local",
+                json!({"yy":q(-1.,"1"),"zz":q(-1.,"1")}),
+            ),
+        );
+        assert_eq!(
+            editor
+                .model()
+                .get("local")
+                .unwrap()
+                .quantity("yy")
+                .unwrap()
+                .value,
+            -1.
+        );
+        apply(
+            &mut editor,
+            actor,
+            &json!([
+                remove("expansion_joint", "joint"),
+                remove("tie_rod", "rod"),
+                remove("joint_axes", "local"),
+                call("delete_pipe_run", "span")
+            ]),
+        );
+        assert_eq!(editor.model().stored(), fixture::document().stored());
+    }
+}
+
+#[test]
+fn a_connector_cannot_supply_missing_frames_coefficients_scales_or_sources() {
+    let list = catalogue();
+    let valid = joint();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(&mut editor, actor, &json!([span(), frame(), rod()]));
+        for name in valid["arguments"]["values"].as_object().unwrap().keys() {
+            let mut missing = valid.clone();
+            missing["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(name);
+            reject(&mut editor, actor, &missing);
+        }
+        for (name, value) in [
+            ("rotation_scale", q(2., "rad")),
+            ("rotation_scale", q(1., "deg")),
+            ("installed_reference_temperature", q(0., "K")),
+            ("translation_scale", q(0., "mm")),
+            ("translation_scale", q(1e-322, "mm")),
+            ("movement_limit", q(-0.1, "m")),
+            ("work_tx_tx", q(-1., "N*m")),
+            ("work_tx_rz", q(1001., "N*m")),
+            ("work_tx_rx", q(1e308, "kN*m")),
+            ("work_ty_ty", q(500., "N/m")),
+            ("includes_pressure_dependent_tangent", json!(true)),
+            ("reference_translation_y", q(5., "mm")),
+            ("reference_rotation_z", q(0.01, "rad")),
+            ("end_j_offset_z", q(0.1, "m")),
+            ("end_i_axes", json!("end")),
+            ("joint_axes", json!("unknown")),
+            ("to_node", json!("origin")),
+            ("replaces_span", json!("pipe")),
+            ("effective_area", q(1., "m^2")),
+            ("pressure_thrust_reference", json!("Unused")),
+            (
+                "thrust_basis",
+                json!("internal_differential_zero_external_v1"),
+            ),
+            (
+                "pressure_model",
+                json!("constant_effective_area_reference_v1"),
+            ),
+            ("hardware", json!("explicit_axial_rods_v1")),
+            ("rods", json!(["rod"])),
+            ("rods", json!([])),
+        ] {
+            let mut damaged = valid.clone();
+            damaged["arguments"]["values"][name] = value;
+            reject(&mut editor, actor, &damaged);
+        }
+        for axis in [
+            "axial",
+            "lateral_y",
+            "lateral_z",
+            "torsional",
+            "angular_y",
+            "angular_z",
+        ] {
+            let unit = if axis.starts_with("angular") || axis == "torsional" {
+                "N*m/rad"
+            } else {
+                "N/m"
+            };
+            let mut old = valid.clone();
+            old["arguments"]["values"][axis] = q(1.0, unit);
+            assert!(reject(&mut editor, actor, &old).contains("scalar rate"));
+        }
+        let mut reversed = valid.clone();
+        reversed["arguments"]["values"]["from_node"] = json!("end");
+        reversed["arguments"]["values"]["to_node"] = json!("origin");
+        reject(&mut editor, actor, &reversed);
+        let turn = edit(
+            "joint_axes",
+            "local",
+            json!({"xx":q(-1.,"1"),"yy":q(-1.,"1")}),
+        );
+        apply(&mut editor, actor, &json!([turn, reversed]));
+        let mut other = valid.clone();
+        other["arguments"]["target"] = json!("second");
+        assert!(reject(&mut editor, actor, &other).contains("already replaced"));
+    }
+}
+
+#[test]
+fn a_joint_checks_changes_to_its_axes_rod_endpoints_and_reference_force() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        for (key, quantity) in [
+            ("offset_i_x", q(1e-322, "mm")),
+            ("stiffness", q(0., "N/m")),
+            ("reference_extension", q(1e-322, "mm")),
+        ] {
+            let mut invalid = rod();
+            invalid["arguments"]["values"][key] = quantity;
+            reject(&mut editor, actor, &invalid);
+        }
+        for step in [frame(), rod()] {
+            for key in step["arguments"]["values"].as_object().unwrap().keys() {
+                let mut missing = step.clone();
+                missing["arguments"]["values"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(key);
+                reject(&mut editor, actor, &missing);
+            }
+        }
+        let mut tied = joint();
+        tied["arguments"]["values"]["hardware"] = json!("explicit_axial_rods_v1");
+        tied["arguments"]["values"]["rods"] = json!(["rod"]);
+        let mut bad = tied.clone();
+        bad["arguments"]["values"]["rods"] = json!([]);
+        reject(&mut editor, actor, &json!([span(), frame(), rod(), bad]));
+        apply(&mut editor, actor, &json!([span(), frame(), rod(), tied]));
+        let steady = editor.model().stored().to_owned();
+        for step in [
+            edit("joint_axes", "spare-frame", json!({"xx":q(2.,"1")})),
+            edit("joint_axes", "local", json!({"yx":q(0.1,"1")})),
+            edit("node", "end", json!({"y":q(5.,"mm")})),
+            edit("node", "origin", json!({"z":q(1.,"m")})),
+            edit("tie_rod", "rod", json!({"offset_j_x":q(-2.,"m")})),
+            edit("tie_rod", "rod", json!({"stiffness":q(-1.,"N/m")})),
+            edit(
+                "expansion_joint",
+                "joint",
+                json!({"reference_rotation_x":q(1.,"rad")}),
+            ),
+            edit("expansion_joint", "joint", json!({"hardware":"untied"})),
+        ] {
+            reject(&mut editor, actor, &step);
+            let first = edit("material", "material", json!({"name":"New label"}));
+            reject(&mut editor, actor, &json!([first, step]));
+            assert_eq!(editor.model().stored(), steady);
+        }
+        for key in [
+            "effective_area",
+            "thrust_basis",
+            "pressure_thrust_reference",
+        ] {
+            let mut partial = pressurized();
+            partial.as_object_mut().unwrap().remove(key);
+            reject(
+                &mut editor,
+                actor,
+                &edit("expansion_joint", "joint", partial),
+            );
+        }
+        let mut invalid = pressurized();
+        invalid["effective_area"] = q(0., "m^2");
+        reject(
+            &mut editor,
+            actor,
+            &edit("expansion_joint", "joint", invalid),
+        );
+        let change = edit(
+            "expansion_joint",
+            "joint",
+            json!({"reference_state":"prestressed","reference_rotation_x":q(0.1,"rad")}),
+        );
+        apply(&mut editor, actor, &change);
+        let row = editor.model().get("joint").unwrap();
+        assert_eq!(row.quantity("reference_rotation_x").unwrap().value, 0.1);
+        assert_eq!(row.text("reference_state"), Some("prestressed"));
+    }
+}

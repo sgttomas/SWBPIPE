@@ -806,3 +806,50 @@ fn a_detach_example_checks_both_section_identities_before_editing() {
         assert!(files.open().is_err());
     }
 }
+
+#[test]
+fn a_provider_can_offer_a_closed_choice_of_record_kinds_for_creation_or_deletion() {
+    let folder = Resources::new();
+    for action in ["create", "delete"] {
+        let mut example = json!({"target":"fitting","record":"bend"});
+        if action == "create" {
+            example["target"] = json!("part");
+            example["position"] = json!(0);
+            example["values"] = json!({"radius":{"value":1.,"unit":"m"}});
+        }
+        let spec = json!({"name":"choose_record","description":"Choose a fitting",
+            "effect":{"action":action,"record":["bend","tee"]},"example":example});
+        folder.write("choice.json", &spec);
+        assert!(folder.open().is_ok());
+        for kinds in [
+            json!([]),
+            json!(["bend", "bend"]),
+            json!(["bend", "project"]),
+            json!(["bend", "unavailable"]),
+            json!(["tee", "valve"]),
+            json!("bend"),
+        ] {
+            let mut invalid = spec.clone();
+            invalid["effect"]["record"] = kinds;
+            folder.write("choice.json", &invalid);
+            assert!(folder.open().is_err(), "{invalid}");
+        }
+        let mut missing = spec.clone();
+        missing["example"].as_object_mut().unwrap().remove("record");
+        folder.write("choice.json", &missing);
+        assert!(folder.open().is_err());
+        let mut wrong = spec.clone();
+        wrong["example"]["record"] = json!("other");
+        folder.write("choice.json", &wrong);
+        assert!(folder.open().is_err());
+        if action == "create" {
+            let mut different = spec.clone();
+            different["example"]["record"] = json!("tee");
+            folder.write("choice.json", &different);
+            assert!(folder
+                .open()
+                .unwrap_err()
+                .contains("Invalid example for tee.radius"));
+        }
+    }
+}
