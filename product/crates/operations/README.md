@@ -1,17 +1,61 @@
 # Native model operations
 
-The editor in this crate still takes the earlier 0.9.0 input. It checks
-an operation, calculates a preview, and returns a changed document only
-when the edit succeeds. The batch entry uses a private working copy.
-Its version check rejects engineering records at both entries, including
-during a preview. The application and assistant have no editor caller
-here yet.
+Use `editor::Editor` to change the open [engineering model](../model-records/MODEL.md).
+The native caller opens a catalogue from the application's installed
+`declarations` directory and supplies the validated model once. A second
+open document can provide its own write and validation methods through
+`Document`. With only a model open, pass `()` for the second document.
 
-Use the earlier entry only to compare behavior during the transfer.
-Its approval fields and actor restrictions belong to the old contract.
-The shared operation list for the open engineering model, direct edits
-by both actors, and the history of those edits are still to come.
-A built crate does not establish that those features are available.
+An operation supplies a change identity, a name and its arguments.
+For example, this request changes the name of an existing node.
+
+```json
+{
+  "id": "change-1",
+  "operation": "rename_node",
+  "arguments": {"target": "node", "values": {"name": "Outlet"}}
+}
+```
+
+The native caller passes the author and request identity separately.
+`check` previews the changes without publishing them. `apply` makes
+them directly. Either accepts one operation or a nonempty JSON array.
+Each step acts on the previous step's state and validates its result.
+A failure at any step leaves both open documents unchanged. Each receipt
+identifies the change, request, author, operation and target and records
+the affected entries with their origins.
+
+The installed operations cover labels on nodes, lines and supports,
+source notes and confirmation of an entered value. Refer to
+[the declarations](declarations/) for the names and examples. An edit to
+a note leaves the entered value's origin, author and pending mark intact.
+A person can clear the mark by changing the value or confirming it.
+Re-entering the same value leaves its source intact.
+
+## Adding an operation
+
+A declaration carries one unique operation name, its description,
+an effect and an example the test caller can exercise. Install its JSON
+file beside the existing declarations. The record kind and fields of a
+model edit must exist in the model catalogue. The caller cannot supply a
+replacement document, set an origin, write a kept attribute, or choose
+an asset path. A second document validates its own entries on a private
+copy. A provider must keep copies independent and do no file I/O in a
+write or validation method.
+
+The example check builds an integration caller in a disposable checkout.
+It adds and removes two sample declarations in both orders. Each build
+runs from an isolated copy of the executable and resources with the
+original declarations unavailable. The check also runs with an extra
+stale file, a repeated name and a missing example.
+
+## Historical comparison
+
+The earlier editor accepts only 0.9.0 documents. Its old receipt fields,
+actor restrictions and geometry refusals support comparisons during the
+transfer. Those calls cannot edit engineering records. The remaining
+operations, the application and assistant callers, and undo and redo
+still require their own implementations.
 
 ## Where the checks live
 
@@ -36,5 +80,5 @@ Python environment and a full Git history.
 ```sh
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-operations
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-operations --all-features --all-targets
-python3 -B -m unittest product.checks.operation_transfer
+python3 -B -m unittest product.checks.operation_transfer product.checks.operation_examples
 ```

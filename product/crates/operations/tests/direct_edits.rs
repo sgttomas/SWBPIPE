@@ -295,3 +295,127 @@ fn every_refusal_keeps_the_open_document() {
         assert_eq!(editor.model().stored(), snapshot);
     }
 }
+
+#[test]
+fn notes_and_confirmations_leave_the_actual_origin_and_unchanged_fields_alone() {
+    let catalogue = catalogue();
+    let library = Origin::Library {
+        file: "trial.json".into(),
+        version: "2".into(),
+        content_sha256: "a".repeat(64),
+        record: "trial".into(),
+    };
+    for origin in [
+        library,
+        Origin::Proposed {
+            proposal: "candidate".into(),
+        },
+        Origin::Carried {
+            record: "end".into(),
+            field: "x".into(),
+        },
+    ] {
+        let mut initial = document().records().clone();
+        let node = initial.records.iter_mut().find(|r| r.id == "node").unwrap();
+        let entry = node.fields.get_mut("x").unwrap().entered.as_mut().unwrap();
+        entry.source.origin = origin.clone();
+        let mut editor =
+            Editor::new(&catalogue, Model::from_records(initial).unwrap(), ()).unwrap();
+        let original = editor.model().get("node").unwrap().fields["y"].clone();
+        for (i, (who, kind, note)) in [
+            (Author::Assistant, "set_source_note", Some("Selection")),
+            (Author::Person, "remove_source_note", None),
+            (Author::Assistant, "confirm_value", None),
+            (Author::Person, "confirm_value", None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut arguments = json!({"target":"node","field":"x"});
+            if let Some(text) = note {
+                arguments["note"] = json!(text);
+            }
+            let mut change = call(kind, arguments);
+            change["id"] = json!(format!("edit-{i}"));
+            let receipt = apply(&mut editor, who, change);
+            let node = editor.model().get("node").unwrap();
+            assert_eq!(node.fields["y"], original);
+            let source = &node.fields["x"].entered.as_ref().unwrap().source;
+            assert_eq!(source.author, Author::Assistant);
+            assert_eq!(source.origin, origin);
+            assert_eq!(source.note.as_deref(), note);
+            assert_eq!(source.pending, i != 3);
+            assert_eq!(receipt[0]["author"], json!(who));
+            if i == 3 {
+                let confirmation = source.confirmation.as_ref().unwrap();
+                assert_eq!(confirmation.by, Author::Person);
+                assert_eq!(confirmation.change, "edit-3");
+            } else {
+                assert!(source.confirmation.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn untrusted_calls_cannot_select_authorship_or_replace_kept_bytes() {
+    let catalogue = catalogue();
+    for actor in BOTH {
+        let mut data = document().records().clone();
+        let node = data.records.iter_mut().find(|r| r.id == "node").unwrap();
+        let entry = node.fields.get_mut("x").unwrap().entered.as_mut().unwrap();
+        entry.source.origin = Origin::Imported {
+            file: "example.pcf".into(),
+            record: "node:1".into(),
+        };
+        entry.source.author = Author::Person;
+        entry.source.pending = false;
+        let imported = entry.source.origin.clone();
+        let mut editor = Editor::new(&catalogue, Model::from_records(data).unwrap(), ()).unwrap();
+        let label = call(
+            "rename_support",
+            json!({"target":"support","values":{"name":"Outlet guide"}}),
+        );
+        let before = editor.model().stored().to_owned();
+        for key in [
+            "id",
+            "author",
+            "request",
+            "origin",
+            "accepted",
+            "requires_user_acceptance",
+            "confirmation",
+            "pending",
+            "source",
+            "model",
+            "pack",
+            "path",
+            "kept",
+        ] {
+            let mut forged = label.clone();
+            forged["arguments"][key] = json!("forged");
+            let wire = forged.to_string();
+            assert!(editor.check(actor, "one", &wire).is_err(), "{key}");
+            assert!(editor.apply(actor, "one", &wire).is_err(), "{key}");
+            assert_eq!(editor.model().stored(), before);
+        }
+        let note = call(
+            "set_source_note",
+            json!({"target":"node","field":"x","note":"The file states this value"}),
+        );
+        apply(&mut editor, actor, note);
+        let source = &editor.model().get("node").unwrap().fields["x"]
+            .entered
+            .as_ref()
+            .unwrap()
+            .source;
+        assert_eq!(source.origin, imported);
+        assert_eq!(source.author, Author::Person);
+        assert!(!source.pending);
+        assert!(source.confirmation.is_none());
+        assert_eq!(
+            editor.model().get("support").unwrap().kept,
+            document().get("support").unwrap().kept
+        );
+    }
+}
