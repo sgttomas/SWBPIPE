@@ -182,9 +182,6 @@ pub(super) fn check_span(model: &Model, row: &Record) -> Result<(), String> {
     if row.kind == "bend" && row.quantity("radius").is_some() && row.quantity("angle").is_some() {
         check_arc(row, chord)?;
     }
-    if row.kind == "expansion_joint" {
-        super::joint::check(model, row)?;
-    }
     Ok(())
 }
 
@@ -196,7 +193,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
         "bend" => bend(row),
         "branch" | "tee" | "olet" => branch(row),
-        "expansion_joint" => Ok(()),
+        "expansion_joint" => super::joint::check(model, row),
         kind if is_rigid_family_kind(kind) => rigid(row),
         _ => Err(format!("No component placement for {}", row.kind)),
     }
