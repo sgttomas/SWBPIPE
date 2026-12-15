@@ -136,3 +136,26 @@ pub fn get<'a>(data: &'a mut Draft, id: &str) -> &'a mut Record {
     }
     data.records.iter_mut().find(|r| r.id == id).unwrap()
 }
+
+pub fn suspended(family: &str) -> Draft {
+    let mut data = loaded(1000.);
+    let mut hanger = row("support", "hanger");
+    text(&mut hanger, "family", family);
+    text(&mut hanger, "node", "tip");
+    text(&mut hanger, "hanger_type", family);
+    text(&mut hanger, "source_reference", "invented suspension");
+    q(&mut hanger, "travel", 0.25, "m");
+    if family == "constant_effort_support" {
+        list(&mut hanger, "restraints", &["UZ"]);
+        q(&mut hanger, "constant_load", 125., "N");
+    } else {
+        list(&mut hanger, "restraints", &[]);
+        q(&mut hanger, "installed_load", 250., "N");
+        q(&mut hanger, "cold_load", 220., "N");
+        q(&mut hanger, "hot_load", 190., "N");
+        q(&mut hanger, "spring_stiffness", 14200., "N/m");
+        text(&mut hanger, "stiffness_axis", "UZ");
+    }
+    data.records.push(hanger);
+    data
+}

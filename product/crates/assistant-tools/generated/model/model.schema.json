@@ -3064,6 +3064,35 @@
       ],
       "type": "object"
     },
+    "Field_translation": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "UX",
+                "UY",
+                "UZ"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_treatment": {
       "additionalProperties": false,
       "properties": {
@@ -6379,6 +6408,12 @@
         "fields": {
           "additionalProperties": false,
           "properties": {
+            "cold_load": {
+              "$ref": "#/$defs/Field_force"
+            },
+            "constant_load": {
+              "$ref": "#/$defs/Field_force"
+            },
             "direction_x": {
               "$ref": "#/$defs/Field_dimensionless"
             },
@@ -6403,8 +6438,17 @@
             "hardware": {
               "$ref": "#/$defs/Field_text"
             },
+            "hot_load": {
+              "$ref": "#/$defs/Field_force"
+            },
             "installed_load": {
               "$ref": "#/$defs/Field_force"
+            },
+            "load_side_review_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "movement_limit": {
+              "$ref": "#/$defs/Field_length"
             },
             "name": {
               "$ref": "#/$defs/Field_text"
@@ -6445,11 +6489,17 @@
             "source_name": {
               "$ref": "#/$defs/Field_text"
             },
+            "source_reference": {
+              "$ref": "#/$defs/Field_text"
+            },
             "source_symbol": {
               "$ref": "#/$defs/Field_text"
             },
             "spring_stiffness": {
               "$ref": "#/$defs/Field_linear_stiffness"
+            },
+            "stiffness_axis": {
+              "$ref": "#/$defs/Field_translation"
             },
             "tags": {
               "$ref": "#/$defs/Field_tags"

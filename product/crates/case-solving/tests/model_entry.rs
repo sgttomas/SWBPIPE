@@ -127,3 +127,31 @@ fn opening_an_invalid_hanger_never_reaches_a_solve() {
         }
     }
 }
+
+#[test]
+fn valid_hangers_and_an_explicit_guide_reach_their_own_laws() {
+    let mut guided = loaded(1000.);
+    let mut guide = row("support", "hanger");
+    text(&mut guide, "family", "guide");
+    text(&mut guide, "node", "tip");
+    list(&mut guide, "restraints", &["UZ"]);
+    guided.records.push(guide);
+    let rigid = Model::from_records(guided).unwrap();
+    for mode in [
+        PreviewSolverMode::SparseInteractive,
+        PreviewSolverMode::DenseScrutiny,
+    ] {
+        let guided = solve(&rigid, mode);
+        let tip = |answer: &Value| reading(answer, "result:disp:tip:uz", "tip", "mm");
+        assert_eq!(tip(&guided), 0.0);
+        for family in [
+            "spring_hanger",
+            "variable_spring_hanger",
+            "constant_effort_support",
+        ] {
+            let model = Model::from_records(suspended(family)).unwrap();
+            let response = solve(&model, mode);
+            assert_ne!(tip(&response), tip(&guided), "{family}");
+        }
+    }
+}

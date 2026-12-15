@@ -116,32 +116,75 @@ fn member(row: &Record, model: &Model) -> Result<Value, String> {
 }
 
 fn support(row: &Record) -> Result<Value, String> {
-    check_fields(
-        row,
-        &[
-            "node",
-            "family",
-            "restraints",
-            "source_name",
-            "source_symbol",
-            "source_frame",
-        ],
-    )?;
     let family = row.text("family").ok_or_else(|| missing(row, "family"))?;
-    if !["anchor", "guide", "line_stop"].contains(&family) {
-        return Err(format!(
-            "support[{}].family {family} has no rigid mapping",
-            row.id
-        ));
+    let mut active = vec![
+        "node",
+        "family",
+        "restraints",
+        "source_name",
+        "source_symbol",
+        "source_frame",
+    ];
+    let mut input = map([
+        ("node", required(row, "node")?),
+        ("family", value(family)),
+        ("restraints", required(row, "restraints")?),
+    ]);
+    match family {
+        "anchor" | "guide" | "line_stop" => {}
+        "variable_spring_hanger" | "spring_hanger" | "constant_effort_support" => {
+            active.extend([
+                "hanger_type",
+                "travel",
+                "movement_limit",
+                "source_reference",
+                "load_side_review_reference",
+                "hardware",
+            ]);
+            let mut hanger = map([
+                ("hanger_type", required(row, "hanger_type")?),
+                ("source_reference", required(row, "source_reference")?),
+            ]);
+            if family == "constant_effort_support" {
+                active.push("constant_load");
+                hanger["constant_load"] = required(row, "constant_load")?;
+            } else {
+                active.extend([
+                    "installed_load",
+                    "cold_load",
+                    "hot_load",
+                    "spring_stiffness",
+                    "stiffness_axis",
+                ]);
+                for key in ["installed_load", "cold_load", "hot_load"] {
+                    hanger[key] = required(row, key)?;
+                }
+                hanger["stiffness"] = map([
+                    ("dof", required(row, "stiffness_axis")?),
+                    ("value", required(row, "spring_stiffness")?),
+                ]);
+            }
+            for (source, member) in [
+                ("travel", "travel_range"),
+                ("movement_limit", "movement_limit"),
+                ("load_side_review_reference", "load_side_review_reference"),
+                ("hardware", "manufacturer_reference"),
+            ] {
+                if let Some(data) = row.entered(source) {
+                    hanger[member] = value(data);
+                }
+            }
+            input["hanger"] = hanger;
+        }
+        _ => {
+            return Err(format!(
+                "support[{}].family {family} has no straight static mapping",
+                row.id
+            ))
+        }
     }
-    Ok(identified(
-        row,
-        map([
-            ("node", required(row, "node")?),
-            ("family", value(family)),
-            ("restraints", required(row, "restraints")?),
-        ]),
-    ))
+    check_fields(row, &active)?;
+    Ok(identified(row, input))
 }
 
 fn point(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), String> {
@@ -209,7 +252,7 @@ fn case(row: &Record, model: &Model) -> Result<Value, String> {
 }
 
 impl Model {
-    /// Input for the existing exact solver on straight pipes, rigid restraints
+    /// Input for the existing exact solver on straight pipes, restraints, hangers
     /// and explicit point actions. The returned data is a transient projection.
     pub fn straight_static_input(&self) -> Result<Value, String> {
         let project = &self.records().project;

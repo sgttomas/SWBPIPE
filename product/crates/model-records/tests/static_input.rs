@@ -203,7 +203,9 @@ fn an_unmapped_mechanical_input_cannot_fall_out_of_a_straight_solve() {
         text(get(&mut next, "anchor"), "family", family);
         let result = input(next);
         if family == "rest" {
-            assert!(result.unwrap_err().contains("has no rigid mapping"));
+            assert!(result
+                .unwrap_err()
+                .contains("has no straight static mapping"));
         } else {
             assert_eq!(result.unwrap()["model"]["supports"][0]["family"], family);
         }
@@ -259,4 +261,63 @@ fn offered_category_does_not_affect_the_load_case_or_its_result_basis() {
         },
     );
     assert_eq!(input(data).unwrap(), expected);
+}
+
+#[test]
+fn a_rigid_family_never_replaces_a_hanger_or_supplies_its_missing_properties() {
+    for kind in [
+        "spring_hanger",
+        "variable_spring_hanger",
+        "constant_effort_support",
+    ] {
+        let mut data = suspended(kind);
+        let constant = kind == "constant_effort_support";
+        let request = input(data.clone()).unwrap();
+        let row = &request["model"]["supports"][1];
+        assert_eq!(row["family"], kind);
+        let hanger = &row["hanger"];
+        assert_eq!(hanger["hanger_type"], kind);
+        assert_eq!(hanger["source_reference"], "invented suspension");
+        assert_eq!(hanger["travel_range"], json!({"value":0.25,"unit":"m"}));
+        let mut keys = vec!["hanger_type", "source_reference"];
+        if constant {
+            assert!(hanger.get("stiffness").is_none());
+            assert_eq!(hanger["constant_load"], json!({"value":125.0,"unit":"N"}));
+            keys.push("constant_load");
+        } else {
+            assert!(hanger.get("constant_load").is_none());
+            for (name, n) in [
+                ("installed_load", 250.),
+                ("cold_load", 220.),
+                ("hot_load", 190.),
+            ] {
+                assert_eq!(hanger[name], json!({"value":n,"unit":"N"}));
+                keys.push(name);
+            }
+            assert_eq!(
+                hanger["stiffness"],
+                json!({"dof":"UZ","value":{"value":14200.0,"unit":"N/m"}})
+            );
+            keys.extend(["stiffness_axis", "spring_stiffness"]);
+        }
+        for key in keys {
+            let mut missing = data.clone();
+            get(&mut missing, "hanger").fields.remove(key).unwrap();
+            assert_eq!(
+                input(missing).unwrap_err(),
+                format!("support[hanger].{key} is missing")
+            );
+        }
+        let row = get(&mut data, "hanger");
+        row.fields.remove("travel");
+        q(row, "movement_limit", 40., "mm");
+        text(row, "hardware", "test hardware");
+        text(row, "load_side_review_reference", "review");
+        let alternative = input(data).unwrap();
+        let hanger = &alternative["model"]["supports"][1]["hanger"];
+        assert!(hanger.get("travel_range").is_none());
+        assert_eq!(hanger["movement_limit"], json!({"value":40.0,"unit":"mm"}));
+        assert_eq!(hanger["manufacturer_reference"], "test hardware");
+        assert_eq!(hanger["load_side_review_reference"], "review");
+    }
 }

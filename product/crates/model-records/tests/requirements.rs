@@ -105,6 +105,8 @@ fn elements_carry_both_planes_and_run_specific_material_and_weight_data() {
 
 #[test]
 fn supports_and_each_case_have_distinct_parameters_and_overrides() {
+    fields("support","cold_load:force hot_load:force constant_load:force stiffness_axis:translation movement_limit:length travel:length source_reference:text load_side_review_reference:text");
+    domain("translation", Form::Choice, "UX UY UZ");
     fields("support","family:family node:node_ref number:text name:text tags:tags direction_x:dimensionless direction_y:dimensionless direction_z:dimensionless restraints:restraints");
     fields("support","gap:length friction_coefficient:dimensionless normal_support:friction_normal spring_stiffness:linear_stiffness installed_load:force hanger_type:hanger_type snubber_response:snubber_response snubber_stiffness:linear_stiffness hardware:text");
     domain("family",Form::Choice,"anchor guide line_stop rest gap friction linear_spring variable_spring_hanger spring_hanger constant_effort_support snubber undefined");
