@@ -200,7 +200,12 @@ impl Split {
         data.records.extend([node, tail]);
         data.records.extend(added);
         for row in &mut data.records {
-            expand(row, &companions, author);
+            super::authoring::extend_lists(
+                row,
+                &["elements", "members", "spans", "loads", "resisted_loads"],
+                author,
+                |ids| expanded(ids, &companions),
+            );
             if row.id != id && before.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
             }
@@ -235,31 +240,6 @@ fn expanded(ids: &[String], companions: &BTreeMap<String, String>) -> Vec<String
         }
     }
     list
-}
-
-pub(super) fn expand(row: &mut Record, companions: &BTreeMap<String, String>, author: Author) {
-    for key in [
-        "elements",
-        "members",
-        "spans",
-        "loads",
-        "resisted_loads",
-        "pressure_regions",
-    ] {
-        if let Some(old) = row.list(key) {
-            let new = expanded(old, companions);
-            if new != old {
-                set(row, key, Datum::List(new), author);
-            }
-        }
-    }
-    if let Some(Datum::List(list)) = row
-        .fields
-        .get_mut("resisted_loads")
-        .and_then(|f| f.offered.as_mut())
-    {
-        *list = expanded(list, companions);
-    }
 }
 
 struct Cut<'a> {
@@ -330,7 +310,8 @@ impl Cut<'_> {
             && ["x", "y", "z"].iter().any(|key| {
                 let start = self.from.quantity(key).unwrap();
                 start.unit != q.unit && start.value != self.node.quantity(key).unwrap().value
-            }) {
+            })
+        {
             0.
         } else {
             from_cut

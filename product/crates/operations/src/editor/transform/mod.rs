@@ -167,10 +167,17 @@ impl Run {
                     }
                 }
             }
-            if row.kind == "case" {
-                super::split::expand(row, &copies, author);
-            } else if row.kind == "line" {
-                append(row, &copies, author);
+            if ["case", "line"].contains(&row.kind.as_str()) {
+                super::authoring::extend_lists(
+                    row,
+                    &["elements", "loads", "resisted_loads", "pressure_regions"],
+                    author,
+                    |items| {
+                        let mut list = items.to_vec();
+                        list.extend(items.iter().filter_map(|id| copies.get(id).cloned()));
+                        list
+                    },
+                );
             }
             if row.id != target && model.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
@@ -279,20 +286,6 @@ fn targets(row: &Record, selected: &Ids) -> (Values, Values) {
         other.clear();
     }
     (chosen, other)
-}
-
-fn append(line: &mut Record, copies: &Names, author: Author) {
-    if let Some(items) = line.list("elements") {
-        let mut list = items.to_vec();
-        list.extend(items.iter().filter_map(|id| copies.get(id).cloned()));
-        if list != items {
-            write_fields(
-                line,
-                &Values::from([("elements".into(), Datum::List(list))]),
-                author,
-            );
-        }
-    }
 }
 
 fn remap(row: &Record, changes: &mut Values, copies: &Names) {
