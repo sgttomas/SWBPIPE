@@ -231,52 +231,78 @@ fn direction_checks_agree_for_wire_and_typed_inputs() {
         }
     }
     let trials = [
-        (json!({"direction":null}), dm::SUPPORT_DIRECTION_INVALID),
+        (
+            json!({"direction":null}),
+            dm::SUPPORT_DIRECTION_INVALID,
+            "three finite numbers",
+        ),
         (
             json!({"direction":{"x":0.0,"y":-0.0,"z":0.0}}),
             dm::SUPPORT_DIRECTION_ZERO,
+            "non-zero vector",
         ),
         (
             json!({"family":"anchor"}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "explicit line_stop",
         ),
         (
             json!({"family":null}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "explicit line_stop",
         ),
         (
             json!({"nonlinear":{}}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "nonlinear member",
         ),
         (
             json!({"restraints":["RX"]}),
             dm::SUPPORT_DIRECTION_ROTATIONAL_UNSUPPORTED,
+            "rotational DOF",
         ),
         (
             json!({"restraints":["RZ","UY"]}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "exactly one DOF",
         ),
         (
             json!({"restraints":["?"]}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "exactly one DOF",
         ),
         (
             json!({"restraints":[]}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "exactly one DOF",
         ),
         (
             json!({"family":"snubber","restraints":["UX","UZ"]}),
             dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+            "snubber only with exactly one translational restraint",
         ),
     ];
-    for (patch, code) in trials {
+    for (patch, code, reason) in trials {
         let mut s = directed("spring", "UZ");
         s.as_object_mut()
             .unwrap()
             .extend(patch.as_object().unwrap().clone());
         let found = expected_finding(&json!({"supports":[s]}), code, "supports[0].direction");
         assert_eq!(found.refs, ["S"]);
+        assert!(found.message.contains(reason), "{}", found.message);
     }
+    let mut repeated = directed("line_stop", "UX");
+    repeated["restraints"] = json!(["UX", "ux"]);
+    assert!(findings(&json!({"supports":[repeated]})).is_empty());
+    repeated["family"] = json!("snubber");
+    let issue = expected_finding(
+        &json!({"supports":[repeated]}),
+        dm::SUPPORT_DIRECTION_RECORD_UNSUPPORTED,
+        "supports[0].direction",
+    );
+    assert!(issue
+        .message
+        .contains("exactly one translational restraint"));
     let mut hanger = directed("variable_spring_hanger", "UZ");
     hanger["hanger"] = json!({"stiffness":{"dof":"uz","value":{"value":40,"unit":"N/m"}}});
     assert!(findings(&json!({"supports":[hanger]})).is_empty());
@@ -298,7 +324,7 @@ fn direction_checks_agree_for_wire_and_typed_inputs() {
 fn snubber_stiffness_belongs_to_the_single_acted_translation() {
     let mut s = directed("snubber", "UY");
     s.as_object_mut().unwrap().remove("direction");
-    s["stiffness"] = json!({"dof":"uy","value":{"value":20,"unit":"N/m"}});
+    s["stiffness"] = json!({"dof":"uy","value":{"value":0.5,"unit":"N/m"}});
     assert!(findings(&json!({"supports":[s]})).is_empty());
     let mut found = dm::MemberFindings::default();
     let mut parsed: PreviewSupport = serde_json::from_value(s.clone()).unwrap();
@@ -369,6 +395,13 @@ fn combination_edges_use_the_declared_basis_and_report_each_cycle_once() {
     assert_eq!(cycles[0].refs, ["B", "C"]);
     assert!(cycles[0].message.contains("`B`, `C`"));
     assert_eq!(cycles[1].refs, ["self"]);
+    let mut reversed = source.clone();
+    reversed["combinations"].as_array_mut().unwrap().swap(0, 2);
+    let ordered = findings(&reversed);
+    assert_eq!(ordered.len(), 2);
+    assert_eq!(ordered[0].path, "combinations[0]");
+    assert_eq!(ordered[0].refs, ["C", "B"]);
+    assert_eq!(ordered[1], cycles[1]);
     let mut m = model(document());
     m.load_cases = serde_json::from_value(source["load_cases"].clone()).unwrap();
     m.combinations = serde_json::from_value(rows).unwrap();
@@ -536,10 +569,12 @@ fn condition_quantities_and_lookup_fail_at_the_authored_field() {
         assert_eq!((errors[0].code, errors[0].path.as_str()), (code, path));
         assert!(errors[0].message.contains(path) || code == "EMPTY_ID");
     }
-    let copy = source["condition_sets"][0].clone();
+    let mut copy = source["condition_sets"][0].clone();
+    copy["id"] = json!("set:source");
     let duplicated = json!({"condition_sets":[copy,copy,copy]});
     let error = expected_finding_without_path(&duplicated, "DUPLICATE_ID", "condition_sets[1].id");
-    assert_eq!(error.refs, ["run"]);
+    assert_eq!(error.refs, ["set:source"]);
+    assert_eq!(error.id, "diagnostic:id:condition-set:set-source");
     let repeated = json!({"condition_sets":[{"id":"run","provenance":"test","conditions":[{"key":"summer"},{"key":"summer"}]}]});
     expected_finding(
         &repeated,

@@ -493,13 +493,15 @@ fn combinations_findings(views: &[CombinationView<'_>], load_cases: &[&str], fou
         }
     }
     // Why: Each cycle needs one finding at the first record of its strongly connected component.
-    let reach: Vec<Vec<bool>> = (0..views.len()).map(|from| reachable(&edges, from)).collect();
+    let reach: Vec<HashSet<usize>> = (0..views.len()).map(|from| reachable(&edges, from)).collect();
     let mut reported = vec![false; views.len()];
     for first in 0..views.len() {
-        if reported[first] || !reach[first][first] {
+        if reported[first] || !reach[first].contains(&first) {
             continue;
         }
-        let members: Vec<usize> = (0..views.len()).filter(|&other| reach[first][other] && reach[other][first]).collect();
+        let members: Vec<usize> = (0..views.len())
+            .filter(|&other| reach[first].contains(&other) && reach[other].contains(&first))
+            .collect();
         for &member in &members {
             reported[member] = true;
         }
@@ -511,12 +513,11 @@ fn combinations_findings(views: &[CombinationView<'_>], load_cases: &[&str], fou
     }
 }
 
-fn reachable(edges: &[Vec<usize>], from: usize) -> Vec<bool> {
-    let mut seen = vec![false; edges.len()];
+fn reachable(edges: &[Vec<usize>], from: usize) -> HashSet<usize> {
+    let mut seen = HashSet::new();
     let mut stack = edges[from].clone();
     while let Some(next) = stack.pop() {
-        if !seen[next] {
-            seen[next] = true;
+        if seen.insert(next) {
             stack.extend(edges[next].iter().copied());
         }
     }
