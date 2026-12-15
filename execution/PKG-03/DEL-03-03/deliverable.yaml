@@ -79,6 +79,10 @@ needs:
       and the case it names (REQ-015, AC-015, VER-014).
   - from: DEL-05-01
     condition: >-
+      IF-02 identifies the operating condition for each quantity separately.
+      Resolve the quantities the case uses (REQ-001), retaining the targets
+      of any direct loads. Do not silently override a conflicting assignment
+      to the same quantity on the same element.
       IF-02 represents test pressure, contents and applicable temperature
       independently or by explicit reuse. It distinguishes an offered spring
       setting from a choice by either actor and represents per-support

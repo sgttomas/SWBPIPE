@@ -5,7 +5,10 @@ Use `model::Model::open` on the original text of an editable model.
 inputs. A validated record can still need an answer before a solve.
 `changed` and `changed_text` return a new validated state and check the
 project identity and the original attributes on surviving records.
-The operations that make a change own its author, request and source.
+These ordinary edits reject kept attributes on newly added records.
+Import, splitting and restoration require their own checks on the
+complete proposed state. The operations that make a change own its
+author, request and source.
 
 Read `Record::entered` for an answer. An offer can remain beside an
 entered value and never supplies one. The source of an applied library

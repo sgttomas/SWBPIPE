@@ -205,15 +205,30 @@ Choices that define the product:
   explain why the combination cannot be formed under PRD/REQ-018.
   No combination rule withholds a case solve (DEL-04-01 AC-006).
 - Put the temperature, pressure and contents of an operating condition on
-  its assignment to a particular run. A test has its own assignment per
-  run and case. Each explicit reuse points to the operating assignment
-  for that run. Neither an operating condition nor the test limits the set
-  of loads in a case. A list of no pressure regions is an answer. Omitting
-  it leaves the question open.
+  its assignment to a particular element. A case names the condition it
+  uses for each quantity separately. Selecting a temperature cannot
+  select a pressure as a side effect. A test has its own assignment per
+  element and case. Each explicit reuse points to the operating assignment
+  for that element. Reusing contents covers both the name and density.
+- A direct load and a condition remain identifiable separately. The records
+  give neither precedence over the other. Resolve the actual targets at
+  case solving (DEL-03-03). A list of no pressure regions is an answer.
+  Omitting it leaves the question open.
+- A case identifies its use of added weight and wind exposure separately.
+  Keep the signed axis and force per length of an added weight. A wind
+  load can identify whole elements and multiple exposed spans on a single
+  element, with start and end fractions measured from its start. Preserve
+  the difference between no choice and an explicitly empty list.
+- An offered hanger setting is still unanswered. The straight static
+  entry can use the existing hanger law only when each applicable case
+  explicitly selects it for that hanger. DEL-03-03 owns the other
+  behaviours and the separate resolution of cases.
 - Keep the bare-weight choice on the element. A shared section must not
   choose a weight for all its uses. The imported and section-derived
   alternatives, their units, the chosen basis and the gravity used for
-  conversion stay distinct. A bend holds both flexibility factors, and
+  conversion stay distinct. The conversion basis describes the source
+  quantity. It must agree with the selected weight's unit when both
+  are present. A bend holds both flexibility factors, and
   each intensification record names a place and both planes.
 - Keep a mill tolerance as the person entered it. A length gives the
   absolute wall reduction that the earlier solver accepted. A quantity
@@ -234,11 +249,23 @@ Choices that define the product:
   the file contents because two files can have the same name and version.
   Only a person imports. A proposal or a library source survives application
   by the assistant, with authorship and the pending mark stored separately.
+  The source of a carried or proposed value identifies what was used at
+  entry. It must survive deletion of the earlier row or expiry of the
+  proposal. DEL-05-02 checks the source when applying the change.
+- A line orders its elements. An element belongs to at most one line.
+  If both sides state membership they must agree. Node positions give
+  the geometry. A layout offset keeps the displacement as entered for
+  the row (PRD/REQ-006). The layout operation puts the node at the
+  previous position plus that displacement in its stated unit
+  (DEL-10-02 AC-002). The solver reads a position only once.
 - Preserve the identities and order of the ends of an imported component,
   its nominal sizes as labels, and its original attributes and file references.
   Branch connections, instruments and caps retain their kinds. An open
-  branch connection and an unclassified component remain distinct. Neither
-  an equipment connection nor a nozzle implies a restraint.
+  branch connection and an unclassified component remain distinct. An
+  open branch end precludes a claim that its connection is joined. Neither
+  an equipment connection nor a nozzle implies a restraint. Ordinary edits
+  cannot introduce kept attributes. DEL-05-02 owns their preservation on
+  both parts of a split and DEL-05-03 their restoration on undo.
 - The window reads model types through the application core's TypeScript
   client. Keep its declaration in `product/app/generated/model/` and the
   tool schema in `product/crates/assistant-tools/generated/model/`.

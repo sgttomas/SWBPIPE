@@ -45,8 +45,8 @@ needs:
       and identity unchanged (DEL-05-01: REQ-002, AC-002, AC-003, AC-004).
       Each case and combination holds the category given it, one of the five
       or any other name, on that record and no other (REQ-001, REQ-002;
-      AC-001, AC-002; VER-001, VER-002). DEL-05-01 holds no category
-      until someone gives one.
+      AC-001, AC-002; VER-001, VER-002). DEL-05-01 can hold a case or
+      combination without a category until someone gives one.
   - from: DEL-05-01
     condition: >-
       IF-02's records of what proposals are made from and put into: operating
