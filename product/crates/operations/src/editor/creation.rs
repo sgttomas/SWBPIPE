@@ -48,25 +48,33 @@ pub(super) fn check_quantity(
     dimension: Dimension,
     range: Range,
 ) -> Result<(), String> {
-    if let Some(q) = row.quantity(key) {
-        let raw = to_value(q).unwrap();
-        let result = match range {
-            Range::Positive => rich_authoring::quantity(&raw, dimension, true),
-            Range::Nonnegative => rich_authoring::nonnegative(&raw, dimension),
-            Range::Signed => {
-                rich_authoring::quantity(&raw, dimension, false).map_err(|mut error| {
-                    error.message =
-                        "The signed component must be finite after unit conversion".into();
-                    error
-                })
-            }
-        };
-        let normalized = result.map_err(|e| format!("{}.{key}: {}", row.id, e.message))?;
-        if normalized == 0. && q.value != 0. {
-            return Err(format!("{}.{key} underflows in the solver basis", row.id));
-        }
+    if row.entered(key).is_some() {
+        normalized(row, key, dimension, range)?;
     }
     Ok(())
+}
+
+pub(super) fn normalized(
+    row: &Record,
+    key: &str,
+    dimension: Dimension,
+    range: Range,
+) -> Result<f64, String> {
+    let q = row.quantity(key).ok_or_else(|| missing(row, key))?;
+    let raw = to_value(q).unwrap();
+    let result = match range {
+        Range::Positive => rich_authoring::quantity(&raw, dimension, true),
+        Range::Nonnegative => rich_authoring::nonnegative(&raw, dimension),
+        Range::Signed => rich_authoring::quantity(&raw, dimension, false).map_err(|mut error| {
+            error.message = "The signed component must be finite after unit conversion".into();
+            error
+        }),
+    };
+    let normalized = result.map_err(|e| format!("{}.{key}: {}", row.id, e.message))?;
+    if normalized == 0. && q.value != 0. {
+        return Err(format!("{}.{key} underflows in the solver basis", row.id));
+    }
+    Ok(normalized)
 }
 
 pub(super) fn section(row: &Record) -> Result<(), String> {
@@ -189,10 +197,21 @@ pub(super) fn weight_dimension(row: &Record, field: &str) -> Result<Dimension, S
 
 pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     span(model, row, true)?;
-    let id = required(row, "section")?;
-    section(model.get(id).unwrap())?;
-    let id = required(row, "material")?;
-    material(model.get(id).unwrap())?;
+    for key in ["section", "material"] {
+        required(row, key)?;
+    }
+    carried(model, row)
+}
+
+pub(super) fn carried(model: &Model, row: &Record) -> Result<(), String> {
+    for link in ["section", "outlet_section", "branch_section"] {
+        if let Some(id) = row.text(link) {
+            section(model.get(id).unwrap())?;
+        }
+    }
+    if let Some(id) = row.text("material") {
+        material(model.get(id).unwrap())?;
+    }
     if row.entered("entered_weight").is_some() {
         weight_dimension(row, "entered_weight")?;
     }
@@ -292,6 +311,7 @@ pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
         "node" => position(row).map(drop),
         "pipe" => pipe(model, row),
+        "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
         kind if super::component::is_component(kind) => super::component::check(model, row),
         "section" => section(row),

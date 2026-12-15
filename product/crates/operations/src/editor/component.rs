@@ -12,7 +12,7 @@ pub(super) fn is_component(kind: &str) -> bool {
             .any(|member| member == kind)
 }
 
-fn present(row: &Record, keys: &[&str]) -> Result<(), String> {
+pub(super) fn present(row: &Record, keys: &[&str]) -> Result<(), String> {
     for &key in keys {
         if row.entered(key).is_none() {
             return Err(missing(row, key));
@@ -50,6 +50,19 @@ fn vector(row: &Record, name: &str, needed: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn weight(row: &Record) -> Result<(), String> {
+    let Some(weight) = row.quantity("component_weight") else {
+        return vector(row, "centre_of_gravity", false);
+    };
+    let dim = if unit_by_symbol(&weight.unit, Dimension::Mass).is_ok() {
+        Dimension::Mass
+    } else {
+        Dimension::Force
+    };
+    check_quantity(row, "component_weight", dim, Range::Positive)?;
+    vector(row, "centre_of_gravity", true)
+}
+
 fn rigid(row: &Record) -> Result<(), String> {
     present(
         row,
@@ -60,14 +73,6 @@ fn rigid(row: &Record) -> Result<(), String> {
         ],
     )?;
     lengths(row, &["rigid_body_length", "end_a_size", "end_b_size"])?;
-    let weight = row.quantity("component_weight").unwrap();
-    let dim = if unit_by_symbol(&weight.unit, Dimension::Mass).is_ok() {
-        Dimension::Mass
-    } else {
-        Dimension::Force
-    };
-    check_quantity(row, "component_weight", dim, Range::Positive)?;
-    vector(row, "centre_of_gravity", true)?;
     if row.kind == "reducer" {
         vector(row, "eccentric_offset", false)?;
         if row.entered("outlet_wall_thickness").is_some()
@@ -141,68 +146,26 @@ fn bend(row: &Record) -> Result<(), String> {
     factor(row, "flexibility_out_of_plane")
 }
 
-fn connector(model: &Model, row: &Record) -> Result<(), String> {
-    let replaced = required(row, "replaces_span")?;
-    let pipe = model.get(replaced).unwrap();
-    let ends = |r: &Record| {
-        [
-            r.text("from_node").map(String::from),
-            r.text("to_node").map(String::from),
-        ]
-    };
-    let joint = ends(row);
-    let mut span = ends(pipe);
-    if joint != span {
-        span.reverse();
-        if joint != span {
-            return Err(format!("{} does not join the ends of {replaced}", row.id));
-        }
-    }
-    if model
-        .records()
-        .records
+pub(super) fn check_span(model: &Model, row: &Record) -> Result<(), String> {
+    let oriented = ["local_y_x", "local_y_y", "local_y_z"]
         .iter()
-        .any(|other| other.id != row.id && other.text("replaces_span") == Some(replaced))
-    {
-        return Err(format!("{replaced} is already replaced"));
-    }
-    present(
-        row,
-        &[
-            "motion_basis",
-            "hardware",
-            "pressure_model",
-            "source_reference",
-        ],
-    )?;
-    if row.text("pressure_model") == Some("constant_effective_area_reference_v1") {
-        present(row, &["effective_area", "thrust_basis"])?;
-    }
-    check_quantity(row, "effective_area", Dimension::Area, Range::Positive)?;
-    check_quantity(row, "movement_limit", Dimension::Length, Range::Positive)?;
-    for axis in ["axial", "lateral_y", "lateral_z"] {
-        check_quantity(row, axis, Dimension::LinearStiffness, Range::Positive)?;
-    }
-    for axis in ["torsional", "angular_y", "angular_z"] {
-        check_quantity(row, axis, Dimension::RotationalStiffness, Range::Positive)?;
-    }
-    if row.text("hardware") == Some("explicit_axial_rods_v1")
-        && row.list("rods").unwrap_or_default().is_empty()
-    {
-        return Err(missing(row, "rods"));
-    }
-    for end in ["end_i_offset", "end_j_offset"] {
-        vector(row, end, false)?;
+        .any(|key| row.entered(key).is_some());
+    span(model, row, oriented)?;
+    if row.kind == "expansion_joint" {
+        super::joint::check(model, row)?;
     }
     Ok(())
 }
 
 pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
-    span(model, row, false)?;
+    check_span(model, row)?;
+    super::creation::carried(model, row)?;
+    vector(row, "offset", false)?;
+    weight(row)?;
     match row.kind.as_str() {
         "bend" => bend(row),
         "branch" | "tee" | "olet" => branch(row),
-        "expansion_joint" => connector(model, row),
+        "expansion_joint" => Ok(()),
         kind if is_rigid_family_kind(kind) => rigid(row),
         _ => Err(format!("No component placement for {}", row.kind)),
     }

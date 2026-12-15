@@ -37,6 +37,16 @@ pub(super) fn modify(
         "section" => &["outside_diameter", "wall_thickness", "area"],
         "material" => &["density"],
         "pipe" => &["material"],
+        name if super::component::is_component(name) => &[
+            "material",
+            "section",
+            "outlet_section",
+            "branch_section",
+            "outlet_outside_diameter",
+            "outlet_wall_thickness",
+            "run_size",
+            "header_size",
+        ],
         _ => &[],
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
@@ -64,7 +74,7 @@ pub(super) fn modify(
         }
     }
     if affects_weight {
-        if kind == "pipe" {
+        if kind != "section" && kind != "material" {
             invalidate_weight(row);
         } else {
             let links: &[&str] = if kind == "section" {
@@ -126,6 +136,13 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     let mut incident = BTreeSet::new();
     for pipe in &model.records().records {
         if pipe.kind != "pipe" {
+            if super::component::is_component(&pipe.kind)
+                && ["from_node", "to_node"]
+                    .iter()
+                    .any(|key| pipe.text(key) == Some(&node.id))
+            {
+                super::component::check_span(model, pipe)?;
+            }
             continue;
         }
         if ["from_node", "to_node"]
@@ -188,6 +205,7 @@ pub(super) fn check(
         "node" => check_incident_spans(model, row),
         "pipe" => creation::pipe(model, row),
         "support" => check_restraints(model, row),
+        "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
         kind if super::component::is_component(kind) => super::component::check(model, row),
         _ => Ok(()),

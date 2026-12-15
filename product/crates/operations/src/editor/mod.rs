@@ -6,6 +6,7 @@ mod choices;
 mod component;
 mod creation;
 mod fields;
+mod joint;
 mod support;
 use catalogue::{Edit, ModelEdit};
 

@@ -1,0 +1,54 @@
+{
+  "name": "create_joint_input",
+  "description": "Record joint axes or a tie rod as an independent input to an expansion joint.",
+  "effect": {
+    "action": "create",
+    "record": [
+      "joint_axes",
+      "tie_rod"
+    ]
+  },
+  "example": {
+    "target": "new-frame",
+    "record": "joint_axes",
+    "position": 0,
+    "values": {
+      "xx": {
+        "value": 1,
+        "unit": "1"
+      },
+      "xy": {
+        "value": 0,
+        "unit": "1"
+      },
+      "xz": {
+        "value": 0,
+        "unit": "1"
+      },
+      "yx": {
+        "value": 0,
+        "unit": "1"
+      },
+      "yy": {
+        "value": 1,
+        "unit": "1"
+      },
+      "yz": {
+        "value": 0,
+        "unit": "1"
+      },
+      "zx": {
+        "value": 0,
+        "unit": "1"
+      },
+      "zy": {
+        "value": 0,
+        "unit": "1"
+      },
+      "zz": {
+        "value": 1,
+        "unit": "1"
+      }
+    }
+  }
+}

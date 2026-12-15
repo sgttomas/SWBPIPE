@@ -56,6 +56,10 @@ pub fn document() -> Model {
                 "outside_diameter":q(180.,"mm"),"wall_thickness":q(8.,"mm")}},
             {"kind":"pipe","id":"bound-pipe","source":person,"kept":kept("bound-attr"),"fields":{
                 "section":field(json!("bound-size"))}},
+            {"kind":"joint_axes","id":"spare-frame","source":person,"fields":{
+                "xx":q(1.,"1"),"xy":q(0.,"1"),"xz":q(0.,"1"),
+                "yx":q(0.,"1"),"yy":q(1.,"1"),"yz":q(0.,"1"),
+                "zx":q(0.,"1"),"zy":q(0.,"1"),"zz":q(1.,"1")}},
             {"kind":"bend","id":"fitting","source":person,"kept":kept("original-elbow"),"fields":{
                 "from_node":field(json!("origin")),"to_node":field(json!("end")),
                 "geometry_source":field(json!("Invented bend")),"radius":q(1.,"m"),"angle":q(180.,"deg"),

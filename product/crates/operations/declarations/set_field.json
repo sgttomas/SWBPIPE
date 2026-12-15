@@ -428,12 +428,6 @@
         "stiffness_source_reference",
         "stiffness_measurement_restraints",
         "stiffness_basis_transform_reference",
-        "axial",
-        "lateral_y",
-        "lateral_z",
-        "torsional",
-        "angular_y",
-        "angular_z",
         "effective_area",
         "movement_limit",
         "geometry_source",
@@ -449,6 +443,35 @@
         "distance",
         "in_plane",
         "out_of_plane"
+      ],
+      "joint_axes": [
+        "name",
+        "tags",
+        "notes",
+        "xx",
+        "xy",
+        "xz",
+        "yx",
+        "yy",
+        "yz",
+        "zx",
+        "zy",
+        "zz"
+      ],
+      "tie_rod": [
+        "name",
+        "tags",
+        "notes",
+        "law",
+        "offset_i_x",
+        "offset_i_y",
+        "offset_i_z",
+        "offset_j_x",
+        "offset_j_y",
+        "offset_j_z",
+        "stiffness",
+        "reference_extension",
+        "source_reference"
       ]
     }
   },

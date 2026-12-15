@@ -1,0 +1,15 @@
+{
+  "name": "delete_joint_input",
+  "description": "Remove an unused frame or tie rod.",
+  "effect": {
+    "action": "delete",
+    "record": [
+      "joint_axes",
+      "tie_rod"
+    ]
+  },
+  "example": {
+    "target": "spare-frame",
+    "record": "joint_axes"
+  }
+}
