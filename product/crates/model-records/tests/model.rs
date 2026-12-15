@@ -136,6 +136,7 @@ fn full() -> Draft {
             let value = match (kind.as_str(), name.as_str()) {
                 ("point_load" | "occasional_load", "distance" | "element") => continue,
                 ("support", "family") => text("variable_spring_hanger"),
+                ("support", "constant_load" | "snubber_response" | "snubber_stiffness") => continue,
                 ("case", "resisted_loads") => list(&["seismic_load", "occasional_load"]),
                 ("test_values", "reuse_pressure" | "reuse_contents" | "reuse_temperature") => {
                     continue
@@ -160,6 +161,15 @@ fn full() -> Draft {
         put(&mut interior, "distance", q(7., "m"));
         data.records.push(interior);
     }
+    let mut constant = record("support", "constant");
+    put(&mut constant, "family", text("constant_effort_support"));
+    put(&mut constant, "constant_load", q(42., "N"));
+    data.records.push(constant);
+    let mut snubber = record("support", "snubber");
+    put(&mut snubber, "family", text("snubber"));
+    put(&mut snubber, "snubber_response", text("elastic"));
+    put(&mut snubber, "snubber_stiffness", q(1.3e6, "N/m"));
+    data.records.push(snubber);
     data.records.push(record("case", "other"));
     let mut second = record("test_values", "reused");
     for (name, id) in [
@@ -405,6 +415,67 @@ fn offered_values_are_never_read_as_answers() {
     for (id, name) in &offers {
         let row = after.get(id).unwrap();
         assert_eq!(row.entered(name), row.fields[name].offered.as_ref());
+    }
+}
+
+#[test]
+fn family_specific_inputs_never_define_an_imported_support_or_override_a_guide() {
+    for family in ["anchor", "guide", "undefined"] {
+        let mut row = record("support", "held");
+        for (name, token) in [
+            ("family", family),
+            ("source_name", "as received"),
+            ("source_symbol", "S-1"),
+            ("source_reference", "file reference"),
+            ("name", "label"),
+            ("number", "3"),
+            ("notes", "file note"),
+            ("source_frame", "origin"),
+            ("node", "p"),
+        ] {
+            put(&mut row, name, text(token));
+        }
+        put(&mut row, "restraints", list(&[]));
+        put(&mut row, "tags", list(&["tag"]));
+        let data = draft(vec![
+            row,
+            record("import_frame", "origin"),
+            record("node", "p"),
+        ]);
+        round_trip(&data);
+        for (key, datum) in [
+            ("constant_load", q(1., "N")),
+            ("cold_load", q(1., "N")),
+            ("hot_load", q(1., "N")),
+            ("installed_load", q(1., "N")),
+            ("snubber_response", text("elastic")),
+            ("snubber_stiffness", q(123., "N/m")),
+        ] {
+            let mut invalid = data.clone();
+            put(&mut invalid.records[0], key, datum);
+            let code = if family == "undefined" {
+                "MODEL-UNDEFINED"
+            } else {
+                "MODEL-SUPPORT"
+            };
+            let issue = refuses(invalid, code, &format!("support[held].{key}"));
+            assert!(issue.message.contains(family));
+        }
+    }
+    for (field, datum) in [
+        ("gap", q(1., "mm")),
+        ("spring_stiffness", q(20., "N/m")),
+        ("friction_coefficient", q(0.3, "1")),
+        ("direction_x", q(1., "1")),
+    ] {
+        let mut row = record("support", "import");
+        put(&mut row, "family", text("undefined"));
+        put(&mut row, field, datum);
+        refuses(
+            draft(vec![row]),
+            "MODEL-UNDEFINED",
+            &format!("support[import].{field}"),
+        );
     }
 }
 
@@ -1131,6 +1202,21 @@ fn hydrostatic_inputs_do_not_require_or_inherit_an_operating_condition() {
     put(&mut second, "pressure", q(100., "Pa"));
     data.records.push(second);
     round_trip(&data);
+    let mut named = data.clone();
+    let test = &mut named.records[0];
+    test.fields.remove("contents_density");
+    put(test, "contents_name", text("independent fill"));
+    put(test, "reuse_contents", text("hot"));
+    let problem = refuses(
+        named.clone(),
+        "MODEL-REUSE",
+        "test_values[hydro].reuse_contents",
+    );
+    assert!(problem.message.contains("contents"));
+    named.records[0].fields.remove("reuse_contents");
+    named.records[0].fields.remove("pressure");
+    put(&mut named.records[0], "reuse_pressure", text("hot"));
+    round_trip(&named);
     for (field, reuse, _, _) in &inputs {
         let mut single = data.clone();
         put(&mut single.records[0], reuse, text("hot"));

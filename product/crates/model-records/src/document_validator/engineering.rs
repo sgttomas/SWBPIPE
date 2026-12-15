@@ -312,10 +312,11 @@ impl Validator {
                 .text(key)
                 .filter(|value| MODEL.types[key].of.iter().any(|item| item == *value))
         };
-        let family = choice("family");
-        if let (Some(family), Some(kind)) = (family, choice("hanger_type")) {
-            let variable =
-                |token: &str| ["spring_hanger", "variable_spring_hanger"].contains(&token);
+        let Some(family) = choice("family") else {
+            return;
+        };
+        let variable = |token: &str| ["spring_hanger", "variable_spring_hanger"].contains(&token);
+        if let Some(kind) = choice("hanger_type") {
             if family != kind && !(variable(kind) && variable(family)) {
                 self.problem(
                     record,
@@ -325,17 +326,33 @@ impl Validator {
                 );
             }
         }
-        if family == Some("undefined")
-            && record
-                .list("restraints")
-                .is_some_and(|axes| !axes.is_empty())
-        {
-            self.problem(
-                record,
-                "restraints",
-                "MODEL-UNDEFINED",
-                "An undefined support cannot restrain the pipe".into(),
-            );
+        for key in record.fields.keys() {
+            let compatible = match key.as_str() {
+                "node" | "family" | "name" | "number" | "notes" | "tags" | "source_name"
+                | "source_symbol" | "source_frame" | "source_reference" | "hanger_type" => continue,
+                "restraints" if record.list(key).is_some_and(<[String]>::is_empty) => continue,
+                _ if family == "undefined" => {
+                    self.problem(
+                        record,
+                        key,
+                        "MODEL-UNDEFINED",
+                        "An undefined support cannot supply a restraint property".into(),
+                    );
+                    continue;
+                }
+                "installed_load" | "cold_load" | "hot_load" => variable(family),
+                "constant_load" => family == "constant_effort_support",
+                "snubber_response" | "snubber_stiffness" => family == "snubber",
+                _ => true,
+            };
+            if !compatible {
+                self.problem(
+                    record,
+                    key,
+                    "MODEL-SUPPORT",
+                    format!("Conflicts with family {family}"),
+                );
+            }
         }
     }
 
@@ -365,6 +382,7 @@ impl Validator {
         ] {
             if let Some(source) = record.text(link) {
                 if record.entered(member).is_some()
+                    || (link == "reuse_contents" && record.entered("contents_name").is_some())
                     || known
                         .get(source)
                         .is_some_and(|run| run.text("element") != record.text("element"))
