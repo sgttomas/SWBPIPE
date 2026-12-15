@@ -1,0 +1,388 @@
+//! Validate the editable state before any consumer receives it. Missing
+//! engineering data stays missing until someone supplies it.
+use super::{DocumentDiagnostic, Validator};
+use crate::model::definition::{Domain, Form, Offer, MODEL};
+use crate::model::{Attribution, Author, Datum, Draft, Field, Model, Origin, Record};
+use open_pipe_stress_units::{unit_by_symbol, Dimension};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Findings = Vec<DocumentDiagnostic>;
+
+fn failure(code: &'static str, message: String) -> Findings {
+    let mut checker = Validator { found: Vec::new() };
+    checker.block(code, "", message, Vec::new());
+    checker.found
+}
+
+pub(crate) fn malformed(message: String) -> Findings {
+    failure("MODEL-TEXT", message)
+}
+
+pub(crate) fn invalid_document(text: &str, message: String) -> Findings {
+    let found = failure("MODEL-SHAPE", message);
+    if let Ok(serde_json::Value::Object(root)) = serde_json::from_str(text) {
+        if !root.contains_key("records") {
+            // Why: An old input can explain a refusal but cannot qualify as a product model.
+            let mut checker = Validator { found };
+            checker.document(&root);
+            return checker.found;
+        }
+    }
+    found
+}
+
+pub(super) fn diagnostics(raw: &serde_json::Value) -> Findings {
+    match serde_json::from_value(raw.clone()) {
+        Ok(data) => issues(&data),
+        Err(error) => failure("MODEL-SHAPE", error.to_string()),
+    }
+}
+
+pub(crate) fn validate_records(data: &Draft) -> Result<(), Findings> {
+    outcome(issues(data))
+}
+
+fn outcome(found: Findings) -> Result<(), Findings> {
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(found)
+    }
+}
+
+fn nonblank(text: &str) -> bool {
+    !text.trim().is_empty()
+}
+
+fn unique(values: &[String]) -> bool {
+    let mut used = BTreeSet::new();
+    values
+        .iter()
+        .all(|item| nonblank(item) && used.insert(item))
+}
+
+fn sourced(source: &Attribution) -> bool {
+    let identified = match &source.origin {
+        Origin::Entered => true,
+        Origin::Carried { record, field } => nonblank(record) && nonblank(field),
+        Origin::Imported { file, record } => nonblank(file) && nonblank(record),
+        Origin::Proposed { proposal } => nonblank(proposal),
+        Origin::Library {
+            file,
+            version,
+            record,
+        } => nonblank(file) && nonblank(version) && nonblank(record),
+    };
+    let decision = match (source.author, source.pending, &source.confirmation) {
+        (Author::Person, false, None) | (Author::Assistant, true, None) => true,
+        (Author::Assistant, false, Some(confirmation)) => {
+            confirmation.by == Author::Person && nonblank(&confirmation.change)
+        }
+        _ => false,
+    };
+    identified && decision && source.note.as_deref().is_none_or(nonblank)
+}
+
+type Named<'a> = BTreeMap<&'a str, &'a Record>;
+
+impl Domain {
+    pub fn accepts_unit(&self, symbol: &str) -> bool {
+        self.of.iter().any(|name| {
+            Dimension::from_schema_value(name).is_ok_and(|d| unit_by_symbol(symbol, d).is_ok())
+        })
+    }
+
+    fn accepts(&self, data: &Datum, known: &Named<'_>) -> bool {
+        let reference = |id: &String| {
+            known.get(id.as_str()).is_some_and(|record| {
+                self.of
+                    .iter()
+                    .any(|kind| kind == "*" || kind == &record.kind)
+            })
+        };
+        match (self.form, data) {
+            (Form::Text, Datum::Text(text)) => nonblank(text),
+            (Form::Texts, Datum::List(items)) => unique(items),
+            (Form::Flag, Datum::Flag(_)) => true,
+            (Form::Quantity, Datum::Quantity(q)) => {
+                q.value.is_finite() && self.accepts_unit(&q.unit)
+            }
+            (Form::Choice, Datum::Text(choice)) => self.of.contains(choice),
+            (Form::Set, Datum::List(items)) => {
+                unique(items) && items.iter().all(|v| self.of.contains(v))
+            }
+            (Form::Reference, Datum::Text(id)) => reference(id),
+            (Form::References, Datum::List(ids)) => unique(ids) && ids.iter().all(reference),
+            _ => false,
+        }
+    }
+
+    fn offers(&self, data: &Datum, known: &Named<'_>) -> bool {
+        if !self.accepts(data, known) {
+            return false;
+        }
+        match (self.offer, data) {
+            (Some(Offer::NextNumber), _) => true,
+            (Some(Offer::ProposedCategory), Datum::Text(name)) => {
+                ["sustained", "operating", "expansion", "occasional", "test"]
+                    .contains(&name.as_str())
+            }
+            (Some(Offer::ProposedFactor), Datum::Quantity(q)) => q.value.abs() == 1.0,
+            (Some(Offer::AsDesigned), Datum::Text(name)) => name == "as_designed",
+            (Some(Offer::OccasionalLoads), Datum::List(ids)) => ids.iter().all(|id| {
+                let load = known[id.as_str()];
+                ["seismic_load", "occasional_load"].contains(&load.kind.as_str())
+                    || load.entered("occasional") == Some(&Datum::Flag(true))
+            }),
+            _ => false,
+        }
+    }
+}
+
+fn issues(data: &Draft) -> Findings {
+    let mut check = Validator { found: Vec::new() };
+    if data.schema_version != MODEL.version {
+        check.block(
+            "MODEL-VERSION",
+            "schema_version",
+            format!("Expected model version {}", MODEL.version),
+            Vec::new(),
+        );
+    }
+    let mut known = Named::new();
+    let mut ids = BTreeSet::new();
+    let records = std::iter::once(&data.project).chain(&data.records);
+    for record in records.clone() {
+        known.insert(record.id.as_str(), record);
+        for id in std::iter::once(&record.id).chain(record.kept.iter().map(|a| &a.id)) {
+            if !nonblank(id) || !ids.insert(id) {
+                check.problem(
+                    record,
+                    "id",
+                    "MODEL-IDENTITY",
+                    format!("Missing or repeated identity {id}"),
+                );
+            }
+        }
+    }
+    let mut assignments = BTreeSet::new();
+    for record in records {
+        if std::ptr::eq(record, &data.project) != (record.kind == "project") {
+            check.problem(
+                record,
+                "kind",
+                "MODEL-PROJECT",
+                "A single project record is required".into(),
+            );
+        }
+        check.record(record, &known);
+        let pair = match record.kind.as_str() {
+            "operating_values" => Some(("condition", "element")),
+            "test_values" => Some(("case", "element")),
+            "support_choice" => Some(("case", "support")),
+            _ => None,
+        };
+        if let Some((a, b)) = pair {
+            if let (Some(left), Some(right)) = (record.text(a), record.text(b)) {
+                if !assignments.insert((&record.kind, left, right)) {
+                    check.problem(
+                        record,
+                        b,
+                        "MODEL-ASSIGNMENT",
+                        format!("Repeated assignment for {left} and {right}"),
+                    );
+                }
+            }
+        }
+    }
+    check.found
+}
+
+impl Validator {
+    fn problem(&mut self, record: &Record, field: &str, code: &'static str, reason: String) {
+        let path = format!("{}[{}].{field}", record.kind, record.id);
+        self.block(
+            code,
+            &path,
+            format!("{path} {reason}"),
+            vec![record.id.clone()],
+        );
+    }
+
+    fn record(&mut self, record: &Record, known: &Named<'_>) {
+        let Some(kind) = MODEL.records.get(&record.kind) else {
+            self.problem(record, "kind", "MODEL-KIND", "Unrecognized record".into());
+            return;
+        };
+        if !sourced(&record.source) {
+            self.problem(
+                record,
+                "source",
+                "MODEL-SOURCE",
+                "Invalid record attribution".into(),
+            );
+        }
+        for a in &record.kept {
+            if !kind.kept
+                || !nonblank(&a.file)
+                || !nonblank(&a.source_record)
+                || !nonblank(&a.key)
+                || a.bytes.is_empty()
+            {
+                self.problem(
+                    record,
+                    "kept",
+                    "MODEL-KEPT",
+                    format!("Invalid original attribute {}", a.id),
+                );
+            }
+        }
+        for (key, field) in &record.fields {
+            let Some(name) = kind.fields.get(key) else {
+                self.problem(record, key, "MODEL-FIELD", "Undeclared field".into());
+                continue;
+            };
+            self.field(record, key, field, &MODEL.types[name], known);
+        }
+        match record.kind.as_str() {
+            "support" => self.hanger(record),
+            "case" => self.snubbers(record),
+            "test_values" => self.reuse(record, known),
+            _ => {}
+        }
+    }
+
+    fn field(
+        &mut self,
+        record: &Record,
+        key: &str,
+        field: &Field,
+        domain: &Domain,
+        known: &Named<'_>,
+    ) {
+        if let Some(entry) = &field.entered {
+            if !domain.accepts(&entry.value, known) {
+                self.problem(
+                    record,
+                    key,
+                    "MODEL-VALUE",
+                    format!("Expected {:?} {:?}", domain.form, domain.of),
+                );
+            }
+            if !sourced(&entry.source) {
+                self.problem(
+                    record,
+                    key,
+                    "MODEL-SOURCE",
+                    "Invalid entered-value attribution".into(),
+                );
+            }
+        } else if field.offered.is_none() {
+            self.problem(
+                record,
+                key,
+                "MODEL-EMPTY",
+                "Omit an unanswered field".into(),
+            );
+        }
+        if let Some(offer) = &field.offered {
+            if !domain.offers(offer, known) {
+                self.problem(record, key, "MODEL-OFFER", "Invalid offered value".into());
+            }
+        }
+    }
+
+    fn hanger(&mut self, record: &Record) {
+        let family = record.text("family");
+        if let (Some(family), Some(kind)) = (family, record.text("hanger_type")) {
+            let variable =
+                |token: &str| ["spring_hanger", "variable_spring_hanger"].contains(&token);
+            if family != kind && !(variable(kind) && variable(family)) {
+                self.problem(
+                    record,
+                    "hanger_type",
+                    "MODEL-HANGER",
+                    format!("Conflicts with family {family}"),
+                );
+            }
+        }
+        if family == Some("undefined")
+            && record
+                .list("restraints")
+                .is_some_and(|axes| !axes.is_empty())
+        {
+            self.problem(
+                record,
+                "restraints",
+                "MODEL-UNDEFINED",
+                "An undefined support cannot restrain the pipe".into(),
+            );
+        }
+    }
+
+    fn snubbers(&mut self, record: &Record) {
+        if let Some(field) = record.fields.get("resisted_loads") {
+            let loads = record.list("loads").unwrap_or_default();
+            for data in [record.entered("resisted_loads"), field.offered.as_ref()] {
+                if let Some(Datum::List(resisted)) = data {
+                    if !resisted.iter().all(|id| loads.contains(id)) {
+                        self.problem(
+                            record,
+                            "resisted_loads",
+                            "MODEL-SNUBBER",
+                            "Every resisted load must belong to this case".into(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn reuse(&mut self, record: &Record, known: &Named<'_>) {
+        for (member, link) in [
+            ("temperature", "reuse_temperature"),
+            ("pressure", "reuse_pressure"),
+            ("contents_density", "reuse_contents"),
+        ] {
+            if let Some(source) = record.text(link) {
+                if record.entered(member).is_some()
+                    || known
+                        .get(source)
+                        .is_some_and(|run| run.text("element") != record.text("element"))
+                {
+                    self.problem(
+                        record,
+                        link,
+                        "MODEL-REUSE",
+                        format!("Choose {member} here or reuse it from this run"),
+                    );
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn preserved(previous: &Model, next: &Model) -> Result<(), Findings> {
+    let mut check = Validator { found: Vec::new() };
+    if previous.records().project.id != next.records().project.id {
+        check.problem(
+            &next.records().project,
+            "id",
+            "MODEL-IDENTITY",
+            "Project identity changed".into(),
+        );
+    }
+    for record in &previous.records().records {
+        if let Some(other) = next.get(&record.id) {
+            if other.kept != record.kept {
+                check.problem(
+                    record,
+                    "kept",
+                    "MODEL-KEPT",
+                    "Original attributes are read-only".into(),
+                );
+            }
+        }
+    }
+    outcome(check.found)
+}

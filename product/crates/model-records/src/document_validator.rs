@@ -220,6 +220,9 @@ pub fn validate_model_document(model: &Value) -> Vec<DocumentDiagnostic> {
     let Some(root) = model.as_object() else {
         return Vec::new();
     };
+    if root.contains_key("records") {
+        return engineering::diagnostics(model);
+    }
     let mut checker = Validator { found: Vec::new() };
     checker.document(root);
     checker.found
@@ -325,6 +328,9 @@ fn record_ref(record: &Map<String, Value>, key: &str) -> Vec<String> {
         .map(|id| vec![id.to_string()])
         .unwrap_or_default()
 }
+
+mod engineering;
+pub(crate) use engineering::{invalid_document, malformed, preserved, validate_records};
 
 impl Validator {
     fn push(&mut self, code: &'static str, severity: &'static str, path: &str, message: String, affected_refs: Vec<String>) {
