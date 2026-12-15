@@ -543,3 +543,49 @@ fn material_and_section_carry_across_a_fitting_in_the_native_row_order() {
         );
     }
 }
+
+#[test]
+fn the_layout_can_supply_an_unfinished_run_one_column_at_a_time_and_checks_each_input() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut raw: Value = serde_json::from_str(layout().stored()).unwrap();
+        let rows = raw["records"].as_array_mut().unwrap();
+        let pipe = rows.iter_mut().find(|row| row["id"] == "pipe").unwrap();
+        for field in ["material", "section", "local_y_x", "local_y_y", "local_y_z"] {
+            pipe["fields"].as_object_mut().unwrap().remove(field);
+        }
+        let mut order = Sources::default();
+        order.layout(&["bound-pipe", "pipe"]).unwrap();
+        let start = Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, start.clone(), ())
+            .unwrap()
+            .with_sources(order);
+        let material = carry("pipe", "material");
+        let section = carry("pipe", "section");
+        apply(&mut editor, actor, &json!([material, section]));
+        let after = editor.model().get("pipe").unwrap();
+        assert_eq!(after.text("material"), Some("material"));
+        assert_eq!(after.text("section"), Some("bound-size"));
+        assert!(after.entered("local_y_x").is_none());
+        let mut damaged = raw;
+        let rows = damaged["records"].as_array_mut().unwrap();
+        let previous = rows
+            .iter_mut()
+            .find(|row| row["id"] == "bound-pipe")
+            .unwrap();
+        previous["fields"]["coating_thickness"]["entered"]["value"] = q(-1., "mm");
+        let values = rows.iter_mut().find(|row| row["id"] == "values-a").unwrap();
+        values["fields"]["contents_density"]["entered"]["value"] = q(-1., "kg/m^3");
+        let mut order = Sources::default();
+        order.layout(&["bound-pipe", "pipe"]).unwrap();
+        let mut invalid = Editor::new(&list, Model::open(&damaged.to_string()).unwrap(), ())
+            .unwrap()
+            .with_sources(order);
+        for (row, key) in [
+            ("pipe", "coating_thickness"),
+            ("values-b", "contents_density"),
+        ] {
+            assert!(reject(&mut invalid, actor, &carry(row, key)).contains(key));
+        }
+    }
+}

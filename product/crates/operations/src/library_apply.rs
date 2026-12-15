@@ -637,6 +637,8 @@ pub(crate) mod native {
             return Err("An applied record must hold values".into());
         }
         for (field, value) in &row.values {
+            let member = property(&row.kind, field)
+                .ok_or_else(|| format!("A library cannot set {}.{field}", row.kind))?;
             let domain = kind
                 .fields
                 .get(field)
@@ -644,8 +646,6 @@ pub(crate) mod native {
             if !MODEL.types[domain].accepts_literal(value) {
                 return Err(format!("Invalid library value for {field}"));
             }
-            let member = property(&row.kind, field)
-                .ok_or_else(|| format!("A library cannot set {}.{field}", row.kind))?;
             let raw = serde_json::to_value(value).unwrap();
             if field == "component_weight"
                 && open_pipe_stress_units::unit_by_symbol(

@@ -846,6 +846,8 @@ mod held_records {
         }
         let q = |n, unit: &str| json!({"value":n,"unit":unit});
         for (kind, values) in [
+            ("material", json!({"provenance":"Cannot supply an origin"})),
+            ("bend", json!({"stiffness_scale":q(2.,"1"),"modifier_source":"Invalid family"})),
             ("unknown", json!({"name":"Unrecognized"})),
             ("section", json!({})),
             ("material", json!({"kept":true})),
