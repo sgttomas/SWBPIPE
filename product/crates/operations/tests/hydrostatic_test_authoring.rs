@@ -7,7 +7,7 @@
 //!
 //! Every document is an invented inline fixture at the public
 //! `MODEL_SCHEMA_VERSION`; every value is invented.
-use open_pipe_stress_operation_applier::document_validator::validate_model_document;
+use open_pipe_stress_canonical_json::document_validator::validate_historical_slots;
 use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome};
 use open_pipe_stress_product_physics::operating_conditions::preview_operating_conditions;
 use open_pipe_stress_product_physics::self_weight::{generate_self_weight_operations, SelfWeightRequest, MANUAL_OVERRIDE_METHOD};
@@ -143,7 +143,7 @@ fn applied(model: &Value, intent: &Value) -> (Value, OperationOutcome) {
     let next = outcome.applied_model.clone().unwrap_or_else(|| panic!("not applied: {:?}", records(&outcome)));
     assert_eq!(outcome.validation.application_status, "applied_to_session_model");
     assert!(codes_at(&outcome, "blocking").is_empty(), "{:?}", records(&outcome));
-    assert!(!validate_model_document(&next).iter().any(|d| d.is_blocking()));
+    assert!(!validate_historical_slots(&next).iter().any(|d| d.is_blocking()));
     assert_eq!(bytes(model), original, "the input is never mutated");
     (next, outcome)
 }

@@ -31,9 +31,7 @@
 //!   approximated a transport-invariant hash (Rust + TS twins) are retired —
 //!   the engine rendering IS transport-invariant now.
 //!
-//! Regeneration: expected outcomes are generated from THIS crate (the
-//! contract reference) by running `CORPUS_BLESS=1 cargo test` in this crate
-//! directory. Blessed output requires human review before being relied on.
+//! The original cases are read only. This test cannot replace its own expectations.
 //!
 //! Boundary: all corpus data is invented (PUBLIC_DOMAIN_OR_ORIGINAL); no
 //! protected standards content; no compliance/certification/approval claims.
@@ -41,7 +39,7 @@
 //! Model document 0.9.0 S3a (DEL-02-01 Work `model-document-0.9.0.md` §11): the
 //! condition-set operations' cases are one file in the same case format,
 //! `fixtures/model_operations/condition_set_contract_corpus.json`, run here under
-//! the same comparison rules (bless with `CONDITION_SET_CORPUS_BLESS=1`). It sits
+//! the same comparison rules. It sits
 //! outside `contract_corpus/` because the browser lane counts that directory's
 //! files and runs them against the committed wasm engine, which does not carry
 //! these operations until the desktop engine is rebuilt (S3b).
@@ -259,47 +257,25 @@ fn run_case(case: &Value, case_id: &str) -> OperationOutcome {
 
 #[test]
 fn contract_corpus_cases_match_the_rust_contract_reference() {
-    let bless = std::env::var("CORPUS_BLESS").is_ok();
     for path in case_paths() {
-        let mut case = load_case(&path);
+        let case = load_case(&path);
         let case_id = case["case_id"]
             .as_str()
             .unwrap_or_else(|| panic!("case file {} must carry case_id", path.display()))
             .to_string();
-        if check_or_bless(&mut case, &case_id, bless) {
-            let serialized =
-                serde_json::to_string_pretty(&case).expect("case must re-encode as JSON");
-            fs::write(&path, serialized + "\n").unwrap_or_else(|error| {
-                panic!(
-                    "case file {} must be writable in bless mode: {error}",
-                    path.display()
-                )
-            });
-        }
+        check_case(&case, &case_id);
     }
 }
 
-/// Run one case and compare it with its recorded expectation, or, in bless
-/// mode, record the outcome as the expectation and return true (the caller
-/// writes the file). The comparison rules are the module header's.
-fn check_or_bless(case: &mut Value, case_id: &str, bless: bool) -> bool {
+fn check_case(case: &Value, case_id: &str) {
     let outcome = run_case(case, case_id);
     let projected = semantic_outcome(&outcome);
     let applied_hash = outcome.applied_model.as_ref().map(engine_canonical_hash);
 
-    if bless {
-        case["expected"] = json!({
-            "outcome": projected,
-            "applied_model": outcome.applied_model.clone(),
-            "applied_model_canonical_sha256": applied_hash,
-        });
-        return true;
-    }
-
     let expected = &case["expected"];
     assert!(
         !expected.is_null(),
-        "case {case_id}: expected outcome missing — regenerate with CORPUS_BLESS=1 cargo test and review the diff"
+        "case {case_id} has no recorded outcome"
     );
     assert_eq!(
         projected, expected["outcome"],
@@ -337,16 +313,10 @@ fn check_or_bless(case: &mut Value, case_id: &str, bless: bool) -> bool {
             );
         }
     }
-    false
 }
 
 #[test]
 fn contract_corpus_covers_the_required_kinds_and_block_classes() {
-    if std::env::var("CORPUS_BLESS").is_ok() {
-        // Bless mode rewrites the case files in the sibling test; coverage is
-        // evaluated on the committed expectations in a normal run.
-        return;
-    }
     let mut accepted_kinds: BTreeSet<String> = BTreeSet::new();
     let mut blocked_codes: BTreeSet<String> = BTreeSet::new();
     let mut accepted_dynamic_paths: BTreeSet<&'static str> = BTreeSet::new();
@@ -462,18 +432,17 @@ const CONDITION_SET_BLOCK_CODES: [&str; 8] = [
 /// scope appear as info.
 #[test]
 fn condition_set_corpus_cases_match_the_rust_contract_reference() {
-    let bless = std::env::var("CONDITION_SET_CORPUS_BLESS").is_ok();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONDITION_SET_CORPUS);
-    let mut corpus = load_case(&path);
-    let cases = corpus["cases"].as_array_mut().expect("the corpus file carries a cases array");
+    let corpus = load_case(&path);
+    let cases = corpus["cases"].as_array().expect("the corpus file carries a cases array");
     assert_eq!(cases.len(), EXPECTED_CONDITION_SET_CASES, "condition-set corpus completeness drifted");
     let mut accepted: BTreeSet<String> = BTreeSet::new();
     let mut blocked: BTreeSet<String> = BTreeSet::new();
     let mut warned: BTreeSet<String> = BTreeSet::new();
     let mut carried: BTreeSet<String> = BTreeSet::new();
-    for case in cases.iter_mut() {
+    for case in cases {
         let case_id = case["case_id"].as_str().expect("case_id").to_string();
-        check_or_bless(case, &case_id, bless);
+        check_case(case, &case_id);
         let outcome = &case["expected"]["outcome"];
         if outcome["validation"]["application_status"] == "applied_to_session_model" {
             accepted.insert(case["intent"]["change"]["change_kind"].as_str().unwrap_or_default().to_string());
@@ -488,11 +457,6 @@ fn condition_set_corpus_cases_match_the_rust_contract_reference() {
                 warned.insert(code);
             }
         }
-    }
-    if bless {
-        let serialized = serde_json::to_string_pretty(&corpus).expect("corpus must re-encode as JSON");
-        fs::write(&path, serialized + "\n").expect("corpus file must be writable in bless mode");
-        return;
     }
     for kind in CONDITION_SET_KINDS {
         assert!(accepted.contains(kind), "no accepted condition-set corpus case for `{kind}`");

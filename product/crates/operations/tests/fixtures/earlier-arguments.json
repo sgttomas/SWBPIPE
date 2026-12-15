@@ -1,0 +1,366 @@
+{
+  "admittedOperations": [
+    {
+      "operationKind": "modify",
+      "objectType": "Node",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "position.x",
+        "position.y",
+        "position.z"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Material",
+      "changeKind": "create_material",
+      "fieldPaths": [
+        "materials"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Node",
+      "changeKind": "create_node",
+      "fieldPaths": [
+        "nodes"
+      ]
+    },
+    {
+      "operationKind": "connect",
+      "objectType": "Element",
+      "changeKind": "connect_pipe_run",
+      "fieldPaths": [
+        "pipe_segments"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Support",
+      "changeKind": "create_support",
+      "fieldPaths": [
+        "supports"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Load",
+      "changeKind": "create_load_case",
+      "fieldPaths": [
+        "load_cases"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Load",
+      "changeKind": "create_primitive_load",
+      "fieldPaths": [
+        "primitive_loads"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Load",
+      "changeKind": "update_load",
+      "fieldPaths": [
+        "pressure_regions",
+        "analysis_state",
+        "equivalent_static.wind.exposure"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Model",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "pressure_profile",
+        "reference_configurations"
+      ]
+    },
+    {
+      "operationKind": "insert",
+      "objectType": "Component",
+      "changeKind": "insert_component_symbol",
+      "fieldPaths": [
+        "components"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Component",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "objective_connector.hardware",
+        "objective_connector.pressure_model"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Support",
+      "changeKind": "update_support",
+      "fieldPaths": [
+        "configuration",
+        "provenance_record"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Component",
+      "changeKind": "delete_component",
+      "fieldPaths": [
+        "components"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Support",
+      "changeKind": "delete_support",
+      "fieldPaths": [
+        "supports"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Element",
+      "changeKind": "delete_pipe_run",
+      "fieldPaths": [
+        "pipe_segments"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Node",
+      "changeKind": "delete_node",
+      "fieldPaths": [
+        "nodes"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Project",
+      "changeKind": "set_project_unit",
+      "fieldPaths": [
+        "project.units.length",
+        "project.units.force",
+        "project.units.moment",
+        "project.units.pressure",
+        "project.units.stress",
+        "project.units.temperature",
+        "project.units.angle"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Project",
+      "changeKind": "set_model_setting",
+      "fieldPaths": [
+        "model_settings.node_proximity_tolerance",
+        "model_settings.shear_model"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Material",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "elastic_modulus.value",
+        "shear_modulus.value",
+        "thermal_expansion_coefficient.value",
+        "constitutive_properties",
+        "temperature_points",
+        "expansion_laws"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Material",
+      "changeKind": "delete_material",
+      "fieldPaths": [
+        "materials"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Section",
+      "changeKind": "create_section",
+      "fieldPaths": [
+        "sections"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Section",
+      "changeKind": "delete_section",
+      "fieldPaths": [
+        "sections"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Element",
+      "changeKind": "assign_section",
+      "fieldPaths": [
+        "section_ref"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Element",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "material",
+        "section.outside_diameter.value",
+        "section.wall_thickness.value",
+        "section.corrosion_allowance.value",
+        "section.mill_tolerance.value",
+        "section.material_density.value",
+        "section.contents_density.value",
+        "section.insulation_thickness.value",
+        "section.insulation_density.value"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Component",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "geometry.bend_pipe_ref",
+        "geometry.bend_radius.value",
+        "geometry.bend_angle.value",
+        "geometry.branch_header_pipe_ref",
+        "geometry.branch_branch_pipe_ref",
+        "geometry.branch_run_size.value",
+        "geometry.branch_header_size.value",
+        "geometry.branch_connection_angle.value",
+        "geometry.branch_connection_type",
+        "geometry.rigid_pipe_ref",
+        "geometry.rigid_body_length.value",
+        "geometry.end_a_size.value",
+        "geometry.end_b_size.value",
+        "geometry.weight.value",
+        "geometry.center_of_gravity",
+        "geometry.eccentric_offset",
+        "geometry.stiffness_behavior_reference",
+        "geometry.expansion_joint_pipe_ref",
+        "geometry.effective_area.value",
+        "geometry.movement_limit.value",
+        "geometry.hardware_reference",
+        "geometry.manufacturer_reference",
+        "geometry.pressure_thrust_reference"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Load",
+      "changeKind": "set_field",
+      "fieldPaths": [
+        "equivalent_static.seismic.gravity_acceleration.value",
+        "equivalent_static.seismic.g_factor_x.value",
+        "equivalent_static.seismic.g_factor_y.value",
+        "equivalent_static.seismic.g_factor_z.value",
+        "equivalent_static.wind.pressure.value",
+        "equivalent_static.wind.shape_factor.value",
+        "equivalent_static.wind.direction",
+        "equivalent_static.wind.exposed_pipe_refs"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Load",
+      "changeKind": "delete_load_case",
+      "fieldPaths": [
+        "load_cases"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Combination",
+      "changeKind": "create_combination",
+      "fieldPaths": [
+        "combinations"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "Combination",
+      "changeKind": "create_combination_term",
+      "fieldPaths": [
+        "terms"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "Combination",
+      "changeKind": "delete_combination",
+      "fieldPaths": [
+        "combinations"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "ConditionSet",
+      "changeKind": "create_condition_set",
+      "fieldPaths": [
+        "condition_sets"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "ConditionSet",
+      "changeKind": "update_condition_set",
+      "fieldPaths": [
+        "condition_sets"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "ConditionSet",
+      "changeKind": "delete_condition_set",
+      "fieldPaths": [
+        "condition_sets"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Element",
+      "changeKind": "assign_condition_set",
+      "fieldPaths": [
+        "condition_set_ref"
+      ]
+    },
+    {
+      "operationKind": "modify",
+      "objectType": "Load",
+      "changeKind": "set_load_case_condition_use",
+      "fieldPaths": [
+        "condition_use"
+      ]
+    },
+    {
+      "operationKind": "create",
+      "objectType": "RulePackRef",
+      "changeKind": "add_rule_pack_ref",
+      "fieldPaths": [
+        "rule_pack_refs"
+      ]
+    },
+    {
+      "operationKind": "delete",
+      "objectType": "RulePackRef",
+      "changeKind": "remove_rule_pack_ref",
+      "fieldPaths": [
+        "rule_pack_refs"
+      ]
+    }
+  ],
+  "limits": {
+    "argumentBytes": 28672,
+    "proposalOperations": 16
+  },
+  "change": {
+    "before": 28672,
+    "after": 28672
+  },
+  "recordText": 28672,
+  "restraints": "create/Support/create_support/supports [none; dimensionless; not_present]: node, restraints (at least one of UX..RZ, or [] only for a variable_spring_hanger whose hanger stiffness dof is UX|UY|UZ, or for a nonlinear support whose behavior is one_way or lift_off with dof one of UX..RZ, or gap or friction with dof one of UX|UY|UZ), family"
+}

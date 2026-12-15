@@ -1,36 +1,18 @@
-//! swbpipe-catalog/5 (DEL-16-06 CLM-005, REQ-007, AC-006): the operation kinds
-//! the embedded agent's catalog newly admits, examined at the engine with
-//! scripted agent-authored inputs.
+//! Exercise the earlier assistant route on the invented reference system.
+//! The historical argument limits, admitted operations and actor restrictions
+//! apply only to this comparison against the original engine.
 //!
-//! The route: the committed reference system (`fixtures/reference_system/`,
-//! read, never edited) without the families these kinds enter (the project's
-//! non-length units, the material's temperature points and expansion law, the
-//! sections and every pipe's binding, the reference configuration, the three
-//! cases' pressure regions and analysis states, the two combinations) is the
-//! starting document. Agent-form operations carrying the fixture's own values
-//! enter them, each proposal stamped as the host stamps it (`author_type:
-//! agent`), held to the catalog's admitted rows and argument bound, and applied
-//! as one atomic batch. The result is the reference document byte for byte, and
-//! no component (its modifiers, realization and geometry) changes on the way.
-//!
-//! The rule that does not move: every route by which an agent-authored
-//! operation could write a person-entered value (k, the SIFs, the other
-//! modifiers and their source, bend realization or insertion, a library record
-//! copying modifier members) is refused by the engine with its code, and the
-//! catalog admits none of them. The person's entries in `authoring.json` are
-//! the values attempted.
-//!
-//! This is a route check with scripted inputs. It does not show that the agent
-//! builds the reference system or completes a use case: the geometry,
-//! components, supports and generated loads are the fixture's, and k and the
-//! SIFs are the person's. All data are invented.
+//! The batch starts without the values it will enter. The resulting document
+//! must match the reference byte for byte, including every component.
+//! The tests also exercise the previous refusals for bend factors, component
+//! modifiers and library records that supplied those fields.
 use open_pipe_stress_operation_applier::{apply_operation, apply_operation_batch, canonical_json, sha256_hex, validate_operation_batch};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
 
-const REFERENCE: &str = include_str!("../../../../fixtures/reference_system/reference_system.json");
-const AUTHORING: &str = include_str!("../../../../fixtures/reference_system/authoring.json");
-const CATALOG: &str = include_str!("../../../../apps/desktop/src-tauri/resources/agent-capability-catalog.json");
+const REFERENCE: &str = include_str!("../../../reference/fixtures/reference_system/reference_system.json");
+const AUTHORING: &str = include_str!("../../../reference/fixtures/reference_system/authoring.json");
+const CATALOG: &str = include_str!("fixtures/earlier-arguments.json");
 // The host stamp the desktop applies (its vitest binds embeddedAgentSession.ts to it).
 const HOST: &str = include_str!("../../../../fixtures/model_operations/agent_w9a_journey.json");
 const K: &str = "OP-BEND-FLEXIBILITY-USER-ENTRY-REQUIRED";
@@ -89,10 +71,10 @@ fn none(kind: &str, object: &str, target: &str, change_kind: &str, path: &str, b
 /// one admitted row and its texts lie within the declared bounds.
 fn catalog_admits(op: &Value) -> bool {
     let catalog = catalog();
-    let change = &catalog["definitions"]["operationIntent"]["properties"]["change"]["properties"];
+    let change = &catalog["change"];
     let chars = |key: &str| op["change"][key].as_str().unwrap().chars().count() as u64;
-    chars("before") <= change["before"]["maxLength"].as_u64().unwrap()
-        && chars("after") <= change["after"]["maxLength"].as_u64().unwrap()
+    chars("before") <= change["before"].as_u64().unwrap()
+        && chars("after") <= change["after"].as_u64().unwrap()
         && catalog["admittedOperations"].as_array().unwrap().iter().any(|row| {
             row["operationKind"] == op["operation_kind"]
                 && row["objectType"] == op["target"]["object_type"]
@@ -274,7 +256,7 @@ fn two_held_texts_of_25000_bytes_are_each_written_by_a_proposal_within_the_argum
     assert_eq!(canonical_json(&written["pressure_regions"]), regions);
     assert_eq!(canonical_json(&written["analysis_state"]), state);
     // Each text is within the bound of one record text; the two together are over the record page.
-    let text_bound = catalog()["definitions"]["record"]["properties"]["before"]["additionalProperties"]["maxLength"].as_u64().unwrap() as usize;
+    let text_bound = catalog()["recordText"].as_u64().unwrap() as usize;
     assert!(TEXT_BYTES <= text_bound && 2 * TEXT_BYTES > 48 * 1024);
 }
 

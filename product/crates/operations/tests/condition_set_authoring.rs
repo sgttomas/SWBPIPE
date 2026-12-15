@@ -7,7 +7,7 @@
 //! solve itself on the same candidate (product_physics' public preview and the
 //! public solve); the applier computes no temperature difference. Every document
 //! is an invented inline fixture at the public `MODEL_SCHEMA_VERSION`.
-use open_pipe_stress_operation_applier::document_validator::{validate_model_document, SLOT_SHAPE};
+use open_pipe_stress_canonical_json::document_validator::{validate_historical_slots, SLOT_SHAPE};
 use open_pipe_stress_operation_applier::{
     apply_operation, apply_operation_batch, canonical_json, sha256_hex, validate_operation, OperationOutcome,
 };
@@ -192,7 +192,7 @@ fn applied(model: &Value, intent: &Value) -> (Value, OperationOutcome) {
     let next = outcome.applied_model.clone().unwrap_or_else(|| panic!("not applied: {:?}", records(&outcome)));
     assert_eq!(outcome.validation.application_status, "applied_to_session_model");
     assert!(blocking(&outcome).is_empty(), "{:?}", records(&outcome));
-    assert!(!validate_model_document(&next).iter().any(|d| d.is_blocking()));
+    assert!(!validate_historical_slots(&next).iter().any(|d| d.is_blocking()));
     assert_eq!(bytes(model), original, "the input is never mutated");
     (next, outcome)
 }
@@ -353,7 +353,7 @@ fn record_operations_refuse_by_name() {
         let outcome = refused(&model, &create_set(&record), code);
         let mut candidate = model.clone();
         candidate["condition_sets"].as_array_mut().unwrap().push(record);
-        let expected: Vec<String> = validate_model_document(&candidate).into_iter().filter(|d| d.is_blocking()).map(|d| format!("{} (at {})", d.message, d.path)).collect();
+        let expected: Vec<String> = validate_historical_slots(&candidate).into_iter().filter(|d| d.is_blocking()).map(|d| format!("{} (at {})", d.message, d.path)).collect();
         let got: Vec<String> = outcome.diagnostics.iter().filter(|d| d.severity == "blocking").map(|d| d.message.clone()).collect();
         assert_eq!(got, expected, "{code}: the validator's findings, verbatim");
     }
@@ -699,7 +699,7 @@ fn an_unrelated_carried_refusal_is_reported_and_does_not_block() {
     // still a solve-time refusal the document validator does not make.
     skewed["supports"][2]["direction"] = RANGE_DIRECTION.clone();
     for (model, code, support) in [(snubbed, "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED", "snub"), (skewed, "SUPPORT_DIRECTION_RANGE_UNSUPPORTED", "spring")] {
-        assert!(!validate_model_document(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
+        assert!(!validate_historical_slots(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
         assert!(solve(&model).to_string().contains(code), "the solve refuses the carried member");
         for intent in [
             create_set(&set_b()),
@@ -728,7 +728,7 @@ fn an_unrelated_carried_refusal_is_reported_and_does_not_block() {
 #[test]
 fn an_edit_of_the_hydrostatic_case_blocks() {
     let model = with_case(with_sets(&[set_a()]), hydrostatic(json!({})));
-    assert!(!validate_model_document(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
+    assert!(!validate_historical_slots(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
     let outcome = refused(&model, &set_use(&model, "HT", &json!({"temperature": "OPE1"})), "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE");
     assert!(warnings(&outcome).iter().any(|(code, _)| code == "OPERATING_CONDITION_SET_MISSING"), "staged findings still warn beside it");
     let (next, outcome) = applied(&model, &set_use(&model, "SUS", &json!({"temperature": "OPE1"})));
@@ -746,7 +746,7 @@ fn an_edit_of_a_set_feeding_the_hydrostatic_case_blocks() {
         with_refs(with_sets(&[set_a(), set_b(), set_c]), &[("P1", "cs:a"), ("P2", "cs:a"), ("P3", "cs:b")]),
         hydrostatic(json!({"condition_use": {"temperature": "OPE1"}})),
     );
-    assert!(!validate_model_document(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
+    assert!(!validate_historical_slots(&model).iter().any(|d| d.is_blocking()), "the document opens and validates");
     let code = "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE";
     let mut relabelled = set_a();
     relabelled["label"] = json!("Line A, relabelled");
@@ -768,7 +768,7 @@ fn an_edit_of_a_set_feeding_the_hydrostatic_case_blocks() {
 fn a_refusal_new_to_the_judgement_blocks() {
     let mut model = with_refs(with_sets(&[set_a()]), &[("P1", "cs:z")]);
     model["supports"][2]["direction"] = RANGE_DIRECTION.clone();
-    assert!(validate_model_document(&model).iter().any(|d| d.is_blocking()), "the before-document does not validate");
+    assert!(validate_historical_slots(&model).iter().any(|d| d.is_blocking()), "the before-document does not validate");
     refused(&model, &create_set(&json!({"id": "cs:z", "provenance": PROV})), "SUPPORT_DIRECTION_RANGE_UNSUPPORTED");
     // The same create on the valid document meets the skew as carried.
     let mut skew = with_sets(&[set_a()]);
@@ -956,7 +956,7 @@ fn an_authored_document_saves_and_reopens_byte_for_byte() {
     let reopened: Value = serde_json::from_str(&saved).unwrap();
     assert_eq!(serde_json::to_string_pretty(&reopened).unwrap(), saved, "save and reopen byte for byte");
     assert_eq!(bytes(&reopened), bytes(&document));
-    assert!(validate_model_document(&reopened).is_empty(), "{:?}", validate_model_document(&reopened));
+    assert!(validate_historical_slots(&reopened).is_empty(), "{:?}", validate_historical_slots(&reopened));
     let preview = preview_operating_conditions(&reopened);
     assert_eq!(preview["resolved"], json!(true), "{}", preview["diagnostics"]);
 

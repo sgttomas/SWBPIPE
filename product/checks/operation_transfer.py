@@ -1,0 +1,248 @@
+"""Trace the editor transfer and check the removal of its audit and result readers."""
+from contextlib import redirect_stdout
+from dataclasses import replace
+from io import StringIO
+from pathlib import Path
+import json
+import unittest
+
+from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
+from product.runner.verification.history import history, tree
+
+EARLIER = "core/model_operations/operation_applier/"
+OPERATIONS = "product/crates/operations/"
+RECORDS = "product/crates/model-records/"
+VALIDATOR = {"src/document_validator.rs", "src/document_validator_tests.rs"}
+LEFT = {"src/model_checks.rs", "src/retained_semantics_binding.rs"} | {
+    f"tests/{name}.rs" for name in (
+        "model_checks", "health_one_rule_mixed", "numerical_health", "numerical_reading_corpus",
+        "reader_verdict_binding", "report_readability_blocked", "retained_precision_reader",
+        "retained_precision_semantics")}
+LIBRARY = frozenset(OPERATIONS + folder + "/library_apply.rs" for folder in ("src", "tests"))
+DEPARTURE = ("D-7", "DEL-06-03")
+CATALOG = "apps/desktop/src-tauri/resources/agent-capability-catalog.json"
+
+
+def blob(root, revision, path):
+    return changeset.git(root, "cat-file", "blob", f"{revision}:{path}")
+
+
+def catalog_inputs(data):
+    """Recover the exact argument constraints used by the historical tests."""
+    old = json.loads(data)
+    description, = (tool["description"] for tool in old["tools"] if tool["name"] == "swbpipe_propose_operations")
+    start = description.index("create/Support/create_support/supports")
+    end = description.index("), family", start) + len("), family")
+    definitions = old["definitions"]
+    change = definitions["operationIntent"]["properties"]["change"]["properties"]
+    return {"admittedOperations": old["admittedOperations"],
+            "limits": {key: old["limits"][key] for key in ("argumentBytes", "proposalOperations")},
+            "change": {key: change[key]["maxLength"] for key in ("before", "after")},
+            "recordText": definitions["record"]["properties"]["before"]["additionalProperties"]["maxLength"],
+            "restraints": description[start:end]}
+
+
+def functions(source):
+    for node in hygiene._walk(source):
+        if node.type == "function_item":
+            name = node.child_by_field_name("name").text.removeprefix(b"r#").decode()
+            yield name, node
+
+
+def body(node):
+    """Ignore the name and layout of a copied function, keeping its operators and literal values."""
+    def tokens(child):
+        if child.type in {"line_comment", "block_comment"}:
+            return
+        if not child.child_count:
+            yield child.text.removeprefix(b"r#")
+        for item in child.children:
+            yield from tokens(item)
+    return tuple(tokens(node.child_by_field_name("body")))
+
+
+def removed(root):
+    names = {"retained_semantics_binding", "open_pipe_stress_report_standing",
+             "reader_verdict", "retained_precision", "semantic_contract"}
+    bodies = {}
+    for file in sorted(LEFT | {"src/lib.rs"}):
+        data = blob(root, lineage.BASELINE, EARLIER + file)
+        source = hygiene.parse_source(file, data).root_node
+        if file == "src/lib.rs":
+            for item in source.named_children:
+                if item.type == "use_declaration" and 38 <= item.start_point.row + 1 <= 42:
+                    names.update(n.text.decode() for n in hygiene._walk(item) if n.type == "identifier")
+        for name, node in functions(source):
+            # Why: The original editor embeds native readers and browser wrappers in its library entry.
+            line = node.start_point.row + 1
+            if file == "src/lib.rs" and not (990 <= line <= 1170 or 1255 <= line <= 1266 or 1445 <= line <= 1575):
+                continue
+            if name == "wasm_exports_run_as_outermost_entries":
+                continue
+            if (file == "src/lib.rs" or node.children[0].type == "visibility_modifier"
+                    or (node.prev_named_sibling and node.prev_named_sibling.text == b"#[test]")):
+                names.add(name)
+                bodies[body(node)] = f"{file}:{line} {name}"
+    return names, bodies
+
+
+def detached(path, data, names, bodies):
+    relative = path.removeprefix(OPERATIONS)
+    if relative in LEFT:
+        raise ValueError(f"{path}: excluded file")
+    if not path.endswith(".rs"):
+        return
+    root = hygiene.parse_source(path, data).root_node
+    for _, node in functions(root):
+        if original := bodies.get(body(node)):
+            raise ValueError(f"{path}:{node.start_point.row + 1}: copy of {original}")
+    for node in hygiene._walk(root):
+        if node.type in {"identifier", "type_identifier"} and node.text.removeprefix(b"r#").decode() in names:
+            raise ValueError(f"{path}:{node.start_point.row + 1}: excluded name {node.text.decode()}")
+
+
+def graph(data, directory):
+    """Inspect the resolved closure, including renamed and feature-only dependencies."""
+    packages = {package["id"]: package for package in data["packages"]}
+    target, = (key for key, package in packages.items()
+               if Path(package["manifest_path"]).resolve().parent == directory.resolve())
+    edges = {node["id"]: node["dependencies"] for node in data["resolve"]["nodes"]}
+    pending, seen = {target}, set()
+    while pending:
+        key = pending.pop()
+        seen.add(key)
+        package = packages[key]
+        if (package["name"].replace("-", "_") == "open_pipe_stress_report_standing"
+                or Path(package["manifest_path"]).parts[-3:] == ("reporting", "report_standing", "Cargo.toml")):
+            raise ValueError(f"report standing reachable at {key}")
+        pending.update(set(edges[key]) - seen)
+
+
+class Transfer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[2]
+        cls.head = changeset.commit(cls.root, "HEAD")
+        cls.original = tree(cls.root, lineage.BASELINE)
+        cls.present = tree(cls.root, cls.head)
+        cls.excluded = removed(cls.root)
+
+    def moved(self, file):
+        source = EARLIER + file
+        target = (RECORDS if file in VALIDATOR else OPERATIONS) + file
+        return history(self.root, lineage.BASELINE, self.head, source, target, self.original[source][2])
+
+    def test_history(self):
+        paths = {p[len(EARLIER):] for p in self.original if p.startswith(EARLIER)}
+        remaining = LEFT | {"Cargo.lock"}
+        self.assertEqual(len(paths), 68)
+        self.assertEqual({p[len(EARLIER):] for p in self.present if p.startswith(EARLIER)}, remaining)
+        changed = changeset.git(self.root, "log", "--full-history", "--diff-merges=separate", "--no-renames",
+                                "--diff-filter=AMT", "--format=%H", f"{lineage.BASELINE}..{self.head}", "--", EARLIER)
+        self.assertFalse(changed, "the original tree was edited in place")
+        move, = {self.moved(path) for path in paths - VALIDATOR - remaining}
+        transferred = tree(self.root, move)
+        removed = departures.parse(structure.source(self.root, self.head))[DEPARTURE].state == "closed"
+        for file in sorted(paths):
+            target = EARLIER + file if file in remaining else OPERATIONS + file
+            if file in VALIDATOR:
+                self.moved(file)
+                self.assertIn(RECORDS + file, transferred)
+                continue
+            self.assertEqual(transferred[target], self.original[EARLIER + file], file)
+            if file in remaining:
+                self.assertEqual(self.present[target], self.original[target])
+            else:
+                self.assertNotIn(EARLIER + file, transferred)
+                if target not in LIBRARY or not removed:
+                    self.assertIn(target, self.present)
+
+    def test_departure(self):
+        move = self.moved("src/library_apply.rs")
+        before, after, now = (departures.parse(structure.source(self.root, rev))
+                              for rev in (move + "^", move, self.head))
+        self.assertTrue(structure.parse(structure.source(self.root, move + "^"))[0]["MOD-09"].planned)
+        for revision in (move, self.head):
+            self.assertFalse(structure.parse(structure.source(self.root, revision))[0]["MOD-09"].planned)
+        self.assertEqual(before[DEPARTURE].state, "planned")
+        self.assertEqual(after[DEPARTURE].whole, LIBRARY)
+        self.assertEqual(after[DEPARTURE].paths, LIBRARY)
+        files = set(tree(self.root, move))
+        old, live = {DEPARTURE: before[DEPARTURE]}, {DEPARTURE: after[DEPARTURE]}
+        departures.check(old, live, files)
+        closed = {DEPARTURE: replace(after[DEPARTURE], state="closed", paths=frozenset())}
+        with self.assertRaisesRegex(ValueError, "surviving paths"):
+            departures.check(live, closed, files)
+        for missing in [{path} for path in LIBRARY] + [LIBRARY]:
+            with self.assertRaisesRegex(ValueError, "missing paths"):
+                departures.check(live, live, files - missing)
+        if now[DEPARTURE].state == "live":
+            self.assertEqual(now[DEPARTURE].whole, LIBRARY)
+        else:
+            self.assertEqual(now[DEPARTURE].state, "closed")
+        departures.check(live, {DEPARTURE: now[DEPARTURE]}, set(self.present))
+
+    def test_actual_files(self):
+        files = {path: entry[2] for path, entry in self.present.items() if path.startswith(OPERATIONS)}
+        sources = changeset._blobs(self.root, set(files.values()))
+        for path, sha in files.items():
+            detached(path, sources[sha], *self.excluded)
+        catalog = OPERATIONS + "tests/fixtures/earlier-arguments.json"
+        self.assertEqual(json.loads(blob(self.root, self.head, catalog)),
+                         catalog_inputs(blob(self.root, lineage.BASELINE, CATALOG)))
+
+    def test_planted_copies(self):
+        path = OPERATIONS + "tests/support/deeper/unused.rs"
+        for file in LEFT:
+            data = blob(self.root, lineage.BASELINE, EARLIER + file)
+            with self.assertRaisesRegex(ValueError, "excluded name|copy of"):
+                detached(path, data, *self.excluded)
+        for name in self.excluded[0]:
+            with self.assertRaisesRegex(ValueError, "excluded name"):
+                detached(path, f"pub use x::r#{name} as obsolete;".encode(), *self.excluded)
+        data = blob(self.root, lineage.BASELINE, EARLIER + "src/model_checks.rs")
+        name, node = next((n, fn) for n, fn in functions(hygiene.parse_source(path, data).root_node)
+                          if n == "model_checks_owned")
+        with self.assertRaisesRegex(ValueError, "copy of"):
+            detached(path, node.text.replace(name.encode(), b"renamed", 1), *self.excluded)
+
+    def test_absent_readers_and_audit_constants(self):
+        path = OPERATIONS + "src/nested/omitted.rs"
+        exports = blob(self.root, lineage.BASELINE, EARLIER + "src/lib.rs").splitlines()[37:42]
+        names = [word for word in b" ".join(exports).replace(b",", b" ").split()
+                 if word.startswith(b"MODEL_CHECKS_")]
+        self.assertEqual(len(names), 5)
+        for name in names:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "excluded name"):
+                detached(path, b"pub const " + name + b": usize = 0;", *self.excluded)
+        for module in ("retained_precision", "reader_verdict", "semantic_contract"):
+            for code in (
+                f"fn show() {{ open_pipe_stress_product_physics::result_export::{module}::read(); }}",
+                f"pub use open_pipe_stress_product_physics::result_export::{{{module} as read}};",
+            ):
+                with self.subTest(code=code), self.assertRaisesRegex(ValueError, "excluded name"):
+                    detached(path, code.encode(), *self.excluded)
+        detached(path, b'const TAG: &str = "reader_verdict";', *self.excluded)
+
+    def test_transfer_does_not_claim_extension_examples(self):
+        path = OPERATIONS + selection.DECLARATION
+        checks = selection.parse(path, blob(self.root, self.head, path).decode())
+        transfer, = [c for c in checks if "product.checks.operation_transfer" in c.argv]
+        output = StringIO()
+        with redirect_stdout(output):
+            selection.report(selection.Plan(set(), (transfer,), False, ()), [transfer])
+        self.assertIn("No check yet for extension examples (extensions)", output.getvalue())
+
+    def test_build_graph(self):
+        directory = self.root / OPERATIONS
+        data = workspace.query(self.root / "product", "cargo", "metadata", "--locked", "--all-features",
+                               "--format-version=1")
+        graph(data, directory)
+        sample = {"packages": [{"name": name, "id": name, "manifest_path": str(directory / path / "Cargo.toml")}
+                                for name, path in [("operations", "."), ("library", "lib"),
+                                                   ("open_pipe_stress_report_standing", "other")]],
+                  "resolve": {"nodes": [{"id": "operations", "dependencies": ["library"]},
+                                        {"id": "library", "dependencies": ["open_pipe_stress_report_standing"]},
+                                        {"id": "open_pipe_stress_report_standing", "dependencies": []}]}}
+        with self.assertRaisesRegex(ValueError, "report standing reachable"):
+            graph(sample, directory)

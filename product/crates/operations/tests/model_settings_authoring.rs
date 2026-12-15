@@ -11,8 +11,9 @@
 //! tolerance changes which nodes warn `NODE_NEAR_DUPLICATE`. The models are
 //! #1574's cantilevers (`product_physics/tests/topology_checks_runtime.rs`).
 //! All data are invented.
+use open_pipe_stress_canonical_json::document_validator::validate_historical_slots;
 use open_pipe_stress_operation_applier::{
-    apply_operation, canonical_json, sha256_hex, validate_model_document, validate_operation, OperationOutcome,
+    apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome,
 };
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use serde_json::{json, Value};
@@ -124,7 +125,7 @@ fn applied(model: &Value, intent: &Value) -> (Value, OperationOutcome) {
     assert_eq!(serde_json::to_value(&preview.diff_preview).unwrap(), serde_json::to_value(&outcome.diff_preview).unwrap());
     let next = outcome.applied_model.clone().unwrap();
     assert_eq!(outcome.applied_model_backend_hash.as_deref(), Some(model_hash(&next).as_str()));
-    assert!(validate_model_document(&next).is_empty(), "the result is a valid document");
+    assert!(validate_historical_slots(&next).is_empty(), "the result is a valid document");
     (next, outcome)
 }
 
@@ -233,7 +234,7 @@ fn an_invalid_value_or_unit_is_refused_by_name() {
     let validator_message = |value: Value, unit: &str| {
         let mut authored = model.clone();
         authored["model_settings"] = json!({"node_proximity_tolerance": {"value": value, "unit": unit}});
-        let found = validate_model_document(&authored);
+        let found = validate_historical_slots(&authored);
         assert_eq!(found.len(), 1, "{found:?}");
         (found[0].code, found[0].message.clone())
     };
@@ -342,7 +343,7 @@ fn exact(model: &Value) -> Value {
     model
 }
 fn validator_codes(model: &Value) -> Vec<&'static str> {
-    validate_model_document(model).into_iter().filter(|d| d.is_blocking()).map(|d| d.code).collect()
+    validate_historical_slots(model).into_iter().filter(|d| d.is_blocking()).map(|d| d.code).collect()
 }
 
 #[test]

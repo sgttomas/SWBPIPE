@@ -28,7 +28,7 @@ use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode
 use serde_json::{json, Value};
 
 const FIXTURE: &str = include_str!("../../../../fixtures/model_operations/agent_w9a_journey.json");
-const REFERENCES: &str = include_str!("../../../../validation/references/w9_benchmarks/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/w9_benchmarks/references.json");
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const RELATIVE: f64 = 1.0e-9;
 const CASE: &str = "case:w9";

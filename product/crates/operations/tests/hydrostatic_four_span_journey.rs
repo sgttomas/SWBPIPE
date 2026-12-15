@@ -35,14 +35,14 @@
 //!
 //! The admitted order solves to the held reference rows, with the test
 //! contents entering each pipe's generated weight once.
-use open_pipe_stress_operation_applier::document_validator::validate_model_document;
+use open_pipe_stress_canonical_json::document_validator::validate_historical_slots;
 use open_pipe_stress_operation_applier::{apply_operation, apply_operation_batch, canonical_json, sha256_hex};
 use open_pipe_stress_product_physics::self_weight::{generate_self_weight_operations, SelfWeightGravity, SelfWeightRequest, MANUAL_OVERRIDE_METHOD};
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewModel, PreviewSolverMode};
 use serde_json::{json, Value};
 
 const FIXTURE: &str = include_str!("../../../../fixtures/hydrostatic_test/four_span_test_model.json");
-const REFERENCES: &str = include_str!("../../../../validation/references/hydrostatic_test/references.json");
+const REFERENCES: &str = include_str!("../../../reference/validation/references/hydrostatic_test/references.json");
 const CASE: &str = "HT-4S-TEST";
 const REFERENCE_CASE: &str = "HT-4S-TEST-HELD";
 const HELD: &str = "springs_and_constant_effort";
@@ -90,7 +90,7 @@ fn member(model: &Value, name: &str) -> String {
 fn apply(model: &Value, intent: &Value, what: &str) -> Value {
     let outcome = apply_operation(model, intent, Some(&claim(model)));
     let next = outcome.applied_model.unwrap_or_else(|| panic!("{what} was refused: {:?}", outcome.diagnostics));
-    assert!(!validate_model_document(&next).iter().any(|d| d.is_blocking()), "{what}: the applied document is invalid");
+    assert!(!validate_historical_slots(&next).iter().any(|d| d.is_blocking()), "{what}: the applied document is invalid");
     next
 }
 
@@ -233,7 +233,7 @@ fn assert_held_reference(out: &Value, what: &str) {
 #[test]
 fn the_committed_model_is_valid_and_holds_no_case() {
     let model = fixture();
-    assert!(!validate_model_document(&model).iter().any(|d| d.is_blocking()), "{:?}", validate_model_document(&model));
+    assert!(!validate_historical_slots(&model).iter().any(|d| d.is_blocking()), "{:?}", validate_historical_slots(&model));
     assert_eq!(model["load_cases"], json!([]));
     assert_eq!(model["condition_sets"][0]["id"], "cs:test");
     assert_eq!(model["condition_sets"][0]["conditions"][0]["key"], "HYDRO");
@@ -339,13 +339,11 @@ fn a_missing_self_weight_is_staged_and_one_the_contents_cannot_enter_is_refused(
 // ------------------------------------------------------------------ the reader models
 
 const READER_MODELS: &str = include_str!("../../../../fixtures/hydrostatic_test/four_span_reader_models.json");
-const READER_MODELS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/hydrostatic_test/four_span_reader_models.json");
 /// The two documents' sparse envelopes, as the producer serializes them.
 const READER_RAW_PATHS: [&str; 2] = ["fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json",
     "fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json"];
 const READER_RAW: [&str; 2] = [include_str!("../../../../fixtures/results/hydrostatic_test_journey-sparse_interactive.raw.json"),
     include_str!("../../../../fixtures/results/hydrostatic_test_load_state_twin-sparse_interactive.raw.json")];
-const WRITE_READER_MODELS: &str = "OPENPIPESTRESS_WRITE_HYDROSTATIC_READER_MODELS";
 const ORDINARY: &str = "HT-4S-OPERATING";
 
 /// An ordinary case beside the test case: the self-weight plan for `ORDINARY`
@@ -400,14 +398,11 @@ fn load_state_twin(model: &Value) -> Value {
 /// an ordinary case beside the test case; and their sparse envelopes, committed
 /// as `fixtures/results/hydrostatic_test_*-sparse_interactive.raw.json`. Both
 /// solve in both modes, and the test case reproduces the held reference rows.
-/// Regenerate both with
-/// `OPENPIPESTRESS_WRITE_HYDROSTATIC_READER_MODELS=1`; otherwise the committed
-/// bytes must be current.
 #[test]
 fn the_reader_models_are_current() {
     let journey = [set_region, set_test_condition, select_contents].into_iter().fold(generate_self_weight(&fixture()), |model, step| step(&model));
     let twin = load_state_twin(&add_ordinary_case(&journey));
-    assert!(!validate_model_document(&twin).iter().any(|d| d.is_blocking()), "{:?}", validate_model_document(&twin));
+    assert!(!validate_historical_slots(&twin).iter().any(|d| d.is_blocking()), "{:?}", validate_historical_slots(&twin));
     for (name, model) in [("journey", &journey), ("load and reference-state twin", &twin)] {
         for mode in MODES {
             assert_held_reference(&solve(model, mode), &format!("{name} {mode:?}"));
@@ -424,15 +419,8 @@ fn the_reader_models_are_current() {
     // the raw bytes the producer's envelope serializes to.
     let raw: Vec<(&str, String)> = [(READER_RAW_PATHS[0], &journey), (READER_RAW_PATHS[1], &twin)].into_iter()
         .map(|(path, model)| (path, serde_json::to_string(&solve(model, PreviewSolverMode::SparseInteractive)).unwrap())).collect();
-    if std::env::var_os(WRITE_READER_MODELS).is_some() {
-        std::fs::write(READER_MODELS_PATH, &bytes).unwrap();
-        for (path, text) in &raw {
-            std::fs::write(format!("{}/../../../{path}", env!("CARGO_MANIFEST_DIR")), text).unwrap();
-        }
-        return;
-    }
-    assert!(READER_MODELS == bytes, "fixtures/hydrostatic_test/four_span_reader_models.json is stale; regenerate it with {WRITE_READER_MODELS}=1");
+    assert!(READER_MODELS == bytes, "four-span journey differs from the original reader models");
     for ((path, text), committed) in raw.iter().zip(READER_RAW) {
-        assert!(committed == text, "{path} is stale; regenerate it with {WRITE_READER_MODELS}=1");
+        assert!(committed == text, "{path} differs from the original result");
     }
 }

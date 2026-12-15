@@ -9,7 +9,7 @@ fn claim(m: &Value) -> Value {
 }
 
 fn legacy_model() -> Value {
-    let mut model: Value = serde_json::from_str(include_str!("../../../loads/self_weight_wasm/tests/fixtures/applied_self_weight_v1.json")).unwrap();
+    let mut model: Value = serde_json::from_str(include_str!("../../self-weight-plan/tests/fixtures/applied_self_weight_v1.json")).unwrap();
     model["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().truncate(1);
     // The stored primitive carries only declared members: primitive loads are closed records
     // (silent-drop guard, 2026-10-23), so an extra member would refuse the typed inspection.

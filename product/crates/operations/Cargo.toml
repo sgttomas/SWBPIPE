@@ -1,11 +1,34 @@
 [package]
 name = "swbpipe-operations"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SWBPIPE native model editor"
+publish = false
+
+[lib]
+name = "open_pipe_stress_operation_applier"
+path = "src/lib.rs"
+# `cdylib` exists for the feature-gated wasm32 browser engine build; `rlib`
+# keeps the native library/test path unchanged.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Browser-engine build (DEC-020 / ADR-0001): wasm-bindgen JSON-string exports.
+# Native unit tests call the same exported functions without a browser.
+wasm = ["dep:wasm-bindgen"]
 
 [dependencies]
-swbpipe-units = { package = "open_pipe_stress_units", path = "../units" }
-swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../model-records" }
-swbpipe-solver-kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }
-swbpipe-case-solving = { package = "open_pipe_stress_product_physics", path = "../case-solving" }
+open_pipe_stress_product_physics = { path = "../case-solving" }
+open_pipe_stress_canonical_json = { path = "../model-records" }
+open_pipe_stress_units = { path = "../units" }
+open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# Pinned exactly: the wasm-bindgen CLI version must match the crate version
+# (see docs/BUILD_AND_RELEASE.md and apps/desktop wasm build script).
+wasm-bindgen = { version = "=0.2.123", optional = true }
+
+[dev-dependencies]
+wasm-bindgen = "=0.2.123"

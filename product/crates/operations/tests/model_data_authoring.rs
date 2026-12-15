@@ -8,9 +8,7 @@
 //!
 //! The applier golden (`fixtures/model_document/applier_emitted.json`) holds
 //! one applied document per new operation kind; the schema pytest validates
-//! each against the model format. Regenerate it with
-//! `MODEL_DATA_GOLDEN_BLESS=1 cargo test --test model_data_authoring` and
-//! review the diff. All data are invented.
+//! each against the model format. All data are invented.
 use open_pipe_stress_operation_applier::{
     apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome,
 };
@@ -558,9 +556,7 @@ fn bend_arc_joins_the_incoming_pipe_line() {
     assert_eq!(codes(&outcome), vec![("MODEL-ASSUMPTION-SUBJECT-MISSING", "warning")]);
 }
 
-/// The applier golden: one applied document per new operation kind, each a
-/// complete document the schema pytest validates. Bless with
-/// `MODEL_DATA_GOLDEN_BLESS=1`.
+// Why: The generator description is part of the original bytes.
 #[test]
 fn applier_golden_records_one_document_per_new_operation_kind() {
     let mut base = every_slot();
@@ -612,10 +608,6 @@ fn applier_golden_records_one_document_per_new_operation_kind() {
     });
     let text = serde_json::to_string_pretty(&golden).unwrap() + "\n";
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(GOLDEN_PATH);
-    if std::env::var_os("MODEL_DATA_GOLDEN_BLESS").is_some() {
-        std::fs::write(&path, &text).unwrap();
-        return;
-    }
     let committed = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(committed == text, "{} differs from a fresh emission; regenerate with MODEL_DATA_GOLDEN_BLESS=1 and review the diff", path.display());
+    assert!(committed == text, "{} differs from the original emission", path.display());
 }

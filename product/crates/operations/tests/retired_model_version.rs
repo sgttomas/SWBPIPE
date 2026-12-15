@@ -120,3 +120,44 @@ fn every_non_current_version_is_refused_by_state_on_every_entry() {
     }
     assert_eq!(refused, 2 * 30, "thirty non-current states, two edits each");
 }
+
+#[test]
+fn a_valid_engineering_model_cannot_reach_the_historical_editor() {
+    use open_pipe_stress_canonical_json::model::{definition::MODEL, Model};
+    use open_pipe_stress_operation_applier::validate_operation_batch;
+
+    let source = json!({"author":"person", "pending":false, "origin":{"kind":"entered"}});
+    let document = json!({
+        "schema_version":MODEL.version,
+        "project":{"kind":"project", "id":"project:entry", "source":source, "fields":{}},
+        "records":[]
+    });
+    let live = Model::open(&document.to_string()).unwrap();
+    let hash = claim(&document);
+    let refusal = "MODEL_SCHEMA_VERSION_NEWER_THAN_SUPPORTED";
+    for actor in ["user", "agent"] {
+        let mut intent = shear_intent("project:entry");
+        intent["author_type"] = json!(actor);
+        intent["source"] = json!({
+            "source_channel":"embedded_agent", "source_ref":"request:7", "source_role":actor
+        });
+        for response in [
+            validate_operation(&document, &intent, Some(&hash)),
+            apply_operation(&document, &intent, Some(&hash)),
+        ] {
+            assert!(response.applied_model.is_none());
+            assert!(response.diagnostics.iter().any(|d| d.code == refusal && d.severity == "blocking"));
+        }
+        let batch = json!({"batch_id":"batch:entry", "operations":[intent]});
+        for response in [
+            validate_operation_batch(&document, &batch, Some(&hash)),
+            apply_operation_batch(&document, &batch, Some(&hash)),
+        ] {
+            assert!(response["applied_model"].is_null());
+            assert_eq!(response["validation"]["batch_validation_status"], "blocked");
+            assert!(response["diagnostics"].as_array().unwrap().iter()
+                .any(|d| d["code"] == refusal && d["severity"] == "blocking"));
+        }
+        assert_eq!(live.stored(), Model::open(&document.to_string()).unwrap().stored());
+    }
+}

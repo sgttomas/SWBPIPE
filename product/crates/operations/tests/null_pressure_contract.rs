@@ -4,8 +4,8 @@
 //! pressure-free route; a present current or retired object keeps its designed behaviour.
 //! The applier validates every resulting candidate at its common post-apply boundary, so
 //! an operation that replaces the null member with a valid object still repairs it.
-use open_pipe_stress_operation_applier::document_validator::SLOT_SHAPE;
-use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex, validate_model_document};
+use open_pipe_stress_canonical_json::document_validator::{validate_historical_slots, SLOT_SHAPE};
+use open_pipe_stress_operation_applier::{apply_operation, canonical_json, sha256_hex};
 use serde_json::{json, Value};
 
 fn fixture() -> Value {
@@ -26,7 +26,7 @@ fn raw_intent(object: &str, id: &str, path: &str, before: &str, after: &str) -> 
       "professional_boundary":{"human_review_required":true,"software_makes_compliance_claim":false,"software_makes_certification_claim":false,"software_makes_sealing_claim":false,"software_makes_approval_claim":false,"software_makes_authentication_claim":false}})
 }
 fn null_shape(model: &Value) -> bool {
-    validate_model_document(model).iter().any(|d| d.code == SLOT_SHAPE && d.path == "pressure_contract" && d.is_blocking())
+    validate_historical_slots(model).iter().any(|d| d.code == SLOT_SHAPE && d.path == "pressure_contract" && d.is_blocking())
 }
 fn profile(model: &Value) -> Value {
     json!({"schema_version": model["schema_version"], "pressure_contract": model["pressure_contract"]})
@@ -59,7 +59,7 @@ fn absence_null_current_and_retired_contracts() {
     let mut null = fixture();
     null["pressure_contract"] = Value::Null;
     assert!(null_shape(&null), "a present null is refused by name");
-    let finding = validate_model_document(&null).into_iter().find(|d| d.path == "pressure_contract").unwrap();
+    let finding = validate_historical_slots(&null).into_iter().find(|d| d.path == "pressure_contract").unwrap();
     assert_eq!(finding.code, SLOT_SHAPE);
     // The webview open check (`nullPressureContract.engine.test.ts`) pins the same text.
     assert_eq!(finding.message, "pressure_contract is null; an authored object is required, and absence means the pressure-free route.");
