@@ -929,6 +929,32 @@
       ],
       "type": "object"
     },
+    "Field_digest": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_dimensionless": {
       "additionalProperties": false,
       "properties": {
@@ -957,6 +983,220 @@
               "type": "object",
               "x-dimensions": [
                 "dimensionless"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_angle": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "deg",
+                "rad"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_force": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "N",
+                "kN",
+                "lbf"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_length": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "ft",
+                "in",
+                "m",
+                "mm"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_moment": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "N*m",
+                "kN*m",
+                "lbf*ft",
+                "lbf*in"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_pressure": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "GPa",
+                "MPa",
+                "Pa",
+                "bar",
+                "kPa",
+                "ksi",
+                "psi"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_stress": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "GPa",
+                "MPa",
+                "Pa",
+                "bar",
+                "kPa",
+                "ksi",
+                "psi"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
+    "Field_display_temperature": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "C",
+                "K",
+                "degC",
+                "degF",
+                "degR"
               ]
             }
           },
@@ -2312,6 +2552,37 @@
       ],
       "type": "object"
     },
+    "Field_rule_status": {
+      "additionalProperties": false,
+      "properties": {
+        "entered": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Attribution"
+            },
+            "value": {
+              "enum": [
+                "private_only",
+                "public_permissive",
+                "unknown",
+                "protected_suspected",
+                "invented_non_engineering_example"
+              ]
+            }
+          },
+          "required": [
+            "value",
+            "source"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entered"
+      ],
+      "type": "object"
+    },
     "Field_second_moment_area": {
       "additionalProperties": false,
       "properties": {
@@ -3400,6 +3671,9 @@
         },
         {
           "$ref": "#/$defs/Record_rigid"
+        },
+        {
+          "$ref": "#/$defs/Record_rule_pack_ref"
         },
         {
           "$ref": "#/$defs/Record_section"
@@ -5657,6 +5931,12 @@
             "axes": {
               "$ref": "#/$defs/Field_coordinate_system"
             },
+            "distance": {
+              "$ref": "#/$defs/Field_length"
+            },
+            "element": {
+              "$ref": "#/$defs/Field_element_ref"
+            },
             "force_x": {
               "$ref": "#/$defs/Field_force"
             },
@@ -5822,6 +6102,27 @@
         "fields": {
           "additionalProperties": false,
           "properties": {
+            "display_angle": {
+              "$ref": "#/$defs/Field_display_angle"
+            },
+            "display_force": {
+              "$ref": "#/$defs/Field_display_force"
+            },
+            "display_length": {
+              "$ref": "#/$defs/Field_display_length"
+            },
+            "display_moment": {
+              "$ref": "#/$defs/Field_display_moment"
+            },
+            "display_pressure": {
+              "$ref": "#/$defs/Field_display_pressure"
+            },
+            "display_stress": {
+              "$ref": "#/$defs/Field_display_stress"
+            },
+            "display_temperature": {
+              "$ref": "#/$defs/Field_display_temperature"
+            },
             "gravity": {
               "$ref": "#/$defs/Field_acceleration"
             },
@@ -6135,6 +6436,56 @@
         },
         "kind": {
           "const": "rigid"
+        },
+        "source": {
+          "$ref": "#/$defs/Attribution"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "Record_rule_pack_ref": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": false,
+          "properties": {
+            "checksum": {
+              "$ref": "#/$defs/Field_digest"
+            },
+            "name": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "notes": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "redistribution_status": {
+              "$ref": "#/$defs/Field_rule_status"
+            },
+            "source_notice": {
+              "$ref": "#/$defs/Field_text"
+            },
+            "tags": {
+              "$ref": "#/$defs/Field_tags"
+            },
+            "version": {
+              "$ref": "#/$defs/Field_text"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "id": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "kind": {
+          "const": "rule_pack_ref"
         },
         "source": {
           "$ref": "#/$defs/Attribution"

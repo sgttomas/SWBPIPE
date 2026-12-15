@@ -321,3 +321,43 @@ fn a_rigid_family_never_replaces_a_hanger_or_supplies_its_missing_properties() {
         assert_eq!(hanger["load_side_review_reference"], "review");
     }
 }
+
+#[test]
+fn display_units_and_imported_support_names_do_not_change_loads_or_geometry() {
+    let mut data = loaded(1000.);
+    let expected = input(data.clone()).unwrap();
+    data.records.push(row("import_frame", "axes"));
+    let support = get(&mut data, "anchor");
+    text(support, "source_frame", "axes");
+    text(support, "source_name", "before import");
+    text(support, "source_symbol", "X3");
+    for (dim, unit) in [
+        ("length", "ft"),
+        ("force", "lbf"),
+        ("moment", "lbf*in"),
+        ("pressure", "psi"),
+        ("stress", "psi"),
+        ("angle", "rad"),
+        ("temperature", "degF"),
+    ] {
+        text(&mut data.project, &format!("display_{dim}"), unit);
+    }
+    assert_eq!(input(data).unwrap(), expected);
+}
+
+#[test]
+fn a_member_station_never_turns_into_a_nodal_load() {
+    let mut data = loaded(1000.);
+    get(&mut data, "tip-action").fields.remove("node");
+    for position in ["element", "distance", "both"] {
+        let mut trial = data.clone();
+        let action = get(&mut trial, "tip-action");
+        if position != "distance" {
+            text(action, "element", "pipe");
+        }
+        if position != "element" {
+            q(action, "distance", 100., "mm");
+        }
+        assert!(input(trial).unwrap_err().contains("member-station mapping"));
+    }
+}

@@ -42,12 +42,20 @@ fn value_schema(domain: &Domain) -> Value {
             ("pattern", value(r"\S")),
             ("x-record-kinds", value(&domain.of)),
         ]),
-        Form::Quantity => {
+        Form::RuleStatus => choices(crate::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES),
+        Form::Digest => map([
+            ("type", value("string")),
+            ("pattern", value("^[0-9a-f]{64}$")),
+        ]),
+        Form::Quantity | Form::Unit => {
             let symbols: BTreeSet<&str> = catalog_definitions()
                 .map(|u| u.symbol)
                 .chain(["C"])
                 .filter(|symbol| domain.accepts_unit(symbol))
                 .collect();
+            if domain.form == Form::Unit {
+                return choices(symbols);
+            }
             let mut data = object(
                 map([
                     ("value", map([("type", value("number"))])),

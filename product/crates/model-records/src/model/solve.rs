@@ -191,6 +191,12 @@ fn point(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), String>
     if row.kind != "point_load" {
         return Err(format!("{}[{}] is not a point action", row.kind, row.id));
     }
+    if row.entered("element").is_some() || row.entered("distance").is_some() {
+        return Err(format!(
+            "point_load[{}] requires a member-station mapping",
+            row.id
+        ));
+    }
     if row.text("axes") != Some("model") {
         return Err(format!(
             "point_load[{}].axes requires model coordinates",
@@ -287,7 +293,7 @@ impl Model {
                     ],
                 )?,
                 "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
-                | "import_frame" | "line" => {}
+                | "import_frame" | "line" | "rule_pack_ref" => {}
                 _ => {
                     return Err(format!(
                         "{}[{}] requires a separate solver mapping",

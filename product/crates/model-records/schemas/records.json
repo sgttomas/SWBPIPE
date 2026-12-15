@@ -2,6 +2,15 @@
   "version": "1.0.0",
   "types": {
     "text": {"form": "text"},
+    "display_length": {"form": "unit", "of": ["length"]},
+    "display_force": {"form": "unit", "of": ["force"]},
+    "display_moment": {"form": "unit", "of": ["moment"]},
+    "display_pressure": {"form": "unit", "of": ["pressure"]},
+    "display_stress": {"form": "unit", "of": ["stress"]},
+    "display_temperature": {"form": "unit", "of": ["temperature"]},
+    "display_angle": {"form": "unit", "of": ["angle"]},
+    "digest": {"form": "digest"},
+    "rule_status": {"form": "rule_status"},
     "node_number": {"form": "text", "offer": "next_number"},
     "category": {"form": "text", "offer": "proposed_category"},
     "tags": {"form": "texts"},
@@ -183,6 +192,13 @@
         "near_node_distance": "length",
         "short_element_length": "length",
         "invented_values_statement": "text",
+        "display_length": "display_length",
+        "display_force": "display_force",
+        "display_moment": "display_moment",
+        "display_pressure": "display_pressure",
+        "display_stress": "display_stress",
+        "display_temperature": "display_temperature",
+        "display_angle": "display_angle",
         "moment_reference": "node_ref"
       }
     },
@@ -411,7 +427,10 @@
       "groups": ["identity_labels", "loading", "element_target"],
       "fields": {"temperature": "temperature", "interval": "temperature_interval"}
     },
-    "point_load": {"groups": ["identity_labels", "loading", "force_moment"], "fields": {"node": "node_ref"}},
+    "point_load": {
+      "groups": ["identity_labels", "loading", "force_moment"],
+      "fields": {"node": "node_ref", "element": "element_ref", "distance": "length"}
+    },
     "imposed_motion": {
       "groups": ["identity_labels", "loading"],
       "fields": {
@@ -476,6 +495,10 @@
       "fields": {"combination": "combination_ref", "operand": "result_ref", "factor": "factor"}
     },
     "envelope": {"groups": ["identity_labels", "numbered", "category"], "fields": {"operands": "envelope_operands"}},
+    "rule_pack_ref": {
+      "groups": ["identity_labels"],
+      "fields": {"version": "text", "checksum": "digest", "redistribution_status": "rule_status", "source_notice": "text"}
+    },
     "intended_finding": {
       "groups": ["identity_labels"],
       "fields": {"finding": "text", "concerning": "record_list", "intended": "switch"}

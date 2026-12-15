@@ -233,3 +233,28 @@ fn import_preserves_end_details_and_unclassified_geometry_without_inventing_sect
         }
     }
 }
+
+#[test]
+fn the_carried_operations_have_a_place_for_stations_preferences_and_pack_references() {
+    fields(
+        "point_load",
+        "node:node_ref element:element_ref distance:length",
+    );
+    fields(
+        "rule_pack_ref",
+        "version:text checksum:digest redistribution_status:rule_status source_notice:text",
+    );
+    for dimension in [
+        "length",
+        "force",
+        "moment",
+        "pressure",
+        "stress",
+        "temperature",
+        "angle",
+    ] {
+        let key = format!("display_{dimension}");
+        assert_eq!(MODEL.records["project"].fields[&key], key);
+        domain(&key, Form::Unit, dimension);
+    }
+}

@@ -97,6 +97,14 @@ fn example(domain: &Domain) -> Datum {
         Form::Text => text("Invented example"),
         Form::Flag => Datum::Flag(true),
         Form::Texts => list(&["A", "B"]),
+        Form::RuleStatus => text("invented_non_engineering_example"),
+        Form::Digest => text(&"b".repeat(64)),
+        Form::Unit => text(
+            catalog_definitions()
+                .find(|unit| domain.accepts_unit(unit.symbol))
+                .unwrap()
+                .symbol,
+        ),
         Form::Quantity => {
             let unit = catalog_definitions()
                 .find(|unit| {
@@ -126,6 +134,7 @@ fn full() -> Draft {
         let mut row = record(kind, kind);
         for (name, domain) in &definition.fields {
             let value = match (kind.as_str(), name.as_str()) {
+                ("point_load", "distance" | "element") => continue,
                 ("support", "family") => text("variable_spring_hanger"),
                 ("case", "resisted_loads") => list(&["seismic_load", "occasional_load"]),
                 ("test_values", "reuse_pressure" | "reuse_contents" | "reuse_temperature") => {
@@ -142,6 +151,10 @@ fn full() -> Draft {
             data.records.push(row);
         }
     }
+    let mut interior = record("point_load", "interior");
+    put(&mut interior, "element", text("pipe"));
+    put(&mut interior, "distance", q(7., "m"));
+    data.records.push(interior);
     data.records.push(record("case", "other"));
     let mut second = record("test_values", "reused");
     for (name, id) in [
@@ -1293,4 +1306,53 @@ fn one_weight_selection_and_one_test_support_choice_apply_only_where_entered() {
     duplicate.id = "another".into();
     data.records.push(duplicate);
     refuses(data, "MODEL-ASSIGNMENT", "support_choice[another].support");
+}
+
+#[test]
+fn a_point_can_be_attached_to_a_station_or_node_and_never_both() {
+    let mut data = draft(vec![
+        record("node", "root"),
+        record("pipe", "run"),
+        record("point_load", "F"),
+    ]);
+    let load = &mut data.records[2];
+    put(load, "element", text("run"));
+    put(load, "distance", q(7.0, "m"));
+    put(load, "force_y", q(1000., "N"));
+    let model = round_trip(&data);
+    let action = model.get("F").unwrap();
+    assert_eq!(action.text("element"), Some("run"));
+    assert_eq!(action.quantity("distance").unwrap().value, 7.);
+    put(&mut data.records[2], "node", text("root"));
+    let issue = refuses(data.clone(), "MODEL-LOAD-LOCATION", "point_load[F].node");
+    assert!(issue.message.contains("one location"));
+    data.records[2].fields.remove("element");
+    refuses(data, "MODEL-LOAD-LOCATION", "point_load[F].node");
+}
+
+#[test]
+fn display_units_and_rule_pack_references_keep_their_own_vocabulary() {
+    let mut data = draft(vec![record("rule_pack_ref", "rules")]);
+    put(&mut data.project, "display_length", text("Pa"));
+    refuses(
+        data.clone(),
+        "MODEL-VALUE",
+        "project[project:A].display_length",
+    );
+    put(&mut data.project, "display_length", text("mm"));
+    put(&mut data.records[0], "checksum", text("unknown"));
+    refuses(data.clone(), "MODEL-VALUE", "rule_pack_ref[rules].checksum");
+    put(&mut data.records[0], "checksum", text(&"a".repeat(64)));
+    put(&mut data.records[0], "redistribution_status", text("typo"));
+    refuses(
+        data.clone(),
+        "MODEL-VALUE",
+        "rule_pack_ref[rules].redistribution_status",
+    );
+    put(
+        &mut data.records[0],
+        "redistribution_status",
+        text("unknown"),
+    );
+    round_trip(&data);
 }

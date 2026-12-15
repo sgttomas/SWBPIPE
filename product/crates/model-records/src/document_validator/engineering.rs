@@ -111,6 +111,11 @@ impl Domain {
         };
         match (self.form, data) {
             (Form::Text, Datum::Text(text)) => nonblank(text),
+            (Form::Unit, Datum::Text(symbol)) => self.accepts_unit(symbol),
+            (Form::Digest, Datum::Text(text)) => super::is_sha256_hex(text),
+            (Form::RuleStatus, Datum::Text(status)) => {
+                super::RULE_PACK_REDISTRIBUTION_STATUSES.contains(&status.as_str())
+            }
             (Form::Texts, Datum::List(items)) => unique(items),
             (Form::Flag, Datum::Flag(_)) => true,
             (Form::Quantity, Datum::Quantity(q)) => {
@@ -254,6 +259,14 @@ impl Validator {
             self.field(record, key, field, &MODEL.types[name], known);
         }
         match record.kind.as_str() {
+            "point_load" => {
+                if record.entered("node").is_some()
+                    && (record.entered("element").is_some() || record.entered("distance").is_some())
+                {
+                    self.problem(record, "node", "MODEL-LOAD-LOCATION",
+                        "A point action has one location, either a node or a station along an element".into());
+                }
+            }
             "support" => self.hanger(record),
             "case" => self.snubbers(record),
             "test_values" => self.reuse(record, known),

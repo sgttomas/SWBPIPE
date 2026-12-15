@@ -139,6 +139,13 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                 assert!(line.contains("readonly value: number"));
             }
             Form::Choice => assert_eq!(item["enum"], json!(domain.of)),
+            Form::Digest => assert_eq!(item["pattern"],"^[0-9a-f]{64}$"),
+            Form::Unit => {
+                let names=item["enum"].as_array().unwrap();
+                assert!(!names.is_empty());
+                assert!(names.iter().all(|unit|domain.accepts_unit(unit.as_str().unwrap())));
+            }
+            Form::RuleStatus => assert_eq!(item["enum"],json!(open_pipe_stress_canonical_json::document_validator::RULE_PACK_REDISTRIBUTION_STATUSES)),
             Form::Reference => assert_eq!(
                 *item,
                 json!({"type":"string","pattern":r"\S","x-record-kinds":domain.of})
