@@ -353,6 +353,10 @@ and the destination node. The other end stays fixed. A replacement
 orientation and rechecks absolute stations. Supports and actions on a
 node stay with the node. Resolve a replacement joint, pressure-region
 membership or a terminal at the departing end before moving it.
+An outside pipe can join a pressure region only at a declared terminal.
+Member actions, end factors, wind fractions and assignments stay on
+their pipe. Reconnecting can change their physical positions and the
+length under a full-span load. Check the resulting layout before applying.
 
 `insert_bend_at_corner` identifies the incoming and outgoing straight
 legs and their shared node. Give two new tangent node identities,
@@ -365,8 +369,11 @@ attributes.
 The editor trims each leg by the radius times the tangent of half the
 turn angle. It checks the stored tangent points against the frame
 kernel. The two legs keep their own identities and the arc joins their
-line between them. The legs must agree on the properties the bend
-inherits. Release attachments on the corner or the legs that would
+line between them. The legs must agree on the properties used for the
+bend. New values from those legs belong to the actor inserting the bend
+and appear in the receipt. A marker retains its own stated properties
+and their sources. A conflict with the legs prevents conversion.
+Release attachments on the corner or the legs that would
 need to be located again before trimming them. The receipt includes
 the retired corner, both tangents, both edited legs, the bend and any
 changed line.

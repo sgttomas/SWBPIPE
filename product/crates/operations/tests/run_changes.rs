@@ -463,7 +463,16 @@ fn invalid_turn_inputs_leave_the_corner_and_both_legs_untouched() {
         ] {
             let mut bad = corner();
             bad["arguments"]["corner"][name] = value;
-            reject(&mut editor, actor, &bad);
+            let reason = reject(&mut editor, actor, &bad);
+            if name.starts_with("flexibility_") {
+                assert_eq!(
+                    reason,
+                    "Both flexibility factors must be positive and dimensionless"
+                );
+            }
+            if name == "radius" && bad["arguments"]["corner"][name]["value"] == 0.0 {
+                assert_eq!(reason, "Supply a positive bend radius");
+            }
         }
         let mut duplicate = corner();
         duplicate["arguments"]["target"] = json!("A");
@@ -744,6 +753,137 @@ fn corner_checks_the_outgoing_axis_and_retained_marker_before_replacing_a_joint(
         for (before, to) in [(" C", "other"), ("C", " other")] {
             let message = reject(&mut editor, actor, &move_end("first", "to", before, to));
             assert!(message.contains("original and destination"), "{message}");
+        }
+    }
+}
+
+#[test]
+fn a_new_bends_agreed_properties_belong_to_the_insertion_and_appear_in_the_receipt() {
+    let list = catalogue();
+    let mut raw = draw(false, false, false);
+    let imported = json!({"author":"person","pending":false,"origin":{"kind":"imported","file":"layout.pcf","record":"leg"}});
+    for leg in ["first", "next"] {
+        let fields = &mut row(&mut raw, leg)["fields"];
+        fields["insulation_thickness"] =
+            json!({"entered":{"source":imported,"value":q(12.5,"mm")}});
+        for key in ["section", "material"] {
+            fields[key]["entered"]["source"] = imported.clone();
+        }
+    }
+    let before = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let steps = apply(&mut editor, actor, &corner());
+        let arc = editor.model().get("sweep").unwrap();
+        for key in ["material", "section", "insulation_thickness"] {
+            let v = arc.fields[key].entered.as_ref().unwrap();
+            assert_eq!(v.source, arc.source);
+            assert_eq!(v.source.pending, actor == Author::Assistant);
+            assert_eq!(v.source.author, actor);
+            assert_eq!(steps[0].entries.get(key), Some(v));
+            for leg in ["first", "next"] {
+                let original = &before.get(leg).unwrap().fields[key];
+                assert_eq!(&editor.model().get(leg).unwrap().fields[key], original);
+                assert_eq!(Some(&v.value), before.get(leg).unwrap().entered(key));
+            }
+        }
+        assert_eq!(restore(editor.model(), &steps[0]).stored(), before.stored());
+    }
+}
+
+#[test]
+fn conversion_keeps_a_markers_own_source_and_cannot_silently_change_its_properties() {
+    let list = catalogue();
+    let mut operation = corner();
+    operation["arguments"]["corner"]["mode"] = json!("convert");
+    for actor in AUTHORS {
+        let mut raw = draw(false, false, true);
+        let prior = row(&mut raw, "sweep")["source"].clone();
+        let fields = &mut row(&mut raw, "sweep")["fields"];
+        fields["material"] = json!({"entered":{"value":"material","source":prior}});
+        fields["insulation_density"] = json!({"entered":{"value":q(120.,"kg/m^3"),"source":prior}});
+        let before = Model::open(&raw.to_string()).unwrap();
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let step = apply(&mut editor, actor, &operation);
+        let bend = editor.model().get("sweep").unwrap();
+        for key in ["material", "insulation_density"] {
+            assert_eq!(bend.fields[key], before.get("sweep").unwrap().fields[key]);
+        }
+        assert_eq!(
+            bend.fields["section"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source
+                .author,
+            actor
+        );
+        assert_eq!(restore(editor.model(), &step[0]).stored(), before.stored());
+        attach(&mut raw, "material", "alt", json!({}));
+        row(&mut raw, "sweep")["fields"]["material"]["entered"]["value"] = json!("alt");
+        let mut editor = Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &operation).contains("material"));
+        let rename = json!({"id":"rename","operation":"rename_node","arguments":{"target":"other","values":{"name":"Outlet"}}});
+        reject(&mut editor, actor, &json!([rename, operation]));
+    }
+}
+
+#[test]
+fn reconnecting_an_outside_pipe_requires_an_explicit_terminal_at_the_region_node() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for (joint, reversed) in [(false, false), (true, false), (true, true)] {
+            let mut raw = draw(reversed, false, false);
+            attach(
+                &mut raw,
+                "pipe",
+                "outside",
+                json!({"from_node":"A","to_node":"other"}),
+            );
+            let members = if joint {
+                attach(
+                    &mut raw,
+                    "expansion_joint",
+                    "j",
+                    json!({"replaces_span":"first"}),
+                );
+                json!(["j"])
+            } else {
+                json!(["first", "next"])
+            };
+            attach(
+                &mut raw,
+                "end",
+                "terminal",
+                json!({"node":"A","element":"first"}),
+            );
+            attach(
+                &mut raw,
+                "pressure_region",
+                "region",
+                json!({"members":members,"terminals":["terminal"]}),
+            );
+            let command = move_end("outside", "to", "other", "C");
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            let message = reject(&mut editor, actor, &command);
+            assert!(
+                message.contains("region") && message.contains("C"),
+                "{message}"
+            );
+            row(&mut raw, "terminal")["fields"]["node"]["entered"]["value"] = json!("C");
+            let before = Model::open(&raw.to_string()).unwrap();
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            let changes = apply(&mut editor, actor, &command);
+            assert_eq!(
+                editor.model().get("outside").unwrap().text("to_node"),
+                Some("C")
+            );
+            assert_eq!(editor.model().get("region"), before.get("region"));
+            assert_eq!(
+                restore(editor.model(), &changes[0]).stored(),
+                before.stored()
+            );
         }
     }
 }
