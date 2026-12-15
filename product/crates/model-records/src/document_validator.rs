@@ -18,7 +18,7 @@
 //! disposition that the library-import policy quarantines.
 //!
 //! Physics validity and admission remain the solver's; the record shapes are
-//! the schema's (`schemas/model.schema.yaml`). No JSON Schema library is used.
+//! the schema's (`schemas/model.schema.json`). No JSON Schema library is used.
 //! Nothing here evaluates a constraint or an interface (OD-1): the records are
 //! data slots only.
 
@@ -111,7 +111,7 @@ pub const CONSTRAINT_STATES: [&str; 5] = [
 /// Every identity that operations or other records name, as a path from the
 /// document root: a member name, or `*` for each item of an array; the last
 /// segment is the member holding the id. These are the record identities of
-/// `schemas/model.schema.yaml` and `schemas/load_reference_state.schema.json`
+/// `schemas/model.schema.json` and `schemas/load_reference_state.schema.json`
 /// (those typed `Id`, the string-typed `id` of reference configurations and
 /// expansion laws, `rule_pack_id`, a boundary association's `boundary_id` and
 /// a connector rod's `id`). Not covered: `diagnostics[].id` and a component's

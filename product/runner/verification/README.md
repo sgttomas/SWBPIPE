@@ -60,14 +60,20 @@ python3 -B -m product.runner.verification.numerical --extraction \
 ```
 
 The same job checks the original D-1 inventory and the recorded exact
-renames. A Rust source search compares named fields with their types and
-enum variants, ignoring type names, field order and visibility. It checks
-the model input definitions against case solving and the other product
-crates. The search cannot establish semantic equivalence after arbitrary
+renames. A Rust source search reads the committed blobs, comparing
+named fields with their types, positional tuple fields in order and enum
+variants. It ignores type names, named-field order and visibility. It
+checks the model inputs against case solving, the other product crates,
+the application core and the runner. The search cannot establish semantic equivalence after arbitrary
 rewrites or macro expansion. Independent review covers those cases.
 The workspace also checks the compiler inputs for all three detached
 D-9 tests. To run just the source and history check on the extraction
 commit, use `python3 -B -m product.runner.verification.record_move`.
+
+Historical model identifiers and published schema references keep their
+original spelling. The three schema files now live in
+[`model-records/schemas`](../../crates/model-records/schemas). The Python
+reader of unit dimensions moved to [schema_vocabulary.py](schema_vocabulary.py).
 
 The input census hashes reference, request, entry, case and combination
 identities and expected quantity descriptions from the carried packages.

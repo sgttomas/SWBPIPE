@@ -609,13 +609,11 @@ mod tests {
         keys.iter().map(|k| k.to_string()).collect()
     }
 
-    /// The committed model document schema (`schemas/model.schema.yaml`, JSON
-    /// syntax; model document 0.8.0) is the authoritative key list of each
-    /// closed record.
+    // Why: The model schema in the records crate supplies the field list independently of deserialization.
     const MODEL_SCHEMA: &str = open_pipe_stress_canonical_json::records::MODEL_SCHEMA;
 
     fn schema() -> serde_json::Value {
-        serde_json::from_str(MODEL_SCHEMA).expect("model.schema.yaml is JSON")
+        serde_json::from_str(MODEL_SCHEMA).unwrap()
     }
 
     fn keys(record: &serde_json::Value, what: &str) -> BTreeSet<String> {
