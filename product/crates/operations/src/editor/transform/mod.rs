@@ -159,10 +159,10 @@ impl Run {
                     } else {
                         super::split::continuation(row, id, author)
                     };
-                    write_fields(&mut next, &changes, author);
+                    write_part(&mut next, changes, author);
                     added.push(next);
                     if let Some(kept) = retained.remove(&row.id) {
-                        write_fields(row, &kept, author);
+                        write_part(row, kept, author);
                     }
                 } else {
                     let written = write_fields(row, &changes, author);
@@ -214,7 +214,8 @@ impl Run {
             let b = before.get(previous.text("to_node").unwrap()).unwrap();
             let c = updated[current.text("from_node").unwrap()];
             let d = updated[current.text("to_node").unwrap()];
-            for key in ["distance", "start", "end"] {
+            let mut shifted_end = false;
+            for key in ["distance", "end", "start"] {
                 if let Some(q) = row.quantity(key) {
                     let original = creation::distance(a, b, &q.unit)?;
                     if q.value > original {
@@ -222,8 +223,13 @@ impl Run {
                     }
                     // Why: The stored endpoints of a rigid turn may measure a rounding step shorter or longer.
                     let length = creation::distance(c, d, &q.unit)?;
-                    if q.value == original || q.value > length {
+                    // Why: Moving the far bound alone could collapse or invert a narrow interval.
+                    if q.value == original
+                        || q.value > length
+                        || (shifted_end && q.value > original / 2.)
+                    {
                         let value = length - (original - q.value);
+                        shifted_end = key == "end" && value != q.value;
                         let adjusted = Datum::Quantity(Quantity {
                             value,
                             unit: q.unit.clone(),
@@ -242,7 +248,19 @@ impl Run {
     pub(super) fn verify(&self, model: &Model, related: &[String]) -> Result<(), String> {
         for id in &self.pipes {
             let name = self.identities.as_ref().map_or(id, |map| &map[id]);
-            component::check_span(model, model.get(name).unwrap())?;
+            let span = model.get(name).unwrap();
+            component::check_span(model, span)?;
+            for item in &model.records().records {
+                if item.text("replaces_span") == Some(name)
+                    && item.text("from_node").is_some()
+                    && item.text("to_node").is_some()
+                {
+                    super::joint::check(model, item)?;
+                }
+                if item.kind == "distributed_load" && item.text("element") == Some(name) {
+                    super::load::interval(model, span, item)?;
+                }
+            }
         }
         for id in related {
             let row = model.get(id).unwrap();
@@ -303,6 +321,7 @@ fn attachments(model: &Model, selected: &mut Ids, copying: bool) -> Result<Ids, 
 fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), String> {
     let rows = &model.records().records;
     let mut owners: BTreeMap<&str, Vec<&Record>> = BTreeMap::new();
+    let mut regions: BTreeMap<&str, Vec<&Record>> = BTreeMap::new();
     for member in rows {
         for end in member.list("ends").unwrap_or_default() {
             owners.entry(end).or_default().push(member);
@@ -319,6 +338,13 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
                         "Include the complete pressure region {} when copying",
                         member.id
                     ));
+                } else {
+                    for end in member.list("terminals").unwrap_or_default() {
+                        regions
+                            .entry(end)
+                            .or_default()
+                            .extend(ids.iter().map(|id| model.get(id).unwrap()));
+                    }
                 }
             }
         }
@@ -346,7 +372,10 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
             }
             continue;
         }
-        for member in members.iter() {
+        for member in members
+            .iter()
+            .chain(regions.get(end.id.as_str()).into_iter().flatten())
+        {
             for key in ["from_node", "to_node", "branch_node", "run_node"] {
                 if let Some(node) = member.text(key) {
                     if selected.contains(node)
@@ -359,6 +388,19 @@ fn terminals(model: &Model, selected: &mut Ids, copying: bool) -> Result<(), Str
         }
     }
     Ok(())
+}
+
+fn write_part(row: &mut Record, mut changes: Values, author: Author) {
+    // Why: A subset without these targets is different from an explicit choice of no exposure.
+    for key in ["elements", "spans", "regions"] {
+        if let Some(Datum::List(subset)) = changes.get(key) {
+            if subset.is_empty() && row.list(key).is_some_and(|old| !old.is_empty()) {
+                changes.remove(key);
+                row.fields.remove(key);
+            }
+        }
+    }
+    write_fields(row, &changes, author);
 }
 
 fn targets(row: &Record, selected: &Ids) -> (Values, Values) {

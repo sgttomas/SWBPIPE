@@ -854,7 +854,13 @@ fn refuses(before: &Model, command: &Value, part: &str) {
         let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
         let error = reject(&mut editor, actor, command);
         assert!(error.contains(part), "{error} expected {part}");
-        let earlier = json!({"id":"rename","operation":"rename_node","arguments":{"target":"A","values":{"name":"New beginning"}}});
+        let first = before
+            .records()
+            .records
+            .iter()
+            .find(|r| r.kind == "node")
+            .unwrap();
+        let earlier = json!({"id":"rename","operation":"rename_node","arguments":{"target":first.id,"values":{"name":"New beginning"}}});
         let other = reject(&mut editor, actor, &json!([earlier, command]));
         assert_eq!(error, other);
     }
@@ -1559,5 +1565,260 @@ fn copying_a_run_does_not_confirm_an_assistants_pending_value() {
                 .pending
         );
         assert_eq!(&ed.model().get("pull").unwrap().fields["force_z"], prior);
+    }
+}
+
+fn about_x(degrees: f64) -> Value {
+    let mut rotation = rotate_at_origin(degrees);
+    rotation["axis"] = json!({"x":1.,"y":0.,"z":0.});
+    rotation
+}
+
+#[test]
+fn an_unsigned_spring_preload_cannot_reverse_into_a_wrong_sign_solution() {
+    let flip = json!({"kind":"mirror","origin":{"x":0.,"y":0.,"z":0.,"unit":"m"},"normal":{"x":0.,"y":0.,"z":1.}});
+    for family in ["spring_hanger", "variable_spring_hanger"] {
+        for axes in [vec![], vec!["UZ"]] {
+            let mut d = beam::suspended(family);
+            list(get(&mut d, "hanger"), "restraints", &axes);
+            d.records
+                .push(beam::behaviour("design", "case", "hanger", "as_designed"));
+            let before = Model::from_records(d).unwrap();
+            refuses(&before, &single("pipe", about_x(90.)), "hanger");
+            refuses(&before, &single("pipe", flip.clone()), "hanger");
+            for actor in AUTHORS {
+                let rotated = changed(&before, actor, &single("pipe", about_x(-90.)));
+                assert_eq!(
+                    rotated.get("hanger").unwrap().text("stiffness_axis"),
+                    Some("UY")
+                );
+                for mode in [
+                    PreviewSolverMode::SparseInteractive,
+                    PreviewSolverMode::DenseScrutiny,
+                ] {
+                    let reading = |model: &Model, dof: &str| {
+                        let result =
+                            serde_json::to_value(solve_straight_model(model, mode).unwrap())
+                                .unwrap();
+                        assert_eq!(result["status"]["mechanics"], "MECHANICS_SOLVED");
+                        let id = format!("result:support-action:4:case:6:hanger:{dof}");
+                        result["results"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|v| v["id"] == id)
+                            .unwrap()["value"]
+                            .as_f64()
+                            .unwrap()
+                    };
+                    let supported = reading(&before, "Fz");
+                    assert!(supported > 220. && supported < 222.);
+                    close(reading(&rotated, "Fy"), supported);
+                }
+            }
+        }
+    }
+    for family in [
+        "constant_effort_support",
+        "spring_hanger",
+        "variable_spring_hanger",
+    ] {
+        let mut d = beam::suspended(family);
+        vector(get(&mut d, "hanger"), "direction", [0., 0., 1.], "1");
+        let before = Model::from_records(d).unwrap();
+        for actor in AUTHORS {
+            let moved = changed(&before, actor, &single("pipe", about_x(90.)));
+            same(
+                components(moved.get("hanger").unwrap(), "direction", "1"),
+                [0., -1., 0.],
+            );
+        }
+    }
+}
+
+#[test]
+fn unilateral_restraints_require_a_single_representable_sense_after_transform() {
+    for family in ["rest", "gap"] {
+        for (sense, reverse) in [("positive", "negative"), ("negative", "positive")] {
+            let mut d = layout();
+            d.records.retain(|r| r.id != "guide");
+            let mut one = row("support", "one-way");
+            text(&mut one, "family", family);
+            text(&mut one, "sense", sense);
+            text(&mut one, "node", "J");
+            q(&mut one, "gap", 0.125, "in");
+            list(&mut one, "restraints", &["UX", "UY"]);
+            d.records.push(one);
+            let before = Model::from_records(d.clone()).unwrap();
+            for actor in AUTHORS {
+                let flipped = changed(&before, actor, &request(rotate_at_origin(180.)));
+                assert_eq!(flipped.get("one-way").unwrap().text("sense"), Some(reverse));
+            }
+            for motion in [turn(), mirror(), rotate_at_origin(35.)] {
+                refuses(&before, &request(motion), "axis");
+            }
+            for restrictions in [vec!["UX", "UY", "UZ"], vec!["UY", "RZ"]] {
+                list(get(&mut d, "one-way"), "restraints", &restrictions);
+                let before = Model::from_records(d.clone()).unwrap();
+                refuses(&before, &request(rotate_at_origin(180.)), "axis");
+            }
+        }
+    }
+}
+
+#[test]
+fn mixed_pressure_region_terminals_only_follow_the_nodes_that_move() {
+    let mut d = layout();
+    let mut region = row("pressure_region", "reg");
+    list(&mut region, "members", &["run", "outside"]);
+    list(&mut region, "terminals", &["port-a", "port-x"]);
+    let mut a = node("port-a", [1., -2., 3.]);
+    let mut x = node("port-x", [12., 3., 5.]);
+    a.kind = "end".into();
+    x.kind = "end".into();
+    d.records.extend([region, a, x]);
+    let original = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let moved = changed(&original, actor, &single("run", offset(0., 5., 0., "m")));
+        assert_eq!(coordinates(&moved, "port-a"), coordinates(&moved, "A"));
+        assert_eq!(moved.get("port-x"), original.get("port-x"));
+        assert_eq!(moved.get("reg"), original.get("reg"));
+    }
+}
+
+#[test]
+fn a_turn_keeps_a_short_distributed_interval_ordered_and_editable() {
+    let ops = catalogue();
+    let end = 10f64;
+    let prior = f64::from_bits(end.to_bits() - 1);
+    for (angle, start, finish) in [
+        (10., prior, end),
+        (124., f64::from_bits(end.to_bits() - 2), prior),
+    ] {
+        let mut d = layout();
+        d.records.retain(|v| v.kind != "support");
+        vector(get(&mut d, "A"), "", [1., -2., 3.], "m");
+        vector(get(&mut d, "J"), "", [11., -2., 3.], "m");
+        let mut patch = row("distributed_load", "narrow");
+        text(&mut patch, "element", "run");
+        text(&mut patch, "axes", "model");
+        q(&mut patch, "start", start, "m");
+        q(&mut patch, "end", finish, "m");
+        q(&mut patch, "x", 10., "N/m");
+        d.records.push(patch);
+        let before = Model::from_records(d).unwrap();
+        for actor in AUTHORS {
+            let after = changed(&before, actor, &single("run", rotate_at_origin(angle)));
+            let patch = after.get("narrow").unwrap();
+            let a = num(patch, "start", "m");
+            let b = num(patch, "end", "m");
+            assert!(a < b, "{angle} produced [{a}, {b}]");
+            assert_eq!(b - a, finish - start);
+            let mut ed = Editor::new(&ops, after, ()).unwrap();
+            let edit = json!({"id":"adjust","operation":"update_load","arguments":{"record":"distributed_load","target":"narrow","values":{"x":{"value":12.,"unit":"N/m"}}}});
+            apply(&mut ed, actor, &edit);
+        }
+    }
+}
+
+#[test]
+fn a_fixed_weight_axis_does_not_appear_in_the_steps_entered_values() {
+    let ops = catalogue();
+    let mut d = layout();
+    text(get(&mut d, "run"), "added_weight_axis", "+Z");
+    let before = Model::from_records(d).unwrap();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&ops, before.clone(), ()).unwrap();
+        for angle in [0., 90.] {
+            let changes = apply(&mut editor, actor, &request(rotate_at_origin(angle)));
+            assert!(changes[0].entries.is_empty());
+            assert_eq!(
+                editor.model().get("run").unwrap().fields["added_weight_axis"],
+                before.get("run").unwrap().fields["added_weight_axis"]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mixed_pair_of_coordinate_units_does_not_set_the_basis_for_the_third_axis() {
+    let mut d = layout();
+    for (name, y) in [("A", -2000.), ("J", -2000.), ("B", 0.)] {
+        q(get(&mut d, name), "y", y, "mm");
+    }
+    let before = Model::from_records(d).unwrap();
+    let mut angle = rotate_at_origin(90.);
+    angle["axis"] = json!({"x":0.,"y":1.,"z":0.});
+    for actor in AUTHORS {
+        let moved = changed(&before, actor, &request(angle.clone()));
+        for (key, want) in [("A", -1.), ("J", -11.), ("B", -11.)] {
+            let new = moved.get(key).unwrap();
+            close(num(new, "x", "mm"), 3000.);
+            close(num(new, "z", "m"), want);
+            assert_eq!(new.fields["y"], before.get(key).unwrap().fields["y"]);
+        }
+    }
+}
+
+#[test]
+fn partitioning_a_mixed_wind_action_does_not_assert_a_new_empty_exposure() {
+    let mut d = inertial_and_wind();
+    list(get(&mut d, "wind"), "elements", &["run"]);
+    list(get(&mut d, "wind"), "spans", &["fixed-span"]);
+    let before = Model::from_records(d).unwrap();
+    let ops = catalogue();
+    for actor in AUTHORS {
+        let moved = changed(&before, actor, &request(turn()));
+        assert_eq!(
+            moved.get("wind").unwrap().list("spans").unwrap(),
+            ["fixed-span"]
+        );
+        assert!(moved.get("wind").unwrap().list("elements").is_none());
+        assert_eq!(
+            moved.get("run:wind").unwrap().list("elements").unwrap(),
+            ["run"]
+        );
+        assert!(moved.get("run:wind").unwrap().list("spans").is_none());
+        let mut ed = Editor::new(&ops, moved, ()).unwrap();
+        let clear = json!({"id":"clear","operation":"update_load","arguments":{"target":"wind","record":"wind_load","values":{},"remove":["spans"]}});
+        assert!(reject(&mut ed, actor, &clear).contains("exposure"));
+        let explicit = json!({"id":"empty","operation":"update_load","arguments":{"target":"wind","record":"wind_load","values":{"elements":[]},"remove":["spans"]}});
+        apply(&mut ed, actor, &explicit);
+        assert_eq!(
+            ed.model().get("wind").unwrap().list("elements"),
+            Some(&[][..])
+        );
+    }
+}
+
+#[test]
+fn a_branch_connection_cannot_collapse_when_an_incident_run_moves() {
+    for kind in ["tee", "branch", "olet"] {
+        let mut d = layout();
+        let mut fitting = row(kind, "fitting");
+        text(&mut fitting, "from_node", "X");
+        text(&mut fitting, "to_node", "Y");
+        text(&mut fitting, "branch_node", "J");
+        d.records.extend([node("Y", [20., 3., 5.]), fitting]);
+        let original = Model::from_records(d.clone()).unwrap();
+        for actor in AUTHORS {
+            let moved = changed(&original, actor, &single("run", offset(1., 0., 0., "m")));
+            assert_eq!(moved.get("fitting"), original.get("fitting"));
+        }
+        refuses(
+            &original,
+            &single("run", offset(9., 5., 2., "m")),
+            "fitting",
+        );
+        if kind != "tee" {
+            d.records.push(node("offshoot", [10., 40., 30.]));
+            text(get(&mut d, "fitting"), "branch_node", "offshoot");
+            text(get(&mut d, "fitting"), "run_node", "J");
+            refuses(
+                &Model::from_records(d).unwrap(),
+                &single("run", offset(-1., 42., 27., "m")),
+                "fitting",
+            );
+        }
     }
 }

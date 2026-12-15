@@ -220,58 +220,84 @@ impl<'a> Motion<'a> {
     }
 
     fn support(&self, row: &Record, values: &mut Values) -> Result<(), String> {
+        let directed = crate::editor::support::direction(row)?;
+        let family = row.text("family").unwrap_or_default();
         if let Some(key) = row.text("stiffness_axis") {
-            values.insert(
-                "stiffness_axis".into(),
-                Datum::Text(self.named_axis(key)?.0),
-            );
+            let (axis, reversed) = self.named_axis(key)?;
+            if reversed
+                && !directed
+                && ["variable_spring_hanger", "spring_hanger"].contains(&family)
+            {
+                return Err(format!(
+                    "{} cannot reverse spring preload on an unsigned hanger axis",
+                    row.id
+                ));
+            }
+            if key != axis {
+                values.insert("stiffness_axis".into(), Datum::Text(axis));
+            }
         }
         let Some(axes) = row.list("restraints") else {
             return Ok(());
         };
         let mut mapped = axes.to_vec();
-        for group in [["UX", "UY", "UZ"], ["RX", "RY", "RZ"]] {
-            let present: Vec<_> = axes
-                .iter()
-                .enumerate()
-                .filter(|(_, a)| group.contains(&a.as_str()))
-                .collect();
-            match present.as_slice() {
-                [(index, axis)] => {
-                    let (name, reversed) = self.named_axis(axis)?;
-                    mapped[*index] = name;
-                    if reversed && row.text("family") == Some("constant_effort_support") {
-                        return Err(format!(
-                            "{} cannot reverse a positive constant effort on an unsigned restraint",
-                            row.id
-                        ));
-                    }
-                    if reversed && axes.len() == 1 && row.entered("direction_x").is_none() {
-                        let sense = match row.text("sense") {
-                            Some("positive") => Some("negative"),
-                            Some("negative") => Some("positive"),
-                            _ => None,
-                        };
-                        if let Some(answer) = sense {
-                            values.insert("sense".into(), Datum::Text(answer.into()));
+        let opposite = match row.text("sense") {
+            Some("positive") => Some("negative"),
+            Some("negative") => Some("positive"),
+            _ => None,
+        };
+        if let Some(reverse) = opposite.filter(|_| !directed) {
+            let mut sense = None;
+            for (index, axis) in axes.iter().enumerate() {
+                let (name, reversed) = self.named_axis(axis)?;
+                if sense
+                    .replace(reversed)
+                    .is_some_and(|previous| previous != reversed)
+                {
+                    return Err(format!(
+                        "{} would need a different sense on each axis",
+                        row.id
+                    ));
+                }
+                mapped[index] = name;
+            }
+            if sense == Some(true) {
+                values.insert("sense".into(), Datum::Text(reverse.into()));
+            }
+        } else {
+            for group in [["UX", "UY", "UZ"], ["RX", "RY", "RZ"]] {
+                let present: Vec<_> = axes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| group.contains(&a.as_str()))
+                    .collect();
+                match present.as_slice() {
+                    [(index, axis)] => {
+                        let (name, reversed) = self.named_axis(axis)?;
+                        mapped[*index] = name;
+                        if reversed && !directed && family == "constant_effort_support" {
+                            return Err(format!(
+                                "{} cannot reverse a positive constant effort on an unsigned restraint",
+                                row.id
+                            ));
                         }
                     }
-                }
-                [(i, _), (j, _)] => {
-                    // Why: Two restrained axes still describe a plane when the basis rotates within it.
-                    let normal = group
-                        .iter()
-                        .find(|key| !axes.iter().any(|a| a == **key))
-                        .unwrap();
-                    let (moved, _) = self.named_axis(normal)?;
-                    if moved != *normal {
-                        let mut others = group.into_iter().filter(|k| *k != moved);
-                        for slot in [*i, *j] {
-                            mapped[slot] = others.next().unwrap().into();
+                    [(i, _), (j, _)] => {
+                        // Why: Two restrained axes still describe a plane when the basis rotates within it.
+                        let normal = group
+                            .iter()
+                            .find(|key| !axes.iter().any(|a| a == **key))
+                            .unwrap();
+                        let (moved, _) = self.named_axis(normal)?;
+                        if moved != *normal {
+                            let mut others = group.into_iter().filter(|k| *k != moved);
+                            for slot in [*i, *j] {
+                                mapped[slot] = others.next().unwrap().into();
+                            }
                         }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         if mapped != axes {
@@ -330,10 +356,10 @@ impl<'a> Motion<'a> {
         let groups: &[(&str, Dimension, bool, bool)] = match row.kind.as_str() {
             "pipe" | "expansion_joint" => {
                 if let Some(axis) = row.text("added_weight_axis") {
-                    changes.insert(
-                        "added_weight_axis".into(),
-                        Datum::Text(self.named_axis(axis)?.0),
-                    );
+                    let (rotated, _) = self.named_axis(axis)?;
+                    if rotated != axis {
+                        changes.insert("added_weight_axis".into(), Datum::Text(rotated));
+                    }
                 }
                 if row.kind == "expansion_joint" {
                     if self.reflected() {
