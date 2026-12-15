@@ -45,62 +45,58 @@ struct Member {
     families: &'static [&'static str],
 }
 
-const fn m(path: &'static str, kind: Kind, families: &'static [&'static str]) -> Member {
-    Member { path, kind, families }
-}
-
 const fn q(dimension: Dimension, positive: bool) -> Kind {
     Kind::Quantity { dimension, positive }
 }
 
 const MATERIAL: &[Member] = &[
-    m("label", Kind::Text, &[]),
-    m("elastic_modulus", q(Dimension::Stress, true), &[]),
-    m("shear_modulus", q(Dimension::Stress, true), &[]),
-    m("poisson_ratio", Kind::Poisson, &[]),
-    m("constitutive_basis", Kind::Basis, &[]),
-    m("thermal_expansion_coefficient", q(Dimension::ThermalExpansionCoefficient, false), &[]),
-    m("temperature_points", Kind::RemoveOnly, &[]),
-    m("expansion_laws", Kind::RemoveOnly, &[]),
-    m("provenance", Kind::Text, &[]),
-    m("provenance_record", Kind::Record, &[]),
+    Member { path: "label", kind: Kind::Text, families: &[] },
+    Member { path: "elastic_modulus", kind: q(Dimension::Stress, true), families: &[] },
+    Member { path: "shear_modulus", kind: q(Dimension::Stress, true), families: &[] },
+    Member { path: "poisson_ratio", kind: Kind::Poisson, families: &[] },
+    Member { path: "constitutive_basis", kind: Kind::Basis, families: &[] },
+    Member { path: "thermal_expansion_coefficient", kind: q(Dimension::ThermalExpansionCoefficient, false), families: &[] },
+    Member { path: "temperature_points", kind: Kind::RemoveOnly, families: &[] },
+    Member { path: "expansion_laws", kind: Kind::RemoveOnly, families: &[] },
+    Member { path: "provenance", kind: Kind::Text, families: &[] },
+    Member { path: "provenance_record", kind: Kind::Record, families: &[] },
 ];
 
 const SECTION: &[Member] = &[
-    m("name", Kind::Text, &[]),
-    m("properties.outside_diameter", q(Dimension::Length, true), &[]),
-    m("properties.wall_thickness", q(Dimension::Length, true), &[]),
-    m("provenance", Kind::Text, &[]),
-    m("provenance_record", Kind::Record, &[]),
+    Member { path: "name", kind: Kind::Text, families: &[] },
+    Member { path: "properties.outside_diameter", kind: q(Dimension::Length, true), families: &[] },
+    Member { path: "properties.wall_thickness", kind: q(Dimension::Length, true), families: &[] },
+    Member { path: "provenance", kind: Kind::Text, families: &[] },
+    Member { path: "provenance_record", kind: Kind::Record, families: &[] },
 ];
 
 const COMPONENT: &[Member] = &[
-    m("label", Kind::Text, &[]),
-    m("provenance", Kind::Text, &[]),
-    m("provenance_record", Kind::Record, &[]),
-    m("geometry.bend_radius", q(Dimension::Length, true), BEND),
-    m("geometry.bend_angle", q(Dimension::Angle, true), BEND),
-    m("geometry.bend_geometry_source_reference", Kind::Text, BEND),
-    m("geometry.branch_run_size", q(Dimension::Length, true), BRANCH),
-    m("geometry.branch_header_size", q(Dimension::Length, true), BRANCH),
-    m("geometry.branch_connection_angle", q(Dimension::Angle, true), BRANCH),
-    m("geometry.branch_reinforcement_area", q(Dimension::Area, true), BRANCH),
-    m("geometry.branch_geometry_source_reference", Kind::Text, BRANCH),
-    m("geometry.rigid_body_length", q(Dimension::Length, true), RIGID),
-    m("geometry.end_a_size", q(Dimension::Length, true), RIGID),
-    m("geometry.end_b_size", q(Dimension::Length, true), RIGID),
-    m("geometry.weight", q(Dimension::Force, true), RIGID),
-    m("geometry.rigid_component_source_reference", Kind::Text, RIGID),
-    m("geometry.effective_area", q(Dimension::Area, true), EXPANSION_JOINT),
-    m("geometry.movement_limit", q(Dimension::Length, true), EXPANSION_JOINT),
-    m("geometry.expansion_joint_source_reference", Kind::Text, EXPANSION_JOINT),
-    m("modifiers.sif_user_value", Kind::Ratio, BEND),
-    m("modifiers.flexibility_factor_user_value", Kind::Ratio, BEND_OR_BRANCH),
-    m("modifiers.sif_in_plane_user_value", Kind::Ratio, BEND),
-    m("modifiers.sif_out_of_plane_user_value", Kind::Ratio, BEND),
-    m("modifiers.linear_stiffness_user_value", q(Dimension::LinearStiffness, true), RIGID),
-    m("modifiers.rotational_stiffness_user_value", q(Dimension::RotationalStiffness, true), RIGID),
-    m("modifiers.source_reference", Kind::Text, WITH_MODIFIERS),
+    Member { path: "label", kind: Kind::Text, families: &[] },
+    Member { path: "provenance", kind: Kind::Text, families: &[] },
+    Member { path: "provenance_record", kind: Kind::Record, families: &[] },
+    Member { path: "geometry.bend_radius", kind: q(Dimension::Length, true), families: BEND },
+    Member { path: "geometry.bend_angle", kind: q(Dimension::Angle, true), families: BEND },
+    Member { path: "geometry.bend_geometry_source_reference", kind: Kind::Text, families: BEND },
+    Member { path: "geometry.branch_run_size", kind: q(Dimension::Length, true), families: BRANCH },
+    Member { path: "geometry.branch_header_size", kind: q(Dimension::Length, true), families: BRANCH },
+    Member { path: "geometry.branch_connection_angle", kind: q(Dimension::Angle, true), families: BRANCH },
+    Member { path: "geometry.branch_reinforcement_area", kind: q(Dimension::Area, true), families: BRANCH },
+    Member { path: "geometry.branch_geometry_source_reference", kind: Kind::Text, families: BRANCH },
+    Member { path: "geometry.rigid_body_length", kind: q(Dimension::Length, true), families: RIGID },
+    Member { path: "geometry.end_a_size", kind: q(Dimension::Length, true), families: RIGID },
+    Member { path: "geometry.end_b_size", kind: q(Dimension::Length, true), families: RIGID },
+    Member { path: "geometry.weight", kind: q(Dimension::Force, true), families: RIGID },
+    Member { path: "geometry.rigid_component_source_reference", kind: Kind::Text, families: RIGID },
+    Member { path: "geometry.effective_area", kind: q(Dimension::Area, true), families: EXPANSION_JOINT },
+    Member { path: "geometry.movement_limit", kind: q(Dimension::Length, true), families: EXPANSION_JOINT },
+    Member { path: "geometry.expansion_joint_source_reference", kind: Kind::Text, families: EXPANSION_JOINT },
+    Member { path: "modifiers.sif_user_value", kind: Kind::Ratio, families: BEND },
+    Member { path: "modifiers.flexibility_factor_user_value", kind: Kind::Ratio, families: BEND_OR_BRANCH },
+    Member { path: "modifiers.sif_in_plane_user_value", kind: Kind::Ratio, families: BEND },
+    Member { path: "modifiers.sif_out_of_plane_user_value", kind: Kind::Ratio, families: BEND },
+    Member { path: "modifiers.linear_stiffness_user_value", kind: q(Dimension::LinearStiffness, true), families: RIGID },
+    Member { path: "modifiers.rotational_stiffness_user_value", kind: q(Dimension::RotationalStiffness, true), families: RIGID },
+    Member { path: "modifiers.source_reference", kind: Kind::Text, families: WITH_MODIFIERS },
 ];
 
 fn check_value(member: &Member, value: &Value) -> Result<(), String> {
@@ -238,11 +234,11 @@ pub(crate) mod native {
     }
 
     fn property(kind: &str, key: &str) -> Option<&'static Member> {
-        const SCALE: Member = super::m(
-            "modifiers.stiffness_scaling_user_value",
-            super::Kind::Ratio,
-            super::RIGID,
-        );
+        const SCALE: Member = Member {
+            path: "modifiers.stiffness_scaling_user_value",
+            kind: super::Kind::Ratio,
+            families: super::RIGID,
+        };
         let (members, path) = match kind {
             "material" => (
                 MATERIAL,
