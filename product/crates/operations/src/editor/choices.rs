@@ -3,7 +3,8 @@ use super::{record, Values};
 use crate::project_units_authoring::{serves_key, symbols, KEYS};
 use open_pipe_stress_canonical_json::model::{Datum, Draft, Model, Quantity, Record};
 use open_pipe_stress_canonical_json::records::{
-    model_settings::node_proximity_tolerance_m, Quantity as Length,
+    model_settings::{node_proximity_tolerance_m, NODE_PROXIMITY_TOLERANCE_PATH},
+    Quantity as Length,
 };
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
 
@@ -47,7 +48,8 @@ pub(super) fn setting(values: &Values) -> Result<&'static str, String> {
                 value: q.value,
                 unit: q.unit.clone(),
             };
-            node_proximity_tolerance_m(&length).map_err(|error| error.message)?;
+            node_proximity_tolerance_m(&length)
+                .map_err(|error| error.message.replace(NODE_PROXIMITY_TOLERANCE_PATH, key))?;
         }
         ("gravity", Datum::Quantity(q)) => gravity(q)?,
         _ => {}
@@ -74,7 +76,13 @@ pub(super) fn display_unit(values: &Values) -> Result<(), String> {
 }
 
 fn gravity(q: &Quantity) -> Result<(), String> {
-    if q.value <= 0. || unit_by_symbol(&q.unit, Dimension::Acceleration).is_err() {
+    if unit_by_symbol(&q.unit, Dimension::Acceleration).is_err() {
+        return Err(format!(
+            "Unknown gravitational acceleration unit {}",
+            q.unit
+        ));
+    }
+    if q.value <= 0. {
         return Err("Specify a positive gravitational acceleration".into());
     }
     Ok(())
@@ -96,17 +104,7 @@ pub(super) fn weight_choice(
     basis: &str,
     acceleration: &Quantity,
 ) -> Result<Values, String> {
-    let q = row
-        .quantity(field)
-        .ok_or_else(|| format!("Missing {}.{field}", row.id))?;
-    if q.value < 0. {
-        return Err(format!("Negative bare weight on {}", row.id));
-    }
-    let source = if unit_by_symbol(&q.unit, Dimension::MassPerLength).is_ok() {
-        "mass_per_length"
-    } else {
-        "force_per_length"
-    };
+    let source = super::creation::weight_dimension(row, field)?.as_str();
     Ok(Values::from([
         ("bare_basis".into(), Datum::Text(basis.into())),
         ("conversion_basis".into(), Datum::Text(source.into())),
@@ -115,6 +113,37 @@ pub(super) fn weight_choice(
             Datum::Quantity(acceleration.clone()),
         ),
     ]))
+}
+
+pub(super) fn pressure_choice(before: &Model, after: &Model) -> Result<(), String> {
+    if after
+        .records()
+        .project
+        .entered("pressure_treatment")
+        .is_some()
+    {
+        return Ok(());
+    }
+    let cleared = before
+        .records()
+        .project
+        .entered("pressure_treatment")
+        .is_some();
+    let active = Some(&Datum::Flag(true));
+    for case in &after.records().records {
+        if case.entered("pressure_elongation") == active {
+            let was = before
+                .get(&case.id)
+                .and_then(|row| row.entered("pressure_elongation"));
+            if cleared || was != active {
+                return Err(format!(
+                    "Case {} requires a pressure treatment for pressure elongation",
+                    case.id
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn affected_by_up(before: &Model, after: &Model) -> Vec<String> {
