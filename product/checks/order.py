@@ -102,6 +102,12 @@ def _renames(root, previous, before, current):
     return {old: (new, origin(old) == target(new)) for _, old, new in zip(entries, entries, entries, strict=True)}
 
 
+def detached(root: Path):
+    """Files under D-9 stay outside every Cargo target until the named part restores each test."""
+    return {(root / path).resolve() for (key, _), row in departures.parse(structure.source(root)).items()
+            if key == "D-9" and row.state == "live" for path in row.paths}
+
+
 def check(root: Path, graph: dict[str, set[str]], args):
     def read(file):
         source = root / file

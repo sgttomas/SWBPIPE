@@ -73,7 +73,7 @@ def main() -> int:
                 output = subprocess.check_output([*command, "--target-dir", str(built),
                                                   "--message-format=json-render-diagnostics"],
                                                  cwd=product, env=verdict.isolate_cargo(dict(os.environ), command))
-                rust_inputs.compiled(product, built, native, output)
+                rust_inputs.compiled(product, built, native, output, detached=order.detached(ROOT))
                 shutil.rmtree(built)
             else:
                 subprocess.run(command, cwd=stage, check=True)

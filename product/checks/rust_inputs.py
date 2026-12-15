@@ -132,7 +132,7 @@ def _test_inputs(product, owner, graph, inputs):
         raise ValueError(f"{owner}: foreign compiler input in test {sorted(foreign)}")
 
 
-def compiled(product: Path, target: Path, graph, output: bytes):
+def compiled(product: Path, target: Path, graph, output: bytes, *, detached=frozenset()):
     product = product.resolve()
     expected, tests, outputs = {}, {}, {}
     target = target.resolve()
@@ -159,6 +159,8 @@ def compiled(product: Path, target: Path, graph, output: bytes):
         if not names:
             continue
         inputs = [(product / name).resolve() for name in names]
+        if forbidden := detached.intersection(inputs):
+            raise ValueError(f"detached test reached the compiler: {sorted(forbidden)}")
         if test_owner := tests.pop(report.resolve(), None):
             _test_inputs(product, test_owner, graph, inputs)
             continue

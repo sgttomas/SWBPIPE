@@ -101,6 +101,35 @@ def test_shared_test_support_needs_the_dependency(product):
     rust_inputs.sources(product, graph)
 
 
+@pytest.mark.parametrize("attribute", ["", "#[cfg(test)]"])
+def test_detached_vocabulary_cannot_be_compiled_even_in_a_local_test(product, tmp_path, attribute):
+    graph = workspace.native_graph(product)
+    unit = product / "crates/kernel"
+    path = unit / "tests/vocabularies/library.rs"
+    path.parent.mkdir(parents=True)
+    path.write_text("#[test] fn check_library() {}")
+    target = tmp_path / "objects"
+    record = structure.source(Path(__file__).resolve().parents[2])
+    row = next(line for line in record.splitlines() if line.startswith("| D-9 ") and "| DEL-06-03 " in line)
+    live = json.dumps({"paths": ["product/crates/kernel/tests/vocabularies/library.rs"]})
+    text = record.replace(row, row.rsplit("|", 2)[0] + f"| {live} |")
+    file = product.parent / structure.RECORD
+    file.parent.mkdir()
+    file.write_text(text)
+    detached = order.detached(product.parent)
+    assert path.resolve() in detached
+    for code in ("", f'{attribute}\n#[path="../tests/vocabularies/library.rs"] mod vocabulary;'):
+        (unit / "src/lib.rs").write_text(code)
+        output = subprocess.check_output(
+            ["cargo", "build", "--offline", "--locked", "--workspace", "--all-targets",
+             "--message-format=json-render-diagnostics", "--target-dir", target], cwd=product)
+        if code:
+            with pytest.raises(ValueError, match="detached test reached the compiler"):
+                rust_inputs.compiled(product, target, graph, output, detached=detached)
+        else:
+            rust_inputs.compiled(product, target, graph, output, detached=detached)
+
+
 def test_production_inputs_and_test_data(product, tmp_path):
     graph = workspace.native_graph(product)
     source = product / "crates/kernel/src/lib.rs"
