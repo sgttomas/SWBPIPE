@@ -1,4 +1,4 @@
-"""Read-only Python access to the PKG-02 canonical unit schema vocabulary."""
+"""Read the original unit vocabulary from the schema held with model records."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 
-UNITS_SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "units.schema.yaml"
+UNITS_SCHEMA_PATH = Path(__file__).resolve().parents[2] / "crates/model-records/schemas/units.schema.json"
 
 
 @lru_cache(maxsize=1)
@@ -19,7 +19,7 @@ def canonical_dimension_ids() -> frozenset[str]:
     if not isinstance(values, list) or not values or not all(
         isinstance(value, str) and value for value in values
     ):
-        raise ValueError("units.schema.yaml DimensionId enum is missing or malformed")
+        raise ValueError("units.schema.json DimensionId enum is missing or malformed")
     if len(values) != len(set(values)):
-        raise ValueError("units.schema.yaml DimensionId enum contains duplicates")
+        raise ValueError("units.schema.json DimensionId enum contains duplicates")
     return frozenset(values)

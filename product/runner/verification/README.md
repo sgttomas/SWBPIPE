@@ -59,6 +59,16 @@ python3 -B -m product.runner.verification.numerical --extraction \
   --base 42e0bd9970aa6f8a10626aef10148bbedf56371f --head HEAD
 ```
 
+The same job checks the original D-1 inventory and the recorded exact
+renames. A Rust source search compares named fields with their types and
+enum variants, ignoring type names, field order and visibility. It checks
+the model input definitions against case solving and the other product
+crates. The search cannot establish semantic equivalence after arbitrary
+rewrites or macro expansion. Independent review covers those cases.
+The workspace also checks the compiler inputs for all three detached
+D-9 tests. To run just the source and history check on the extraction
+commit, use `python3 -B -m product.runner.verification.record_move`.
+
 The input census hashes reference, request, entry, case and combination
 identities and expected quantity descriptions from the carried packages.
 It contains no computed answers. A common omission must fail even when

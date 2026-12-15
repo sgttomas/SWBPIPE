@@ -32,6 +32,7 @@ class ExtractionTests(unittest.TestCase):
     def test_closing_requires_the_strict_comparison_even_with_both_solvers_built(self):
         def run(before, after, *, repeat=False, closing=True):
             with (patch.object(extraction, "closing", return_value=closing),
+                  patch.object(numerical.record_move, "audit") as ownership,
                   patch.object(numerical.prepare, "export"),
                   patch.object(numerical.prepare, "compile_runner", side_effect=[Path("one"), Path("two")]),
                   patch.object(numerical, "separate"),
@@ -52,6 +53,7 @@ class ExtractionTests(unittest.TestCase):
                 self.assertTrue(result["records_move"])
                 self.assertEqual((result["base"], result["head"]), ("a", "b"))
                 self.assertEqual(result["recorded"]["cases"], 2155)
+                ownership.assert_called_once_with(None, "b")
                 compare.assert_called_once()
                 builds, = compare.call_args.args
                 self.assertEqual([b.profile for b in builds], [Path("one"), Path("two")])
@@ -135,3 +137,51 @@ class ExtractionTests(unittest.TestCase):
             population.side_effect = [rows, []]
             with self.assertRaisesRegex(ValueError, "inventory"):
                 extraction.compare(builds)
+
+
+class OwnershipTests(unittest.TestCase):
+    def test_renamed_fields_in_comments_do_not_count_but_renamed_definitions_do(self):
+        from . import record_move
+
+        original = b"""
+            struct Pipe { pub from: Id, to: Id, section: Option<Section> }
+            enum Member { Support { node: Id }, Pipe(Box<Pipe>) }
+        """
+        signatures = {key: {name} for name, key in record_move.definitions("original.rs", original)}
+        self.assertEqual(len(signatures), 2)
+        file = "src/unrelated/extra.rs"
+        record_move.copies(file, b"// struct Pipe { from: Id, to: Id, section: Option<Section> }", signatures)
+        record_move.copies(file, b"struct Result { from: Id, to: Id, section: Number }", signatures)
+        for changed in (b"struct Other { section: Option<crate::Section>, r#to: Id, from: Id }",
+                        b"mod inner { enum Other { Pipe(Box<Pipe>), Support { node: Id } } }"):
+            with self.assertRaisesRegex(ValueError, "Other repeats"):
+                record_move.copies(file, changed, signatures)
+
+    def test_spectra_can_be_discarded_but_cannot_enter_the_computation(self):
+        from .record_move import SOLVER, spectra
+
+        path = SOLVER + "src/operating_conditions.rs"
+        spectra(path, b"fn lower() { model.spectra.clear(); }")
+        for source in (b"model.spectra.len()", b"model.r#spectra", b'model["spectra"]',
+                       b'model.get(r#"spectra"#)', b"let PreviewModel { spectra, .. } = model"):
+            with self.assertRaisesRegex(ValueError, "spectra"):
+                spectra(path, b"fn lower() {" + source + b"; }")
+
+    def test_only_the_two_correct_vocabulary_halves_can_be_detached(self):
+        from . import record_move
+        from dataclasses import replace
+
+        root = numerical.prepare.ROOT
+        rows = record_move.departures.parse(record_move.structure.source(root))
+        def read(file):
+            return (root / file).read_bytes()
+        record_move.vocabulary(rows, read)
+        key = "D-9", "DEL-06-03"
+        other = "D-9", "DEL-08-01"
+        with self.assertRaisesRegex(ValueError, "wrong library"):
+            record_move.vocabulary({**rows, key: replace(rows[key], paths=rows[other].paths)}, read)
+        for term in (b"LibraryKind", b"compute_rule_pack_checksum", b"RULE_PACK_CHECKSUM_MEMBERS"):
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                record_move.vocabulary(rows, lambda file: read(file).replace(term, b"removed") + b"\n// " + term)
+        with self.assertRaisesRegex(ValueError, "constraint vocabulary"):
+            record_move.vocabulary(rows, lambda file: read(file) + b'\nconst DATA: &str = "constraint.schema.json";')
