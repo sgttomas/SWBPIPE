@@ -589,3 +589,44 @@ fn the_layout_can_supply_an_unfinished_run_one_column_at_a_time_and_checks_each_
         }
     }
 }
+
+#[test]
+fn a_present_neighbour_identity_label_or_basis_is_never_a_carried_column() {
+    let list = catalogue();
+    let mut raw: Value = serde_json::from_str(layout().stored()).unwrap();
+    let by = raw["project"]["source"].clone();
+    let first = raw["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "bound-pipe")
+        .unwrap();
+    for (key, value) in [
+        ("from_node", json!("end")),
+        ("name", json!("Never my name")),
+        ("bare_basis", json!("entered")),
+        ("local_y_x", q(1., "1")),
+        ("entered_weight", q(150., "N/m")),
+    ] {
+        first["fields"][key] = json!({"entered":{"source":by,"value":value}});
+    }
+    let original = Model::open(&raw.to_string()).unwrap();
+    for actor in AUTHORS {
+        let mut sources = Sources::default();
+        sources.layout(&["bound-pipe", "pipe"]).unwrap();
+        let mut editor = Editor::new(&list, original.clone(), ())
+            .unwrap()
+            .with_sources(sources);
+        for column in [
+            "from_node",
+            "name",
+            "bare_basis",
+            "local_y_x",
+            "entered_weight",
+        ] {
+            let reason = reject(&mut editor, actor, &carry("pipe", column));
+            assert!(reason.contains("not a carried column"), "{reason}");
+        }
+        assert_eq!(editor.model().get("pipe"), original.get("pipe"));
+    }
+}
