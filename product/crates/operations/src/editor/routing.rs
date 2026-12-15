@@ -154,12 +154,18 @@ fn new_record(id: &str, kind: &str, author: Author) -> Record {
     }
 }
 
-fn point(id: &str, original: &Record, at: Point, author: Author) -> Result<Record, String> {
+pub(super) fn point(
+    id: &str,
+    original: &Record,
+    at: Point,
+    unit: &str,
+    author: Author,
+) -> Result<Record, String> {
     let mut node = new_record(id, "node", author);
     let mut values = Values::new();
     for (key, value) in ["x", "y", "z"].into_iter().zip(at) {
         let scale = &original.quantity(key).unwrap().unit;
-        let v = convert(value, "m", scale, Dimension::Length).map_err(|e| e.message)?;
+        let v = convert(value, unit, scale, Dimension::Length).map_err(|e| e.message)?;
         if v == 0. && value != 0. {
             return Err(format!("Cannot represent {id}.{key} in {scale}"));
         }
@@ -339,9 +345,9 @@ impl Corner {
         let (out_key, b) = direction(data, outgoing, &self.node)?;
         let geometry = turn(a, creation::position(corner)?, b, radius)?;
         let mut bend = self.bend(data, id, author)?;
-        if let Some(angle) = bend.quantity("angle") {
-            let existing = convert(angle.value, &angle.unit, "rad", Dimension::Angle)
-                .map_err(|e| e.message)?;
+        if bend.entered("angle").is_some() {
+            let existing =
+                creation::normalized(&bend, "angle", Dimension::Angle, creation::Range::Positive)?;
             if (existing - geometry.angle).abs()
                 > ANGLE_MATCH * geometry.angle.max(existing.abs()).max(1.)
             {
@@ -401,9 +407,7 @@ impl Corner {
         }
         reference(&mut values, geometry.travel);
         let written = write_fields(&mut bend, &values, author);
-        let t1 = point(&self.tangent_in, corner, geometry.start, author)?;
-        let t2 = point(&self.tangent_out, corner, geometry.finish, author)?;
-        verify_tangents(a, &t1, &t2, b, radius, geometry.travel)?;
+        let [t1, t2] = self.tangents(corner, &geometry, [a, b], radius, author)?;
         if let Some(name) = line {
             self.membership(data, &name, id, author, related)?;
         }
@@ -431,6 +435,20 @@ impl Corner {
             CornerMode::Convert => *record(data, id).unwrap() = bend,
         }
         Ok(written)
+    }
+
+    fn tangents(
+        &self,
+        corner: &Record,
+        geometry: &Turn,
+        far: [Point; 2],
+        radius: f64,
+        author: Author,
+    ) -> Result<[Record; 2], String> {
+        let t1 = point(&self.tangent_in, corner, geometry.start, "m", author)?;
+        let t2 = point(&self.tangent_out, corner, geometry.finish, "m", author)?;
+        verify_tangents(far[0], &t1, &t2, far[1], radius, geometry.travel)?;
+        Ok([t1, t2])
     }
 
     pub(super) fn verify(&self, model: &Model, id: &str) -> Result<(), String> {
@@ -464,4 +482,108 @@ fn verify_tangents(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Corner {
+        let definition: serde_json::Value = serde_json::from_str(include_str!(
+            "../../declarations/insert_bend_at_corner.json"
+        ))
+        .unwrap();
+        serde_json::from_value(definition["example"]["corner"].clone()).unwrap()
+    }
+
+    fn position(id: &str, at: Point, scale: &str) -> Record {
+        let mut row = new_record(id, "node", Author::Person);
+        let values = ["x", "y", "z"]
+            .into_iter()
+            .zip(at)
+            .map(|(key, v)| (key.into(), quantity(v, scale)))
+            .collect();
+        write_fields(&mut row, &values, Author::Person);
+        row
+    }
+
+    #[test]
+    fn the_accepted_turn_excludes_both_limiting_angles() {
+        let ceiling = std::f64::consts::PI - 1.0e-9;
+        assert!(!valid_turn(TANGENCY_TOLERANCE_RAD));
+        assert!(valid_turn(f64::from_bits(
+            TANGENCY_TOLERANCE_RAD.to_bits() + 1
+        )));
+        assert!(!valid_turn(ceiling));
+        assert!(valid_turn(f64::from_bits(ceiling.to_bits() - 1)));
+        assert!(!valid_turn(std::f64::consts::PI));
+        assert!(!valid_turn(0.));
+        assert!(!valid_turn(f64::NAN));
+    }
+
+    #[test]
+    fn the_turn_must_fit_each_leg_before_and_after_conversion() {
+        let a = [-5., 0., 0.];
+        let c = [0.; 3];
+        let b = [0., 8., 0.];
+        let huge = [f64::MAX, 0., 0.];
+        assert!(turn(huge, c, b, 1.).is_err());
+        assert!(turn(a, c, [0., f64::MAX, 0.], 1.).is_err());
+        assert!(turn(a, c, [-2., 1., 0.], f64::MAX).is_err());
+        let mut t = turn(a, c, b, 0.5).unwrap();
+        assert_eq!(t.start, [-0.5, 0., 0.]);
+        assert_eq!(t.finish, [0., 0.5, 0.]);
+        let corner = position("turn", c, "mm");
+        let actor = Author::Person;
+        assert!(point(
+            "tiny",
+            &position("turn", c, "m"),
+            [f64::from_bits(1), 0., 0.],
+            "mm",
+            actor
+        )
+        .is_err());
+        let plan = sample();
+        let both = plan.tangents(&corner, &t, [a, b], 0.5, actor).unwrap();
+        assert_eq!(both[0].quantity("x").unwrap().value, -500.);
+        assert_eq!(both[1].quantity("y").unwrap().value, 500.);
+        assert!(plan.tangents(&corner, &t, [a, b], 0.05, actor).is_err());
+        t.finish = huge;
+        assert!(plan.tangents(&corner, &t, [a, b], 0.5, actor).is_err());
+        t.start = huge;
+        assert!(plan.tangents(&corner, &t, [a, b], 0.5, actor).is_err());
+    }
+
+    #[test]
+    fn stored_positions_must_still_produce_a_real_arc_and_both_tangents() {
+        let a = [-2., 0., 0.];
+        let b = [0., 3., 0.];
+        let start = position("start", [-1., 0., 0.], "m");
+        let finish = position("finish", [0., 1., 0.], "m");
+        let missing = new_record("blank", "node", Author::Person);
+        let y = [1., 0., 0.];
+        verify_tangents(a, &start, &finish, b, 1., y).unwrap();
+        assert!(verify_tangents(a, &missing, &finish, b, 1., y).is_err());
+        assert!(verify_tangents(a, &start, &missing, b, 1., y).is_err());
+        assert!(verify_tangents(a, &start, &finish, b, 0.2, y).is_err());
+        assert!(verify_tangents([-1., 0., 0.], &start, &finish, b, 1., y).is_err());
+        for (left, right, id) in [([-2., 0.1, 0.], b, "start"), (a, [0.1, 3., 0.], "finish")] {
+            let message = verify_tangents(left, &start, &finish, right, 1., y).unwrap_err();
+            assert!(message.contains(id), "{message}");
+        }
+        let mut pipe = new_record("pipe", "pipe", Author::Person);
+        let links = Values::from([
+            ("from_node".into(), Datum::Text("start".into())),
+            ("to_node".into(), Datum::Text("missing".into())),
+        ]);
+        write_fields(&mut pipe, &links, Author::Person);
+        let data = Draft {
+            schema_version: "1.0.0".into(),
+            project: new_record("project", "project", Author::Person),
+            records: vec![start, finish],
+        };
+        assert!(direction(&data, &pipe, "start")
+            .unwrap_err()
+            .contains("missing"));
+    }
 }

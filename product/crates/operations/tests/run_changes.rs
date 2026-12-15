@@ -448,6 +448,7 @@ fn invalid_turn_inputs_leave_the_corner_and_both_legs_untouched() {
             ("mode", json!("convert")),
             ("mode", json!("unrecognized")),
             ("radius", q(0., "mm")),
+            ("radius", q(1e-19, "m")),
             ("radius", q(-1., "in")),
             ("radius", q(5., "m")),
             ("radius", q(5e-324, "mm")),
@@ -706,6 +707,32 @@ fn a_sixty_degree_turn_and_a_translated_three_dimensional_turn_match_the_geometr
                 restore(editor.model(), &receipt[0]).stored(),
                 original.stored()
             );
+        }
+    }
+}
+
+#[test]
+fn corner_checks_the_outgoing_axis_and_retained_marker_before_replacing_a_joint() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut wrong = draw(false, false, false);
+        row(&mut wrong, "next")["fields"]["local_y_y"]["entered"]["value"] = q(1., "1");
+        row(&mut wrong, "next")["fields"]["local_y_z"]["entered"]["value"] = q(0., "1");
+        let mut editor = Editor::new(&list, Model::open(&wrong.to_string()).unwrap(), ()).unwrap();
+        assert!(reject(&mut editor, actor, &corner()).contains("next"));
+        let mut convert = corner();
+        convert["arguments"]["corner"]["mode"] = json!("convert");
+        for field in ["offset_x", "angle"] {
+            let mut raw = draw(false, false, true);
+            let by = raw["project"]["source"].clone();
+            row(&mut raw, "sweep")["fields"][field] = json!({"entered":{"source":by,"value":if field=="angle"{q(0.,"rad")}else{q(1.,"m")}}});
+            let mut editor =
+                Editor::new(&list, Model::open(&raw.to_string()).unwrap(), ()).unwrap();
+            reject(&mut editor, actor, &convert);
+        }
+        for (before, to) in [(" C", "other"), ("C", " other")] {
+            let message = reject(&mut editor, actor, &move_end("first", "to", before, to));
+            assert!(message.contains("original and destination"), "{message}");
         }
     }
 }
