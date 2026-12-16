@@ -539,3 +539,66 @@ def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_
     assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [
         *starts, featured, *(test for test in plan if test != featured)]
     assert suite.tests == [(product, argv) for argv in plan]
+
+def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(product):
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = [argv for _, argv in suite.stops(origin)]
+    assert original[0] == [*suite.defaults["crates/a"], "--test", "quick"]
+    ordinary = ["cargo", "test", "--locked", "-p", "a", *workspace.CHECKED, *workspace.ORDINARY, "--test", "quick"]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert cargo_runs(commands) == [[*ordinary, "--no-run"], ordinary]
+    assert [argv for _, argv in suite.stops(origin)] == [ordinary, *original]
+    assert suite.run("instrumented") == [2, 1]
+
+    lib = product / "crates/a/src/lib.rs"
+    lib.write_text(LIB.replace("1 }", "-1 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*ordinary, "--no-run"], ordinary]
+    assert commands.calls[-2][1] == commands.build and commands.calls[-1][1] == commands.mutant
+
+    lib.write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert [argv for argv in cargo_runs(commands) if "--no-run" not in argv] == [
+        ordinary, *original, *(argv for _, argv in suite.tests)]
+    assert [argv for _, argv in suite.stops("product/crates/b/src/lib.rs")] == [original[1]]
+
+
+def test_a_changed_target_must_pass_its_own_control_with_the_same_population(product):
+    quick = product / "crates/a/tests/quick.rs"
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = list(suite.stops(origin))
+    before = quick.read_text()
+    quick.write_text(before.replace("> 0", "> 1"))
+    with pytest.raises(ValueError, match="test failed"):
+        suite.prepare_mutations()
+    assert list(suite.stops(origin)) == original
+    quick.write_text(before + "#[test] fn more() {}\n")
+    with pytest.raises(ValueError, match="population"):
+        suite.prepare_mutations()
+    assert list(suite.stops(origin)) == original
+
+
+def test_a_slow_ordinary_control_does_not_change_the_quick_plan(product, monkeypatch):
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1)
+    suite.timings["a", "tests/slow.rs"] = (.01, 1)
+    origin = "product/crates/a/src/lib.rs"
+    original = list(suite.stops(origin))
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert len(cargo_runs(commands)) == 2
+    assert list(suite.stops(origin)) == original
