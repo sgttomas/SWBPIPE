@@ -144,12 +144,23 @@
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
   }
 
-  async function perform(step) {
+  async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
+      if (step.call) outcome.tool = await session.tool(step.call);
+      const before = step.solve ? await session.before() : null;
       if (step.click !== undefined) await click(step.click);
       if (step.enter !== undefined) await change(step.enter, false);
       if (step.select !== undefined) await change(step.select, true);
+      if (step.call) await pause();
+      if (step.solve) {
+        const native = await session.solution(before);
+        const labels = step.solve;
+        const list = single(elements("ol,ul,[role=list]").filter(e => nameOf(e) === labels.progress), "progress list");
+        const job = read(labels.job).value;
+        outcome.solve = { native, job, revision: read(labels.revision).value,
+          progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };
+      }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");
       if (step.read !== undefined) outcome.observed.push(read(step.read));
     } catch (error) {
@@ -163,13 +174,15 @@
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
+      let session;
       if (plan.window === "product") {
         const request = new TextEncoder().encode(JSON.stringify({ id: "identify", request: "window-check", arguments: {} }));
         const list = await call("read_capabilities", request);
         report.identity = { title: document.title, capabilities: Object.keys(list).sort() };
+        session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
-        const outcome = await perform(step);
+        const outcome = await perform(step, session);
         report.steps.push(outcome);
         if (outcome.error) break;
       }

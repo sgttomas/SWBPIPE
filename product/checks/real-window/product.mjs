@@ -29,5 +29,35 @@ export function productFailures(plan, report) {
   if (!Array.isArray(report?.steps) || !isDeepStrictEqual(plan.steps.map(step => step.id), report.steps.map(step => step.id))) {
     reasons.push("PRODUCT-STEPS: missing, extra or out-of-order window observations");
   }
+  let changed;
+  for (const [index, step] of plan.steps.entries()) {
+    const reply = report?.steps?.[index];
+    if (step.call) {
+      const tool = reply?.tool;
+      if (!tool || tool.route !== "interim" || tool.name !== step.call.tool || tool.request !== step.call.arguments.request
+        || tool.author !== "assistant" || tool.recorded !== tool.request || !Number.isInteger(tool.model)
+        || tool.model !== tool.changed || tool.model <= step.call.arguments.expected.model) {
+        reasons.push("PRODUCT-TOOL: missing native change for " + step.id);
+      }
+      changed = tool?.model;
+    }
+    if (step.solve) {
+      const solve = reply?.solve;
+      if (!solve || !solutionMatches(solve) || (changed !== undefined && solve.native.revision !== changed)
+        || (plan.setup && changed !== undefined && !(changed > report.opened))) {
+        reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
+      }
+    }
+  }
   return reasons;
+}
+
+function solutionMatches({ native, job, revision, progress, outcome }) {
+  if (!native || !Number.isInteger(native.revision) || native.revision < 1 || native.solved !== native.revision
+    || native.current !== true || native.phase !== "completed" || native.available !== true
+    || !Number.isInteger(native.worker) || native.worker <= 0) return false;
+  if (!native.id || job !== native.id || revision !== String(native.revision) || outcome !== "Completed") return false;
+  if (!isDeepStrictEqual(native.status, { id: job, revision: native.revision, current: true, phase: native.phase })) return false;
+  return Array.isArray(progress) && progress.length > 0 && progress.length === native.progress.length &&
+    native.progress.every((e, i) => e.revision === native.revision && progress[i].toLowerCase() === e.state);
 }

@@ -9,6 +9,7 @@ import { callTool } from "./client.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
+import { productDriver } from "./session.mjs";
 import { installProduct, productFailures } from "./product.mjs";
 import { serveStub } from "./stub.mjs";
 
@@ -32,7 +33,11 @@ export function discover(stepsDir) {
       const target = document.window ?? "purpose-built";
       if (!["purpose-built", "product"].includes(target)) throw Error(`${file}: unknown window`);
       if (target === "product" && piece.name === "DEL-01-04") throw Error(`${file}: a runner test cannot demonstrate the product`);
-      files.push({ piece: piece.name, file, target, steps: validSteps(file, document) });
+      const { setup } = document;
+      if (setup !== undefined && (target !== "product" || !Array.isArray(setup) || !setup.length)) {
+        throw Error(`${file}: setup requires a list of product changes`);
+      }
+      files.push({ piece: piece.name, file, target, setup, steps: validSteps(file, document) });
     }
   }
   if (!files.length) throw new Error("no step files");
@@ -55,13 +60,23 @@ function validSteps(file, document) {
     }
     if (typeof step.id !== "string" || !step.id || ids.has(step.id)) throw new Error(`${file}: each step needs a unique id`);
     ids.add(step.id);
-    for (const key of Object.keys(step)) if (!STEP_FIELDS.has(key)) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+    const product = document.window === "product";
+    for (const key of Object.keys(step)) {
+      if (!STEP_FIELDS.has(key) && !(product && key === "solve")) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+    }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
     if (document.window === "product" && !Object.hasOwn(step, "read")) {
       throw Error(`${file} ${step.id}: a product step requires a window observation`);
     }
-    if (Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
+    if (!product && Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
+    if (product && Object.hasOwn(step, "call") && (!nonempty(step.call?.tool) || !nonempty(step.call?.arguments?.request))) {
+      throw Error(`${file} ${step.id}: the client needs a named tool and request`);
+    }
+    if (Object.hasOwn(step, "solve") && (!nonempty(step.click) ||
+      !["revision", "job", "progress", "outcome"].every(key => nonempty(step.solve?.[key])))) {
+      throw Error(`${file} ${step.id}: a solve observation needs its control and labels`);
+    }
     const actions = ["click", "enter", "select"].filter(key => Object.hasOwn(step, key));
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
     const action = actions[0];
@@ -90,7 +105,7 @@ export function launches(steps) {
     if (step.restart) {
       found.at(-1).ending = step.restart;
       found.push({ steps: [], calls: [], ending: "quit" });
-    } else if (step.call) {
+    } else if (step.call && !step.read) {
       found.at(-1).calls.push(step);
     } else {
       found.at(-1).steps.push(step);
@@ -114,8 +129,8 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, read }) {
-  return { id, click, enter, select, read };
+export function actionOf({ id, click, enter, select, read, call, solve }) {
+  return { id, click, enter, select, read, call, solve };
 }
 
 export function judgeRead(step, done, pid, failures) {
@@ -194,7 +209,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
   const results = { schema: "swbpipe-real-window-results/v1", window, head, invocation, launches: [], steps: [] };
   let stub;
   try {
-    const driver = path.join(HERE, "driver.js");
+    const driver = build ? productDriver(runDir) : path.join(HERE, "driver.js");
     const copy = build ? installProduct(build, runDir) : path.join(runDir, "real-window-check");
     if (!build) {
       copyFileSync(app, copy);
@@ -202,7 +217,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
     }
     if (withStub) stub = await serveStub();
     let number = 0;
-    for (const { piece, file, steps } of files) {
+    for (const { piece, file, setup, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
       try {
         const seen = new Set();
@@ -213,6 +228,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
           if (planned.steps.length) {
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
+              ...(build && { discard: true, setup: seen.size ? undefined : setup }),
               steps: planned.steps.map(actionOf) };
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
@@ -221,7 +237,8 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
-              ...(build && { executable: build.sha256, identity: report?.identity }) });
+              ...(build && { executable: build.sha256, identity: report?.identity, opened: report?.opened,
+                actions: report?.steps?.map(({ id, tool, solve }) => ({id, tool, solve})) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }
           for (const step of planned.steps) {
