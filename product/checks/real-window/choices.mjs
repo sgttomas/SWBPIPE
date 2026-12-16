@@ -24,7 +24,7 @@ export function validateChoice(step, saved) {
 
 function regular(path) {
   const stat = lstatSync(path);
-  // A case-insensitive volume can resolve a misspelled name to the intended file.
+  // Why: A case-insensitive volume can resolve a misspelled name to the intended file.
   if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path ||
       !readdirSync(dirname(path)).includes(basename(path))) {
     throw Error("Expected an ordinary model file inside the test directory");
@@ -76,7 +76,7 @@ export function choices(home, fixtures, steps) {
       const {name, path} = action;
       const refused = refusedPlanPaths({path}, home);
       if (refused.length) throw Error(refused.join("; "));
-      // A same-launch reopen follows a save that has yet to run.
+      // Why: A same-launch reopen follows a save that has yet to run.
       if (known.has(name)) checkContents(name, path);
       else checkDestination(path);
       return action;
