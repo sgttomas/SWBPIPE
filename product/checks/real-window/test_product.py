@@ -10,6 +10,7 @@ from product.checks import changeset, policy, selection
 reader = import_module("product.checks.real-window.product_window")
 executable = reader.executable
 verify = reader.verify
+EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
@@ -20,6 +21,7 @@ class Product(unittest.TestCase):
                  "window/tables": {"app"}, "window/view3d": {"app"}, "crates/case-solving": {"crates/units"},
                  "crates/units": set(), "crates/assistant-host": set(), "crates/assistant-tools": set()}
         tracked = {"product/" + unit + "/package.json" for unit in graph}
+        self.assertTrue(any(check.matches(EDIT) for check in checks))
         for unit in graph:
             path = "product/" + unit + "/src/format.ts"
             selected = selection.select(graph, checks, tracked, {path})
@@ -42,11 +44,12 @@ class Product(unittest.TestCase):
             key = "steps/DEL-10-06/opening.json"
             def step(name, **options):
                 return dict(id=name, requirements=[], items=["SOW-001"], read="Result", expect="Shown", **options)
-            call = dict(tool="update_load", arguments={"request": "request", "expected": {"model": 2}})
+            operation = json.loads((Path(__file__).resolve().parents[3] / EDIT).read_bytes())["name"]
+            call = dict(tool=operation, arguments={"request": "request", "expected": {"model": 2}})
             solve = dict(job="Job", revision="Revision", progress="Progress", outcome="Outcome for ")
             plan = [step("edit", call=call), step("solve", click="Solve", solve=solve), {"restart": "quit"}, step("after")]
             source.write_text(json.dumps(dict(window="product", setup=[{}], steps=plan)))
-            receipt = dict(route="interim", request="request", recorded="request", name="update_load",
+            receipt = dict(route="interim", request="request", recorded="request", name=operation,
                            model=3, author="assistant", changed=3)
             status = dict(id="job", current=True, revision=3, phase="completed")
             native = dict(status, solved=3, worker=55, available=True, status=status,

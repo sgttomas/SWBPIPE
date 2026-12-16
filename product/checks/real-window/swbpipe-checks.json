@@ -21,6 +21,7 @@
         "product/checks/verdict.py",
         "product/checks/workspace.py",
         "product/app/**",
+        "product/crates/operations/declarations/update_load.json",
         "product/window/shell/**",
         "product/package.json",
         "product/package-lock.json",
