@@ -1,0 +1,73 @@
+# Reading solved rows
+
+The [reader](src/reader/mod.rs) takes a solve identifier, a model state
+identifier and the revision solved. Each page and array returns these
+identifiers. Currency belongs to the session. A later edit leaves the
+identity of an older table unchanged.
+
+## Storage and queries
+
+Give `Builder::bounded` the row count and the byte allowance for the
+finished frame. Push the typed rows once in publication order. A refused
+row invalidates the build. The binary frame contains fixed-width slots,
+interned UTF-8 labels, source links and a directory of row ordinals by
+basis type, basis id and kind. Each measurement keeps its binary64 bits,
+including the sign of zero. An absent value has a separate representation.
+The byte allowance covers the frame. The caller accounts for transient
+allocations while building it.
+
+`Frame::open` takes ownership of the received buffer and checks its length
+and word alignment. It checks the directory against the fixed references
+for each row, without decoding the readings. An incomplete directory
+prevents array reads. Each array lookup checks the entire directory for
+invalid labels or a second match, even at a different string offset.
+Pages can still read undamaged rows independently.
+The reader checks optional groups of fields together. An empty label in
+a present group is distinct from an absent group.
+
+`Held::page` returns up to 1,000 rows. Each of the kind, entity and ID
+filters accepts up to 1,000 keys. The offset and publication ordinal
+are zero-based. A nonempty filter combines its conditions before ordering.
+The located position is in the filtered order, even when that position
+falls outside the requested page. Use the ordinal to distinguish a result
+id that recurs in more than one case.
+
+Magnitude order groups rows by stored unit, in first-admitted order.
+Equal magnitudes retain their publication order in either direction.
+Rows without numbers come last. An unfiltered page in publication order
+reads only its slice. Other queries may scan comparison fields and retain
+row positions. Text ordering checks all admitted keys before sorting.
+`Held::array` reads one case or combination and kind from
+the directory. A row with no basis remains available through pages.
+
+## Adding a kind
+
+Add a JSON file in [kinds](kinds) with a unique kind name. Follow the
+[displacement example](kinds/global_nodal_displacement_y.json) for the
+unit map, family, axes, sign, place, section, combination rule and
+example row. The example's unit must occur in the declaration. Each
+physical unit must resolve for the stated dimension. Discovery checks
+each file and rejects duplicate identities. The declaration describes
+how the quantity combines. In an algebraic sum, signed stress components
+combine directly. Resultants require recovery at a common station. Final
+active-set diagnostics belong to one solve. The reader never forms a load
+combination.
+
+For stress kinds with `published_basis`, read the nominal or reduced
+section from the individual row's basis. The moved solver can publish both
+for the same member and kind. A member declaration gives the type of
+place. The row's location distinguishes the ends and intermediate stations.
+
+## Verification
+
+Run the public boundary tests from the repository root.
+
+```sh
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_result_export --test reading
+```
+
+The [numerical comparison](../../runner/verification/README.md) also
+repeats the recorded and independent trials through pages and arrays in a
+separate build. The retained evidence readers and standing checks have
+their own earlier contracts. They do not determine eligibility to read
+these tables.

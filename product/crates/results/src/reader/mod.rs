@@ -1,0 +1,117 @@
+//! A solved table keeps one binary frame. Query results borrow their solve's identity.
+
+mod frame;
+mod kinds;
+mod query;
+
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+pub use frame::{Builder, Frame};
+pub use kinds::{Combination, Declaration, Kinds, Place, Section, Unit};
+pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
+
+pub use crate::{Reference as Basis, ResultMetadata as Metadata};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComponentBody {
+    pub component_ref: String,
+    pub stiffness_scale: f64,
+    pub section_role: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    pub id: String,
+    pub kind: String,
+    pub unit: String,
+    pub entity_ref: String,
+    pub value: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis_ref: Option<Basis>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Metadata>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_result_refs: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component_body: Option<ComponentBody>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Identity {
+    pub solve: String,
+    pub state: String,
+    pub revision: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Published {
+    pub ordinal: usize,
+    pub row: Row,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Array<'a> {
+    pub identity: &'a Identity,
+    pub entries: Vec<Published>,
+}
+
+#[derive(Debug)]
+pub struct Held {
+    identity: Identity,
+    frame: Frame,
+    kinds: Arc<Kinds>,
+}
+
+impl Held {
+    pub fn new(identity: Identity, frame: Frame, kinds: Arc<Kinds>) -> Result<Self, String> {
+        if identity.solve.trim().is_empty() || identity.state.trim().is_empty() {
+            return Err("Name the solve and the state it solved".into());
+        }
+        Ok(Self {
+            identity,
+            frame,
+            kinds,
+        })
+    }
+
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+
+    pub fn len(&self) -> usize {
+        self.frame.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.frame.bytes().len()
+    }
+
+    pub fn kinds(&self) -> &Kinds {
+        &self.kinds
+    }
+
+    fn published(&self, ordinal: usize) -> Result<Published, String> {
+        let row = self.frame.row(ordinal)?;
+        self.kinds.get(&row.kind)?.unit(&row.unit)?;
+        Ok(Published { ordinal, row })
+    }
+
+    pub fn array(&self, basis: &Basis, kind: &str) -> Result<Array<'_>, String> {
+        self.kinds.get(kind)?;
+        let mut entries = Vec::new();
+        for ordinal in self.frame.group(basis, kind)? {
+            entries.push(self.published(ordinal)?);
+        }
+        Ok(Array {
+            identity: &self.identity,
+            entries,
+        })
+    }
+}

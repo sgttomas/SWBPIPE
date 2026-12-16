@@ -1,0 +1,26 @@
+{
+  "kind": "curved_bend_macro_element_review",
+  "label": "Curved bend macro element review",
+  "units": {
+    "unitless": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "not_applicable",
+  "sign": "The value is the entered flexibility factor for the bend.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "curved_bend_macro_element_review",
+    "unit": "unitless",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

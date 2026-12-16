@@ -9,6 +9,7 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 open_pipe_stress_canonical_json = { path = "../model-records" }

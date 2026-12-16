@@ -1,0 +1,26 @@
+{
+  "kind": "connector_endpoint_force_v1",
+  "label": "Connector endpoint force",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "force"
+    }
+  },
+  "axes": "model",
+  "place": "connector",
+  "section": "not_applicable",
+  "sign": "The node acts on the connector at the stated i or j end. Positive force follows the named model axis and a positive couple follows the right-hand rule about it.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "connector_endpoint_force_v1",
+    "unit": "N",
+    "entity_ref": "connector-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

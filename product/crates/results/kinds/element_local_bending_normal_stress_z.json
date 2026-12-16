@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_bending_normal_stress_z",
+  "label": "Local bending normal stress Z",
+  "units": {
+    "MPa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "The signed bending term follows the section moment about local Z on the stated face. Positive normal stress is tension.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_bending_normal_stress_z",
+    "unit": "MPa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_active_set_state_code",
+  "label": "Nonlinear support active set state code",
+  "units": {
+    "state_code": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "support",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Zero means inactive, one active, two sticking and three sliding.",
+  "combine": "state",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_active_set_state_code",
+    "unit": "state_code",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

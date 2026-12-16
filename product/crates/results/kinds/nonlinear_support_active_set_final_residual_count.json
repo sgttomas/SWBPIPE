@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_active_set_final_residual_count",
+  "label": "Nonlinear support active set final residual count",
+  "units": {
+    "count": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "A count of completed iterations or remaining state changes, as labelled.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_active_set_final_residual_count",
+    "unit": "count",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}
