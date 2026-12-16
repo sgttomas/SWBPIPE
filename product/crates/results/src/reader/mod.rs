@@ -111,11 +111,7 @@ impl Held {
         self.kinds.get(kind)?;
         let mut entries = Vec::new();
         for ordinal in self.frame.group(basis, kind)? {
-            let item = self.published(ordinal)?;
-            if item.row.basis_ref.as_ref() != Some(basis) || item.row.kind != kind {
-                return Err("Array index disagrees with the published value".into());
-            }
-            entries.push(item);
+            entries.push(self.published(ordinal)?);
         }
         Ok(Array {
             identity: &self.identity,

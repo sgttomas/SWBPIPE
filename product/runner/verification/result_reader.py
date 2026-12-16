@@ -10,7 +10,8 @@ from .expected.population import require
 
 
 def selected(root, base, head):
-    paths = ("product/crates/results/src/reader", "product/crates/results/src/lib.rs",
+    paths = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+             "product/crates/results/src/reader", "product/crates/results/src/lib.rs",
              "product/crates/results/kinds", "product/runner/verification/result_reader.py",
              "product/runner/verification/result_reader.rs")
     return bool(changeset.git(root, "diff", "--name-only", "--no-renames", base, head, "--", *paths))

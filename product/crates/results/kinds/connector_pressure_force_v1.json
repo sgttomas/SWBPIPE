@@ -10,7 +10,7 @@
   "axes": "connector",
   "place": "connector",
   "section": "not_applicable",
-  "sign": "Positive generalized action on the connector follows its named axis for force and the right-hand rule for a couple.",
+  "sign": "Positive pressure thrust acts along the connector's local X axis. The force is pressure times effective area.",
   "combine": "signed_component",
   "example": {
     "id": "reading-1",

@@ -178,3 +178,410 @@ fn the_installed_kind_set_refuses_an_unreadable_file_a_directory_and_an_unregist
         .unwrap_err()
         .starts_with("Unexpected result declaration "));
 }
+
+#[test]
+fn a_directory_omission_cannot_look_like_a_complete_or_empty_array() {
+    let source = [value(0), value(1), value(2)];
+    let key = source[0].basis_ref.as_ref().unwrap();
+    let kind = &source[0].kind;
+    let original = frame(&source);
+    let group = word(&original, 12) * 4;
+    let complete = open(original.clone());
+    let expected = complete.array(key, kind).unwrap();
+    assert_eq!(
+        expected
+            .entries
+            .iter()
+            .map(|r| r.ordinal)
+            .collect::<Vec<_>>(),
+        [0, 1, 2]
+    );
+    for keep in 0..=2 {
+        let mut bytes = original.clone();
+        bytes[group + 12..group + 16].copy_from_slice(&(keep as u32).to_le_bytes());
+        for corrected_length in [false, true] {
+            let mut shortened = bytes.clone();
+            if corrected_length {
+                shortened.truncate(if keep == 0 {
+                    group
+                } else {
+                    group + 16 + keep * 4
+                });
+                let size = (shortened.len() as u64).to_le_bytes();
+                shortened[16..24].copy_from_slice(&size);
+            }
+            let table = open(shortened);
+            assert_eq!(table.page(&page()).unwrap().total, 3);
+            assert!(
+                table.array(key, kind).is_err(),
+                "returned {keep} of 3 with new length {corrected_length}"
+            );
+        }
+    }
+}
+
+#[test]
+fn malformed_interned_group_labels_cannot_hide_a_matching_group() {
+    let row = value(0);
+    let key = row.basis_ref.as_ref().unwrap();
+    let original = frame(std::slice::from_ref(&row));
+    let start = word(&original, 12) * 4;
+    for at in [start, start + 4, start + 8] {
+        let mut broken = original.clone();
+        broken[word(&original, at) * 4 + 4] = 255;
+        assert_eq!(
+            open(broken).array(key, &row.kind).unwrap_err(),
+            "Invalid solved table"
+        );
+        let mut missing = original.clone();
+        missing[at..at + 4].fill(0);
+        assert_eq!(
+            open(missing).array(key, &row.kind).unwrap_err(),
+            "Invalid solved table"
+        );
+    }
+}
+
+#[test]
+fn equal_sized_but_repeated_or_misassigned_groups_fail() {
+    let first = value(0);
+    let mut second = value(1);
+    second.basis_ref = Some(Basis::new("load_case", "next"));
+    let mut context_only = value(2);
+    context_only.basis_ref = None;
+    let data = frame(&[first.clone(), second.clone(), context_only]);
+    let start = word(&data, 12) * 4;
+    let second_group = start + 20;
+    let key = second.basis_ref.as_ref().unwrap();
+    let kind = &second.kind;
+    let valid = open(data.clone());
+    assert_eq!(valid.array(key, kind).unwrap().entries[0].ordinal, 1);
+    assert_eq!(
+        valid
+            .array(first.basis_ref.as_ref().unwrap(), kind)
+            .unwrap()
+            .entries[0]
+            .ordinal,
+        0
+    );
+    assert!(valid
+        .array(&Basis::new("load_case", "missing"), kind)
+        .unwrap()
+        .entries
+        .is_empty());
+    let mut repeated = data.clone();
+    repeated.copy_within(start..second_group, second_group);
+    assert!(open(repeated).array(key, kind).is_err());
+    let mut reversed = data.clone();
+    reversed[start..].rotate_left(20);
+    assert!(open(reversed).array(key, kind).is_err());
+    for (at, n) in [
+        (start, 0),
+        (start + 16, 1),
+        (second_group + 16, 0),
+        (second_group + 16, 2),
+    ] {
+        let mut bad = data.clone();
+        bad[at..at + 4].copy_from_slice(&u32::to_le_bytes(n));
+        assert!(open(bad).array(key, kind).is_err());
+    }
+}
+
+#[test]
+fn equal_groups_keep_their_order_across_pages_in_both_directions() {
+    let mut rows = Vec::new();
+    for i in 0..2377 {
+        let mut r = value(i);
+        r.value = [
+            Some(7.),
+            Some(-0.),
+            Some(-7.),
+            Some(0.),
+            None,
+            Some(13.),
+            Some(-13.),
+        ][i % 7];
+        r.unit = if i % 3 == 1 { "N*m" } else { "N" }.to_owned();
+        r.entity_ref = ["B", "C", "A", "C", "A"][i % 5].into();
+        rows.push(r);
+    }
+    let data = table(rows.clone(), ("large", "before", 5));
+    for (direction, magnitudes, labels) in [
+        (Direction::Ascending, [0., 7., 13.], ["A", "B", "C"]),
+        (Direction::Descending, [13., 7., 0.], ["C", "B", "A"]),
+    ] {
+        let mut amounts = Vec::new();
+        for unit in ["N", "N*m"] {
+            for x in magnitudes {
+                amounts.extend(
+                    (0..rows.len()).filter(|&i| {
+                        rows[i].unit == unit && rows[i].value.map(f64::abs) == Some(x)
+                    }),
+                );
+            }
+        }
+        amounts.extend((0..rows.len()).filter(|&i| rows[i].value.is_none()));
+        let entities = labels
+            .into_iter()
+            .flat_map(|key| {
+                (0..rows.len())
+                    .filter(|&i| rows[i].entity_ref == key)
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        for (column, wanted) in [(Column::Value, amounts), (Column::Entity, entities)] {
+            assert_eq!(wanted.len(), rows.len());
+            for offset in (0..rows.len()).step_by(643) {
+                let request = Query {
+                    offset,
+                    limit: 643,
+                    sort: Some(Sort { column, direction }),
+                    locate: Some(1142),
+                    ..page()
+                };
+                let answer = data.page(&request).unwrap();
+                assert_eq!(answer.total, rows.len());
+                assert_eq!(answer.located, wanted.iter().position(|i| *i == 1142));
+                let end = rows.len().min(offset + 643);
+                assert!(
+                    answer
+                        .rows
+                        .iter()
+                        .map(|r| r.ordinal)
+                        .eq(wanted[offset..end].iter().copied()),
+                    "wrong {column:?} tie order at {offset}, {direction:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_damaged_label_is_refused_before_ordering_even_outside_the_viewport() {
+    let rows: Vec<_> = (0..4000)
+        .map(|i| Row {
+            id: format!("{i:04}"),
+            ..value(i)
+        })
+        .collect();
+    let source = frame(&rows);
+    for direction in [Direction::Descending, Direction::Ascending] {
+        let request = Query {
+            sort: Some(Sort {
+                column: Column::Id,
+                direction,
+            }),
+            offset: 3000,
+            limit: 1,
+            ..page()
+        };
+        for position in [13, 777, 2000, 0, 1, 3999] {
+            let mut wrong = source.clone();
+            let start = 32 + 60 * position;
+            wrong[start..start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            let data = open(wrong);
+            assert_eq!(data.page(&request).unwrap_err(), "Invalid solved table");
+            let mut alone = Query {
+                sort: request.sort,
+                offset: 1,
+                limit: 1,
+                ..page()
+            };
+            alone
+                .filter
+                .entities
+                .push(rows[position].entity_ref.clone());
+            assert_eq!(data.page(&alone).unwrap_err(), "Invalid solved table");
+            alone.filter.entities[0] = rows[(position + 1) % rows.len()].entity_ref.clone();
+            assert_eq!(data.page(&alone).unwrap().total, 1);
+        }
+    }
+}
+
+#[test]
+fn a_partial_basis_or_metadata_cannot_disagree_with_a_filter_or_order() {
+    let row = value(0);
+    let source = frame(std::slice::from_ref(&row));
+    let basis = row.basis_ref.as_ref().unwrap();
+    for slot in [48, 52, 56, 60, 64, 68, 72] {
+        let mut bytes = source.clone();
+        bytes[slot..slot + 4].fill(0);
+        let stored = open(bytes);
+        assert_eq!(stored.page(&page()).unwrap_err(), "Invalid solved table");
+        let mut request = page();
+        request.offset = 1;
+        if slot < 56 {
+            request.filter.set = Some(basis.ref_id.clone());
+        } else {
+            request.filter.station = Some("node".to_owned());
+        }
+        assert_eq!(stored.page(&request).unwrap_err(), "Invalid solved table");
+        let mut request = page();
+        request.offset = 1;
+        request.filter.text = "support".into();
+        assert_eq!(stored.page(&request).unwrap_err(), "Invalid solved table");
+        for column in if slot < 56 {
+            vec![Column::Case, Column::Set]
+        } else {
+            vec![
+                Column::Component,
+                Column::Frame,
+                Column::Station,
+                Column::Sign,
+                Column::Basis,
+            ]
+        } {
+            let mut order = page();
+            order.offset = 1;
+            order.sort = Some(Sort {
+                column,
+                direction: Direction::Ascending,
+            });
+            assert_eq!(stored.page(&order).unwrap_err(), "Invalid solved table");
+        }
+    }
+}
+
+#[test]
+fn an_empty_basis_type_is_present_and_matches_the_earlier_case_key() {
+    let mut present = value(0);
+    present.basis_ref = Some(Basis::new("", "hot"));
+    let mut absent = value(1);
+    absent.basis_ref = None;
+    let held = open(frame(&[present, absent]));
+    for (key, index) in [(":hot", 0), ("unstated", 1)] {
+        let mut request = page();
+        request.filter.case = Some(key.to_owned());
+        assert_eq!(ordinals(&held, &request), [index]);
+    }
+}
+
+#[test]
+fn every_admitted_family_is_checked_even_when_no_row_would_be_displayed() {
+    let mut declared = std::collections::BTreeMap::new();
+    for item in kinds().declarations() {
+        let family = item.unit(&item.example.unit).unwrap().family.clone();
+        declared
+            .entry(family)
+            .or_insert_with(|| item.example.clone());
+    }
+    assert!(declared.len() >= 6);
+    let samples: Vec<_> = declared.into_values().collect();
+    for row_count in [1, 30, 4000] {
+        let mut rows: Vec<_> = (0..row_count).map(|i| samples[i % 6].clone()).collect();
+        for invalid_kind in [false, true] {
+            let mut row = kinds()
+                .get("global_nodal_displacement_x")
+                .unwrap()
+                .example
+                .clone();
+            let error = if invalid_kind {
+                row.kind = "unlisted_kind".into();
+                "Undeclared result kind unlisted_kind"
+            } else {
+                row.unit = "Pa".into();
+                "Undeclared unit Pa for global_nodal_displacement_x"
+            };
+            rows[row_count / 2] = row;
+            let data = open(frame(&rows));
+            for direction in [Direction::Ascending, Direction::Descending] {
+                let mut request = page();
+                request.offset = row_count;
+                request.sort = Some(Sort {
+                    column: Column::Family,
+                    direction,
+                });
+                assert_eq!(data.page(&request).unwrap_err(), error);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unaligned_length_or_a_repeated_directory_key_cannot_shorten_an_array() {
+    let mut empty = frame(&[]);
+    empty.push(0xaa);
+    empty[16..24].copy_from_slice(&25u64.to_le_bytes());
+    assert!(Frame::open(empty).is_err());
+    let row = value(0);
+    let basis = row.basis_ref.as_ref().unwrap();
+    let mut data = frame(&[row.clone(), value(1)]);
+    let start = word(&data, 12) * 4;
+    data[start + 12..start + 16].copy_from_slice(&1u32.to_le_bytes());
+    data.truncate(start + 20);
+    data.extend_from_within(start..start + 16);
+    data.extend_from_slice(&1u32.to_le_bytes());
+    let size = data.len() as u64;
+    data[16..24].copy_from_slice(&size.to_le_bytes());
+    assert_eq!(
+        open(data).array(basis, &row.kind).unwrap_err(),
+        "Invalid solved table"
+    );
+}
+
+#[test]
+fn an_array_cannot_stop_at_the_first_of_two_equal_decoded_group_keys() {
+    for (first, other, size) in [("A", "B", 2), ("CaseA", "CaseB", 1)] {
+        let rows: Vec<_> = (0..2 * size)
+            .map(|i| Row {
+                basis_ref: Some(Basis::new(
+                    "load_case",
+                    if i < size { first } else { other },
+                )),
+                ..value(i)
+            })
+            .collect();
+        let basis = rows[0].basis_ref.as_ref().unwrap();
+        let kind = &rows[0].kind;
+        let original = frame(&rows);
+        let groups = word(&original, 12) * 4;
+        let second = groups + 16 + 4 * size;
+        let label = 4 * word(&original, second + 4) + 4;
+        assert_eq!(&original[label..label + other.len()], other.as_bytes());
+        let intact = open(original.clone());
+        assert_eq!(intact.array(basis, kind).unwrap().entries.len(), size);
+        let mut damaged = original.clone();
+        damaged[label..label + first.len()].copy_from_slice(first.as_bytes());
+        let aliased = open(damaged);
+        let mut query = page();
+        query.filter.case = Some(format!("load_case:{first}"));
+        assert_eq!(
+            ordinals(&aliased, &query),
+            (0..2 * size).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            aliased.array(basis, kind).unwrap_err(),
+            "Invalid solved table"
+        );
+    }
+}
+
+#[test]
+fn a_matching_group_cannot_mask_invalid_trailing_keys_or_an_unindexed_partial_basis() {
+    let mut items = [value(0), value(1)];
+    items[1].basis_ref = Some(Basis::new("other", "other-case"));
+    items[1].kind = "global_nodal_rotation_x".to_owned();
+    items[1].unit = "rad".to_owned();
+    let original = frame(&items);
+    let start = 4 * word(&original, 12) + 20;
+    let lookup = |data| {
+        open(data)
+            .array(items[0].basis_ref.as_ref().unwrap(), &items[0].kind)
+            .unwrap_err()
+    };
+    for (key, slot) in [(0, 48), (4, 52), (8, 36)] {
+        let mut damaged = original.clone();
+        damaged[4 * word(&original, start + key) + 4] = 255;
+        assert_eq!(lookup(damaged), "Invalid solved table");
+        let mut missing = original.clone();
+        missing[start + key..start + key + 4].fill(255);
+        missing[60 + slot..64 + slot].fill(255);
+        assert_eq!(lookup(missing), "Invalid solved table");
+    }
+    let mut partial = items[1].clone();
+    partial.basis_ref = None;
+    let mut unindexed = frame(&[items[0].clone(), partial]);
+    let old = unindexed.clone();
+    unindexed[112..116].copy_from_slice(&old[52..56]);
+    assert_eq!(lookup(unindexed), "Invalid solved table");
+}

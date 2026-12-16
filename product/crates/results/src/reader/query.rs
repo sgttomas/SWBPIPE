@@ -2,6 +2,7 @@ use super::frame::{Field, Frame};
 use super::{Held, Identity, Published};
 use open_pipe_stress_canonical_json::ecma_number_to_string;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -97,10 +98,9 @@ fn specific(value: &Option<String>) -> Option<&str> {
 
 impl Frame {
     fn case_key(&self, i: usize) -> Result<String, String> {
-        let kind = self.text(i, Field::BasisType)?;
-        if kind.is_empty() {
+        let Some(kind) = self.optional_text(i, Field::BasisType)? else {
             return Ok("unstated".into());
-        }
+        };
         Ok(format!("{}:{}", kind, self.text(i, Field::Set)?))
     }
 
@@ -174,7 +174,7 @@ impl Filter {
         }
         for (wanted, field) in [(&self.station, Field::Station), (&self.set, Field::Set)] {
             if let Some(value) = wanted {
-                if !frame.present(i, field) || value != frame.text(i, field)? {
+                if frame.optional_text(i, field)? != Some(value.as_str()) {
                     return Ok(false);
                 }
             }
@@ -230,12 +230,12 @@ impl Held {
         Ok(&kind.unit(self.frame.text(i, Field::Unit)?)?.family)
     }
 
-    fn compare_text(&self, field: Column, i: usize, j: usize) -> Result<Ordering, String> {
+    fn text_key(&self, field: Column, i: usize) -> Result<Cow<'_, str>, String> {
         let frame = &self.frame;
         let key = match field {
-            Column::Case => return Ok(frame.case_key(i)?.cmp(&frame.case_key(j)?)),
-            Column::Frame => return Ok(frame.axes(i)?.cmp(frame.axes(j)?)),
-            Column::Family => return Ok(self.family(i)?.cmp(self.family(j)?)),
+            Column::Case => return frame.case_key(i).map(Cow::Owned),
+            Column::Frame => return frame.axes(i).map(Cow::Borrowed),
+            Column::Family => return self.family(i).map(Cow::Borrowed),
             Column::Id => Field::Id,
             Column::Kind => Field::Kind,
             Column::Unit => Field::Unit,
@@ -247,7 +247,7 @@ impl Held {
             Column::Sign => Field::Sign,
             Column::Value => return Err("Use a numerical order for the value column".into()),
         };
-        Ok(frame.text(i, key)?.cmp(frame.text(j, key)?))
+        frame.text(i, key).map(Cow::Borrowed)
     }
 
     fn by_value(&self, rows: &mut [usize], direction: Direction) -> Result<(), String> {
@@ -297,17 +297,14 @@ impl Held {
             if sort.column == Column::Value {
                 self.by_value(&mut rows, sort.direction)?;
             } else {
-                let mut problem = None;
-                rows.sort_by(|&i, &j| match self.compare_text(sort.column, i, j) {
-                    Ok(order) => sort.direction.apply(order),
-                    Err(reason) => {
-                        problem = Some(reason);
-                        Ordering::Equal
-                    }
-                });
-                if let Some(reason) = problem {
-                    return Err(reason);
+                // Why: Treating an unreadable key as equal to every other key breaks the total order.
+                let mut keyed = Vec::with_capacity(rows.len());
+                for &ordinal in &rows {
+                    keyed.push((self.text_key(sort.column, ordinal)?, ordinal));
                 }
+                keyed.sort_by(|a, b| sort.direction.apply(a.0.cmp(&b.0)));
+                rows.clear();
+                rows.extend(keyed.into_iter().map(|(_, ordinal)| ordinal));
             }
         }
         Ok(Selection::Ordinals(rows))
@@ -355,7 +352,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            data.compare_text(Column::Value, 0, 0).unwrap_err(),
+            data.text_key(Column::Value, 0).unwrap_err(),
             "Use a numerical order for the value column"
         );
     }

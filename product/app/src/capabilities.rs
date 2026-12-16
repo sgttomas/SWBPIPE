@@ -228,28 +228,20 @@ impl Capabilities {
         keys: impl IntoIterator<Item = std::borrow::Cow<'a, str>>,
         get: impl Fn(&str) -> Option<std::borrow::Cow<'a, [u8]>>,
     ) -> Result<Self, String> {
-        let mut commands = Files::new();
+        const OPERATIONS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
+        const KINDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kinds.json"));
+        let commands: Files = serde_json::from_slice(OPERATIONS).unwrap();
+        let declarations: Files = serde_json::from_slice(KINDS).unwrap();
         let mut extra = Files::new();
-        let mut declarations = Vec::new();
         for key in keys {
             if !key.ends_with(".json") {
                 continue;
             }
             let bytes = get(&key).ok_or("Unavailable application declaration")?;
             let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
-            let fields: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            if fields.get("kind").is_some() {
-                declarations.push(text.to_owned());
-                continue;
-            }
-            let target = if fields.get("effect").is_some() {
-                &mut commands
-            } else {
-                &mut extra
-            };
-            target.insert(Path::new(key.as_ref()).to_owned(), text.to_owned());
+            extra.insert(Path::new(key.as_ref()).to_owned(), text.to_owned());
         }
-        Self::from_bundle([commands, extra], declarations)
+        Self::from_bundle([commands, extra], declarations.into_values().collect())
     }
 
     pub(crate) fn from_bundle(

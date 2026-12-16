@@ -545,6 +545,8 @@ fn bounds_and_failure_paths_never_publish_partial_tables() {
 fn the_publication_vocabulary_covers_each_unit_in_the_earlier_contracts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/results");
     let mut seen = std::collections::BTreeSet::new();
+    let mut checked = std::collections::BTreeSet::new();
+    let mut wrong = std::collections::BTreeSet::new();
     let installed = kinds();
     for file in std::fs::read_dir(root).unwrap() {
         let file = file.unwrap();
@@ -562,6 +564,22 @@ fn the_publication_vocabulary_covers_each_unit_in_the_earlier_contracts() {
             let name = row["kind"].as_str().unwrap();
             let spec = installed.get(name).unwrap();
             let unit = spec.unit(row["unit"].as_str().unwrap()).unwrap();
+            if let Some(rule) = row["combination_algebra"].as_str() {
+                let expected = match rule {
+                    "signed_linear" => Combination::SignedComponent,
+                    "recomputed_from_combined" => Combination::Magnitude,
+                    "never_combined" if name == "nonlinear_support_active_set_state_code" => {
+                        Combination::State
+                    }
+                    "never_combined" if row["family"] == "stress" => Combination::RecoverAtStation,
+                    "never_combined" => Combination::Separate,
+                    _ => panic!("Unknown combination rule {rule}"),
+                };
+                checked.insert(name.to_owned());
+                if spec.combine != expected {
+                    wrong.insert(name.to_owned());
+                }
+            }
             assert_eq!(
                 unit.family,
                 row["family"].as_str().unwrap_or("other"),
@@ -578,6 +596,11 @@ fn the_publication_vocabulary_covers_each_unit_in_the_earlier_contracts() {
         }
     }
     assert_eq!(seen.len(), 74);
+    assert_eq!(checked, seen);
+    assert!(
+        wrong.is_empty(),
+        "Incorrect combination rules for {wrong:?}"
+    );
 }
 
 #[test]
