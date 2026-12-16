@@ -186,6 +186,7 @@ class Suite:
             graph = workspace.window_graph(product)
         if missing := changed - graph.keys():
             raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
+        self.graph = graph
         self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
         self.tests = []
         self.defaults = {}
@@ -229,11 +230,15 @@ class Suite:
         if build.returncode:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
+    def owners(self, origin):
+        return [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
+
     def stops(self, origin):
-        """Try changed integration tests before the other quick targets, preserving the full fallback."""
-        own = [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
+        """Prioritize the mutation's own unit and its direct and indirect readers."""
+        own = self.owners(origin)
+        affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
         remaining = []
-        for unit in own + [unit for unit in self.units if unit not in own]:
+        for unit in own + [unit for unit in self.units if unit in affected and unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
             changed, others, spent = [], [], 0.0
@@ -303,11 +308,16 @@ class Suite:
         if not self.native:
             self.build(mode)
         if mode == "mutant":
+            plan = self.tests
             if self.native and origin:
                 for cwd, test in self.stops(origin):
                     if self.execute(cwd, test, mode, complete=False):
                         return True
-            return any(self.execute(cwd, test, mode) for cwd, test in self.tests)
+                # Why: The quick targets use the default build, which can omit the mutated code.
+                owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
+                plan = sorted(plan, key=lambda row: not (
+                    "--all-features" in row[1] and inherited.package(row[1]) in owners))
+            return any(self.execute(cwd, test, mode) for cwd, test in plan)
         counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")

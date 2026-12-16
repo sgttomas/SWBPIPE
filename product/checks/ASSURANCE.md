@@ -236,13 +236,17 @@ It tests each occurrence individually, starting from the original bytes.
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
 - For a Rust mutant the first targets are the quickest whole targets in
-  each unit, up to 20 seconds of unmodified test time per unit. Within
+  its unit and that unit's direct and indirect Cargo consumers, up to
+  20 seconds of unmodified test time per unit. Within
   this set Cargo first builds and runs the integration tests whose
   target files changed. Then it tries the other quick targets. Each
   group starts with the mutated unit. This avoids linking dozens of
-  executables before running a new regression test. Only a reported test
-  failure can stop the search early. If none detects the change, the
-  whole plan runs. Only the whole plan can leave a survivor.
+  executables before running a new regression test.
+  Those targets run with default features. Next the full plan starts
+  with the mutated unit's all-features command when it has one. It retains
+  every selected command, including tests that read another unit's source
+  as data. Only a reported test failure can stop the search early.
+  Only the whole plan can leave a survivor.
 
 The two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,

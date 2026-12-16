@@ -371,3 +371,52 @@ def test_changed_targets_share_the_clean_time_bound_and_use_the_exact_cargo_sour
     monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
     assert [cmd[len(suite.defaults["crates/a"]):] for _, cmd in suite.stops(origin)] == [
         ["--lib", "--test", "quick"]]
+
+
+def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_detect(product):
+    manifest = product / "crates/b/Cargo.toml"
+    write(product, {
+        "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\nresolver = "2"\n',
+        "crates/b/Cargo.toml": manifest.read_text() + '\n[features]\ndesktop = []\n',
+        "crates/b/src/lib.rs": LIB,
+        "crates/b/tests/next.rs": (
+            '#[test] fn positive() { assert!(b::value() > 0); }\n'
+            '#[test] #[cfg(feature="desktop")] fn enabled() { assert_ne!(b::value(), 2); }\n'),
+        "crates/c/Cargo.toml": ('[package]\nname = "c"\nversion = "0.0.0"\nedition = "2021"\n'
+                                '[dependencies]\nb = { path = "../b" }\n'),
+        "crates/c/src/lib.rs": 'pub use b::value;\n',
+        "crates/c/tests/direct.rs": '#[test] fn direct() { assert_ne!(c::value(), 3); }\n',
+        "crates/d/Cargo.toml": ('[package]\nname = "d"\nversion = "0.0.0"\nedition = "2021"\n'
+                                '[dependencies]\nc = { path = "../c" }\n'),
+        "crates/d/src/lib.rs": '#[test] fn indirect() { assert_ne!(c::value(), 4); }\n',
+        # Why: A test can also read another unit as data without a Cargo dependency.
+        "crates/a/tests/slow.rs": ('#[test] fn source() { assert!(!include_str!("../../b/src/lib.rs")'
+                                   '.contains("{ 5 }")); }\n'),
+    })
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    commands = Recorder()
+    changes = {"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"}
+    suite = Suite(product, commands, True, {"crates/a", "crates/b"}, set(), changed_paths=changes)
+    clean = suite.run("clean")
+    assert clean == [2, 1, 2, 1, 1]
+    assert suite.run("instrumented") == clean
+    origin = "product/crates/b/src/lib.rs"
+    starts = [argv for _, argv in suite.stops(origin)]
+    assert [argv[4] for argv in starts] == ["b", "c", "d"]
+    assert {argv[4] for _, argv in suite.stops("product/crates/both/src/lib.rs")} == {"a", "b", "c", "d"}
+    assert {argv[4] for _, argv in suite.stops("product/crates/d/src/lib.rs")} == {"d"}
+    plan = [argv for _, argv in suite.tests]
+    featured, = (argv for argv in plan if "--all-features" in argv)
+    assert featured[4] == "b"
+    for replacement, expected in [("-1", starts[:1]), ("3", starts[:2]), ("4", starts),
+                                   ("2", [*starts, featured]), ("5", [*starts, featured, plan[0]])]:
+        (product / "crates/b/src/lib.rs").write_text(LIB.replace("1 }", replacement + " }"))
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is True
+        assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == expected
+    (product / "crates/b/src/lib.rs").write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [
+        *starts, featured, *(test for test in plan if test != featured)]
+    assert suite.tests == [(product, argv) for argv in plan]
