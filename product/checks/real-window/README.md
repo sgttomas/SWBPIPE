@@ -87,6 +87,26 @@ runner checks the actual author, request and changed model revision.
 It currently supports individual model edits. The real tool endpoint
 is a later trial.
 
+A product `click` can supply one file choice. A step with
+`"choose": {"fixture": "inputs.json"}` opens a copy of that named file
+from `product/app/tests/fixtures/`. Use `{"save": "Study 2.json"}` to
+choose a fresh destination and `{"reopen": "Study 2.json"}` to select
+that saved file later in the same scenario, including after restart.
+Names are single JSON file names starting with a letter or digit.
+Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
+
+The runner checks each choice path inside the scenario's private Downloads
+folder before its launch. It requires the exact name on disk, including
+capitalization, and rejects stale queue entries, unconsumed answers, links,
+empty files and missing output. The independent reader checks the fixture
+name and bytes, refuses the empty digest and compares each reopen with
+the recorded save.
+
+The parent hashes selected files after the launch. A save and reopen
+in one launch therefore attest the same final bytes. The visible reading
+must show the effect of opening the file. Use a restart to compare its
+bytes across launches.
+
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
 `outcome` gives the label prefix followed by the job identifier. The

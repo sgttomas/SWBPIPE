@@ -36,6 +36,9 @@ export function productFailures(plan, report, pid) {
   let changed;
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
+    const choice = step.choice;
+    const wanted = choice && {kind: choice.kind, name: choice.name, remaining: 0};
+    if (!isDeepStrictEqual(reply?.choice, wanted)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
     if (step.call) {
       const tool = reply?.tool;
       if (!tool || tool.route !== "interim" || tool.name !== step.call.tool || tool.request !== step.call.arguments.request
@@ -78,6 +81,12 @@ export function challenge(plan, report, pid) {
       change(trial.steps[index]);
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
+    if (step.choice) {
+      reject(entry => { delete entry.choice; });
+      reject(entry => { entry.choice.remaining = 1; });
+      reject(entry => { entry.choice.name += ".other"; });
+      reject(entry => { entry.choice.kind = step.choice.kind === "save" ? "reopen" : "save"; });
+    }
     if (step.call) {
       reject(entry => { delete entry.tool; });
       reject(entry => { entry.tool.author = "person"; });
