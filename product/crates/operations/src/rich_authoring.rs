@@ -797,6 +797,21 @@ fn validate_temperature_points(
     }
     Ok(())
 }
+pub(crate) fn wind_bounds(start: f64, end: f64) -> Result<()> {
+    if start < 0.0 || start >= end || end > 1.0 {
+        return Err(err("Wind extent requires 0 <= start < end <= 1"));
+    }
+    Ok(())
+}
+
+pub(crate) fn wind_disjoint(list: &mut [(f64, f64)]) -> Result<()> {
+    list.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if list.windows(2).any(|w| w[1].0 < w[0].1) {
+        return Err(err("Wind extents overlap on the same pipe"));
+    }
+    Ok(())
+}
+
 fn validate_exposure(model: &Value, v: &Value, warnings: &mut Vec<String>) -> Result<()> {
     let o = object(v, &["exposed_pipe_refs", "exposed_spans"])?;
     let refs = o
@@ -835,16 +850,11 @@ fn validate_exposure(model: &Value, v: &Value, warnings: &mut Vec<String>) -> Re
             Dimension::Dimensionless,
             false,
         )?;
-        if start < 0.0 || start >= end || end > 1.0 {
-            return Err(err("Wind extent requires 0 <= start < end <= 1"));
-        }
+        wind_bounds(start, end)?;
         extents.entry(r).or_default().push((start, end));
     }
     for list in extents.values_mut() {
-        list.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if list.windows(2).any(|w| w[1].0 < w[0].1) {
-            return Err(err("Wind extents overlap on the same pipe"));
-        }
+        wind_disjoint(list)?;
     }
     if refs.is_empty() && spans.is_empty() {
         warnings.push("Wind exposure is empty; wind generation is not solve-ready".into());

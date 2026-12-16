@@ -56,6 +56,8 @@ pub fn document() -> Model {
                 "outside_diameter":q(180.,"mm"),"wall_thickness":q(8.,"mm")}},
             {"kind":"pipe","id":"bound-pipe","source":person,"kept":kept("bound-attr"),"fields":{
                 "section":field(json!("bound-size"))}},
+            {"kind":"wind_span","id":"wind-extent","source":person,"fields":{
+                "element":field(json!("bound-pipe")),"start_fraction":q(0.,"1"),"end_fraction":q(0.5,"1")}},
             {"kind":"joint_axes","id":"spare-frame","source":person,"fields":{
                 "xx":q(1.,"1"),"xy":q(0.,"1"),"xz":q(0.,"1"),
                 "yx":q(0.,"1"),"yy":q(1.,"1"),"yz":q(0.,"1"),

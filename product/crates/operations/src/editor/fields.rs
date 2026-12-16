@@ -218,6 +218,6 @@ pub(super) fn check(
             }
             Ok(())
         }
-        _ => Ok(()),
+        _ => super::load::check(model, row),
     }
 }

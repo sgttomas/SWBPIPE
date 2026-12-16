@@ -1,0 +1,23 @@
+{
+  "name": "create_wind_span",
+  "description": "Specify a wind exposure between two fractions of an element.",
+  "effect": {
+    "action": "create",
+    "record": "wind_span"
+  },
+  "example": {
+    "target": "middle",
+    "position": 0,
+    "values": {
+      "element": "pipe",
+      "start_fraction": {
+        "value": 0.25,
+        "unit": "1"
+      },
+      "end_fraction": {
+        "value": 0.75,
+        "unit": "1"
+      }
+    }
+  }
+}

@@ -876,3 +876,93 @@ fn a_new_record_choice_cannot_place_a_component_without_a_placement_rule() {
         assert_eq!(editor.model().stored(), before);
     }
 }
+
+#[test]
+fn a_declaration_can_retain_the_original_call_shape_while_extending_a_record_choice() {
+    let folder = Resources::new();
+    let declared = json!({"default":"node","alternatives":["material"]});
+    let spec = json!({"name":"extra_record","description":"Choose a record","effect":{"action":"create","record":declared},
+        "example":{"target":"new","position":0,"values":{"x":{"value":0.,"unit":"m"}}}});
+    folder.write("extra.json", &spec);
+    assert!(folder.open().is_ok());
+    for invalid in [
+        json!({"default":"unknown","alternatives":["node"]}),
+        json!({"default":"project","alternatives":["node"]}),
+        json!({"default":"node","alternatives":["node"]}),
+        json!({"default":"node","alternatives":[]}),
+        json!({"default":"node","alternatives":["project"]}),
+        json!({"default":"node","alternatives":["material"],"extra":false}),
+    ] {
+        let mut broken = spec.clone();
+        broken["effect"]["record"] = invalid;
+        folder.write("extra.json", &broken);
+        assert!(folder.open().is_err(), "{broken}");
+    }
+    let mut update = json!({"name":"enter_text","description":"Label a record","effect":{"action":"modify",
+        "default_record":"node","records":{"node":["name"],"section":["name"]}},
+        "example":{"target":"node","values":{"name":"A"}}});
+    folder.write("extra.json", &update);
+    assert!(folder.open().is_ok());
+    update["effect"]["default_record"] = json!("material");
+    folder.write("extra.json", &update);
+    assert!(folder
+        .open()
+        .unwrap_err()
+        .contains("Undeclared default record material"));
+}
+
+#[test]
+fn an_additional_operation_on_an_action_obeys_the_same_load_checks() {
+    let folder = Resources::new();
+    let spec = json!({"name":"choose_load_axes","description":"Set the axes",
+        "effect":{"action":"enter","record":"point_load","fields":["axes"]},
+        "example":{"target":"load","values":{"axes":"model"}}});
+    folder.write("axes.json", &spec);
+    let list = folder.open().unwrap();
+    for who in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&list, document(), ()).unwrap();
+        let mut step = example(&spec);
+        editor.apply(who, "apply", &step.to_string()).unwrap();
+        step["arguments"]["values"]["axes"] = json!("local");
+        let before = editor.model().stored().to_owned();
+        let error = editor.check(who, "invalid", &step.to_string()).unwrap_err();
+        assert!(error.contains("local action needs a member"), "{error}");
+        assert_eq!(
+            editor.apply(who, "invalid", &step.to_string()).unwrap_err(),
+            error
+        );
+        assert_eq!(editor.model().stored(), before);
+    }
+}
+
+#[test]
+fn a_declared_default_is_used_with_a_remove_list_in_examples_and_live_calls() {
+    let folder = Resources::new();
+    let mut contribution = json!({"name":"replace_labels","description":"Replace the node labels",
+        "effect":{"action":"modify","default_record":"node","records":{"node":["name","tags"]}},
+        "example":{"target":"end","values":{"tags":["outlet"]},"remove":["name"]}});
+    folder.write("labels.json", &contribution);
+    let catalogue = folder.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&catalogue, document(), ()).unwrap();
+        let step = example(&contribution).to_string();
+        editor.apply(author, "labels", &step).unwrap();
+        let outlet = editor.model().get("end").unwrap();
+        assert!(outlet.entered("name").is_none());
+        assert_eq!(outlet.list("tags").unwrap(), ["outlet"]);
+    }
+    contribution["example"]["record"] = Value::Null;
+    folder.write("null.json", &contribution);
+    fs::remove_file(folder.0.join("labels.json")).unwrap();
+    assert!(folder.open().is_err());
+    contribution["example"]
+        .as_object_mut()
+        .unwrap()
+        .remove("record");
+    contribution["effect"]
+        .as_object_mut()
+        .unwrap()
+        .remove("default_record");
+    folder.write("null.json", &contribution);
+    assert!(folder.open().is_err());
+}

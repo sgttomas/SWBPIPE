@@ -1,17 +1,85 @@
 {
   "name": "update_load",
-  "description": "Edit the entered forces and moments of a point action.",
+  "description": "Change signed components, station limits, thermal inputs or the elements and parameters for a generated action.",
   "effect": {
-    "action": "enter",
-    "record": "point_load",
-    "fields": [
-      "force_x",
-      "force_y",
-      "force_z",
-      "moment_x",
-      "moment_y",
-      "moment_z"
-    ]
+    "action": "modify",
+    "default_record": "point_load",
+    "records": {
+      "point_load": [
+        "force_x",
+        "force_y",
+        "force_z",
+        "moment_x",
+        "moment_y",
+        "moment_z",
+        "eccentricity_x",
+        "eccentricity_y",
+        "eccentricity_z"
+      ],
+      "occasional_load": [
+        "force_x",
+        "force_y",
+        "force_z",
+        "moment_x",
+        "moment_y",
+        "moment_z",
+        "eccentricity_x",
+        "eccentricity_y",
+        "eccentricity_z"
+      ],
+      "distributed_load": [
+        "x",
+        "y",
+        "z",
+        "start",
+        "end"
+      ],
+      "imposed_motion": [
+        "movement_x",
+        "movement_y",
+        "movement_z",
+        "rotation_x",
+        "rotation_y",
+        "rotation_z",
+        "axes"
+      ],
+      "temperature_load": [
+        "temperature",
+        "interval",
+        "axes"
+      ],
+      "weight_load": [
+        "gravity",
+        "parts",
+        "elements",
+        "axes",
+        "direction_x",
+        "direction_y",
+        "direction_z"
+      ],
+      "wind_load": [
+        "uniform_pressure",
+        "profile",
+        "shape_factor",
+        "direction_x",
+        "direction_y",
+        "direction_z",
+        "elements",
+        "spans",
+        "axes"
+      ],
+      "seismic_load": [
+        "gravity",
+        "acceleration_x",
+        "acceleration_y",
+        "acceleration_z",
+        "g_x",
+        "g_y",
+        "g_z",
+        "elements",
+        "axes"
+      ]
+    }
   },
   "example": {
     "target": "load",
