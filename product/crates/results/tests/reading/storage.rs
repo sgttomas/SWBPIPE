@@ -518,3 +518,70 @@ fn an_unaligned_length_or_a_repeated_directory_key_cannot_shorten_an_array() {
         "Invalid solved table"
     );
 }
+
+#[test]
+fn an_array_cannot_stop_at_the_first_of_two_equal_decoded_group_keys() {
+    for (first, other, size) in [("A", "B", 2), ("CaseA", "CaseB", 1)] {
+        let rows: Vec<_> = (0..2 * size)
+            .map(|i| Row {
+                basis_ref: Some(Basis::new(
+                    "load_case",
+                    if i < size { first } else { other },
+                )),
+                ..value(i)
+            })
+            .collect();
+        let basis = rows[0].basis_ref.as_ref().unwrap();
+        let kind = &rows[0].kind;
+        let original = frame(&rows);
+        let groups = word(&original, 12) * 4;
+        let second = groups + 16 + 4 * size;
+        let label = 4 * word(&original, second + 4) + 4;
+        assert_eq!(&original[label..label + other.len()], other.as_bytes());
+        let intact = open(original.clone());
+        assert_eq!(intact.array(basis, kind).unwrap().entries.len(), size);
+        let mut damaged = original.clone();
+        damaged[label..label + first.len()].copy_from_slice(first.as_bytes());
+        let aliased = open(damaged);
+        let mut query = page();
+        query.filter.case = Some(format!("load_case:{first}"));
+        assert_eq!(
+            ordinals(&aliased, &query),
+            (0..2 * size).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            aliased.array(basis, kind).unwrap_err(),
+            "Invalid solved table"
+        );
+    }
+}
+
+#[test]
+fn a_matching_group_cannot_mask_invalid_trailing_keys_or_an_unindexed_partial_basis() {
+    let mut items = [value(0), value(1)];
+    items[1].basis_ref = Some(Basis::new("other", "other-case"));
+    items[1].kind = "global_nodal_rotation_x".to_owned();
+    items[1].unit = "rad".to_owned();
+    let original = frame(&items);
+    let start = 4 * word(&original, 12) + 20;
+    let lookup = |data| {
+        open(data)
+            .array(items[0].basis_ref.as_ref().unwrap(), &items[0].kind)
+            .unwrap_err()
+    };
+    for (key, slot) in [(0, 48), (4, 52), (8, 36)] {
+        let mut damaged = original.clone();
+        damaged[4 * word(&original, start + key) + 4] = 255;
+        assert_eq!(lookup(damaged), "Invalid solved table");
+        let mut missing = original.clone();
+        missing[start + key..start + key + 4].fill(255);
+        missing[60 + slot..64 + slot].fill(255);
+        assert_eq!(lookup(missing), "Invalid solved table");
+    }
+    let mut partial = items[1].clone();
+    partial.basis_ref = None;
+    let mut unindexed = frame(&[items[0].clone(), partial]);
+    let old = unindexed.clone();
+    unindexed[112..116].copy_from_slice(&old[52..56]);
+    assert_eq!(lookup(unindexed), "Invalid solved table");
+}
