@@ -66,7 +66,8 @@ NATIVE_DATA = ("fixtures/", "schemas/", "validation/references/", "validation/ev
 
 def native_input(name):
     # Why: Retained tests inspect Rust callers across the repository as well as reading data.
-    return name.endswith(".rs") or name.startswith(NATIVE_DATA)
+    return (name.endswith(".rs") or name.startswith(NATIVE_DATA)
+            or name == "docs/THIRD_PARTY_NOTICES.md")
 
 
 def export(root, revision, directory, paths=("product",), *, native_inputs=False):

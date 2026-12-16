@@ -1092,6 +1092,7 @@ def test_native_export_batches_exact_blobs_and_keeps_product_only_exports_narrow
     trials.seed(Path(__file__).resolve().parents[2], repo)
     files = {f"fixtures/data/{i}.json": bytes([i, 0, 255]) for i in range(130)}
     files["validation/references/check.sh"] = b"exit 1\n"
+    files["docs/THIRD_PARTY_NOTICES.md"] = b"packaged notices\n"
     for name, data in files.items():
         file = repo / name
         file.parent.mkdir(exist_ok=True, parents=True)
@@ -1099,7 +1100,9 @@ def test_native_export_batches_exact_blobs_and_keeps_product_only_exports_narrow
     (repo / "validation/references/check.sh").chmod(0o755)
     (repo / "fixtures-copy").mkdir()
     (repo / "fixtures-copy/unrelated.json").write_text("unrelated")
+    (repo / "docs/THIRD_PARTY_NOTICES.md.tmp").write_text("draft")
     head = trials.commit(repo)
+    (repo / "docs/THIRD_PARTY_NOTICES.md").write_text("uncommitted")
 
     def oid(name):
         return subprocess.check_output(["git", "rev-parse", f"{head}:{name}"], cwd=repo, text=True).strip()
@@ -1121,6 +1124,10 @@ def test_native_export_batches_exact_blobs_and_keeps_product_only_exports_narrow
     assert all((stage / name).read_bytes() == data for name, data in files.items())
     assert (stage / "validation/references/check.sh").stat().st_mode & 0o111
     assert not (stage / "fixtures-copy").exists()
+    assert not (stage / "docs/THIRD_PARTY_NOTICES.md.tmp").exists()
+    browser = tmp_path / "browser"
+    export(repo, head, browser)
+    assert not (browser / "docs").exists()
     with pytest.raises(ValueError, match="unexpected export path"):
         export(repo, head, tmp_path / "subset", ["fixtures"])
     with pytest.raises(ValueError, match="full product"):

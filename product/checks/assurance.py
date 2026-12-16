@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from . import assurance_rust, changeset, departures, hash_corpus, lineage, order, policy, structure
+from . import assurance_assets, assurance_rust, changeset, departures, hash_corpus, lineage, order, policy, structure
 from .assurance_run import Commands, Suite, export
 from .assurance_source import Source
 
@@ -20,7 +20,7 @@ class Issue:
     site: str
 
 
-def product_source(path, units, outside, *, unchanged_move=False):
+def product_source(path, units, outside, *, unchanged_move=False, data=None, mode=None):
     if not path or not path.startswith("product/"):
         return None
     member = PurePosixPath(path.removeprefix("product/"))
@@ -35,6 +35,9 @@ def product_source(path, units, outside, *, unchanged_move=False):
         raise ValueError(f"ambiguous product change {path}")
     unit, = owners
     relative = member.relative_to(unit)
+    if unit == "app" and member.suffix in {".icns", ".html"}:
+        assurance_assets.verify(member, data, mode)
+        return None
     if member.suffix in {".md", ".json", ".toml", ".lock", ".txt", ".png", ".svg", ".css"}:
         return None
     if member.name == ".gitignore":
@@ -172,7 +175,8 @@ def assess(root, event, base, head, *, changes=None):
             # Why: Only the lineage reader pairs two different paths in this change list.
             moved = bool(change.old_path and change.old_path != change.path and change.old == change.new
                          and change.mode == change.old_mode and not change.added)
-            unit = product_source(change.path, units, outside, unchanged_move=moved)
+            unit = product_source(change.path, units, outside, unchanged_move=moved,
+                                  data=change.new, mode=change.mode)
             if not unit:
                 continue
             if change.mode not in {"100644", "100755"} or change.new is None or b"\0" in change.new:
