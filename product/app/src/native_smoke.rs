@@ -476,6 +476,22 @@ mod hidden_page_tests {
     }
 
     #[test]
+    fn the_product_driver_keeps_its_timers_when_another_window_covers_it() {
+        let mut context = crate::context();
+        let focus = context.config().app.windows[0].focus;
+        for plan in [serde_json::json!({}), serde_json::json!({"window":"other"})] {
+            super::prepare_windows(&mut context, &plan);
+            assert!(context.config().app.windows[0].background_throttling.is_none());
+        }
+        super::prepare_windows(&mut context, &serde_json::json!({"window":"product"}));
+        let window = &context.config().app.windows[0];
+        assert!(window.visible);
+        assert_eq!(window.focus, focus);
+        assert!(matches!(window.background_throttling,
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
+    }
+
+    #[test]
     fn only_an_explicit_background_trial_can_hide_the_session_check() {
         let mut context = crate::context();
         super::keep_hidden_page_running(&mut context);
