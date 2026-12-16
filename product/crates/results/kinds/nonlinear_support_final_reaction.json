@@ -15,7 +15,7 @@
   "place": "support",
   "section": "not_applicable",
   "sign": "The reaction on the pipe follows the named model degree of freedom, positive along its axis or by right-hand rotation about it.",
-  "combine": "signed_component",
+  "combine": "separate",
   "example": {
     "id": "reading-1",
     "kind": "nonlinear_support_final_reaction",

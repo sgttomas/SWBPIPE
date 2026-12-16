@@ -213,6 +213,7 @@ impl Builder {
         }
         let length = self.data.len() as u64;
         self.data[16..HEADER].copy_from_slice(&length.to_le_bytes());
+        self.data.shrink_to_fit();
         Ok(self.data)
     }
 }
@@ -224,12 +225,54 @@ pub struct Frame {
     pub(super) count: usize,
     strings: usize,
     index: usize,
+    directory: Result<(), String>,
+}
+
+fn check_directory(data: &[u8], count: usize, index: usize) -> Result<(), String> {
+    // Why: Checking integer references at ingestion leaves the readings untouched.
+    let expected = (0..count)
+        .filter(|&i| read_word(data, slot(i, BasisType)) != 0)
+        .count();
+    let mut seen = 0;
+    let mut previous = None;
+    let mut remaining = &data[index..];
+    while !remaining.is_empty() {
+        let header = remaining.split_off(..12).ok_or(INVALID)?;
+        let key = [0, 4, 8].map(|at| read_word(header, at));
+        let words = sequence(&mut remaining)?;
+        if key[0] == 0 || words.is_empty() || previous.is_some_and(|prior| prior >= key) {
+            return Err(INVALID.into());
+        }
+        previous = Some(key);
+        let mut last = None;
+        for word in words.chunks_exact(WORD) {
+            let i = read_word(word, 0) as usize;
+            if i >= count {
+                return Err(format!("Unknown result ordinal {i}"));
+            }
+            if last.is_some_and(|prior| prior >= i) {
+                return Err(INVALID.into());
+            }
+            last = Some(i);
+            if [BasisType, Set, Kind].map(|field| read_word(data, slot(i, field))) != key {
+                return Err("Array index disagrees with the published value".into());
+            }
+            seen += 1;
+        }
+    }
+    if seen != expected {
+        return Err(INVALID.into());
+    }
+    Ok(())
 }
 
 impl Frame {
     pub fn open(data: Vec<u8>) -> Result<Self, String> {
         let header = data.get(..HEADER).ok_or(INVALID)?;
-        if &header[..8] != MAGIC || u64::from_le_bytes(field(header, 16)) != data.len() as u64 {
+        if &header[..8] != MAGIC
+            || !data.len().is_multiple_of(WORD)
+            || u64::from_le_bytes(field(header, 16)) != data.len() as u64
+        {
             return Err(INVALID.into());
         }
         let count = read_word(header, 8) as usize;
@@ -239,6 +282,7 @@ impl Frame {
             return Err(INVALID.into());
         }
         Ok(Self {
+            directory: check_directory(&data, count, index),
             data,
             count,
             strings,
@@ -271,16 +315,34 @@ impl Frame {
         read_word(&self.data, slot(ordinal, field))
     }
 
-    pub(super) fn present(&self, ordinal: usize, field: Field) -> bool {
-        self.symbol(ordinal, field) != 0
+    pub(super) fn optional_text(
+        &self,
+        ordinal: usize,
+        field: Field,
+    ) -> Result<Option<&str>, String> {
+        let symbol = self.symbol(ordinal, field);
+        let group: &[Field] = match field {
+            BasisType | Set => &[BasisType, Set],
+            Component | Axes | Station | Method | Sign => &[Component, Axes, Station, Method, Sign],
+            _ => return self.string(symbol).map(Some),
+        };
+        // Why: An absent structure has no references. Even an empty string has a nonzero reference.
+        let absent = symbol == 0;
+        if group
+            .iter()
+            .any(|&member| (read_word(&self.data, slot(ordinal, member)) == 0) != absent)
+        {
+            return Err(INVALID.into());
+        }
+        if absent {
+            return Ok(None);
+        }
+        self.string(symbol).map(Some)
     }
 
     pub(super) fn text(&self, ordinal: usize, field: Field) -> Result<&str, String> {
-        let symbol = self.symbol(ordinal, field);
-        if symbol == 0 && (field as usize) >= BasisType as usize {
-            return Ok("");
-        }
-        self.string(symbol)
+        self.optional_text(ordinal, field)
+            .map(Option::unwrap_or_default)
     }
 
     pub(super) fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {
@@ -309,24 +371,24 @@ impl Frame {
             return Err(format!("Unknown result ordinal {ordinal}"));
         }
         let string = |field| self.text(ordinal, field).map(str::to_owned);
-        let basis_ref = if self.symbol(ordinal, BasisType) == 0 {
-            None
-        } else {
+        let basis_ref = if let Some(kind) = self.optional_text(ordinal, BasisType)? {
             Some(super::Basis {
-                ref_type: string(BasisType)?,
+                ref_type: kind.to_owned(),
                 ref_id: string(Set)?,
             })
-        };
-        let metadata = if self.symbol(ordinal, Component) == 0 {
-            None
         } else {
+            None
+        };
+        let metadata = if let Some(component) = self.optional_text(ordinal, Component)? {
             Some(Metadata {
-                component: string(Component)?,
+                component: component.to_owned(),
                 coordinate_system: string(Axes)?,
                 location: string(Station)?,
                 basis: string(Method)?,
                 sign_convention: string(Sign)?,
             })
+        } else {
+            None
         };
         let body = self.symbol(ordinal, Body);
         let component_body = if body == 0 {
@@ -358,21 +420,19 @@ impl Frame {
     }
 
     pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
+        self.directory.clone()?;
         let mut remaining = &self.data[self.index..];
         while !remaining.is_empty() {
-            let header = remaining.split_off(..12).ok_or(INVALID)?;
-            let words = sequence(&mut remaining)?;
+            let header = remaining.split_off(..12).expect("Checked directory header");
+            let words = sequence(&mut remaining).expect("Checked group length");
             if self.string(read_word(header, 0))? == basis.ref_type
                 && self.string(read_word(header, 4))? == basis.ref_id
                 && self.string(read_word(header, 8))? == kind
             {
-                let indices: Vec<_> = words
+                let indices = words
                     .chunks_exact(WORD)
                     .map(|word| read_word(word, 0) as usize)
                     .collect();
-                if indices.windows(2).any(|pair| pair[0] >= pair[1]) {
-                    return Err(INVALID.into());
-                }
                 return Ok(indices);
             }
         }
@@ -574,12 +634,16 @@ mod tests {
         let index = read_word(&bytes, 12) as usize * WORD;
         let basis = Basis::new("load_case", "Example");
         let kind = "global_nodal_displacement_x";
-        for end in [index + 1, index + 12, index + 17] {
+        for end in [index + 1, index + 4, index + 12, index + 17, index + 20] {
             assert!(Frame::open(bytes[..end].to_vec()).is_err());
             let mut cut = bytes[..end].to_vec();
             cut[16..HEADER].copy_from_slice(&(end as u64).to_le_bytes());
-            let data = held(cut, registry.clone());
-            assert!(data.array(&basis, kind).is_err());
+            if end.is_multiple_of(WORD) {
+                let data = held(cut, registry.clone());
+                assert!(data.array(&basis, kind).is_err());
+            } else {
+                assert!(Frame::open(cut).is_err());
+            }
         }
         for position in [1, 3, u32::MAX] {
             let mut wrong = bytes.clone();
