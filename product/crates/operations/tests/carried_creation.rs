@@ -453,14 +453,14 @@ fn fittings_can_decline_the_section_and_carry_a_pending_value_without_confirming
     let q = |number, unit: &str| json!({"value":number,"unit":unit});
     for actor in AUTHORS {
         for kind in ["valve", "flange"] {
-            for include in [true, false] {
+            for use_section in [true, false] {
                 let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
                 let mut request = create(
                     descriptor["name"].as_str().unwrap(),
                     "fitting-2",
                     0,
                     json!({
-                    "from_node":"end","to_node":"origin","use_pipe_section":include,
+                    "from_node":"end","to_node":"origin","use_pipe_section":use_section,
                     "geometry_source":"Measured example","stiffness_behaviour_reference":"Rigid trial",
                     "rigid_body_length":q(2.,"m"),"end_a_size":q(100.,"mm"),"end_b_size":q(100.,"mm"),
                     "component_weight":q(1.,"kN"),"centre_of_gravity_x":q(0.,"m"),
@@ -468,7 +468,7 @@ fn fittings_can_decline_the_section_and_carry_a_pending_value_without_confirming
                 );
                 let mut selected = Vec::from(layer);
                 selected.push("material");
-                if include {
+                if use_section {
                     selected.push("section");
                 }
                 request["arguments"]["record"] = json!(kind);
@@ -476,7 +476,7 @@ fn fittings_can_decline_the_section_and_carry_a_pending_value_without_confirming
                 let result = apply(&mut editor, actor, &request);
                 assert_eq!(editor.model().get("pipe"), base.get("pipe"));
                 let row = editor.model().get("fitting-2").unwrap();
-                assert_eq!(row.entered("section").is_some(), include);
+                assert_eq!(row.entered("section").is_some(), use_section);
                 for key in selected {
                     let entry = &result[0].entries[key];
                     assert_eq!(entry.source.author, actor);
