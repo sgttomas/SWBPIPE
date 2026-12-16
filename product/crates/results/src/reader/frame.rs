@@ -234,17 +234,17 @@ fn check_directory(data: &[u8], count: usize, index: usize) -> Result<(), String
         .filter(|&i| read_word(data, slot(i, BasisType)) != 0)
         .count();
     let mut seen = 0;
-    let mut previous = None;
+    let mut previous: Option<[u32; 3]> = None;
     let mut remaining = &data[index..];
     while !remaining.is_empty() {
         let header = remaining.split_off(..12).ok_or(INVALID)?;
         let key = [0, 4, 8].map(|at| read_word(header, at));
         let words = sequence(&mut remaining)?;
-        if key[0] == 0 || words.is_empty() || previous.is_some_and(|prior| prior >= key) {
+        if key.contains(&0) || words.is_empty() || previous.is_some_and(|prior| prior >= key) {
             return Err(INVALID.into());
         }
         previous = Some(key);
-        let mut last = None;
+        let mut last: Option<usize> = None;
         for word in words.chunks_exact(WORD) {
             let i = read_word(word, 0) as usize;
             if i >= count {

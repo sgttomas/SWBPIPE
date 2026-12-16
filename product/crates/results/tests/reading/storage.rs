@@ -233,6 +233,12 @@ fn malformed_interned_group_labels_cannot_hide_a_matching_group() {
             open(broken).array(key, &row.kind).unwrap_err(),
             "Invalid solved table"
         );
+        let mut missing = original.clone();
+        missing[at..at + 4].fill(0);
+        assert_eq!(
+            open(missing).array(key, &row.kind).unwrap_err(),
+            "Invalid solved table"
+        );
     }
 }
 
