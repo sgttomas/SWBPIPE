@@ -4,6 +4,7 @@ from collections import defaultdict
 from hashlib import sha256
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -37,7 +38,43 @@ def build(product: Path, target: Path) -> Path:
     return executable(output, target)
 
 
-def check_actions(launch, expected, setup):
+def check_choice(step, action, fixtures, known):
+    if ("choose" in step) != ("choice" in action):
+        raise ValueError("Missing or unexpected chooser answer")
+    if "choose" not in step:
+        return
+    selection = step["choose"]
+    if not isinstance(selection, dict) or len(selection) != 1 or not step.get("click"):
+        raise ValueError("Invalid chooser request")
+    (kind, name), = selection.items()
+    if kind not in {"fixture", "save", "reopen"} or not isinstance(name, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9 _-]*\.json", name):
+        raise ValueError("Invalid chooser file name or operation")
+    receipt = action["choice"]
+    if (not isinstance(receipt, dict) or set(receipt) != {"kind","name","remaining","sha256"}
+            or receipt["kind"] != kind or receipt["name"] != name
+            or type(receipt["remaining"]) is not int or receipt["remaining"] != 0
+            or not isinstance(receipt["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"])):
+        raise ValueError("Missing or wrong file receipt")
+    key = name.lower()
+    if kind == "reopen":
+        if known.get(key) != (name, receipt["sha256"]):
+            raise ValueError("The reopened file does not match a preceding save")
+        return
+    if key in known:
+        raise ValueError("Reused model destination")
+    if kind == "fixture":
+        path = fixtures / name
+        if path.resolve() != path.absolute() or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("Expected a regular model fixture")
+        if sha256(path.read_bytes()).hexdigest() != receipt["sha256"]:
+            raise ValueError("Wrong model fixture bytes")
+        known[key] = None
+    else:
+        known[key] = (name, receipt["sha256"])
+
+
+def check_actions(launch, expected, setup, fixtures, known):
     opened = launch.get("opened")
     if setup and (type(opened) is not int or opened < 2):
         raise ValueError("Missing opening model revision")
@@ -46,6 +83,7 @@ def check_actions(launch, expected, setup):
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
             raise ValueError("Missing or substituted product action")
+        check_choice(step, action, fixtures, known)
         if "call" in step:
             call = step["call"]
             request = call["arguments"]["request"]
@@ -113,6 +151,7 @@ def verify(result, built, steps: Path) -> int:
                 ids.append(step["id"])
         launches[file].append((ids, "quit"))
     observed_files = defaultdict(list)
+    choices = defaultdict(dict)
     processes = {}
     seen = set()
     expected = {(file, step["id"]): step for file, steps in files.items() for step in steps if "restart" not in step}
@@ -128,7 +167,8 @@ def verify(result, built, steps: Path) -> int:
         if (launch["status"], launch["signal"]) != status:
             raise ValueError("Wrong product exit")
         file = launch["file"]
-        check_actions(launch, expected, file in setups and not observed_files[file])
+        check_actions(launch, expected, file in setups and not observed_files[file],
+                      steps.resolve().parents[2] / "app/tests/fixtures", choices[file])
         action_ids = [row["id"] for row in launch["actions"]]
         observed_files[file].append((action_ids, launch["ending"]))
         for row in launch["actions"]:

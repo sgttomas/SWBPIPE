@@ -14,6 +14,40 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_chooser_evidence_binds_fixtures_and_subsequent_reopens(self):
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory() as folder:
+            fixtures = Path(folder).resolve()
+            name = "Beam.json"
+            source = fixtures / name
+            source.write_bytes(b"original")
+            stamp = sha256(source.read_bytes()).hexdigest()
+            def check(kind, known, **changes):
+                planned = dict(click="Choose", choose={kind:name})
+                actual = dict(kind=kind, name=name, remaining=0, sha256=stamp)
+                reader.check_choice(planned, dict(choice={**actual, **changes}), fixtures, known)
+            check("fixture", {})
+            for change in (dict(name="Elsewhere.json"), dict(remaining=1), dict(remaining=False),
+                           dict(sha256="bad"), dict(sha256="b"*64), dict(extra=True)):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    check("fixture", {}, **change)
+            for key in ("../Beam.json", "/Beam.json", "hidden/Beam.json"):
+                with self.assertRaises(ValueError):
+                    reader.check_choice(dict(click="Open",choose={"fixture":key}), {},fixtures,{})
+            with self.assertRaises(ValueError):
+                reader.check_choice(dict(choose={"save":name}), {}, fixtures, {})
+            with self.assertRaises(ValueError):
+                reader.check_choice({}, {"choice":{}}, fixtures, {})
+            with self.assertRaises(ValueError):
+                check("reopen",{})
+            known = {}
+            check("save",known)
+            check("reopen",known)
+            with self.assertRaises(ValueError):
+                check("reopen",known,sha256="c"*64)
+            with self.assertRaises(ValueError):
+                check("save",known)
+
     def test_reader_selection_and_window_routing(self):
         declaration = Path(__file__).with_name("swbpipe-checks.json")
         checks = selection.parse("product/checks/real-window/swbpipe-checks.json", declaration.read_text())
