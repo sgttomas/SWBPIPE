@@ -398,7 +398,7 @@ def test_a_remembered_target_cannot_displace_a_quicker_test(product, monkeypatch
     assert suite.detectors[source, "a"] == "tests/slow.rs"
 
 
-def test_a_regression_lost_to_the_shared_time_limit_goes_first_after_detecting_a_fault(product, monkeypatch):
+def test_a_regression_outside_the_quick_group_can_precede_the_full_plan(product, monkeypatch):
     changed = {"product/crates/a/tests/slow.rs"}
     commands = Recorder()
     suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
@@ -420,15 +420,15 @@ def test_a_regression_lost_to_the_shared_time_limit_goes_first_after_detecting_a
     commands.calls.clear()
     assert suite.run("mutant", origin=source) is True
     only = [*suite.defaults["crates/a"], "--test", "slow"]
-    assert cargo_runs(commands) == [[*only, "--no-run"], only]
-    assert [argv for _, argv in suite.stops(source)] == [only, *initial]
+    assert cargo_runs(commands) == [cmd for target in [*initial, only] for cmd in [[*target, "--no-run"], target]]
+    assert [argv for _, argv in suite.stops(source)] == [*initial, only]
     assert [argv for _, argv in suite.stops("product/crates/a/src/other.rs")] == initial
     # Why: A prior failure can reorder work but can never be evidence for the current edit.
     library.write_text(LIB.replace("1 }", "1 + 0 }"))
     commands.calls.clear()
     assert suite.run("mutant", origin=source) is False
     actual = [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"]
-    assert actual == [only, *initial, *(cmd for _, cmd in suite.tests)]
+    assert actual == [*initial, only, *(cmd for _, cmd in suite.tests)]
     for timing in [(2.1, 1), (1., 0)]:
         suite.timings["a", "tests/slow.rs"] = timing
         assert [argv for _, argv in suite.stops(source)] == initial
@@ -464,13 +464,14 @@ def test_an_unchanged_detector_cannot_replace_a_prior_changed_regression(product
     monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
     suite.timings["a", "tests/quick.rs"] = (1., 1)
     suite.timings["a", "tests/slow.rs"] = (1.5, 1)
+    initial = [argv for _, argv in suite.stops(source)]
     for value in ["2", "-1", "2"]:
         (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", value + " }"))
         commands.calls.clear()
         assert suite.run("mutant", origin=source) is True
         assert suite.detectors[source, "a"] == "tests/slow.rs"
     only = [*suite.defaults["crates/a"], "--test", "slow"]
-    assert cargo_runs(commands) == [[*only, "--no-run"], only]
+    assert cargo_runs(commands) == [cmd for target in [*initial, only] for cmd in [[*target, "--no-run"], target]]
     suite.timings["a", "tests/quick.rs"] = (0.5, 1)
     starts = [cmd for _, cmd in suite.stops(source)]
     assert starts[0] == only
