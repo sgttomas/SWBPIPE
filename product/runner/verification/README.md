@@ -21,7 +21,7 @@ external readers. The numerical job runs on both hosted routes and must
 succeed. A change outside its inputs can select no numerical reader. A
 missing declaration, a failed build or a partial comparison is an error.
 
-The job builds only product code. It resolves the merge base for a pull
+The job resolves the merge base for a pull
 request or merge group, the preceding push revision on main and the first
 parent for a scheduled or dispatched run. It uses separate exports,
 release targets and reader processes. Both builds run against the same
@@ -37,6 +37,18 @@ bytes in the fresh historical checkout.
 The candidate also runs every bound case through the public runner
 and the recorded comparison. The mechanics benchmark's user-loads
 helper is tested by package outside Cargo workspace membership.
+
+When the result reader, its kind declarations, its library entry or its
+observer changes, a third export repeats both comparisons. Only this
+disposable build observes the final typed publication of each solve. It
+keeps the original rows as a test oracle, builds the binary holding and
+reads every page and every array for a case or combination. It compares
+identities, source links, metadata, positions and numeric bits against the
+producer. The numerical comparisons receive the values read back from the
+arrays, or the pages for rows without a case. Each recorded request must
+reach the observer. The independent reference readings and raw responses
+must agree with the uninstrumented head. Repeated reads in these comparisons
+do not measure production storage or memory use.
 
 For the first transfer the base has empty solver units. Only then can
 the first complete product build at `4fb5dfe376` serve as the other build.
