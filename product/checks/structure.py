@@ -1,11 +1,14 @@
 """Read the product tables as data, including in the sparse build checkout."""
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
 import re
 
 RECORD = "execution/PRODUCT_STRUCTURE.md"
+ACCOUNT = "execution/_Decomposition/EarlierVersionAccount.csv"
 
 
 @dataclass(frozen=True)
@@ -84,3 +87,20 @@ def source(root: Path, revision: str | None = None) -> str:
 
 def read(root: Path) -> tuple[dict[str, Part], set[str]]:
     return parse(source(root))
+
+
+def earlier_locations(root: Path, revision: str) -> dict[str, str]:
+    """Read the allocated source locations from the same commit as a transfer trial."""
+    from . import changeset
+    head = changeset.commit(root, revision)
+    entry = changeset.git(root, "ls-tree", "--full-tree", head, "--", ACCOUNT)
+    if not entry.startswith(b"100644 blob "):
+        raise ValueError("Expected the earlier version account to be a regular file")
+    data = changeset.git(root, "cat-file", "blob", f"{head}:{ACCOUNT}").decode("utf-8")
+    locations = {}
+    for row in csv.DictReader(StringIO(data)):
+        part = row["PartID"]
+        if not part or part in locations or not row["LocationAtA47e75ffc9"]:
+            raise ValueError(f"Missing or ambiguous earlier location for {part!r}")
+        locations[part] = row["LocationAtA47e75ffc9"]
+    return locations

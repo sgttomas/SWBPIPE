@@ -1,0 +1,496 @@
+//! Observe failures at the boundaries of a real session, with deterministic worker and scheduling controls.
+#![cfg(test)]
+use super::*;
+use crate::blank;
+use crate::memory_pool::{MAX_TERMINAL_RECORDS, MemoryPool, test_host::ScriptedHost};
+use crate::solve_jobs::SpawnFn;
+use serde_json::json;
+use std::process::Command;
+use std::time::Duration;
+use swbpipe_solve_process::WorkerLauncher;
+
+#[path = "../../tests/support/example.rs"]
+mod example;
+use example::{construction, properties, request};
+
+const MODE: &str = "sparse_interactive";
+struct Reply;
+impl WorkerLauncher for Reply {
+    fn command(&self) -> std::io::Result<Command> {
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.env_clear().args([
+            "-I",
+            "-S",
+            "-c",
+            r#"
+import struct,sys,os
+source=sys.stdin.buffer
+request=struct.unpack('<4s6Q',source.read(52))
+revision=request[-1]
+source.read(request[-2])
+os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
+assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
+os.write(1,struct.pack('<4s3Q',b'RSLT',2,0,revision)+b'{}')
+"#,
+        ]);
+        Ok(cmd)
+    }
+}
+
+fn build(list: &Capabilities, jobs: SolveJobRegistry) -> Session<'_, ()> {
+    let s = Session::open(
+        list,
+        properties(),
+        (),
+        Sources::default(),
+        jobs,
+        Bindings::new(),
+    )
+    .unwrap();
+    s.window("apply_changes", &construction().to_string())
+        .unwrap();
+    s
+}
+
+fn packet(args: Value) -> String {
+    request(args, 2).to_string()
+}
+
+fn solve(s: &Session<'_, ()>) -> String {
+    s.window("solve", &packet(json!({"mode":MODE}))).unwrap()["job_id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
+    let progress = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(progress["event"], "progress");
+    assert_eq!(progress["solve"], job);
+    assert_eq!(progress["revision"], 2);
+    let end = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(end["event"], "outcome");
+    assert_eq!(end["report"]["job_id"], job);
+    assert_eq!(end["revision"], 2);
+    assert_eq!(end["current"], true);
+    assert!(rx.try_recv().is_err());
+    end["report"].clone()
+}
+
+#[test]
+fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
+    let list = Capabilities::installed().unwrap();
+    let spawn: SpawnFn = Arc::new(|_| Err(std::io::Error::other("cannot start")));
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::with_hooks(pool.clone(), Arc::new(Reply), spawn);
+    let s = build(&list, jobs);
+    let rx = s.subscribe();
+    let mut ids = Vec::new();
+    for _ in 0..MAX_TERMINAL_RECORDS + 2 {
+        let job = solve(&s);
+        let report = outcome(&rx, &job);
+        assert_eq!(report["state"], "failed");
+        assert!(
+            report["error_message"]
+                .as_str()
+                .unwrap()
+                .contains("cannot start")
+        );
+        assert!(s.solved(&job, 2).is_err());
+        let args = packet(json!({"solve":job,"revision":2}));
+        assert!(s.window("read_results", &args).is_err());
+        assert!(s.0.events.lock().unwrap().sources.is_empty());
+        assert_eq!(pool.reserved_total(), 0);
+        ids.push(job);
+    }
+    assert_eq!(s.state().solved.len(), MAX_TERMINAL_RECORDS);
+    assert!(!s.state().solved.contains_key(&ids[0]));
+    let current = ids.last().unwrap();
+    let status = s
+        .window("solve_status", &packet(json!({"solve":current})))
+        .unwrap();
+    assert_eq!(status["revision"], 2);
+    assert_eq!(status["current"], true);
+    assert_eq!(status["report"]["state"], "failed");
+    s.state().solved.insert(ids[0].clone(), 2);
+    let expired = s
+        .window("solve_status", &packet(json!({"solve":ids[0]})))
+        .unwrap_err();
+    assert!(expired.contains("unknown solve job"));
+}
+
+#[test]
+fn report_identity_and_result_custody_are_checked_before_reading_a_source_record() {
+    let list = Capabilities::installed().unwrap();
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let s = build(&list, jobs);
+    let rx = s.subscribe();
+    let id = solve(&s);
+    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    assert_eq!(s.solved(&id, 2).unwrap().text, "{}");
+    let read = packet(json!({"solve":id,"record":"missing","revision":2}));
+    assert!(
+        s.window("read_solved_record", &read)
+            .unwrap_err()
+            .contains("Unknown record")
+    );
+    assert_eq!(s.0.events.lock().unwrap().sources.len(), 1);
+    s.state().solved.insert(id.clone(), 3);
+    assert_eq!(
+        s.solved(&id, 3).err().unwrap(),
+        "Result belongs to a different revision"
+    );
+    assert_eq!(
+        s.window("read_results", &packet(json!({"solve":id,"revision":3})))
+            .unwrap_err(),
+        "Result belongs to a different revision"
+    );
+    s.state().solved.insert(id.clone(), 2);
+    s.0.events.lock().unwrap().sources.remove(&id);
+    let err = s
+        .window("read_results", &packet(json!({"solve":id,"revision":2})))
+        .unwrap_err();
+    assert_eq!(err, "Solved source is no longer held");
+}
+
+#[test]
+fn discarding_only_removes_an_announced_preview_and_its_own_source() {
+    let list = Capabilities::installed().unwrap();
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let s = build(&list, jobs);
+    let rx = s.subscribe();
+    let first = solve(&s);
+    assert_eq!(outcome(&rx, &first)["result_available"], true);
+    let second = solve(&s);
+    assert_eq!(outcome(&rx, &second)["result_available"], true);
+    let discard = |job: &str| {
+        s.window(
+            "discard_solve_preview",
+            &packet(json!({"solve":job,"revision":2})),
+        )
+    };
+    let stamp = s.unsaved();
+    let reply = discard(&first).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), reply);
+    {
+        let held = s.0.events.lock().unwrap();
+        assert_eq!(held.sources.keys().collect::<Vec<_>>(), [&second]);
+        assert_eq!(held.announced.iter().collect::<Vec<_>>(), [&second]);
+    }
+    assert_eq!(
+        discard(&first).unwrap_err(),
+        "No completed preview is available for this solve"
+    );
+    assert!(s.0.jobs.dispose_result(&second).unwrap());
+    assert_eq!(
+        discard(&second).unwrap_err(),
+        "The preview is no longer held"
+    );
+    assert_eq!(s.unsaved(), stamp);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn the_application_publishes_an_asynchronous_refusal_without_retaining_a_model() {
+    struct Broken;
+    impl WorkerLauncher for Broken {
+        fn command(&self) -> std::io::Result<Command> {
+            Err(std::io::Error::other("unavailable child"))
+        }
+    }
+    let list = Capabilities::installed().unwrap();
+    let s = build(
+        &list,
+        SolveJobRegistry::native()
+            .unwrap()
+            .process(Arc::new(Broken)),
+    );
+    let rx = s.subscribe();
+    let id = solve(&s);
+    let report = outcome(&rx, &id);
+    assert_eq!(report["state"], "failed");
+    assert!(!report["result_available"].as_bool().unwrap());
+    assert!(
+        report["error_message"]
+            .as_str()
+            .unwrap()
+            .contains("unavailable child")
+    );
+    assert!(s.0.events.lock().unwrap().sources.is_empty());
+    let pool = s.0.jobs.pool();
+    let (physical, _) = pool.settings();
+    s.0.jobs
+        .configure_pool(physical, 1024 * 1024, false)
+        .unwrap();
+    let failure = s
+        .window("solve", &packet(json!({"mode":MODE})))
+        .unwrap_err();
+    assert!(failure.contains("Memory unavailable"), "{failure}");
+    assert!(rx.try_recv().is_err());
+    assert_eq!(pool.reserved_total(), 0);
+}
+
+#[test]
+fn exhausted_counters_cannot_wrap_or_publish_partial_edits() {
+    let list = Capabilities::installed().unwrap();
+    let s = build(&list, SolveJobRegistry::native().unwrap());
+    let before = s.current().1;
+    let rx = s.subscribe();
+    {
+        let mut state = s.state();
+        state.revision = u64::MAX;
+        state.next_request = u64::MAX;
+    }
+    assert!(s.begin("session", "R").is_err());
+    let mut edit = construction();
+    edit["expected"]["model"] = json!(u64::MAX);
+    let problem = s.window("apply_changes", &edit.to_string()).unwrap_err();
+    assert!(problem.contains("No further revision"), "{problem}");
+    assert_eq!(s.current().1.stored(), before.stored());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn malformed_service_arguments_cannot_be_reinterpreted_by_a_handler() {
+    let list = Capabilities::installed().unwrap();
+    let s = build(&list, SolveJobRegistry::native().unwrap());
+    let before = s.current().1;
+    let rx = s.subscribe();
+    for (handler, args, expected) in [
+        (Handler::Weight, json!({}), "Name the pipes in the plan"),
+        (Handler::Batch, json!({}), "Supply a batch of changes"),
+        (Handler::Solve, json!({}), "Missing mode"),
+        (Handler::Status, json!({}), "Missing solve"),
+        (Handler::Stop, json!({}), "Missing session"),
+        (Handler::Stop, json!({"session":"x"}), "Missing request"),
+        (
+            Handler::Stop,
+            json!({"session":"x","request":"R"}),
+            "A request sequence is required",
+        ),
+        (Handler::Read, json!({}), "Missing native binding"),
+    ] {
+        let service = Service {
+            name: "test".into(),
+            description: "trial".into(),
+            layers: vec![Layer::Window],
+            handler,
+            arguments: BTreeMap::new(),
+        };
+        let cap = Capability::Service(&service);
+        let mut call = Request::parse(&cap, &packet(json!({}))).unwrap();
+        call.arguments = args;
+        assert_eq!(
+            s.service(&mut s.state(), Author::Person, &service, &call)
+                .unwrap_err(),
+            expected,
+            "{handler:?}"
+        );
+    }
+    assert_eq!(s.current().1.stored(), before.stored());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn a_bad_draft_or_an_exhausted_draft_revision_cannot_create_an_edit() {
+    use crate::resources;
+    use swbpipe_model_records::model::Entry;
+    #[derive(Clone, Serialize)]
+    struct Draft(bool);
+    impl Document for Draft {
+        fn write(&mut self, _: &str, _: &str, _: &BTreeMap<String, Entry>) -> Result<(), String> {
+            self.0 = false;
+            Ok(())
+        }
+        fn validate(&self) -> Result<(), String> {
+            if self.0 {
+                Ok(())
+            } else {
+                Err("invalid pack draft".into())
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut operations = resources::read(&root.join("../crates/operations/declarations")).unwrap();
+    let limit = include_str!("../../../crates/operations/tests/fixtures/contributions/limit.json");
+    let sample: Value = serde_json::from_str(limit).unwrap();
+    operations.insert("test.json".into(), limit.to_string());
+    let list =
+        Capabilities::from_bundle([operations, resources::read(&root.join("services")).unwrap()])
+            .unwrap();
+    let open = |valid| {
+        Session::open(
+            &list,
+            blank(),
+            Draft(valid),
+            Sources::default(),
+            SolveJobRegistry::native().unwrap(),
+            Bindings::new(),
+        )
+    };
+    assert_eq!(open(false).err().unwrap(), "invalid pack draft");
+    let s = open(true).unwrap();
+    s.state().pack_revision = u64::MAX;
+    let mut edit = request(sample["example"].clone(), 1);
+    edit["expected"] = json!({"pack":u64::MAX});
+    let rx = s.subscribe();
+    let error = s
+        .window(sample["name"].as_str().unwrap(), &edit.to_string())
+        .unwrap_err();
+    assert!(error.contains("No further revision"));
+    assert_eq!(s.state().pack_revision, u64::MAX);
+    assert!(s.state().editor.other().0);
+    assert!(s.unsaved().is_empty());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn pipe_identity_labels_are_inert_but_a_missing_material_is_not_a_mass_basis() {
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    let model = session.current().1;
+    let mut draft = json!(model.records());
+    let pipe = draft["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"]["name"] = json!({"entered":{"source":pipe["source"],"value":"label"}});
+    let labelled = Model::open(&draft.to_string()).unwrap();
+    assert_eq!(
+        labelled.straight_static_input().unwrap(),
+        model.straight_static_input().unwrap()
+    );
+    let pipe = draft["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"].as_object_mut().unwrap().remove("material");
+    let partial = Model::open(&draft.to_string()).unwrap();
+    assert_eq!(
+        partial.weight_plan_model().unwrap_err(),
+        "pipe[pipe].material is missing"
+    );
+    assert_eq!(
+        partial.straight_static_input().unwrap_err(),
+        "pipe[pipe].material is missing"
+    );
+}
+
+#[test]
+fn the_very_first_request_and_solve_use_the_opening_revision() {
+    let list = Capabilities::installed().unwrap();
+    let model = build(&list, SolveJobRegistry::native().unwrap())
+        .current()
+        .1;
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let s = Session::open(&list, model, (), Sources::default(), jobs, Bindings::new()).unwrap();
+    let actor = s.begin("test", "R").unwrap();
+    assert_eq!(actor.key().sequence, 1);
+    let updates = s.subscribe();
+    let start = actor
+        .call("solve", &request(json!({"mode":MODE}), 1).to_string())
+        .unwrap();
+    assert_eq!(start["revision"], 1);
+    let p = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(p["revision"], 1);
+    assert_eq!(p["solve"], start["job_id"]);
+    let done = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(done["event"], "outcome");
+    assert_eq!(done["revision"], 1);
+    assert_eq!(done["current"], true);
+    assert_eq!(done["report"]["revision"], 1);
+    assert!(
+        s.0.events
+            .lock()
+            .unwrap()
+            .sources
+            .contains_key(start["job_id"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_change() {
+    let list = Box::leak(Box::new(Capabilities::installed().unwrap()));
+    let s = Session::open(
+        list,
+        properties(),
+        (),
+        Sources::default(),
+        SolveJobRegistry::native().unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let assistant = s.begin("trial", "R").unwrap();
+    let (opened, ready) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let wait = Mutex::new(resume);
+    let (screen, messages) = mpsc::channel();
+    let window = s.clone();
+    let bound = Duration::from_secs(5);
+    s.connect(move |message| {
+        if message["event"] == "view" && message["view"]["revision"] == 2 {
+            let copy = window.window("read_model", &packet(json!({}))).unwrap();
+            opened.send(copy).unwrap();
+            wait.lock().unwrap().recv_timeout(bound).unwrap();
+        }
+        screen.send(message).unwrap();
+    });
+    let first = s.clone();
+    let writer =
+        std::thread::spawn(move || first.window("apply_changes", &construction().to_string()));
+    let copy = ready.recv_timeout(bound).unwrap();
+    assert_eq!(copy["revision"], 2);
+    assert_eq!(copy["document"], json!(s.current().1.records()));
+    let applied = s.subscribe();
+    let (done, answer) = mpsc::channel();
+    let second = std::thread::spawn(move || {
+        let mut create = construction()["arguments"]["changes"][0].clone();
+        create["arguments"]["target"] = json!("extra");
+        let receipt = assistant
+            .call(
+                create["operation"].as_str().unwrap(),
+                &packet(create["arguments"].clone()),
+            )
+            .unwrap();
+        let current = assistant.call("read_model", &packet(json!({}))).unwrap();
+        done.send((receipt, current)).unwrap();
+        assistant.end("complete").unwrap();
+    });
+    let change = applied.recv_timeout(bound).unwrap();
+    assert_eq!(change["event"], "change");
+    assert_eq!(change["model"], 3);
+    assert_eq!(change["change"]["author"], "assistant");
+    assert_eq!(s.current().0, 3);
+    assert!(matches!(
+        answer.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    let (receipt, current) = answer.recv_timeout(bound).unwrap();
+    assert_eq!(receipt["model"], 3);
+    assert_eq!(current["document"], json!(s.current().1.records()));
+    let received: Vec<_> = messages.try_iter().take(9).collect();
+    assert_eq!(received[6], json!({"event":"view","view":copy}));
+    assert_eq!(received[7], change);
+    assert_eq!(received[8], json!({"event":"view","view":current}));
+    assert_eq!(writer.join().unwrap().unwrap()["model"], 2);
+    second.join().unwrap();
+    assert_eq!(messages.try_recv().unwrap()["reason"], "complete");
+    s.disconnect();
+    assert!(matches!(
+        messages.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+    assert!(matches!(
+        applied.try_iter().last().unwrap()["event"].as_str(),
+        Some("ended")
+    ));
+    assert!(matches!(
+        applied.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+}

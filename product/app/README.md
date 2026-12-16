@@ -1,0 +1,149 @@
+# Native session
+
+The desktop and the assistant work on one open model. The native session
+owns that model, an independently revised working document, the solve jobs
+and the decision to close. The bootstrap page is deliberately small. The
+layout, result tables, project file and provider connection have their
+own callers.
+
+## Call the session
+
+The application starts with `run_with_host(bindings, host)`. Its callback
+receives the same session as the window. A host binding must correspond
+to a declared service and have the declared handler. The default `run()`
+starts without an assistant host.
+
+The window imports `connect` and `observeSession` from the app package.
+Subscribe before reading the opening view. Give `connect` the invoke
+function and give `observeSession` the listener function. Keep the
+returned unsubscribe function for teardown. The main webview has
+permission to listen and detach. It cannot emit a session event. Report
+webviews cannot invoke application commands.
+
+Each command takes a JSON string. The client encodes its original text
+as UTF-8. Preserve numeric tokens from the entry control through this
+call. Parsing and reprinting a number in JavaScript can lose the
+distinction between a fractional token and an integer.
+
+A window can read its opening view with
+
+```ts
+const view = await client.commands.read_model(
+  '{"id":"read-1","request":"inspection","arguments":{}}'
+);
+```
+
+Use the model revision in the returned view for the next edit or solve.
+For instance, when the model is at revision 2, the input for a sparse
+solve is
+
+```json
+{"id":"solve-1","request":"inspection","expected":{"model":2},"arguments":{"mode":"sparse_interactive"}}
+```
+
+A call carries the request identity and the arguments of one capability.
+The session supplies the actor and the source model. A mixed batch
+supplies the current revision of each affected document. Validation
+and application of the whole batch happen under the same lock. Read
+the new view after a revision refusal before deciding what to retry.
+
+The assistant host calls `begin(session, request)` and uses the returned
+handle to discover tools and call them. The request in each call must
+match. The window can stop the active request with the full key from
+the start event, including its sequence. A delayed stop cannot end a
+later request with reused names. Completed edits remain in the model.
+For an ordinary finish, give the handle's `end` method the reason.
+
+## Follow a change or solve
+
+The event stream carries the request start and ending reason, changes
+with their author and request, the resulting views, solve progress and
+the outcome. Delivery preserves order while allowing a callback to read
+the session. Selection details require the revision from the view. The
+native geometry uses metres, including coordinates entered in other
+units. Missing coordinates stay missing.
+
+Keep the job identifier and revision from a solve. Read progress by job
+identifier. To read a result, provide both identifiers. A retained result
+still names its original state after an edit. Inspect a record from that
+state with the solved-record command. The current flag describes the
+relationship to the open model. A completed worker can also return a
+diagnosis of incomplete mechanics. Check the mechanics status before
+using numerical values.
+
+The live session can retain four completed previews. Once the outcome has
+arrived and a preview is no longer needed, either caller can send
+`discard_solve_preview` with its solve identifier and original revision.
+The session broadcasts `preview_discarded` and drops its reference to
+that result and the source snapshot. A native reader already using the
+bytes keeps its memory reservation until it finishes. This leaves the
+model, the job status and the other previews intact. The command has no
+file access.
+
+The application keeps the exact worker bytes in native custody. The
+window sees the status and identifying details. The result reader owns
+paging and array delivery. A solve uses the supported straight static
+projection. A separate projection supplies mass data for weight planning.
+Opening or editing a draft does not establish that it can be solved.
+
+The close guard records outstanding work by kind and version. A save
+acknowledgement clears only the matching version. Window close and quit
+hold the original request before asking about unsaved work. A reply to
+an obsolete prompt cannot discard a later edit.
+
+## Add and check a capability
+
+Model operations come from the [editor declarations](../crates/operations/declarations/).
+Other services each have a file under [services](services/). Declare
+their permitted layers, handler and argument types there. File acts
+and provider or key setup belong to the person. Generate the client
+fragments into an empty directory with `product.checks.native_client`
+and install the changed fragments under [generated/client](generated/client/).
+The installed tests compare the generated bytes, both dispatch surfaces
+and the compiled client across additions and removals.
+
+From the repository root, with the workspace toolchain installed, run
+
+```sh
+cargo fetch --locked --manifest-path product/Cargo.toml
+cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app
+cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app --all-features --all-targets
+python3 -B -m unittest product.checks.native_history product.checks.native_examples
+```
+
+The default executable excludes the window driver. The explicit test
+build drives isolated WebKit launches with invented records and a
+scripted assistant. Its temporary bridge exercises the native tool
+layer without a provider, a provider key or an external assistant
+endpoint. To see which changes have a successful solve immediately
+before the edit, run the result-currency test with `-- --nocapture`.
+It reports missing solver mappings and incomplete mechanics separately.
+
+## Observe files and connections on macOS
+
+Use a clean checkout and run the observers one at a time with Xcode
+Instruments available. Each builds a disposable copy of the checked
+commit. The commands run the desktop as an ordinary user.
+
+```sh
+python3 -B -m product.checks.native_files
+python3 -B -m product.checks.native_network
+```
+
+File Activity has one recording lock. The file check observes the
+native clients, then repeats the service calls with the observer
+attached before each child becomes the worker. The operating system's
+writable open calls must agree with its path records. The outside-open
+control creates an empty file in a separate test directory.
+
+The network check uses four disposable builds. The unmodified build
+must make no outside connection. The two native controls open a TCP
+connection to example.com on port 443 before receiving model data.
+The web control permits that origin only in the disposable configuration
+and sends a HEAD request with credentials and referrer omitted. The
+check attributes the system's socket samples and resolver requests
+to the test processes, including WebKit. It requires access to
+process-filtered packet metadata for the continuous check. Two short
+loopback connections test the observer at the start and end. The
+`--samples` option diagnoses process attribution and name lookups
+without establishing continuous coverage.

@@ -41,8 +41,21 @@ class Build:
             )
         return target
 
-    def invoke(self, command, *args, data=None):
-        return subprocess.check_output([self.bin / command, *args], input=data, cwd=self.root, timeout=600)
+    def invoke(self, command, *args, data=None, timeout=600):
+        return subprocess.check_output([self.bin / command, *args], input=data, cwd=self.root, timeout=timeout)
+
+    def runner_solve(self, request, mode, metadata):
+        args = [self.bin / "openpipestress-runner", "solve", "--input", "-", "--solver-mode", mode]
+        if self.earlier:
+            args.append("--explicit-local-private-intent")
+        raw = subprocess.check_output(
+            args,
+            cwd=self.root,
+            timeout=300,
+            input=encode(dict(request=metadata, solve={"preview_model": request})),
+        )
+        result = json.loads(raw)
+        return (result["payload"] if self.earlier else result)["mechanics_envelope"]
 
     def suite(self, suite, metadata):
         command = "run-regression" if suite == "nonlinear" else "run-benchmark"

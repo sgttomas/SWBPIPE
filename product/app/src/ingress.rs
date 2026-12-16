@@ -55,44 +55,7 @@ const SCRATCH_ESCAPE_SLACK: u64 = 4;
 /// significand (20 digits) and one leading zero.
 const SCRATCH_NUMBER_SLACK: u64 = 21;
 
-/// The price of one requested allocation of `size` bytes:
-/// max(16, next_power_of_two(size)), 0 for 0, `None` when the next power of
-/// two overflows (the caller refuses the input). For s > 8 it is < 2s.
-///
-/// What it covers, for a requested size s >= 1:
-/// - A fresh allocation's usable size. The system allocator rounds a fresh
-///   request to at most the next power of two and never below 16 bytes. On
-///   macOS 26 xzone malloc, requests up to 32 KiB come from fixed size classes
-///   (measured: 257 -> 320, 728 -> 768, 1008 -> 1024, 4097 -> 5120,
-///   16385 -> 20480) and larger requests are page-granular (16 KiB pages:
-///   32769 -> 49152, 131073 -> 147456); the legacy libmalloc tiny/small/large
-///   classes satisfy it too. Checked by
-///   `allocation_envelope_covers_this_hosts_malloc_size`.
-/// - The pages any allocation can make resident. A size-class block (s <= 32
-///   KiB here) never exceeds its class, whether fresh or reused. A
-///   page-granular block is page-aligned, so the program touching its s
-///   requested bytes (a reallocation copies at most that many) makes at most
-///   round_up(s, P) bytes resident, P = 16 KiB. For every s >= P,
-///   round_up(s, P) <= envelope(s): the envelope is a power of two not below
-///   max(s, P), hence a multiple of P that is not below s, and round_up(s, P)
-///   is the least such multiple. (A 4 KiB page only tightens this. For s < P
-///   the inequality can fail, e.g. s = 100, but those requests are served from
-///   size classes.) Checked by
-///   `envelope_covers_the_resident_pages_of_page_granular_blocks`.
-///
-/// Not covered: `malloc_size` of a reused block. A page-granular request may
-/// be served from an already-held cached free block larger than its envelope
-/// (observed: a `Vec` reallocation to 4 MiB returned a 7,847,936 B block
-/// after a ~7.8 MB buffer was freed). That slack is memory the process
-/// already held, not new demand; only the touched pages above become
-/// resident. The ingress bound therefore prices requested sizes, not
-/// `malloc_size`.
-pub(crate) fn allocation_envelope(size: u64) -> Option<u64> {
-    match size {
-        0 => Some(0),
-        _ => size.checked_next_power_of_two().map(|p| p.max(16)),
-    }
-}
+pub(crate) use swbpipe_solve_process::allocation_envelope;
 
 /// The native solve request `{"model": model, "materials": []}`, built by
 /// moving the model in. (`json!` with an expression would deep-copy the model
@@ -734,119 +697,7 @@ fn scan(input: &[u8], root: Option<&'static RegionStruct>) -> Result<(IngressBou
 }
 
 #[cfg(any(test, feature = "native-smoke"))]
-pub(crate) mod counting {
-    //! Per-thread allocation accounting for the ingress bound tests and the
-    //! feature-gated native-smoke reader probe: the live
-    //! requested bytes and the live bytes priced by `allocation_envelope` of
-    //! each requested size. A moving or in-place reallocation counts its old
-    //! and new sizes as live together at that instant. Only requested sizes
-    //! are counted, so the measure is deterministic: it does not depend on the
-    //! heap's history (which blocks the allocator reuses) or on other threads.
-    use std::cell::Cell;
-    use serde::Serialize;
-
-    std::thread_local! {
-        static ACTIVE: Cell<bool> = const { Cell::new(false) };
-        static LIVE: Cell<i64> = const { Cell::new(0) };
-        static PEAK: Cell<i64> = const { Cell::new(0) };
-        static LIVE_PRICED: Cell<i64> = const { Cell::new(0) };
-        static PEAK_PRICED: Cell<i64> = const { Cell::new(0) };
-        static ALLOCATIONS: Cell<u64> = const { Cell::new(0) };
-        /// The live requested bytes' peak since the last [`phase_mark`] (tests).
-        static PHASE_PEAK: Cell<i64> = const { Cell::new(0) };
-    }
-
-    fn price(size: usize) -> i64 {
-        super::allocation_envelope(size as u64).unwrap_or(u64::MAX) as i64
-    }
-
-    fn active() -> bool {
-        ACTIVE.try_with(Cell::get).unwrap_or(false)
-    }
-
-    /// Adds `added`, records the peak, then removes `removed` (both live across).
-    fn bump(live: &'static std::thread::LocalKey<Cell<i64>>, peak: &'static std::thread::LocalKey<Cell<i64>>, added: i64, removed: i64) {
-        live.with(|live| {
-            live.set(live.get() + added);
-            peak.with(|peak| peak.set(peak.get().max(live.get())));
-            live.set(live.get() - removed);
-        });
-    }
-
-    /// Called by the process allocator ([`crate::worker_alloc::CappedAllocator`]).
-    pub(crate) fn record(added: usize, removed: usize, counts_as_allocation: bool) {
-        if !active() {
-            return;
-        }
-        if counts_as_allocation {
-            ALLOCATIONS.with(|c| c.set(c.get() + 1));
-        }
-        let before = LIVE.with(Cell::get);
-        PHASE_PEAK.with(|peak| peak.set(peak.get().max(before + added as i64)));
-        bump(&LIVE, &PEAK, added as i64, removed as i64);
-        let priced = |size: usize| if size > 0 { price(size) } else { 0 };
-        bump(&LIVE_PRICED, &PEAK_PRICED, priced(added), priced(removed));
-    }
-
-    #[derive(Debug, Default, Clone, Copy, Serialize)]
-    pub struct Measured {
-        pub peak_requested: u64,
-        /// Peak of the live sum of `allocation_envelope(requested size)`.
-        pub peak_priced: u64,
-        pub allocations: u64,
-        pub live_requested: i64,
-        pub live_priced: i64,
-    }
-
-    /// The live priced bytes now (inside [`measure`]).
-    pub fn live_priced() -> i64 {
-        LIVE_PRICED.with(Cell::get)
-    }
-
-    /// The live requested bytes now and their peak since the last mark (or
-    /// since [`measure`] began); the next phase starts from the live bytes
-    /// (tests: `stored_read::phase_probe`).
-    #[cfg(test)]
-    pub fn phase_mark() -> (i64, i64) {
-        let live = LIVE.with(Cell::get);
-        let peak = PHASE_PEAK.with(|peak| peak.replace(live)).max(live);
-        (live, peak)
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn accounting_disarms_during_unwind() {
-        let result = std::panic::catch_unwind(|| measure(|| panic!("fixture unwind")));
-        assert!(result.is_err());
-        assert!(!ACTIVE.with(Cell::get));
-    }
-
-    /// Runs `f` with this thread's accounting active from zero.
-    pub fn measure<T>(f: impl FnOnce() -> T) -> (T, Measured) {
-        struct Reset;
-        impl Drop for Reset {
-            fn drop(&mut self) { ACTIVE.with(|a| a.set(false)); }
-        }
-        assert!(!ACTIVE.with(Cell::get), "allocation measures cannot nest");
-        let reset = Reset;
-        for cell in [&LIVE, &PEAK, &LIVE_PRICED, &PEAK_PRICED, &PHASE_PEAK] {
-            cell.with(|c| c.set(0));
-        }
-        ALLOCATIONS.with(|c| c.set(0));
-        ACTIVE.with(|a| a.set(true));
-        let out = f();
-        drop(reset);
-        let measured = Measured {
-            peak_requested: PEAK.with(Cell::get).max(0) as u64,
-            peak_priced: PEAK_PRICED.with(Cell::get).max(0) as u64,
-            allocations: ALLOCATIONS.with(Cell::get),
-            live_requested: LIVE.with(Cell::get),
-            live_priced: LIVE_PRICED.with(Cell::get),
-        };
-        (out, measured)
-    }
-}
-
+pub(crate) use swbpipe_solve_process::counting;
 #[cfg(test)]
 mod tests {
     use super::counting::measure;
@@ -855,6 +706,11 @@ mod tests {
 
     #[test]
     fn native_request_moves_the_model_without_copying() {
+        crate::allocation_trial::run("ingress::tests::native_request_moves_the_model_without_copying", trial_native_request_moves_the_model_without_copying);
+    }
+
+    #[cfg(test)]
+    fn trial_native_request_moves_the_model_without_copying() {
         let model: Value = serde_json::from_str(r#"{"nodes":[1,2,3],"name":"n"}"#).unwrap();
         let expected = json!({"model": model.clone(), "materials": []});
         let (request, measured) = measure(|| native_request(model));
@@ -1028,6 +884,11 @@ mod tests {
 
     #[test]
     fn prescan_never_allocates() {
+        crate::allocation_trial::run("ingress::tests::prescan_never_allocates", trial_prescan_never_allocates);
+    }
+
+    #[cfg(test)]
+    fn trial_prescan_never_allocates() {
         for (name, input) in adversarial_inputs() {
             let (outcome, measured) = measure(|| prescan(&input));
             assert!(outcome.is_ok(), "{name}: {outcome:?}");
@@ -1044,7 +905,19 @@ mod tests {
     /// allowances sum to M.
     #[test]
     fn prescan_regions_allocates_nothing_and_its_parts_sum_to_the_bound() {
-        use crate::command_ingress::REPORT_PACKAGE_REQUEST_REGIONS as REGIONS;
+        crate::allocation_trial::run("ingress::tests::prescan_regions_allocates_nothing_and_its_parts_sum_to_the_bound", trial_prescan_regions_allocates_nothing_and_its_parts_sum_to_the_bound);
+    }
+
+    #[cfg(test)]
+    fn trial_prescan_regions_allocates_nothing_and_its_parts_sum_to_the_bound() {
+        static REGIONS: RegionStruct = RegionStruct {
+            name:"Trial",
+            fields:&[
+                 RegionField{name:"report",region:FieldRegion::Opaque},
+                 RegionField{name:"source_basis_refs",region:FieldRegion::TypedVector},
+                 RegionField{name:"audit_manifest",region:FieldRegion::Neither},
+            ],
+        };
         let mut inputs = adversarial_inputs();
         inputs.push(("request_shaped".into(), format!(
             r#"{{"report":[{}0],"source_basis_refs":[{}[1]],"audit_manifest":["m",null,null,null,"SI",[[1]],[{{"a":[1]}}],null],"result_documents":[{}{{}}],"r\u0065port":{{"k":"\u00e9"}}}}"#,
@@ -1117,6 +990,11 @@ mod tests {
     /// only, so it is deterministic and independent of heap history.
     #[test]
     fn ingress_bound_covers_measured_materialization() {
+        crate::allocation_trial::run("ingress::tests::ingress_bound_covers_measured_materialization", trial_ingress_bound_covers_measured_materialization);
+    }
+
+    #[cfg(test)]
+    fn trial_ingress_bound_covers_measured_materialization() {
         let mut tightest = f64::MAX;
         let mut loosest = 0.0f64;
         let mut loosest_name = String::new();
@@ -1159,6 +1037,11 @@ mod tests {
 
     #[test]
     fn float_allowance_covers_hard_float_parsing() {
+        crate::allocation_trial::run("ingress::tests::float_allowance_covers_hard_float_parsing", trial_float_allowance_covers_hard_float_parsing);
+    }
+
+    #[cfg(test)]
+    fn trial_float_allowance_covers_hard_float_parsing() {
         let floats = [
             format!("0.{}1e-300", "0".repeat(800)),
             format!("0.{}e-10", "7".repeat(900)),

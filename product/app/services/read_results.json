@@ -1,0 +1,13 @@
+{
+  "name": "read_results",
+  "description": "Read the outcome at the solved revision.",
+  "handler": "result",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer"
+  }
+}

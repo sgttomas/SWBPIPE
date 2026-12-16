@@ -38,7 +38,7 @@ pub(crate) const LARGE_PAGE: u64 = 16 * 1024;
 /// `envelope_covers_the_resident_pages_of_page_granular_blocks` (a
 /// page-granular block is page-aligned, so touching s bytes makes at most
 /// round_up(s, P) resident). Saturates instead of overflowing.
-pub(crate) const fn resident_envelope(size: u64) -> u64 {
+pub const fn resident_envelope(size: u64) -> u64 {
     if size == 0 {
         0
     } else if size <= SIZE_CLASS_LIMIT {
@@ -68,12 +68,7 @@ pub(crate) const TAG_GROW: [u8; 4] = *b"GROW";
 pub(crate) const TAG_CAP_EXCEEDED: [u8; 4] = *b"CAPX";
 /// Child -> parent: the child acknowledges a refused growth; `a` = requested, `b` = grant.
 pub(crate) const TAG_REFUSED: [u8; 4] = *b"RFSD";
-/// Child -> parent, directly before `RSLT`: `a` = the solve attestation's
-/// status (1 attested, 0 not), `b` = `c` = 0, then 64 bytes (`d_M ‖ d_S`,
-/// [`crate::solve_attestation`]) when the status is 1 and none when it is 0.
-pub(crate) const TAG_ATTESTATION: [u8; 4] = *b"ATST";
-/// Child -> parent: `a` = result length R, `b` = the child's lifetime-maximum
-/// phys_footprint, then R bytes.
+// Why: Both the peak footprint and input revision must travel with the result bytes.
 pub(crate) const TAG_RESULT: [u8; 4] = *b"RSLT";
 /// Child -> parent: `a` = error length, then that many UTF-8 bytes.
 pub(crate) const TAG_ERROR: [u8; 4] = *b"FAIL";
@@ -296,12 +291,12 @@ pub(crate) fn current_grant() -> u64 {
 
 /// Writes one frame (and its body) to the parent under the channel lock.
 /// Returns false if the channel is broken.
-pub(crate) fn send_frame(tag: [u8; 4], a: u64, b: u64, body: &[u8]) -> bool {
+pub(crate) fn send_frame(tag: [u8; 4], a: u64, b: u64, _revision: u64, body: &[u8]) -> bool {
     #[cfg(unix)]
     {
         let _guard = ChannelGuard::take();
         let fd = CONTROL_OUT.load(Ordering::SeqCst);
-        write_all_fd(fd, &encode_frame(tag, a, b, 0)) && write_all_fd(fd, body)
+        write_all_fd(fd, &encode_frame(tag, a, b, _revision)) && write_all_fd(fd, body)
     }
     #[cfg(not(unix))]
     {
@@ -437,7 +432,7 @@ unsafe impl GlobalAlloc for CappedAllocator {
         if ptr.is_null() && enabled {
             uncharge(counted_size(&layout));
         }
-        #[cfg(any(test, feature = "native-smoke"))]
+        #[cfg(any(test, feature = "measure-ingress"))]
         if !ptr.is_null() {
             crate::ingress::counting::record(layout.size(), 0, true);
         }
@@ -454,7 +449,7 @@ unsafe impl GlobalAlloc for CappedAllocator {
         if ptr.is_null() && enabled {
             uncharge(counted_size(&layout));
         }
-        #[cfg(any(test, feature = "native-smoke"))]
+        #[cfg(any(test, feature = "measure-ingress"))]
         if !ptr.is_null() {
             crate::ingress::counting::record(layout.size(), 0, true);
         }
@@ -467,7 +462,7 @@ unsafe impl GlobalAlloc for CappedAllocator {
         if ENABLED.load(Ordering::Relaxed) {
             uncharge(counted_size(&layout));
         }
-        #[cfg(any(test, feature = "native-smoke"))]
+        #[cfg(any(test, feature = "measure-ingress"))]
         crate::ingress::counting::record(0, layout.size(), false);
     }
 
@@ -484,7 +479,7 @@ unsafe impl GlobalAlloc for CappedAllocator {
         if enabled {
             uncharge(if new.is_null() { new_counted } else { counted_size(&layout) });
         }
-        #[cfg(any(test, feature = "native-smoke"))]
+        #[cfg(any(test, feature = "measure-ingress"))]
         if !new.is_null() {
             crate::ingress::counting::record(new_size, layout.size(), true);
         }

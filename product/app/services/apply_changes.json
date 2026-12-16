@@ -1,0 +1,12 @@
+{
+  "name": "apply_changes",
+  "description": "Apply the entire group against its expected document revisions.",
+  "handler": "batch",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "changes": "array"
+  }
+}

@@ -118,8 +118,12 @@ mod mac {
     // into the buffer: the struct must be exactly that size.
     const _: () = assert!(size_of::<libc::vm_statistics64>() == libc::HOST_VM_INFO64_COUNT as usize * 4);
 
+    // Why: The macOS VM_INFO64 revision-one prefix ends at swapped_count and is readable on older hosts.
+    pub(super) const VM_INFO_WORDS: libc::mach_msg_type_number_t =
+        (std::mem::offset_of!(libc::vm_statistics64, swapped_count) / size_of::<libc::integer_t>()) as u32;
+
     // libc marks `mach_host_self` deprecated; declare it directly.
-    extern "C" {
+    unsafe extern "C" {
         fn mach_host_self() -> libc::mach_port_t;
     }
 
@@ -145,19 +149,20 @@ mod mac {
         (port != 0).then_some(port)
     }
 
+    pub(super) fn complete_statistics(kr: libc::kern_return_t, count: libc::mach_msg_type_number_t) -> bool {
+        kr == libc::KERN_SUCCESS && count == VM_INFO_WORDS
+    }
+
     fn vm_statistics() -> Option<libc::vm_statistics64> {
         let port = host_port()?;
         let mut stats = MaybeUninit::<libc::vm_statistics64>::zeroed();
-        let mut count: libc::mach_msg_type_number_t = libc::HOST_VM_INFO64_COUNT;
-        // SAFETY: `stats` provides HOST_VM_INFO64_COUNT integer_t words; `count` says so.
+        let mut count = VM_INFO_WORDS;
+        // SAFETY: The requested revision fits inside the zeroed current structure.
         let kr = unsafe {
             libc::host_statistics64(port, libc::HOST_VM_INFO64, stats.as_mut_ptr() as libc::host_info64_t, &mut count)
         };
-        if kr != libc::KERN_SUCCESS || count != libc::HOST_VM_INFO64_COUNT {
-            return None;
-        }
-        // SAFETY: the kernel filled the full structure (checked count); zeroed is a valid value anyway.
-        Some(unsafe { stats.assume_init() })
+        // SAFETY: Only counters in the filled prefix are read. All other integer fields remain zero.
+        complete_statistics(kr, count).then(|| unsafe { stats.assume_init() })
     }
 
     pub(super) fn page_size() -> Option<u64> {
@@ -313,7 +318,12 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn mac_reader_establishes_capacity_headroom_and_pressure() {
-        assert_eq!(libc::HOST_VM_INFO64_COUNT, 38);
+        assert_eq!(mac::VM_INFO_WORDS, 38);
+        assert!(!mac::complete_statistics(libc::KERN_FAILURE, 38));
+        assert!(!mac::complete_statistics(libc::KERN_SUCCESS, 37));
+        assert!(!mac::complete_statistics(libc::KERN_SUCCESS, 39));
+        assert!(mac::complete_statistics(libc::KERN_SUCCESS, 38));
+        assert!(mac::VM_INFO_WORDS <= libc::HOST_VM_INFO64_COUNT);
         let sample = MacHostMemory.sample();
         let capacity = sample.capacity_bytes.expect("hw.memsize readable");
         assert!(capacity >= 1 << 30);
@@ -325,24 +335,16 @@ mod tests {
         assert_ne!(sample.pressure, PressureLevel::Unknown, "kern.memorystatus_vm_pressure_level readable");
     }
 
-    /// Prints the headroom both rules see on this host, sampled 20 times over
-    /// 10 s (no allocation toward host limits). Run with `--ignored --nocapture`.
     #[cfg(target_os = "macos")]
     #[test]
-    #[ignore = "a host report, not a check"]
-    fn report_headroom_under_both_rules() {
-        let mib = |b: Option<u64>| b.map_or("unknown".to_string(), |b| format!("{:.1} MiB", b as f64 / 1048576.0));
-        for i in 0..20 {
+    fn repeated_live_samples_never_grant_more_than_physical_capacity() {
+        for _ in 0..20 {
             let c = mac::vm_counts().expect("counters readable");
-            println!(
-                "sample {i:2}: free-list rule {:>12}, reclaimable rule {:>12} (live {:?}; T {} pages; pressure {:?})",
-                mib(free_list_headroom(&c)),
-                mib(reclaimable_headroom(&c)),
-                c.live,
-                c.free_target,
-                mac::pressure(),
-            );
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            let capacity = c.capacity_bytes.expect("known host capacity");
+            let free = free_list_headroom(&c).expect("free pages readable");
+            let reclaimable = reclaimable_headroom(&c).expect("available pages readable");
+            assert!(free <= capacity && reclaimable <= capacity);
+            assert_ne!(mac::pressure(), PressureLevel::Unknown);
         }
     }
 }

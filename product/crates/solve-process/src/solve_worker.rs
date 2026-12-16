@@ -1,132 +1,15 @@
-//! The capped ordinary-solve worker (owner decision 2026-10-12, "(c) Capped
-//! worker process"; DEL-04-07 memory-budget decision).
-//!
-//! Each ordinary solve runs in a short-lived local child process: this app's
-//! own executable started with [`WORKER_FLAG`], with a minimal environment
-//! (cleared, then only the home and temporary folder: [`WORKER_PASSED_ENV`]),
-//! stdin/stdout as its framed control channel and stderr discarded. No
-//! daemon, network, telemetry or persistent service is involved; the child
-//! ends with its job.
-//!
-//! Protocol (all integers little-endian):
-//! - Parent -> child, once: the request header `SWRQ`, then u64 task
-//!   (0 sparse_interactive solve, 1 dense_scrutiny solve, 2 the on-demand
-//!   model checks of `check_preview_model`, 3 the MBF export's render of
-//!   `review_mbf_export`/`save_mbf_export`, 4 the hanger sizing of
-//!   `size_hangers`), u64 initial grant, u64 maximum
-//!   grant (the per-invocation budget), u64 process reserve, u64 raw length L,
-//!   then L raw model bytes (UTF-8 JSON). The child closes every inherited fd
-//!   but stdio and its control pair, and reads all of the request before its
-//!   cap is armed, so no growth exchange can interleave with it.
-//! - 28-byte frames ([`crate::worker_alloc::FRAME_BYTES`]): a 4-byte tag and
-//!   three u64 fields (unused ones 0). Child -> parent:
-//!   `GROW {requested_grant, needed_grant, phys_footprint}` (requested is the
-//!   doubling step, needed = counted heap + reserve; answered by
-//!   `GRNT {grant >= needed}` or `DENY`), `CAPX {needed_grant, max_grant}` or
-//!   `RFSD {needed_grant, grant}` (a final refusal, then exit
-//!   [`WORKER_CAP_EXIT`]), `ATST {status, 0, 0}` + 64 bytes `d_M ‖ d_S` when
-//!   status is 1 and none when it is 0 (the solve attestation,
-//!   [`crate::solve_attestation`]; DEL-08-01 Design `report-user-release.md`
-//!   §2.4), directly followed by `RSLT {R, lifetime_max_footprint}` + R bytes
-//!   (the producer's exact bytes), or `FAIL {n}` + n bytes (n <= 64 KiB).
-//!   The parent reads an `ATST` body into a fixed 64-byte buffer. A result
-//!   without its `ATST`, an `ATST` followed by anything but `RSLT` (a second
-//!   `ATST` included), one with another status or nonzero `b`/`c`, or any
-//!   output after the result (a frame or not) is a protocol violation and
-//!   fails the job; the parent reads the channel to its end before the
-//!   result counts.
-//!
-//! The solve attestation: before the solve the worker digests the model value
-//! it materialized (`d_M`), and after the unchanged solve it digests the
-//! result value the producer's bytes hold (`d_S`), each streamed through the
-//! checked canonical writer into SHA-256, holding no canonical text. `d_S` is
-//! computed from the bytes ([`crate::result_text_digest`]): it equals parsing
-//! them back into a value and digesting that, but holds at most one bounded
-//! piece of the value at a time, and nothing of it once the frames are sent
-//! (RT-U4; the digest's meaning is unchanged). A value the checked profile
-//! refuses gives status 0; the solve and its bytes are unchanged either way.
-//! The parent hands the attestation to the registry with the result, and
-//! never to the webview.
-//!
-//! The grant (a [`LeasePurpose::Worker`] lease) starts at the process reserve
-//! plus the request's ingress bound, rounded up to 1 MiB, and grows on demand
-//! by atomic pool admissions with a fresh headroom verdict, never above the
-//! budget; the child's allocator is capped at grant - reserve
-//! ([`crate::worker_alloc`]). Each attempt of a growth step tries the
-//! doubling step, then (if refused) the minimal need, under one pool lock.
-//! When the minimal need is refused only with `headroom_insufficient`, the
-//! step re-samples within the window the intake and result leases use
-//! ([`Lease::grow_resampling`]; owner, 2026-10-26) and is admitted at the
-//! first attempt that passes the unchanged rule. A minimal need still refused
-//! ends the job (`worker_growth_refused`, whose `granted_bytes` is the lease
-//! before the step and `requested_bytes` that minimal need): at once for any
-//! other refusal, otherwise once the window has elapsed. Cancellation and
-//! session reset (a kill, then a wake of the pool's waiters) end a waiting
-//! step at the next attempt.
-//!
-//! The measured physical footprint (the larger of the child's report and the
-//! parent's own reading) is a need as well, so memory the count does not see
-//! (allocator-retained freed blocks, metadata, stacks, mappings) is reserved
-//! too: at a growth exchange the lease grows to cover footprint + reserve
-//! (capped at the budget), and while no frame arrives the supervisor polls
-//! the footprint every [`FOOTPRINT_POLL_INTERVAL`] and grows the lease the
-//! same way when the footprint exceeds it (a refusal kills the worker:
-//! `worker_growth_refused`). A footprint above the budget kills the worker
-//! and ends the job `worker_footprint_exceeded`. The lease the pool holds can
-//! therefore run ahead of the grant the child knows; the child's heap cap
-//! follows only its own grant.
-//!
-//! While an exchange step waits, the child is blocked in its allocator on the
-//! reply. A poll step's child is running: if the step's first attempt is
-//! refused only with `headroom_insufficient`, the child is stopped (SIGSTOP)
-//! for the wait and continued (SIGCONT) once admitted (Agent 0, 2026-10-26,
-//! option (a)). Between attempts the footprint is measured again (the child
-//! may have grown before the stop took effect) and each attempt's targets
-//! follow the largest footprint measured, so an admitted step covers what the
-//! stopped child holds; above the budget the job ends
-//! `worker_footprint_exceeded`. A refused step kills the stopped child; so do
-//! cancellation and session reset (SIGKILL ends a stopped process). A frame
-//! the child wrote before it was stopped is read only if the step is
-//! admitted. The worker runs in its own process group of this session, so
-//! signals to the app's group (a terminal's Ctrl-C) no longer reach it.
-//! Instead it ends itself when the app dies: before reading its request it
-//! checks that the pid the parent passed ([`PARENT_PID_ENV`]) is still its
-//! parent and starts a watchdog thread (a raw pthread with a 64 KiB stack,
-//! allocating nothing) that `_exit`s once the parent exits, woken at once by
-//! a kqueue `NOTE_EXIT` registration on macOS, else by comparing `getppid()`
-//! every 100 ms. A stopped worker's watchdog is stopped too; for that case
-//! the worker keeps SIGHUP's default action, so the orphaned group's SIGHUP
-//! and SIGCONT from the kernel end it.
-//! Stopped time counts against no timeout or staleness check of the job (each
-//! attempt takes a fresh host sample); only the window bounds the stop.
-//!
-//! Residual: the footprint is sampled, not continuous. Memory outside the
-//! counted heap can exceed the lease (or the budget) for at most one poll
-//! interval (100 ms) plus the time to measure and kill, and an excess found
-//! by a poll stays unreserved, frozen with the child stopped, for at most the
-//! re-sampling window; the counted heap itself never exceeds its cap. The result is also not polled while its
-//! bytes are read (the worker has finished computing). At the result frame
-//! the parent reads the worker's lifetime-maximum footprint, which covers
-//! every moment, records it as the job's `worker_peak_footprint_bytes` and
-//! refuses the result if it exceeded the budget.
-//!
-//! A result of R bytes must not exceed the grant, nor the job's result
-//! limit if its hooks set one ([`SupervisorHooks::result_limit`]; the solve
-//! job's displayable-result limit), which is checked on the announced R
-//! before anything is admitted or read; its result lease is
-//! acquired while the grant is still held, the bytes are read into an
-//! exact-capacity buffer, the child must exit 0, and only after the child is
-//! reaped is the grant released. A kill (cancellation, session reset, refusal
-//! or protocol violation), a stop or a continue targets the child only while
-//! it is unreaped.
+//! Solve a single revision in the application's child process. The parent
+//! admits the grant and input first. The child acknowledges the revision after
+//! reading the request and waits for the application to release that solve.
+//! Growth and result frames stay private to this module. The result carries
+//! the revision the child read and its measured lifetime peak.
 
-use crate::memory_pool::{Lease, LeasePurpose, MemoryPool, ResampleStop, ResidencyProbe, ResourceRefusal};
-use crate::solve_attestation::{SolveAttestation, ATTESTATION_BYTES, SOLVED_MODEL_DOMAIN, SOLVED_RESULT_DOMAIN};
+use crate::grant::{Grant, ResampleStop, ResidencyProbe, ResourceRefusal};
 use crate::worker_alloc::{
-    decode_frame, encode_frame, resident_envelope, FRAME_BYTES, TAG_ATTESTATION, TAG_CAP_EXCEEDED, TAG_DENIED, TAG_ERROR,
+    decode_frame, encode_frame, resident_envelope, FRAME_BYTES, TAG_CAP_EXCEEDED, TAG_DENIED, TAG_ERROR,
     TAG_GRANTED, TAG_GROW, TAG_REFUSED, TAG_RESULT,
 };
-use open_pipe_stress_product_physics::PreviewSolverMode;
+use swbpipe_case_solving::PreviewSolverMode;
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -143,39 +26,29 @@ pub const WORKER_FLAG: &str = "--swbpipe-solve-worker";
 /// (idle and post-solve `phys_footprint` of this crate's binary in worker
 /// mode) and on the release app binary; a footprint beyond it is not
 /// assumed away but reserved (growth exchanges and polling) or refused.
-pub(crate) const PROCESS_RESERVE_BYTES: u64 = 64 << 20;
+pub const PROCESS_RESERVE_BYTES: u64 = 64 << 20;
 /// Grants are whole MiB.
-pub(crate) const GRANT_GRANULE_BYTES: u64 = 1 << 20;
+pub const GRANT_GRANULE_BYTES: u64 = 1 << 20;
 /// The longest error frame the parent reads; longer messages are truncated by the child.
 pub(crate) const MAX_ERROR_FRAME_BYTES: u64 = 64 * 1024;
 
 const REQUEST_TAG: [u8; 4] = *b"SWRQ";
-const REQUEST_BYTES: usize = 4 + 5 * 8;
+const REQUEST_BYTES: usize = 4 + 6 * 8;
 
 /// The worker's starting grant for an ingress lease bound (the raw body's
 /// envelope plus its materialization bound): reserve + bound, rounded up to
 /// whole MiB. `None` on overflow.
-pub(crate) fn initial_grant(reserve: u64, ingress_bound: u64) -> Option<u64> {
+pub fn initial_grant(reserve: u64, ingress_bound: u64) -> Option<u64> {
     reserve.checked_add(ingress_bound)?.checked_next_multiple_of(GRANT_GRANULE_BYTES)
 }
 
-/// What a worker runs: an ordinary solve in a solver mode, or the on-demand
-/// model checks (DEL-04-06 Design `on-demand-model-checks.md`), which run the
-/// solve's own checks before stiffness formation under the same capped grant,
-/// or the MBF export's render (DEL-17-04 Design `desktop-mbf-export-import.md`
-/// §3.9.5, task 3: [`crate::mbf_export::worker_render`]), which attests nothing,
-/// or the hanger sizing (DEL-04-11 Design `hanger-sizing.md` §13, increment 3c
-/// part 2, task 4: `open_pipe_stress_hanger_sizing::desktop::size_and_read`),
-/// which attests nothing either, or the MBF import (DEL-17-04 Design
-/// `desktop-mbf-export-import.md` §4.8.3, task 5:
-/// [`crate::mbf_import::worker_import`]), which attests nothing.
+
+const READY: [u8; 4] = *b"RDY!";
+const START: [u8; 4] = *b"STRT";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WorkerTask {
+pub enum WorkerTask {
     Solve(PreviewSolverMode),
-    ModelChecks,
-    MbfRender,
-    HangerSizing,
-    MbfImport,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,23 +58,20 @@ struct Request {
     max_grant: u64,
     reserve: u64,
     raw_len: u64,
+    revision: u64,
 }
 
 fn task_code(task: WorkerTask) -> u64 {
     match task {
         WorkerTask::Solve(PreviewSolverMode::SparseInteractive) => 0,
         WorkerTask::Solve(PreviewSolverMode::DenseScrutiny) => 1,
-        WorkerTask::ModelChecks => 2,
-        WorkerTask::MbfRender => 3,
-        WorkerTask::HangerSizing => 4,
-        WorkerTask::MbfImport => 5,
     }
 }
 
 fn encode_request(request: &Request) -> [u8; REQUEST_BYTES] {
     let mut bytes = [0u8; REQUEST_BYTES];
     bytes[..4].copy_from_slice(&REQUEST_TAG);
-    let fields = [task_code(request.task), request.initial_grant, request.max_grant, request.reserve, request.raw_len];
+    let fields = [task_code(request.task), request.initial_grant, request.max_grant, request.reserve, request.raw_len, request.revision];
     for (index, field) in fields.iter().enumerate() {
         bytes[4 + index * 8..12 + index * 8].copy_from_slice(&field.to_le_bytes());
     }
@@ -216,13 +86,9 @@ fn decode_request(bytes: &[u8; REQUEST_BYTES]) -> Option<Request> {
     let task = match field(0) {
         0 => WorkerTask::Solve(PreviewSolverMode::SparseInteractive),
         1 => WorkerTask::Solve(PreviewSolverMode::DenseScrutiny),
-        2 => WorkerTask::ModelChecks,
-        3 => WorkerTask::MbfRender,
-        4 => WorkerTask::HangerSizing,
-        5 => WorkerTask::MbfImport,
         _ => return None,
     };
-    let request = Request { task, initial_grant: field(1), max_grant: field(2), reserve: field(3), raw_len: field(4) };
+    let request = Request { task, initial_grant: field(1), max_grant: field(2), reserve: field(3), raw_len: field(4), revision: field(5) };
     (request.reserve <= request.initial_grant && request.initial_grant <= request.max_grant).then_some(request)
 }
 
@@ -275,15 +141,20 @@ pub fn run_solve_worker() -> i32 {
         if !crate::worker_alloc::read_request(&mut raw) {
             return WORKER_PROTOCOL_EXIT;
         }
+        let mut start: [u8; FRAME_BYTES] = Default::default();
+        if !crate::worker_alloc::send_frame(READY, 0, 0, request.revision, &[])
+            || !crate::worker_alloc::read_request(&mut start)
+            || decode_frame(&start) != (START, 0, 0, request.revision)
+        {
+            return WORKER_PROTOCOL_EXIT;
+        }
         crate::worker_alloc::arm(request.initial_grant, request.max_grant, request.reserve);
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| workload(raw, request.task)));
         let sent = match outcome {
-            Ok(Ok((result, attestation))) => send_result(attestation, &result),
+            Ok(Ok(result)) => send_result(request.revision, &result),
             Ok(Err(error)) => send_error(&error),
             Err(payload) => send_error(&format!("PREVIEW-SOLVE-PANICKED: {}", panic_message(payload.as_ref()))),
         };
-        #[cfg(test)]
-        tests::exit_delay();
         if sent {
             0
         } else {
@@ -296,7 +167,7 @@ pub fn run_solve_worker() -> i32 {
     }
 }
 
-pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     payload
         .downcast_ref::<&str>()
         .map(|s| s.to_string())
@@ -304,22 +175,15 @@ pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "non-string panic payload".to_string())
 }
 
-/// The `ATST` frame (status 1 with `d_M ‖ d_S`, or status 0 and no body),
-/// then the `RSLT` frame and the producer's bytes. Allocates nothing, so no
-/// growth exchange can come between the two frames.
-fn send_result(attestation: Option<SolveAttestation>, result: &str) -> bool {
-    let body = attestation.map(SolveAttestation::to_bytes);
-    let (status, body): (u64, &[u8]) = match &body {
-        Some(bytes) => (1, bytes),
-        None => (0, &[]),
-    };
-    crate::worker_alloc::send_frame(TAG_ATTESTATION, status, 0, body)
-        && crate::worker_alloc::send_frame(
-            TAG_RESULT,
-            result.len() as u64,
-            crate::worker_alloc::lifetime_max_footprint(),
-            result.as_bytes(),
-        )
+
+fn send_result(revision:u64, result: &str) -> bool {
+    crate::worker_alloc::send_frame(
+        TAG_RESULT,
+        result.len() as u64,
+        crate::worker_alloc::lifetime_max_footprint(),
+        revision,
+        result.as_bytes(),
+    )
 }
 
 fn send_error(message: &str) -> bool {
@@ -328,7 +192,7 @@ fn send_error(message: &str) -> bool {
         end -= 1;
     }
     let body = &message.as_bytes()[..end];
-    crate::worker_alloc::send_frame(TAG_ERROR, body.len() as u64, 0, body)
+    crate::worker_alloc::send_frame(TAG_ERROR, body.len() as u64, 0, 0, body)
 }
 
 /// The environment variable in which the parent passes its pid to the worker.
@@ -523,88 +387,16 @@ fn close_inherited_fds(keep: &[i32]) {
     }
 }
 
-fn workload(raw: Vec<u8>, task: WorkerTask) -> Result<(String, Option<SolveAttestation>), String> {
+
+fn workload(raw: Vec<u8>, task: WorkerTask) -> Result<String, String> {
+    let WorkerTask::Solve(mode) = task;
     #[cfg(test)]
-    if let Some(workload) = tests::scripted_workload() {
-        let mode = match task {
-            WorkerTask::Solve(mode) => mode,
-            WorkerTask::ModelChecks | WorkerTask::MbfRender | WorkerTask::HangerSizing | WorkerTask::MbfImport => PreviewSolverMode::SparseInteractive,
-        };
-        return tests::run_scripted_attested(&workload, raw, mode);
+    if let Ok(workload) = std::env::var(tests::WORKLOAD_ENV) {
+        return tests::trial(&workload, &raw, mode);
     }
-    match task {
-        WorkerTask::Solve(mode) => ordinary_solve(raw, mode),
-        // The checks attest nothing: their `ATST` frame has status 0.
-        WorkerTask::ModelChecks => model_checks(raw).map(|report| (report, None)),
-        // The MBF render attests nothing either; its failure is already a
-        // named, bounded `<code>: <message>` with no engine text.
-        WorkerTask::MbfRender => crate::mbf_export::worker_render(&raw).map(|envelope| (envelope, None)),
-        // The sizing attests nothing (`ATST` status 0); its refusal of the
-        // input bytes is the worker's `FAIL` with its code and message.
-        WorkerTask::HangerSizing => hanger_sizing(&raw).map(|reply| (reply, None)),
-        // The MBF import attests nothing (`ATST` status 0); its failure is a
-        // named, bounded `<code>: <message>` with no engine text. Only the raw
-        // read precedes the arm; parsing happens here, after it.
-        WorkerTask::MbfImport => crate::mbf_import::worker_import(&raw).map(|envelope| (envelope, None)),
-    }
-}
-
-/// Task 4: the crate's size-and-read entry on the raw headless input, its one
-/// JSON reply text `{document, evidence}` (DEL-04-11 Design §13, 3c part 1),
-/// or `<code>: <message>` of its typed refusal.
-fn hanger_sizing(raw: &[u8]) -> Result<String, String> {
-    open_pipe_stress_hanger_sizing::desktop::size_and_read(raw)
-        .map(open_pipe_stress_hanger_sizing::desktop::SizeAndRead::into_reply)
-        .map_err(|error| format!("{}: {}", error.code(), error.message()))
-}
-
-/// The on-demand model checks: the raw `{model}` args body, materialized here
-/// under the capped allocator, then the bounded report's JSON text
-/// (`operation_applier::model_checks_owned`). Nothing is solved.
-fn model_checks(raw: Vec<u8>) -> Result<String, String> {
-    let args: serde_json::Value =
-        serde_json::from_slice(&raw).map_err(|error| format!("MODEL-CHECKS-ARGS-INVALID: {error}"))?;
+    let request: serde_json::Value = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
     drop(raw);
-    let serde_json::Value::Object(mut args) = args else {
-        return Err("MODEL-CHECKS-ARGS-INVALID: the arguments must be one JSON object.".to_string());
-    };
-    let model = args.remove("model").ok_or_else(|| "MODEL-CHECKS-ARGS-INVALID: `model` is required.".to_string())?;
-    drop(args);
-    let report = open_pipe_stress_operation_applier::model_checks_owned(model);
-    serde_json::to_string(&report).map_err(|error| format!("MODEL-CHECKS-REPORT-INVALID: {error}"))
-}
-
-/// The ordinary solve, unchanged, with its attestation: materialize the
-/// model, release the raw bytes, digest the model (`d_M`), produce the exact
-/// serialized bytes, then digest the result value they hold (`d_S`).
-fn ordinary_solve(raw: Vec<u8>, mode: PreviewSolverMode) -> Result<(String, Option<SolveAttestation>), String> {
-    let model: serde_json::Value =
-        serde_json::from_slice(&raw).map_err(|error| format!("PREVIEW-SOLVE-MODEL-INVALID: {error}"))?;
-    drop(raw);
-    attested_solve(model, mode)
-}
-
-/// [`ordinary_solve`] after the model is materialized.
-pub(crate) fn attested_solve(
-    model: serde_json::Value,
-    mode: PreviewSolverMode,
-) -> Result<(String, Option<SolveAttestation>), String> {
-    let model_sha256 = crate::solve_attestation::streamed_digest(SOLVED_MODEL_DOMAIN, &model);
-    let result = crate::solve_preview_mechanics_with_mode(model, mode)?;
-    let attestation = model_sha256
-        .and_then(|model_sha256| Some(SolveAttestation { model_sha256, result_sha256: result_digest(&result)? }));
-    Ok((result, attestation))
-}
-
-/// `d_S`: the solver entry returns a typed envelope, so the result value is
-/// the one the producer's exact bytes hold (the value the webview receives).
-/// Its digest is computed from those bytes by
-/// [`crate::result_text_digest::text_digest`], which equals parsing them back
-/// into a value and digesting it streamed, without materializing the whole
-/// value (RT-U4). `None` if the bytes do not parse or the checked profile
-/// refuses the value.
-pub(crate) fn result_digest(result: &str) -> Option<[u8; 32]> {
-    crate::result_text_digest::text_digest(SOLVED_RESULT_DOMAIN, result)
+    crate::mechanics::solve_preview_mechanics_with_mode(request, mode)
 }
 
 // ---------------------------------------------------------------------------
@@ -612,7 +404,7 @@ pub(crate) fn result_digest(result: &str) -> Option<[u8; 32]> {
 // ---------------------------------------------------------------------------
 
 /// Builds the worker command; the caller configures its stdio.
-pub(crate) trait WorkerLauncher: Send + Sync {
+pub trait WorkerLauncher: Send + Sync {
     fn command(&self) -> std::io::Result<Command>;
 }
 
@@ -631,7 +423,7 @@ pub(crate) const WORKER_PASSED_ENV: [&str; 3] = ["HOME", "CFFIXED_USER_HOME", "T
 /// The product launcher: this executable with [`WORKER_FLAG`] and a cleared
 /// environment, given only the [`WORKER_PASSED_ENV`] variables this process has.
 #[derive(Debug, Default)]
-pub(crate) struct CurrentExeLauncher;
+pub struct CurrentExeLauncher;
 
 impl WorkerLauncher for CurrentExeLauncher {
     fn command(&self) -> std::io::Result<Command> {
@@ -653,7 +445,7 @@ static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 /// Kill access to a running worker for cancellation and session reset.
 #[derive(Debug)]
-pub(crate) struct WorkerControl {
+pub struct WorkerControl {
     pid: i32,
     state: Mutex<ControlState>,
 }
@@ -669,7 +461,7 @@ struct ControlState {
 impl WorkerControl {
     /// SIGKILL, only while the worker is unreaped (its pid cannot be reused).
     /// A stopped worker is killed too: SIGKILL ends a stopped process.
-    pub(crate) fn kill(&self) {
+    pub fn kill(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if !state.reaped {
             #[cfg(unix)]
@@ -735,9 +527,8 @@ impl ResidencyProbe for WorkerControl {
     }
 }
 
-#[cfg(test)]
 impl WorkerControl {
-    pub(crate) fn pid(&self) -> i32 {
+    pub fn pid(&self) -> i32 {
         self.pid
     }
 }
@@ -809,7 +600,8 @@ impl WorkerProcess {
 impl Drop for WorkerProcess {
     fn drop(&mut self) {
         if self.status.is_none() {
-            self.control.kill();
+            // Why: Cleanup during unwinding must be independent of the interrupted control callback.
+            let _ = self.child.kill();
             self.reap();
         }
     }
@@ -857,11 +649,9 @@ fn measured_lifetime_max_footprint(pid: i32) -> u64 {
 
 /// How a worker job ended. The worker has been reaped before this is returned.
 #[derive(Debug)]
-pub(crate) enum WorkerOutcome {
-    /// The producer's exact bytes, in an exact-capacity buffer, the result
-    /// lease acquired for them while the grant was still held, and the solve
-    /// attestation from the `ATST` frame (none for status 0).
-    Completed { result: Vec<u8>, lease: Lease, attestation: Option<SolveAttestation> },
+pub enum WorkerOutcome<L> {
+    /// Keep the reservation live for as long as the result bytes are retained.
+    Completed { result: Vec<u8>, lease: L, revision:u64 },
     Failed(String),
     Refused(ResourceRefusal),
     /// The result's announced length (`RSLT {R}`) was refused by
@@ -873,11 +663,12 @@ pub(crate) enum WorkerOutcome {
 }
 
 /// The registry's view of a running worker job.
-pub(crate) trait SupervisorHooks {
+pub trait SupervisorHooks {
     /// Registers the worker's kill access; false if the job was already
     /// cancelled (the worker is then killed at once).
     fn attach(&mut self, control: Arc<WorkerControl>) -> bool;
     fn cancelled(&self) -> bool;
+    fn input_received(&mut self, revision: u64);
     /// The worker's grant grew to `grant_bytes`.
     fn grant_changed(&mut self, grant_bytes: u64);
     /// A measured physical footprint of the worker (reported before any
@@ -893,15 +684,15 @@ pub(crate) trait SupervisorHooks {
 }
 
 /// One worker job's fixed terms.
-pub(crate) struct WorkerTerms<'a> {
-    pub pool: &'a Arc<MemoryPool>,
+pub struct WorkerTerms<'a> {
+    pub revision: u64,
     pub launcher: &'a dyn WorkerLauncher,
     pub task: WorkerTask,
     pub max_grant: u64,
     pub reserve: u64,
 }
 
-fn protocol(message: impl std::fmt::Display) -> WorkerOutcome {
+fn protocol<L>(message: impl std::fmt::Display) -> WorkerOutcome<L> {
     WorkerOutcome::Failed(format!("SOLVE_WORKER_PROTOCOL: {message}"))
 }
 
@@ -953,7 +744,7 @@ pub(crate) fn exchange_growth(requested: u64, needed: u64, footprint: u64, reser
 /// between attempts. Returns the new lease bytes, the refusal of the minimal
 /// need that stands, or the stop.
 fn grow_grant(
-    grant: &mut Lease,
+    grant: &mut impl Grant,
     preferred: u64,
     minimal: u64,
     waiting: Option<&mut dyn FnMut()>,
@@ -965,7 +756,7 @@ fn grow_grant(
     let both = [preferred, minimal];
     let targets = if preferred > minimal { &both[..] } else { &both[1..] };
     match waiting {
-        None => grant.grow_resampling(targets, stop),
+        None => grant.grow_resampling_with(&mut || targets.to_vec(), &mut || {}, stop),
         Some(waiting) => grant.grow_resampling_with(&mut || targets.to_vec(), waiting, stop),
     }
 }
@@ -1029,12 +820,18 @@ fn wait_readable(stdout: &ChildStdout, timeout: std::time::Duration) -> Readines
 /// The lease (the pool's grant) can run ahead of the grant the child knows:
 /// footprint growth (at a growth exchange or a poll) reserves memory outside
 /// the counted heap without raising the child's heap cap.
-pub(crate) fn supervise(
+pub fn supervise<L:Grant>(
     terms: &WorkerTerms<'_>,
-    grant: &mut Lease,
-    input: (Vec<u8>, Lease),
+    grant: &mut L,
+    input: (Vec<u8>, L),
     hooks: &mut dyn SupervisorHooks,
-) -> WorkerOutcome {
+) -> WorkerOutcome<L> {
+    let needed = resident_envelope(input.0.len() as u64).saturating_add(terms.reserve);
+    if needed > grant.bytes() || grant.bytes() > terms.max_grant {
+        return WorkerOutcome::Refused(ResourceRefusal::WorkerCapExceeded {
+            cap_bytes: grant.bytes().min(terms.max_grant), requested_bytes: needed.max(grant.bytes()),
+        });
+    }
     let mut process = match WorkerProcess::spawn(terms.launcher) {
         Ok(process) => process,
         Err(error) => return WorkerOutcome::Failed(format!("PREVIEW-SOLVE-WORKER-START-FAILED: {error}")),
@@ -1054,6 +851,7 @@ pub(crate) fn supervise(
         max_grant: terms.max_grant,
         reserve: terms.reserve,
         raw_len: raw.len() as u64,
+        revision: terms.revision,
     };
     if let Some(stdin) = process.stdin.as_mut() {
         // A failed write means the worker has already ended; its frames and
@@ -1063,15 +861,14 @@ pub(crate) fn supervise(
     drop(raw);
     drop(ingress);
 
-    let mut verdict: Option<WorkerOutcome> = None;
+    let mut verdict: Option<WorkerOutcome<L>> = None;
     let mut refusal: Option<ResourceRefusal> = None;
-    let mut completed: Option<(Vec<u8>, Lease, Option<SolveAttestation>)> = None;
-    // The `ATST` frame read so far: None before it, Some(status 0 or 1) after.
-    let mut attestation: Option<Option<SolveAttestation>> = None;
+    let mut completed: Option<(Vec<u8>, L)> = None;
+    let mut received = false;
     let mut error: Option<String> = None;
     let mut frame = [0u8; FRAME_BYTES];
     loop {
-        let end = |outcome: WorkerOutcome| {
+        let end = |outcome: WorkerOutcome<L>| {
             control.kill();
             Some(outcome)
         };
@@ -1173,35 +970,22 @@ pub(crate) fn supervise(
             break;
         }
         match decode_frame(&frame) {
-            // An `ATST` is directly followed by the result; anything else
-            // after it (a second `ATST` included) is a violation.
-            (tag, _, _, _) if attestation.is_some() && tag != TAG_RESULT => {
-                verdict = end(protocol(format_args!(
-                    "an ATST frame followed by {:?}, not the result",
-                    String::from_utf8_lossy(&tag)
-                )));
-                break;
-            }
-            (TAG_ATTESTATION, status, b, c) => {
-                if b != 0 || c != 0 {
-                    verdict = end(protocol(format_args!("an ATST frame with fields {status}, {b}, {c}")));
+            (READY, 0, 0, revision) if !received && revision == terms.revision => {
+                received = true;
+                hooks.input_received(revision);
+                if hooks.cancelled() {
+                    verdict = end(WorkerOutcome::Terminated);
                     break;
                 }
-                match status {
-                    0 => attestation = Some(None),
-                    1 => {
-                        let mut body = [0u8; ATTESTATION_BYTES];
-                        if process.stdout.read_exact(&mut body).is_err() {
-                            verdict = end(protocol("the ATST frame was truncated"));
-                            break;
-                        }
-                        attestation = Some(Some(SolveAttestation::from_bytes(&body)));
-                    }
-                    other => {
-                        verdict = end(protocol(format_args!("an ATST frame with status {other}")));
-                        break;
-                    }
+                let start = encode_frame(START, 0, 0, revision);
+                if process.stdin.as_mut().is_none_or(|pipe| pipe.write_all(&start).is_err()) {
+                    verdict = end(protocol("the child closed before solving"));
+                    break;
                 }
+            }
+            _ if !received => {
+                verdict = end(protocol("the worker did not acknowledge the requested revision"));
+                break;
             }
             (TAG_GROW, requested, needed, reported_footprint) => {
                 if needed <= child_grant || needed > requested || requested > terms.max_grant {
@@ -1255,11 +1039,11 @@ pub(crate) fn supervise(
                 refusal = Some(ResourceRefusal::WorkerCapExceeded { cap_bytes: terms.max_grant, requested_bytes: needed });
             }
             (TAG_REFUSED, _, _, _) if refusal.is_some() => {}
-            (TAG_RESULT, length, reported_peak, _) => {
-                let Some(attested) = attestation else {
-                    verdict = end(protocol("a result without its ATST frame"));
+            (TAG_RESULT, length, reported_peak, revision) => {
+                if revision != terms.revision {
+                    verdict = end(protocol("the result names another revision"));
                     break;
-                };
+                }
                 let current = grant.bytes();
                 if length > current {
                     verdict = end(protocol(format_args!(
@@ -1294,7 +1078,7 @@ pub(crate) fn supervise(
                 // is held as an uncredited (ingress) reservation while the bytes
                 // are read, and becomes a Result lease, which interactive
                 // admissions count as written, only once they are written.
-                let mut lease = match terms.pool.acquire_resampling(resident_envelope(length), LeasePurpose::Ingress, &|| hooks.cancelled()) {
+                let mut lease = match grant.reserve_result(resident_envelope(length), &|| hooks.cancelled()) {
                     Ok(lease) => lease,
                     Err(ResampleStop::Refused(refused)) => {
                         verdict = end(WorkerOutcome::Refused(refused));
@@ -1315,14 +1099,13 @@ pub(crate) fn supervise(
                     verdict = end(protocol("the result frame was truncated"));
                     break;
                 }
-                lease.set_purpose(LeasePurpose::Result);
+                lease.received();
                 // Nothing follows the result (§2.4): a byte after it, a frame
-                // (a second `ATST` included) or not, is a violation.
                 if let Some(trailing) = trailing_output(&mut process.stdout) {
                     verdict = end(protocol(trailing));
                     break;
                 }
-                completed = Some((result, lease, attested));
+                completed = Some((result, lease));
                 break;
             }
             (TAG_ERROR, length, _, _) => {
@@ -1349,9 +1132,9 @@ pub(crate) fn supervise(
     if let Some(outcome) = verdict {
         return outcome;
     }
-    if let Some((result, lease, attestation)) = completed {
+    if let Some((result, lease)) = completed {
         return match status {
-            Ok(status) if status.success() => WorkerOutcome::Completed { result, lease, attestation },
+            Ok(status) if status.success() => WorkerOutcome::Completed { result, lease, revision: terms.revision },
             _ if control.killed() => WorkerOutcome::Terminated,
             other => WorkerOutcome::Failed(format!("SOLVE_WORKER_EXITED: after its result, {}", describe(other))),
         };
@@ -1436,2032 +1219,8 @@ pub(crate) mod test_support {
             Ok(command)
         }
     }
-
-    /// A cross-process gate: workers announce themselves with `started-<pid>`
-    /// files and each claims one `release-<n>` file (atomically, by rename),
-    /// whose content scripts its outcome.
-    #[derive(Debug)]
-    pub(crate) struct Gate {
-        pub dir: std::path::PathBuf,
-        released: std::sync::atomic::AtomicUsize,
-    }
-
-    impl Gate {
-        pub(crate) fn new(name: &str) -> Arc<Self> {
-            // A per-process sequence number keeps concurrent tests' gates apart
-            // (the clock alone can repeat within its resolution).
-            static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-            let dir = std::env::temp_dir().join(format!("swbpipe-gate-{name}-{}-{sequence}-{nonce:x}", std::process::id()));
-            std::fs::create_dir(&dir).unwrap();
-            Arc::new(Self { dir, released: Default::default() })
-        }
-
-        pub(crate) fn workload(&self) -> String {
-            format!("gate:{}", self.dir.display())
-        }
-
-        pub(crate) fn launcher(&self) -> Arc<TestLauncher> {
-            TestLauncher::scripted(self.workload())
-        }
-
-        /// The pids of the workers that have started (from their `started-<pid>` files).
-        pub(crate) fn pids(&self) -> Vec<i32> {
-            std::fs::read_dir(&self.dir)
-                .map(|entries| {
-                    entries
-                        .filter_map(Result::ok)
-                        .filter_map(|e| e.file_name().to_string_lossy().strip_prefix("started-").and_then(|p| p.parse().ok()))
-                        .collect()
-                })
-                .unwrap_or_default()
-        }
-
-        pub(crate) fn started_count(&self) -> usize {
-            std::fs::read_dir(&self.dir)
-                .map(|entries| entries.filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("started-")).count())
-                .unwrap_or(0)
-        }
-
-        /// Waits until at least `count` workers have started.
-        pub(crate) fn wait_started(&self, count: usize) {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-            while self.started_count() < count {
-                assert!(std::time::Instant::now() < deadline, "{count} workers never started");
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-        }
-
-        /// Releases one worker with `outcome` (result text, `panic`, `abort` or `err:<message>`).
-        pub(crate) fn release(&self, outcome: &str) {
-            let n = self.released.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let staging = self.dir.join(format!("staging-{n}"));
-            std::fs::write(&staging, outcome).unwrap();
-            std::fs::rename(staging, self.dir.join(format!("release-{n:06}"))).unwrap();
-        }
-    }
-
-    impl Drop for Gate {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
-    }
 }
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::test_support::{Gate, TestLauncher};
-    use super::*;
-    use crate::memory_pool::test_host::{ScriptedHost, GIB};
-    use crate::memory_pool::PressureLevel;
-    use std::time::{Duration, Instant};
-
-    pub(crate) const CHILD_ENV: &str = "SWBPIPE_TEST_SOLVE_WORKER";
-    pub(crate) const OUT_FD_ENV: &str = "SWBPIPE_TEST_WORKER_OUT_FD";
-    pub(crate) const WORKLOAD_ENV: &str = "SWBPIPE_TEST_WORKER_WORKLOAD";
-    /// A directory: the worker's exit is held until `exit-released` exists in it.
-    pub(crate) const EXIT_GATE_ENV: &str = "SWBPIPE_TEST_WORKER_EXIT_GATE";
-    const MIB: u64 = 1 << 20;
-
-    /// The worker entry in the test binary: inert unless started as a worker.
-    #[test]
-    fn worker_child_entry() {
-        if std::env::var_os(CHILD_ENV).is_some() {
-            std::process::exit(run_solve_worker());
-        }
-    }
-
-    pub(super) fn scripted_workload() -> Option<String> {
-        std::env::var(WORKLOAD_ENV).ok()
-    }
-
-    /// Holds the worker's exit, after its terminal frame is sent, until the
-    /// test releases it ([`EXIT_GATE_ENV`]) or removes the directory.
-    pub(super) fn exit_delay() {
-        if let Some(dir) = std::env::var_os(EXIT_GATE_ENV).map(std::path::PathBuf::from) {
-            await_release(&dir, "exit-released");
-        }
-    }
-
-    /// Waits until `dir/name` exists, or `dir` is gone (its test has ended).
-    fn await_release(dir: &std::path::Path, name: &str) {
-        while dir.is_dir() && !dir.join(name).exists() {
-            std::thread::sleep(Duration::from_millis(2));
-        }
-    }
-
-    /// Maps `total` bytes outside the counted heap (anonymous mappings,
-    /// touched) in `step`-byte steps, `interval_ms` apart; returns the bytes mapped.
-    #[cfg(unix)]
-    fn map_uncounted(step: usize, total: usize, interval_ms: u64) -> usize {
-        let mut mapped = 0;
-        while mapped < total {
-            // SAFETY: an anonymous private mapping of `step` bytes, touched page by page (kept until exit).
-            unsafe {
-                let map = libc::mmap(std::ptr::null_mut(), step, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0);
-                assert_ne!(map, libc::MAP_FAILED);
-                for offset in (0..step).step_by(4096) {
-                    *(map as *mut u8).add(offset) = 1;
-                }
-            }
-            mapped += step;
-            std::thread::sleep(Duration::from_millis(interval_ms));
-        }
-        mapped
-    }
-
-    fn touched(bytes: usize) -> Vec<u8> {
-        let mut block = vec![0u8; bytes];
-        for page in block.chunks_mut(4096) {
-            page[0] = 1;
-        }
-        block
-    }
-
-    fn sleep_forever() -> ! {
-        loop {
-            std::thread::sleep(Duration::from_secs(1));
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn lifetime_max_footprint() -> u64 {
-        let mut info = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
-        // SAFETY: `info` is a writable rusage_info_v4, the struct RUSAGE_INFO_V4 fills.
-        let rc = unsafe { libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, info.as_mut_ptr().cast()) };
-        assert_eq!(rc, 0);
-        // SAFETY: filled on success.
-        unsafe { info.assume_init() }.ri_lifetime_max_phys_footprint
-    }
-
-    /// The attestation a scripted worker sends with `text`: `d_M` is the
-    /// SHA-256 of the text and `d_S` a constant, so each text has its own.
-    pub(crate) fn scripted_attestation(text: &str) -> SolveAttestation {
-        use sha2::Digest;
-        SolveAttestation { model_sha256: sha2::Sha256::digest(text.as_bytes()).into(), result_sha256: [0x5A; 32] }
-    }
-
-    /// Child side of the scripted workloads, with their attestation:
-    /// `attested:<text>`, or a gate released with `attested:<text>`, returns
-    /// `text` with [`scripted_attestation`]; every other workload is
-    /// unattested (status 0). The `atst_*` workloads write their frames
-    /// themselves.
-    pub(super) fn run_scripted_attested(
-        workload: &str,
-        raw: Vec<u8>,
-        mode: PreviewSolverMode,
-    ) -> Result<(String, Option<SolveAttestation>), String> {
-        let (name, args) = workload.split_once(':').unwrap_or((workload, ""));
-        let frame = |tag: [u8; 4], a: u64, b: u64, body: &[u8]| crate::worker_alloc::send_frame(tag, a, b, body);
-        let result = |text: &[u8]| frame(TAG_RESULT, text.len() as u64, 0, text);
-        let full = scripted_attestation("").to_bytes();
-        match name {
-            "attested" => Ok((args.to_string(), Some(scripted_attestation(args)))),
-            // Protocol violations: each ends in a sleep the supervisor's kill ends.
-            "atst_twice" => {
-                frame(TAG_ATTESTATION, 0, 0, &[]);
-                frame(TAG_ATTESTATION, 0, 0, &[]);
-                result(b"{}");
-                sleep_forever()
-            }
-            "atst_then_error" => {
-                frame(TAG_ATTESTATION, 1, 0, &full);
-                frame(TAG_ERROR, 2, 0, b"no");
-                sleep_forever()
-            }
-            "atst_then_growth" => {
-                frame(TAG_ATTESTATION, 0, 0, &[]);
-                frame(TAG_GROW, 1 << 40, 1 << 40, &[]);
-                sleep_forever()
-            }
-            "atst_status" => {
-                frame(TAG_ATTESTATION, 2, 0, &full);
-                result(b"{}");
-                sleep_forever()
-            }
-            "atst_field" => {
-                frame(TAG_ATTESTATION, 1, 64, &full);
-                result(b"{}");
-                sleep_forever()
-            }
-            // Status 0 with a body: the parent reads the body as frames.
-            "atst_body_on_status_0" => {
-                frame(TAG_ATTESTATION, 0, 0, &full);
-                result(b"{}");
-                sleep_forever()
-            }
-            // Status 1 with a short body, then the channel closes.
-            "atst_short_body" => {
-                frame(TAG_ATTESTATION, 1, 0, &full[..32]);
-                std::process::exit(0)
-            }
-            "result_without_atst" => {
-                result(b"{}");
-                sleep_forever()
-            }
-            // Output after a well-formed result, then a clean exit.
-            "trailing_atst" => {
-                frame(TAG_ATTESTATION, 1, 0, &full);
-                result(b"{}");
-                frame(TAG_ATTESTATION, 1, 0, &full);
-                std::process::exit(0)
-            }
-            "trailing_atst_status" => {
-                frame(TAG_ATTESTATION, 1, 0, &full);
-                result(b"{}");
-                frame(TAG_ATTESTATION, 2, 0, &full);
-                std::process::exit(0)
-            }
-            "trailing_result" => {
-                frame(TAG_ATTESTATION, 0, 0, &[]);
-                result(b"{}");
-                result(b"{}");
-                std::process::exit(0)
-            }
-            // A result frame of 2 bytes followed by 3 more bytes (no frame).
-            "trailing_bytes" => {
-                frame(TAG_ATTESTATION, 0, 0, &[]);
-                frame(TAG_RESULT, 2, 0, b"{}xyz");
-                std::process::exit(0)
-            }
-            _ => run_scripted(workload, raw, mode).map(|text| match text.strip_prefix("attested:") {
-                Some(text) => (text.to_string(), Some(scripted_attestation(text))),
-                None => (text, None),
-            }),
-        }
-    }
-
-    /// Child side of the scripted workloads.
-    pub(super) fn run_scripted(workload: &str, raw: Vec<u8>, mode: PreviewSolverMode) -> Result<String, String> {
-        let (name, args) = workload.split_once(':').unwrap_or((workload, ""));
-        let arg = |index: usize| -> u64 { args.split(':').nth(index).and_then(|v| v.parse().ok()).unwrap_or(0) };
-        match name {
-            "echo" => Ok(String::from_utf8(raw).unwrap()),
-            "mode" => Ok(mode.as_str().to_string()),
-            "gate" => {
-                let dir = std::path::Path::new(args);
-                let pid = std::process::id();
-                std::fs::write(dir.join(format!("started-{pid}")), b"").unwrap();
-                let claimed = dir.join(format!("claimed-{pid}"));
-                let outcome = loop {
-                    let mut releases: Vec<_> = std::fs::read_dir(dir)
-                        .unwrap()
-                        .filter_map(Result::ok)
-                        .map(|e| e.path())
-                        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("release-")))
-                        .collect();
-                    releases.sort();
-                    if let Some(found) = releases.into_iter().find(|p| std::fs::rename(p, &claimed).is_ok()) {
-                        let _ = found;
-                        break std::fs::read_to_string(&claimed).unwrap();
-                    }
-                    std::thread::sleep(Duration::from_millis(2));
-                };
-                match outcome.as_str() {
-                    "panic" => panic!("scripted solve panic"),
-                    // SAFETY: abort has no preconditions.
-                    "abort" => unsafe { libc::abort() },
-                    other => match other.strip_prefix("err:") {
-                        Some(message) => Err(message.to_string()),
-                        None => Ok(other.to_string()),
-                    },
-                }
-            }
-            // Holds `arg0` bytes (touched), announces itself, waits for a release,
-            // then requests `arg1` bytes in one allocation.
-            "alloc_gate" => {
-                let first = touched(arg(0) as usize);
-                let dir = std::path::Path::new(args.splitn(3, ':').nth(2).unwrap());
-                std::fs::write(dir.join(format!("started-{}", std::process::id())), b"").unwrap();
-                while !dir.join("release-alloc").exists() {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                let second = touched(arg(1) as usize);
-                Ok(format!("{{\"held\":{},\"second\":{}}}", first.len(), second.len()))
-            }
-            // Allocates `arg1` bytes in `arg0`-byte touched steps and keeps them.
-            "alloc_steps" => {
-                let (step, total) = (arg(0) as usize, arg(1) as usize);
-                let mut held = Vec::new();
-                while held.len() * step < total {
-                    held.push(touched(step));
-                }
-                Ok(format!("{{\"allocated\":{}}}", held.len() * step))
-            }
-            "panic" => panic!("scripted worker panic"),
-            // SAFETY: abort has no preconditions.
-            "abort" => unsafe { libc::abort() },
-            "exit" => std::process::exit(arg(0) as i32),
-            "sleep" => sleep_forever(),
-            "result" => Ok("x".repeat(arg(0) as usize)),
-            "oversized_header" => {
-                crate::worker_alloc::send_frame(TAG_ATTESTATION, 0, 0, &[]);
-                crate::worker_alloc::send_frame(TAG_RESULT, arg(0), 0, &[]);
-                sleep_forever()
-            }
-            // Grows memory outside the counted heap (anonymous mappings, touched)
-            // in `arg0`-byte steps to `arg1` bytes, `arg2` ms apart, then holds
-            // it for `arg3` ms: only polling sees it.
-            #[cfg(unix)]
-            "uncounted" => {
-                let mapped = map_uncounted(arg(0) as usize, arg(1) as usize, arg(2));
-                std::thread::sleep(Duration::from_millis(arg(3)));
-                Ok(mapped.to_string())
-            }
-            // As `uncounted`, but the memory is held until the test creates
-            // `hold-released` in the directory `arg3`, not for a fixed time.
-            #[cfg(unix)]
-            "uncounted_gate" => {
-                let mapped = map_uncounted(arg(0) as usize, arg(1) as usize, arg(2));
-                await_release(std::path::Path::new(args.splitn(4, ':').nth(3).unwrap()), "hold-released");
-                Ok(mapped.to_string())
-            }
-            // Announces itself (`started-<pid>` in the directory `arg1`), waits
-            // for `go` there, makes `arg0` bytes resident outside the counted
-            // heap (one touched mapping), then holds them until
-            // `hold-released` exists and returns the bytes mapped: only a
-            // poll sees them, never a growth exchange.
-            #[cfg(unix)]
-            "map_go" => {
-                let dir = std::path::Path::new(args.splitn(2, ':').nth(1).unwrap());
-                std::fs::write(dir.join(format!("started-{}", std::process::id())), b"").unwrap();
-                await_release(dir, "go");
-                let mapped = map_uncounted(arg(0) as usize, arg(0) as usize, 0);
-                await_release(dir, "hold-released");
-                Ok(mapped.to_string())
-            }
-            // As `map_go`, then, once `more` exists, makes `arg1` more bytes
-            // resident (announcing `mapped-more`) and holds both until
-            // `hold-released`; returns the total mapped.
-            #[cfg(unix)]
-            "map_go_more" => {
-                let dir = std::path::Path::new(args.splitn(3, ':').nth(2).unwrap());
-                std::fs::write(dir.join(format!("started-{}", std::process::id())), b"").unwrap();
-                await_release(dir, "go");
-                let first = map_uncounted(arg(0) as usize, arg(0) as usize, 0);
-                await_release(dir, "more");
-                let more = map_uncounted(arg(1) as usize, arg(1) as usize, 0);
-                std::fs::write(dir.join("mapped-more"), b"").unwrap();
-                await_release(dir, "hold-released");
-                Ok((first + more).to_string())
-            }
-            // The fds open in the worker.
-            #[cfg(unix)]
-            "fds" => {
-                // SAFETY: F_GETFD only probes whether the fd is open.
-                let open: Vec<i32> = (0..1024).filter(|fd| unsafe { libc::fcntl(*fd, libc::F_GETFD) } != -1).collect();
-                let watchdog = WATCHDOG_KQUEUE.load(std::sync::atomic::Ordering::SeqCst);
-                Ok(format!("{{\"open\":{open:?},\"watchdog\":{watchdog}}}"))
-            }
-            "oversized_error" => {
-                crate::worker_alloc::send_frame(TAG_ERROR, MAX_ERROR_FRAME_BYTES + 1, 0, &[]);
-                sleep_forever()
-            }
-            "bad_frame" => {
-                crate::worker_alloc::send_frame(*b"NOPE", 0, 0, &[]);
-                sleep_forever()
-            }
-            "bad_growth" => {
-                crate::worker_alloc::send_frame(TAG_GROW, 1, 0, &[]);
-                sleep_forever()
-            }
-            // Makes `arg0` bytes resident outside the counted heap, then
-            // requests a growth (by allocating past the heap cap).
-            #[cfg(unix)]
-            "footprint" => {
-                let bytes = arg(0) as usize;
-                // SAFETY: an anonymous private mapping of `bytes`, touched page by page.
-                unsafe {
-                    let map = libc::mmap(
-                        std::ptr::null_mut(),
-                        bytes,
-                        libc::PROT_READ | libc::PROT_WRITE,
-                        libc::MAP_PRIVATE | libc::MAP_ANON,
-                        -1,
-                        0,
-                    );
-                    assert_ne!(map, libc::MAP_FAILED);
-                    for offset in (0..bytes).step_by(4096) {
-                        *(map as *mut u8).add(offset) = 1;
-                    }
-                }
-                let block = touched(arg(1) as usize);
-                Ok(block.len().to_string())
-            }
-            // Freed small blocks the allocator keeps resident: `arg0` bytes of
-            // 64-byte boxes are allocated and freed, then `arg1` bytes are
-            // filled in touched 1 MiB chunks (a size class the freed blocks
-            // cannot serve), so the footprint exceeds the counted heap.
-            "retained" => {
-                let boxes = (arg(0) / 64) as usize;
-                let mut small: Vec<Box<[u8; 64]>> = Vec::with_capacity(boxes);
-                for _ in 0..boxes {
-                    small.push(Box::new([1u8; 64]));
-                }
-                drop(small);
-                let chunks: Vec<Vec<u8>> = (0..arg(1) / MIB).map(|_| touched(MIB as usize)).collect();
-                Ok(format!("{{\"filled\":{}}}", chunks.len() as u64 * MIB))
-            }
-            // Makes `arg0` bytes resident outside the counted heap, releases
-            // them, then returns: only the lifetime maximum shows them. With a
-            // directory (`transient_mmap:<bytes>:<dir>`) the excursion starts
-            // only once `excursion-go` exists there and `excursion-done` is
-            // created after the unmap, so a test can hold the supervisor (in a
-            // hook, after its poll has sampled) until the excursion is over.
-            #[cfg(unix)]
-            "transient_mmap" => {
-                let bytes = arg(0) as usize;
-                let gate = args.split_once(':').map(|(_, dir)| std::path::Path::new(dir));
-                if let Some(dir) = gate {
-                    await_release(dir, "excursion-go");
-                }
-                // SAFETY: an anonymous private mapping of `bytes`, touched page by page, then unmapped.
-                unsafe {
-                    let map = libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0);
-                    assert_ne!(map, libc::MAP_FAILED);
-                    for offset in (0..bytes).step_by(4096) {
-                        *(map as *mut u8).add(offset) = 1;
-                    }
-                    libc::munmap(map, bytes);
-                }
-                if let Some(dir) = gate {
-                    std::fs::write(dir.join("excursion-done"), b"").unwrap();
-                }
-                Ok("{}".to_string())
-            }
-            // Announces itself (`started-<pid>` in the directory `arg1`), sends
-            // a valid `{}` result whose frame reports a lifetime peak of `arg0`
-            // bytes (no such memory is used), then waits for the supervisor's
-            // kill. Not killed within 10 s, it leaves `unkilled-<pid>` and
-            // exits 1, so a missing kill fails its test rather than hangs it.
-            "reported_peak" => {
-                let dir = std::path::Path::new(args.splitn(2, ':').nth(1).unwrap());
-                let pid = std::process::id();
-                std::fs::write(dir.join(format!("started-{pid}")), b"").unwrap();
-                crate::worker_alloc::send_frame(TAG_ATTESTATION, 0, 0, &[]);
-                crate::worker_alloc::send_frame(TAG_RESULT, 2, arg(0), b"{}");
-                std::thread::sleep(Duration::from_secs(10));
-                let _ = std::fs::write(dir.join(format!("unkilled-{pid}")), b"");
-                std::process::exit(1)
-            }
-            // The counted heap's peak and the grant (no footprint) after the
-            // worker's attested solve in both modes (`counted_plain`: the solve
-            // without the digest passes, for comparison).
-            "counted_attested" | "counted_plain" => {
-                let model: serde_json::Value = serde_json::from_slice(&raw).unwrap();
-                drop(raw);
-                let mut attested = Vec::new();
-                for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-                    attested.push(match name {
-                        "counted_attested" => attested_solve(model.clone(), mode)?.1.is_some(),
-                        _ => crate::solve_preview_mechanics_with_mode(model.clone(), mode).map(|_| false)?,
-                    });
-                }
-                drop(model);
-                Ok(serde_json::json!({
-                    "attested": attested,
-                    "peak_counted": crate::worker_alloc::peak_counted(),
-                    "grant": crate::worker_alloc::current_grant(),
-                })
-                .to_string())
-            }
-            // Evidence for the process reserve: footprints of a real worker.
-            #[cfg(target_os = "macos")]
-            "probe" => {
-                let idle = crate::worker_alloc::phys_footprint();
-                let idle_counted = crate::worker_alloc::peak_counted();
-                let model: serde_json::Value = serde_json::from_slice(&raw).unwrap();
-                drop(raw);
-                let mut lengths = Vec::new();
-                // The worker's own path, with the solve attestation's digest passes.
-                for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-                    let (result, attestation) = attested_solve(model.clone(), mode)?;
-                    assert!(attestation.is_some(), "the demo is attested");
-                    lengths.push(result.len());
-                }
-                drop(model);
-                Ok(serde_json::json!({
-                    "idle_footprint": idle,
-                    "idle_counted": idle_counted,
-                    "post_solve_footprint": crate::worker_alloc::phys_footprint(),
-                    "lifetime_max_footprint": lifetime_max_footprint(),
-                    "peak_counted": crate::worker_alloc::peak_counted(),
-                    "grant": crate::worker_alloc::current_grant(),
-                    "result_lengths": lengths,
-                })
-                .to_string())
-            }
-            other => Err(format!("unknown scripted workload {other}")),
-        }
-    }
-
-    // --- parent-side harness ---------------------------------------------
-
-    #[derive(Debug, Clone, Copy)]
-    enum Event {
-        /// A footprint observation and the lease in force at that moment.
-        Footprint { grant: u64, footprint: u64 },
-        Grant(u64),
-    }
-
-    struct Hooks {
-        attached: Option<Arc<WorkerControl>>,
-        /// When the supervisor attached the spawned worker.
-        attached_at: Option<Instant>,
-        cancelled: Arc<std::sync::atomic::AtomicBool>,
-        grants: Arc<Mutex<Vec<u64>>>,
-        /// The grant in force when each footprint was observed.
-        current: u64,
-        observed: Vec<(u64, u64)>,
-        events: Vec<Event>,
-        /// A `transient_mmap` gate directory: the first footprint observation
-        /// holds the supervisor until the worker's excursion is over.
-        excursion_gate: Option<std::path::PathBuf>,
-        /// The attached worker's control, for a test thread (cancellation).
-        shared: SharedControl,
-    }
-
-    type SharedControl = Arc<Mutex<Option<Arc<WorkerControl>>>>;
-
-    impl SupervisorHooks for Hooks {
-        fn attach(&mut self, control: Arc<WorkerControl>) -> bool {
-            *self.shared.lock().unwrap() = Some(Arc::clone(&control));
-            self.attached = Some(control);
-            self.attached_at = Some(Instant::now());
-            !self.cancelled()
-        }
-        fn cancelled(&self) -> bool {
-            self.cancelled.load(std::sync::atomic::Ordering::SeqCst)
-        }
-        fn grant_changed(&mut self, grant_bytes: u64) {
-            self.grants.lock().unwrap().push(grant_bytes);
-            self.current = grant_bytes;
-            self.events.push(Event::Grant(grant_bytes));
-        }
-        fn footprint_observed(&mut self, footprint_bytes: u64) {
-            self.observed.push((self.current, footprint_bytes));
-            self.events.push(Event::Footprint { grant: self.current, footprint: footprint_bytes });
-            // This footprint was sampled before the gate opens, so before the
-            // excursion; until the worker has unmapped it the supervisor does
-            // not return here to sample again.
-            if let Some(dir) = self.excursion_gate.take() {
-                std::fs::write(dir.join("excursion-go"), b"").unwrap();
-                // A hang guard: the hold ends after 60 s, and then only with the excursion over.
-                let deadline = Instant::now() + Duration::from_secs(60);
-                while dir.is_dir() && !dir.join("excursion-done").exists() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                // Unwinding kills and reaps the worker (its handle's drop) and removes the gate.
-                assert!(dir.join("excursion-done").exists(), "the worker's excursion was not over within the hold: {}", dir.display());
-            }
-        }
-    }
-
-    struct Run {
-        outcome: WorkerOutcome,
-        grants: Vec<u64>,
-        /// (grant in force, footprint) per observation; the last is the result's lifetime peak.
-        observed: Vec<(u64, u64)>,
-        events: Vec<Event>,
-        pid: Option<i32>,
-        attached_at: Option<Instant>,
-    }
-
-    impl Run {
-        /// Whether a footprint above the lease was followed at once by a
-        /// growth covering it plus the reserve (capped at the budget).
-        fn grew_to_cover_a_footprint_above_the_grant(&self, reserve: u64, budget: u64) -> bool {
-            self.events.windows(2).any(|pair| {
-                matches!(pair, [Event::Footprint { grant, footprint }, Event::Grant(new)]
-                    if footprint > grant && *new >= budget.min(footprint + reserve))
-            })
-        }
-    }
-
-    fn pool() -> Arc<MemoryPool> {
-        MemoryPool::with_wait_tick(ScriptedHost::normal(), Duration::from_millis(5))
-    }
-
-    /// Runs one worker to its end under a fresh grant; the grant is dropped
-    /// after `supervise` returns (after the reap).
-    fn run(pool: &Arc<MemoryPool>, launcher: &dyn WorkerLauncher, body: &[u8], max_grant: u64, reserve: u64) -> Run {
-        run_gated(pool, launcher, body, max_grant, reserve, None)
-    }
-
-    /// As [`run`], with a `transient_mmap` gate directory the hooks open.
-    fn run_gated(
-        pool: &Arc<MemoryPool>,
-        launcher: &dyn WorkerLauncher,
-        body: &[u8],
-        max_grant: u64,
-        reserve: u64,
-        excursion_gate: Option<std::path::PathBuf>,
-    ) -> Run {
-        run_hooked(pool, launcher, body, max_grant, reserve, excursion_gate, Default::default(), Default::default())
-    }
-
-    /// As [`run_gated`], with the cancellation flag and control slot shared with the caller.
-    #[allow(clippy::too_many_arguments)]
-    fn run_hooked(
-        pool: &Arc<MemoryPool>,
-        launcher: &dyn WorkerLauncher,
-        body: &[u8],
-        max_grant: u64,
-        reserve: u64,
-        excursion_gate: Option<std::path::PathBuf>,
-        cancelled: Arc<std::sync::atomic::AtomicBool>,
-        shared: SharedControl,
-    ) -> Run {
-        let start = initial_grant(reserve, crate::ingress::prescan(body).unwrap().lease_bytes().unwrap()).unwrap();
-        let mut grant = pool.acquire(start, LeasePurpose::Worker).unwrap();
-        let ingress = pool.acquire(crate::ingress::allocation_envelope(body.len() as u64).unwrap(), LeasePurpose::Ingress).unwrap();
-        let mut hooks = Hooks {
-            attached: None,
-            attached_at: None,
-            cancelled,
-            grants: Default::default(),
-            current: start,
-            observed: Vec::new(),
-            events: Vec::new(),
-            excursion_gate,
-            shared,
-        };
-        let terms = WorkerTerms { pool, launcher, task: WorkerTask::Solve(PreviewSolverMode::SparseInteractive), max_grant, reserve };
-        let outcome = supervise(&terms, &mut grant, (body.to_vec(), ingress), &mut hooks);
-        assert_eq!(pool.reserved(LeasePurpose::Ingress), 0, "the raw copy's lease dropped once sent");
-        assert_eq!(pool.running_workers(), 1, "the grant is held until supervise returns");
-        drop(grant);
-        assert_eq!(pool.running_workers(), 0);
-        let grants = hooks.grants.lock().unwrap().clone();
-        Run {
-            outcome,
-            grants,
-            observed: hooks.observed,
-            events: hooks.events,
-            pid: hooks.attached.map(|c| c.pid()),
-            attached_at: hooks.attached_at,
-        }
-    }
-
-    fn assert_reaped(pid: Option<i32>) {
-        let pid = pid.expect("a worker was attached");
-        // SAFETY: probing with signal 0; ESRCH means no such process (reaped).
-        let alive = unsafe { libc::kill(pid, 0) } == 0;
-        assert!(!alive, "worker {pid} was not reaped");
-    }
-
-    const BODY: &[u8] = br#"{"model":"small"}"#;
-
-    #[test]
-    fn worker_echoes_the_request_and_releases_after_reap() {
-        let pool = pool();
-        let run = run(&pool, &*TestLauncher::scripted("echo"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        match run.outcome {
-            WorkerOutcome::Completed { result, lease, .. } => {
-                assert_eq!(result, BODY);
-                assert_eq!(result.capacity(), BODY.len(), "an exact-capacity buffer");
-                assert_eq!(lease.bytes(), resident_envelope(BODY.len() as u64));
-                assert_eq!(pool.reserved(LeasePurpose::Result), lease.bytes());
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-        let mode = run_with_mode(&pool, PreviewSolverMode::DenseScrutiny);
-        assert_eq!(mode, "dense_scrutiny");
-    }
-
-    fn run_with_mode(pool: &Arc<MemoryPool>, mode: PreviewSolverMode) -> String {
-        let launcher = TestLauncher::scripted("mode");
-        let mut grant = pool.acquire(PROCESS_RESERVE_BYTES + MIB, LeasePurpose::Worker).unwrap();
-        let ingress = pool.acquire(64, LeasePurpose::Ingress).unwrap();
-        let mut hooks = Hooks {
-            attached: None,
-            attached_at: None,
-            cancelled: Default::default(),
-            grants: Default::default(),
-            current: PROCESS_RESERVE_BYTES + MIB,
-            observed: Vec::new(),
-            events: Vec::new(),
-            excursion_gate: None,
-            shared: Default::default(),
-        };
-        let terms = WorkerTerms { pool, launcher: &*launcher, task: WorkerTask::Solve(mode), max_grant: 12 * GIB, reserve: PROCESS_RESERVE_BYTES };
-        match supervise(&terms, &mut grant, (BODY.to_vec(), ingress), &mut hooks) {
-            WorkerOutcome::Completed { result, .. } => String::from_utf8(result).unwrap(),
-            other => panic!("{other:?}"),
-        }
-    }
-
-    /// Owner test "cap enforcement": an allocation beyond the per-invocation
-    /// cap ends the worker with a typed refusal before it is made; this test
-    /// process is unaffected, the child is reaped and the grant released.
-    #[test]
-    fn allocation_beyond_the_cap_is_a_typed_refusal_and_never_allocated() {
-        let pool = pool();
-        let budget = PROCESS_RESERVE_BYTES + 24 * MIB;
-        // 4 MiB steps toward 64 MiB: the step crossing 24 MiB of heap is refused.
-        let launcher = TestLauncher::scripted(format!("alloc_steps:{}:{}", 4 * MIB, 64 * MIB));
-        let run = run(&pool, &*launcher, BODY, budget, PROCESS_RESERVE_BYTES);
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerCapExceeded { cap_bytes, requested_bytes }) => {
-                assert_eq!(cap_bytes, budget);
-                assert!(requested_bytes > budget && requested_bytes <= budget + 5 * MIB, "{requested_bytes}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(run.grants.last(), Some(&budget), "grown to the budget, never above it");
-        assert!(run.grants.windows(2).all(|w| w[0] < w[1]));
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-        // The same workload within the budget completes.
-        let fits = TestLauncher::scripted(format!("alloc_steps:{}:{}", 4 * MIB, 16 * MIB));
-        let run = super::tests::run(&pool, &*fits, BODY, budget, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == br#"{"allocated":16777216}"#), "{:?}", run.outcome);
-    }
-
-    /// A single request above the budget is refused before the allocation.
-    #[test]
-    fn one_allocation_above_the_budget_is_refused_up_front() {
-        let pool = pool();
-        let budget = PROCESS_RESERVE_BYTES + 8 * MIB;
-        let launcher = TestLauncher::scripted(format!("alloc_steps:{}:{}", 512 * GIB, 512 * GIB));
-        let run = run(&pool, &*launcher, BODY, budget, PROCESS_RESERVE_BYTES);
-        assert!(
-            matches!(run.outcome, WorkerOutcome::Refused(ResourceRefusal::WorkerCapExceeded { cap_bytes, requested_bytes })
-                if cap_bytes == budget && requested_bytes >= 512 * GIB),
-            "{:?}",
-            run.outcome
-        );
-        assert!(run.grants.is_empty(), "no growth was requested for an impossible need");
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Owner test: a growth is granted, then a later growth is refused by the
-    /// host provider (elevated pressure): the job ends `worker_growth_refused`.
-    #[test]
-    fn growth_granted_then_refused_by_the_host_is_typed() {
-        let host = ScriptedHost::normal();
-        let pool = MemoryPool::with_wait_tick(host.clone(), Duration::from_millis(5));
-        let gate = Gate::new("growth");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let start = initial_grant(reserve, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        let first = 2 * MIB; // above the start's heap cap: one growth to 2 x start
-        let second = 2 * start; // above the grown heap cap: a second growth
-        let launcher = TestLauncher::scripted(format!("alloc_gate:{first}:{second}:{}", gate.dir.display()));
-        let (pool2, host2, gate_dir) = (pool.clone(), host.clone(), gate.dir.clone());
-        let releaser = std::thread::spawn(move || {
-            let deadline = Instant::now() + Duration::from_secs(60);
-            while std::fs::read_dir(&gate_dir).unwrap().count() == 0 {
-                assert!(Instant::now() < deadline);
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            assert_eq!(pool2.reserved(LeasePurpose::Worker), 2 * start, "the first growth was granted");
-            host2.set(|s| s.pressure = PressureLevel::Warning);
-            std::fs::write(gate_dir.join("release-alloc"), b"").unwrap();
-        });
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, reserve);
-        releaser.join().unwrap();
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerGrowthRefused { granted_bytes, requested_bytes, cause }) => {
-                assert_eq!(granted_bytes, 2 * start);
-                assert!(requested_bytes >= second + reserve && requested_bytes <= 4 * start + 4 * MIB, "{requested_bytes}");
-                assert_eq!(*cause, ResourceRefusal::PressureElevated { level: PressureLevel::Warning });
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(run.grants, vec![2 * start]);
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Owner tests "child crash/panic": a panic is reported as the producer's
-    /// panic error; an abort is a worker exit by signal; neither touches this process.
-    #[test]
-    fn child_panic_and_abort_end_failed_without_affecting_the_host() {
-        let pool = pool();
-        let run = run(&pool, &*TestLauncher::scripted("panic"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Failed(m) if m == "PREVIEW-SOLVE-PANICKED: scripted worker panic"), "{:?}", run.outcome);
-        assert_reaped(run.pid);
-        let run = super::tests::run(&pool, &*TestLauncher::scripted("abort"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Failed(m) if m == "SOLVE_WORKER_EXITED: terminated by signal 6"), "{:?}", run.outcome);
-        assert_reaped(run.pid);
-        let run = super::tests::run(&pool, &*TestLauncher::scripted("exit:3"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Failed(m) if m == "SOLVE_WORKER_EXITED: exit code 3"), "{:?}", run.outcome);
-        let run = super::tests::run(&pool, &*TestLauncher::scripted(format!("exit:{WORKER_CAP_EXIT}")), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Failed(m) if m.starts_with("SOLVE_WORKER_PROTOCOL:")), "{:?}", run.outcome);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// Owner test "IPC result-size bounds": a result header above the grant is
-    /// a protocol failure; R bytes are never allocated and the child is killed.
-    #[test]
-    fn oversized_result_header_fails_without_allocating_it() {
-        let pool = pool();
-        let run = run(&pool, &*TestLauncher::scripted(format!("oversized_header:{}", 1u64 << 50)), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        match &run.outcome {
-            WorkerOutcome::Failed(message) => {
-                assert!(message.starts_with("SOLVE_WORKER_PROTOCOL: a result of 1125899906842624 bytes exceeds the worker's grant"), "{message}")
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(pool.reserved_total(), 0, "no result lease was taken");
-        assert_reaped(run.pid);
-        for workload in ["oversized_error", "bad_frame", "bad_growth"] {
-            let run = super::tests::run(&pool, &*TestLauncher::scripted(workload), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-            assert!(matches!(&run.outcome, WorkerOutcome::Failed(m) if m.starts_with("SOLVE_WORKER_PROTOCOL:")), "{workload}: {:?}", run.outcome);
-            assert_reaped(run.pid);
-        }
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// W-18b (r2a), §2.4: the `ATST` frame carries the worker's attestation
-    /// into the outcome, read into a fixed buffer before the result; status 0
-    /// carries none and leaves the result unchanged.
-    #[test]
-    fn the_atst_frame_carries_the_attestation_before_the_result() {
-        let pool = pool();
-        let run = run(&pool, &*TestLauncher::scripted("attested:{\"a\":1}"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        match run.outcome {
-            WorkerOutcome::Completed { result, attestation, lease } => {
-                assert_eq!(result, br#"{"a":1}"#);
-                assert_eq!(attestation, Some(scripted_attestation(r#"{"a":1}"#)));
-                drop(lease);
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_reaped(run.pid);
-        let run = super::tests::run(&pool, &*TestLauncher::scripted("echo"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, attestation: None, .. } if result == BODY), "{:?}", run.outcome);
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// §2.4: an `ATST` anywhere but directly before the result, a second one,
-    /// another status, nonzero fields, a body that does not match the status,
-    /// a result without its `ATST`, and any output after the result (a second
-    /// `ATST` of either status, a second result, bytes that are no frame),
-    /// even from a worker that exits 0, are protocol violations: the job
-    /// fails, the worker is killed and reaped and every lease is released. A
-    /// well-formed run still completes.
-    #[test]
-    fn atst_protocol_violations_fail_the_job() {
-        let pool = pool();
-        for (workload, message) in [
-            ("atst_twice", "an ATST frame followed by \"ATST\""),
-            ("atst_then_error", "an ATST frame followed by \"FAIL\""),
-            ("atst_then_growth", "an ATST frame followed by \"GROW\""),
-            ("atst_status", "an ATST frame with status 2"),
-            ("atst_field", "an ATST frame with fields 1, 64, 0"),
-            ("atst_body_on_status_0", "an ATST frame followed by"),
-            ("atst_short_body", "the ATST frame was truncated"),
-            ("result_without_atst", "a result without its ATST frame"),
-            ("trailing_atst", "output after the result (byte 0x41)"),
-            ("trailing_atst_status", "output after the result (byte 0x41)"),
-            ("trailing_result", "output after the result (byte 0x52)"),
-            ("trailing_bytes", "output after the result (byte 0x78)"),
-        ] {
-            let run = run(&pool, &*TestLauncher::scripted(workload), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-            match &run.outcome {
-                WorkerOutcome::Failed(m) => {
-                    assert!(m.starts_with(&format!("SOLVE_WORKER_PROTOCOL: {message}")), "{workload}: {m}")
-                }
-                other => panic!("{workload}: {other:?}"),
-            }
-            assert_reaped(run.pid);
-            assert_eq!(pool.reserved_total(), 0, "{workload}");
-        }
-        let run = run(&pool, &*TestLauncher::scripted("attested:{}"), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result, attestation, lease } = run.outcome else { panic!("{:?}", run.outcome) };
-        assert_eq!((result.as_slice(), attestation), (&b"{}"[..], Some(scripted_attestation("{}"))));
-        drop(lease);
-        assert_reaped(run.pid);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// A demo variant whose solve the checked profile refuses: the moduli
-    /// scaled by 1e-20 (E/G kept), so the weight case's displacements exceed
-    /// 2^53 and are integral floats.
-    fn refuse_checked_profile(model: &mut serde_json::Value) {
-        let material = &mut model["materials"][0];
-        material["elastic_modulus"]["value"] = serde_json::json!(2e-9);
-        material["shear_modulus"]["value"] = serde_json::json!(7.7e-10);
-        assert!(crate::solve_attestation::streamed_digest(SOLVED_MODEL_DOMAIN, model).is_some(), "the model itself is admitted");
-    }
-
-    /// §2.4: the worker's attested solve gives the unchanged solve's exact
-    /// bytes, `d_M` over the model value and `d_S` over the value those bytes
-    /// hold; a solve whose result the checked profile refuses is delivered
-    /// unchanged and not attested.
-    #[test]
-    fn the_attested_solve_is_the_unchanged_solve_with_its_digests() {
-        use crate::solve_attestation::streamed_digest;
-        let model = crate::load_preview_model().unwrap();
-        for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-            let direct = crate::solve_preview_mechanics_with_mode(model.clone(), mode).unwrap();
-            let (result, attestation) = attested_solve(model.clone(), mode).unwrap();
-            assert_eq!(result, direct, "the solve and its bytes are unchanged");
-            let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
-            assert_eq!(attestation, SolveAttestation::of(&model, &parsed));
-            assert_eq!(attestation.map(|a| a.model_sha256), streamed_digest(SOLVED_MODEL_DOMAIN, &model));
-            assert!(attestation.is_some());
-        }
-        let mut refused = model.clone();
-        refuse_checked_profile(&mut refused);
-        let direct = crate::solve_preview_mechanics_with_mode(refused.clone(), PreviewSolverMode::SparseInteractive).unwrap();
-        let (result, attestation) = attested_solve(refused, PreviewSolverMode::SparseInteractive).unwrap();
-        assert_eq!((result, attestation), (direct, None));
-    }
-
-    /// The real worker sends status 0 for a solve whose result the checked
-    /// profile refuses: it is delivered unchanged and not attested; the demo
-    /// is attested.
-    #[test]
-    fn a_real_worker_attests_the_demo_and_not_a_refused_model() {
-        let pool = pool();
-        let model = crate::load_preview_model().unwrap();
-        let body = serde_json::to_vec(&model).unwrap();
-        let run = run(&pool, &*TestLauncher::solve(), &body, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result, attestation, lease } = run.outcome else { panic!("{:?}", run.outcome) };
-        drop(lease);
-        let parsed: serde_json::Value = serde_json::from_slice(&result).unwrap();
-        assert_eq!(attestation, SolveAttestation::of(&model, &parsed));
-        assert!(attestation.is_some());
-        let mut refused = model.clone();
-        refuse_checked_profile(&mut refused);
-        let body = serde_json::to_vec(&refused).unwrap();
-        let run = super::tests::run(&pool, &*TestLauncher::solve(), &body, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result: refused_result, attestation, lease } = run.outcome else { panic!("{:?}", run.outcome) };
-        drop(lease);
-        assert_eq!(attestation, None);
-        assert_eq!(refused_result, crate::solve_preview_mechanics_with_mode(refused, PreviewSolverMode::SparseInteractive).unwrap().into_bytes());
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// §6: the worker's counted peak with the digest passes stays within its
-    /// grant (the counting allocator's own peak in the real worker, not a
-    /// footprint), and the grant within the budget.
-    #[test]
-    fn the_workers_counted_peak_with_the_digest_passes_stays_within_its_grant() {
-        fn run_counted(pool: &Arc<MemoryPool>, workload: &str, body: &[u8]) -> serde_json::Value {
-            let run = run(pool, &*TestLauncher::scripted(workload), body, 12 * GIB, PROCESS_RESERVE_BYTES);
-            let WorkerOutcome::Completed { result, .. } = &run.outcome else { panic!("{:?}", run.outcome) };
-            serde_json::from_slice(result).unwrap()
-        }
-        let pool = pool();
-        let body = serde_json::to_vec(&crate::load_preview_model().unwrap()).unwrap();
-        let run = run(&pool, &*TestLauncher::scripted("counted_attested"), &body, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result, .. } = run.outcome else { panic!("{:?}", run.outcome) };
-        let counted: serde_json::Value = serde_json::from_slice(&result).unwrap();
-        let plain = run_counted(&pool, "counted_plain", &body);
-        eprintln!("ATTESTATION worker counted peak: {counted}; without the digest passes: {plain}");
-        let field = |key: &str| counted[key].as_u64().unwrap();
-        assert_eq!(counted["attested"], serde_json::json!([true, true]));
-        assert!(field("peak_counted") > 0);
-        assert!(field("peak_counted") + PROCESS_RESERVE_BYTES <= field("grant"), "{counted}");
-        assert!(field("grant") <= 12 * GIB);
-    }
-
-    /// A result within the grant is read into an exact buffer; its lease is
-    /// refused (typed) when the host cannot cover it, and the child is killed.
-    #[test]
-    fn result_frames_within_the_grant_are_leased_or_refused() {
-        let host = ScriptedHost::normal();
-        let pool = MemoryPool::with_wait_tick(host.clone(), Duration::from_millis(5));
-        let run = run(&pool, &*TestLauncher::scripted(format!("result:{}", 3 * MIB)), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        match run.outcome {
-            WorkerOutcome::Completed { result, lease, .. } => {
-                assert_eq!((result.len(), result.capacity()), (3 << 20, 3 << 20));
-                assert_eq!(lease.bytes(), 3 * MIB);
-            }
-            other => panic!("{other:?}"),
-        }
-        // A pool with room for the grant but not grant + result: the result
-        // lease is refused (a 512 KiB result fits the starting heap cap, so no growth).
-        let start = initial_grant(PROCESS_RESERVE_BYTES, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        let ingress = crate::ingress::allocation_envelope(BODY.len() as u64).unwrap();
-        let blocker = pool.acquire(12 * GIB - start - ingress - 256 * 1024, LeasePurpose::Custody).unwrap();
-        let run = super::tests::run(&pool, &*TestLauncher::scripted(format!("result:{}", 512 * 1024)), BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(run.outcome, WorkerOutcome::Refused(ResourceRefusal::PoolExhausted { .. })), "{:?}", run.outcome);
-        assert_reaped(run.pid);
-        drop(blocker);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// Memory resident outside the counted heap (a stand-in for allocator
-    /// overhead) is a growth need: the grant grows to cover footprint + reserve
-    /// and the job completes; a footprint beyond the budget is refused.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn memory_outside_the_count_is_a_growth_need_and_refused_only_beyond_the_budget() {
-        let pool = pool();
-        let reserve = 16 * MIB;
-        let start = initial_grant(reserve, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        // 48 MiB resident outside the heap, then a 2 MiB allocation past the heap cap.
-        let launcher = TestLauncher::scripted(format!("footprint:{}:{}", 48 * MIB, 2 * MIB));
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, reserve);
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == b"2097152"), "{:?}", run.outcome);
-        assert!(run.grew_to_cover_a_footprint_above_the_grant(reserve, 12 * GIB), "{:?}", run.events);
-        assert!(*run.grants.last().unwrap() >= 48 * MIB + reserve);
-        assert_reaped(run.pid);
-        drop(run);
-        // A budget the footprint itself does not fit: refused, typed. A poll
-        // during the touch may refuse first, correctly, with a part-touched
-        // sample above the budget, so only the budget bounds the footprint.
-        let budget = reserve + 24 * MIB;
-        let run = super::tests::run(&pool, &*launcher, BODY, budget, reserve);
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerFootprintExceeded { grant_bytes, footprint_bytes }) => {
-                assert!(grant_bytes >= start && grant_bytes <= budget);
-                assert!(footprint_bytes > budget, "{footprint_bytes}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Owner follow-up: freed small blocks the allocator keeps resident push
-    /// the footprint above the grant; that is a growth need (within the
-    /// budget the job grows and completes), not a refusal.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn retained_freed_blocks_above_the_grant_grow_it_and_complete() {
-        let pool = pool();
-        let reserve = 4 * MIB;
-        let launcher = TestLauncher::scripted(format!("retained:{}:{}", 24 * MIB, 40 * MIB));
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, reserve);
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == br#"{"filled":41943040}"#), "{:?}", run.outcome);
-        eprintln!("retained scenario: events {:?}", run.events);
-        assert!(
-            run.grew_to_cover_a_footprint_above_the_grant(reserve, 12 * GIB),
-            "the retained blocks pushed the footprint above the grant and a growth covered it: {:?}",
-            run.events
-        );
-        assert_reaped(run.pid);
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// Review S2: memory that grows outside the counted heap without any
-    /// growth exchange is found by the supervisor's footprint polling: within
-    /// the budget the grant grows to cover it; beyond the budget the worker is
-    /// killed and the job refused.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn polling_detects_uncounted_growth_grows_within_the_budget_and_refuses_beyond_it() {
-        let pool = pool();
-        let reserve = 16 * MIB;
-        let start = initial_grant(reserve, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        // The worker holds its memory until a poll has grown the grant to
-        // cover it, not for a fixed time a delayed supervisor could miss.
-        let gate = Gate::new("uncounted");
-        let launcher = TestLauncher::scripted(format!("uncounted_gate:{}:{}:50:{}", 8 * MIB, 48 * MIB, gate.dir.display()));
-        let releaser = {
-            let (pool, dir) = (pool.clone(), gate.dir.clone());
-            std::thread::spawn(move || {
-                // A bounded wait (a hang guard): the hold is released in any
-                // case. A removed gate (the test has ended) ends the releaser.
-                let deadline = Instant::now() + Duration::from_secs(60);
-                while pool.reserved(LeasePurpose::Worker) < 48 * MIB && Instant::now() < deadline && dir.is_dir() {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                if let Err(error) = std::fs::write(dir.join("hold-released"), b"") {
-                    assert!(!dir.is_dir(), "{error}");
-                }
-            })
-        };
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, reserve);
-        releaser.join().unwrap();
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == b"50331648"), "{:?}", run.outcome);
-        assert!(run.grew_to_cover_a_footprint_above_the_grant(reserve, 12 * GIB), "{:?}", run.events);
-        assert!(*run.grants.last().unwrap() >= 48 * MIB, "the lease covers the uncounted memory: {:?}", run.grants);
-        assert_reaped(run.pid);
-        drop(run);
-        // Beyond the budget: found by a poll, killed, refused.
-        let budget = reserve + 24 * MIB;
-        let launcher = TestLauncher::scripted(format!("uncounted:{}:{}:50:5000", 8 * MIB, 64 * MIB));
-        let run = super::tests::run(&pool, &*launcher, BODY, budget, reserve);
-        // From the worker's start, which precedes its 5 s hold: the spawn
-        // (serialized with other tests' spawns) is no part of the poll's promptness.
-        let started = run.attached_at.expect("a worker was attached");
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerFootprintExceeded { grant_bytes, footprint_bytes }) => {
-                assert!(grant_bytes >= start && grant_bytes <= budget);
-                assert!(footprint_bytes > budget, "{footprint_bytes}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(started.elapsed() < Duration::from_secs(4), "killed by a poll, not at the end of its 5 s hold");
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Review S1: a refused doubling step falls back to the minimal need (one
-    /// more atomic admission); only if that is refused does the job end, and
-    /// the refusal reports the minimal need.
-    #[test]
-    fn growth_falls_back_to_the_minimal_need_before_refusing() {
-        let start = initial_grant(PROCESS_RESERVE_BYTES, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        // Headroom covers the starting grant and a few MiB more, not its doubling.
-        let host = ScriptedHost::with(Some(16 * GIB), Some(start + 16 * MIB), PressureLevel::Normal);
-        let pool = MemoryPool::with_wait_tick(host, Duration::from_millis(5));
-        let launcher = TestLauncher::scripted(format!("alloc_steps:{}:{}", 2 * MIB, 2 * MIB));
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { .. }), "{:?}", run.outcome);
-        // The minimal need: the counted heap (> 2 MiB) plus the reserve, below the doubling.
-        assert!(!run.grants.is_empty() && run.grants[0] < 2 * start && run.grants[0] > PROCESS_RESERVE_BYTES + 2 * MIB, "{:?}", run.grants);
-        assert_reaped(run.pid);
-        drop(run);
-        // A pool with 1 MiB to spare: the doubling and the need are both refused.
-        let pool = super::tests::pool();
-        let ingress = crate::ingress::allocation_envelope(BODY.len() as u64).unwrap();
-        let blocker = pool.acquire(12 * GIB - start - ingress - MIB, LeasePurpose::Custody).unwrap();
-        let run = super::tests::run(&pool, &*launcher, BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerGrowthRefused { granted_bytes, requested_bytes, cause }) => {
-                assert_eq!(granted_bytes, start);
-                assert!(requested_bytes > PROCESS_RESERVE_BYTES + 2 * MIB && requested_bytes < 2 * start, "the minimal need: {requested_bytes}");
-                assert!(matches!(*cause, ResourceRefusal::PoolExhausted { .. }), "{cause:?}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_reaped(run.pid);
-        drop(blocker);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// Review N1: a worker closes every fd it inherited except stdio and its
-    /// control pair before reading the request. The only other fd it holds is
-    /// the one it opens itself afterwards: its parent-death watchdog's kqueue
-    /// (macOS).
-    #[test]
-    fn a_worker_holds_no_inherited_fds() {
-        let pool = pool();
-        let launcher = Arc::new(TestLauncher { inherited_fd: Some(9), ..(*TestLauncher::scripted("fds")).clone() });
-        let run = run(&pool, &*launcher, BODY, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result, .. } = &run.outcome else { panic!("{:?}", run.outcome) };
-        let report: serde_json::Value = serde_json::from_slice(result).unwrap();
-        let watchdog = report["watchdog"].as_i64().unwrap() as i32;
-        let mut open: Vec<i32> = serde_json::from_value(report["open"].clone()).unwrap();
-        #[cfg(target_os = "macos")]
-        assert!(open.contains(&watchdog), "the watchdog's kqueue: {report}");
-        open.retain(|&fd| fd != watchdog);
-        assert_eq!(open.len(), 5, "stdio and the control pair only: {open:?}");
-        assert!(open.starts_with(&[0, 1, 2]) && !open.contains(&9), "{open:?}");
-    }
-
-    /// At the result frame the lifetime-maximum footprint is checked before
-    /// anything is released: above the grant it is recorded; above the budget
-    /// the result is refused.
-    ///
-    /// The excursion is one no poll or growth exchange sees: the supervisor's
-    /// first poll is held in its hook, after sampling, until the worker has
-    /// mapped, touched and unmapped the memory. Ungated, a poll landing during
-    /// the touch refused the second run with a part-touched sample (hosted
-    /// macos-26-arm64: 28148992 bytes), and one landing before the unmap
-    /// refused it with no result check made.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_lifetime_peak_footprint_is_checked_at_the_result() {
-        let pool = pool();
-        let reserve = 16 * MIB;
-        let start = initial_grant(reserve, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap();
-        let gated = |max_grant: u64| {
-            let gate = Gate::new("excursion");
-            let launcher = TestLauncher::scripted(format!("transient_mmap:{}:{}", 32 * MIB, gate.dir.display()));
-            run_gated(&pool, &*launcher, BODY, max_grant, reserve, Some(gate.dir.clone()))
-        };
-        // Every observation but the result's lifetime peak preceded or followed the excursion.
-        let unseen_until_the_result = |observed: &[(u64, u64)]| {
-            observed.len() >= 2 && observed[..observed.len() - 1].iter().all(|&(_, footprint)| footprint < 32 * MIB)
-        };
-        let run = gated(12 * GIB);
-        assert!(matches!(run.outcome, WorkerOutcome::Completed { .. }), "{:?}", run.outcome);
-        let (grant, peak) = *run.observed.last().unwrap();
-        assert!(peak > 32 * MIB, "{peak}");
-        assert!(unseen_until_the_result(&run.observed), "{:?}", run.observed);
-        if run.grants.is_empty() {
-            assert!(grant == start && peak > grant, "recorded above the grant: {peak}");
-        }
-        drop(run);
-        // The budget equals the starting grant: the peak exceeded it, so the result is refused.
-        let run = gated(start);
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerFootprintExceeded { grant_bytes, footprint_bytes }) => {
-                assert_eq!(grant_bytes, start);
-                assert!(footprint_bytes > 32 * MIB, "{footprint_bytes}");
-                assert_eq!(run.observed.last(), Some(&(start, footprint_bytes)), "the refusal is the last observation");
-                assert!(unseen_until_the_result(&run.observed), "{:?}", run.observed);
-            }
-            other => panic!("{other:?}"),
-        }
-        assert_eq!(pool.reserved_total(), 0, "no result lease was kept");
-        assert_reaped(run.pid);
-    }
-
-    /// Owner test "cancellation": a kill while the worker runs is classified
-    /// as terminated; the grant stays reserved until the child is reaped.
-    #[test]
-    fn kill_while_running_terminates_and_releases_only_after_reap() {
-        let pool = pool();
-        let launcher = TestLauncher::scripted("sleep");
-        let mut grant = pool.acquire(PROCESS_RESERVE_BYTES + MIB, LeasePurpose::Worker).unwrap();
-        let ingress = pool.acquire(64, LeasePurpose::Ingress).unwrap();
-        let attached: Arc<Mutex<Option<Arc<WorkerControl>>>> = Arc::default();
-        struct KillHooks(Arc<Mutex<Option<Arc<WorkerControl>>>>);
-        impl SupervisorHooks for KillHooks {
-            fn attach(&mut self, control: Arc<WorkerControl>) -> bool {
-                *self.0.lock().unwrap() = Some(control);
-                true
-            }
-            fn cancelled(&self) -> bool {
-                false
-            }
-            fn grant_changed(&mut self, _: u64) {}
-            fn footprint_observed(&mut self, _: u64) {}
-        }
-        let (pool2, attached2) = (pool.clone(), attached.clone());
-        let supervisor = std::thread::spawn(move || {
-            let terms = WorkerTerms {
-                pool: &pool2,
-                launcher: &*launcher,
-                task: WorkerTask::Solve(PreviewSolverMode::SparseInteractive),
-                max_grant: 12 * GIB,
-                reserve: PROCESS_RESERVE_BYTES,
-            };
-            let outcome = supervise(&terms, &mut grant, (BODY.to_vec(), ingress), &mut KillHooks(attached2));
-            (outcome, grant)
-        });
-        let deadline = Instant::now() + Duration::from_secs(60);
-        let control = loop {
-            if let Some(control) = attached.lock().unwrap().clone() {
-                break control;
-            }
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(2));
-        };
-        std::thread::sleep(Duration::from_millis(50));
-        assert_eq!(pool.reserved(LeasePurpose::Worker), PROCESS_RESERVE_BYTES + MIB, "held while running");
-        control.kill();
-        let (outcome, grant) = supervisor.join().unwrap();
-        assert!(matches!(outcome, WorkerOutcome::Terminated), "{outcome:?}");
-        assert_reaped(Some(control.pid()));
-        // Reaped, and the grant still held by its owner until dropped.
-        assert_eq!(pool.reserved(LeasePurpose::Worker), PROCESS_RESERVE_BYTES + MIB);
-        drop(grant);
-        assert_eq!(pool.reserved_total(), 0);
-        // A kill after the reap targets nothing.
-        control.kill();
-    }
-
-    /// Owner test "supervisor panics": a panic in the supervisor unwinds
-    /// through the worker's handle, which kills and reaps it; the grant is
-    /// still held by its owner until that owner drops it.
-    #[test]
-    fn a_supervisor_panic_kills_and_reaps_the_worker_before_the_grant_drops() {
-        struct PanicHooks(Arc<Mutex<Option<i32>>>);
-        impl SupervisorHooks for PanicHooks {
-            fn attach(&mut self, control: Arc<WorkerControl>) -> bool {
-                *self.0.lock().unwrap() = Some(control.pid());
-                true
-            }
-            fn cancelled(&self) -> bool {
-                false
-            }
-            fn grant_changed(&mut self, _: u64) {
-                panic!("supervisor bookkeeping failed");
-            }
-            fn footprint_observed(&mut self, _: u64) {}
-        }
-        let pool = pool();
-        let launcher = TestLauncher::scripted(format!("alloc_steps:{}:{}", 4 * MIB, 8 * MIB));
-        let mut grant = pool.acquire(PROCESS_RESERVE_BYTES + MIB, LeasePurpose::Worker).unwrap();
-        let ingress = pool.acquire(64, LeasePurpose::Ingress).unwrap();
-        let pid: Arc<Mutex<Option<i32>>> = Arc::default();
-        let terms = WorkerTerms {
-            pool: &pool,
-            launcher: &*launcher,
-            task: WorkerTask::Solve(PreviewSolverMode::SparseInteractive),
-            max_grant: 12 * GIB,
-            reserve: PROCESS_RESERVE_BYTES,
-        };
-        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            supervise(&terms, &mut grant, (BODY.to_vec(), ingress), &mut PanicHooks(pid.clone()))
-        }));
-        assert!(unwound.is_err());
-        assert_reaped(*pid.lock().unwrap());
-        assert_eq!(pool.reserved(LeasePurpose::Ingress), 0);
-        assert_eq!(pool.running_workers(), 1, "the grant outlives the reap");
-        drop(grant);
-        assert_eq!((pool.reserved_total(), pool.running_workers()), (0, 0));
-    }
-
-    /// Evidence for [`PROCESS_RESERVE_BYTES`]: the idle, post-solve and
-    /// lifetime-maximum physical footprints of a real worker (this crate's
-    /// test binary in worker mode) solving the bundled demo in both modes,
-    /// against its counted heap and grant. The reserve must cover the
-    /// non-heap footprint with margin.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn process_reserve_covers_a_real_workers_measured_footprint() {
-        let pool = pool();
-        let body = serde_json::to_vec(&crate::load_preview_model().unwrap()).unwrap();
-        let run = run(&pool, &*TestLauncher::scripted("probe"), &body, 12 * GIB, PROCESS_RESERVE_BYTES);
-        let WorkerOutcome::Completed { result, .. } = run.outcome else { panic!("{:?}", run.outcome) };
-        let probe: serde_json::Value = serde_json::from_slice(&result).unwrap();
-        eprintln!("PROCESS_RESERVE evidence: {probe} grants {:?}", run.grants);
-        let field = |key: &str| probe[key].as_u64().unwrap();
-        let (idle, post, max, peak, grant) =
-            (field("idle_footprint"), field("post_solve_footprint"), field("lifetime_max_footprint"), field("peak_counted"), field("grant"));
-        assert!(idle > 0 && post > 0 && max >= post);
-        // The non-heap share (footprint beyond the counted heap) stays well inside the reserve.
-        assert!(idle * 2 <= PROCESS_RESERVE_BYTES, "idle footprint {idle}");
-        assert!(max.saturating_sub(peak) * 2 <= PROCESS_RESERVE_BYTES, "lifetime max {max} vs counted peak {peak}");
-        assert!(max <= grant, "the footprint stayed within the grant");
-    }
-
-    /// Every task code round-trips (0-2 unchanged, 3 the MBF render, 4 the
-    /// hanger sizing, 5 the MBF import), an unassigned code is refused, and task 3's workload is
-    /// exactly `mbf_export::worker_render` on the raw request: its envelope
-    /// with no attestation (`ATST` status 0), or its named failure.
-    #[test]
-    fn every_task_code_round_trips_and_task_3_is_the_mbf_render() {
-        let tasks = [
-            (WorkerTask::Solve(PreviewSolverMode::SparseInteractive), 0),
-            (WorkerTask::Solve(PreviewSolverMode::DenseScrutiny), 1),
-            (WorkerTask::ModelChecks, 2),
-            (WorkerTask::MbfRender, 3),
-            (WorkerTask::HangerSizing, 4),
-            (WorkerTask::MbfImport, 5),
-        ];
-        let request = Request { task: WorkerTask::MbfRender, initial_grant: 2 * MIB, max_grant: 4 * MIB, reserve: MIB, raw_len: 7 };
-        for (task, code) in tasks {
-            assert_eq!(task_code(task), code);
-            let request = Request { task, ..request };
-            let bytes = encode_request(&request);
-            assert_eq!(u64::from_le_bytes(bytes[4..12].try_into().unwrap()), code);
-            assert_eq!(decode_request(&bytes), Some(request));
-        }
-        for unassigned in [6u64, 7, u64::MAX] {
-            let mut bytes = encode_request(&request);
-            bytes[4..12].copy_from_slice(&unassigned.to_le_bytes());
-            assert_eq!(decode_request(&bytes), None, "task {unassigned}");
-        }
-        use crate::mbf_export::{MbfMode, WorkerRequest};
-        let settings = r#"{"title":"t","referenceTemperature":{"value":20,"unit":"degC"},"maxLayoutRows":null}"#;
-        for raw in [
-            WorkerRequest { mode: MbfMode::Review, settings_json: settings, model_text: "{}" }.encode(),
-            WorkerRequest { mode: MbfMode::Save, settings_json: settings, model_text: "{}" }.encode(),
-            WorkerRequest { mode: MbfMode::Review, settings_json: settings, model_text: "not json" }.encode(),
-            vec![9, 0, 0, 0, 1, 0, 0, 0, b'{'],
-        ] {
-            let expected = crate::mbf_export::worker_render(&raw).map(|envelope| (envelope, None));
-            assert_eq!(workload(raw, WorkerTask::MbfRender), expected);
-        }
-    }
-
-    /// Task 5's workload is exactly `mbf_import::worker_import` on the raw
-    /// request: its envelope with no attestation, or its named failure.
-    #[test]
-    fn task_5_is_the_mbf_import() {
-        use crate::mbf_import::{encode_worker_request, worker_import, ImportMode, WorkerRequest};
-        let mbf = include_str!("../../../../fixtures/caepipe_mbf/invented/import/units_si.mbf").as_bytes();
-        let declaration = br#"{"CS1":{"origin":"project_invented","source_name":"invented"}}"#;
-        for raw in [
-            encode_worker_request(&WorkerRequest { mode: ImportMode::Review, label: "units_si.mbf", declaration, mbf, identity: None, designated: None }),
-            encode_worker_request(&WorkerRequest { mode: ImportMode::Adopt, label: "units_si.mbf", declaration, mbf, identity: None, designated: None }),
-            encode_worker_request(&WorkerRequest { mode: ImportMode::Review, label: "units_si.mbf", declaration: b"", mbf, identity: None, designated: None }),
-            vec![9, 0, 0, 0],
-        ] {
-            let expected = worker_import(&raw).map(|envelope| (envelope, None));
-            assert_eq!(workload(raw, WorkerTask::MbfImport), expected);
-        }
-    }
-
-    /// Task 4's workload is exactly `size_and_read` on the raw headless input:
-    /// its reply with no attestation (`ATST` status 0), or its typed refusal
-    /// as `<code>: <message>` (the worker's `FAIL`).
-    #[test]
-    fn task_4_is_the_hanger_size_and_read() {
-        use open_pipe_stress_hanger_sizing::desktop::{size_and_read, SizeAndReadError};
-        let input = include_str!("../../../../fixtures/results/hanger_sizing_input_two_span.json").as_bytes();
-        let expected = size_and_read(input).unwrap().into_reply();
-        assert_eq!(workload(input.to_vec(), WorkerTask::HangerSizing), Ok((expected, None)));
-        let not_utf8 = vec![b'{', 0xff, b'}'];
-        let error = SizeAndReadError::NotUtf8 { valid_up_to: 1 };
-        assert_eq!(workload(not_utf8, WorkerTask::HangerSizing), Err(format!("{}: {}", error.code(), error.message())));
-    }
-
-    /// Larger per-invocation budgets (owner policy: any budget up to the
-    /// pool) keep the worker's grant arithmetic, request and control frames,
-    /// lease growth and envelopes exact, checked and overflow-free at 16, 48
-    /// and 96 GiB, 1 TiB and near u64::MAX. Pure arithmetic and pool
-    /// bookkeeping on an injected host: nothing is allocated toward these sizes.
-    #[test]
-    fn large_budgets_keep_grant_frame_lease_and_envelope_arithmetic_exact() {
-        use crate::ingress::{allocation_envelope, IngressBound};
-        use crate::worker_alloc::growth_request;
-        const TIB: u64 = 1 << 40;
-        let reserve = PROCESS_RESERVE_BYTES;
-        let largest_whole_mib = u64::MAX / GRANT_GRANULE_BYTES * GRANT_GRANULE_BYTES;
-        for budget in [16 * GIB, 48 * GIB, 96 * GIB, TIB, largest_whole_mib, u64::MAX] {
-            let whole_mib = budget % GRANT_GRANULE_BYTES == 0;
-            // Starting grants: reserve + bound rounded up to whole MiB, or None.
-            assert_eq!(initial_grant(reserve, budget - reserve), whole_mib.then_some(budget), "{budget}");
-            let above = initial_grant(reserve, budget - reserve + 1);
-            assert_eq!(above, budget.checked_add(GRANT_GRANULE_BYTES).filter(|_| whole_mib), "{budget}");
-            assert_eq!(initial_grant(u64::MAX, 1), None);
-            assert_eq!(initial_grant(reserve, u64::MAX - reserve + 1), None);
-
-            // The request header round-trips every field exactly.
-            for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
-                let request = Request { task: WorkerTask::Solve(mode), initial_grant: budget / 2, max_grant: budget, reserve, raw_len: budget - reserve };
-                assert_eq!(decode_request(&encode_request(&request)), Some(request));
-                let at_budget = Request { initial_grant: budget, ..request };
-                assert_eq!(decode_request(&encode_request(&at_budget)), Some(at_budget));
-                let invalid = Request { initial_grant: budget, max_grant: budget - 1, ..request };
-                assert_eq!(decode_request(&encode_request(&invalid)), None);
-            }
-            // Control frames carry every u64 exactly.
-            for (tag, a, b, c) in [
-                (TAG_GROW, budget, budget - 1, u64::MAX),
-                (TAG_GRANTED, budget, 0, 0),
-                (TAG_CAP_EXCEEDED, budget.saturating_add(1), budget, 0),
-                (TAG_RESULT, budget - reserve, budget, 0),
-            ] {
-                assert_eq!(decode_frame(&encode_frame(tag, a, b, c)), (tag, a, b, c));
-            }
-
-            // The child's growth request: needed = counted + reserve, the
-            // request capped at the budget, saturating at u64::MAX.
-            assert_eq!(growth_request(budget - reserve, reserve, budget / 2, budget, 0), (budget, budget));
-            assert_eq!(growth_request(budget / 4, reserve, budget / 2 + 1, budget, 0), (budget, budget / 4 + reserve));
-            assert_eq!(growth_request(1, reserve, u64::MAX, budget, u64::MAX), (budget, 1 + reserve));
-            assert_eq!(growth_request(u64::MAX, reserve, 0, budget, 0), (budget, u64::MAX));
-            let (requested, needed) = growth_request(budget - reserve + 1, reserve, 0, budget, 0);
-            assert_eq!(needed, budget.saturating_add(1), "a need above the budget is visible (refused CAPX)");
-            assert!(requested <= budget);
-            // The parent's poll and exchange growth, capped at the budget.
-            assert_eq!(poll_growth(budget / 2, budget - 1, reserve, budget), (budget, budget));
-            assert_eq!(poll_growth(budget / 8, budget / 8 + 1, reserve, budget), (budget / 8 * 2, budget / 8 + 1 + reserve));
-            assert_eq!(poll_growth(u64::MAX, u64::MAX, reserve, budget), (budget, budget));
-            assert_eq!(exchange_growth(budget, budget - 1, u64::MAX, reserve, budget), (budget, budget));
-            assert_eq!(exchange_growth(budget / 2, budget / 4, 0, reserve, budget), (budget / 2, (budget / 4).max(reserve)));
-
-            // Lease admission and growth on an injected host of u64::MAX bytes.
-            let host = ScriptedHost::with(Some(u64::MAX), Some(u64::MAX), PressureLevel::Normal);
-            let pool = MemoryPool::with_wait_tick(host, Duration::from_millis(5));
-            pool.configure(u64::MAX, budget, true).unwrap();
-            assert_eq!(pool.settings(), (u64::MAX, budget));
-            let start = initial_grant(reserve, 4096).unwrap();
-            let mut grant = pool.acquire(start, LeasePurpose::Worker).unwrap();
-            assert_eq!(grow_grant(&mut grant, budget, budget / 2, None, &mut || false), Ok(budget));
-            assert_eq!((grant.bytes(), pool.reserved(LeasePurpose::Worker)), (budget, budget));
-            assert_eq!(grow_grant(&mut grant, budget, budget - 1, None, &mut || false), Ok(budget), "a need within the lease is no growth");
-            let extra = pool.acquire(u64::MAX - budget, LeasePurpose::Result).unwrap();
-            assert_eq!(pool.reserved_total(), u64::MAX);
-            assert!(matches!(pool.acquire(1, LeasePurpose::Result).unwrap_err(), ResourceRefusal::PoolExhausted { .. }));
-            assert!(matches!(pool.acquire_interactive(1).unwrap_err(), ResourceRefusal::PoolExhausted { .. }));
-            drop((grant, extra));
-            assert_eq!(pool.reserved_total(), 0);
-            pool.configure(budget / 2, budget / 2, true).unwrap();
-            assert_eq!(
-                pool.configure(budget / 2, budget, true).unwrap_err(),
-                ResourceRefusal::BudgetExceedsPool { budget_bytes: budget, pool_bytes: budget / 2 }
-            );
-
-            // Envelopes: exact for page multiples, checked (None) or saturating above.
-            if budget % (16 * 1024) == 0 {
-                assert_eq!(resident_envelope(budget), budget);
-            }
-            assert!(resident_envelope(budget) >= budget);
-            assert_eq!(allocation_envelope(budget), budget.checked_next_power_of_two());
-            let bound = IngressBound { raw_len: budget - reserve, materialization_bytes: budget };
-            assert_eq!(
-                bound.lease_bytes(),
-                allocation_envelope(budget - reserve).and_then(|raw| raw.checked_add(budget))
-            );
-            assert_eq!(
-                crate::command_ingress::lease_bytes(bound, crate::command_ingress::ArgsDecoding::Moved),
-                bound.lease_bytes().and_then(|l| l.checked_add(crate::command_ingress::ARGS_ERROR_ALLOWANCE_BYTES))
-            );
-        }
-        assert_eq!(resident_envelope(u64::MAX), u64::MAX, "saturates");
-        assert_eq!(allocation_envelope(u64::MAX), None);
-    }
-
-    // --- growth steps that re-sample (owner, 2026-10-26; Agent 0, option (a)) ---
-
-    use crate::memory_pool::{HostMemory, HostSample, JobCounts};
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
-
-    /// A scripted host that counts the samples it reports with zero headroom,
-    /// so a test acts once a growth step has been refused and has re-sampled,
-    /// not after a fixed sleep.
-    struct DipHost {
-        script: Arc<ScriptedHost>,
-        dry_samples: AtomicUsize,
-    }
-
-    impl DipHost {
-        fn new() -> Arc<Self> {
-            Arc::new(Self { script: ScriptedHost::normal(), dry_samples: AtomicUsize::new(0) })
-        }
-        fn dry(&self) {
-            self.script.set(|s| s.headroom_bytes = Some(0));
-        }
-        fn refill(&self) {
-            self.script.set(|s| s.headroom_bytes = Some(64 * GIB));
-        }
-        fn dry_samples(&self) -> usize {
-            self.dry_samples.load(SeqCst)
-        }
-    }
-
-    impl HostMemory for DipHost {
-        fn sample(&self) -> HostSample {
-            let sample = self.script.sample();
-            if sample.headroom_bytes == Some(0) {
-                self.dry_samples.fetch_add(1, SeqCst);
-            }
-            sample
-        }
-    }
-
-    /// A pool on `host` whose growth steps re-sample every 5 ms for `window`.
-    fn dip_pool(host: &Arc<DipHost>, window: Duration) -> Arc<MemoryPool> {
-        MemoryPool::with_timing(host.clone(), Duration::from_millis(5), window, Duration::from_millis(5))
-    }
-
-    fn start_grant(reserve: u64) -> u64 {
-        initial_grant(reserve, crate::ingress::prescan(BODY).unwrap().lease_bytes().unwrap()).unwrap()
-    }
-
-    fn wait_for<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
-        let deadline = Instant::now() + Duration::from_secs(60);
-        loop {
-            if let Some(value) = ready() {
-                return value;
-            }
-            assert!(Instant::now() < deadline, "{what}: not within 60 s");
-            std::thread::sleep(Duration::from_millis(2));
-        }
-    }
-
-    /// A worker job supervised on another thread. Dropped unjoined (a failing
-    /// test), it cancels and kills the worker and joins, so no worker,
-    /// stopped or not, outlives the test.
-    struct Background {
-        handle: Option<std::thread::JoinHandle<Run>>,
-        control: SharedControl,
-        cancelled: Arc<AtomicBool>,
-    }
-
-    fn run_in_background(pool: &Arc<MemoryPool>, launcher: Arc<TestLauncher>, reserve: u64) -> Background {
-        let (control, cancelled) = (SharedControl::default(), Arc::<AtomicBool>::default());
-        let (pool, shared, flag) = (pool.clone(), control.clone(), cancelled.clone());
-        let handle = std::thread::spawn(move || run_hooked(&pool, &*launcher, BODY, 12 * GIB, reserve, None, flag, shared));
-        Background { handle: Some(handle), control, cancelled }
-    }
-
-    impl Background {
-        fn control(&self) -> Arc<WorkerControl> {
-            wait_for("the worker attached", || self.control.lock().unwrap().clone())
-        }
-        fn join(mut self) -> Run {
-            self.handle.take().unwrap().join().unwrap()
-        }
-    }
-
-    impl Drop for Background {
-        fn drop(&mut self) {
-            if let Some(handle) = self.handle.take() {
-                self.cancelled.store(true, SeqCst);
-                if let Some(control) = self.control.lock().unwrap_or_else(PoisonError::into_inner).clone() {
-                    control.kill();
-                }
-                let _ = handle.join();
-            }
-        }
-    }
-
-    /// The BSD process status (`SSTOP`, `SZOMB`, ...) of `pid`, if it exists.
-    #[cfg(target_os = "macos")]
-    fn process_status(pid: i32) -> Option<u32> {
-        let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-        // SAFETY: `info` is a writable proc_bsdinfo of `size` bytes, the struct PROC_PIDTBSDINFO fills.
-        let filled = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-        // SAFETY: filled on success.
-        (filled == size).then(|| unsafe { info.assume_init() }.pbi_status)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn is_stopped(pid: i32) -> bool {
-        process_status(pid) == Some(libc::SSTOP)
-    }
-
-    /// Owner ruling 2026-10-26: a growth exchange refused only with
-    /// `headroom_insufficient` re-samples while the child waits, blocked, for
-    /// its reply, and is admitted at the first fresh sample that passes.
-    #[test]
-    fn an_exchange_growth_step_waits_out_a_headroom_dip_and_is_admitted() {
-        let host = DipHost::new();
-        let pool = dip_pool(&host, Duration::from_secs(30));
-        let gate = Gate::new("exchange-dip");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let start = start_grant(reserve);
-        let launcher = TestLauncher::scripted(format!("alloc_gate:0:{}:{}", 8 * MIB, gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        wait_for("the worker started", || (gate.started_count() > 0).then_some(()));
-        host.dry();
-        std::fs::write(gate.dir.join("release-alloc"), b"").unwrap();
-        // Refused and re-sampled: the step is waiting, and has admitted nothing.
-        wait_for("the step re-sampled", || (host.dry_samples() >= 2).then_some(()));
-        assert_eq!(pool.reserved(LeasePurpose::Worker), start);
-        host.refill();
-        let run = background.join();
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == br#"{"held":0,"second":8388608}"#), "{:?}", run.outcome);
-        assert!(!run.grants.is_empty() && run.grants[0] > start + 8 * MIB, "{:?}", run.grants);
-        assert_eq!(pool.status(JobCounts::default()).last_refusal, None, "a passing re-sample leaves no refusal");
-        let pid = run.pid;
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0, "the result lease was the last reservation");
-        assert_reaped(pid);
-    }
-
-    /// A growth exchange still refused with `headroom_insufficient` when the
-    /// window has elapsed ends the job `worker_growth_refused`, with the
-    /// lease before the step and the minimal need, as a single-sample refusal did.
-    #[test]
-    fn an_exchange_growth_step_refused_for_the_whole_window_ends_worker_growth_refused() {
-        let host = DipHost::new();
-        let window = Duration::from_millis(300);
-        let pool = dip_pool(&host, window);
-        let gate = Gate::new("exchange-refused");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let start = start_grant(reserve);
-        let launcher = TestLauncher::scripted(format!("alloc_gate:0:{}:{}", 8 * MIB, gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        wait_for("the worker started", || (gate.started_count() > 0).then_some(()));
-        host.dry();
-        let released = Instant::now();
-        std::fs::write(gate.dir.join("release-alloc"), b"").unwrap();
-        let run = background.join();
-        let waited = released.elapsed();
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerGrowthRefused { granted_bytes, requested_bytes, cause }) => {
-                assert_eq!(granted_bytes, start);
-                assert!(requested_bytes > reserve + 8 * MIB && requested_bytes < 2 * start, "the minimal need: {requested_bytes}");
-                assert!(matches!(*cause, ResourceRefusal::HeadroomInsufficient { available_bytes: 0, .. }), "{cause:?}");
-                assert_eq!(pool.status(JobCounts::default()).last_refusal, Some(*cause), "the refusal that stands is recorded");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(waited >= window, "re-sampled for the whole window: {waited:?}");
-        assert!(host.dry_samples() >= 2);
-        assert!(run.grants.is_empty(), "{:?}", run.grants);
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Agent 0, option (a): a poll that finds the footprint above the lease,
-    /// with the first attempt refused only with `headroom_insufficient`, stops
-    /// the running child for the re-sampling wait and continues it once a
-    /// fresh sample admits the step; the child then finishes its work.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_poll_growth_step_stops_the_child_waits_out_a_dip_and_continues_it() {
-        let host = DipHost::new();
-        let pool = dip_pool(&host, Duration::from_secs(30));
-        let gate = Gate::new("poll-dip");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let start = start_grant(reserve);
-        let mapped = 96 * MIB;
-        let launcher = TestLauncher::scripted(format!("map_go:{mapped}:{}", gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        let pid = wait_for("the worker started", || gate.pids().first().copied());
-        host.dry();
-        std::fs::write(gate.dir.join("go"), b"").unwrap();
-        wait_for("the child stopped for the step", || (is_stopped(pid) && host.dry_samples() >= 2).then_some(()));
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(is_stopped(pid), "stopped for the whole wait: {:?}", process_status(pid));
-        assert_eq!(pool.reserved(LeasePurpose::Worker), start, "nothing admitted during the dip");
-        // Released while stopped: the child can act on it only once continued.
-        std::fs::write(gate.dir.join("hold-released"), b"").unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-        assert!(is_stopped(pid));
-        host.refill();
-        let run = background.join();
-        assert_eq!(run.pid, Some(pid));
-        let expected = mapped.to_string();
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == expected.as_bytes()), "continued and completed: {:?}", run.outcome);
-        let first_grant = run.events.iter().position(|e| matches!(e, Event::Grant(_))).expect("the step was admitted");
-        assert!(
-            run.events[..first_grant].iter().any(|e| matches!(e, Event::Footprint { grant, footprint } if footprint > grant)),
-            "a poll found the footprint above the lease first: {:?}",
-            run.events
-        );
-        assert!(*run.grants.last().unwrap() >= mapped, "the lease covers the mapping: {:?}", run.grants);
-        assert_eq!(pool.status(JobCounts::default()).last_refusal, None, "a passing re-sample leaves no refusal");
-        let pid = run.pid;
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0, "the result lease was the last reservation");
-        assert_reaped(pid);
-    }
-
-    /// Review round 1 (P2): the child grows between the poll's measurement and
-    /// the stop. The step's targets follow the footprint measured while it is
-    /// stopped, so the admitted grant covers everything the child holds.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_poll_growth_step_covers_what_the_child_grew_before_the_stop() {
-        let host = DipHost::new();
-        let pool = dip_pool(&host, Duration::from_secs(30));
-        let gate = Gate::new("poll-more");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let (first, more) = (96 * MIB, 192 * MIB);
-        let launcher = TestLauncher::scripted(format!("map_go_more:{first}:{more}:{}", gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        let pid = wait_for("the worker started", || gate.pids().first().copied());
-        let dir = gate.dir.clone();
-        BEFORE_STOP.lock().unwrap().push((
-            pid,
-            Box::new(move || {
-                std::fs::write(dir.join("more"), b"").unwrap();
-                wait_for("the child mapped more", || dir.join("mapped-more").exists().then_some(()));
-            }),
-        ));
-        host.dry();
-        std::fs::write(gate.dir.join("go"), b"").unwrap();
-        wait_for("the child stopped for the step", || (is_stopped(pid) && host.dry_samples() >= 2).then_some(()));
-        std::fs::write(gate.dir.join("hold-released"), b"").unwrap();
-        host.refill();
-        let run = background.join();
-        BEFORE_STOP.lock().unwrap().retain(|(p, _)| *p != pid);
-        let expected = (first + more).to_string();
-        assert!(matches!(&run.outcome, WorkerOutcome::Completed { result, .. } if result == expected.as_bytes()), "{:?}", run.outcome);
-        let admitted = run.events.iter().find_map(|e| match e {
-            Event::Grant(bytes) => Some(*bytes),
-            _ => None,
-        });
-        assert!(admitted.expect("the step was admitted") >= first + more + reserve, "the first admitted grant covers the stopped footprint: {:?}", run.events);
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0);
-    }
-
-    /// Review round 2 (P3): the child grows before the stop and the window
-    /// passes during the wait, so the step ends without another attempt; the
-    /// refusal still reports the need of the footprint measured last.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_poll_step_refused_at_the_deadline_reports_the_last_measured_need() {
-        let host = DipHost::new();
-        let pool = dip_pool(&host, Duration::from_millis(300));
-        let gate = Gate::new("poll-more-late");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let (first, more) = (96 * MIB, 192 * MIB);
-        let launcher = TestLauncher::scripted(format!("map_go_more:{first}:{more}:{}", gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        let pid = wait_for("the worker started", || gate.pids().first().copied());
-        let dir = gate.dir.clone();
-        BEFORE_STOP.lock().unwrap().push((
-            pid,
-            Box::new(move || {
-                std::fs::write(dir.join("more"), b"").unwrap();
-                wait_for("the child mapped more", || dir.join("mapped-more").exists().then_some(()));
-                // Past the window: the next check of the deadline ends the step.
-                std::thread::sleep(Duration::from_millis(400));
-            }),
-        ));
-        host.dry();
-        std::fs::write(gate.dir.join("go"), b"").unwrap();
-        let run = background.join();
-        BEFORE_STOP.lock().unwrap().retain(|(p, _)| *p != pid);
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerGrowthRefused { requested_bytes, .. }) => {
-                assert!(requested_bytes >= first + more + reserve, "the last measured need: {requested_bytes}");
-            }
-            ref other => panic!("{other:?}"),
-        }
-        let pid = run.pid;
-        drop(run);
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(pid);
-    }
-
-    /// A poll step still refused when the window has elapsed ends the job as
-    /// a single-sample refusal did: `worker_growth_refused`, the child (stopped
-    /// for the wait) killed and reaped.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_poll_growth_step_refused_for_the_whole_window_kills_the_stopped_child() {
-        let host = DipHost::new();
-        let window = Duration::from_secs(1);
-        let pool = dip_pool(&host, window);
-        let gate = Gate::new("poll-refused");
-        let reserve = PROCESS_RESERVE_BYTES;
-        let start = start_grant(reserve);
-        let mapped = 96 * MIB;
-        let launcher = TestLauncher::scripted(format!("map_go:{mapped}:{}", gate.dir.display()));
-        let background = run_in_background(&pool, launcher, reserve);
-        let pid = wait_for("the worker started", || gate.pids().first().copied());
-        host.dry();
-        let go = Instant::now();
-        std::fs::write(gate.dir.join("go"), b"").unwrap();
-        wait_for("the child stopped for the step", || is_stopped(pid).then_some(()));
-        let run = background.join();
-        let waited = go.elapsed();
-        match run.outcome {
-            WorkerOutcome::Refused(ResourceRefusal::WorkerGrowthRefused { granted_bytes, requested_bytes, cause }) => {
-                assert_eq!(granted_bytes, start);
-                // The minimal need: the polled footprint (above the lease) plus the reserve.
-                assert!(requested_bytes > start + reserve && requested_bytes <= mapped + 2 * reserve, "{requested_bytes}");
-                assert!(matches!(*cause, ResourceRefusal::HeadroomInsufficient { available_bytes: 0, .. }), "{cause:?}");
-                assert_eq!(pool.status(JobCounts::default()).last_refusal, Some(*cause));
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(waited >= window, "re-sampled for the whole window: {waited:?}");
-        assert!(run.grants.is_empty(), "{:?}", run.grants);
-        assert_eq!(pool.reserved_total(), 0);
-        assert_reaped(run.pid);
-    }
-
-    /// Cancellation (and session reset, which requests it the same way)
-    /// during a stopped wait: the stopped child is killed and reaped, the wait
-    /// ends at once rather than at the window, the job ends cancelled
-    /// (`Terminated`) and the lease is released after the reap.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn cancellation_during_a_stopped_wait_kills_and_reaps_the_child() {
-        let host = DipHost::new();
-        let pool = dip_pool(&host, Duration::from_secs(30));
-        let gate = Gate::new("poll-cancel");
-        let launcher = TestLauncher::scripted(format!("map_go:{}:{}", 96 * MIB, gate.dir.display()));
-        let background = run_in_background(&pool, launcher, PROCESS_RESERVE_BYTES);
-        let pid = wait_for("the worker started", || gate.pids().first().copied());
-        let control = background.control();
-        host.dry();
-        std::fs::write(gate.dir.join("go"), b"").unwrap();
-        wait_for("the child stopped for the step", || (is_stopped(pid) && host.dry_samples() >= 2).then_some(()));
-        // As `SolveJobRegistry::cancel` does: request, kill, wake the waiters.
-        let cancelled = Instant::now();
-        background.cancelled.store(true, SeqCst);
-        control.kill();
-        pool.wake_waiters();
-        let run = background.join();
-        assert!(cancelled.elapsed() < Duration::from_secs(5), "the wait ended promptly: {:?}", cancelled.elapsed());
-        assert!(matches!(run.outcome, WorkerOutcome::Terminated), "{:?}", run.outcome);
-        assert_reaped(Some(pid));
-        assert!(run.grants.is_empty());
-        assert_eq!(pool.status(JobCounts::default()).last_refusal, None, "a cancelled step records no refusal");
-        assert_eq!(pool.reserved_total(), 0, "released after the reap");
-        // Reaped: no stop or continue signals it any more.
-        assert!(!control.stop());
-        control.resume();
-    }
-
-    pub(crate) const PARENT_ENV: &str = "SWBPIPE_TEST_WORKER_PARENT";
-    /// Set to `1`, the intermediate parent stops its worker before reporting it.
-    const PARENT_STOPS_ENV: &str = "SWBPIPE_TEST_WORKER_PARENT_STOPS";
-    const PARENT_ENTRY: &str = "solve_worker::tests::stopped_worker_parent_entry";
-
-    /// The parent-death tests' intermediate parent, inert unless started as
-    /// one. With SIGHUP ignored, as `nohup` leaves it and as a worker would
-    /// inherit it through exec, it spawns a sleeping worker (a workload that
-    /// never touches its channel) through the product's spawn path, stops it
-    /// as a poll step does if asked to ([`PARENT_STOPS_ENV`]), reports its pid
-    /// and holds it unreaped until killed (at most 60 s).
-    #[test]
-    fn stopped_worker_parent_entry() {
-        let Some(dir) = std::env::var_os(PARENT_ENV).map(std::path::PathBuf::from) else { return };
-        // SAFETY: setting a disposition has no preconditions.
-        unsafe {
-            libc::signal(libc::SIGHUP, libc::SIG_IGN);
-        }
-        let launcher = TestLauncher::scripted("sleep");
-        let mut process = WorkerProcess::spawn(&*launcher).unwrap();
-        let request = Request {
-            task: WorkerTask::Solve(PreviewSolverMode::SparseInteractive),
-            initial_grant: PROCESS_RESERVE_BYTES + MIB,
-            max_grant: 12 * GIB,
-            reserve: PROCESS_RESERVE_BYTES,
-            raw_len: BODY.len() as u64,
-        };
-        let stdin = process.stdin.as_mut().unwrap();
-        stdin.write_all(&encode_request(&request)).and_then(|()| stdin.write_all(BODY)).and_then(|()| stdin.flush()).unwrap();
-        std::thread::sleep(Duration::from_millis(200));
-        if std::env::var_os(PARENT_STOPS_ENV).is_some_and(|v| v == "1") {
-            assert!(process.control.stop());
-        }
-        std::fs::write(dir.join("staging"), process.control.pid.to_string()).unwrap();
-        std::fs::rename(dir.join("staging"), dir.join("worker-pid")).unwrap();
-        std::thread::sleep(Duration::from_secs(60));
-        std::process::exit(0);
-    }
-
-    /// Kills the intermediate and, if it still exists, the worker.
-    #[cfg(target_os = "macos")]
-    struct OrphanGuard {
-        parent: std::process::Child,
-        worker: Option<i32>,
-    }
-
-    #[cfg(target_os = "macos")]
-    impl Drop for OrphanGuard {
-        fn drop(&mut self) {
-            let _ = self.parent.kill();
-            let _ = self.parent.wait();
-            if let Some(worker) = self.worker.filter(|&worker| process_status(worker).is_some()) {
-                // SAFETY: the test's own worker, seen alive just now.
-                unsafe {
-                    libc::kill(worker, libc::SIGKILL);
-                }
-            }
-        }
-    }
-
-    /// Spawns the intermediate parent with a worker, stopped or running, and
-    /// kills the intermediate; the worker must be gone within `limit`.
-    #[cfg(target_os = "macos")]
-    fn worker_ends_when_its_parent_dies(stopped: bool, limit: Duration) {
-        let gate = Gate::new("orphan");
-        let parent = {
-            let _serial = SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-            Command::new(std::env::current_exe().unwrap())
-                .args([PARENT_ENTRY, "--exact", "--test-threads=1", "--quiet"])
-                .env(PARENT_ENV, &gate.dir)
-                .env(PARENT_STOPS_ENV, if stopped { "1" } else { "0" })
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .unwrap()
-        };
-        let mut guard = OrphanGuard { parent, worker: None };
-        let pid_file = gate.dir.join("worker-pid");
-        let worker: i32 = wait_for("the intermediate reported its worker", || {
-            if let Ok(Some(status)) = guard.parent.try_wait() {
-                panic!("the intermediate exited first: {status}");
-            }
-            std::fs::read_to_string(&pid_file).ok()?.parse().ok()
-        });
-        guard.worker = Some(worker);
-        if stopped {
-            wait_for("the worker stopped", || is_stopped(worker).then_some(()));
-        } else {
-            let status = process_status(worker);
-            assert!(status.is_some_and(|status| status != libc::SSTOP && status != libc::SZOMB), "a running worker: {status:?}");
-        }
-        // SAFETY: getpgid only reads.
-        let (worker_group, parent_group) = unsafe { (libc::getpgid(worker), libc::getpgid(guard.parent.id() as i32)) };
-        assert_eq!(worker_group, worker, "the worker leads its own process group");
-        assert_ne!(worker_group, parent_group);
-        guard.parent.kill().unwrap();
-        guard.parent.wait().unwrap();
-        let died = Instant::now();
-        while let Some(status) = process_status(worker).filter(|&status| status != libc::SZOMB) {
-            assert!(died.elapsed() < limit, "worker {worker} remains {:?} after its parent died (status {status})", died.elapsed());
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        guard.worker = None;
-    }
-
-    /// Agent 0's parent-death condition: the worker runs in its own process
-    /// group, so when its parent dies while it is stopped, the group is
-    /// orphaned and the kernel sends it SIGHUP and SIGCONT, which end it, even
-    /// though the parent had SIGHUP ignored (the worker restores the default).
-    /// (Once continued, the watchdog would end it too.)
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_stopped_worker_ends_when_its_parent_dies() {
-        worker_ends_when_its_parent_dies(true, Duration::from_secs(5));
-    }
-
-    /// The manager's watchdog decision: a running worker, in a workload that
-    /// never touches its channel and outside the app's process group, ends
-    /// when its parent dies (kqueue `NOTE_EXIT` on the parent), within 2 s.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_running_worker_ends_when_its_parent_dies() {
-        worker_ends_when_its_parent_dies(false, Duration::from_secs(2));
-    }
-}
-
-/// The product launcher's environment ([`WORKER_PASSED_ENV`]). The parent's
-/// environment cannot be changed inside this test process (other tests run
-/// on other threads), so each case runs [`production_worker_env::parent_entry`]
-/// as a child of this test binary with a cleared environment holding only the
-/// case's variables; that child reads the product command as the product's
-/// spawn prepares it ([`WorkerProcess::prepared`]). Its `Debug` text begins
-/// `env -i` only when the environment is cleared, and its set variables are
-/// all that a cleared command passes to `exec`. The command is not run: the
-/// program is this test binary, which refuses the worker flag. Values name no
-/// real folder; nothing is created on disk.
+// Why: A separate process isolates each launch environment from concurrent tests.
 #[cfg(test)]
 mod production_worker_env {
     use super::*;
@@ -3486,13 +1245,6 @@ mod production_worker_env {
             ("SWBPIPE_NATIVE_SMOKE_STRICT_CHOOSER", "1"),
             ("PATH", "/swbpipe-test/bin"),
         ];
-        // The result injection's variable, named only in a native-smoke build.
-        #[cfg(feature = "native-smoke")]
-        let seeded = {
-            let mut seeded = seeded;
-            seeded.push((crate::native_smoke_inject::INJECT_RESULT_ENV, "/swbpipe-test/injected-result.json"));
-            seeded
-        };
         seeded
     }
 
@@ -3559,3 +1311,6 @@ mod production_worker_env {
         println!("production worker env checked");
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,16 @@
+{
+  "name": "generate_self_weight_operation_plan",
+  "description": "Prepare a weight plan for the selected pipes.",
+  "handler": "weight",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "case_id": "text",
+    "label": "text",
+    "pipe_refs": "array",
+    "gravity": "object",
+    "provenance": "text"
+  }
+}

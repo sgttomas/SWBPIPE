@@ -1,25 +1,27 @@
-fn solve_preview_mechanics(model_payload: Value) -> Result<Value, String> {
-    solve_preview_mechanics_value_with_mode(model_payload, PreviewSolverMode::default())
-}
+//! Serialize the producer's exact output once, inside the capped worker.
+use serde_json::Value;
+use swbpipe_case_solving::PreviewSolverMode;
 
-/// The producer's exact serialized bytes for the desktop's solve request
-/// (`{"model": <model>, "materials": []}`): what the solve commands and jobs hand
-/// the desktop, which reads its result and registers it from these bytes (b7-plan
-/// R1, "Exact bytes to the desktop"), never a re-encoded value.
-fn solve_preview_mechanics_with_mode(
-    model_payload: Value,
+pub(crate) fn solve_preview_mechanics_with_mode(
+    request: Value,
     solver_mode: PreviewSolverMode,
 ) -> Result<String, String> {
-    // The model moves into the request (no deep copy); `ingress` prices this wrapper.
-    let request = ingress::native_request(model_payload);
-    serde_json::to_string(&open_pipe_stress_product_physics::run_linear_static_preview_value_with_mode(request, solver_mode)?)
-        .map_err(|error| error.to_string())
+    let result =
+        swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, solver_mode)?;
+    encode(&result)
 }
 
-/// The same solve read as a value, for the native self-tests that inspect it.
-fn solve_preview_mechanics_value_with_mode(
-    model_payload: Value,
-    solver_mode: PreviewSolverMode,
-) -> Result<Value, String> {
-    serde_json::from_str(&solve_preview_mechanics_with_mode(model_payload, solver_mode)?)
-        .map_err(|error| error.to_string())
+fn encode(output: &impl serde::Serialize) -> Result<String, String> {
+    serde_json::to_string(output).map_err(|error| error.to_string())
+}
+
+#[test]
+fn a_reply_with_invalid_object_keys_cannot_be_published() {
+    let malformed = std::collections::BTreeMap::from([((1, 2), 3)]);
+    assert!(
+        encode(&malformed)
+            .unwrap_err()
+            .contains("key must be a string")
+    );
+    assert_eq!(encode(&Value::from("ok")).unwrap(), r#""ok""#);
+}

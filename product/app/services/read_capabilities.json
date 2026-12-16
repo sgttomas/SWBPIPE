@@ -1,0 +1,7 @@
+{
+  "name": "read_capabilities",
+  "description": "Read the names and input descriptions available to this caller.",
+  "handler": "catalogue",
+  "layers": ["window", "assistant"],
+  "arguments": {}
+}

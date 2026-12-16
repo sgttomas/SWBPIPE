@@ -96,7 +96,7 @@ def probe(tmp):
             if NL not in item["packages"] or not item.get("group"):
                 continue
             data = encode(item["request"])
-            expected = subprocess.check_output([release / "value"], input=data, cwd=origin)
+            expected = builds[i].invoke("value", data=data)
             rows = subprocess.check_output([executable], input=data, cwd=work).splitlines()
             key = item["id"]
             if expected != rows[-1]:

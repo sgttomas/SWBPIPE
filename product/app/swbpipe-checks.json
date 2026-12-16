@@ -1,0 +1,97 @@
+{
+  "checks": [
+    {
+      "id": "native-history",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "product.checks.native_history"
+      ],
+      "inputs": [
+        "apps/desktop/src-tauri/**",
+        "execution/_Decomposition/EarlierVersionAccount.csv",
+        "product/app/**",
+        "product/crates/solve-process/**",
+        "product/checks/changeset.py",
+        "product/checks/departures.py",
+        "product/checks/hygiene.py",
+        "product/checks/lineage.py",
+        "product/checks/native_history.py",
+        "product/checks/structure.py",
+        "product/reference/__init__.py",
+        "product/reference/capture/__init__.py",
+        "product/reference/capture/instrument.py",
+        "product/reference/capture/python_suites.py",
+        "product/reference/capture/suites.py",
+        "product/reference/raw/__init__.py",
+        "product/reference/raw/reconcile.py",
+        "product/reference/raw/sources.py",
+        "product/runner/verification/history.py"
+      ]
+    },
+    {
+      "id": "native-client",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.checks.native_client",
+        "{output}"
+      ],
+      "inputs": [
+        "product/app/services/**",
+        "product/app/index.ts",
+        "product/crates/operations/declarations/**",
+        "product/checks/native_client.py"
+      ],
+      "output": "product/app/generated/client"
+    },
+    {
+      "id": "extensions.native-session",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "product.checks.native_examples"
+      ],
+      "inputs": [
+        "product/app/**",
+        "product/tsconfig.json",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/package.json",
+        "product/package-lock.json",
+        "docs/THIRD_PARTY_NOTICES.md",
+        "fixtures/**",
+        "product/checks/assurance_run.py",
+        "product/checks/changeset.py",
+        "product/checks/departures.py",
+        "product/checks/generation.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/hygiene.py",
+        "product/checks/inherited.py",
+        "product/checks/lineage.py",
+        "product/checks/model_projections.py",
+        "product/checks/native_client.py",
+        "product/checks/native_examples.py",
+        "product/checks/order.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
+        "product/checks/verdict.py",
+        "product/checks/workspace.py",
+        "product/checks/native_examples.mjs",
+        "product/checks/native_trial.mjs",
+        "product/checks/native_launch.mjs",
+        "product/checks/real-window/client.mjs",
+        "product/checks/real-window/judged-launch.mjs",
+        "product/checks/real-window/launch-env.mjs",
+        "product/checks/real-window/launch-outcome.mjs",
+        "product/checks/real-window/marks-check.mjs"
+      ]
+    }
+  ]
+}

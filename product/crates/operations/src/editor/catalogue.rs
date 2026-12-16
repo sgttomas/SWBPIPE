@@ -568,7 +568,7 @@ impl Catalogue {
     fn from_files(
         files: impl IntoIterator<Item = std::io::Result<PathBuf>>,
     ) -> Result<Self, String> {
-        let mut definitions = BTreeMap::new();
+        let mut supplied = Vec::new();
         for resource in files {
             let path = resource.map_err(|e| e.to_string())?;
             if path.file_name() == Some(std::ffi::OsStr::new(".DS_Store")) {
@@ -583,6 +583,17 @@ impl Catalogue {
                 return Err(format!("Unexpected operation resource {}", path.display()));
             }
             let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            supplied.push((path, text));
+        }
+        Self::from_resources(supplied)
+    }
+
+    /// Parse the exact declaration text bundled by a host application.
+    pub fn from_resources(
+        resources: impl IntoIterator<Item = (PathBuf, String)>,
+    ) -> Result<Self, String> {
+        let mut definitions = BTreeMap::new();
+        for (path, text) in resources {
             let definition: Definition = super::parse(&text)?;
             definition.check()?;
             if definitions

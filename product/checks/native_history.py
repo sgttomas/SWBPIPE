@@ -1,0 +1,182 @@
+"""Check the application and solve-process transfer against the earlier desktop tree."""
+from pathlib import Path
+import re
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from product.checks import changeset, structure
+from product.checks.lineage import BASELINE
+from product.runner.verification.history import history, tree
+
+
+EARLIER = "apps/desktop/src-tauri/"
+APP = "product/app/"
+WORKER = "product/crates/solve-process/"
+SHARED = "src/lib.rs"
+FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
+                   rb"streamed_digest|holds_attested_solve|MAX_ATTESTED_SOLVES)\b|"
+                   rb"(?i:attestation|user_release\.(?:solved_model|solved_result))")
+
+# Why: The account gives some neighbours a family of files or a feature, rather than every test filename.
+RESERVED = {
+    "P-26a": r"src/model_settings_persistence_tests\.rs",
+    "P-26b": r"src/(?:model_states|analysis_runs|saved_package_entries)(?:_tests)?\.rs",
+    "P-26c": r"src/(?:analysis_run_v03_.*|native_persistence(?:_tests)?|stored_.*)\.rs",
+    "P-27": r"src/model_document_.*\.rs",
+    "P-28a": r"src/autosave.*\.rs",
+    "P-28b": r"src/(?:backup(?:_tests)?|atomic_report_package_save)\.rs",
+    "P-31d": r"src/(?:rule_solver_selection(?:_tests)?|rule_check_(?:handle|object_form)_tests)\.rs",
+    "P-36a": r"src/(?:result_.*|native_verdict(?:_tests)?|diagnostics_presentation(?:_tests)?)\.rs",
+    "P-36b": r"src/(?:native_csv_stream(?:_tests)?|native_result_download)\.rs",
+    "P-38c": (r"src/(?:report_render_.*|report_view|rendered_report_.*|exact_source_binding|"
+              r"report_session_diagnostics(?:_tests)?|report_standing_package_tests|object_form_tests|user_release_save_tests)\.rs"),
+    "P-38e": r"src/(?:handoff_package(?:_publish)?|report_package_(?:bridge|save)|export_disposition_screen)\.rs",
+    "P-42": r"src/mbf_.*\.rs",
+    "P-55": r"src/hanger_sizing_job(?:_tests)?\.rs",
+    "P-56": r"src/(?:native_smoke_(?:inject|reach_scan_tests)|after_worker_perf_tests)\.rs",
+    "P-58": r"(?:resources/agent-capability-catalog\.json|src/embedded_agent/(?:catalog|dispatcher|live_host|numeric|protocol|mod)\.rs)",
+    "P-58b": r"src/embedded_agent/webview_bridge\.rs",
+    "P-59": r"src/embedded_agent/(?:keychain_native|provider_store|http_relay(?:/.*)?|loopback|relay_policy)\.rs",
+    "P-60": r"src/embedded_agent/(?:sandbox|macos|process_scope)\.rs",
+    "P-61": (r"(?:resources/agent-runtime-checks/codex\.json|src/embedded_agent/(?:installation|supplier(?:/.*)?|"
+             r"live_runtime|session_driver(?:/.*)?|stdio_pump|framing|host_test_peer|session_fixture)\.rs|"
+             r"src/embedded_agent/relay_model\.json)"),
+    "X-07": r"src/(?:solve_attestation|user_release_(?:admission|reach_scan)(?:_tests)?)\.rs",
+}
+
+
+def allocation(files, locations):
+    if locations["P-47"] != EARLIER or locations["P-28c"] != EARLIER + "src/close_guard.rs":
+        raise ValueError("Check the earlier desktop and close guard locations")
+    neighbours = {name for name, location in locations.items() if "src-tauri" in location}
+    if neighbours != set(RESERVED).difference({"P-56"}) | {"P-47", "P-28c"} or "P-56" not in locations:
+        raise ValueError("Reconcile the desktop's neighbours with the earlier version account")
+    carried, keep = {}, {"Cargo.lock", SHARED}
+    for path in files:
+        if not path.startswith(EARLIER):
+            continue
+        relative = path[len(EARLIER):]
+        matches = [key for key, pattern in RESERVED.items() if re.fullmatch(pattern, relative)]
+        if len(matches) > 1:
+            raise ValueError(f"More than one owner for {path}: {matches}")
+        if matches or relative == "Cargo.lock":
+            keep.add(relative)
+        else:
+            prefix = WORKER if relative in {"src/solve_worker.rs", "src/worker_alloc.rs"} else APP
+            carried[relative] = prefix + relative
+    return carried, keep
+
+
+def moved(root, base, head, source, target, oid):
+    move = history(root, base, head, source, target, oid)
+    gaps = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
+                         "--diff-merges=combined", "--name-only", "--format=", "--diff-filter=AD",
+                         f"{move}..{head}", "--", target)
+    if gaps.strip():
+        raise ValueError(f"Broken history for {target}")
+    return move
+
+
+def check_protocol(path, body):
+    if hit := FRAME.search(body):
+        raise ValueError(f"{path} still has {hit[0].decode()}")
+
+
+class NativeHistory(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[2]
+        cls.head = changeset.commit(cls.root, "HEAD")
+        cls.prior = tree(cls.root, BASELINE)
+        cls.present = tree(cls.root, cls.head)
+        cls.carried, cls.keep = allocation(cls.prior, structure.earlier_locations(cls.root, cls.head))
+
+    def test_a_location_read_is_bound_to_the_named_commit_and_a_unique_row(self):
+        header = b"PartID,LocationAtA47e75ffc9\n"
+        row = b"P-01,area/\n"
+        for entry, body, expected in [
+            (b"100644 blob original", header + row, {"P-01": "area/"}),
+            (b"120000 blob link", header + row, None),
+            (b"100644 blob original", header + row + row, None),
+            (b"100644 blob original", header + b",area/\n", None),
+            (b"100644 blob original", header + b"P-01,\n", None),
+        ]:
+            with self.subTest(entry=entry, body=body), patch.object(changeset, "commit", return_value="pinned"), \
+                    patch.object(changeset, "git", side_effect=[entry, body]) as git:
+                if expected is None:
+                    with self.assertRaises(ValueError):
+                        structure.earlier_locations(self.root, "candidate")
+                else:
+                    self.assertEqual(structure.earlier_locations(self.root, "candidate"), expected)
+                    self.assertEqual(git.call_args.args[-1].partition(":")[0], "pinned")
+
+    def test_the_whole_native_side_and_the_shared_entry(self):
+        transfers = set()
+        for relative, target in self.carried.items():
+            original = EARLIER + relative
+            self.assertIn(target, self.present, original)
+            transfers.add(moved(self.root, BASELINE, self.head, original, target, self.prior[original][2]))
+        self.assertEqual(len(transfers), 1)
+        transfer = tree(self.root, transfers.pop())
+        for relative, target in self.carried.items():
+            self.assertEqual(transfer[target], self.prior[EARLIER + relative], relative)
+            self.assertNotIn(EARLIER + relative, transfer, relative)
+        remaining = {p[len(EARLIER):] for p in self.present if p.startswith(EARLIER)}
+        self.assertEqual(remaining, self.keep)
+        self.assertEqual(set(self.carried) & remaining, {SHARED})
+        for name in remaining:
+            self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
+        self.assertEqual(len(self.carried.keys() | remaining), 138)
+
+    def test_no_worker_release_protocol_or_inherited_source(self):
+        forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
+        for path, (_, _, oid) in self.present.items():
+            if path.startswith((WORKER, APP)):
+                prior = changeset.git(self.root, "log", "--follow", "--name-status", "-z", "--format=",
+                                      f"{BASELINE}..{self.head}", "--", path).decode().split("\0")
+                self.assertFalse(forbidden.intersection(prior), path)
+                check_protocol(path, changeset.git(self.root, "cat-file", "blob", oid))
+        for token in (b'ATST', b'attestation', b'd_M', b'd_S', b'openpipestress.user_release.solved_model.v1',
+                      b'SOLVED_RESULT_DOMAIN', b'holds_attested_solve', b'streamed_digest'):
+            with self.assertRaisesRegex(ValueError, "worker.rs"):
+                check_protocol("worker.rs", b"example " + token)
+
+    def test_same_bytes_without_a_move_or_after_a_gap_do_not_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def git(*args):
+                return changeset.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                     "-c", "commit.gpgSign=false", *args).decode().strip()
+
+            def commit():
+                git("add", "-A")
+                git("commit", "-qm", "fixture")
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q")
+            path = "native_smoke.rs"
+            old, new = root / EARLIER / path, root / APP / path
+            old.parent.mkdir(parents=True)
+            new.parent.mkdir(parents=True)
+            old.write_text("fn observe() {}\n")
+            base = commit()
+            oid = git("rev-parse", f"{base}:{EARLIER}{path}")
+            git("switch", "-qc", "no-history")
+            new.write_bytes(old.read_bytes())
+            copy = commit()
+            old.unlink()
+            with self.assertRaisesRegex(ValueError, "native_smoke.rs"):
+                moved(root, base, commit(), EARLIER + path, APP + path, oid)
+            git("switch", "-qc", "transfer", base)
+            new.parent.mkdir(parents=True, exist_ok=True)
+            old.rename(new)
+            transfer = commit()
+            self.assertEqual(moved(root, base, transfer, EARLIER + path, APP + path, oid), transfer)
+            new.unlink()
+            commit()
+            new.parent.mkdir(parents=True, exist_ok=True)
+            new.write_text(git("show", f"{copy}:{APP}{path}") + "\n")
+            with self.assertRaisesRegex(ValueError, "native_smoke.rs"):
+                moved(root, base, commit(), EARLIER + path, APP + path, oid)

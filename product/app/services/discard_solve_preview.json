@@ -1,0 +1,10 @@
+{
+  "name": "discard_solve_preview",
+  "description": "Free one completed in-memory preview and its source snapshot. Keep the model, saved results and other previews.",
+  "handler": "discard_preview",
+  "layers": ["window", "assistant"],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer"
+  }
+}

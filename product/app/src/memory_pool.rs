@@ -89,6 +89,7 @@
 //! counts is the host reader's (`host_memory.rs`).
 
 use serde::Serialize;
+pub(crate) use swbpipe_solve_process::{PressureLevel, ResampleStop, ResidencyProbe, ResourceRefusal};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -3250,5 +3251,25 @@ mod interactive_resampling_tests {
         assert_eq!(host.samples(), 1 + 2 * ATTEMPT_SAMPLES, "two refused attempts, no third");
         assert_eq!(pool.reserved_total(), 0);
         assert_eq!(last_refusal(&pool), None);
+    }
+}
+
+impl swbpipe_solve_process::Grant for Lease {
+    fn bytes(&self)->u64 {
+        self.bytes()
+    }
+    fn set_residency_probe(&mut self, probe:Option<Arc<dyn ResidencyProbe>>) {
+        self.set_residency_probe(probe);
+    }
+    fn grow_resampling_with(
+        &mut self,targets:&mut dyn FnMut()->Vec<u64>,waiting:&mut dyn FnMut(),stop:&mut dyn FnMut()->bool,
+    )->Result<u64,ResampleStop> {
+        self.grow_resampling_with(targets,waiting,stop)
+    }
+    fn reserve_result(&self, bytes:u64, cancelled:&dyn Fn()->bool)->Result<Self, ResampleStop> {
+        self.pool.acquire_resampling(bytes,LeasePurpose::Ingress,cancelled)
+    }
+    fn received(&mut self) {
+        self.set_purpose(LeasePurpose::Result);
     }
 }

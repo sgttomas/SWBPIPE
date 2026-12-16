@@ -1,0 +1,13 @@
+{
+  "name": "read_record",
+  "description": "Inspect a record in a named model revision.",
+  "handler": "record",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "record": "text",
+    "revision": "integer"
+  }
+}

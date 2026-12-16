@@ -7,7 +7,7 @@ import json
 import re
 import unittest
 
-from product.checks import changeset, departures, hygiene, lineage, selection, structure, workspace
+from product.checks import changeset, departures, hygiene, lineage, native_client, selection, structure, workspace
 from product.checks.operation_examples import EARLIER_ENTRY
 from product.runner.verification import record_move
 from product.runner.verification.history import history, tree
@@ -385,10 +385,19 @@ class Transfer(unittest.TestCase):
         callers = found - declarations.keys() - {OPERATIONS + "tests/fixtures/earlier-arguments.json"}
         files = {path: self.present[path][2] for path in callers}
         data = changeset._blobs(self.root, set(files.values()))
+        # Why: Only exact, generated type declarations may repeat a command key at the app root.
+        fragments = {}
+        for definition in declarations.values():
+            name, expected = native_client.fragment(definition, True)
+            fragments[native_client.OUTPUT + name + ".d.ts"] = expected
+        self.assertLessEqual(fragments.keys(), files.keys())
         prior = tree(self.root, EARLIER_ENTRY)
         earlier_names = {json.loads(blob(self.root, EARLIER_ENTRY, path))["name"] for path in prior
                          if path.startswith(OPERATIONS + "declarations/")}
         for path, key in files.items():
+            if path in fragments:
+                self.assertEqual(data[key], fragments[path], path)
+                continue
             unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
             other_declarations(path, data[key], names - earlier_names if unchanged else names)
         for path, source in declarations.items():

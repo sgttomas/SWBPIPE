@@ -30,9 +30,14 @@ fn component(row: &Record, field: &str, unit: UnitId) -> Result<Value, String> {
 }
 
 fn check_fields(row: &Record, active: &[&str]) -> Result<(), String> {
+    check_inputs(row, active, &[])
+}
+
+fn check_inputs(row: &Record, active: &[&str], additional: &[&str]) -> Result<(), String> {
     for (name, field) in &row.fields {
         if field.entered.is_some()
             && !active.contains(&name.as_str())
+            && !additional.contains(&name.as_str())
             && !["name", "number", "notes", "tags"].contains(&name.as_str())
         {
             return Err(format!(
@@ -59,11 +64,18 @@ fn node(row: &Record) -> Result<Value, String> {
     Ok(identified(row, map([("position", position)])))
 }
 
-fn material(row: &Record) -> Result<Value, String> {
-    check_fields(
-        row,
-        &["constitutive_basis", "elastic_modulus", "poisson_ratio"],
-    )?;
+#[derive(Clone, Copy)]
+enum Projection {
+    Static,
+    WeightPlan,
+}
+
+fn material(row: &Record, projection: Projection) -> Result<Value, String> {
+    let extra: &[&str] = match projection {
+        Projection::Static => &[],
+        Projection::WeightPlan => &["density"],
+    };
+    check_inputs(row, &["constitutive_basis", "elastic_modulus", "poisson_ratio"], extra)?;
     Ok(identified(
         row,
         map([
@@ -74,8 +86,12 @@ fn material(row: &Record) -> Result<Value, String> {
     ))
 }
 
-fn member(row: &Record, model: &Model) -> Result<Value, String> {
-    check_fields(
+fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, String> {
+    let insulation: &[&str] = match projection {
+        Projection::Static => &[],
+        Projection::WeightPlan => &["insulation_thickness", "insulation_density"],
+    };
+    check_inputs(
         row,
         &[
             "from_node",
@@ -87,11 +103,12 @@ fn member(row: &Record, model: &Model) -> Result<Value, String> {
             "local_y_y",
             "local_y_z",
         ],
+        insulation,
     )?;
     let section = model
         .get(row.text("section").ok_or_else(|| missing(row, "section"))?)
         .unwrap();
-    let shape = map([
+    let mut shape = map([
         ("outside_diameter", required(section, "outside_diameter")?),
         ("wall_thickness", required(section, "wall_thickness")?),
         (
@@ -104,12 +121,26 @@ fn member(row: &Record, model: &Model) -> Result<Value, String> {
         ("y", component(row, "local_y_y", UnitId::One)?),
         ("z", component(row, "local_y_z", UnitId::One)?),
     ]);
+    let material = row
+        .text("material")
+        .ok_or_else(|| missing(row, "material"))?;
+    // Why: The native weight plan reads density from each resolved pipe section.
+    if let Projection::WeightPlan = projection {
+        if let Some(density) = model.get(material).unwrap().quantity("density") {
+            shape["material_density"] = value(density);
+        }
+        for &field in insulation {
+            if let Some(answer) = row.quantity(field) {
+                shape[field] = value(answer);
+            }
+        }
+    }
     Ok(identified(
         row,
         map([
             ("from", required(row, "from_node")?),
             ("to", required(row, "to_node")?),
-            ("material", required(row, "material")?),
+            ("material", value(material)),
             ("section", shape),
             ("y_reference", direction),
         ]),
@@ -355,6 +386,15 @@ impl Model {
     /// Input for the existing exact solver on straight pipes, restraints, hangers
     /// and explicit point actions. The returned data is a transient projection.
     pub fn straight_static_input(&self) -> Result<Value, String> {
+        self.straight_input(Projection::Static)
+    }
+
+    /// The carried planner consumes mass inputs that a straight static solve cannot yet apply.
+    pub fn weight_plan_model(&self) -> Result<Value, String> {
+        Ok(self.straight_input(Projection::WeightPlan)?["model"].take())
+    }
+
+    fn straight_input(&self, projection: Projection) -> Result<Value, String> {
         let project = &self.records().project;
         if project.text("up").is_none() {
             return Err(missing(project, "up"));
@@ -375,8 +415,8 @@ impl Model {
         for row in &self.records().records {
             match row.kind.as_str() {
                 "node" => nodes.push(node(row)?),
-                "pipe" => pipes.push(member(row, self)?),
-                "material" => materials.push(material(row)?),
+                "pipe" => pipes.push(member(row, self, projection)?),
+                "material" => materials.push(material(row, projection)?),
                 "support" => {
                     let mapped = support(row)?;
                     if mapped.get("hanger").is_some() {

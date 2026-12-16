@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import extraction, numbers, prepare, record_move, recovery, replay, straight
+from . import extraction, numbers, prepare, record_move, recovery, replay, straight, worker
 from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -64,22 +64,33 @@ def check_publications(before, after):
     require(original and original == candidate, "changed or missing raw benchmark at transfer")
 
 
-def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False):
+def worker_build(root, revision):
+    parts, _ = structure.parse(structure.source(root, revision))
+    require(parts["MOD-18"].planned == parts["MOD-19"].planned, "incomplete application transfer")
+    return not parts["MOD-18"].planned
+
+
+def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False,
+           through_worker=(False, False)):
     records_move = extraction.closing(root, old, new) or repeat_extraction or numbers.introduced(root, old, new)
-    transfer = first_move or records_move
+    require(through_worker != (True, False), "solve process lost at head")
+    transfer = first_move or records_move or through_worker == (False, True)
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)
     tools = []
-    for label, revision in (("base", old), ("head", new)):
+    programs = []
+    for index, (label, revision) in enumerate((("base", old), ("head", new))):
         source = folder / label
         prepare.export(root, revision, source)
         profile = prepare.compile_runner(source, folder / (label + "-build"))
         tools.append(Build(source, profile, False))
+        programs.append(worker.compile_app(source, folder / (label + "-app")) if through_worker[index] else None)
     separate(*tools)
     builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
-        first, second = [pool.submit(observe, tool, index == 1 and not records_move)
+        first, second = [pool.submit(worker.observe, tool, programs[index]) if programs[index]
+                         else pool.submit(observe, tool, index == 1 and not records_move)
                          for index, tool in enumerate(tools)]
         comparison = extraction.compare(builds) if records_move else None
         before, _ = first.result()
@@ -96,6 +107,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
     cantilever = straight.run(builds[1])
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
+                worker=through_worker[1],
                 cantilever=cantilever,
                 supplemental_reactions=reactions, additional_trials=added)
 
@@ -113,8 +125,9 @@ def main():
     base = args.base or ("HEAD^1" if args.event == "local" else "")
     old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
+        route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
         result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,
-                        repeat_extraction=args.extraction)
+                        repeat_extraction=args.extraction, through_worker=route)
     print("Numerical change", json.dumps(result, sort_keys=True))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:

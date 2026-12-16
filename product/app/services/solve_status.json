@@ -1,0 +1,12 @@
+{
+  "name": "solve_status",
+  "description": "Read the progress or outcome of one solve.",
+  "handler": "status",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text"
+  }
+}
