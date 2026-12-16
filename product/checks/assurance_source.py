@@ -140,6 +140,31 @@ def desktop_invocation(name, body):
     return name == b"::tauri::generate_handler" and bool(HANDLERS.fullmatch(body))
 
 
+def configuration(parts):
+    """Project a Rust attribute onto just the conditions under which a statement exists."""
+    name = parts[0].text.removeprefix(b"r#")
+    if name not in {b"cfg", b"cfg_attr"}:
+        return b""
+    if len(parts) != 2 or parts[1].type != "token_tree":
+        raise ValueError("unsupported configuration attribute")
+    if name == b"cfg":
+        return b"cfg" + parts[1].text
+    # Why: Nested predicates, reason strings and attributes have their own commas.
+    groups = [[]]
+    for token in parts[1].children[1:-1]:
+        if token.type == ",":
+            groups.append([])
+        elif token.type not in COMMENTS:
+            groups[-1].append(token)
+    if not groups[0] or not all(groups[:-1]):
+        raise ValueError("unsupported conditional attributes")
+    gates = [gate for group in groups[1:] if group and (gate := configuration(group))]
+    if not gates:
+        return b""
+    predicate = b" ".join(t.text for t in groups[0])
+    return b"cfg_attr(" + b", ".join([predicate, *gates]) + b")"
+
+
 def expression_tree(path, data, added):
     check_versions()
     try:
@@ -465,7 +490,8 @@ class Source:
             row in self.added or self.changed(field("pattern")) or self.changed(field("value"))
         ):
             self.enter(field("alternative"), self.hit("branch", row, "let else"))
-            self.insert(node.end_byte, self.hit("branch", row, "let matched") + ";")
+            _, guards = self.statement_start(node)
+            self.insert(node.end_byte, guards.decode() + self.hit("branch", row, "let matched") + ";")
         if kind in {"member_expression", "subscript_expression", "call_expression"} and (
             field("optional_chain") or any(c.type == "?." for c in node.children)
         ):
@@ -587,9 +613,9 @@ class Source:
         if self.rust:
             for item in attributes(target):
                 attr = next(n for n in item.named_children if n.type == "attribute")
-                name = next(c for c in attr.named_children if c.type not in COMMENTS).text
-                if name in {b"cfg", b"cfg_attr"}:
-                    guards.append(self.data[item.start_byte:item.end_byte])
+                gate = configuration([c for c in attr.children if c.type not in COMMENTS])
+                if gate:
+                    guards.append(b"#[" + gate + b"]")
                 start = item.start_byte
         # Why: An inserted statement would take the original's attributes and unguard its body.
         return start, b"".join(reversed(guards))
@@ -623,7 +649,9 @@ class Source:
         if mode == "statement" or target.type in {"block", "statement_block"}:
             start += int(target.type in {"block", "statement_block"})
             end = start
-            replacement = b'panic!("interrupted");' if self.rust else b'throw new Error("interrupted");'
+            # Why: An unconditional panic suppresses diagnostics expected on the original statement.
+            replacement = (b'if ::core::hint::black_box(true){panic!("interrupted");}'
+                           if self.rust else b'throw new Error("interrupted");')
             if mode == "statement" and start == target.start_byte:
                 start, prefix = self.statement_start(target)
                 end = start
@@ -810,7 +838,8 @@ class Source:
             site = ("initializer", field("value"))
         elif node.parent is not None:
             parent = node.parent
-            if self.rust and parent.type == "block" and not kind.endswith("_item") and node.is_named:
+            if (self.rust and parent.type == "block" and not kind.endswith("_item")
+                    and node.is_named and kind != "label"):
                 site = ("statement", node)
             if not self.rust and node.is_named:
                 if parent.type in {"statement_block", "program", "switch_case", "switch_default"} and (

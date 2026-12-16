@@ -14,7 +14,10 @@ _ICONS = {b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09",
 
 
 def static_html(data):
-    text = data.decode("utf-8")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
     if "\0" in text or not text.startswith("<!doctype html>"):
         return False
     offset = 0
@@ -30,15 +33,18 @@ def png(data):
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         return False
     offset = 8
+    has_pixels = False
     while offset + 12 <= len(data):
         size, kind = unpack_from(">I4s", data, offset)
         end = offset + size + 12
-        if end > len(data) or (offset == 8 and (kind != b"IHDR" or size != 13)):
+        if end > len(data) or not kind.isalpha() or (offset == 8 and (kind != b"IHDR" or size != 13)):
             return False
         if crc32(data[offset + 4:end - 4]) != unpack_from(">I", data, end - 4)[0]:
             return False
+        if kind == b"IDAT" and size:
+            has_pixels = True
         if kind == b"IEND":
-            return size == 0 and end == len(data)
+            return has_pixels and size == 0 and end == len(data)
         offset = end
     return False
 

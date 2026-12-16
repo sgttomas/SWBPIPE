@@ -126,8 +126,11 @@ The Rust planner parses expression arguments of known macros such as
 the original macro invocation when running code. This includes the
 fully qualified Tauri context call without arguments and the handler
 registration call with a list of Rust paths. Coverage measures the
-calls. On conditional statements the probe and any inserted interruption
-use the statement's configuration guards. Static thread cells in
+calls. Probes on conditional statements, including the success path of
+`let … else`, carry the statement's configuration guards. An interruption
+uses the same guards. The reader follows nested `cfg_attr` conditions
+and raw identifiers. Lint expectations stay on their original statements.
+A block label belongs to the enclosing statement. Static thread cells in
 `::std::thread_local!` require literal constant initializers. Other
 initializers stop the run. Unexpanded macros without
 a supported argument grammar fail explicitly. The probe build removes
