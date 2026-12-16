@@ -118,9 +118,16 @@ pub struct Kinds(BTreeMap<String, Declaration>);
 
 impl Kinds {
     pub fn discover(folder: &Path) -> Result<Self, String> {
+        let entries = std::fs::read_dir(folder).map_err(|e| e.to_string())?;
+        Self::from_files(entries.map(|item| item.map(|entry| entry.path())))
+    }
+
+    fn from_files(
+        entries: impl IntoIterator<Item = std::io::Result<std::path::PathBuf>>,
+    ) -> Result<Self, String> {
         let mut files = Vec::new();
-        for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
-            let path = entry.map_err(|e| e.to_string())?.path();
+        for entry in entries {
+            let path = entry.map_err(|e| e.to_string())?;
             if path.file_name() == Some(std::ffi::OsStr::new(".DS_Store")) {
                 continue;
             }
@@ -162,5 +169,60 @@ impl Kinds {
         self.0
             .get(kind)
             .ok_or_else(|| format!("Undeclared result kind {kind}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io;
+    use std::path::PathBuf;
+
+    #[test]
+    fn discovery_reports_read_failures_and_never_silently_drops_a_kind() {
+        let root = std::env::temp_dir().join(format!("swbpipe-kinds-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        struct Clean(PathBuf);
+        impl Drop for Clean {
+            fn drop(&mut self) {
+                fs::remove_dir_all(&self.0).unwrap();
+            }
+        }
+        let _cleanup = Clean(root.clone());
+        let path = root.join("value.json");
+        assert!(Kinds::discover(&path).is_err());
+        let broken = io::Error::other("directory unavailable");
+        assert_eq!(
+            Kinds::from_files([Err(broken)]).unwrap_err(),
+            "directory unavailable"
+        );
+        assert!(Kinds::from_files([Ok(path.clone())]).is_err());
+        fs::write(&path, [255u8]).unwrap();
+        assert!(Kinds::discover(&root).is_err());
+        let original =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds/global_nodal_displacement_x.json");
+        fs::copy(&original, &path).unwrap();
+        fs::write(root.join(".DS_Store"), "").unwrap();
+        assert_eq!(Kinds::discover(&root).unwrap().declarations().len(), 1);
+        fs::write(root.join("stray.txt"), "junk").unwrap();
+        assert!(Kinds::discover(&root)
+            .unwrap_err()
+            .starts_with("Unexpected result declaration "));
+        fs::remove_file(root.join("stray.txt")).unwrap();
+        fs::create_dir(root.join("folder.json")).unwrap();
+        assert!(Kinds::discover(&root)
+            .unwrap_err()
+            .starts_with("Unexpected result declaration "));
+        for (field, text) in [("unit", "bad"), ("family", " ")] {
+            let mut data: serde_json::Value =
+                serde_json::from_slice(&fs::read(&original).unwrap()).unwrap();
+            if field == "unit" {
+                data["example"]["unit"] = text.into();
+            } else {
+                data["units"]["mm"]["family"] = text.into();
+            }
+            assert!(Kinds::from_resources([data.to_string()]).is_err());
+        }
     }
 }

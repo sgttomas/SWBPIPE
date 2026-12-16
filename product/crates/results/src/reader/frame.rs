@@ -29,26 +29,27 @@ use Field::*;
 
 const WIDTH: usize = 8 + WORD * (Body as usize + 1);
 
-fn word(value: usize) -> Result<u32, String> {
-    u32::try_from(value).map_err(|_| "Solved table is too large".to_owned())
+const MAX_BYTES: usize = (u32::MAX as usize).saturating_mul(WORD);
+const TOO_LARGE: &str = "Solved table exceeds the result allowance";
+
+fn layout(count: usize, width: usize, size: usize) -> Result<usize, String> {
+    count
+        .checked_mul(width)
+        .and_then(|n| size.checked_add(n))
+        .ok_or_else(|| TOO_LARGE.into())
 }
 
 fn slot(ordinal: usize, field: Field) -> usize {
     HEADER + ordinal * WIDTH + 8 + WORD * field as usize
 }
 
-fn read<const N: usize>(bytes: &[u8], at: usize) -> Result<[u8; N], String> {
-    let mut value = [0; N];
-    value.copy_from_slice(bytes.get(at..).and_then(|s| s.get(..N)).ok_or(INVALID)?);
-    Ok(value)
+// Why: The header, record, directory entry or complete word is bounds checked before field access.
+fn field<const N: usize>(record: &[u8], offset: usize) -> [u8; N] {
+    record[offset..offset + N].try_into().unwrap()
 }
 
-fn read_word(bytes: &[u8], at: usize) -> Result<u32, String> {
-    Ok(u32::from_le_bytes(read(bytes, at)?))
-}
-
-fn address(bytes: &[u8], at: usize) -> Result<usize, String> {
-    usize::try_from(u64::from_le_bytes(read(bytes, at)?)).map_err(|_| INVALID.into())
+fn read_word(data: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(field(data, offset))
 }
 
 fn finite(value: f64) -> Result<f64, String> {
@@ -65,39 +66,51 @@ pub struct Builder {
     groups: BTreeMap<[u32; 3], Vec<u32>>,
     count: usize,
     written: usize,
+    limit: usize,
+    failed: bool,
 }
 
 impl Builder {
     pub fn new(count: usize) -> Result<Self, String> {
-        word(count)?;
-        let size = count
-            .checked_mul(WIDTH)
-            .and_then(|n| HEADER.checked_add(n))
-            .ok_or(INVALID)?;
-        word(size / WORD)?;
+        Self::bounded(count, MAX_BYTES)
+    }
+
+    /// Refuse an output larger than the caller's byte grant.
+    pub fn bounded(count: usize, limit: usize) -> Result<Self, String> {
+        let limit = limit.min(MAX_BYTES);
+        let size = layout(count, WIDTH, HEADER)?;
+        if size > limit {
+            return Err(TOO_LARGE.into());
+        }
         let mut data = vec![0; size];
         data[..8].copy_from_slice(MAGIC);
-        data[8..16].copy_from_slice(&(count as u64).to_le_bytes());
+        data[8..12].copy_from_slice(&(count as u32).to_le_bytes());
         Ok(Self {
             data,
             count,
             written: 0,
+            limit,
+            failed: false,
             names: HashMap::new(),
             groups: BTreeMap::new(),
         })
     }
 
-    fn offset(&self) -> Result<u32, String> {
-        word(self.data.len() / WORD)
+    fn reserve(&self, count: usize, width: usize) -> Result<u32, String> {
+        if count > u32::MAX as usize || layout(count, width, self.data.len())? > self.limit {
+            return Err(TOO_LARGE.into());
+        }
+        Ok((self.data.len() / WORD) as u32)
     }
 
     fn intern(&mut self, name: String) -> Result<u32, String> {
         if let Some(index) = self.names.get(&name) {
             return Ok(*index);
         }
-        let index = self.offset()?;
+        let extra = name.len().next_multiple_of(WORD) + WORD;
+        let index = self.reserve(extra, 1)?;
         self.data
-            .extend_from_slice(&word(name.len())?.to_le_bytes());
+            .extend_from_slice(&(name.len() as u32).to_le_bytes());
         self.data.extend_from_slice(name.as_bytes());
         self.data.resize(self.data.len().next_multiple_of(WORD), 0);
         self.names.insert(name, index);
@@ -116,6 +129,10 @@ impl Builder {
     }
 
     pub fn push(&mut self, row: Row) -> Result<(), String> {
+        if self.failed {
+            return Err("A previous result was refused".into());
+        }
+        self.failed = true;
         if self.written >= self.count {
             return Err("Too many published results".into());
         }
@@ -139,7 +156,7 @@ impl Builder {
             self.groups
                 .entry([ty, id, kind])
                 .or_default()
-                .push(word(self.written)?);
+                .push(self.written as u32);
         }
         if let Some(meta) = row.metadata {
             self.label(Component, meta.component)?;
@@ -154,43 +171,48 @@ impl Builder {
                 .into_iter()
                 .map(|s| self.intern(s))
                 .collect::<Result<Vec<_>, _>>()?;
-            self.put(Sources, self.offset()?);
-            self.append(&sources)?;
+            let index = self.append(&sources)?;
+            self.put(Sources, index);
         }
         if let Some(body) = row.component_body {
             let name = self.intern(body.component_ref)?;
             let role = self.intern(body.section_role)?;
-            self.put(Body, self.offset()?);
+            self.put(Body, self.reserve(4, WORD)?);
             self.data.extend_from_slice(&name.to_le_bytes());
             self.data.extend_from_slice(&role.to_le_bytes());
             self.data
                 .extend_from_slice(&body.stiffness_scale.to_le_bytes());
         }
         self.written += 1;
+        self.failed = false;
         Ok(())
     }
 
-    fn append(&mut self, words: &[u32]) -> Result<(), String> {
+    fn append(&mut self, words: &[u32]) -> Result<u32, String> {
+        let index = self.reserve(words.len() + 1, WORD)?;
         self.data
-            .extend_from_slice(&word(words.len())?.to_le_bytes());
+            .extend_from_slice(&(words.len() as u32).to_le_bytes());
         for value in words {
             self.data.extend_from_slice(&value.to_le_bytes());
         }
-        Ok(())
+        Ok(index)
     }
 
     pub fn finish(mut self) -> Result<Vec<u8>, String> {
-        if self.written != self.count {
+        if self.failed || self.written != self.count {
             return Err("Missing published results".into());
         }
-        let index = self.data.len() as u64;
-        self.data[16..HEADER].copy_from_slice(&index.to_le_bytes());
+        let index = (self.data.len() / WORD) as u32;
+        self.data[12..16].copy_from_slice(&index.to_le_bytes());
         for (key, ordinals) in std::mem::take(&mut self.groups) {
+            self.reserve(key.len(), WORD)?;
             for symbol in key {
                 self.data.extend_from_slice(&symbol.to_le_bytes());
             }
             self.append(&ordinals)?;
         }
+        let length = self.data.len() as u64;
+        self.data[16..HEADER].copy_from_slice(&length.to_le_bytes());
         Ok(self.data)
     }
 }
@@ -206,16 +228,14 @@ pub struct Frame {
 
 impl Frame {
     pub fn open(data: Vec<u8>) -> Result<Self, String> {
-        if data.get(..8) != Some(MAGIC) {
+        let header = data.get(..HEADER).ok_or(INVALID)?;
+        if &header[..8] != MAGIC || u64::from_le_bytes(field(header, 16)) != data.len() as u64 {
             return Err(INVALID.into());
         }
-        let count = address(&data, 8)?;
-        let index = address(&data, 16)?;
-        let strings = count
-            .checked_mul(WIDTH)
-            .and_then(|n| HEADER.checked_add(n))
-            .ok_or(INVALID)?;
-        if !(strings..=data.len()).contains(&index) || index % WORD != 0 {
+        let count = read_word(header, 8) as usize;
+        let index = (read_word(header, 12) as usize).saturating_mul(WORD);
+        let strings = count.saturating_mul(WIDTH).saturating_add(HEADER);
+        if !(strings..=data.len()).contains(&index) {
             return Err(INVALID.into());
         }
         Ok(Self {
@@ -231,7 +251,7 @@ impl Frame {
     }
 
     fn pointer(&self, reference: u32) -> Result<usize, String> {
-        let at = (reference as usize).checked_mul(WORD).ok_or(INVALID)?;
+        let at = (reference as usize).saturating_mul(WORD);
         if !(self.strings..self.index).contains(&at) {
             return Err(INVALID.into());
         }
@@ -240,26 +260,23 @@ impl Frame {
 
     fn string(&self, reference: u32) -> Result<&str, String> {
         let at = self.pointer(reference)?;
-        let length = read_word(&self.data, at)? as usize;
+        let length = read_word(&self.data, at) as usize;
         let text = self.data[at + WORD..self.index]
             .get(..length)
             .ok_or(INVALID)?;
         std::str::from_utf8(text).map_err(|_| INVALID.into())
     }
 
-    fn symbol(&self, ordinal: usize, field: Field) -> Result<u32, String> {
-        if ordinal >= self.count {
-            return Err(INVALID.into());
-        }
+    fn symbol(&self, ordinal: usize, field: Field) -> u32 {
         read_word(&self.data, slot(ordinal, field))
     }
 
-    pub(super) fn present(&self, ordinal: usize, field: Field) -> Result<bool, String> {
-        Ok(self.symbol(ordinal, field)? != 0)
+    pub(super) fn present(&self, ordinal: usize, field: Field) -> bool {
+        self.symbol(ordinal, field) != 0
     }
 
     pub(super) fn text(&self, ordinal: usize, field: Field) -> Result<&str, String> {
-        let symbol = self.symbol(ordinal, field)?;
+        let symbol = self.symbol(ordinal, field);
         if symbol == 0 && (field as usize) >= BasisType as usize {
             return Ok("");
         }
@@ -267,10 +284,7 @@ impl Frame {
     }
 
     pub(super) fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {
-        if ordinal >= self.count {
-            return Err(INVALID.into());
-        }
-        let bits = u64::from_le_bytes(read(&self.data, HEADER + ordinal * WIDTH)?);
+        let bits = u64::from_le_bytes(field(&self.data, HEADER + ordinal * WIDTH));
         if bits == ABSENT {
             return Ok(None);
         }
@@ -278,7 +292,7 @@ impl Frame {
     }
 
     pub(super) fn sources(&self, ordinal: usize) -> Result<Vec<&str>, String> {
-        let offset = self.symbol(ordinal, Sources)?;
+        let offset = self.symbol(ordinal, Sources);
         if offset == 0 {
             return Ok(Vec::new());
         }
@@ -286,13 +300,16 @@ impl Frame {
         let words = sequence(&self.data[..self.index], at)?;
         words
             .chunks_exact(WORD)
-            .map(|word| self.string(read_word(word, 0)?))
+            .map(|word| self.string(read_word(word, 0)))
             .collect()
     }
 
     pub(super) fn row(&self, ordinal: usize) -> Result<Row, String> {
+        if ordinal >= self.count {
+            return Err(INVALID.into());
+        }
         let string = |field| self.text(ordinal, field).map(str::to_owned);
-        let basis_ref = if self.symbol(ordinal, BasisType)? == 0 {
+        let basis_ref = if self.symbol(ordinal, BasisType) == 0 {
             None
         } else {
             Some(super::Basis {
@@ -300,7 +317,7 @@ impl Frame {
                 ref_id: string(Set)?,
             })
         };
-        let metadata = if self.symbol(ordinal, Component)? == 0 {
+        let metadata = if self.symbol(ordinal, Component) == 0 {
             None
         } else {
             Some(Metadata {
@@ -311,16 +328,16 @@ impl Frame {
                 sign_convention: string(Sign)?,
             })
         };
-        let body = self.symbol(ordinal, Body)?;
+        let body = self.symbol(ordinal, Body);
         let component_body = if body == 0 {
             None
         } else {
             let at = self.pointer(body)?;
             let part = self.data[at..self.index].get(..16).ok_or(INVALID)?;
             Some(ComponentBody {
-                component_ref: self.string(read_word(part, 0)?)?.into(),
-                section_role: self.string(read_word(part, 4)?)?.into(),
-                stiffness_scale: finite(f64::from_le_bytes(read(part, 8)?))?,
+                component_ref: self.string(read_word(part, 0))?.into(),
+                section_role: self.string(read_word(part, 4))?.into(),
+                stiffness_scale: finite(f64::from_le_bytes(field(part, 8)))?,
             })
         };
         Ok(Row {
@@ -345,14 +362,18 @@ impl Frame {
         while at < self.data.len() {
             let header = self.data[at..].get(..12).ok_or(INVALID)?;
             let words = sequence(&self.data, at + 12)?;
-            if self.string(read_word(header, 0)?)? == basis.ref_type
-                && self.string(read_word(header, 4)?)? == basis.ref_id
-                && self.string(read_word(header, 8)?)? == kind
+            if self.string(read_word(header, 0))? == basis.ref_type
+                && self.string(read_word(header, 4))? == basis.ref_id
+                && self.string(read_word(header, 8))? == kind
             {
-                return words
+                let indices: Vec<_> = words
                     .chunks_exact(WORD)
-                    .map(|word| Ok(read_word(word, 0)? as usize))
+                    .map(|word| read_word(word, 0) as usize)
                     .collect();
+                if indices.windows(2).any(|pair| pair[0] >= pair[1]) {
+                    return Err(INVALID.into());
+                }
+                return Ok(indices);
             }
             at += 16 + words.len();
         }
@@ -361,8 +382,13 @@ impl Frame {
 }
 
 fn sequence(data: &[u8], at: usize) -> Result<&[u8], String> {
-    let length = read_word(data, at)? as usize;
-    let bytes = length.checked_mul(WORD).ok_or(INVALID)?;
+    let length = read_word(
+        data.get(at..)
+            .and_then(|bytes| bytes.get(..WORD))
+            .ok_or(INVALID)?,
+        0,
+    ) as usize;
+    let bytes = length.saturating_mul(WORD);
     data[at + WORD..].get(..bytes).ok_or_else(|| INVALID.into())
 }
 
@@ -523,7 +549,7 @@ mod tests {
             assert_eq!(table.page(&ordered).is_err(), matches!(field, Id));
         }
         let mut broken = bytes.clone();
-        let at = read_word(&broken, slot(0, Id)).unwrap() as usize * WORD;
+        let at = read_word(&broken, slot(0, Id)) as usize * WORD;
         broken[at + WORD] = 0xff;
         assert!(held(broken, registry.clone()).page(&request(0)).is_err());
         let mut broken = bytes;
@@ -551,17 +577,294 @@ mod tests {
             wrong[start..start + 8].copy_from_slice(&number.to_le_bytes());
             assert!(Frame::open(wrong).is_err());
         }
-        let index = address(&bytes, 16).unwrap();
+        let index = read_word(&bytes, 12) as usize * WORD;
         let basis = Basis::new("load_case", "Example");
         let kind = "global_nodal_displacement_x";
         for end in [index + 1, index + 12, index + 17] {
-            let data = held(bytes[..end].to_vec(), registry.clone());
+            assert!(Frame::open(bytes[..end].to_vec()).is_err());
+            let mut cut = bytes[..end].to_vec();
+            cut[16..HEADER].copy_from_slice(&(end as u64).to_le_bytes());
+            let data = held(cut, registry.clone());
             assert!(data.array(&basis, kind).is_err());
         }
         for position in [1, 3, u32::MAX] {
             let mut wrong = bytes.clone();
             wrong[index + 16..index + 20].copy_from_slice(&position.to_le_bytes());
             assert!(held(wrong, registry.clone()).array(&basis, kind).is_err());
+        }
+    }
+    fn full_row() -> Row {
+        Row {
+            id: "row".into(),
+            kind: "support_reaction_component_v2".into(),
+            unit: "N".into(),
+            entity_ref: "support".into(),
+            value: Some(-12.5),
+            basis_ref: Some(Basis::new("load_case", "weight")),
+            metadata: Some(Metadata {
+                component: "Fx".into(),
+                coordinate_system: "global".into(),
+                location: "node".into(),
+                basis: "direct".into(),
+                sign_convention: "on the pipe".into(),
+            }),
+            source_result_refs: vec!["from-a".into(), "from-b".into()],
+            component_body: Some(ComponentBody {
+                component_ref: "bend".into(),
+                section_role: "reference".into(),
+                stiffness_scale: 4.25,
+            }),
+        }
+    }
+
+    fn single(row: Row) -> Vec<u8> {
+        let mut frame = Builder::new(1).unwrap();
+        frame.push(row).unwrap();
+        frame.finish().unwrap()
+    }
+
+    #[test]
+    fn every_too_small_grant_refuses_a_partial_record_or_index() {
+        let row = full_row();
+        let bytes = single(row.clone());
+        for bound in 0..=bytes.len() + 1 {
+            let result = Builder::bounded(1, bound).and_then(|mut builder| {
+                if let Err(error) = builder.push(row.clone()) {
+                    assert_eq!(
+                        builder.push(row.clone()).unwrap_err(),
+                        "A previous result was refused"
+                    );
+                    assert!(builder.finish().is_err());
+                    return Err(error);
+                }
+                builder.finish()
+            });
+            if bound < bytes.len() {
+                assert_eq!(result.unwrap_err(), TOO_LARGE);
+            } else {
+                assert_eq!(result.unwrap(), bytes);
+            }
+        }
+        let builder = Builder::new(0).unwrap();
+        assert!(builder.reserve(2, usize::MAX).is_err());
+        assert!(builder.reserve(usize::MAX, 1).is_err());
+        let mut invalid = row;
+        invalid.component_body.as_mut().unwrap().stiffness_scale = f64::NAN;
+        let mut refused = Builder::new(1).unwrap();
+        assert!(refused.push(invalid).is_err());
+        assert!(refused.finish().is_err());
+    }
+
+    #[test]
+    fn only_the_columns_used_by_an_operation_are_read() {
+        let registry = declarations();
+        let bytes = single(full_row());
+        let frame = Frame::open(bytes.clone()).unwrap();
+        let check = |field, filter: Filter| {
+            let mut data = bytes.clone();
+            let offset = slot(0, field);
+            data[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            let table = held(data, registry.clone());
+            assert!(table.page(&request(0)).is_err());
+            let query = Query {
+                filter,
+                ..request(1)
+            };
+            assert!(table.page(&query).is_err());
+            let ignore = Query {
+                filter: Filter {
+                    ids: vec!["not the id".into()],
+                    ..Default::default()
+                },
+                ..request(0)
+            };
+            if !matches!(field, Id) {
+                assert_eq!(table.page(&ignore).unwrap().total, 0);
+            }
+        };
+        for field in [
+            Id, Kind, Unit, Entity, BasisType, Set, Component, Axes, Station, Method, Sign, Sources,
+        ] {
+            check(
+                field,
+                Filter {
+                    text: "record".into(),
+                    ..Default::default()
+                },
+            );
+        }
+        for field in [Kind, Unit] {
+            check(
+                field,
+                Filter {
+                    family: Some("force".into()),
+                    ..Default::default()
+                },
+            );
+        }
+        for field in [BasisType, Set] {
+            check(
+                field,
+                Filter {
+                    case: Some("case".into()),
+                    ..Default::default()
+                },
+            );
+        }
+        check(
+            Axes,
+            Filter {
+                frame: Some("global".into()),
+                ..Default::default()
+            },
+        );
+        check(
+            Entity,
+            Filter {
+                entities: vec!["support".into()],
+                ..Default::default()
+            },
+        );
+        check(
+            Station,
+            Filter {
+                station: Some("end".into()),
+                ..Default::default()
+            },
+        );
+        let mut missing = bytes.clone();
+        missing[slot(0, Id)..slot(0, Id) + WORD].fill(0);
+        assert!(Frame::open(missing).unwrap().row(0).is_err());
+        let mut corrupt = bytes.clone();
+        corrupt[HEADER..HEADER + 8].copy_from_slice(&f64::NEG_INFINITY.to_le_bytes());
+        let q = Query {
+            filter: Filter {
+                text: "select".into(),
+                ..Default::default()
+            },
+            ..request(1)
+        };
+        assert!(held(corrupt, registry.clone()).page(&q).is_err());
+        let mut no_number = full_row();
+        no_number.value = None;
+        assert_eq!(
+            held(single(no_number), registry.clone())
+                .page(&q)
+                .unwrap()
+                .total,
+            0
+        );
+        let mut wrong = bytes.clone();
+        let at = slot(0, Unit);
+        wrong[at..at + WORD].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(held(wrong, registry)
+            .page(&Query {
+                sort: Some(Sort {
+                    column: Column::Value,
+                    direction: Direction::Descending
+                }),
+                ..request(1)
+            })
+            .is_err());
+        assert!(frame.row(1).is_err());
+    }
+
+    #[test]
+    fn invalid_body_source_list_or_group_is_never_returned() {
+        let row = full_row();
+        let bytes = single(row.clone());
+        let base = Frame::open(bytes.clone()).unwrap();
+        let index = base.index;
+        let body = base.pointer(base.symbol(0, Body)).unwrap();
+        let sources = base.pointer(base.symbol(0, Sources)).unwrap();
+        for at in [body, body + 4, sources, sources + WORD] {
+            let mut corrupted = bytes.clone();
+            corrupted[at..at + WORD].copy_from_slice(&u32::MAX.to_le_bytes());
+            assert!(Frame::open(corrupted).unwrap().row(0).is_err());
+        }
+        let mut over = bytes.clone();
+        over[body + 8..body + 16].copy_from_slice(&f64::INFINITY.to_le_bytes());
+        assert!(Frame::open(over).unwrap().row(0).is_err());
+        let mut incomplete = bytes.clone();
+        let at = slot(0, Body);
+        incomplete[at..at + WORD].copy_from_slice(&((index / WORD - 1) as u32).to_le_bytes());
+        assert!(Frame::open(incomplete).unwrap().row(0).is_err());
+        let basis = row.basis_ref.as_ref().unwrap();
+        assert!(base
+            .group(&Basis::new("load_case", "other"), &row.kind)
+            .unwrap()
+            .is_empty());
+        assert!(base
+            .group(&Basis::new("combination", "weight"), &row.kind)
+            .unwrap()
+            .is_empty());
+        for at in [index, index + 4, index + 8] {
+            let mut corrupted = bytes.clone();
+            corrupted[at..at + WORD].fill(0);
+            assert!(Frame::open(corrupted)
+                .unwrap()
+                .group(basis, &row.kind)
+                .is_err());
+        }
+        for field in [Set, Kind] {
+            let mut wrong = bytes.clone();
+            let at = slot(0, field);
+            let alias = base.symbol(0, Entity);
+            wrong[at..at + WORD].copy_from_slice(&alias.to_le_bytes());
+            assert!(held(wrong, declarations()).array(basis, &row.kind).is_err());
+        }
+        let (mut duplicates, _) = frame();
+        let at = read_word(&duplicates, 12) as usize * WORD + 20;
+        duplicates[at..at + WORD].fill(0);
+        assert!(Frame::open(duplicates)
+            .unwrap()
+            .group(
+                &Basis::new("load_case", "Example"),
+                "global_nodal_displacement_x"
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn both_sides_of_a_sort_comparison_propagate_invalid_metadata() {
+        let (original, kinds) = frame();
+        for (field, column) in [
+            (BasisType, Column::Case),
+            (Set, Column::Case),
+            (Axes, Column::Frame),
+            (Kind, Column::Family),
+            (Unit, Column::Family),
+        ] {
+            for index in 0..=1 {
+                let mut first = original.clone();
+                let at = slot(index, field);
+                first[at..at + WORD].copy_from_slice(&u32::MAX.to_le_bytes());
+                let data = held(first, kinds.clone());
+                let query = Query {
+                    sort: Some(Sort {
+                        column,
+                        direction: Direction::Ascending,
+                    }),
+                    ..request(0)
+                };
+                assert!(data.page(&query).is_err());
+            }
+        }
+        for field in [Kind, Unit] {
+            let mut bad = original.clone();
+            let offset = slot(0, field);
+            let index = read_word(&bad, slot(0, Entity));
+            bad[offset..offset + WORD].copy_from_slice(&index.to_le_bytes());
+            let table = held(bad, kinds.clone());
+            assert!(table
+                .page(&Query {
+                    filter: Filter {
+                        family: Some("other".into()),
+                        ..Default::default()
+                    },
+                    ..request(2)
+                })
+                .is_err());
         }
     }
 }

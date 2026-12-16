@@ -174,7 +174,7 @@ impl Filter {
         }
         for (wanted, field) in [(&self.station, Field::Station), (&self.set, Field::Set)] {
             if let Some(value) = wanted {
-                if !frame.present(i, field)? || value != frame.text(i, field)? {
+                if !frame.present(i, field) || value != frame.text(i, field)? {
                     return Ok(false);
                 }
             }
@@ -329,5 +329,34 @@ impl Held {
             located: query.locate.and_then(|i| selection.position(i)),
             rows,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reader::{Builder, Kinds};
+    use std::sync::Arc;
+
+    #[test]
+    fn search_and_sort_respect_the_entered_column_domain() {
+        assert!(!space('\u{0085}'));
+        let data = Held::new(
+            Identity {
+                solve: "solve".into(),
+                state: "state".into(),
+                revision: 1,
+            },
+            Frame::open(Builder::new(0).unwrap().finish().unwrap()).unwrap(),
+            Arc::new(
+                Kinds::discover(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds"))
+                    .unwrap(),
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            data.compare_text(Column::Value, 0, 0).unwrap_err(),
+            "Use a numerical order for the value column"
+        );
     }
 }
