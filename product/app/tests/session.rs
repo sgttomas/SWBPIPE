@@ -378,6 +378,81 @@ fn every_file_and_setup_action_is_personal_and_never_dispatched_for_a_tool() {
 }
 
 #[test]
+fn bend_connectivity_and_end_coordinates_follow_edits_through_both_callers() {
+    let list = catalogue();
+    let mut draft = json!(properties().records());
+    let source = draft["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"value":value,"source":source}});
+    let rows = draft["records"].as_array_mut().unwrap();
+    for (id, x, y) in [
+        ("a", 0, 0),
+        ("b", 2, 0),
+        ("c", 1, 0),
+        ("d", 1, 1),
+        ("e", 1, 2),
+        ("f", 1, 3),
+    ] {
+        rows.push(json!({"kind":"node","id":id,"source":source,"fields":{
+            "x":field(json!({"value":x,"unit":"m"})), "y":field(json!({"value":y,"unit":"m"})),
+            "z":field(q(0.0,"mm"))}}));
+    }
+    rows.push(json!({"kind":"bend","id":"arc","source":source,"fields":{
+        "from_node":field(json!("a")),"to_node":field(json!("b")),
+        "centre":field(json!("c")),"tangent":field(json!("d"))}}));
+    rows.push(json!({"kind":"bend","id":"draft","source":source,"fields":{
+        "centre":field(json!("c")),"tangent":field(json!("d"))}}));
+    rows.push(json!({"kind":"end","id":"nozzle","source":source,"fields":{
+        "node":field(json!("b")),"x":field(q(1250.0,"mm")),"y":field(q(-1.0,"ft"))}}));
+    let s = start(&list, Model::open(&draft.to_string()).unwrap());
+    let a = s.begin("edit", "R").unwrap();
+    let check = |revision: u64, centre: &str, tangent: &str| {
+        let expected = json!([
+            {"id":"arc","kind":"bend","nodes":{"from_node":"a","to_node":"b","centre":centre,"tangent":tangent}},
+            {"id":"draft","kind":"bend","nodes":{"centre":"c","tangent":"d"}},
+            {"id":"nozzle","kind":"end","nodes":{"node":"b"}}
+        ]);
+        for actor in [None, Some(&a)] {
+            let read = command(&s, actor, "read_model", &request(json!({}), revision)).unwrap();
+            assert_eq!(read["revision"], revision);
+            let geometry = &read["geometry"];
+            assert_eq!(geometry["revision"], revision);
+            assert_eq!(geometry["connections"], expected);
+            assert_eq!(geometry["points"].as_array().unwrap().len(), 6);
+            assert_eq!(
+                geometry["ends"],
+                json!([{"id":"nozzle","metres":[1.25,-0.3048,null]}])
+            );
+        }
+    };
+    check(1, "c", "d");
+    let events = s.subscribe();
+    let operation: Value = serde_json::from_str(include_str!(
+        "../../crates/operations/declarations/set_field.json"
+    ))
+    .unwrap();
+    for (rev, who, key, id) in [(1, None, "centre", "e"), (2, Some(&a), "tangent", "f")] {
+        let call = request(
+            json!({"target":"arc","record":"bend","values":{(key):id}}),
+            rev,
+        );
+        command(&s, who, operation["name"].as_str().unwrap(), &call).unwrap();
+        assert_eq!(events.try_recv().unwrap()["event"], "change");
+        let event = events.try_recv().unwrap();
+        assert_eq!(event["event"], "view");
+        let (revision, model) = s.current();
+        assert_eq!(revision, rev + 1);
+        assert_eq!(model.get("arc").unwrap().text(key), Some(id));
+        assert_eq!(
+            event["view"]["geometry"]["connections"][0]["nodes"][key],
+            id
+        );
+        let read = command(&s, None, "read_model", &request(json!({}), revision)).unwrap();
+        assert_eq!(read, event["view"]);
+        check(revision, "e", if rev == 1 { "d" } else { "f" });
+    }
+}
+
+#[test]
 fn selection_geometry_and_large_values_keep_native_identity_and_declared_integer_limits() {
     let list = catalogue();
     for use_tool in [false, true] {
