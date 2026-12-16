@@ -19,7 +19,9 @@ allocations while building it.
 `Frame::open` takes ownership of the received buffer and checks its length
 and word alignment. It checks the directory against the fixed references
 for each row, without decoding the readings. An incomplete directory
-prevents array reads. Pages can still read undamaged rows independently.
+prevents array reads. Each array lookup checks the entire directory for
+invalid labels or a second match, even at a different string offset.
+Pages can still read undamaged rows independently.
 The reader checks optional groups of fields together. An empty label in
 a present group is distinct from an absent group.
 

@@ -230,9 +230,14 @@ pub struct Frame {
 
 fn check_directory(data: &[u8], count: usize, index: usize) -> Result<(), String> {
     // Why: Checking integer references at ingestion leaves the readings untouched.
-    let expected = (0..count)
-        .filter(|&i| read_word(data, slot(i, BasisType)) != 0)
-        .count();
+    let mut expected = 0;
+    for i in 0..count {
+        let present = read_word(data, slot(i, BasisType)) != 0;
+        if present != (read_word(data, slot(i, Set)) != 0) {
+            return Err(INVALID.into());
+        }
+        expected += usize::from(present);
+    }
     let mut seen = 0;
     let mut previous: Option<[u32; 3]> = None;
     let mut remaining = &data[index..];
@@ -422,22 +427,27 @@ impl Frame {
     pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
         self.directory.clone()?;
         let mut remaining = &self.data[self.index..];
+        let wanted = (basis.ref_type.as_str(), basis.ref_id.as_str(), kind);
+        let mut found = None;
         // Why: The complete directory was checked on these immutable bytes before any lookup.
         while !remaining.is_empty() {
             let header = remaining.split_off(..12).unwrap();
             let words = sequence(&mut remaining).unwrap();
-            if self.string(read_word(header, 0))? == basis.ref_type
-                && self.string(read_word(header, 4))? == basis.ref_id
-                && self.string(read_word(header, 8))? == kind
-            {
-                let indices = words
-                    .chunks_exact(WORD)
-                    .map(|word| read_word(word, 0) as usize)
-                    .collect();
-                return Ok(indices);
+            let key = (
+                self.string(read_word(header, 0))?,
+                self.string(read_word(header, 4))?,
+                self.string(read_word(header, 8))?,
+            );
+            // Why: Corruption can make distinct offsets spell the same case and kind.
+            if key == wanted && found.replace(words).is_some() {
+                return Err(INVALID.into());
             }
         }
-        Ok(Vec::new())
+        Ok(found
+            .unwrap_or_default()
+            .chunks_exact(WORD)
+            .map(|word| read_word(word, 0) as usize)
+            .collect())
     }
 }
 
