@@ -10,6 +10,31 @@ pub(super) struct Effect {
     pub related: Vec<String>,
 }
 
+pub(super) fn extend_lists(
+    row: &mut Record,
+    keys: &[&str],
+    author: Author,
+    extend: impl Fn(&[String]) -> Vec<String>,
+) {
+    let mut values = Values::new();
+    for &key in keys {
+        if let Some(old) = row.list(key) {
+            let updated = extend(old);
+            if updated != old {
+                values.insert(key.into(), Datum::List(updated));
+            }
+        }
+    }
+    write_fields(row, &values, author);
+    if let Some(Datum::List(list)) = row
+        .fields
+        .get_mut("resisted_loads")
+        .and_then(|f| f.offered.as_mut())
+    {
+        *list = extend(list);
+    }
+}
+
 fn membership(
     data: &mut Draft,
     case: &str,
@@ -151,6 +176,9 @@ pub(super) fn edit(
             corner.insert(data, target, author, &mut related, radius)?
         }
         ModelEdit::Split(plan) => plan.insert(original, data, target, author, &mut related)?,
+        ModelEdit::Transform(run, motion) => {
+            run.apply(original, data, target, author, &mut related, motion)?
+        }
         ModelEdit::Section(section, copy) => {
             super::fields::section(data, target, section, copy, author, &mut related)?
         }

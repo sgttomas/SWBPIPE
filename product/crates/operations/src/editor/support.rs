@@ -42,7 +42,7 @@ fn hanger(row: &Record, family: &str, axes: &[String]) -> Result<(), String> {
         .map_err(|e| e.message)
 }
 
-fn direction(row: &Record) -> Result<bool, String> {
+pub(super) fn direction(row: &Record) -> Result<bool, String> {
     let components = ["direction_x", "direction_y", "direction_z"].map(|key| row.quantity(key));
     if components.iter().all(Option::is_none) {
         return Ok(false);

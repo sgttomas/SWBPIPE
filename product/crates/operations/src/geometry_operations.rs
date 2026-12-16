@@ -492,7 +492,8 @@ fn split(model: &Value, intent: &Value, payload: &Value, unit: &str) -> Result<G
     })
 }
 
-enum Transform {
+#[derive(Clone, Copy)]
+pub(crate) enum Transform {
     Translate(Vec3),
     Rotate {
         origin: Vec3,
@@ -505,7 +506,7 @@ enum Transform {
     },
 }
 impl Transform {
-    fn parse(v: &Value, unit: &str) -> Result<Self> {
+    pub(crate) fn parse(v: &Value, unit: &str) -> Result<Self> {
         match text(v, "kind")? {
             "translate" => {
                 fields(v, &["kind", "translation"], &[])?;
@@ -535,7 +536,7 @@ impl Transform {
             _ => Err(err("Unsupported transform kind")),
         }
     }
-    fn direction(&self, v: Vec3) -> Vec3 {
+    pub(crate) fn direction(&self, v: Vec3) -> Vec3 {
         match self {
             Self::Translate(_) => v,
             Self::Rotate { axis, angle, .. } => {
@@ -548,7 +549,7 @@ impl Transform {
             Self::Mirror { normal, .. } => sub(v, scale(*normal, 2. * dot(*normal, v))),
         }
     }
-    fn point(&self, v: Vec3) -> Vec3 {
+    pub(crate) fn point(&self, v: Vec3) -> Vec3 {
         match self {
             Self::Translate(t) => add(v, *t),
             Self::Rotate { origin, .. } | Self::Mirror { origin, .. } => {

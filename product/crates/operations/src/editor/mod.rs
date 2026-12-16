@@ -11,8 +11,10 @@ mod load;
 mod routing;
 mod sources;
 mod split;
+mod transform;
 pub use routing::{Connection, Corner, CornerMode, PipeEnd};
 pub use split::Split;
+pub use transform::{Run, RunMode};
 mod support;
 use catalogue::{Edit, ModelEdit};
 pub(crate) use sources::RecordProvider;
@@ -300,6 +302,7 @@ impl<'a, D: Document> Editor<'a, D> {
             ModelEdit::Reconnect(_) => routing::check_pipe(&next, target)?,
             ModelEdit::Corner(corner, _) => corner.verify(&next, target)?,
             ModelEdit::Split(plan) => plan.verify(&next, target)?,
+            ModelEdit::Transform(run, _) => run.verify(&next, &changes.related)?,
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
             ModelEdit::Enter(kind, ..)

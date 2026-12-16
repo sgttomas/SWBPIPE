@@ -132,7 +132,17 @@ pub(super) fn check_section(model: &Model, row: &Record) -> Result<(), String> {
 
 fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
     let ends = [member.text("from_node"), member.text("to_node")];
-    if !ends.contains(&Some(node.id.as_str())) {
+    if ![
+        "from_node",
+        "to_node",
+        "branch_node",
+        "run_node",
+        "centre",
+        "tangent",
+    ]
+    .iter()
+    .any(|key| member.text(key) == Some(&node.id))
+    {
         return false;
     }
     // Why: The first endpoint of an unfinished run must be editable before the second is known.
@@ -142,13 +152,36 @@ fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
     })
 }
 
-fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
+fn check_branch(model: &Model, member: &Record) -> Result<(), String> {
+    let Some(side) = member.text("branch_node") else {
+        return Ok(());
+    };
+    let branch = model.get(side).unwrap();
+    let complete = |row: &Record| ["x", "y", "z"].iter().all(|key| row.entered(key).is_some());
+    if complete(branch) {
+        for key in ["from_node", "to_node", "run_node"] {
+            if let Some(id) = member.text(key) {
+                let other = model.get(id).unwrap();
+                if complete(other) && super::routing::same_position(branch, other)? {
+                    return Err(format!(
+                        "{} has coincident branch and run connections at {side} and {id}",
+                        member.id
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     creation::position(node)?;
     let mut incident = BTreeSet::new();
     for member in &model.records().records {
         if measurable_incident(model, member, node) {
             super::component::check_span(model, member)?;
-            if member.kind == "pipe" {
+            check_branch(model, member)?;
+            if ["pipe", "bend"].contains(&member.kind.as_str()) {
                 incident.insert(member.id.as_str());
             } else if member.text("replaces_span").is_some() {
                 super::joint::check(model, member)?;
