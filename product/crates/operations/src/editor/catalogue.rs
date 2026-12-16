@@ -123,6 +123,8 @@ pub enum Arguments {
         target: String,
         position: usize,
         values: Values,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        carried: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,7 +203,7 @@ pub struct Definition {
 
 #[derive(Clone, Copy)]
 pub(super) enum ModelEdit<'a> {
-    Create(&'a str, usize, &'a Values, Option<&'a str>),
+    Create(&'a str, usize, &'a Values, Option<&'a str>, &'a [String]),
     Delete(&'a str, Option<&'a str>),
     Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
@@ -352,7 +354,7 @@ impl Definition {
             ModelEdit::Enter(record, values, _)
             | ModelEdit::Set(record, values)
             | ModelEdit::Modify(record, values, _)
-            | ModelEdit::Create(record, _, values, _),
+            | ModelEdit::Create(record, _, values, ..),
         ) = self.resolve(&self.example)?
         {
             if values.is_empty() {
@@ -385,6 +387,7 @@ impl Definition {
                 Arguments::Create {
                     position,
                     values,
+                    carried,
                     case,
                     record: choice,
                     ..
@@ -402,6 +405,7 @@ impl Definition {
                     *position,
                     values,
                     case.as_deref(),
+                    carried,
                 )))
             }
             (

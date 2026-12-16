@@ -1,6 +1,6 @@
 //! Inputs supplied by the native host. A call selects a value without supplying its attribution.
 use super::{parse, record, same_stored_value, Call, Change, Document, Editor, Values};
-use open_pipe_stress_canonical_json::model::{Author, Draft, Entry, Model, Origin, Record};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Draft, Entry, Model, Origin, Record};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -94,62 +94,125 @@ impl Sources {
     }
 
     fn carry(&self, model: &Model, row: &Record, field: &str) -> Result<(Values, Origin), String> {
-        let is_element = |kind: &str| kind == "pipe" || super::component::is_component(kind);
-        let element = match row.kind.as_str() {
-            kind if is_element(kind)
-                && [
-                    "material",
-                    "section",
-                    "installation_temperature",
-                    "insulation_thickness",
-                    "insulation_density",
-                    "lining_thickness",
-                    "lining_density",
-                    "coating_thickness",
-                    "coating_density",
-                    "exposed_to_wind",
-                ]
-                .contains(&field) =>
-            {
-                row.id.as_str()
-            }
-            "operating_values"
-                if [
-                    "temperature",
-                    "pressure",
-                    "contents_name",
-                    "contents_density",
-                ]
-                .contains(&field) =>
-            {
-                super::creation::required(row, "element")?
-            }
-            _ => return Err(format!("{}.{field} is not a carried column", row.id)),
-        };
+        let element = column_owner(row, field)?;
         let id = self
             .above
             .get(element)
             .ok_or_else(|| format!("No row above {element}"))?;
-        let from = if is_element(&row.kind) {
-            model.get(id).filter(|source| is_element(&source.kind))
-        } else {
-            let condition = super::creation::required(row, "condition")?;
-            model.records().records.iter().find(|other| {
-                other.kind == "operating_values"
-                    && other.text("condition") == Some(condition)
-                    && other.text("element") == Some(id)
-            })
-        }
-        .ok_or_else(|| format!("No matching row on {id}"))?;
-        let value = from
-            .entered(field)
-            .ok_or_else(|| format!("No entered value in {}.{field}", from.id))?;
-        let origin = Origin::Carried {
-            record: from.id.clone(),
-            field: field.into(),
-        };
+        let (value, origin) = column(model, row, field, id)?;
         Ok((Values::from([(field.into(), value.clone())]), origin))
     }
+}
+
+fn is_element(kind: &str) -> bool {
+    kind == "pipe" || super::component::is_component(kind)
+}
+
+fn column_owner<'a>(row: &'a Record, field: &str) -> Result<&'a str, String> {
+    Ok(match row.kind.as_str() {
+        kind if is_element(kind)
+            && [
+                "material",
+                "section",
+                "installation_temperature",
+                "insulation_thickness",
+                "insulation_density",
+                "lining_thickness",
+                "lining_density",
+                "coating_thickness",
+                "coating_density",
+                "exposed_to_wind",
+            ]
+            .contains(&field) =>
+        {
+            row.id.as_str()
+        }
+        "operating_values"
+            if [
+                "temperature",
+                "pressure",
+                "contents_name",
+                "contents_density",
+            ]
+            .contains(&field) =>
+        {
+            super::creation::required(row, "element")?
+        }
+        _ => return Err(format!("{}.{field} is not a carried column", row.id)),
+    })
+}
+
+fn column<'m>(
+    model: &'m Model,
+    row: &Record,
+    field: &str,
+    id: &str,
+) -> Result<(&'m Datum, Origin), String> {
+    let from = if is_element(&row.kind) {
+        model.get(id).filter(|source| is_element(&source.kind))
+    } else {
+        let condition = super::creation::required(row, "condition")?;
+        model.records().records.iter().find(|other| {
+            other.kind == "operating_values"
+                && other.text("condition") == Some(condition)
+                && other.text("element") == Some(id)
+        })
+    }
+    .ok_or_else(|| format!("No matching row on {id}"))?;
+    let value = from
+        .entered(field)
+        .ok_or_else(|| format!("No entered value in {}.{field}", from.id))?;
+    let origin = Origin::Carried {
+        record: from.id.clone(),
+        field: field.into(),
+    };
+    Ok((value, origin))
+}
+
+/// Select a column for a new element or one of its condition assignments.
+pub(super) fn at_start(
+    model: &Model,
+    row: &Record,
+    field: &str,
+    author: Author,
+) -> Result<Entry, String> {
+    let element = column_owner(row, field)?;
+    let owner = if is_element(&row.kind) {
+        row
+    } else {
+        model
+            .get(element)
+            .ok_or_else(|| format!("Unknown element {element}"))?
+    };
+    let start = super::creation::required(owner, "from_node")?;
+    let neighbours = model
+        .records()
+        .records
+        .iter()
+        .filter(|r| r.id != element && is_element(&r.kind));
+    let ends = |r: &&Record| r.text("to_node") == Some(start);
+    let mut candidates = neighbours.clone().filter(ends).collect::<Vec<_>>();
+    if candidates.is_empty() {
+        candidates.extend(neighbours.filter(|r| {
+            r.text("from_node") == Some(start) || r.text("branch_node") == Some(start)
+        }));
+    }
+    let (first, others) = candidates
+        .split_first()
+        .ok_or_else(|| format!("No preceding row at {start}"))?;
+    let (value, origin) = column(model, row, field, &first.id)?;
+    for other in others {
+        let (alternative, _) = column(model, row, field, &other.id)?;
+        if !same_stored_value(value, alternative) {
+            return Err(format!("The elements at {start} disagree on {field}"));
+        }
+    }
+    let mut source = super::source(author);
+    source.origin = origin;
+    Ok(Entry {
+        value: value.clone(),
+        source,
+    })
 }
 
 pub(super) fn attribute(

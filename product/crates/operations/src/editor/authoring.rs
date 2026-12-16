@@ -1,7 +1,7 @@
 //! Edit records on the private batch copy, including a load's case membership.
 use super::{record, source, value, write_fields, ModelEdit, Values};
 use open_pipe_stress_canonical_json::model::{
-    Author, Confirmation, Datum, Draft, Entry, Model, Record,
+    Author, Confirmation, Datum, Draft, Entry, Field, Model, Record,
 };
 use std::collections::BTreeMap;
 
@@ -100,7 +100,7 @@ pub(super) fn edit(
 ) -> Result<Effect, String> {
     let mut related = Vec::new();
     let entries = match edit {
-        ModelEdit::Create(kind, position, values, case) => {
+        ModelEdit::Create(kind, position, values, case, carried) => {
             if position > data.records.len() {
                 return Err(format!(
                     "Record position {position} is past the end of the model"
@@ -113,7 +113,21 @@ pub(super) fn edit(
                 fields: BTreeMap::new(),
                 kept: Vec::new(),
             };
-            let entries = write_fields(&mut row, values, author);
+            let mut entries = write_fields(&mut row, values, author);
+            for field in carried {
+                if entries.contains_key(field) {
+                    return Err(format!("A row cannot set {field} twice"));
+                }
+                let entry = super::sources::at_start(original, &row, field, author)?;
+                row.fields.insert(
+                    field.clone(),
+                    Field {
+                        entered: Some(entry.clone()),
+                        offered: None,
+                    },
+                );
+                entries.insert(field.clone(), entry);
+            }
             if let Some(case) = case {
                 membership(data, case, target, true, author)?;
                 related.push(case.to_owned());

@@ -121,6 +121,7 @@ fn an_ambiguous_root_refuses_only_the_columns_on_which_the_incident_elements_dif
         .unwrap()
         .clone();
     other["id"] = json!("another");
+    other["fields"].as_object_mut().unwrap().remove("line");
     other["fields"]["to_node"] = field(json!("bend-end"));
     other["fields"]["section"] = field(json!("bound-size"));
     other.as_object_mut().unwrap().remove("kept");
@@ -134,6 +135,48 @@ fn an_ambiguous_root_refuses_only_the_columns_on_which_the_incident_elements_dif
     let mut another = branch("end");
     another["arguments"]["target"] = json!("further");
     apply(&mut editor, Author::Person, &another);
+}
+
+#[test]
+fn a_side_connection_and_a_junction_without_unanimous_operating_values() {
+    let list = catalogue();
+    let mut data = starting();
+    let rows = data["records"].as_array_mut().unwrap();
+    let mut tee = rows.iter().find(|r| r["id"] == "pipe").unwrap().clone();
+    tee["kind"] = json!("tee");
+    tee["id"] = json!("junction");
+    tee.as_object_mut().unwrap().remove("kept");
+    let fields = tee["fields"].as_object_mut().unwrap();
+    fields.retain(|key, _| ["from_node", "to_node", "material", "section"].contains(&key.as_str()));
+    fields.insert("to_node".into(), field(json!("bend-start")));
+    fields.insert("branch_node".into(), field(json!("side")));
+    rows.push(
+        json!({"kind":"node","id":"side","source":tee["source"],"fields":{
+            "x":field(json!({"value":1,"unit":"m"})),
+            "y":field(json!({"value":4,"unit":"m"})),
+            "z":field(json!({"value":0,"unit":"m"}))
+        }}),
+    );
+    rows.push(tee);
+    let mut editor = Editor::new(&list, model(&data), ()).unwrap();
+    let mut side = branch("side");
+    side["arguments"]["carried"] = json!(["material", "section"]);
+    let result = apply(&mut editor, Author::Person, &side);
+    assert_eq!(
+        result[0].entries["material"].source.origin,
+        Origin::Carried {
+            record: "junction".into(),
+            field: "material".into(),
+        }
+    );
+    let mut root = branch("origin");
+    root["arguments"]["carried"] = json!(["material", "section"]);
+    root["arguments"]["target"] = json!("next");
+    root["arguments"]["values"]["to_node"] = json!("bend-end");
+    let mut condition = condition("hot");
+    condition["arguments"]["values"]["element"] = json!("next");
+    let reason = reject(&mut editor, Author::Person, &json!([root, condition]));
+    assert_eq!(reason, "No matching row on junction");
 }
 
 #[test]

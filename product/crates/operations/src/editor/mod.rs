@@ -235,7 +235,7 @@ impl<'a, D: Document> Editor<'a, D> {
                 self.model_change(&mut change, edit, Some(selected.origin))?;
             }
             (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
-            (Edit::Model(edit @ ModelEdit::Create(..)), origin) => {
+            (Edit::Model(edit @ ModelEdit::Create(.., [])), origin) => {
                 self.model_change(&mut change, edit, origin)?
             }
             _ => return Err("An import must supply a declared record creation".into()),
@@ -265,7 +265,7 @@ impl<'a, D: Document> Editor<'a, D> {
             false
         };
         if let Some(origin) = origin {
-            if let ModelEdit::Create(_, _, _, Some(case)) = edit {
+            if let ModelEdit::Create(_, _, _, Some(case), _) = edit {
                 // Why: Adding an imported action writes the case list as well as the action.
                 let case = record(&mut candidate, case).unwrap();
                 case.fields
