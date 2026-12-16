@@ -1,0 +1,26 @@
+{
+  "kind": "combination_modulus_basis_record",
+  "label": "Combination modulus basis record",
+  "units": {
+    "record": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "The record identifies the material modulus basis of the named case or combination.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "combination_modulus_basis_record",
+    "unit": "record",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

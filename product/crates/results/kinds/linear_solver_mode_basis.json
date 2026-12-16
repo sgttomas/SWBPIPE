@@ -1,0 +1,26 @@
+{
+  "kind": "linear_solver_mode_basis",
+  "label": "Linear solver mode basis",
+  "units": {
+    "mode_code": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "The code identifies the selected solver mode, with its numerical key given by the producing solve.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "linear_solver_mode_basis",
+    "unit": "mode_code",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

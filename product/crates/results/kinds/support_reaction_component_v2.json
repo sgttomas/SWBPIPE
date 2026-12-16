@@ -1,0 +1,30 @@
+{
+  "kind": "support_reaction_component_v2",
+  "label": "Support reaction component",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "reaction"
+    },
+    "N*m": {
+      "dimension": "moment",
+      "family": "reaction"
+    }
+  },
+  "axes": "model",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "The support acts on the pipe at the attached node. Positive force follows the named model axis and a positive couple follows the right-hand rule about it.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "support_reaction_component_v2",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

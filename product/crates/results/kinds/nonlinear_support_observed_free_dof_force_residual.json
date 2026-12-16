@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_observed_free_dof_force_residual",
+  "label": "Nonlinear support observed free dof force residual",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "Nonnegative diagnostic magnitude of the indicated change or residual in the iteration.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_observed_free_dof_force_residual",
+    "unit": "N",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

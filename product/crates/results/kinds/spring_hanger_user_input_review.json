@@ -1,0 +1,38 @@
+{
+  "kind": "spring_hanger_user_input_review",
+  "label": "Spring hanger user input review",
+  "units": {
+    "N/m": {
+      "dimension": "linear_stiffness",
+      "family": "other"
+    },
+    "N": {
+      "dimension": "force",
+      "family": "other"
+    },
+    "m": {
+      "dimension": "length",
+      "family": "other"
+    },
+    "N*m/rad": {
+      "dimension": "rotational_stiffness",
+      "family": "other"
+    }
+  },
+  "axes": "support",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "The original entered value in the direction or stiffness degree of freedom of the named support.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "spring_hanger_user_input_review",
+    "unit": "N/m",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}
