@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_observed_max_rotation_delta",
+  "label": "Nonlinear support observed max rotation delta",
+  "units": {
+    "rad": {
+      "dimension": "rotation",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "Nonnegative diagnostic magnitude of the indicated change or residual in the iteration.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_observed_max_rotation_delta",
+    "unit": "rad",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_friction_normal_reaction_input",
+  "label": "Nonlinear support friction normal reaction input",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "other"
+    }
+  },
+  "axes": "support",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Nonnegative entered contact force used as the friction normal.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_friction_normal_reaction_input",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -9,13 +9,67 @@ from unittest.mock import Mock, patch
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
-from . import recovery
+from . import recovery, result_reader
 from .prepare import features
 from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
     return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class ResultReaderTests(unittest.TestCase):
+    def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
+        for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
+            with self.subTest(path=path), patch.object(result_reader.changeset, "git",
+                    side_effect=lambda *args: path.encode() if path in args else b""):
+                self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))
+
+    def test_independent_requests_cannot_be_covered_by_a_single_observation(self):
+        from . import numerical
+        with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
+              patch.object(numerical.replay,"recorded",return_value={"requests":1}),
+              patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
+              patch.object(numerical,"run") as run):
+            trace = Path(folder) / "reads"
+            def exercise(*args):
+                trace.write_text("4 2 4\n")
+                return {"observed_requests": 2}
+            run.side_effect = exercise
+            trace.write_text("9 3 9\n")
+            with self.assertRaisesRegex(ValueError, "missing solver observations"):
+                numerical.observe_reader(Mock(),trace)
+
+    def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            library = root / "product/crates/case-solving/src/lib.rs"
+            library.parent.mkdir(parents=True)
+            signature = "fn run_linear_static_preview_captured() -> MechanicsEnvelope { attempt() }\n"
+            for bad in ("", signature * 2):
+                library.write_text(bad)
+                with self.assertRaises(ValueError):
+                    result_reader.instrument(root)
+                self.assertEqual(library.read_text(), bad)
+            library.write_text(signature)
+            trace = result_reader.instrument(root)
+            self.assertFalse(trace.exists())
+            self.assertIn("result_reader::read(produce_for_reader(", library.read_text())
+            self.assertIn(json.dumps(str(library.resolve().parents[1])), library.read_text())
+            self.assertEqual(library.read_text().count("attempt()"), 1)
+            with self.assertRaisesRegex(ValueError, "fresh export"):
+                result_reader.instrument(root)
+
+    def test_a_missing_observation_or_an_impossible_array_cannot_pass(self):
+        with TemporaryDirectory() as folder:
+            trace = Path(folder) / "reads"
+            for bad in ("", "4 2 4\n", "0 0 0\n0 0 0\n", "4 2 4\n4 0 1\n",
+                        "4 2 4\n4 2 1\n", "4 2 4\n4 1 5\n", "4 2 4\n4 -1 3\n", "4 2 4\n1 1"):
+                trace.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    result_reader.readings(trace, 2)
+            trace.write_text("4 2 4\n3 1 2\n0 0 0\n")
+            self.assertEqual(result_reader.readings(trace, 3), dict(solves=3, rows=7, arrays=3, indexed=6))
 
 
 class ProfileTests(unittest.TestCase):

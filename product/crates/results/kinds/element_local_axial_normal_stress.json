@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_axial_normal_stress",
+  "label": "Local axial normal stress",
+  "units": {
+    "MPa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Positive normal stress is tension on the stated section at the named member end or station.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_axial_normal_stress",
+    "unit": "MPa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

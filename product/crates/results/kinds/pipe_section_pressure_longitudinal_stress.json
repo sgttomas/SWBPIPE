@@ -1,0 +1,26 @@
+{
+  "kind": "pipe_section_pressure_longitudinal_stress",
+  "label": "Pipe section pressure longitudinal stress",
+  "units": {
+    "MPa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Positive axial normal stress is tension along the pipe at the stated station.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "pipe_section_pressure_longitudinal_stress",
+    "unit": "MPa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

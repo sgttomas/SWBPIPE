@@ -1,0 +1,26 @@
+{
+  "kind": "connector_generalized_rotation_v1",
+  "label": "Connector generalized rotation",
+  "units": {
+    "rad": {
+      "dimension": "rotation",
+      "family": "rotation"
+    }
+  },
+  "axes": "connector",
+  "place": "connector",
+  "section": "not_applicable",
+  "sign": "Relative motion is positive along the named connector axis or by right-hand rotation about it.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "connector_generalized_rotation_v1",
+    "unit": "rad",
+    "entity_ref": "connector-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_friction_normal_reaction_derived",
+  "label": "Nonlinear support friction normal reaction derived",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "reaction"
+    }
+  },
+  "axes": "support",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Nonnegative bearing force from the named normal source used as the friction normal.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_friction_normal_reaction_derived",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}
