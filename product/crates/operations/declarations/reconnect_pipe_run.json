@@ -1,0 +1,15 @@
+{
+  "name": "reconnect_pipe_run",
+  "description": "Move one pipe end from the expected node to another existing node.",
+  "effect": {
+    "action": "reconnect"
+  },
+  "example": {
+    "target": "leg-in",
+    "connection": {
+      "end": "to",
+      "previous": "turn",
+      "node": "bend-end"
+    }
+  }
+}

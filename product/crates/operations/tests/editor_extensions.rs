@@ -332,6 +332,22 @@ fn example_document() -> Model {
             "local_y_x":quantity(0.), "local_y_y":quantity(1.), "local_y_z":quantity(0.)
         }}),
     );
+    for (id, y) in [("turn", 0.), ("turn-far", 6.)] {
+        records.push(json!({"source":author,"kind":"node","id":id,"fields":{
+            "x":field(json!({"value":5000.,"unit":"mm"})),"y":field(json!({"value":y,"unit":"m"})),
+            "z":field(json!({"value":0.,"unit":"in"}))
+        }}));
+    }
+    for (id, from, to) in [
+        ("leg-in", "origin", "turn"),
+        ("leg-out", "turn", "turn-far"),
+    ] {
+        records.push(json!({"source":author,"kind":"pipe","id":id,"fields":{
+            "section":field(json!("layout-section")), "material":field(json!("layout-material")),
+            "from_node":field(json!(from)), "to_node":field(json!(to)),
+            "local_y_x":quantity(0.), "local_y_y":quantity(0.), "local_y_z":quantity(1.)
+        }}));
+    }
     for (kind, id, fields) in [
         ("condition", "hot", json!({"name":field(json!("Hot run"))})),
         (

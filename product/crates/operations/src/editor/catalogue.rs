@@ -91,6 +91,8 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default_record: Option<String>,
     },
+    Reconnect {},
+    Corner {},
     SelectRecord {},
     Offer {},
     Carry {},
@@ -138,6 +140,14 @@ pub enum Arguments {
         values: Values,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remove: Option<Vec<String>>,
+    },
+    Reconnect {
+        target: String,
+        connection: super::routing::Connection,
+    },
+    Corner {
+        target: String,
+        corner: super::routing::Corner,
     },
     SelectRecord {
         target: String,
@@ -188,6 +198,8 @@ pub(super) enum ModelEdit<'a> {
     Clear(&'a str, &'a str),
     ClearFields(&'a str, &'a [String]),
     Modify(&'a str, &'a Values, &'a [String]),
+    Reconnect(&'a super::routing::Connection),
+    Corner(&'a super::routing::Corner, f64),
     Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
@@ -207,6 +219,8 @@ impl Arguments {
             | Self::Create { target, .. }
             | Self::Delete { target, .. }
             | Self::Modify { target, .. }
+            | Self::Reconnect { target, .. }
+            | Self::Corner { target, .. }
             | Self::SelectRecord { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
@@ -224,7 +238,7 @@ fn model_kind(name: &str) -> Result<&'static RecordType, String> {
         .ok_or_else(|| format!("Unknown record kind {name}"))
 }
 
-fn identified(text: &str) -> bool {
+pub(super) fn identified(text: &str) -> bool {
     !text.is_empty() && text.trim() == text
 }
 
@@ -417,6 +431,14 @@ impl Definition {
                 values,
                 remove.as_deref().unwrap_or_default(),
             ),
+            (Action::Reconnect {}, Arguments::Reconnect { connection, .. }) => {
+                connection.check()?;
+                Ok(Edit::Model(ModelEdit::Reconnect(connection)))
+            }
+            (Action::Corner {}, Arguments::Corner { corner, target }) => {
+                let radius = corner.check(target)?;
+                Ok(Edit::Model(ModelEdit::Corner(corner, radius)))
+            }
             (
                 Action::SelectRecord {},
                 Arguments::SelectRecord {

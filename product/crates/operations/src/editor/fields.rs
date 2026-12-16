@@ -3,7 +3,7 @@ use super::{creation, record, same_stored_value, source, support, write_fields, 
 use open_pipe_stress_canonical_json::model::{Author, Datum, Draft, Entry, Model, Record};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn invalidate_weight(row: &mut Record) -> bool {
+pub(super) fn invalidate_weight(row: &mut Record) -> bool {
     if row.fields.remove("section_weight").is_none() {
         return false;
     }
@@ -158,7 +158,7 @@ fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     check_stations(model, &incident)
 }
 
-fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
+pub(super) fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
     for action in &model.records().records {
         if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
             let limits: &[&str] = match action.kind.as_str() {
