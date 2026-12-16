@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { choices } from "./choices.mjs";
+import { choices, validateChoice } from "./choices.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { productFailures, challenge } from "./product.mjs";
 import { discover } from "./run.mjs";
@@ -78,6 +78,46 @@ test("links and non-regular or empty files cannot supply chooser evidence",t=>{
   }
   symlinkSync(supplied,join(samples,"bad.json"));
   assert.throws(()=>choices(home,samples,[{...input,choose:{fixture:"bad.json"}}]),/ordinary/);
+});
+
+test("a fixture must have the exact name in the step, even on a case-insensitive volume", t => {
+  const {home, samples} = scenario(t);
+  assert.throws(() => choices(home, samples, [{...input, choose:{fixture:"inputs.json"}}]), /ordinary|ENOENT/);
+});
+
+test("the save receipt must use the name on disk", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [save]);
+  writeFileSync(join(home, "Downloads", "second file.json"), "changed case");
+  assert.throws(() => files.receipt("save", {}), /ordinary|ENOENT/);
+});
+
+test("a file choice is the only action of a named click", () => {
+  for (const override of [{click:true}, {click:" "}, {call:null}, {solve:{}}, {enter:{}}, {select:{}}]) {
+    assert.throws(() => validateChoice({...input, ...override}, new Map()), /file choice/);
+  }
+});
+
+test("a restart cannot supply an existing destination or redirect the folder", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [input, {restart:"quit"}, save]);
+  const folder = join(home, "Downloads");
+  writeFileSync(join(folder, save.choose.save), "from the previous launch");
+  assert.throws(() => files.action("save"), /absent destination/);
+  rmSync(folder, {recursive:true});
+  symlinkSync(samples, folder);
+  assert.throws(() => files.action("save"), /downloads folder/);
+});
+
+test("each later launch checks the fixture and the earlier save before opening either", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [save, {restart:"quit"}, input, read]);
+  const path = files.action("save").path;
+  writeFileSync(path, "original");
+  files.receipt("save", {});
+  writeFileSync(path, "different");
+  writeFileSync(join(home, "Downloads", input.choose.fixture), "different");
+  for (const id of ["read", "open"]) assert.throws(() => files.action(id), /changed/);
 });
 
 test("each planned click must consume its own answer and no other action gets one",t=>{

@@ -14,6 +14,33 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_exact_fixture_name_and_nonempty_bytes(self):
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory() as folder:
+            fixtures = Path(folder).resolve()
+            source = fixtures / "Beam.json"
+            source.write_bytes(b"original")
+            name = "beam.json"
+            plan = dict(click="Open", choose={"fixture": name})
+            receipt = dict(kind="fixture", name=name, remaining=0, sha256=sha256(b"original").hexdigest())
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                reader.check_choice(plan, dict(choice=receipt), fixtures, {})
+            source.write_bytes(b"")
+            empty = sha256(b"").hexdigest()
+            for kind in ("fixture", "save", "reopen"):
+                known = {"beam.json": (source.name, empty)} if kind == "reopen" else {}
+                plan = dict(click="Choose", choose={kind: source.name})
+                receipt = dict(kind=kind, name=source.name, remaining=0, sha256=empty)
+                with self.subTest(kind=kind), self.assertRaises(ValueError):
+                    reader.check_choice(plan, dict(choice=receipt), fixtures, known)
+
+    def test_file_choice_requires_a_single_named_click(self):
+        plan = dict(click="Save", choose={"save": "Beam.json"})
+        receipt = dict(kind="save", name="Beam.json", remaining=0, sha256="a"*64)
+        for extra in (dict(click=True), dict(click=" "), dict(call=None), dict(enter={}), dict(select={}), dict(solve={})):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                reader.check_choice({**plan, **extra}, dict(choice=receipt), Path(), {})
+
     def test_chooser_evidence_binds_fixtures_and_subsequent_reopens(self):
         from hashlib import sha256
         with tempfile.TemporaryDirectory() as folder:
@@ -47,6 +74,38 @@ class Product(unittest.TestCase):
                 check("reopen",known,sha256="c"*64)
             with self.assertRaises(ValueError):
                 check("save",known)
+
+    def test_choice_history_survives_a_restart_but_not_a_new_scenario(self):
+        with tempfile.TemporaryDirectory() as folder:
+            steps = Path(folder).resolve() / "steps"
+            scripts = steps / "DEL-10-06"
+            scripts.mkdir(parents=True)
+            built = dict(sha256="binary", head="head", invocation="test")
+            data = dict(window="product", head="head", invocation="test", launches=[], steps=[])
+            for file, stamp in [("opening.json", "a"*64), ("another.json", "b"*64)]:
+                path = "steps/DEL-10-06/" + file
+                plan = []
+                for kind in ("save", "reopen"):
+                    index = len(data["launches"]) + 1
+                    choice = dict(kind=kind, name="File.json", remaining=0, sha256=stamp)
+                    plan.append(dict(id=kind, click="Choose", choose={kind: "File.json"}, requirements=[],
+                                     items=[], read="Name", expect="File.json"))
+                    if kind == "save":
+                        plan.append(dict(restart="quit"))
+                    data["launches"].append(dict(file=path, executable="binary", failures=[], launch=index,
+                        pid=index, ending="quit", status=0, signal=None, actions=[dict(id=kind, choice=choice)],
+                        identity=dict(title="SWBPIPE", capabilities=["read_capabilities"])))
+                    seen = dict(label="Name", value="File.json", expected="File.json", falsified="failed")
+                    data["steps"].append(dict(id=kind, file=path, piece="DEL-10-06", status="passed",
+                        requirements=[], items=[], observed=[seen], falsified="failed"))
+                (scripts / file).write_text(json.dumps(dict(window="product", steps=plan)))
+            self.assertEqual(verify(data, built, steps), 4)
+            for index in range(4):
+                forged = deepcopy(data)
+                action, = forged["launches"][index]["actions"]
+                action["choice"]["sha256"] = "c"*64
+                with self.subTest(index=index), self.assertRaises(ValueError):
+                    verify(forged, built, steps)
 
     def test_reader_selection_and_window_routing(self):
         declaration = Path(__file__).with_name("swbpipe-checks.json")
