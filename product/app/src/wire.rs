@@ -1,6 +1,6 @@
 //! Native messages have a fixed shape. Only the document projection and operation inputs vary.
 use crate::{RequestKey, SolveJobStatusReport};
-use open_pipe_stress_operation_applier::editor::Change;
+use open_pipe_stress_operation_applier::editor::{Change, Movement, StepInfo};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -18,6 +18,15 @@ pub(crate) struct Step<'a> {
 #[derive(Serialize)]
 pub(crate) struct Changes<'a> {
     pub changes: &'a [Change],
+    pub model: u64,
+    pub pack: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct HistoryView<'a> {
+    pub steps: Vec<StepInfo<'a>>,
     pub model: u64,
     pub pack: u64,
 }
@@ -50,6 +59,11 @@ pub(crate) enum Event<'a> {
     },
     Change {
         change: &'a Change,
+        model: u64,
+        pack: u64,
+    },
+    History {
+        movement: &'a Movement,
         model: u64,
         pack: u64,
     },

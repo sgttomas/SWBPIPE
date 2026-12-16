@@ -6,6 +6,7 @@ mod choices;
 mod component;
 mod creation;
 mod fields;
+mod history;
 mod joint;
 #[path = "../joint_pressure_authoring.rs"]
 mod joint_pressure;
@@ -19,6 +20,7 @@ pub use split::Split;
 pub use transform::{Run, RunMode};
 mod support;
 use catalogue::{Edit, ModelEdit};
+pub use history::{Documents, EditInfo, History, Movement, RequestScope, StepInfo, Travel};
 pub(crate) use sources::RecordProvider;
 pub use sources::Sources;
 
@@ -58,7 +60,7 @@ enum Batch {
     Many(Vec<Call>),
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
     id: String,
@@ -110,6 +112,13 @@ pub struct Change {
 /// A provider works on a private copy of its own open document. The
 /// provider must keep clones independent and do no I/O during an edit.
 pub trait Document: Clone {
+    /// Identify the stored value that an input changes. By default the target
+    /// is one value. Providers with independent fields can distinguish them,
+    /// mapping edits, notes and confirmations of a value to the same key.
+    fn history_key(_operation: &str, target: &str, _field: &str) -> (String, String) {
+        (target.to_owned(), String::new())
+    }
+
     fn write(
         &mut self,
         operation: &str,
@@ -159,7 +168,7 @@ impl<'a, D: Document> Editor<'a, D> {
 
     /// Preview one change or a batch without publishing either document.
     pub fn check(&self, author: Author, request: &str, text: &str) -> Result<Vec<Change>, String> {
-        self.prepare(author, request, text)
+        self.prepare(author, request, text, |_, _, _| {})
             .map(|(_, changes)| changes)
     }
 
@@ -170,7 +179,7 @@ impl<'a, D: Document> Editor<'a, D> {
         request: &str,
         text: &str,
     ) -> Result<Vec<Change>, String> {
-        let (next, changes) = self.prepare(author, request, text)?;
+        let (next, changes) = self.prepare(author, request, text, |_, _, _| {})?;
         *self = next;
         Ok(changes)
     }
@@ -180,6 +189,7 @@ impl<'a, D: Document> Editor<'a, D> {
         author: Author,
         request: &str,
         text: &str,
+        mut observe: impl FnMut(&Model, &Call, Option<sources::Selected>),
     ) -> Result<(Self, Vec<Change>), String> {
         let batch: Batch = parse(text)?;
         let calls = match &batch {
@@ -197,7 +207,8 @@ impl<'a, D: Document> Editor<'a, D> {
         }
         let mut changes = Vec::with_capacity(calls.len());
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
-            let change = editor.step(author, request, call, None)?;
+            let (change, selected) = editor.step(author, request, call, None, None)?;
+            observe(&editor.model, call, selected);
             changes.push(change);
             Ok::<_, String>(())
         })?;
@@ -210,7 +221,8 @@ impl<'a, D: Document> Editor<'a, D> {
         request: &str,
         call: &Call,
         imported: Option<Origin>,
-    ) -> Result<Change, String> {
+        previous: Option<&sources::Selected>,
+    ) -> Result<(Change, Option<sources::Selected>), String> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
         let mut change = Change {
@@ -223,6 +235,7 @@ impl<'a, D: Document> Editor<'a, D> {
             records: Vec::new(),
             affected_loads: Vec::new(),
         };
+        let mut captured = None;
         match (definition.resolve(&call.arguments)?, imported) {
             (Edit::Other(values), None) => {
                 change.entries = entered(values, author);
@@ -230,9 +243,25 @@ impl<'a, D: Document> Editor<'a, D> {
                 self.other.validate()?;
             }
             (Edit::Selected(selection), None) => {
-                let selected = self.sources.select(&self.model, target, selection)?;
+                let selected = if let Some(saved) = previous {
+                    if let sources::Selection::Offer(_) | sources::Selection::Above(_) = selection {
+                        let live = self.sources.select(&self.model, target, selection)?;
+                        if !history::identical(&live.values, &saved.values) {
+                            return Err(format!("The source for {target} has changed"));
+                        }
+                        if let Origin::Carried { .. } = &saved.origin {
+                            if live.origin != saved.origin {
+                                return Err(format!("The source record for {target} has changed"));
+                            }
+                        }
+                    }
+                    saved.clone()
+                } else {
+                    self.sources.select(&self.model, target, selection)?
+                };
                 let edit = ModelEdit::Modify(&selected.kind, &selected.values, &[]);
-                self.model_change(&mut change, edit, Some(selected.origin))?;
+                self.model_change(&mut change, edit, Some(selected.origin.clone()))?;
+                captured = Some(selected);
             }
             (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
             (Edit::Model(edit @ ModelEdit::Create(..)), origin) => {
@@ -240,7 +269,7 @@ impl<'a, D: Document> Editor<'a, D> {
             }
             _ => return Err("An import must supply a declared record creation".into()),
         }
-        Ok(change)
+        Ok((change, captured))
     }
 
     fn model_change(

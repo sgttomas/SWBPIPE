@@ -855,3 +855,300 @@ fn neither_layer_accepts_a_positional_request_or_positional_revision_pair() {
     assert_eq!(s.current().0, before.0);
     assert_eq!(s.current().1.stored(), before.1.stored());
 }
+
+fn state_of_both(session: &Session<'_, Pack>) -> Value {
+    let read = |name: &str| {
+        session
+            .window(name, &request(json!({}), 1).to_string())
+            .unwrap()
+    };
+    json!({"model":session.current().1.stored(),"pack":read("read_pack"),"history":read("read_history"),
+        "dirty":session.unsaved().into_iter().collect::<Vec<_>>()})
+}
+
+#[test]
+fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruction() {
+    for conflict in [false, true] {
+        let inputs = Temporary::new();
+        let rule: Value = serde_json::from_str(include_str!(
+            "../../crates/operations/tests/fixtures/contributions/limit.json"
+        ))
+        .unwrap();
+        inputs.put("declarations/limit.json", &rule);
+        let list = inputs.list().unwrap();
+        let s = Session::open(
+            &list,
+            properties(),
+            Pack::default(),
+            Default::default(),
+            jobs(),
+            Bindings::new(),
+        )
+        .unwrap();
+        let initial = construction().to_string();
+        s.window("apply_changes", &initial).unwrap();
+        let direct = open_pipe_stress_operation_applier::editor::Catalogue::discover(
+            &root().join("../crates/operations/declarations"),
+        )
+        .unwrap();
+        let mut expected =
+            open_pipe_stress_operation_applier::editor::Editor::new(&direct, properties(), ())
+                .unwrap();
+        expected
+            .apply(
+                Author::Person,
+                "R",
+                &construction()["arguments"]["changes"].to_string(),
+            )
+            .unwrap();
+        let active = s.begin("room", "R").unwrap();
+        let send = |step: &Value, writer: Option<&Assistant<'_, Pack>>, revision: u64| {
+            let input = request(step["arguments"].clone(), revision).to_string();
+            let name = step["operation"].as_str().unwrap();
+            match writer {
+                Some(a) => a.call(name, &input),
+                None => s.window(name, &input),
+            }
+            .unwrap()
+        };
+        let load = change_force(-2300.);
+        let first = send(&load, Some(&active), 2);
+        assert_eq!(first["step"], 2);
+        let edit = if conflict {
+            change_force(300.)
+        } else {
+            json!({"id":"edit","operation":"rename_node","arguments":{"target":"tip","values":{"name":"Outlet"}}})
+        };
+        assert_eq!(send(&edit, None, 3)["model"], 4);
+        if !conflict {
+            expected
+                .apply(Author::Person, "R", &edit.to_string())
+                .unwrap();
+        }
+        let limit = json!({"id":"rule","request":"R","expected":{"pack":1},
+            "arguments":{"target":"item","values":{"limit":q(80.,"MPa")}}});
+        let fourth = active
+            .call(rule["name"].as_str().unwrap(), &limit.to_string())
+            .unwrap();
+        assert_eq!(
+            (fourth["model"].as_u64(), fourth["pack"].as_u64()),
+            (Some(4), Some(2))
+        );
+        let last = json!({"id":"edit","operation":"rename_support","arguments":{"target":"anchor","values":{"name":"Base"}}});
+        assert_eq!(send(&last, None, 4)["model"], 5);
+        expected
+            .apply(Author::Person, "R", &last.to_string())
+            .unwrap();
+        let stop = request(json!(active.key()), 2).to_string();
+        s.window("stop_request", &stop).unwrap();
+        assert!(active.call("read_model", &initial).is_err());
+        let saved = state_of_both(&s);
+        assert_eq!(
+            saved["pack"]["document"]["entry"]["source"]["pending"],
+            true
+        );
+        assert_eq!(saved["history"]["steps"][1]["scope"]["sequence"], 1);
+        assert_eq!(saved["history"]["steps"][3]["scope"]["session"], "room");
+        let resumed = Session::resume(s.checkpoint(), jobs(), Bindings::new()).unwrap();
+        assert_eq!(state_of_both(&resumed), saved);
+        let next = resumed.begin("room", "R").unwrap();
+        assert_eq!(next.key().sequence, 2);
+        assert!(resumed.window("stop_request", &stop).is_err());
+        let events = resumed.subscribe();
+        let packet = |expected: Value, args: Value| {
+            json!({"id":"history","request":"R","expected":expected,"arguments":args}).to_string()
+        };
+        let anchor = json!({"step":4});
+        let reverse = |m: u64, p: u64| packet(json!({"model":m,"pack":p}), anchor.clone());
+        for expected in [
+            json!({}),
+            json!({"model":5}),
+            json!({"pack":2}),
+            json!({"model":4,"pack":2}),
+            json!({"model":5,"pack":3}),
+            json!({"model":6,"pack":2}),
+            json!({"model":5,"pack":1}),
+        ] {
+            let invalid = packet(expected, anchor.clone());
+            assert!(
+                resumed
+                    .window("undo_request", &invalid)
+                    .unwrap_err()
+                    .contains("revision")
+            );
+            assert!(
+                next.call("undo_request", &invalid)
+                    .unwrap_err()
+                    .contains("revision")
+            );
+            assert_eq!(state_of_both(&resumed), saved);
+            assert!(events.try_recv().is_err());
+        }
+        let mut m = 5;
+        if conflict {
+            let reason = next.call("undo_request", &reverse(m, 2)).unwrap_err();
+            assert!(reason.contains("Step 3"), "{reason}");
+            assert_eq!(state_of_both(&resumed), saved);
+            assert!(events.try_recv().is_err());
+            let ok = resumed
+                .window(
+                    "undo_change",
+                    &packet(json!({"model":m}), json!({"step":3})),
+                )
+                .unwrap();
+            m += 1;
+            assert_eq!(ok["model"], m);
+            assert_eq!(events.try_recv().unwrap()["event"], "history");
+            assert_eq!(events.try_recv().unwrap()["event"], "view");
+        }
+        let prior = state_of_both(&resumed);
+        let undo = next.call("undo_request", &reverse(m, 2)).unwrap();
+        m += 1;
+        assert_eq!(undo["movement"]["steps"], json!([2, 4]));
+        assert_eq!(undo["movement"]["author"], "assistant");
+        assert_eq!(undo["model"], m);
+        assert_eq!(undo["pack"], 3);
+        assert_eq!(events.try_recv().unwrap(), undo);
+        assert_eq!(events.try_recv().unwrap()["view"]["revision"], m);
+        let pack = events.try_recv().unwrap();
+        assert_eq!(pack["revision"], 3);
+        assert!(pack["document"]["entry"].is_null());
+        assert!(events.try_recv().is_err());
+        assert_eq!(resumed.current().1.stored(), expected.model().stored());
+        let redo = resumed
+            .window("redo", &packet(json!({"model":m,"pack":3}), json!({})))
+            .unwrap();
+        assert_eq!(redo["model"], m + 1);
+        assert_eq!(redo["pack"], 4);
+        assert_eq!(redo["movement"]["author"], "person");
+        assert_eq!(redo["movement"]["changes"][0], first["changes"][0]);
+        assert_eq!(redo["movement"]["changes"][1], fourth["changes"][0]);
+        let restored = state_of_both(&resumed);
+        assert_eq!(restored["model"], prior["model"]);
+        assert_eq!(restored["pack"]["document"], prior["pack"]["document"]);
+        assert_eq!(restored["history"]["steps"], prior["history"]["steps"]);
+        let selected = next
+            .call("undo_change", &packet(json!({"pack":4}), anchor.clone()))
+            .unwrap();
+        assert_eq!(selected["model"], m + 1);
+        assert_eq!(selected["pack"], 5);
+        let closed = Session::resume(resumed.checkpoint(), jobs(), Bindings::new()).unwrap();
+        assert_eq!(state_of_both(&closed), state_of_both(&resumed));
+        let back = closed
+            .window("redo_change", &packet(json!({"pack":5}), anchor))
+            .unwrap();
+        assert_eq!(back["model"], m + 1);
+        assert_eq!(back["pack"], 6);
+        assert_eq!(
+            state_of_both(&closed)["pack"]["document"],
+            prior["pack"]["document"]
+        );
+        assert_eq!(state_of_both(&s), saved);
+    }
+}
+
+#[test]
+fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_document() {
+    let inputs = Temporary::new();
+    let rule: Value = serde_json::from_str(include_str!(
+        "../../crates/operations/tests/fixtures/contributions/limit.json"
+    ))
+    .unwrap();
+    inputs.put("declarations/limit.json", &rule);
+    let list = inputs.list().unwrap();
+    let s = Session::open(
+        &list,
+        properties(),
+        Pack::default(),
+        Default::default(),
+        jobs(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let host = s.begin("trial", "R").unwrap();
+    s.window("apply_changes", &construction().to_string())
+        .unwrap();
+    let model = s.current().1;
+    let saved = s.unsaved()[&Work::Model];
+    assert!(s.saved(&Work::Model, saved));
+    let events = s.subscribe();
+    let solve = host
+        .call(
+            "solve",
+            &request(json!({"mode":"sparse_interactive"}), 2).to_string(),
+        )
+        .unwrap();
+    let job = solve["job_id"].as_str().unwrap();
+    let event = || {
+        events
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .unwrap()
+    };
+    assert_eq!(event()["event"], "progress");
+    let done = event();
+    assert_eq!(done["report"]["job_id"], job);
+    assert_eq!(done["report"]["state"], "completed");
+    let result = s.solved(job, 2).unwrap();
+    let check = |current: bool| {
+        let read = request(json!({"solve":job,"revision":2}), s.current().0).to_string();
+        for answer in [
+            s.window("read_results", &read),
+            host.call("read_results", &read),
+        ] {
+            let answer = answer.unwrap();
+            assert_eq!(answer["current"], current);
+            assert_eq!(answer["state"], model.state_id());
+            assert_eq!(answer["revision"], 2);
+        }
+        assert_eq!(s.solved(job, 2).unwrap().text, result.text);
+    };
+    check(true);
+    let previous = |revision: u64, args: Value| {
+        json!({"request":"R","id":"pack","expected":{"pack":revision},"arguments":args}).to_string()
+    };
+    host.call(
+        rule["name"].as_str().unwrap(),
+        &previous(1, rule["example"].clone()),
+    )
+    .unwrap();
+    assert_eq!(event()["event"], "change");
+    assert_eq!(event()["event"], "pack");
+    check(true);
+    let first_stamp = s.unsaved()[&Work::Pack];
+    for (action, revision) in [("undo", 2), ("redo", 3)] {
+        let moved = s.window(action, &previous(revision, json!({}))).unwrap();
+        assert_eq!(moved["pack"], revision + 1);
+        assert_eq!(moved["model"], 2);
+        assert_eq!(event(), moved);
+        assert_eq!(event()["event"], "pack");
+        assert!(events.try_recv().is_err());
+        assert_eq!(s.unsaved().keys().collect::<Vec<_>>(), [&Work::Pack]);
+        assert!(!s.saved(&Work::Pack, first_stamp));
+        check(true);
+    }
+    let mixed = json!({"changes":[change_force(-1500.),{"operation":rule["name"],"id":"b","arguments":{
+        "target":"item","values":{"limit":q(63.,"MPa")}}}]});
+    let mut packet = request(mixed, 2);
+    packet["expected"]["pack"] = json!(4);
+    let applied = host.call("apply_changes", &packet.to_string()).unwrap();
+    assert_eq!(applied["model"], 3);
+    assert_eq!(applied["pack"], 5);
+    check(false);
+    let committed = state_of_both(&s);
+    let stale = previous(5, json!({}));
+    assert!(
+        s.window("undo", &stale)
+            .unwrap_err()
+            .contains("model revision")
+    );
+    assert_eq!(state_of_both(&s), committed);
+    packet["arguments"] = json!({});
+    packet["expected"] = json!({"model":3,"pack":5});
+    let undone = host.call("undo", &packet.to_string()).unwrap();
+    assert_eq!(undone["movement"]["steps"], json!([3]));
+    assert_eq!(undone["model"], 4);
+    assert_eq!(undone["pack"], 6);
+    assert_eq!(s.current().1.stored(), model.stored());
+    assert_eq!(s.unsaved().len(), 2);
+    check(false);
+}

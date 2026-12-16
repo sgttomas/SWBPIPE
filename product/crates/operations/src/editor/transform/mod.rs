@@ -15,14 +15,14 @@ use std::collections::{BTreeMap, BTreeSet};
 type Names = BTreeMap<String, String>;
 type Ids = BTreeSet<String>;
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunMode {
     InPlace,
     Copy,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
     pub mode: RunMode,

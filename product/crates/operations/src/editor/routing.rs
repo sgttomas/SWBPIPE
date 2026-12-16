@@ -22,7 +22,7 @@ pub enum PipeEnd {
     To,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Connection {
     pub end: PipeEnd,
@@ -160,14 +160,14 @@ pub(super) fn check_pipe(model: &Model, id: &str) -> Result<(), String> {
     fields::check_stations(model, &BTreeSet::from([id]))
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum CornerMode {
     New,
     Convert,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Corner {
     pub node: String,

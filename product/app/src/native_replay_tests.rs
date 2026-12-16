@@ -154,6 +154,9 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
             let prior = session.current();
             assert_eq!(prior.0, 2);
             assert_eq!(prior.1.stored(), expected.model().stored());
+            let read = json!({"id":"inspect","request":"R","arguments":{}});
+            let history = invoke("read_history", &read).unwrap();
+            assert_eq!(history["steps"].as_array().unwrap().len(), 1);
             let step = json!({"operation":name,"id":"check","arguments":args});
             let mut input = json!({"id":"check","request":"R","arguments":args});
             let mut batch =
@@ -206,12 +209,14 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
             assert_eq!(unchanged.0, prior.0);
             assert_eq!(unchanged.1.stored(), prior.1.stored());
             assert_eq!(session.unsaved(), unpaid);
+            assert_eq!(invoke("read_history", &read).unwrap(), history);
             assert!(events.try_recv().is_err());
             let changes = expected
                 .apply(actor, "R", &step.to_string())
                 .unwrap_or_else(|e| panic!("{name} {e}"));
             let actual = invoke(name, &input).unwrap_or_else(|e| panic!("{actor:?} {name} {e}"));
             assert_eq!(actual["changes"], json!(changes), "{name}");
+            assert_eq!(actual["step"], 2, "{name}");
             let event = events.try_recv().unwrap();
             assert_eq!(event["change"], json!(changes[0]));
             let view = events.try_recv().unwrap();
@@ -229,6 +234,30 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
             assert_eq!(view["view"]["geometry"]["revision"], revision);
             assert_eq!(view["view"]["state"], reopened.state_id());
             assert!(events.try_recv().is_err());
+            for (action, at, restored) in [("undo", 3, &prior.1), ("redo", 4, &reopened)] {
+                let packet =
+                    json!({"id":"move","request":"R","arguments":{},"expected":{"model":at}});
+                let answer = invoke(action, &packet)
+                    .unwrap_or_else(|reason| panic!("{actor:?} {name} {action}: {reason}"));
+                assert_eq!(answer["movement"]["author"], json!(actor));
+                assert_eq!(answer["movement"]["steps"], json!([2]));
+                assert_eq!(answer["movement"]["changes"], actual["changes"], "{name}");
+                assert_eq!(answer["model"], at + 1);
+                assert_eq!(answer["pack"], 1);
+                let held = session.current();
+                assert_eq!(held.0, at + 1);
+                assert_eq!(held.1.stored(), restored.stored(), "{name} {action}");
+                assert_eq!(events.try_recv().unwrap(), answer);
+                let view = events.try_recv().unwrap();
+                assert_eq!(view["view"]["revision"], at + 1);
+                assert_eq!(view["view"]["geometry"]["revision"], at + 1);
+                assert_eq!(view["view"]["document"], json!(restored.records()));
+                let steps = invoke("read_history", &read).unwrap();
+                assert_eq!(steps["steps"][1]["applied"], action == "redo");
+                assert_eq!(steps["steps"][1]["request"], "R");
+                assert_eq!(steps["steps"][1]["author"], json!(actor));
+                assert!(events.try_recv().is_err());
+            }
             ran += 1;
         }
     }
