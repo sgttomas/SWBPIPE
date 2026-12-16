@@ -398,6 +398,9 @@ fn bend_connectivity_and_end_coordinates_follow_edits_through_both_callers() {
     }
     rows.push(json!({"kind":"bend","id":"arc","source":source,"fields":{
         "from_node":field(json!("a")),"to_node":field(json!("b")),
+        "geometry_source":field(json!("Invented semicircle")), "radius":field(q(1.0,"m")),
+        "angle":field(q(180.0,"deg")), "modifier_source":field(json!("Trial factors")),
+        "flexibility_in_plane":field(q(1.2,"1")), "flexibility_out_of_plane":field(q(1.4,"1")),
         "centre":field(json!("c")),"tangent":field(json!("d"))}}));
     rows.push(json!({"kind":"bend","id":"draft","source":source,"fields":{
         "centre":field(json!("c")),"tangent":field(json!("d"))}}));
