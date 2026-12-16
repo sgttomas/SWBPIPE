@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { adjacentTabStop, canTakeFocus, recoverMenuFocus } from "./menuFocus";
+import { adjacentTabStop, canTakeFocus, recoverMenuFocus } from "./menuFocus.js";
 
-export { adjacentTabStop, recoverMenuFocus } from "./menuFocus";
+export { adjacentTabStop, recoverMenuFocus } from "./menuFocus.js";
 
 // B9: one context menu for the viewport, the tree and the grids. It lists commands that
 // already exist elsewhere (the menu bar, a toolbar, the inspector, a shortcut); each entry
@@ -232,6 +232,7 @@ export function ContextMenu({ label, entries, request, onClose, testId = "contex
           className={`context-menu-item${entry.id === currentActive ? " active" : ""}`}
           data-menu-item-id={entry.id}
           data-testid={`${testId}-item-${entry.id}`}
+          aria-label={entry.label.trim() || entry.id}
           aria-disabled={entry.disabled ? true : undefined}
           aria-keyshortcuts={entry.shortcut}
           aria-describedby={entry.disabled && entry.reason ? `${reasonPrefix}-${entry.id}` : undefined}

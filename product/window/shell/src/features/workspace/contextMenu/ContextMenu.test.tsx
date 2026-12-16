@@ -1,14 +1,11 @@
-// B9: the shared context menu's WAI-ARIA menu behaviour: opening from the keyboard, Arrow,
-// Home, End, Enter, Space, Escape and Tab, type-ahead, disabled items with their reasons,
-// focus returning to the invoking element, and focus recovery when a command hides or removes
-// that element.
-import { fireEvent, render, screen } from "@testing-library/react";
+import "../../../test/dom.js";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { ContextMenu, isContextMenuKey, keyboardMenuRequest, type ContextMenuEntry, type ContextMenuRequest } from "./ContextMenu";
-import { useModelledVisibility } from "../../../test-support/modelledVisibility";
+import { afterEach, describe, it, mock } from "node:test";
+import assert from "node:assert/strict";
+import { ContextMenu, isContextMenuKey, keyboardMenuRequest, type ContextMenuEntry, type ContextMenuRequest } from "./ContextMenu.js";
 
-useModelledVisibility();
+afterEach(cleanup);
 
 function Harness({ entries }: { entries: readonly ContextMenuEntry[] }) {
   const [request, setRequest] = useState<ContextMenuRequest | null>(null);
@@ -26,7 +23,7 @@ function Harness({ entries }: { entries: readonly ContextMenuEntry[] }) {
   );
 }
 
-function entries(run = vi.fn()) {
+function entries(run = mock.fn()) {
   const list: ContextMenuEntry[] = [
     { kind: "command", id: "hide", label: "Hide selected", shortcut: "H", run: () => run("hide") },
     { kind: "command", id: "isolate", label: "Isolate selected", disabled: true, reason: "Nothing drawable is selected.", run: () => run("isolate") },
@@ -47,26 +44,35 @@ function open(key: { key: string; shiftKey?: boolean } = { key: "F10", shiftKey:
 const item = (id: string) => screen.getByTestId(`context-menu-item-${id}`);
 
 describe("the context menu", () => {
+  it("names the action separately from its shortcut and disabled explanation", () => {
+    const { list } = entries();
+    render(<Harness entries={[...list, { kind: "command", id: "Inspect", label: " ", run: () => {} }]} />);
+    open();
+    assert.ok(screen.getByRole("menuitem", {name: "Hide selected"}) === item("hide"));
+    assert.ok(screen.getByRole("menuitem", {name: "Isolate selected"}) === item("isolate"));
+    assert.equal(item("Inspect").getAttribute("aria-label"), "Inspect");
+  });
+
   it("recognises Shift+F10 and the ContextMenu key only", () => {
     const base = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
-    expect(isContextMenuKey({ ...base, key: "F10", shiftKey: true })).toBe(true);
-    expect(isContextMenuKey({ ...base, key: "ContextMenu" })).toBe(true);
-    expect(isContextMenuKey({ ...base, key: "F10" })).toBe(false);
-    expect(isContextMenuKey({ ...base, key: "F10", shiftKey: true, ctrlKey: true })).toBe(false);
-    expect(isContextMenuKey({ ...base, key: "ContextMenu", altKey: true })).toBe(false);
+    assert.equal(isContextMenuKey({ ...base, key: "F10", shiftKey: true }), true);
+    assert.equal(isContextMenuKey({ ...base, key: "ContextMenu" }), true);
+    assert.equal(isContextMenuKey({ ...base, key: "F10" }), false);
+    assert.equal(isContextMenuKey({ ...base, key: "F10", shiftKey: true, ctrlKey: true }), false);
+    assert.equal(isContextMenuKey({ ...base, key: "ContextMenu", altKey: true }), false);
   });
 
   it("opens from the keyboard with menu semantics and focuses the first enabled item", () => {
     render(<Harness entries={entries().list} />);
     open({ key: "ContextMenu" });
     const menu = screen.getByRole("menu", { name: "Commands for node N1" });
-    expect(screen.getAllByRole("menuitem").map((element) => element.textContent)).toEqual([
+    assert.deepEqual(screen.getAllByRole("menuitem").map((element) => element.textContent), [
       "Hide selectedH", "Isolate selectedNothing drawable is selected.", "Fit selection", "Show all"
     ]);
-    expect(screen.getByRole("separator")).toBeInTheDocument();
-    expect(menu).toContainElement(document.activeElement as HTMLElement);
-    expect(item("hide")).toHaveFocus();
-    expect(item("hide")).toHaveAttribute("aria-keyshortcuts", "H");
+    assert.ok(screen.getByRole("separator").isConnected);
+    assert.ok(menu.contains(document.activeElement as HTMLElement));
+    assert.ok(document.activeElement === item("hide"));
+    assert.equal(item("hide").getAttribute("aria-keyshortcuts"), "H");
   });
 
   it("moves with the Arrow keys (wrapping), Home and End, and over disabled items", () => {
@@ -74,19 +80,19 @@ describe("the context menu", () => {
     open();
     const menu = screen.getByRole("menu");
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(item("isolate")).toHaveFocus();
+    assert.ok(document.activeElement === item("isolate"));
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(item("fit")).toHaveFocus();
+    assert.ok(document.activeElement === item("fit"));
     fireEvent.keyDown(menu, { key: "End" });
-    expect(item("show")).toHaveFocus();
+    assert.ok(document.activeElement === item("show"));
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(item("hide")).toHaveFocus();
+    assert.ok(document.activeElement === item("hide"));
     fireEvent.keyDown(menu, { key: "ArrowUp" });
-    expect(item("show")).toHaveFocus();
+    assert.ok(document.activeElement === item("show"));
     fireEvent.keyDown(menu, { key: "Home" });
-    expect(item("hide")).toHaveFocus();
+    assert.ok(document.activeElement === item("hide"));
     fireEvent.keyDown(menu, { key: "s" });
-    expect(item("show")).toHaveFocus();
+    assert.ok(document.activeElement === item("show"));
   });
 
   it("acts on Enter and Space, closes and returns focus to the invoker", () => {
@@ -94,15 +100,15 @@ describe("the context menu", () => {
     render(<Harness entries={list} />);
     const invoker = open();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
-    expect(run).toHaveBeenCalledWith("hide");
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(invoker).toHaveFocus();
+    assert.deepEqual(run.mock.calls.at(-1)?.arguments, ["hide"]);
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === invoker);
 
     open();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "End" });
     fireEvent.keyDown(screen.getByRole("menu"), { key: " " });
-    expect(run).toHaveBeenLastCalledWith("show");
-    expect(invoker).toHaveFocus();
+    assert.deepEqual(run.mock.calls.at(-1)?.arguments, ["show"]);
+    assert.ok(document.activeElement === invoker);
   });
 
   it("keeps a disabled item focusable, states its reason and does not run it", () => {
@@ -110,46 +116,46 @@ describe("the context menu", () => {
     render(<Harness entries={list} />);
     open();
     const isolate = item("isolate");
-    expect(isolate).toHaveAttribute("aria-disabled", "true");
-    expect(isolate).toHaveAccessibleDescription("Nothing drawable is selected.");
+    assert.equal(isolate.getAttribute("aria-disabled"), "true");
+    assert.equal(document.getElementById(isolate.getAttribute("aria-describedby")!)?.textContent, "Nothing drawable is selected.");
     fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
-    expect(isolate).toHaveFocus();
+    assert.ok(document.activeElement === isolate);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
     fireEvent.click(isolate);
-    expect(run).not.toHaveBeenCalled();
-    expect(screen.getByRole("menu")).toBeInTheDocument();
+    assert.equal(run.mock.callCount(), 0);
+    assert.ok(screen.getByRole("menu").isConnected);
   });
 
   it("closes on Escape with focus back on the invoker, and keeps keys from the surface below", () => {
-    const surfaceKeys = vi.fn();
+    const surfaceKeys = mock.fn();
     render(<div onKeyDown={surfaceKeys}><Harness entries={entries().list} /></div>);
     const invoker = open();
-    surfaceKeys.mockClear();
+    surfaceKeys.mock.resetCalls();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "h" });
     fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(surfaceKeys).not.toHaveBeenCalled();
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(invoker).toHaveFocus();
+    assert.equal(surfaceKeys.mock.callCount(), 0);
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === invoker);
   });
 
   it("closes on Tab and moves to the tab stop after the invoker, and on Shift+Tab to the one before", () => {
-    const surfaceKeys = vi.fn();
+    const surfaceKeys = mock.fn();
     const { list, run } = entries();
     render(<div onKeyDown={surfaceKeys}><Harness entries={list} /></div>);
     open();
-    surfaceKeys.mockClear();
+    surfaceKeys.mock.resetCalls();
     const tab = fireEvent.keyDown(screen.getByRole("menu"), { key: "Tab" });
-    expect(tab).toBe(false);
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByTestId("elsewhere")).toHaveFocus();
+    assert.equal(tab, false);
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === screen.getByTestId("elsewhere"));
     open();
-    surfaceKeys.mockClear();
+    surfaceKeys.mock.resetCalls();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Tab", shiftKey: true });
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(screen.getByTestId("before")).toHaveFocus();
-    expect(surfaceKeys).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === screen.getByTestId("before"));
+    assert.equal(surfaceKeys.mock.callCount(), 0);
+    assert.equal(run.mock.callCount(), 0);
   });
 
   it("closes on a pointer press outside without taking focus back", () => {
@@ -158,8 +164,8 @@ describe("the context menu", () => {
     const elsewhere = screen.getByTestId("elsewhere");
     fireEvent.pointerDown(elsewhere);
     elsewhere.focus();
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(elsewhere).toHaveFocus();
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === elsewhere);
   });
 
   it("runs a clicked item", () => {
@@ -167,8 +173,8 @@ describe("the context menu", () => {
     render(<Harness entries={list} />);
     open();
     fireEvent.click(item("fit"));
-    expect(run).toHaveBeenCalledWith("fit");
-    expect(screen.queryByRole("menu")).toBeNull();
+    assert.deepEqual(run.mock.calls.at(-1)?.arguments, ["fit"]);
+    assert.ok(screen.queryByRole("menu") === null);
   });
 });
 
@@ -209,29 +215,29 @@ describe("focus after a command changes the invoking surface", () => {
     render(<Surface effect="none" />);
     const row = openRowMenu();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
-    expect(row).toHaveFocus();
+    assert.ok(document.activeElement === row);
   });
 
-  it.each(["remove", "hide"] as const)("goes to the surface's stable place when the command %ss the invoker", (effect) => {
+  for (const effect of ["remove", "hide"] as const) it("recovers focus on " + effect, () => {
     render(<Surface effect={effect} />);
     openRowMenu();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
-    expect(document.activeElement).not.toBe(document.body);
-    expect(screen.getByTestId("container")).toHaveFocus();
+    assert.ok(document.activeElement !== document.body);
+    assert.ok(document.activeElement === screen.getByTestId("container"));
   });
 
   it("goes to the shown region that replaced a hidden surface", () => {
     render(<Surface effect="hide-surface" />);
     openRowMenu();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
-    expect(screen.getByTestId("replacement")).toHaveFocus();
+    assert.ok(document.activeElement === screen.getByTestId("replacement"));
   });
 
   it("leaves focus where the command put it", () => {
     render(<Surface effect="focus-editor" />);
     openRowMenu();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
-    expect(screen.getByRole("textbox", { name: "Editor" })).toHaveFocus();
+    assert.ok(document.activeElement === screen.getByRole("textbox", { name: "Editor" }));
   });
 
   it("on Escape after the invoker was removed while the menu was open, goes to the stable place", () => {
@@ -239,7 +245,7 @@ describe("focus after a command changes the invoking surface", () => {
     openRowMenu();
     view.getByTestId("row").remove();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(screen.getByTestId("container")).toHaveFocus();
+    assert.ok(document.activeElement === screen.getByTestId("container"));
   });
 });
 
@@ -288,12 +294,12 @@ function tabFromMenu(backward = false) {
   invoker.focus();
   fireEvent.keyDown(invoker, { key: "F10", shiftKey: true });
   const notPrevented = fireEvent.keyDown(screen.getByRole("menu"), { key: "Tab", shiftKey: backward });
-  expect(screen.queryByRole("menu")).toBeNull();
+  assert.ok(screen.queryByRole("menu") === null);
   return { id: (document.activeElement as HTMLElement).id, notPrevented };
 }
 
 describe("Tab from the menu follows the browser's tab order", () => {
-  it.each([
+  for (const [layout, key, expected] of [
     ["fieldset", "Tab", "after"],
     ["fieldset-link", "Tab", "link"],
     ["radio-unchecked-before", "Shift+Tab", "radio-b"],
@@ -304,16 +310,16 @@ describe("Tab from the menu follows the browser's tab order", () => {
     ["inert", "Tab", "after"],
     ["iframe", "Tab", "frame"],
     ["radio", "Shift+Tab", "before"]
-  ] as const)("in a %s layout, %s reaches #%s", (layout, key, expected) => {
+  ] as const) it([layout, key, expected].join(" "), () => {
     render(<TabPage layout={layout} />);
-    expect(tabFromMenu(key === "Shift+Tab")).toEqual({ id: expected, notPrevented: false });
+    assert.deepEqual(tabFromMenu(key === "Shift+Tab"), { id: expected, notPrevented: false });
   });
 
-  it.each([["edge-last", "Tab"], ["edge-first", "Shift+Tab"]] as const)(
-    "at the document's edge (%s, %s), closes and leaves the browser's own Tab to proceed from the invoker", (layout, key) => {
+  for (const [layout, key] of [["edge-last", "Tab"], ["edge-first", "Shift+Tab"]] as const) it(
+    layout + " leaves " + key + " to the browser", () => {
       render(<TabPage layout={layout} />);
       // jsdom has no default Tab action; the review's WebKit probe shows focus then leaving the web content.
-      expect(tabFromMenu(key === "Shift+Tab")).toEqual({ id: "invoker", notPrevented: true });
+      assert.deepEqual(tabFromMenu(key === "Shift+Tab"), { id: "invoker", notPrevented: true });
     });
 });
 
@@ -365,22 +371,22 @@ describe("focus after unusual commands", () => {
     } finally {
       window.removeEventListener("error", onError);
     }
-    expect(errors).toEqual(["INVENTED_COMMAND_FAILURE"]);
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(document.getElementById("invoker")).toHaveFocus();
+    assert.deepEqual(errors, ["INVENTED_COMMAND_FAILURE"]);
+    assert.ok(screen.queryByRole("menu") === null);
+    assert.ok(document.activeElement === document.getElementById("invoker"));
   });
 
   it("does not keep focus a command put on an element it then hid", () => {
     render(<CommandPage effect="focus-hidden" />);
     runFromMenu();
-    expect(document.activeElement).not.toBe(document.getElementById("invoker"));
-    expect(document.getElementById("replacement")).toHaveFocus();
+    assert.ok(document.activeElement !== document.getElementById("invoker"));
+    assert.ok(document.activeElement === document.getElementById("replacement"));
   });
 
   it("prefers a page region over a tabindex=-1 button when nothing designated is shown", () => {
     render(<CommandPage effect="destructive-neighbour" />);
     runFromMenu();
-    expect(document.getElementById("destructive")).not.toHaveFocus();
-    expect(document.getElementById("replacement")).toHaveFocus();
+    assert.ok(document.activeElement !== document.getElementById("destructive"));
+    assert.ok(document.activeElement === document.getElementById("replacement"));
   });
 });

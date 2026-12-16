@@ -1,10 +1,3 @@
-// Generates src/tokens.css from the product's own token file, src/design/tokens.json.
-//   npm run tokens
-// `cssFrom` is carried over from the design system's generator (DESIGN-SYSTEM/tools/gen.mjs,
-// design system V1.3, tokens 1.2): the same variable naming and the same three theme blocks
-// (light; dark by prefers-color-scheme unless light is forced; dark by the explicit attribute).
-// The product build never reads the design run folder; see src/design/TOKENS_SOURCE.md.
-// src/design/tokens.test.ts asserts that src/tokens.css equals this generator's output.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,14 +50,16 @@ ${themed("dark")}
 
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const TOKENS_JSON = path.join(desktopRoot, "src", "design", "tokens.json");
-export const TOKENS_CSS = path.join(desktopRoot, "src", "tokens.css");
+export const TOKENS_CSS = path.join(desktopRoot, "src", "generated", "tokens.css");
 
 export function generatedCss() {
   return cssFrom(JSON.parse(fs.readFileSync(TOKENS_JSON, "utf8"))) + "\n";
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const css = generatedCss();
-  fs.writeFileSync(TOKENS_CSS, css);
-  console.log("generated src/tokens.css from src/design/tokens.json |", css.split("\n").length - 1, "lines");
+  const target = process.argv[2] ? path.join(process.argv[2], "tokens.css") : TOKENS_CSS;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, css);
+  console.log("generated src/generated/tokens.css from src/design/tokens.json |", css.split("\n").length - 1, "lines");
 }

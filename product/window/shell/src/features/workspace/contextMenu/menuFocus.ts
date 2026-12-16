@@ -1,4 +1,6 @@
-import { canSurfaceRevealNow } from "../surfaceReveal";
+function canSurfaceRevealNow(element: HTMLElement): boolean {
+  return element.checkVisibility();
+}
 
 // B9: where focus goes when a context menu closes. Two questions:
 // - Tab and Shift+Tab: which element would the browser's own Tab have reached from the element
