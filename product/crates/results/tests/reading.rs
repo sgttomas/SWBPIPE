@@ -634,3 +634,21 @@ fn a_second_independent_addition_has_its_own_rules_and_no_registration_order() {
     assert!(Kinds::from_resources([String::from("{")]).is_err());
     assert!(Kinds::from_resources(Vec::new()).is_err());
 }
+
+#[test]
+fn locate_cannot_step_one_beyond_the_last_row() {
+    for count in [0, 1, 2, MAX_PAGE_ROWS, MAX_PAGE_ROWS + 1] {
+        let table = table((0..count).map(value).collect(), ("count", "source", 1));
+        for ordinal in [0, count.saturating_sub(1), count, count + 1, usize::MAX] {
+            let request = Query {
+                locate: Some(ordinal),
+                limit: 1,
+                ..page()
+            };
+            assert_eq!(
+                table.page(&request).unwrap().located,
+                (0..count).find(|i| *i == ordinal)
+            );
+        }
+    }
+}
