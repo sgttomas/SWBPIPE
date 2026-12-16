@@ -2126,6 +2126,7 @@ dependencies = [
  "open_pipe_stress_load_case_algebra",
  "open_pipe_stress_nonlinear_integration",
  "open_pipe_stress_units",
+ "serde",
  "serde_json",
  "sha2",
 ]

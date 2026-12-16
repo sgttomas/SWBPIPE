@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_torsional_moment",
+  "label": "Local torsional moment",
+  "units": {
+    "N*m": {
+      "dimension": "moment",
+      "family": "moment"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "not_applicable",
+  "sign": "Positive right-hand moment about local X on the member. Use the named end vector at i or j and the stated cut face at an interior station. Local X points toward j.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_torsional_moment",
+    "unit": "N*m",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

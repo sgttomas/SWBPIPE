@@ -1,0 +1,30 @@
+{
+  "kind": "nonlinear_support_final_reaction",
+  "label": "Nonlinear support final reaction",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "reaction"
+    },
+    "N*m": {
+      "dimension": "moment",
+      "family": "reaction"
+    }
+  },
+  "axes": "model",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "The reaction on the pipe follows the named model degree of freedom, positive along its axis or by right-hand rotation about it.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_final_reaction",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

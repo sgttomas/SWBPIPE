@@ -1,0 +1,30 @@
+{
+  "kind": "nonlinear_support_final_relative_displacement",
+  "label": "Nonlinear support final relative displacement",
+  "units": {
+    "mm": {
+      "dimension": "length",
+      "family": "displacement"
+    },
+    "rad": {
+      "dimension": "rotation",
+      "family": "rotation"
+    }
+  },
+  "axes": "model",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Pipe displacement less the support ground motion. Positive is along the model axis or by right-hand rotation about it.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_final_relative_displacement",
+    "unit": "mm",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

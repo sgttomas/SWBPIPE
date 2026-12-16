@@ -7,6 +7,7 @@
 //! or code-compliance claims.
 
 mod declared_member_load;
+pub mod reader;
 
 use serde_json::{json, Value};
 
@@ -140,7 +141,8 @@ pub enum RedistributionStatus {
     Tbd,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reference {
     pub ref_type: String,
     pub ref_id: String,
@@ -247,7 +249,8 @@ impl QuantityResult {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ResultMetadata {
     pub component: String,
     pub coordinate_system: String,

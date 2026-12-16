@@ -1,0 +1,26 @@
+{
+  "kind": "connector_pressure_force_v1",
+  "label": "Connector pressure force",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "force"
+    }
+  },
+  "axes": "connector",
+  "place": "connector",
+  "section": "not_applicable",
+  "sign": "Positive generalized action on the connector follows its named axis for force and the right-hand rule for a couple.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "connector_pressure_force_v1",
+    "unit": "N",
+    "entity_ref": "connector-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

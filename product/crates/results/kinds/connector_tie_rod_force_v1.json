@@ -1,0 +1,26 @@
+{
+  "kind": "connector_tie_rod_force_v1",
+  "label": "Connector tie rod force",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "force"
+    }
+  },
+  "axes": "member",
+  "place": "connector",
+  "section": "not_applicable",
+  "sign": "Tension in the rod is positive along the line from the i attachment to the j attachment.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "connector_tie_rod_force_v1",
+    "unit": "N",
+    "entity_ref": "connector-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

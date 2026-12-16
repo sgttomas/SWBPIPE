@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from . import extraction, numbers, prepare, record_move, recovery, replay, straight, worker
+from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
 from .expected import annular, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -64,6 +64,34 @@ def check_publications(before, after):
     require(original and original == candidate, "changed or missing raw benchmark at transfer")
 
 
+def observe_reader(tool, trace):
+    os.chdir(tool.root)
+    bound = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
+    recorded = result_reader.readings(trace, bound["requests"])
+    require(recorded["solves"] == bound["requests"], "one reader observation per recorded request required")
+    trace.rename(trace.with_name("recorded-reads"))
+    references = run(freeze(), (tool,), FAMILIES)
+    independent = result_reader.readings(trace, 1)
+    return references, bound, dict(recorded=recorded, independent=independent)
+
+
+def verify_reader(root, folder, revision, clean, after, recorded, census):
+    source = folder / "reader"
+    prepare.export(root, revision, source)
+    trace = result_reader.instrument(source)
+    profile = prepare.compile_runner(source, folder / "reader-build")
+    tool = Build(source, profile, False)
+    separate(clean, tool)
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        observed, bound, counts = pool.submit(observe_reader, tool, trace).result()
+    require(all(bound[k] == recorded[k] for k in ("requests", "cases", "values")), "reader population differs")
+    check_publications(after, observed)
+    assess(after, observed, census, transfer=True)
+    annular.reconcile(after["details"]["annular"], observed["details"]["annular"], True)
+    supplemental.reconcile(after["details"]["supplemental"], observed["details"]["supplemental"], True)
+    return counts
+
+
 def worker_build(root, revision):
     parts, _ = structure.parse(structure.source(root, revision))
     require(parts["MOD-18"].planned == parts["MOD-19"].planned, "incomplete application transfer")
@@ -71,7 +99,7 @@ def worker_build(root, revision):
 
 
 def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False,
-           through_worker=(False, False)):
+           through_worker=(False, False), read_results=False):
     records_move = extraction.closing(root, old, new) or repeat_extraction or numbers.introduced(root, old, new)
     require(through_worker != (True, False), "solve process lost at head")
     transfer = first_move or records_move or through_worker == (False, True)
@@ -106,6 +134,8 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     reactions = annular.reconcile(before["details"]["annular"], after["details"]["annular"], transfer)
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
     cantilever = straight.run(builds[1])
+    if read_results:
+        counts["result_reader"] = verify_reader(root, folder, new, tools[1], after, recorded, census)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
                 worker=through_worker[1],
                 cantilever=cantilever,
@@ -124,10 +154,11 @@ def main():
         parser.error("Python assertions must be enabled")
     base = args.base or ("HEAD^1" if args.event == "local" else "")
     old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
+    read_results = result_reader.selected(prepare.ROOT, old, new)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
         route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
         result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,
-                        repeat_extraction=args.extraction, through_worker=route)
+                        repeat_extraction=args.extraction, through_worker=route, read_results=read_results)
     print("Numerical change", json.dumps(result, sort_keys=True))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:
@@ -145,6 +176,9 @@ def main():
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
             witnesses = extra["witnesses"]
+            for source, reads in result.get("result_reader", {}).items():
+                out.write(f"\nResult reader ({source}) served {reads['rows']:,} rows in pages "
+                          f"and {reads['indexed']:,} entries in {reads['arrays']:,} arrays.\n")
             out.write(f"\n{witnesses['witnesses']} additional witnesses. "
                       f"{witnesses['controls']['operand']} readings from operands, "
                       f"{witnesses['controls']['input']} calculated from inputs and "
