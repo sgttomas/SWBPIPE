@@ -115,13 +115,12 @@ def _parser(language: str):
 
 @dataclass(frozen=True, slots=True, repr=False)
 class _Original:
-    """Tree edits restore positions but drop node text. Read it from the input at those positions."""
-
     node: object
     source: bytes
 
     @property
     def text(self):
+        # Why: Tree edits restore positions but remove access to the parsed text.
         return self.source[self.node.start_byte:self.node.end_byte]
 
     def __getattr__(self, name):
@@ -141,7 +140,6 @@ class _Original:
 
 
 def _rust_ranges(parser, tree, data):
-    """Give the pinned grammar an unambiguous prefix at the start of a range endpoint."""
     if not re.search(rb"\.\.(?:=|\s*[-*&|</])", data):
         return tree
     ends = []
