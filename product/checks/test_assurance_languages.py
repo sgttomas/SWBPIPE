@@ -507,11 +507,13 @@ export function name(input?:string) { return input ?? ""; }
 export function count(input?:number) { return input ?? 3; }
 export function state(input?:boolean) { return input ?? true; }
 export function tag(input?:"full"|"partial") { return input ?? "partial"; }
+export function anyPresent(input?:{}) { return input ?? "missing"; }
+export function preference(a?:number, b?:number) { return a ?? b ?? 2; }
 """)
     trial = unit / "nullish.test.ts"
     checks = """import {test} from "node:test";
 import {strictEqual as eq} from "node:assert";
-import {rows,name,count,state,tag} from "./index.js";
+import {rows,name,count,state,tag,anyPresent,preference} from "./index.js";
 test("defaults",()=>{
   const a=["data"], b=["other"];
   eq(rows().length,0); eq(rows(undefined,b),b); eq(rows(a,b),a);
@@ -519,11 +521,14 @@ test("defaults",()=>{
   eq(count(),3); eq(count(0),0);
   eq(state(),true); eq(state(false),false);
   eq(tag("full"),"full"); eq(tag(),"partial");
+  eq(anyPresent(),"missing"); eq(anyPresent(0),0); eq(anyPresent(false),false); eq(anyPresent(""),"");
+  eq(preference(),2); eq(preference(0,4),0); eq(preference(undefined,0),0);
 });"""
     trial.write_text(checks)
     report = assurance.run(tmp_path, "local", base, commit(tmp_path))
     selected = {(entry["site"].split(":")[-2], entry["change"]) for entry in report["results"]}
-    assert {("3", "?? to ||"), ("4", "?? to ||")} <= selected
+    assert {("3", "?? to ||"), ("4", "?? to ||"), ("6", "?? to ||")} <= selected
+    assert sum(entry["change"] == "?? to ||" and ":7:" in entry["site"] for entry in report["results"]) == 2
     targets = [entry["site"] for entry in report["results"] if entry["change"] == "always use fallback"]
     assert len(targets) == 4 and report["mutants"] == report["killed"]
     trial.write_text(checks.replace('eq(rows(a,b),a);', 'rows(a,b);').replace('eq(count(0),0);','count(0);'))

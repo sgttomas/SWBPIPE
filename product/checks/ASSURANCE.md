@@ -209,6 +209,14 @@ It tests each occurrence individually, starting from the original bytes.
   An optional receiver can be treated as missing. For a record with a
   Boolean tag, a replacement can construct the other member of the union
   with its required fields.
+- A TypeScript nullish choice normally tries logical OR, grouped to
+  keep a surrounding chain legal. When OR would keep the same present
+  values, the trial evaluates the left operand once but supplies
+  `undefined` to the choice, forcing its fallback. This applies to
+  object and literal string types that admit no falsy primitive, and to
+  strings falling back to the empty string. The compiler checks whether
+  a type accepts zero, empty text, false or zero BigInt. In particular
+  `{}` can accept all four. A trial still has to compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
   by a required property with distinct string tags. The same rule covers
   `typeof` on a simple identifier whose type is exactly `string | number`.

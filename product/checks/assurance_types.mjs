@@ -28,6 +28,17 @@ function constant(type) {
   return null;
 }
 
+function orKeepsPresentValues(checker, type, fallback) {
+  const parts = type.isUnion() ? type.types : [type];
+  const present = parts.filter(t => !(t.flags & nullable));
+  const falsy = [checker.getStringLiteralType(""), checker.getNumberLiteralType(0), checker.getFalseType(),
+    checker.getBigIntLiteralType({negative: false, base10Value: "0"})];
+  return present.length > 0 && present.every(t => {
+    if (t.flags & flags.StringLike && ts.isStringLiteral(fallback) && fallback.text === "") return true;
+    return (t.flags & (flags.Object | flags.StringLiteral)) && !falsy.some(v => checker.isTypeAssignableTo(v, t));
+  });
+}
+
 function inspect(source, checker, bytes) {
   const offsets = [0];
   let size = 0;
@@ -207,6 +218,15 @@ function inspect(source, checker, bytes) {
       const op = value(token);
       const leftType = checker.getTypeAtLocation(left);
       const rightType = checker.getTypeAtLocation(right);
+      if (op === "??") {
+        if (orKeepsPresentValues(checker, leftType, right)) {
+          // Why: Read the original value once and retain its inferred type while forcing the fallback.
+          replace(token, node, "([(" + value(left) + "), void 0][1] ?? (" + value(right) + "))", "always use fallback");
+        } else {
+          // Why: A surrounding nullish expression cannot mix with an unparenthesised logical OR.
+          replace(token, node, "((" + value(left) + ") || (" + value(right) + "))", "?? to ||");
+        }
+      }
       if (op === "=" && ts.isPropertyAccessExpression(left) && left.expression.kind === ts.SyntaxKind.ThisKeyword) {
         const alternate = freshValue(leftType);
         if (alternate !== null && alternate !== value(right)) {
