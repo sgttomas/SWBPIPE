@@ -20,7 +20,7 @@ pub(crate) const CURVED: &str = "curved_bend_macro_element";
 const GEOMETRY_ONLY: &str = "mechanics_geometry_only";
 /// PP's rule for an authored bend angle against the arc's included angle
 /// (`DEC_070_CURVED_BEND_ANGLE_MATCH_TOLERANCE`, relative to max(|φ|, 1)).
-const ANGLE_MATCH: f64 = 1.0e-6;
+pub(crate) const ANGLE_MATCH: f64 = 1.0e-6;
 const REALIZATION_KEYS: &[&str] = &[
     "solver_consumption",
     "flexibility_factor_user_value",
@@ -261,6 +261,10 @@ fn realization_projection(component: &Value) -> Value {
     if out.is_empty() { Value::Null } else { Value::Object(out) }
 }
 
+pub(crate) fn admissible_factor(n: f64) -> bool {
+    n.is_finite() && n > 0.0
+}
+
 /// A user-entered k: `{value, unit: "none"}`, finite and positive (PP's rule).
 fn flexibility(value: Option<&Value>) -> Result<Value, RichError> {
     let refuse = || realize_err(
@@ -271,7 +275,7 @@ fn flexibility(value: Option<&Value>) -> Result<Value, RichError> {
     if value.len() != 2 || value.get("unit").and_then(Value::as_str) != Some("none") {
         return Err(refuse());
     }
-    let k = value.get("value").and_then(Value::as_f64).filter(|k| k.is_finite() && *k > 0.0).ok_or_else(refuse)?;
+    let k = value.get("value").and_then(Value::as_f64).filter(|k| admissible_factor(*k)).ok_or_else(refuse)?;
     Ok(json!({"value": k, "unit": "none"}))
 }
 
@@ -286,7 +290,7 @@ fn directional_pair(fields: &Map<String, Value>) -> Result<Option<(Value, Value)
     let factor = |value: &Value| -> Result<Value, RichError> {
         let value = value.as_object().ok_or_else(refuse)?;
         let unit = value.get("unit").and_then(Value::as_str).filter(|u| matches!(*u, "1" | "none")).ok_or_else(refuse)?;
-        let i = value.get("value").and_then(Value::as_f64).filter(|i| i.is_finite() && *i > 0.0).ok_or_else(refuse)?;
+        let i = value.get("value").and_then(Value::as_f64).filter(|i| admissible_factor(*i)).ok_or_else(refuse)?;
         if value.len() != 2 {
             return Err(refuse());
         }
@@ -756,4 +760,29 @@ pub(crate) fn insert_at_corner(model: &Value, intent: &Value) -> Result<Geometry
         .chain(line_row)
         .collect(),
     })
+}
+
+#[cfg(test)]
+mod factor_tests {
+    use super::*;
+
+    #[test]
+    fn the_earlier_flexibility_and_pair_readers_share_the_native_factor_limits() {
+        for invalid in [f64::NEG_INFINITY, -1., -0., 0., f64::NAN, f64::INFINITY] {
+            assert!(!admissible_factor(invalid));
+        }
+        for n in [f64::from_bits(1), 0.6, 1., 1e80, f64::MAX] {
+            assert!(admissible_factor(n));
+            let k = json!({"value":n,"unit":"none"});
+            assert_eq!(flexibility(Some(&k)).unwrap(), k);
+            let ip = json!({"value":n,"unit":"1"});
+            let pair = json!({(SIF_IN_PLANE):ip,(SIF_OUT_OF_PLANE):k});
+            assert_eq!(directional_pair(pair.as_object().unwrap()).unwrap(), Some((ip, k)));
+        }
+        for bad in [json!({"value":0.,"unit":"none"}), json!({"value":-1.,"unit":"none"})] {
+            assert!(flexibility(Some(&bad)).is_err());
+            let pair = json!({(SIF_IN_PLANE):bad,(SIF_OUT_OF_PLANE):{"value":1.,"unit":"1"}});
+            assert!(directional_pair(pair.as_object().unwrap()).is_err());
+        }
+    }
 }

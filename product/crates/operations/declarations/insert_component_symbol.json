@@ -1,0 +1,44 @@
+{
+  "name": "insert_component_symbol",
+  "description": "Place a component using its actual typed endpoints, geometry and entered modifiers.",
+  "effect": {
+    "action": "create",
+    "record": [
+      "bend",
+      "tee",
+      "branch",
+      "reducer",
+      "valve",
+      "flange",
+      "rigid",
+      "expansion_joint"
+    ]
+  },
+  "example": {
+    "target": "elbow",
+    "record": "bend",
+    "position": 0,
+    "values": {
+      "from_node": "origin",
+      "to_node": "end",
+      "geometry_source": "Invented geometry",
+      "radius": {
+        "value": 1,
+        "unit": "m"
+      },
+      "angle": {
+        "value": 180,
+        "unit": "deg"
+      },
+      "modifier_source": "Hand-entered factors",
+      "flexibility_in_plane": {
+        "value": 1.2,
+        "unit": "1"
+      },
+      "flexibility_out_of_plane": {
+        "value": 1.4,
+        "unit": "1"
+      }
+    }
+  }
+}

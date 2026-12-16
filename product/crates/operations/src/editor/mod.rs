@@ -3,12 +3,14 @@
 mod authoring;
 mod catalogue;
 mod choices;
+mod component;
 mod creation;
 mod fields;
+mod joint;
 mod support;
 use catalogue::{Edit, ModelEdit};
 
-pub use catalogue::{Action, Arguments, Catalogue, Definition, Values};
+pub use catalogue::{Action, Arguments, Catalogue, Definition, RecordKinds, Values};
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{
     Attribution, Author, Datum, Draft, Entry, Field, Model, Origin, Record,

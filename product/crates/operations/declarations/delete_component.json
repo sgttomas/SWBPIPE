@@ -1,0 +1,25 @@
+{
+  "name": "delete_component",
+  "description": "Remove a component and its own intensifications while keeping the rest of its line.",
+  "effect": {
+    "action": "delete",
+    "record": [
+      "bend",
+      "tee",
+      "branch",
+      "reducer",
+      "valve",
+      "flange",
+      "rigid",
+      "expansion_joint",
+      "olet",
+      "instrument",
+      "cap",
+      "unclassified"
+    ]
+  },
+  "example": {
+    "target": "fitting",
+    "record": "bend"
+  }
+}

@@ -180,6 +180,62 @@ redistribution status and optional notice. Recording a reference neither
 opens the pack nor establishes that its contents match. Removing it
 leaves the pack itself untouched.
 
+## Fittings and intensification
+
+`insert_component_symbol` takes the element kind in `record`. Place a
+bend, tee, branch, reducer, valve, flange, rigid element or expansion
+joint between two existing nodes. Supply the geometry and its source.
+The editor checks stated length, area, angle, material, section, weight
+and layer inputs in their working units. When supplied, a local y
+direction or an offset needs all three components.
+
+A bend's radius and angle must fit its chord. The editor compares the
+included angle using the same tolerance as the earlier bend check.
+A station on a bend with a stated angle and radius is measured along
+the arc. If an imported draft lacks these inputs the length is still
+unknown. Completing the geometry rechecks its existing stations.
+
+Enter both bend flexibility factors with their source. A branch can
+have a separate flexibility factor. A rigid body has its own weight,
+centre of gravity, end sizes, length and stiffness reference. A scale
+or an entered stiffness also needs a modifier source. On a reducer
+the eccentric offset, layout offset and centre of gravity are separate
+vectors. Use `set_field` for changes. Unsupported nested modifier,
+realization and mechanics objects fail the whole request.
+
+`create_intensification` takes an element, a place and the factors in
+both planes. Use `start`, `end` or `along` with a distance for the last
+of these. The `header` and `branch` places identify different sides of a
+branch connection. Each pair has its own identity. Deleting a component
+removes its pairs and releases its line membership. The receipt holds
+the original records and positions. A remaining reference, for example
+an attached point action, blocks the deletion. To delete a straight
+pipe that still has factors, remove those factors first.
+
+## Expansion joints
+
+Create the straight span and the frames the joint uses. A frame or tie
+rod is a separate record created with `create_joint_input`. A joint names
+its span, two end frames and its own frame. Only one joint can replace a
+span. Its end nodes must match the span in either order.
+
+Enter the installed temperature, calibration, reference state, offsets,
+reference motions and every work coefficient described in the
+[model format](../model-records/MODEL.md). The rotation scale is one
+radian. State the pressure model and hardware explicitly. An effective
+area needs its basis and source. Explicit rods require a nonempty list
+of rod identities. An untied joint omits the list.
+
+The editor checks the individual fields of a standalone frame or rod.
+When a joint uses them, the frame kernel checks the assembled axes,
+coupled stiffness matrix, reference load and rods together. Even a
+prestressed joint must have a representable reference load. A change
+to a linked frame, rod or endpoint rechecks the assembly. An imported
+component with a single endpoint has no chord to check. An unassigned
+joint with both ends has a chord but no replacement span to assemble.
+The check constructs the element without solving a load case.
+Use `delete_joint_input` to remove an unused frame or rod.
+
 ## Adding an operation
 
 A declaration carries one unique operation name, its description,
@@ -193,6 +249,10 @@ replacement document, set an origin, write a kept attribute, or choose
 an asset path. A second document validates its own entries on a private
 copy. A provider must keep copies independent and do no file I/O in a
 write or validation method.
+
+A creation or deletion declaration gives either one fixed record kind
+or a nonempty list of distinct kinds. For a list, each call and the
+example must name its choice in `record`. For a fixed kind, omit it.
 
 The example check builds a native test executable in a disposable copy
 of the workspace. It adds and removes two sample declarations in both

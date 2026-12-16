@@ -37,6 +37,16 @@ pub(super) fn modify(
         "section" => &["outside_diameter", "wall_thickness", "area"],
         "material" => &["density"],
         "pipe" => &["material"],
+        name if super::component::is_component(name) => &[
+            "material",
+            "section",
+            "outlet_section",
+            "branch_section",
+            "outlet_outside_diameter",
+            "outlet_wall_thickness",
+            "run_size",
+            "header_size",
+        ],
         _ => &[],
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
@@ -64,7 +74,7 @@ pub(super) fn modify(
         }
     }
     if affects_weight {
-        if kind == "pipe" {
+        if kind != "section" && kind != "material" {
             invalidate_weight(row);
         } else {
             let links: &[&str] = if kind == "section" {
@@ -136,18 +146,20 @@ fn measurable_incident(model: &Model, member: &Record, node: &Record) -> bool {
 fn check_incident_spans(model: &Model, node: &Record) -> Result<(), String> {
     creation::position(node)?;
     let mut incident = BTreeSet::new();
-    for pipe in &model.records().records {
-        if pipe.kind != "pipe" {
-            continue;
-        }
-        if measurable_incident(model, pipe, node) {
-            let oriented = ["local_y_x", "local_y_y", "local_y_z"]
-                .iter()
-                .any(|key| pipe.entered(key).is_some());
-            creation::span(model, pipe, oriented)?;
-            incident.insert(pipe.id.as_str());
+    for member in &model.records().records {
+        if measurable_incident(model, member, node) {
+            super::component::check_span(model, member)?;
+            if member.kind == "pipe" {
+                incident.insert(member.id.as_str());
+            } else if member.text("replaces_span").is_some() {
+                super::joint::check(model, member)?;
+            }
         }
     }
+    check_stations(model, &incident)
+}
+
+fn check_stations(model: &Model, incident: &BTreeSet<&str>) -> Result<(), String> {
     for action in &model.records().records {
         if let Some(id) = action.text("element").filter(|id| incident.contains(id)) {
             let limits: &[&str] = match action.kind.as_str() {
@@ -197,6 +209,15 @@ pub(super) fn check(
         "node" => check_incident_spans(model, row),
         "pipe" => creation::pipe(model, row),
         "support" => check_restraints(model, row),
+        "joint_axes" | "tie_rod" => super::joint::input(model, row),
+        "intensification" => super::component::intensification(model, row),
+        kind if super::component::is_component(kind) => {
+            super::component::check(model, row)?;
+            if kind == "bend" {
+                check_stations(model, &BTreeSet::from([row.id.as_str()]))?;
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }

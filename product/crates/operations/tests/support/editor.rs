@@ -56,6 +56,20 @@ pub fn document() -> Model {
                 "outside_diameter":q(180.,"mm"),"wall_thickness":q(8.,"mm")}},
             {"kind":"pipe","id":"bound-pipe","source":person,"kept":kept("bound-attr"),"fields":{
                 "section":field(json!("bound-size"))}},
+            {"kind":"joint_axes","id":"spare-frame","source":person,"fields":{
+                "xx":q(1.,"1"),"xy":q(0.,"1"),"xz":q(0.,"1"),
+                "yx":q(0.,"1"),"yy":q(1.,"1"),"yz":q(0.,"1"),
+                "zx":q(0.,"1"),"zy":q(0.,"1"),"zz":q(1.,"1")}},
+            {"kind":"node","id":"bend-start","source":person,"fields":{"x":q(0.,"m"),"y":q(4.,"m"),"z":q(0.,"m")}},
+            {"kind":"node","id":"bend-end","source":person,"fields":{"x":q(2.,"m"),"y":q(4.,"m"),"z":q(0.,"m")}},
+            {"kind":"bend","id":"fitting","source":person,"kept":kept("original-elbow"),"fields":{
+                "from_node":field(json!("bend-start")),"to_node":field(json!("bend-end")),
+                "geometry_source":field(json!("Invented bend")),"radius":q(1.,"m"),"angle":q(180.,"deg"),
+                "flexibility_in_plane":q(1.2,"1"),"flexibility_out_of_plane":q(1.1,"1"),
+                "modifier_source":field(json!("Entered test factors"))}},
+            {"kind":"intensification","id":"original-factors","source":person,"fields":{
+                "element":field(json!("fitting")),"place":field(json!("start")),
+                "in_plane":q(1.25,"1"),"out_of_plane":q(1.35,"1")}},
             {"kind":"rule_pack_ref","id":"earlier-pack","source":person,"fields":{
                 "name":field(json!("Invented pack")),"version":field(json!("1")),
                 "checksum":field(json!("a".repeat(64))),
