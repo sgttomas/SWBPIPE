@@ -12,7 +12,7 @@ import re
 
 from tree_sitter import Node
 
-from .assurance_rust import rust_test
+from .assurance_rust import COMMENTS, attributes, rust_test
 from .hygiene import parse_source
 
 
@@ -116,6 +116,28 @@ EXPRESSION_MACROS = {
     b"write", b"writeln", b"dbg", b"unreachable",
 }
 DEFAULT_VALUE_TYPE = rb"(?:[ui](?:8|16|32|64|128|size)|bool|f32|f64|String)"
+HANDLER = rb"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*"
+HANDLERS = re.compile(rb"\[\s*" + HANDLER + rb"(?:\s*,\s*" + HANDLER + rb")*\s*,?\s*\]")
+CONST_CELL = re.compile(
+    rb"\s*static\s+[A-Za-z_]\w*\s*:\s*Cell\s*<\s*(?:bool|[iu]64)\s*>\s*=\s*"
+    rb"const\s*\{\s*Cell::new\(\s*(?:true|false|[0-9]+)\s*\)\s*\}\s*"
+)
+
+
+def static_cells(node):
+    if node.child_by_field_name("macro").text != b"::std::thread_local":
+        return False
+    body = node.named_children[-1].text
+    if not body.startswith(b"{") or not body.endswith(b"}"):
+        return False
+    fields = body[1:-1].strip().split(b";")
+    return len(fields) > 1 and not fields[-1] and all(CONST_CELL.fullmatch(f) for f in fields[:-1])
+
+
+def desktop_invocation(name, body):
+    if name == b"::tauri::generate_context":
+        return bool(re.fullmatch(rb"\(\s*\)", body))
+    return name == b"::tauri::generate_handler" and bool(HANDLERS.fullmatch(body))
 
 
 def expression_tree(path, data, added):
@@ -136,12 +158,13 @@ def expression_tree(path, data, added):
                 if node.type != "macro_invocation":
                     pending.extend(node.named_children)
                     continue
-                name = node.child_by_field_name("macro").text.split(b"::")[-1]
-                if name not in EXPRESSION_MACROS:
-                    continue
+                qualified = node.child_by_field_name("macro").text
+                name = qualified.split(b"::")[-1]
                 group = node.named_children[-1]
                 if group.type != "token_tree":
                     raise ValueError("unrecognized macro body")
+                if name not in EXPRESSION_MACROS and not desktop_invocation(qualified, group.text):
+                    continue
                 bang = next(c for c in node.children if c.type == "!")
                 buffer[bang.start_byte] = ord(" ")
                 buffer[group.start_byte] = ord("(")
@@ -558,6 +581,19 @@ class Source:
             taken = self.hit("branch", line(node), "unmatched")
             self.insert(body.end_byte - 1, (";break;" if arms else "") + "default:" + taken + ";")
 
+    def statement_start(self, target):
+        start = target.start_byte
+        guards = []
+        if self.rust:
+            for item in attributes(target):
+                attr = next(n for n in item.named_children if n.type == "attribute")
+                name = next(c for c in attr.named_children if c.type not in COMMENTS).text
+                if name in {b"cfg", b"cfg_attr"}:
+                    guards.append(self.data[item.start_byte:item.end_byte])
+                start = item.start_byte
+        # Why: An inserted statement would take the original's attributes and unguard its body.
+        return start, b"".join(reversed(guards))
+
     def token(self, node, site):
         if site is None or node.type in {"{", "}", ";", ",", "(", ")", "[", "]", "else"}:
             return
@@ -571,7 +607,8 @@ class Source:
             self.sites.add(key)
             self.fallback_site(target, mode, node)
             if mode == "statement":
-                self.insert(target.start_byte, code + ";")
+                start, prefix = self.statement_start(target)
+                self.insert(start, prefix.decode() + code + ";")
             else:
                 self.enter(target, code)
         self.mutate(node)
@@ -587,6 +624,10 @@ class Source:
             start += int(target.type in {"block", "statement_block"})
             end = start
             replacement = b'panic!("interrupted");' if self.rust else b'throw new Error("interrupted");'
+            if mode == "statement" and start == target.start_byte:
+                start, prefix = self.statement_start(target)
+                end = start
+                replacement = prefix + replacement
         else:
             if self.rust:
                 replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
@@ -751,6 +792,8 @@ class Source:
                                            b"(" + self.data[arg.start_byte:arg.end_byte] + b")",
                                            line(node), node.start_point.column + 1, label="omit object freeze"))
                 self.ordinary.add(self.context[-1] if self.context else None)
+        if kind == "macro_invocation" and static_cells(node):
+            return
         if kind in {"macro_definition", "macro_invocation"}:
             raise ValueError(f"{self.path}:{line(node)}: unsupported unexpanded macro")
         if kind in {"decorator", "with_statement", "internal_module", "enum_declaration"}:

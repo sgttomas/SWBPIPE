@@ -18,9 +18,10 @@ or write reports into the checkout.
 
 When Rust tests run, the same export also stages the committed
 `fixtures/`, `schemas/`, `validation/references/` and
-`validation/evidence/` trees and Rust source files elsewhere in the
-repository. This preserves the relative paths used by compile-time
-includes, runtime file reads and repository-wide source inspections.
+`validation/evidence/` trees, the desktop bundle's `docs/THIRD_PARTY_NOTICES.md`
+and Rust source files elsewhere in the repository. This preserves the
+relative paths used by compile-time includes, runtime file reads and
+repository-wide source inspections.
 A native export rejects symbolic links and submodules anywhere in the
 committed tree before filtering paths. Either could hide a directory
 of Rust sources from the inspection. Staging test inputs does not add build units,
@@ -83,6 +84,12 @@ check to prove an unchanged move. Copies, additions and edits fail as
 unrecognized product source. The source hygiene and policy checks
 still apply to moved tools.
 
+For the app's HTML bootstrap the reader accepts only the document type,
+UTF-8 declaration, language, structural tags and plain text. Scripts,
+event handlers, links and unknown markup stop the run. A macOS icon
+must contain PNG entries with matching bounds and checksums. Both
+checks read the committed bytes of regular, non-executable files.
+
 Pure type declarations, comments and compile-time
 constant definitions do not execute. A static named export such as
 `export {add} from "./add.js"` establishes a binding. It has no local
@@ -116,7 +123,13 @@ the initializer and the function body to distinguish a supplied value.
 
 The Rust planner parses expression arguments of known macros such as
 `format!` and `vec!` as expressions at the same byte positions. It keeps
-the original macro invocation when running code. Unexpanded macros without
+the original macro invocation when running code. This includes the
+fully qualified Tauri context call without arguments and the handler
+registration call with a list of Rust paths. Coverage measures the
+calls. On conditional statements the probe and any inserted interruption
+use the statement's configuration guards. Static thread cells in
+`::std::thread_local!` require literal constant initializers. Other
+initializers stop the run. Unexpanded macros without
 a supported argument grammar fail explicitly. The probe build removes
 `const` on a changed Rust function so that a runtime invocation can record
 hits. A call that requires that function in a compile-time context can
