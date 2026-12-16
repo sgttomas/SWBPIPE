@@ -46,7 +46,6 @@ fn same(expected: &ResultItem, actual: &Row) {
             .as_ref()
             .map(|b| b.stiffness_scale.to_bits())
     );
-    // Compare the two public descriptions independently of the adapter above.
     assert_eq!(
         serde_json::to_value(expected).unwrap(),
         serde_json::to_value(actual).unwrap()
@@ -115,7 +114,6 @@ pub(super) fn read(mut envelope: MechanicsEnvelope) -> MechanicsEnvelope {
         }
     }
     assert_eq!(returned.len(), count);
-    // The independent comparisons receive the readings, including page-only input records.
     for (item, value) in envelope.results.iter_mut().zip(returned) {
         item.value = value;
     }
