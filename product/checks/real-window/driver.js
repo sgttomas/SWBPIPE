@@ -163,6 +163,11 @@
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
+      if (plan.window === "product") {
+        const request = new TextEncoder().encode(JSON.stringify({ id: "identify", request: "window-check", arguments: {} }));
+        const list = await call("read_capabilities", request);
+        report.identity = { title: document.title, capabilities: Object.keys(list).sort() };
+      }
       for (const step of plan.steps) {
         const outcome = await perform(step);
         report.steps.push(outcome);

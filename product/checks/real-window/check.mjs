@@ -7,7 +7,9 @@ import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce, windowLaunchFailures } from "./launch-outcome.mjs";
 import { ledger as ledgerRows, registers, report, requirements } from "./report.mjs";
-import { buildWindow, HERE, meets, ROOT, run } from "./run.mjs";
+import { buildWindow, discover, HERE, meets, ROOT, run } from "./run.mjs";
+import { createHash } from "node:crypto";
+import { installProduct } from "./product.mjs";
 
 const checked = [];
 const problems = [];
@@ -112,6 +114,14 @@ async function main() {
     const app = path.join(work, "real-window-check");
     copyFileSync(buildWindow({ targetDir }), app);
 
+    let refused = false;
+    try {
+      installProduct({ app, sha256: createHash("sha256").update(readFileSync(app)).digest("hex") }, path.join(work, "substitution"));
+    } catch (error) {
+      refused = error.message.includes("Missing product test hook or command");
+    }
+    expect("the purpose-built application cannot serve as the product", refused);
+
     const invocation = newNonce();
     const results = await run({ app, stepsDir: path.join(HERE, "steps"), head, invocation });
     expect("every repository step passes in the real window", passedAll(results));
@@ -182,6 +192,20 @@ async function main() {
     const blind = await run({ app: hookless, head, invocation: newNonce(), limitMs: 8000,
       stepsDir: withSteps(work, { "DEL-99-97/one.json": { steps: [read("hookless", "Count", "0")] } }, { fresh: true }) });
     expect("a window built without the test-only hook cannot pass", !passedAll(blind) && blind.launches.every((entry) => entry.failures.length));
+
+    const productFiles = discover(path.join(HERE, "steps")).filter(file => file.target === "product");
+    if (productFiles.length) {
+      const expected = productFiles.flatMap(file => file.steps.filter(step => !step.restart));
+      const result = spawnSync("python3", ["-B", "-m", "product.checks.real-window.product"], {
+        cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
+      });
+      const lines = result.stdout.trim().split("\n");
+      const summary = lines.pop();
+      for (const line of lines) console.log(line);
+      if (result.status !== 0) throw Error(`Product-window check failed: ${summary}`);
+      const counts = JSON.parse(summary);
+      expect("every product step ran at this head", counts.passed === expected.length && counts.failed === 0 && counts.skipped === 0);
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

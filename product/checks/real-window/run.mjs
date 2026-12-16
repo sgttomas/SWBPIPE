@@ -9,6 +9,7 @@ import { callTool } from "./client.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
+import { installProduct, productFailures } from "./product.mjs";
 import { serveStub } from "./stub.mjs";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,11 @@ export function discover(stepsDir) {
     for (const entry of readdirSync(path.join(stepsDir, piece.name), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) throw new Error(`steps/${piece.name}/${entry.name}: not a step file`);
       const file = `steps/${piece.name}/${entry.name}`;
-      files.push({ piece: piece.name, file, steps: validSteps(file, JSON.parse(readFileSync(path.join(stepsDir, piece.name, entry.name), "utf8"))) });
+      const document = JSON.parse(readFileSync(path.join(stepsDir, piece.name, entry.name), "utf8"));
+      const target = document.window ?? "purpose-built";
+      if (!["purpose-built", "product"].includes(target)) throw Error(`${file}: unknown window`);
+      if (target === "product" && piece.name === "DEL-01-04") throw Error(`${file}: a runner test cannot demonstrate the product`);
+      files.push({ piece: piece.name, file, target, steps: validSteps(file, document) });
     }
   }
   if (!files.length) throw new Error("no step files");
@@ -53,6 +58,9 @@ function validSteps(file, document) {
     for (const key of Object.keys(step)) if (!STEP_FIELDS.has(key)) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
+    if (document.window === "product" && !Object.hasOwn(step, "read")) {
+      throw Error(`${file} ${step.id}: a product step requires a window observation`);
+    }
     if (Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
     const actions = ["click", "enter", "select"].filter(key => Object.hasOwn(step, key));
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
@@ -161,15 +169,38 @@ async function runCall(step, stub, call) {
  * Run every step file under `stepsDir` against the window executable `app` and return the results document.
  * Each launch gets its own nonce and report path in a fresh run folder; each scenario a fresh home.
  */
-export async function run({ app, stepsDir, head, invocation, withStub = true, homeRoot = os.tmpdir(), log = console.log, launch = judgedLaunch, limitMs, call = callTool }) {
-  const files = discover(stepsDir);
+export function run(options) {
+  return execute(options);
+}
+
+export function runProduct({ build, head, invocation, stepsDir, homeRoot, log }) {
+  if (build?.head !== head || !/^[0-9a-f]{40}$/.test(head) || !nonempty(invocation) || build.invocation !== invocation) {
+    throw Error("The product build belongs to another invocation or revision");
+  }
+  return execute({ head, invocation, stepsDir, homeRoot, log, withStub: false }, build);
+}
+
+async function execute({ app, stepsDir, head, invocation, withStub = true, homeRoot = os.tmpdir(), log = console.log,
+  launch = judgedLaunch, limitMs, call = callTool }, build) {
+  const window = build ? "product" : "purpose-built";
+  const files = discover(stepsDir).filter(file => file.target === window);
+  if (!files.length) throw Error("No steps for the " + window + " window");
+  if (build) {
+    const first = files.findIndex(item => item.file === "steps/DEL-10-06/opening.json");
+    if (first < 0) throw Error("Missing the first product step in DEL-10-06/opening.json");
+    files.unshift(...files.splice(first, 1));
+  }
   const runDir = mkdtempSync(path.join(homeRoot, "swbpipe-real-window-run-"));
-  const copy = path.join(runDir, "real-window-check");
-  copyFileSync(app, copy);
-  chmodSync(copy, 0o755);
-  const stub = withStub ? await serveStub() : null;
-  const results = { schema: "swbpipe-real-window-results/v1", window: "purpose-built", head, invocation, launches: [], steps: [] };
+  const results = { schema: "swbpipe-real-window-results/v1", window, head, invocation, launches: [], steps: [] };
+  let stub;
   try {
+    const driver = path.join(HERE, "driver.js");
+    const copy = build ? installProduct(build, runDir) : path.join(runDir, "real-window-check");
+    if (!build) {
+      copyFileSync(app, copy);
+      chmodSync(copy, 0o755);
+    }
+    if (withStub) stub = await serveStub();
     let number = 0;
     for (const { piece, file, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
@@ -181,14 +212,16 @@ export async function run({ app, stepsDir, head, invocation, withStub = true, ho
           let report = null;
           if (planned.steps.length) {
             number += 1;
-            const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending,
+            const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
               steps: planned.steps.map(actionOf) };
-            const outcome = await launch({ app: copy, home, tmpdir, driver: path.join(HERE, "driver.js"), plan,
+            const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
+            if (build) failures = [...failures, ...productFailures(plan, report)];
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);
-            results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures });
+            results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
+              ...(build && { executable: build.sha256, identity: report?.identity }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }
           for (const step of planned.steps) {

@@ -5,6 +5,18 @@
       "argv": ["node", "product/checks/real-window/check.mjs"],
       "inputs": [
         "product/checks/real-window/**",
+        "product/checks/assurance_run.py",
+        "product/checks/workspace.py",
+        "product/checks/verdict.py",
+        "product/app/**",
+        "product/crates/**",
+        "product/window/**",
+        "product/package.json",
+        "product/package-lock.json",
+        "product/tsconfig.json",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "docs/THIRD_PARTY_NOTICES.md",
         "docs/PRD.md",
         "execution/_Decomposition/ScopeLedger.csv",
         "execution/_Decomposition/Deliverables.csv"
