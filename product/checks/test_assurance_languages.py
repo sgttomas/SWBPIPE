@@ -462,3 +462,32 @@ test("typed",()=>{
     assert {i.site for i in issues if i.kind == "survivor"} == {
         f"product/window/tables/index.ts:2:{line.index(token)+1}" for token in ("===", '"string"')
     }
+
+def test_interruptions_preserve_guarded_uses_and_inferred_record_types(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function deliver(target?: {send():void}) {
+  if (target) target.send();
+}
+export const wrap = (point: {x:number}) => ({point});
+export function use(point: {x:number}) { return wrap(point).point.x; }
+""")
+    trial = unit / "interrupt.test.ts"
+    trial.write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {deliver,use} from "./index.js";
+test("submit",()=>{
+  let calls=0;
+  deliver();
+  deliver({send:()=>{calls++;}});
+  eq(calls,1);
+  eq(use({x:3}),3);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 2
+    assert report["mutants"] == report["killed"] == 1
+    trial.write_text('import {test} from "node:test"; test("unrelated",()=>{});')
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["interruptions"] == 2 and weak["interrupted"] == 0
+    assert sum(i.kind == "interruption-survivor" for i in issues) == 2
+    assert weak["mutants"] == 1 and weak["killed"] == 0
