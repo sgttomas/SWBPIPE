@@ -15,6 +15,9 @@ export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
+const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
+const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select"]);
+const nonempty = value => typeof value === "string" && value.trim() !== "";
 
 /** Every step file under `stepsDir`, found by walking it: one folder per piece, named for that piece. */
 export function discover(stepsDir) {
@@ -36,7 +39,7 @@ function validSteps(file, document) {
   if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
   const ids = new Set();
   let afterRestart = false;
-  let observedSince = true;
+  let observedSince = false;
   for (const step of steps) {
     if (Object.hasOwn(step, "restart")) {
       if (!ENDINGS.has(step.restart) || Object.keys(step).length !== 1) throw new Error(`${file}: a restart is {"restart": "quit" | "kill"}`);
@@ -47,10 +50,26 @@ function validSteps(file, document) {
     }
     if (typeof step.id !== "string" || !step.id || ids.has(step.id)) throw new Error(`${file}: each step needs a unique id`);
     ids.add(step.id);
+    for (const key of Object.keys(step)) if (!STEP_FIELDS.has(key)) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
     if (Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
-    if (step.read !== undefined) observedSince = true;
+    const actions = ["click", "enter", "select"].filter(key => Object.hasOwn(step, key));
+    if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
+    const action = actions[0];
+    if (action === "click" && !nonempty(step.click)) throw new Error(`${file} ${step.id}: missing button name`);
+    if (action === "enter" || action === "select") {
+      const target = step[action];
+      if (!nonempty(target?.label) || typeof target.text !== "string" || Object.keys(target).length !== 2) {
+        throw new Error(`${file} ${step.id}: ${action} needs a label and text`);
+      }
+    }
+    if (step.read !== undefined) {
+      if (!nonempty(step.read) && !(INVENTORIES.has(step.read?.list) && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
+        throw new Error(`${file} ${step.id}: expected a label or a window list with an expected array`);
+      }
+      observedSince = true;
+    }
   }
   if (afterRestart && !observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
   return steps;
@@ -84,6 +103,26 @@ export function meets(expect, observed, pid) {
 export function falsify(expect, pid) {
   if (typeof expect === "string") return `${expect} (falsified)`;
   return String((pid ?? 0) + 1);
+}
+
+/** The webview's instruction. Expected values stay in the parent process. */
+export function actionOf({ id, click, enter, select, read }) {
+  return { id, click, enter, select, read };
+}
+
+export function judgeRead(step, done, pid, failures) {
+  const list = step.read?.list;
+  const label = list ? `Window ${list}` : step.read;
+  const expect = list ? JSON.stringify(step.expect) : step.expect;
+  const matching = done?.observed?.filter(entry => entry.label === label) ?? [];
+  const observed = matching.length === 1 ? matching[0] : null;
+  const reason = failures[0] ?? done?.error ?? (observed ? null : matching.length ? "ambiguous window result" : "nothing read from the window");
+  const falsified = observed ? (meets(expect, { ...observed, value: falsify(expect, pid) }, pid) ? "passed" : "failed") : null;
+  const met = reason === null && meets(expect, observed, pid);
+  const passed = met && falsified === "failed";
+  return { passed, falsified,
+    reason: reason ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : `read ${JSON.stringify(observed.value)}`),
+    observed: observed ? [{ label, value: observed.value, expected: typeof expect === "string" ? expect : String(pid), falsified }] : [] };
 }
 
 /** Build the window, with its test-only hook unless `hook` is false, and return the executable cargo reports. */
@@ -143,7 +182,7 @@ export async function run({ app, stepsDir, head, invocation, withStub = true, ho
           if (planned.steps.length) {
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending,
-              steps: planned.steps.map(({ id, click, read }) => ({ id, click, read })) };
+              steps: planned.steps.map(actionOf) };
             const outcome = await launch({ app: copy, home, tmpdir, driver: path.join(HERE, "driver.js"), plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
@@ -153,16 +192,8 @@ export async function run({ app, stepsDir, head, invocation, withStub = true, ho
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }
           for (const step of planned.steps) {
-            const done = report?.steps?.find((entry) => entry.id === step.id);
-            const observed = done?.observed?.find((entry) => entry.label === step.read);
-            const reason = failures[0] ?? done?.error ?? (observed ? null : "nothing read from the window");
-            const falsified = observed ? (meets(step.expect, { ...observed, value: falsify(step.expect, pid) }, pid) ? "passed" : "failed") : null;
-            const met = reason === null && meets(step.expect, observed, pid);
-            const passed = met && falsified === "failed";
-            record(results, log, { piece, file, step, passed,
-              reason: reason ?? (passed ? null : met ? "the step does not fail when its outcome is falsified" : `read ${JSON.stringify(observed.value)}`),
-              observed: observed ? [{ label: observed.label, value: observed.value, expected: typeof step.expect === "string" ? step.expect : String(pid), falsified }] : [],
-              falsified });
+            const done = report?.steps?.filter(entry => entry.id === step.id) ?? [];
+            record(results, log, { piece, file, step, ...judgeRead(step, done.length === 1 ? done[0] : null, pid, failures) });
           }
           for (const step of planned.calls) {
             const outcome = await runCall(step, stub, call);
@@ -186,7 +217,7 @@ export async function run({ app, stepsDir, head, invocation, withStub = true, ho
   return results;
 }
 
-function record(results, log, { piece, file, step, passed, reason, observed, falsified }) {
+export function record(results, log, { piece, file, step, passed, reason, observed, falsified }) {
   results.steps.push({ file, piece, id: step.id, requirements: step.requirements, items: step.items,
     status: passed ? "passed" : "failed", observed, falsified, reason });
   log(`step ${file} ${step.id}: ${passed ? "passed" : `not met (${reason})`}`);
