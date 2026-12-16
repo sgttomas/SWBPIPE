@@ -54,7 +54,7 @@ fn same(expected: &ResultItem, actual: &Row) {
 
 pub(super) fn read(mut envelope: MechanicsEnvelope) -> MechanicsEnvelope {
     static KINDS: OnceLock<Arc<Kinds>> = OnceLock::new();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = Path::new(super::READER_INPUTS);
     let kinds =
         KINDS.get_or_init(|| Arc::new(Kinds::discover(&root.join("../results/kinds")).unwrap()));
     let mut builder = Builder::new(envelope.results.len()).unwrap();

@@ -1,5 +1,6 @@
 """Pass typed solver publications through IF-04 in an extra, isolated comparison build."""
 from collections import Counter
+import json
 from pathlib import Path
 import shutil
 
@@ -28,6 +29,7 @@ def instrument(exported):
 }
 
 mod result_reader;
+const READER_INPUTS: &str = """ + json.dumps(str(crate.resolve()), ensure_ascii=False) + """;
 fn produce_for_reader("""
     addition = source.with_name("result_reader.rs")
     trace = crate / "observed-reads"

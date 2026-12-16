@@ -34,6 +34,7 @@ class ResultReaderTests(unittest.TestCase):
             trace = result_reader.instrument(root)
             self.assertFalse(trace.exists())
             self.assertIn("result_reader::read(produce_for_reader(", library.read_text())
+            self.assertIn(json.dumps(str(library.resolve().parents[1])), library.read_text())
             self.assertEqual(library.read_text().count("attempt()"), 1)
             with self.assertRaisesRegex(ValueError, "fresh export"):
                 result_reader.instrument(root)
