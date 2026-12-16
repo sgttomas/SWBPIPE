@@ -48,6 +48,7 @@ pub enum Handler {
     Record,
     CanonicalValue,
     DisplayNumbers,
+    ConvertQuantities,
     DeriveShearModulus,
     CheckDocument,
     PreviewConditionSource,

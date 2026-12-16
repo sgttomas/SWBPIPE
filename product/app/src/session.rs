@@ -555,6 +555,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Handler::Record => views::details(open.editor.model(), open.revision, args),
             Handler::CanonicalValue => engineering::canonical(text(args, "text")?),
             Handler::DisplayNumbers => engineering::display(&args["numbers"]),
+            Handler::ConvertQuantities => {
+                Ok(open_pipe_stress_operation_applier::convert_display_quantities(args))
+            }
             Handler::DeriveShearModulus => engineering::shear(
                 &args["elastic_modulus"],
                 text(args, "unit")?,
