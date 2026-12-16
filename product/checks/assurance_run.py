@@ -129,7 +129,7 @@ def outcome(result, admitted=None, *, complete=True, failure=False):
                                  complete=complete, failure=failure)
 
 
-def killed(result, kind, admitted=None, *, complete=True):
+def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
     if kind == "cargo" and compilation_error(result):
@@ -142,6 +142,8 @@ def killed(result, kind, admitted=None, *, complete=True):
         except ValueError:
             report = None
         if report and result.returncode and report.failed:
+            if on_failure is not None and report.failed_harness is not None:
+                on_failure(report.failed_harness)
             return True
         # Why: A first stop is a shortcut, not a verdict; one that passes nothing falls back to the whole plan.
         if report and not result.returncode and (report.passed or not complete):
@@ -191,6 +193,7 @@ class Suite:
         self.tests = []
         self.defaults = {}
         self.timings = {}
+        self.detectors = {}
         self.excluded = set()
         self.durations = {}
         if native:
@@ -242,9 +245,20 @@ class Suite:
             argv = self.defaults[unit]
             package = inherited.package(argv)
             changed, others, spent = [], [], 0.0
+            previous = self.detectors.get((origin, package))
+            # Why: Many faster targets can exhaust the group before Cargo gets to the regression.
+            if previous is not None:
+                seconds, ran = self.timings.get((package, previous), (0., 0))
+                flags = self.targets.get((package, previous))
+                if (ran and seconds <= FIRST_STOP and flags and flags[0] == "--test"
+                        and f"product/{unit}/{previous}" in self.changed_paths):
+                    yield self.product, [*argv, *flags]
+                    spent = seconds
+                else:
+                    previous = None
             for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
                                            in self.timings.items()
-                                           if name == package and ran and (name, harness) in self.targets):
+                                           if name == package and harness != previous and ran and (name, harness) in self.targets):
                 if spent + seconds > FIRST_STOP:
                     break
                 flags = self.targets[package, harness]
@@ -260,7 +274,7 @@ class Suite:
                 remaining.append((self.product, [*argv, *others]))
         yield from remaining
 
-    def execute(self, cwd, test, mode, *, complete=True):
+    def execute(self, cwd, test, mode, *, complete=True, origin=None):
         argv = test
         if self.native:
             # Why: A cold build of many test targets must not consume the limit for running them.
@@ -283,7 +297,9 @@ class Suite:
             self.durations[command] = time.monotonic() - started
         admitted = inherited.admitted(argv, self.product) if self.native else None
         if mode == "mutant":
-            return killed(result, self.kind, admitted, complete=complete)
+            def remember(harness):
+                self.detectors[origin, inherited.package(test)] = harness
+            return killed(result, self.kind, admitted, complete=complete, on_failure=remember)
         passed = count(result, self.kind, mode, admitted)
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
@@ -311,13 +327,13 @@ class Suite:
             plan = self.tests
             if self.native and origin:
                 for cwd, test in self.stops(origin):
-                    if self.execute(cwd, test, mode, complete=False):
+                    if self.execute(cwd, test, mode, complete=False, origin=origin):
                         return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
                 plan = sorted(plan, key=lambda row: not (
                     "--all-features" in row[1] and inherited.package(row[1]) in owners))
-            return any(self.execute(cwd, test, mode) for cwd, test in plan)
+            return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
         counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")

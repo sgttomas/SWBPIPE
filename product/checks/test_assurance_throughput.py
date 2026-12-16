@@ -409,6 +409,40 @@ def test_a_regression_lost_to_the_shared_time_limit_goes_first_after_detecting_a
         assert [argv for _, argv in suite.stops(source)] == initial
 
 
+def test_only_a_valid_cargo_failure_can_identify_the_next_harness():
+    out = (b"running 1 test\ntest first ... ok\n"
+           b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n"
+           b"running 1 test\ntest second ... FAILED\n"
+           b"test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    err = b"     Running tests/first.rs (one)\n"
+    previous = []
+
+    def detect(output, final):
+        result = subprocess.CompletedProcess([], 101, output, err + final)
+        return assurance_run.killed(result, "cargo", on_failure=previous.append)
+
+    with pytest.raises(ValueError, match="no valid test outcome"):
+        detect(out.replace(b"1 failed", b"2 failed"), b"     Running tests/second.rs (two)\n")
+    assert detect(out, b"   Doc-tests example\n")
+    assert previous == []
+    assert detect(out, b"     Running tests/second.rs (two)\n")
+    assert previous == ["tests/second.rs"]
+
+
+def test_detector_does_not_displace_regressions_in_another_package_or_ordinary_target(product, monkeypatch):
+    changed = {"product/crates/a/tests/quick.rs"}
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths=changed)
+    suite.timings = {("a", "tests/quick.rs"): (1., 1), ("a", "tests/slow.rs"): (1.5, 1),
+                     ("b", "tests/next.rs"): (1., 1)}
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    source = "product/crates/a/src/lib.rs"
+    initial = list(suite.stops(source))
+    assert [argv[-1] for _, argv in initial] == ["quick", "next"]
+    for candidate in ["tests/slow.rs", "tests/next.rs", "src/lib.rs", "missing"]:
+        suite.detectors[source, "a"] = candidate
+        assert list(suite.stops(source)) == initial
+
+
 def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_detect(product):
     manifest = product / "crates/b/Cargo.toml"
     write(product, {
