@@ -103,7 +103,7 @@ export function falsify(expect, pid) {
   return String((pid ?? 0) + 1);
 }
 
-// Keep expected values in the parent. The webview only receives the action and the observation to make.
+/** The webview's instruction. Expected values stay in the parent process. */
 export function actionOf({ id, click, enter, select, read }) {
   return { id, click, enter, select, read };
 }
