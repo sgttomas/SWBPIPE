@@ -61,7 +61,12 @@ with their author and request, the resulting views, solve progress and
 the outcome. Delivery preserves order while allowing a callback to read
 the session. Selection details require the revision from the view. The
 native geometry uses metres, including coordinates entered in other
-units. Missing coordinates stay missing.
+units. Missing coordinates stay missing. The `points` array identifies
+nodes. The separate `ends` array holds end coordinates so an equipment
+end never becomes a selectable node. Each connection gives the record
+identity and kind, with every entered node reference under its field
+name in the model definition. A bend can refer to a centre and tangent
+even while its other connections are still being entered.
 
 Keep the job identifier and revision from a solve. Read progress by job
 identifier. To read a result, provide both identifiers. A retained result
