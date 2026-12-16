@@ -93,6 +93,7 @@ pub enum Action {
     },
     Reconnect {},
     Corner {},
+    Split {},
     SelectRecord {},
     Offer {},
     Carry {},
@@ -149,6 +150,10 @@ pub enum Arguments {
         target: String,
         corner: super::routing::Corner,
     },
+    Split {
+        target: String,
+        split: super::split::Split,
+    },
     SelectRecord {
         target: String,
         provider: String,
@@ -200,6 +205,7 @@ pub(super) enum ModelEdit<'a> {
     Modify(&'a str, &'a Values, &'a [String]),
     Reconnect(&'a super::routing::Connection),
     Corner(&'a super::routing::Corner, f64),
+    Split(&'a super::split::Split),
     Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
     Note(&'a str, Option<&'a str>),
@@ -221,6 +227,7 @@ impl Arguments {
             | Self::Modify { target, .. }
             | Self::Reconnect { target, .. }
             | Self::Corner { target, .. }
+            | Self::Split { target, .. }
             | Self::SelectRecord { target, .. }
             | Self::AssignSection { target, .. }
             | Self::DetachSection { target, .. }
@@ -438,6 +445,10 @@ impl Definition {
             (Action::Corner {}, Arguments::Corner { corner, target }) => {
                 let radius = corner.check(target)?;
                 Ok(Edit::Model(ModelEdit::Corner(corner, radius)))
+            }
+            (Action::Split {}, Arguments::Split { split, target }) => {
+                split.check(target)?;
+                Ok(Edit::Model(ModelEdit::Split(split)))
             }
             (
                 Action::SelectRecord {},

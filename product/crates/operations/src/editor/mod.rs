@@ -10,7 +10,9 @@ mod joint;
 mod load;
 mod routing;
 mod sources;
+mod split;
 pub use routing::{Connection, Corner, CornerMode, PipeEnd};
+pub use split::Split;
 mod support;
 use catalogue::{Edit, ModelEdit};
 pub(crate) use sources::RecordProvider;
@@ -245,7 +247,14 @@ impl<'a, D: Document> Editor<'a, D> {
     ) -> Result<(), String> {
         let target = change.target.as_str();
         let mut candidate = self.model.records().clone();
-        let mut changes = authoring::edit(&mut candidate, target, edit, change.author, &change.id)?;
+        let mut changes = authoring::edit(
+            &self.model,
+            &mut candidate,
+            target,
+            edit,
+            change.author,
+            &change.id,
+        )?;
         let from_layout = if let Some(Origin::Carried { .. }) = &origin {
             true
         } else {
@@ -272,10 +281,14 @@ impl<'a, D: Document> Editor<'a, D> {
                 origin,
             );
         }
-        let next = self
-            .model
-            .changed(candidate)
-            .map_err(|issues| issues[0].message.clone())?;
+        let next = match edit {
+            ModelEdit::Split(plan) => {
+                self.model
+                    .changed_after_pipe_split(candidate, target, &plan.new_pipe)
+            }
+            _ => self.model.changed(candidate),
+        }
+        .map_err(|issues| issues[0].message.clone())?;
         choices::pressure_choice(&self.model, &next)?;
         match edit {
             ModelEdit::Modify(kind, ..) if from_layout && kind != "operating_values" => {
@@ -286,6 +299,7 @@ impl<'a, D: Document> Editor<'a, D> {
             }
             ModelEdit::Reconnect(_) => routing::check_pipe(&next, target)?,
             ModelEdit::Corner(corner, _) => corner.verify(&next, target)?,
+            ModelEdit::Split(plan) => plan.verify(&next, target)?,
             ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
             ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
             ModelEdit::Enter(kind, ..)

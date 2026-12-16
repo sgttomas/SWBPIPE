@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 pub mod definition;
 pub mod projection;
 mod solve;
+mod split;
+pub use split::same_after_conversion;
 
 use serde_json::Value;
 

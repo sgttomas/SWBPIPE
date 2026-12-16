@@ -5,7 +5,7 @@ use super::{
 use crate::bend_authoring::{norm, sub, tangent_slope, unit, valid_turn, ANGLE_MATCH};
 use crate::geometry_operations::convert;
 use open_pipe_stress_canonical_json::model::{
-    definition::MODEL, Author, Datum, Draft, Entry, Model, Quantity, Record,
+    definition::MODEL, same_after_conversion, Author, Datum, Draft, Entry, Model, Quantity, Record,
 };
 use open_pipe_stress_product_physics::{arc_geometry, kink, TANGENCY_TOLERANCE_RAD};
 use open_pipe_stress_units::Dimension;
@@ -103,8 +103,7 @@ fn same_measure(a: &Record, b: &Record, key: &str, x: f64, y: f64) -> bool {
     if left.unit == right.unit {
         return left.value == right.value;
     }
-    // Why: Converting two different units to a common scale can round opposite ways.
-    (x - y).abs() <= 4. * f64::EPSILON * x.abs().max(y.abs())
+    same_after_conversion(x, y)
 }
 
 pub(super) fn same_position(a: &Record, b: &Record) -> Result<bool, String> {

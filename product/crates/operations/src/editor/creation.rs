@@ -252,8 +252,10 @@ fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String
     span(model, pipe, false)?;
     // Why: Converting coordinates before taking a norm can move the endpoint by a rounding step.
     let endpoint = |key| model.get(pipe.text(key).unwrap()).unwrap();
-    let from = endpoint("from_node");
-    let to = endpoint("to_node");
+    distance(endpoint("from_node"), endpoint("to_node"), unit)
+}
+
+pub(super) fn distance(from: &Record, to: &Record, unit: &str) -> Result<f64, String> {
     ["x", "y", "z"]
         .into_iter()
         .try_fold(0.0_f64, |length, axis| {
