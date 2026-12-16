@@ -28,6 +28,23 @@ def earlier_operations():
     return sorted(names)
 
 
+def check_assets(product, binary, messages):
+    dependencies = set(rust_inputs._dependencies(product, binary.with_suffix(".d")))
+    folder = product.parent / native_client.OPERATIONS
+    operations = {p.name: p.read_bytes().decode("utf8") for p in folder.glob("*.json")}
+    if any(path.is_relative_to(folder) for path in dependencies):
+        raise ValueError("The application compiled another package's operation declarations")
+    package, = [r["package_id"] for r in messages if r.get("executable") == str(binary)]
+    output, = [Path(r["out_dir"]) for r in messages
+               if r["reason"] == "build-script-executed" and r["package_id"] == package]
+    asset = output / "operations.json"
+    inputs = {product / "app/tauri.conf.json", asset, *(product.parent / native_client.SERVICES).glob("*.json")}
+    if missing := inputs - dependencies:
+        raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
+    if not operations or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != operations:
+        raise ValueError("Stale or altered operation declaration in the application asset")
+
+
 def compile_session(product, cache, incremental, *, application=False):
     clean = ["cargo", "clean", "--offline", "--locked", "-p", "swbpipe-app", "--target-dir", cache]
     if not incremental and cache.exists():
@@ -48,13 +65,7 @@ def compile_session(product, cache, incremental, *, application=False):
                 row["target"]["name"] == ("swbpipe-app" if application else "swbpipe_app")]
     binary, = binaries
     if not application:
-        # Why: A compiler cache needs to see changes to the Tauri permissions as well as each command.
-        dependencies = set(rust_inputs._dependencies(product, binary.with_suffix(".d")))
-        inputs = {product / "app/tauri.conf.json"}
-        for directory in (native_client.SERVICES, native_client.OPERATIONS):
-            inputs.update((product.parent / directory).glob("*.json"))
-        if missing := inputs - dependencies:
-            raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
+        check_assets(product, binary, records)
     if incremental and not list((cache / "debug/incremental").glob("swbpipe_app-*")):
         raise ValueError("the incremental session was not built incrementally")
     return binary
