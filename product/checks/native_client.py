@@ -7,6 +7,7 @@ import sys
 
 
 SERVICES = "product/app/services/"
+RESULTS = "product/crates/results/kinds/"
 OPERATIONS = "product/crates/operations/declarations/"
 OUTPUT = "product/app/generated/client/"
 
@@ -47,7 +48,7 @@ def fragment(data, operation):
 def generate(root, folder):
     files = {}
     asset_names = set()
-    for source in (OPERATIONS, SERVICES):
+    for source in (OPERATIONS, SERVICES, RESULTS):
         for path in sorted((root / source).iterdir()):
             if path.name == ".DS_Store":
                 continue
@@ -57,6 +58,8 @@ def generate(root, folder):
             if path.name.casefold() in asset_names:
                 raise ValueError(f"duplicate application asset {path.name}")
             asset_names.add(path.name.casefold())
+            if source == RESULTS:
+                continue
             name, data = fragment(path.read_bytes(), source == OPERATIONS)
             file = folder / (name + ".d.ts")
             if file in files:

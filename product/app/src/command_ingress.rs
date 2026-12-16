@@ -91,6 +91,20 @@ impl Request {
             {
                 Some(0..=usize::MAX as i128)
             }
+            [args, query, key]
+                if args == "arguments"
+                    && query == "query"
+                    && ["offset", "limit", "locate"].contains(&key.as_str()) =>
+            {
+                match capability {
+                    Capability::Service(service)
+                        if service.handler == crate::Handler::ResultPage =>
+                    {
+                        Some(0..=usize::MAX as i128)
+                    }
+                    _ => None,
+                }
+            }
             _ => None,
         })?;
         let raw: Value = serde_json::from_str(checked.text()).map_err(|e| e.to_string())?;

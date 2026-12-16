@@ -2,6 +2,7 @@ use super::{Basis, ComponentBody, Metadata, Row};
 use std::collections::{BTreeMap, HashMap};
 
 const MAGIC: &[u8; 8] = b"SWBROW01";
+const WITH_CONTEXT: &[u8; 8] = b"SWBROW02";
 const HEADER: usize = 24;
 const WORD: usize = 4;
 const ABSENT: u64 = f64::NAN.to_bits();
@@ -73,6 +74,14 @@ pub struct Builder {
 impl Builder {
     pub fn new(count: usize) -> Result<Self, String> {
         Self::bounded(count, MAX_BYTES)
+    }
+
+    /// Store a solve's non-numeric context as the first symbol, outside its rows.
+    pub fn with_context(count: usize, limit: usize, context: String) -> Result<Self, String> {
+        let mut frame = Self::bounded(count, limit)?;
+        frame.data[..8].copy_from_slice(WITH_CONTEXT);
+        frame.intern(context)?;
+        Ok(frame)
     }
 
     /// Refuse an output larger than the caller's byte grant.
@@ -229,7 +238,10 @@ pub struct Frame {
 impl Frame {
     pub fn open(data: Vec<u8>) -> Result<Self, String> {
         let header = data.get(..HEADER).ok_or(INVALID)?;
-        if &header[..8] != MAGIC || u64::from_le_bytes(field(header, 16)) != data.len() as u64 {
+        let signature = field::<8>(header, 0);
+        if ![*MAGIC, *WITH_CONTEXT].contains(&signature)
+            || u64::from_le_bytes(field(header, 16)) != data.len() as u64
+        {
             return Err(INVALID.into());
         }
         let count = read_word(header, 8) as usize;
@@ -248,6 +260,13 @@ impl Frame {
 
     pub fn bytes(&self) -> &[u8] {
         &self.data
+    }
+
+    pub fn context(&self) -> Result<&str, String> {
+        if &self.data[..8] != WITH_CONTEXT {
+            return Err("Missing solve context".into());
+        }
+        self.string((self.strings / WORD) as u32)
     }
 
     fn pointer(&self, reference: u32) -> Result<usize, String> {

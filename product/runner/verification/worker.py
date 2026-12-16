@@ -48,6 +48,7 @@ def compile_app(root, target):
 class Host:
     def __init__(self, programs, typed):
         env = dict(os.environ, SWBPIPE_COMPARE_EXECUTABLE=str(programs.typed if typed else programs.desktop))
+        env["SWBPIPE_COMPARE_REFERENCE"] = str(programs.typed)
         env.pop("SWBPIPE_COMPARE_TYPED", None)
         if typed:
             env["SWBPIPE_COMPARE_TYPED"] = "1"

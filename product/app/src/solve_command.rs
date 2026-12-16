@@ -6,6 +6,7 @@ use swbpipe_case_solving::PreviewSolverMode;
 pub(crate) fn start_preview_mechanics_job(
     registry: &SolveJobRegistry,
     revision: u64,
+    source_state: String,
     request: &Value,
     mode: &str,
 ) -> Result<SolveJobStartReceipt, String> {
@@ -13,7 +14,7 @@ pub(crate) fn start_preview_mechanics_job(
         PreviewSolverMode::from_wire(mode).ok_or_else(|| format!("Unknown solver mode {mode}"))?;
     let raw = serde_json::to_vec(request).unwrap();
     registry
-        .start(&raw, revision, mode)
+        .start(&raw, revision, source_state, mode)
         .map_err(|e| e.message())
 }
 

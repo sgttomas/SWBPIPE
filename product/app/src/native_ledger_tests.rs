@@ -97,7 +97,10 @@ fn unreadable_directories_and_malformed_bundled_declarations_cannot_publish_a_pa
         collect([Err(bad)]).unwrap_err(),
         "directory entry unavailable"
     );
-    let failed = Capabilities::from_bundle([Files::from([(path, "{}".into())]), Files::new()]);
+    let failed = Capabilities::from_bundle(
+        [Files::from([(path, "{}".into())]), Files::new()],
+        Vec::new(),
+    );
     assert!(failed.is_err());
 }
 
@@ -159,8 +162,33 @@ fn the_packaged_reader_requires_available_utf8_json_and_preserves_the_source_tex
     let from_files = Capabilities::discover(
         &root.join("../crates/operations/declarations"),
         &root.join("services"),
+        &root.join("../crates/results/kinds"),
     )
     .unwrap();
+    let declarations = |list: &Capabilities| {
+        list.kinds
+            .declarations()
+            .map(crate::wire::value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(declarations(&actual), declarations(&from_files));
+    let bundle = || {
+        [
+            crate::resources::read(&root.join("../crates/operations/declarations")).unwrap(),
+            crate::resources::read(&root.join("services")).unwrap(),
+        ]
+    };
+    assert!(
+        Capabilities::from_bundle(bundle(), Vec::new())
+            .unwrap_err()
+            .contains("No result declarations")
+    );
+    let declaration = serde_json::to_string(actual.kinds.declarations().next().unwrap()).unwrap();
+    assert!(
+        Capabilities::from_bundle(bundle(), vec![declaration.clone(), declaration])
+            .unwrap_err()
+            .contains("Duplicate result kind")
+    );
     for layer in [crate::Layer::Window, crate::Layer::Assistant] {
         assert_eq!(actual.descriptions(layer), from_files.descriptions(layer));
     }

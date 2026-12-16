@@ -80,11 +80,22 @@ bytes keeps its memory reservation until it finishes. This leaves the
 model, the job status and the other previews intact. The command has no
 file access.
 
-The application keeps the exact worker bytes in native custody. The
-window sees the status and identifying details. The result reader owns
-paging and array delivery. A solve uses the supported straight static
+The capped child consumes the solver's typed rows. The application takes
+ownership of its binary frame and keeps the memory reservation until the
+last reader finishes. The context symbol carries the project identifier,
+status and diagnostic text. The application binds the frame to the job
+and to the model state recorded before the worker started. A solve uses the supported straight static
 projection. A separate projection supplies mass data for weight planning.
 Opening or editing a draft does not establish that it can be solved.
+
+Both clients can call `read_result_page` and `read_result_array`. Each
+call takes the solve id and the revision it solved. The page query takes
+a zero-based offset and a limit from 1 to 1,000. A filter, a sort and a
+publication ordinal to locate are optional. An array takes a basis
+(`ref_type` and `ref_id`) and a single kind. Each response includes
+`identity` with the solve id, state id and revision, and a separate
+`current` flag. The flag can change while the rows and their identity
+stay fixed.
 
 The close guard records outstanding work by kind and version. A save
 acknowledgement clears only the matching version. Window close and quit

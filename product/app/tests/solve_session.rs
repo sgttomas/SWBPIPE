@@ -4,7 +4,93 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use support::*;
+use swbpipe_app::SolveBytes;
 use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
+
+#[path = "support/published.rs"]
+mod published;
+
+fn read(saved: &SolveBytes) -> Value {
+    let (mut context, rows) = published::read(saved, published::kinds());
+    context["results"] = json!(rows);
+    context
+}
+
+#[test]
+fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
+    let list = catalogue();
+    let session = start(&list, properties());
+    command(&session, None, "apply_changes", &construction()).unwrap();
+    let updates = session.subscribe();
+    let job = command(
+        &session,
+        None,
+        "solve",
+        &request(json!({"mode":"sparse_interactive"}), 2),
+    )
+    .unwrap();
+    let id = job["job_id"].as_str().unwrap();
+    receive(&updates, "progress", 2);
+    assert_eq!(
+        receive(&updates, "outcome", 2)["report"]["state"],
+        "completed"
+    );
+    let host = session.begin("trial", "R").unwrap();
+    let kind = "global_nodal_displacement_y";
+    for who in [None, Some(&host)] {
+        let page = |query| {
+            command(
+                &session,
+                who,
+                "read_result_page",
+                &request(json!({"solve":id,"revision":2,"query":query}), 2),
+            )
+        };
+        for bad in [
+            json!({}),
+            json!({"offset":0,"limit":0}),
+            json!({"offset":0,"limit":1001}),
+            json!({"offset":1,"limit":1,"fields":[]}),
+            json!({"offset":0,"limit":1,"sort":{"column":"missing"}}),
+            json!({"offset":"1","limit":1}),
+            json!({"offset":0,"limit":1,"locate":-1}),
+        ] {
+            assert!(page(bad.clone()).is_err(), "{bad}");
+        }
+        let first = page(json!({"offset":0,"limit":1,"locate":0})).unwrap();
+        assert_eq!(first["located"], 0);
+        assert_eq!(first["rows"].as_array().unwrap().len(), 1);
+        let array = |basis: Value, name: &str, at: u64| {
+            command(
+                &session,
+                who,
+                "read_result_array",
+                &request(
+                    json!({"solve":id,"revision":at,"kind":name,"basis":basis}),
+                    2,
+                ),
+            )
+        };
+        for invalid in [
+            json!({}),
+            json!({"ref_type":"", "ref_id":"case"}),
+            json!({"ref_type":"load_case","ref_id":" "}),
+            json!({"ref_type":"load_case","ref_id":"case","other":"x"}),
+        ] {
+            assert!(array(invalid, kind, 2).is_err());
+        }
+        let basis = json!({"ref_type":"load_case","ref_id":"case"});
+        assert!(array(basis.clone(), "unknown", 2).is_err());
+        assert!(array(basis.clone(), kind, 1).is_err());
+        assert_eq!(
+            array(basis, kind, 2).unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+}
 
 fn exercise_service(
     session: &Session<'_, ()>,
@@ -104,6 +190,30 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             json!({"solve":id,"revision":2,"record":"pull"}),
         );
         assert_eq!(solved["record"]["id"], "pull");
+        let kind = "global_nodal_displacement_y";
+        let page = call(
+            "read_result_page",
+            json!({"solve":id,"revision":2,
+            "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":["tip"]}}}),
+        );
+        let array = call(
+            "read_result_array",
+            json!({"solve":id,"revision":2,
+            "kind":kind, "basis":{"ref_type":"load_case","ref_id":"case"}}),
+        );
+        assert_eq!(page["identity"], array["identity"]);
+        assert_eq!(page["identity"]["solve"], id);
+        assert_eq!(page["identity"]["revision"], 2);
+        assert_eq!(page["current"], true);
+        assert_eq!(array["current"], true);
+        assert_eq!(page["total"], 1);
+        assert_eq!(page["rows"][0]["row"]["entity_ref"], "tip");
+        assert!(
+            array["entries"]
+                .as_array()
+                .unwrap()
+                .contains(&page["rows"][0])
+        );
         let discarded = call("discard_solve_preview", json!({"solve":id,"revision":2}));
         assert_eq!(discarded["event"], "preview_discarded");
         assert_eq!(discarded["solve"], id);
@@ -222,11 +332,15 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
             );
             assert_eq!(event["current"], true);
             let raw = session.solved(id, revision).unwrap();
-            assert!(raw.reserved() >= raw.text.len() as u64);
+            assert!(raw.reserved() >= raw.bytes() as u64);
             let direct =
                 solve_straight_model(&model, PreviewSolverMode::from_wire(mode).unwrap()).unwrap();
-            assert_eq!(raw.text, serde_json::to_string(&direct).unwrap());
-            let answer: Value = serde_json::from_str(&raw.text).unwrap();
+            let output = published::compare(
+                &raw,
+                &serde_json::to_string(&direct).unwrap(),
+                published::kinds(),
+            );
+            let answer: Value = serde_json::from_str(&output).unwrap();
             signed(&answer, 1.);
             let projection = model.straight_static_input().unwrap();
             swbpipe_app::rule_gate::qualify_rule_mechanics_with_context(
@@ -347,8 +461,12 @@ fn change_the_open_load_after_the_child_has_taken_its_input() {
     assert_eq!(event["current"], false);
     let raw = session.solved(id, 2).unwrap();
     let direct = solve_straight_model(&model, PreviewSolverMode::DenseScrutiny).unwrap();
-    assert_eq!(raw.text, serde_json::to_string(&direct).unwrap());
-    signed(&serde_json::from_str(&raw.text).unwrap(), 1.);
+    let output = published::compare(
+        &raw,
+        &serde_json::to_string(&direct).unwrap(),
+        published::kinds(),
+    );
+    signed(&serde_json::from_str(&output).unwrap(), 1.);
     let newer = command(
         &session,
         Some(&assistant),
@@ -363,7 +481,7 @@ fn change_the_open_load_after_the_child_has_taken_its_input() {
     let changed = session
         .solved(newer["job_id"].as_str().unwrap(), 3)
         .unwrap();
-    signed(&serde_json::from_str(&changed.text).unwrap(), -1.);
+    signed(&read(&changed), -1.);
 }
 
 #[test]
@@ -665,7 +783,7 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
                 .is_err()
             );
         }
-        signed(&serde_json::from_str(&still_reading.text).unwrap(), 1.);
+        signed(&read(&still_reading), 1.);
         drop(still_reading);
         let fifth = solved(3);
         for (id, at, sign) in [
@@ -674,10 +792,7 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
             (&recent, 3, -1.),
             (&fifth, 3, -1.),
         ] {
-            signed(
-                &serde_json::from_str(&s.solved(id, at).unwrap().text).unwrap(),
-                sign,
-            );
+            signed(&read(&s.solved(id, at).unwrap()), sign);
         }
         assert!(solve(3).unwrap_err().contains("RetentionFull"));
         assert_eq!(discard(&current, 3).unwrap()["current"], true);

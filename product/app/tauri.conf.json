@@ -7,7 +7,8 @@
     "frontendDist": [
       "bootstrap",
       "services",
-      "../crates/operations/declarations"
+      "../crates/operations/declarations",
+      "../crates/results/kinds"
     ]
   },
   "app": {

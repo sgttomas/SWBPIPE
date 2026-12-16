@@ -18,6 +18,7 @@ pub fn catalogue() -> Capabilities {
     Capabilities::discover(
         &root().join("../crates/operations/declarations"),
         &root().join("services"),
+        &root().join("../crates/results/kinds"),
     )
     .unwrap()
 }

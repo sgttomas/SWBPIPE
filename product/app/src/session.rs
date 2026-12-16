@@ -468,6 +468,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let receipt = solve_command::start_preview_mechanics_job(
                     jobs,
                     open.revision,
+                    open.editor.model().state_id(),
                     &input,
                     text(args, "mode")?,
                 )?;
@@ -493,7 +494,12 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 }
                 Ok(value(receipt))
             }
-            Handler::Status | Handler::Result | Handler::SolvedRecord | Handler::DiscardPreview => {
+            Handler::Status
+            | Handler::Result
+            | Handler::ResultPage
+            | Handler::ResultArray
+            | Handler::SolvedRecord
+            | Handler::DiscardPreview => {
                 let id = text(args, "solve")?;
                 let revision = open.solved.get(id).ok_or("Unknown solve")?;
                 let status = solve_command::poll_preview_mechanics_job(jobs, id)?;
@@ -530,7 +536,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     events.send(discarded.clone());
                     return Ok(discarded);
                 }
-                let _held = self.result_at(id, *revision)?;
+                let held = self.result_at(id, *revision)?;
                 let events = self.0.events.lock().unwrap();
                 let source = events
                     .sources
@@ -541,6 +547,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());
                     return Ok(detail);
+                }
+                if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
+                    return crate::publication::read(
+                        &held,
+                        &source.state_id(),
+                        current,
+                        &self.0.list.kinds,
+                        service.handler,
+                        args,
+                    );
                 }
                 Ok(value(Outcome {
                     solve: id,

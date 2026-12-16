@@ -51,7 +51,7 @@ def compile_session(product, cache, incremental, *, application=False):
         # Why: A compiler cache needs to see changes to the Tauri permissions as well as each command.
         dependencies = set(rust_inputs._dependencies(product, binary.with_suffix(".d")))
         inputs = {product / "app/tauri.conf.json"}
-        for directory in (native_client.SERVICES, native_client.OPERATIONS):
+        for directory in (native_client.SERVICES, native_client.OPERATIONS, native_client.RESULTS):
             inputs.update((product.parent / directory).glob("*.json"))
         if missing := inputs - dependencies:
             raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
@@ -152,6 +152,11 @@ class InstalledClient(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate application asset"):
                 native_client.generate(source, work / "collision")
             collision.unlink()
+            shadow = source / native_client.RESULTS / "READ_MODEL.json"
+            shadow.write_bytes(next((source / native_client.RESULTS).glob("*.json")).read_bytes())
+            with self.assertRaisesRegex(ValueError, "duplicate application asset"):
+                native_client.generate(source, work / "shadow")
+            shadow.unlink()
             generated = source / OUTPUT / "read_model.d.ts"
             generated.write_text("declare const stale: number;\n")
             with self.assertRaisesRegex(ValueError, "Stale generated file .*read_model"):

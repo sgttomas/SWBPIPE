@@ -9,6 +9,40 @@ fn kinds() -> Arc<Kinds> {
     }))
 }
 
+#[test]
+fn context_is_an_independent_symbol_in_the_received_allocation() {
+    let bare = Builder::new(0).unwrap().finish().unwrap();
+    assert!(Frame::open(bare).unwrap().context().is_err());
+    for grant in [0, 23, 24, 35] {
+        assert!(Builder::with_context(0, grant, "Model Δ".into()).is_err());
+    }
+    let empty = Builder::with_context(0, 36, "Model Δ".into())
+        .unwrap()
+        .finish()
+        .unwrap();
+    assert_eq!(empty.len(), 36);
+    let mut builder = Builder::with_context(1, usize::MAX, "Model Δ".into()).unwrap();
+    let original = value(2);
+    builder.push(original.clone()).unwrap();
+    let bytes = builder.finish().unwrap();
+    let ptr = bytes.as_ptr();
+    let frame = Arc::new(Frame::open(bytes).unwrap());
+    let table = Held::new(
+        Identity {
+            solve: "S".into(),
+            state: "V".into(),
+            revision: 3,
+        },
+        frame.clone(),
+        kinds(),
+    )
+    .unwrap();
+    assert_eq!(frame.context().unwrap(), "Model Δ");
+    assert_eq!(table.page(&page()).unwrap().rows[0].row, original);
+    assert_eq!(frame.bytes().as_ptr(), ptr);
+    assert_eq!(Arc::strong_count(&frame), 2);
+}
+
 #[path = "reading/storage.rs"]
 mod storage;
 
