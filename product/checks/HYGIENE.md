@@ -39,6 +39,13 @@ pointer arguments on a temporary copy. Byte positions and line breaks
 are preserved. Read original text from `data[start_byte:end_byte]`.
 Residual parse errors make the analysis unavailable.
 
+The Rust grammar can also group a range endpoint with an enclosing
+operator without reporting a syntax error. The shared reader reparses
+these bounds with an unambiguous unary prefix in the parser input. It
+restores the original byte positions and text before reporting sites.
+The temporary prefix is absent from the source sent to the compiler,
+including coverage and mutation builds.
+
 Ordinary additions and moves are checked in full. The shared lineage
 check identifies exact historical moves and supplies only changed lines
 relative to their verified source. The report includes the baseline,

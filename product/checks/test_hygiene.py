@@ -25,6 +25,26 @@ def rules(findings):
     return {(item.line, item.rule) for item in findings}
 
 
+def test_rust_ranges_keep_source_text_offsets_and_comment_checks():
+    text = """fn a(n: &mut u32) {
+    let τ = ..&mut *n;
+    let other = &..=*τ.end; // TODO
+    let later = ..&mut *n;
+}"""
+    data = text.encode()
+    root = hygiene.parse_source("a.rs", data).root_node
+    assert root.text == data
+    for node in hygiene._walk(root):
+        assert node.text == data[node.start_byte:node.end_byte]
+    start = data.index(b"TODO")
+    assert root.descendant_for_byte_range(start, start + 1).text == b"// TODO"
+    assert rules(check(text, "rs", added={3}).findings) == {(3, "comment"), (3, "marker")}
+    assert not check(text, "rs", added={2, 4}).findings
+    for broken in ("..=;", "..&;", "0..=;", "..&mut n; let z = ;"):
+        with pytest.raises(ValueError, match="source parse failed"):
+            hygiene.parse_source("broken.rs", f"fn f() {{ let x = {broken} }}".encode())
+
+
 @pytest.mark.parametrize("path", [
     "product/crates/units/src/main.rs", "product/checks/sample.rs",
     "product/reference/generate.py", "product/window/view3d/a.tsx",
