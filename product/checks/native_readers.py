@@ -101,8 +101,7 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
     changed = {(root / path).resolve() for path in paths}
     owners = sorted(native, key=len, reverse=True)
     product = root.resolve() / "product"
-    # Why: app/build.rs stages these files, checked byte for byte by native_examples.
-    # Match the change list so a removed declaration still selects the application.
+    # Why: A deleted declaration changes the asset built by app/build.rs but is absent from the tree.
     assets = {
         b'(concat!(env!("OUT_DIR"), "/operations.json"))': {
             path for path in changed if path.parent == product.parent / native_client.OPERATIONS and path.suffix == ".json"
