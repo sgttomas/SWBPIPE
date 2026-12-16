@@ -204,7 +204,8 @@ def assess(root, event, base, head, *, changes=None):
             for _, source in entries:
                 if (folder / source.path).read_bytes() != source.data:
                     raise ValueError(f"{source.path}: wrong candidate bytes")
-            suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned, detached=detached)
+            suite = Suite(product, commands, native, {unit for unit, _ in entries}, planned, detached=detached,
+                          changed_paths={change.path for change in changes if change.path})
             if native:
                 commands.corpus = hash_corpus.prepare(root, head, suite.units, folder.parent)
             else:
