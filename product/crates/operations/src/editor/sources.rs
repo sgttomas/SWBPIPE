@@ -169,7 +169,6 @@ fn column<'m>(
     Ok((value, origin))
 }
 
-/// Select a column for a new element or one of its condition assignments.
 pub(super) fn at_start(
     model: &Model,
     row: &Record,
