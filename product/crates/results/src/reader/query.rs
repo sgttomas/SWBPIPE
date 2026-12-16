@@ -22,7 +22,7 @@ pub struct Filter {
     pub ids: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
     Id,
@@ -84,8 +84,11 @@ pub struct Page<'a> {
 }
 
 fn space(c: char) -> bool {
-    matches!(c, '\u{0009}'..='\u{000d}' | ' ' | '\u{00a0}' | '\u{feff}' | '\u{1680}'
-        | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}')
+    match c {
+        '\u{0085}' => false,
+        '\u{feff}' => true,
+        _ => c.is_whitespace(),
+    }
 }
 
 fn specific(value: &Option<String>) -> Option<&str> {
@@ -291,7 +294,7 @@ impl Held {
             }
         }
         if let Some(sort) = sort {
-            if matches!(sort.column, Column::Value) {
+            if sort.column == Column::Value {
                 self.by_value(&mut rows, sort.direction)?;
             } else {
                 let mut problem = None;

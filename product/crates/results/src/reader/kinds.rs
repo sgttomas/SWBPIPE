@@ -54,10 +54,16 @@ impl Unit {
             "linear_stiffness" => Dimension::LinearStiffness,
             "rotational_stiffness" => Dimension::RotationalStiffness,
             "dimensionless" => {
-                return matches!(
-                    symbol,
-                    "unitless" | "count" | "state_code" | "mode_code" | "record" | "boolean" | "1"
-                )
+                return [
+                    "unitless",
+                    "count",
+                    "state_code",
+                    "mode_code",
+                    "record",
+                    "boolean",
+                    "1",
+                ]
+                .contains(&symbol);
             }
             _ => return false,
         };
