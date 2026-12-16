@@ -231,8 +231,12 @@ It tests each occurrence individually, starting from the original bytes.
   a default element. For results with one of these success types it
   substitutes a successful default value. The check records interruption
   trials separately when a value replacement
-  is unavailable. Rust closure interruptions retain the original expression
-  for type inference. A panic or throw establishes execution
+  is unavailable. Rust and TypeScript expression interruptions retain
+  the original expression for type inference. In TypeScript a fresh
+  single-element array supplies a true condition at runtime. This lets
+  the compiler check the original branch and narrow values after guards
+  even though the interruption always throws first. Calls that catch the
+  exception and still pass cannot establish detection. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after

@@ -486,7 +486,14 @@ test("submit",()=>{
     report = assurance.run(tmp_path, "local", base, commit(tmp_path))
     assert report["interruptions"] == report["interrupted"] == 2
     assert report["mutants"] == report["killed"] == 1
-    trial.write_text('import {test} from "node:test"; test("unrelated",()=>{});')
+    trial.write_text("""import {test} from "node:test";
+import {deliver,use} from "./index.js";
+test("exercise without checking",()=>{
+  for (const target of [undefined,{send(){}}]) {
+    try { deliver(target); } catch {}
+  }
+  try { use({x:3}); } catch {}
+});""")
     weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
     assert weak["interruptions"] == 2 and weak["interrupted"] == 0
     assert sum(i.kind == "interruption-survivor" for i in issues) == 2
