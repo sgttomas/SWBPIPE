@@ -41,7 +41,7 @@ is a failure control. It does not connect the product endpoint.
 ```sh
 node product/checks/real-window/check.mjs
 node product/checks/real-window/run.mjs [--steps DIR] [--app PATH] [--results FILE] [--without-stub]
-python3 -B -m product.checks.real-window.product [--results FILE]
+python3 -B -m product.checks.real-window.product_window [--results FILE]
 node product/checks/real-window/report.mjs --results FILE [--window product|purpose-built] [--coverage FILE]
 ```
 

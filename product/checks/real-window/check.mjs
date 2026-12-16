@@ -196,7 +196,7 @@ async function main() {
     const productFiles = discover(path.join(HERE, "steps")).filter(file => file.target === "product");
     if (productFiles.length) {
       const expected = productFiles.flatMap(file => file.steps.filter(step => !step.restart));
-      const result = spawnSync("python3", ["-B", "-m", "product.checks.real-window.product"], {
+      const result = spawnSync("python3", ["-B", "-m", "product.checks.real-window.product_window"], {
         cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"],
       });
       const lines = result.stdout.trim().split("\n");

@@ -1,13 +1,92 @@
 from copy import deepcopy
+from importlib import import_module
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from .product import executable, verify
+from product.checks import changeset, policy, selection
+
+reader = import_module("product.checks.real-window.product_window")
+executable = reader.executable
+verify = reader.verify
 
 
 class Product(unittest.TestCase):
+    def test_reader_selection_and_window_routing(self):
+        declaration = Path(__file__).with_name("swbpipe-checks.json")
+        checks = selection.parse("product/checks/real-window/swbpipe-checks.json", declaration.read_text())
+        graph = {"window/shell": {"window/tables", "window/view3d", "app"}, "app": {"crates/case-solving"},
+                 "window/tables": {"app"}, "window/view3d": {"app"}, "crates/case-solving": {"crates/units"},
+                 "crates/units": set(), "crates/assistant-host": set(), "crates/assistant-tools": set()}
+        tracked = {"product/" + unit + "/package.json" for unit in graph}
+        for unit in graph:
+            path = "product/" + unit + "/src/format.ts"
+            selected = selection.select(graph, checks, tracked, {path})
+            with self.subTest(unit=unit):
+                self.assertEqual(bool(selected.checks), not unit.startswith("crates/assistant"))
+                if unit in {"window/view3d", "window/tables"}:
+                    edit = changeset.Change(path, path, b"export const x = 1;", b"export const x = 2;", frozenset({1}))
+                    self.assertFalse(policy._check_input(path, edit, checks))
+        for name in ("changeset", "structure", "verdict", "workspace", "order", "assurance_run", "selection",
+                     "model_projections", "hash_corpus", "departures", "rust_inputs", "hygiene", "policy", "lineage", "inherited"):
+            with self.subTest(name=name):
+                path = "product/checks/" + name + ".py"
+                self.assertTrue(selection.select(graph, checks, tracked, {path}).checks)
+
+    def test_independent_native_records_and_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            steps = Path(folder) / "steps"
+            source = steps / "DEL-10-06/opening.json"
+            source.parent.mkdir(parents=True)
+            key = "steps/DEL-10-06/opening.json"
+            def step(name, **options):
+                return dict(id=name, requirements=[], items=["SOW-001"], read="Result", expect="Shown", **options)
+            call = dict(tool="update_load", arguments={"request": "request", "expected": {"model": 2}})
+            solve = dict(job="Job", revision="Revision", progress="Progress", outcome="Outcome for ")
+            plan = [step("edit", call=call), step("solve", click="Solve", solve=solve), {"restart": "quit"}, step("after")]
+            source.write_text(json.dumps(dict(window="product", setup=[{}], steps=plan)))
+            receipt = dict(route="interim", request="request", recorded="request", name="update_load",
+                           model=3, author="assistant", changed=3)
+            status = dict(id="job", current=True, revision=3, phase="completed")
+            native = dict(status, solved=3, worker=55, available=True, status=status,
+                          progress=[dict(revision=3, state="queued")])
+            displayed = dict(native=native, job="job", revision="3", progress=["Queued"], outcome="Completed")
+            opening = dict(file=key, executable="test", failures=[], launch=1, pid=34, ending="quit", status=0, signal=None,
+                           identity=dict(title="SWBPIPE", capabilities=["read_capabilities"]), opened=2,
+                           actions=[dict(id="edit", tool=receipt), dict(id="solve", solve=displayed)])
+            again = dict(opening, actions=[dict(id="after")], launch=2, pid=86, opened=None)
+            built = dict(head="checked", invocation="fresh", sha256="test")
+            shown = dict(label="Result", value="Shown", expected="Shown", falsified="failed")
+            rows = [dict(id=name, file=key, piece="DEL-10-06", status="passed", requirements=[], items=["SOW-001"],
+                         observed=[shown], falsified="failed") for name in ("edit", "solve", "after")]
+            data = dict(window="product", head="checked", invocation="fresh", launches=[opening, again], steps=rows)
+            self.assertEqual(verify(data, built, steps), 3)
+            for path, value in [
+                ([1, "pid"], 34), ([0, "opened"], 3),
+                ([0, "actions", 0, "tool"], None), ([0, "actions", 1, "solve"], None),
+                ([0, "actions", 0, "tool", "route"], "stub"), ([0, "actions", 0, "tool", "author"], "person"),
+                ([0, "actions", 0, "tool", "name"], "other"), ([0, "actions", 0, "tool", "changed"], 4),
+                ([0, "actions", 0, "tool", "recorded"], "stale"),
+                ([0, "actions", 1, "solve", "job"], "other"), ([0, "actions", 1, "solve", "progress"], ["Running"]),
+                ([0, "actions", 1, "solve", "native", "worker"], 0), ([0, "actions", 1, "solve", "native", "worker"], True),
+                ([0, "actions", 1, "solve", "native", "solved"], 1), ([0, "actions", 1, "solve", "native", "current"], False),
+                ([0, "actions", 1, "solve", "native", "available"], False),
+                ([0, "actions", 1, "solve", "native", "status", "revision"], 1),
+                ([0, "actions", 1, "solve", "native", "progress", 0, "revision"], 2),
+                ([0, "actions", 1, "solve", "outcome"], "Failed"),
+            ]:
+                forged = deepcopy(data)
+                item = forged["launches"]
+                for part in path[:-1]:
+                    item = item[part]
+                if value is None:
+                    del item[path[-1]]
+                else:
+                    item[path[-1]] = value
+                with self.subTest(field=path), self.assertRaises(ValueError):
+                    verify(forged, built, steps)
+
     def test_compiler_output(self):
         root = Path("/build")
         record = {"reason": "compiler-artifact", "target": {"name": "swbpipe-app", "kind": ["bin"]},
