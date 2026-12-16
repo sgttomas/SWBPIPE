@@ -63,6 +63,52 @@ def test_interruption_is_distinct_from_value_replacement(tmp_path):
     assert effect.mutants and all(m.interruption for m in effect.mutants)
 
 
+def test_rust_range_end_prefixes_are_not_binary_operators(tmp_path):
+    program = """fn count(rows: &[u8], position: &usize) -> usize { rows[..*position].len() }
+fn scaled(rows: &[u8], n: &usize, start: usize, k: usize) -> usize { rows[start.. /* end */ *n * k].len() }
+fn negative(n: i32) -> i32 { (..-n).end }
+fn borrowed(n: u32) -> u32 { *(..&n).end }
+fn both(a: bool, b: bool) -> bool { **(..&&a).end && b }
+fn upper(n: u32) -> std::ops::RangeToInclusive<u32> { ..=n }
+"""
+    trial = source(tmp_path, "bounds.rs", program)
+    edits = [(m.line, m.description(trial.data)) for m in trial.mutants]
+    assert sorted(edits) == [(1, "replace returned value"), (2, "* to /"), (3, "- to removed"),
+                             (4, "replace returned value"), (5, "&& to ||"), (6, "interrupt")]
+    assert len([p for p in trial.probes if p.kind == "branch"]) == 4
+    assert any(b"*n / k" in m.apply(trial.data) for m in trial.mutants)
+    assert any(b"..&&a).end || b" in m.apply(trial.data) for m in trial.mutants)
+    main = b"""fn main() {
+        let rows = [0; 10];
+        assert_eq!(count(&rows, &3), 3);
+        assert_eq!(scaled(&rows, &4, 1, 2), 7);
+        assert_eq!(negative(5), -5);
+        assert_eq!(borrowed(4), 4);
+        assert!(!both(false, true) && !both(true, false) && both(true, true));
+        assert_eq!(upper(6).end, 6);
+    }"""
+    trial.folder.mkdir()
+    for expected, code in [(True, trial.data), (True, trial.instrument()),
+                           *((False, m.apply(trial.data)) for m in trial.mutants)]:
+        exe = tmp_path / "bounds"
+        subprocess.run(["rustc", "--edition=2024", "-", "-o", exe], input=code + main, check=True)
+        result = subprocess.run([exe], capture_output=True)
+        assert result.returncode == (0 if expected else 101), result.stderr
+    assert not check.coverage(trial)
+
+
+@pytest.mark.parametrize("expr,edits", [
+    ("..**end", []), ("a.. *end", []), ("..(*end)", []), ("a..=*end", []),
+    ("a..-end", ["- to removed"]), (".. *end - offset", ["- to +"]),
+    ("a..b * c", ["* to /"]), ("a..=b - c", ["- to +"]),
+    ("(..) * factor", ["* to /"]), ("(a..) & mask", ["& to |"]),
+    ("a && b", ["&& to ||"]), ("a..(b && c)", ["&& to ||"]),
+])
+def test_rust_range_end_changes_only_the_immediate_prefix(tmp_path, expr, edits):
+    trial = source(tmp_path, "range.rs", f"fn use_it() {{ let index = {expr}; }}")
+    assert [m.description(trial.data) for m in trial.mutants if not m.interruption] == edits
+
+
 @pytest.mark.parametrize("path,program", [
     ("lib.rs", "pub fn fee(x: i32) -> i32 { if x > 0 { return 5; } 0 }"),
     ("index.ts", "export function fee(x:number) { if (x > 0) return 5; return 0; }"),
@@ -1229,3 +1275,139 @@ def test_native_walk_ignores_unrelated_regular_file_at_data_parent(tmp_path):
         export(repo, head, stage, paths, native_inputs=True)
         assert (stage / "product/Cargo.toml").is_file()
         assert not (stage / "validation").exists()
+
+
+def test_range_bounds_stay_in_their_real_assignment_or_comparison(tmp_path):
+    code = """use std::ops::{RangeTo, RangeToInclusive};
+fn assign(r: &mut RangeToInclusive<usize>, n: usize) {
+    *r =
+        ..=n;
+}
+fn same(ok: bool, r: RangeToInclusive<usize>, n: usize) -> bool { ok && r == ..=n }
+fn compare(r: RangeTo<&&bool>, a: bool) -> bool { r == ..&&a }
+fn compare_ref(r: &RangeTo<usize>, n: &usize) -> bool { r == &..*n }
+fn borrowed() -> &'static RangeToInclusive<u32> { &..=1 }
+fn guarded(ok: bool, r: RangeToInclusive<usize>, n: usize) { assert!(ok && r == ..=n); }
+"""
+    main = b"""fn main() {
+        let mut r = ..=0;
+        assign(&mut r, 2);
+        assert_eq!(r.end, 2);
+        assert!(same(true, r, 2));
+        assert!(!same(false, r, 2));
+        assert!(!same(true, r, 3));
+        assert!(compare(..&&true, true));
+        assert!(compare_ref(&(..3), &3));
+        assert_eq!(borrowed().end, 1);
+        guarded(true, r, 2);
+        assert!(std::panic::catch_unwind(|| guarded(false, r, 2)).is_err());
+        assert!(std::panic::catch_unwind(|| guarded(true, r, 3)).is_err());
+    }"""
+    assignment = source(tmp_path, "bounds.rs", code, {3})
+    assert [(m.line, m.description(assignment.data)) for m in assignment.mutants] == [(3, "omit assignment")]
+    assert b"    ();" in assignment.mutants[0].apply(assignment.data)
+    trial = source(tmp_path, "bounds.rs", code)
+    assert [(m.line, m.description(trial.data)) for m in trial.mutants if not m.interruption] == [
+        (3, "omit assignment"), (6, "&& to ||"), (6, "== to !="), (7, "== to !="),
+        (8, "== to !="), (9, "replace scalar with 0"), (10, "&& to ||"), (10, "== to !=")]
+    assert [p.line for p in trial.probes if p.kind == "branch"] == [6] * 4 + [10] * 4
+    compile_bounds(tmp_path, trial, main)
+    assert not check.coverage(trial)
+
+
+def compile_bounds(tmp_path, trial, main):
+    trial.folder.mkdir()
+    exe = tmp_path / "ranges"
+    for code in [trial.data, trial.instrument()]:
+        subprocess.run(["rustc", "--edition=2024", "-", "-o", exe], input=code + main, check=True)
+        subprocess.run([exe], check=True, capture_output=True)
+    for mutant in trial.mutants:
+        code = mutant.apply(trial.data)
+        assert code != trial.data
+        subprocess.run(["rustc", "--edition=2024", "--emit=metadata", "-", "-o", tmp_path / "test.rmeta"],
+                       input=code + main, check=True)
+
+
+def test_range_prefixes_bind_before_the_real_boolean_decision(tmp_path):
+    code = """fn direct(a: &bool, b: bool) -> bool { (..*a && b).end }
+fn from(s: bool, a: &bool, b: bool) -> bool { (s..*a || b).end }
+fn ordered(n: &usize, limit: usize, ok: bool) -> bool { (..*n < limit && ok).end }
+fn negative(n: i32, limit: i32, ok: bool) -> bool { (..-n < limit && ok).end }
+fn single(n: u32, limit: u32, ok: bool) -> bool { (..&n == &limit && ok).end }
+fn double(n: u32, limit: u32, ok: bool) -> bool { (..&&n == &&limit && ok).end }
+fn product(n: &usize, scale: usize, ok: bool) -> bool { (..=*n * scale > scale && ok).end }
+"""
+    trial = source(tmp_path, "bounds.rs", code)
+    assert len([p for p in trial.probes if p.kind == "branch"]) == 28
+    assert [m.description(trial.data) for m in trial.mutants] == [
+        "&& to ||", "|| to &&", "< to <=", "&& to ||", "- to removed", "< to <=", "&& to ||",
+        "== to !=", "&& to ||", "== to !=", "&& to ||", "* to /", "> to >=", "&& to ||"]
+    main = b"""fn main() {
+        for a in [true, false] {
+            for b in [true, false] {
+                assert_eq!(direct(&a,b), a && b);
+                assert_eq!(from(false,&a,b), a || b);
+                assert_eq!(ordered(&(a as usize ^ 1),1,b), a && b);
+                assert_eq!(negative(a as i32,0,b), a && b);
+                assert_eq!(single(a as u32,1,b), a && b);
+                assert_eq!(double(a as u32,1,b), a && b);
+                assert_eq!(product(&(a as usize + 1),2,b), a && b);
+            }
+        }
+    }"""
+    compile_bounds(tmp_path, trial, main)
+    assert not check.coverage(trial)
+
+
+def test_rust_ranges_with_mutable_borrows_closures_and_qualified_paths(tmp_path):
+    code = """fn copy(n: &mut u32) -> u32 { let r = ..&mut *n; *r.end }
+fn own(mut n: u32) -> u32 { let r = ..&mut n; *r.end }
+fn twice(mut n: u32) -> u32 { let r = ..&&mut n; **r.end }
+fn later(a: &mut u32, b: &mut u32) -> u32 { let r = a..&mut *b; *r.end }
+fn raw(n: &mut u32) -> *const u32 { (..&raw const *n).end }
+fn via(n: &usize) -> usize { let r = &mut ..*n; r.end }
+fn close() -> usize { let r = ..|| 3usize; (r.end)() }
+fn plus(n: usize) -> usize { let r = ..|x: usize| x + 1; (r.end)(n) }
+fn read(a: &[u8]) -> usize { a[..<u8 as B>::N].len() }
+fn nested(a: &[u8]) -> usize { a[..<<u8 as A>::T as B>::N].len() }
+"""
+    trial = source(tmp_path, "bounds.rs", code)
+    assert not [p for p in trial.probes if p.kind == "branch"]
+    assert all(m.description(trial.data) not in {"* to /", "& to |", "&& to ||", "|| to &&",
+                                                 "< to <=", "<< to >>", "> to >="} for m in trial.mutants)
+    assert any(m.description(trial.data) == "+ to -" for m in trial.mutants)
+    compile_bounds(tmp_path, trial, b"""
+        trait B { const N: usize; }
+        impl B for u8 { const N: usize = 2; }
+        trait A { type T; }
+        impl A for u8 { type T = u8; }
+        fn main() {
+            assert_eq!(copy(&mut 1), 1);
+            assert_eq!(own(2), 2);
+            assert_eq!(twice(3), 3);
+            assert_eq!(later(&mut 3,&mut 4), 4);
+            let mut f = 5;
+            assert_eq!(raw(&mut f), &f as *const u32);
+            assert_eq!(via(&6), 6);
+            assert_eq!(close(), 3);
+            assert_eq!(plus(7), 8);
+            assert_eq!(read(&[0; 8]), 2);
+            assert_eq!(nested(&[0; 8]), 2);
+        }
+    """)
+
+
+def test_range_probes_keep_original_utf8_byte_columns_and_multiline_comments(tmp_path):
+    code = """fn bounds(data: &[u8], n: &usize) -> usize {
+    let α = data[..*n].len() + data[..=*n].len();
+    let β = data[..
+        /* an outer /* nested */ note */
+        *n].len();
+    α * β
+}"""
+    trial = source(tmp_path, "bounds.rs", code)
+    ordinary = [(m.line, m.column, m.description(trial.data)) for m in trial.mutants if not m.interruption]
+    assert ordinary == [(2, code.splitlines()[1].encode().index(b"+") + 1, "+ to -"), (6, 8, "* to /")]
+    assert b"data[..*n]" in trial.instrument() and b"data[..=*n]" in trial.instrument()
+    compile_bounds(tmp_path, trial, b"fn main() { assert_eq!(bounds(&[0; 5], &2), 10); }")
+    assert not check.coverage(trial)

@@ -113,12 +113,92 @@ def _parser(language: str):
     return Parser(Language(grammar()))
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _Original:
+    node: object
+    source: bytes
+
+    @property
+    def text(self):
+        # Why: Tree edits restore positions but remove access to the parsed text.
+        return self.source[self.node.start_byte:self.node.end_byte]
+
+    def __getattr__(self, name):
+        from tree_sitter import Node
+
+        def project(value):
+            if isinstance(value, Node):
+                return _Original(value, self.source)
+            if isinstance(value, list):
+                return [project(item) for item in value]
+            return value
+
+        member = getattr(self.node, name)
+        if callable(member):
+            return lambda *args, **kwargs: project(member(*args, **kwargs))
+        return project(member)
+
+
+def _rust_ranges(parser, tree, data):
+    if not re.search(rb"\.\.(?:=|\s*[-*&|</])", data):
+        return tree
+    ends = []
+    comments = {}
+    for node in _walk(tree.root_node):
+        if node.type == "range_expression" and node.children[-1].type == "..":
+            ends.append(node.end_byte)
+        if node.type in {"line_comment", "block_comment"}:
+            comments[node.start_byte] = node.end_byte
+    expanded = bytearray()
+    previous = 0
+    insertions = []
+    row = 0
+    line_start = 0
+    for end in sorted(set(ends)):
+        # Why: A leading ..= can be parsed as an assignment to the expression containing the range.
+        inclusive = data.startswith(b"=", end) and not data.startswith(b"==", end)
+        pos = end + int(inclusive)
+        while pos in comments or data[pos:pos + 1].isspace():
+            pos = comments.get(pos, pos + 1)
+        if pos >= len(data) or data[pos] in b",;)]}":
+            continue
+        prefix = data[pos] in b"*&-|<"
+        if not inclusive and not prefix:
+            continue
+        expanded.extend(data[previous:end])
+        if inclusive:
+            expanded.extend(b" ")
+        expanded.extend(data[end + int(inclusive):pos])
+        if prefix:
+            # Why: The parser otherwise treats ..*n as multiplication and can misplace enclosing branches.
+            offset = len(expanded)
+            start = insertions[-1][0] if insertions else 0
+            row += expanded.count(b"\n", start)
+            newline = expanded.rfind(b"\n", start)
+            if newline >= 0:
+                line_start = newline + 1
+            insertions.append((offset, row, offset - line_start))
+            expanded.extend(b"!")
+        previous = pos
+    if not previous:
+        return tree
+    expanded.extend(data[previous:])
+    result = parser.parse(bytes(expanded))
+    for offset, row, column in reversed(insertions):
+        result.edit(offset, offset + 1, offset, (row, column), (row, column + 1), (row, column))
+    return _Original(result, data)
+
+
 def parse_source(path: str, data: bytes):
     """Parse native source, preserving byte ranges into the original blob on retry."""
     language = _LANGUAGES[Path(path).suffix.lower()]
     parser = _parser(language)
-    tree = parser.parse(data)
-    while tree.root_node.has_error:
+    while True:
+        tree = parser.parse(data)
+        if language == "rust":
+            tree = _rust_ranges(parser, tree, data)
+        if not tree.root_node.has_error:
+            return tree
         retry = bytearray(data)
         for node in _walk(tree.root_node):
             if language == "rust":
@@ -133,8 +213,6 @@ def parse_source(path: str, data: bytes):
         if retry == data:
             raise ValueError("source parse failed")
         data = bytes(retry)
-        tree = parser.parse(data)
-    return tree
 
 
 def _typescript_retry(node, data: bytes, retry: bytearray) -> None:

@@ -190,6 +190,10 @@ It tests each occurrence individually, starting from the original bytes.
   literal divisors. Multiplication by zero uses addition to avoid introducing
   a constant zero divisor. Boolean and simple string values receive alternate
   values. Pattern literals, type operands and field indices are excluded.
+  In a Rust range, an upper bound can start with a dereference, a borrow
+  or a unary minus. The minus receives the ordinary negation trial.
+  In `rows[..*count * width]` only the second star multiplies. The
+  equals sign in `..=end` belongs to the inclusive range.
 - [TypeScript analysis](assurance_types.mjs) loads the locked compiler from
   the staged workspace. It uses the original types to distinguish string
   concatenation from addition. The former adds a character, the latter
