@@ -73,6 +73,26 @@ fn exact_frame_grants_cover_padding_source_lists_component_bodies_and_the_case_i
 }
 
 #[test]
+fn the_final_string_and_its_padding_must_fit_even_without_a_following_index() {
+    let mut row = value(0);
+    row.basis_ref = None;
+    row.source_result_refs.clear();
+    for text in ["ab", "abcd", "abcde"] {
+        row.metadata.as_mut().unwrap().sign_convention = text.into();
+        let required = frame(&[row.clone()]);
+        let mut under = Builder::bounded(1, required.len() - 1).unwrap();
+        assert_eq!(
+            under.push(row.clone()).unwrap_err(),
+            "Solved table exceeds the result allowance"
+        );
+        assert!(under.finish().is_err());
+        let mut exact = Builder::bounded(1, required.len()).unwrap();
+        exact.push(row.clone()).unwrap();
+        assert_eq!(exact.finish().unwrap(), required);
+    }
+}
+
+#[test]
 fn a_malformed_header_group_position_or_member_cannot_publish_an_array() {
     let row = value(0);
     let basis = row.basis_ref.as_ref().unwrap();
@@ -138,9 +158,11 @@ fn the_installed_kind_set_refuses_an_unreadable_file_a_directory_and_an_unregist
     let folder = Folder(root);
     let root = &folder.0;
     let path = root.join("force.json");
-    assert!(Kinds::discover(&path).is_err());
+    let absent = fs::read_dir(&path).unwrap_err().to_string();
+    assert_eq!(Kinds::discover(&path).unwrap_err(), absent);
     fs::write(&path, [255]).unwrap();
-    assert!(Kinds::discover(root).is_err());
+    let malformed = fs::read_to_string(&path).unwrap_err().to_string();
+    assert_eq!(Kinds::discover(root).unwrap_err(), malformed);
     let entry = serde_json::to_vec(kinds().get("global_nodal_displacement_y").unwrap()).unwrap();
     fs::write(&path, &entry).unwrap();
     fs::write(root.join(".DS_Store"), "").unwrap();
