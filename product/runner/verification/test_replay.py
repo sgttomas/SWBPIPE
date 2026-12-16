@@ -19,6 +19,27 @@ def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
 
 
 class ResultReaderTests(unittest.TestCase):
+    def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
+        for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
+            with self.subTest(path=path), patch.object(result_reader.changeset, "git",
+                    side_effect=lambda *args: path.encode() if path in args else b""):
+                self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))
+
+    def test_independent_requests_cannot_be_covered_by_a_single_observation(self):
+        from . import numerical
+        with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
+              patch.object(numerical.replay,"recorded",return_value={"requests":1}),
+              patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
+              patch.object(numerical,"run") as run):
+            trace = Path(folder) / "reads"
+            def exercise(*args):
+                trace.write_text("4 2 4\n")
+                return {"observed_requests": 2}
+            run.side_effect = exercise
+            trace.write_text("9 3 9\n")
+            with self.assertRaisesRegex(ValueError, "missing solver observations"):
+                numerical.observe_reader(Mock(),trace)
+
     def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
