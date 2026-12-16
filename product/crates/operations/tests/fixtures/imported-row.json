@@ -1,0 +1,17 @@
+{
+  "record": "layout-row-7",
+  "creation": {
+    "id": "read-7",
+    "operation": "create_node",
+    "arguments": {
+      "target": "surveyed",
+      "position": 1,
+      "values": {
+        "number": "N-07",
+        "x": {"value": 1200, "unit": "mm"},
+        "y": {"value": -0.0, "unit": "ft"},
+        "z": {"value": 3, "unit": "in"}
+      }
+    }
+  }
+}

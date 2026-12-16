@@ -1,0 +1,231 @@
+//! Inputs supplied by the native host. A call selects a value without supplying its attribution.
+use super::{parse, record, same_stored_value, Call, Change, Document, Editor, Values};
+use open_pipe_stress_canonical_json::model::{Author, Draft, Entry, Model, Origin, Record};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+pub(super) enum Selection<'a> {
+    Provided(&'a str, &'a str),
+    Above(&'a str),
+    Offer(&'a str),
+}
+
+pub(super) struct Selected {
+    pub kind: String,
+    pub values: Values,
+    pub origin: Origin,
+}
+
+pub(crate) trait RecordProvider: Send + Sync {
+    fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String>;
+}
+
+/// Open record providers and the row order supplied by the layout table.
+/// These are native inputs to a session, never parameters of a model edit.
+#[derive(Default)]
+pub struct Sources {
+    providers: BTreeMap<String, Box<dyn RecordProvider>>,
+    above: BTreeMap<String, String>,
+}
+
+impl Sources {
+    pub(crate) fn add_provider(
+        &mut self,
+        key: &str,
+        provider: impl RecordProvider + 'static,
+    ) -> Result<(), String> {
+        if key.is_empty() || key.trim() != key || self.providers.contains_key(key) {
+            return Err(format!("Invalid or repeated provider key {key}"));
+        }
+        self.providers.insert(key.into(), Box::new(provider));
+        Ok(())
+    }
+
+    /// Give the actual order of element rows, independent of the global record positions.
+    pub fn layout(&mut self, rows: &[&str]) -> Result<(), String> {
+        let mut seen = BTreeSet::new();
+        for id in rows {
+            if id.is_empty() || id.trim() != *id || !seen.insert(id) {
+                return Err(format!("Invalid or repeated layout row {id}"));
+            }
+        }
+        self.above = rows
+            .windows(2)
+            .map(|pair| (pair[1].into(), pair[0].into()))
+            .collect();
+        Ok(())
+    }
+
+    pub(super) fn select(
+        &self,
+        model: &Model,
+        target: &str,
+        selection: Selection<'_>,
+    ) -> Result<Selected, String> {
+        let row = model
+            .get(target)
+            .ok_or_else(|| format!("Unknown record {target}"))?;
+        let (values, origin) = match selection {
+            Selection::Provided(key, entry) => self
+                .providers
+                .get(key)
+                .ok_or_else(|| format!("No open record provider {key}"))?
+                .select(&row.kind, entry)?,
+            Selection::Above(field) => self.carry(model, row, field)?,
+            Selection::Offer(field) => {
+                let offered = row
+                    .fields
+                    .get(field)
+                    .and_then(|slot| slot.offered.as_ref())
+                    .ok_or_else(|| format!("No offer for {target}.{field}"))?;
+                let values = Values::from([(field.into(), offered.clone())]);
+                if row.kind == "project" {
+                    super::choices::setting(&values)?;
+                }
+                let proposal = format!("{}:{target}.{field}", model.state_id());
+                (values, Origin::Proposed { proposal })
+            }
+        };
+        Ok(Selected {
+            kind: row.kind.clone(),
+            values,
+            origin,
+        })
+    }
+
+    fn carry(&self, model: &Model, row: &Record, field: &str) -> Result<(Values, Origin), String> {
+        let is_element = |kind: &str| kind == "pipe" || super::component::is_component(kind);
+        let element = match row.kind.as_str() {
+            kind if is_element(kind)
+                && [
+                    "material",
+                    "section",
+                    "installation_temperature",
+                    "insulation_thickness",
+                    "insulation_density",
+                    "lining_thickness",
+                    "lining_density",
+                    "coating_thickness",
+                    "coating_density",
+                    "exposed_to_wind",
+                ]
+                .contains(&field) =>
+            {
+                row.id.as_str()
+            }
+            "operating_values"
+                if [
+                    "temperature",
+                    "pressure",
+                    "contents_name",
+                    "contents_density",
+                ]
+                .contains(&field) =>
+            {
+                super::creation::required(row, "element")?
+            }
+            _ => return Err(format!("{}.{field} is not a carried column", row.id)),
+        };
+        let id = self
+            .above
+            .get(element)
+            .ok_or_else(|| format!("No row above {element}"))?;
+        let from = if is_element(&row.kind) {
+            model.get(id).filter(|source| is_element(&source.kind))
+        } else {
+            let condition = super::creation::required(row, "condition")?;
+            model.records().records.iter().find(|other| {
+                other.kind == "operating_values"
+                    && other.text("condition") == Some(condition)
+                    && other.text("element") == Some(id)
+            })
+        }
+        .ok_or_else(|| format!("No matching row on {id}"))?;
+        let value = from
+            .entered(field)
+            .ok_or_else(|| format!("No entered value in {}.{field}", from.id))?;
+        let origin = Origin::Carried {
+            record: from.id.clone(),
+            field: field.into(),
+        };
+        Ok((Values::from([(field.into(), value.clone())]), origin))
+    }
+}
+
+pub(super) fn attribute(
+    before: &Model,
+    data: &mut Draft,
+    target: &str,
+    entries: &mut BTreeMap<String, Entry>,
+    origin: Origin,
+) {
+    let original = before.get(target);
+    let row = record(data, target).unwrap();
+    if original.is_none() {
+        row.source.origin = origin.clone();
+    }
+    for (key, next) in entries {
+        if original
+            .and_then(|old| old.entered(key))
+            .is_some_and(|v| same_stored_value(v, &next.value))
+        {
+            continue;
+        }
+        next.source.origin = origin.clone();
+        row.fields.get_mut(key).unwrap().entered = Some(next.clone());
+    }
+}
+
+impl<D: Document> Editor<'_, D> {
+    /// Supply native selections. Clones share immutable inputs and stage their own model edits.
+    pub fn with_sources(mut self, sources: Sources) -> Self {
+        self.sources = Arc::new(sources);
+        self
+    }
+
+    /// Check the same decoded input without installing the imported record.
+    pub fn check_import_record(
+        &self,
+        author: Author,
+        request: &str,
+        file: &str,
+        source_record: &str,
+        creation: &str,
+    ) -> Result<Change, String> {
+        self.clone()
+            .import_record(author, request, file, source_record, creation)
+    }
+
+    /// The personal import provider supplies a decoded row through a declared creation.
+    /// This method does no file I/O and is absent from operation discovery.
+    pub fn import_record(
+        &mut self,
+        author: Author,
+        request: &str,
+        file: &str,
+        source_record: &str,
+        creation: &str,
+    ) -> Result<Change, String> {
+        if author != Author::Person {
+            return Err("Only the person imports records".into());
+        }
+        let call: Call = parse(creation)?;
+        if [request, file, source_record, &call.id]
+            .iter()
+            .any(|value| value.trim().is_empty())
+        {
+            return Err("Identify the original file, row, request and change".into());
+        }
+        if self.model.get(call.arguments.target()).is_some() {
+            return Err("An import cannot overwrite an existing record".into());
+        }
+        let mut staged = self.clone();
+        let origin = Origin::Imported {
+            file: file.into(),
+            record: source_record.into(),
+        };
+        let change = staged.step(author, request, &call, Some(origin))?;
+        *self = staged;
+        Ok(change)
+    }
+}

@@ -1,0 +1,42 @@
+{
+  "version": "trial-4",
+  "records": {
+    "bend-factors": {
+      "kind": "bend",
+      "values": {
+        "flexibility_in_plane": {"value": 1.75, "unit": "1"},
+        "flexibility_out_of_plane": {"value": 1.45, "unit": "1"},
+        "modifier_source": "Invented curved bend example A"
+      }
+    },
+    "directional": {
+      "kind": "intensification",
+      "values": {
+        "in_plane": {"value": 1.8, "unit": "1"},
+        "out_of_plane": {"value": 1.5, "unit": "1"}
+      }
+    },
+    "valve-spring": {
+      "kind": "valve",
+      "values": {
+        "linear_stiffness": {"value": 150000, "unit": "N/m"},
+        "rotational_stiffness": {"value": 400, "unit": "N*m/rad"},
+        "modifier_source": "Invented stiffness example"
+      }
+    },
+    "material-elasticity": {
+      "kind": "material",
+      "values": {
+        "elastic_modulus": {"value": 180, "unit": "GPa"},
+        "shear_modulus": {"value": 69, "unit": "GPa"}
+      }
+    },
+    "section-size": {
+      "kind": "section",
+      "values": {
+        "outside_diameter": {"value": 0.2, "unit": "m"},
+        "wall_thickness": {"value": 12.5, "unit": "mm"}
+      }
+    }
+  }
+}

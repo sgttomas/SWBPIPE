@@ -1,0 +1,11 @@
+{
+  "name": "use_offered_value",
+  "description": "Use the proposal held beside this field.",
+  "effect": {
+    "action": "offer"
+  },
+  "example": {
+    "target": "node",
+    "field": "number"
+  }
+}

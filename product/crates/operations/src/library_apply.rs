@@ -525,3 +525,215 @@ mod tests {
         assert_eq!(super::next_step("OP-SOMETHING-ELSE"), "Prepare the apply again from the Library Manager.");
     }
 }
+
+// Why: The native host opens files. The editor can only select an entry already supplied to it.
+pub(crate) mod native {
+    use super::{check_value, Member, COMPONENT, MATERIAL, SECTION};
+    use crate::editor::{parse, RecordProvider, Sources, Values};
+    use open_pipe_stress_canonical_json::model::{definition::MODEL, Origin};
+    use serde::{Deserialize, Serialize};
+    use std::collections::BTreeMap;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        kind: String,
+        values: Values,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        version: String,
+        records: BTreeMap<String, Row>,
+    }
+
+    pub(crate) struct Library {
+        file: String,
+        digest: String,
+        data: Input,
+    }
+
+    fn property(kind: &str, key: &str) -> Option<&'static Member> {
+        const SCALE: Member = super::m(
+            "modifiers.stiffness_scaling_user_value",
+            super::Kind::Ratio,
+            super::RIGID,
+            false,
+        );
+        let (members, path) = match kind {
+            "material" => (
+                MATERIAL,
+                match key {
+                    "name" => "label",
+                    "expansion_coefficient" => "thermal_expansion_coefficient",
+                    other => other,
+                },
+            ),
+            "section" => (
+                SECTION,
+                match key {
+                    "outside_diameter" => "properties.outside_diameter",
+                    "wall_thickness" => "properties.wall_thickness",
+                    other => other,
+                },
+            ),
+            "intensification" => (
+                COMPONENT,
+                match key {
+                    "in_plane" => "modifiers.sif_in_plane_user_value",
+                    "out_of_plane" => "modifiers.sif_out_of_plane_user_value",
+                    _ => return None,
+                },
+            ),
+            family if super::WITH_MODIFIERS.contains(&family) || family == "expansion_joint" => (
+                COMPONENT,
+                match key {
+                    "name" => "label",
+                    "radius" => "geometry.bend_radius",
+                    "angle" => "geometry.bend_angle",
+                    "geometry_source" => {
+                        return COMPONENT.iter().find(|member| {
+                            member.families.contains(&family)
+                                && member.path.ends_with("_source_reference")
+                        })
+                    }
+                    "flexibility_in_plane" | "flexibility_out_of_plane" | "flexibility_factor" => {
+                        "modifiers.flexibility_factor_user_value"
+                    }
+                    "modifier_source" => "modifiers.source_reference",
+                    "run_size" => "geometry.branch_run_size",
+                    "header_size" => "geometry.branch_header_size",
+                    "connection_angle" => "geometry.branch_connection_angle",
+                    "reinforcement_area" => "geometry.branch_reinforcement_area",
+                    "rigid_body_length" => "geometry.rigid_body_length",
+                    "end_a_size" => "geometry.end_a_size",
+                    "end_b_size" => "geometry.end_b_size",
+                    "stiffness_scale" if super::RIGID.contains(&family) => return Some(&SCALE),
+                    "component_weight" => "geometry.weight",
+                    "linear_stiffness" => "modifiers.linear_stiffness_user_value",
+                    "rotational_stiffness" => "modifiers.rotational_stiffness_user_value",
+                    "effective_area" => "geometry.effective_area",
+                    "movement_limit" => "geometry.movement_limit",
+                    _ => return None,
+                },
+            ),
+            _ => return None,
+        };
+        members.iter().find(|member| {
+            member.path == path
+                && (member.families.is_empty()
+                    || member.families.contains(&kind)
+                    || kind == "intensification")
+        })
+    }
+
+    fn admissible(row: &Row) -> Result<(), String> {
+        let kind = MODEL
+            .records
+            .get(&row.kind)
+            .ok_or_else(|| format!("Unknown library record type {}", row.kind))?;
+        if row.values.is_empty() {
+            return Err("An applied record must hold values".into());
+        }
+        for (field, value) in &row.values {
+            let member = property(&row.kind, field)
+                .ok_or_else(|| format!("A library cannot set {}.{field}", row.kind))?;
+            let domain = kind
+                .fields
+                .get(field)
+                .ok_or_else(|| format!("Unknown library field {field}"))?;
+            if !MODEL.types[domain].accepts_literal(value) {
+                return Err(format!("Invalid library value for {field}"));
+            }
+            let raw = serde_json::to_value(value).unwrap();
+            if field == "component_weight"
+                && open_pipe_stress_units::unit_by_symbol(
+                    raw["unit"].as_str().unwrap(),
+                    super::Dimension::Mass,
+                )
+                .is_ok()
+            {
+                let mass = Member {
+                    kind: super::q(super::Dimension::Mass, true),
+                    ..*member
+                };
+                check_value(&mass, &raw)?;
+            } else {
+                check_value(member, &raw)?;
+            }
+        }
+        let inside = row.values.contains_key("flexibility_in_plane");
+        let outside = row.values.contains_key("flexibility_out_of_plane");
+        if inside != outside {
+            return Err("Choose both bend flexibility factors together".into());
+        }
+        if (inside
+            || [
+                "flexibility_factor",
+                "linear_stiffness",
+                "rotational_stiffness",
+                "stiffness_scale",
+            ]
+            .iter()
+            .any(|key| row.values.contains_key(*key)))
+            && !row.values.contains_key("modifier_source")
+        {
+            return Err("Supply the source of the selected modifiers".into());
+        }
+        if row.kind == "intensification" && row.values.len() != 2 {
+            return Err("Choose both intensification factors together".into());
+        }
+        Ok(())
+    }
+
+    impl Library {
+        pub(crate) fn read(file: &str, bytes: &[u8]) -> Result<Self, String> {
+            let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+            let data: Input = parse(text)?;
+            if file.trim().is_empty() || data.version.trim().is_empty() || data.records.is_empty() {
+                return Err("Supply the library file identity, version and records".into());
+            }
+            for (id, row) in &data.records {
+                if id.trim().is_empty() || id.trim() != id {
+                    return Err("Each library record needs an unpadded identity".into());
+                }
+                admissible(row).map_err(|reason| format!("{file} {id}: {reason}"))?;
+            }
+            Ok(Self {
+                file: file.into(),
+                digest: crate::sha256_hex(text),
+                data,
+            })
+        }
+    }
+
+    impl Sources {
+        // Why: The editor gets the host's bytes without letting a call choose a file.
+        pub fn add_library(&mut self, key: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
+            self.add_provider(key, Library::read(file, bytes)?)
+        }
+    }
+
+    impl RecordProvider for Library {
+        fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String> {
+            let row = self
+                .data
+                .records
+                .get(entry)
+                .ok_or_else(|| format!("No library record {entry}"))?;
+            if row.kind != kind {
+                return Err(format!("Cannot apply a {} record to {kind}", row.kind));
+            }
+            Ok((
+                row.values.clone(),
+                Origin::Library {
+                    file: self.file.clone(),
+                    version: self.data.version.clone(),
+                    content_sha256: self.digest.clone(),
+                    record: entry.into(),
+                },
+            ))
+        }
+    }
+}

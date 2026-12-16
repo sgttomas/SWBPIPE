@@ -8,8 +8,11 @@ mod creation;
 mod fields;
 mod joint;
 mod load;
+mod sources;
 mod support;
 use catalogue::{Edit, ModelEdit};
+pub(crate) use sources::RecordProvider;
+pub use sources::Sources;
 
 pub use catalogue::{Action, Arguments, Catalogue, Definition, RecordKinds, Values};
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
@@ -29,7 +32,7 @@ fn input(text: &str) -> Result<Canonical, String> {
     })
 }
 
-fn parse<T: DeserializeOwned + Serialize>(text: &str) -> Result<T, String> {
+pub(crate) fn parse<T: DeserializeOwned + Serialize>(text: &str) -> Result<T, String> {
     let original = input(text)?;
     let parsed: T = serde_json::from_str(original.text()).map_err(|error| error.to_string())?;
     // Why: A positional array can deserialize as a struct even when the caller must name its fields.
@@ -124,6 +127,7 @@ pub struct Editor<'a, D> {
     operations: &'a Catalogue,
     model: Model,
     other: D,
+    sources: std::sync::Arc<Sources>,
 }
 
 impl<'a, D: Document> Editor<'a, D> {
@@ -133,6 +137,7 @@ impl<'a, D: Document> Editor<'a, D> {
             operations,
             model,
             other,
+            sources: Default::default(),
         })
     }
 
@@ -184,73 +189,121 @@ impl<'a, D: Document> Editor<'a, D> {
         }
         let mut changes = Vec::with_capacity(calls.len());
         let next = crate::atomic_batch::staged(self, calls, |editor, _, call| {
-            let change = editor.step(author, request, call)?;
+            let change = editor.step(author, request, call, None)?;
             changes.push(change);
             Ok::<_, String>(())
         })?;
         Ok((next, changes))
     }
 
-    fn step(&mut self, author: Author, request: &str, call: &Call) -> Result<Change, String> {
+    fn step(
+        &mut self,
+        author: Author,
+        request: &str,
+        call: &Call,
+        imported: Option<Origin>,
+    ) -> Result<Change, String> {
         let definition = self.operations.operation(&call.operation)?;
         let target = call.arguments.target();
-        let mut records = Vec::new();
-        let mut affected_loads = Vec::new();
-        let entries = match definition.resolve(&call.arguments)? {
-            Edit::Other(values) => {
-                let entries = entered(values, author);
-                self.other.write(&call.operation, target, &entries)?;
-                self.other.validate()?;
-                entries
-            }
-            Edit::Model(edit) => {
-                let mut candidate = self.model.records().clone();
-                let changes = authoring::edit(&mut candidate, target, edit, author, &call.id)?;
-                let next = self
-                    .model
-                    .changed(candidate)
-                    .map_err(|issues| issues[0].message.clone())?;
-                choices::pressure_choice(&self.model, &next)?;
-                match edit {
-                    ModelEdit::Modify(_, values, remove) => {
-                        fields::check(&next, next.get(target).unwrap(), values, remove)?
-                    }
-                    ModelEdit::Section(..) => {
-                        fields::check_section(&next, next.get(target).unwrap())?
-                    }
-                    ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
-                    ModelEdit::Enter(kind, ..)
-                    | ModelEdit::Clear(kind, ..)
-                    | ModelEdit::ClearFields(kind, ..)
-                        if ["condition", "operating_values", "test_values"].contains(&kind) =>
-                    {
-                        creation::check(&next, next.get(target).unwrap())?
-                    }
-                    ModelEdit::Enter(..) => load::check(&next, next.get(target).unwrap())?,
-                    _ => {}
-                }
-                for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str))
-                {
-                    records.push(RecordChange {
-                        before: snapshot(&self.model, id),
-                        after: snapshot(&next, id),
-                    });
-                }
-                affected_loads = choices::affected_by_up(&self.model, &next);
-                self.model = next;
-                changes.entries
-            }
-        };
-        Ok(Change {
+        let mut change = Change {
             id: call.id.clone(),
             operation: call.operation.clone(),
-            author,
             request: request.into(),
+            author,
             target: target.into(),
-            entries,
-            records,
-            affected_loads,
-        })
+            entries: BTreeMap::new(),
+            records: Vec::new(),
+            affected_loads: Vec::new(),
+        };
+        match (definition.resolve(&call.arguments)?, imported) {
+            (Edit::Other(values), None) => {
+                change.entries = entered(values, author);
+                self.other.write(&call.operation, target, &change.entries)?;
+                self.other.validate()?;
+            }
+            (Edit::Selected(selection), None) => {
+                let selected = self.sources.select(&self.model, target, selection)?;
+                let edit = ModelEdit::Modify(&selected.kind, &selected.values, &[]);
+                self.model_change(&mut change, edit, Some(selected.origin))?;
+            }
+            (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
+            (Edit::Model(edit @ ModelEdit::Create(..)), origin) => {
+                self.model_change(&mut change, edit, origin)?
+            }
+            _ => return Err("An import must supply a declared record creation".into()),
+        }
+        Ok(change)
+    }
+
+    fn model_change(
+        &mut self,
+        change: &mut Change,
+        edit: ModelEdit<'_>,
+        origin: Option<Origin>,
+    ) -> Result<(), String> {
+        let target = change.target.as_str();
+        let mut candidate = self.model.records().clone();
+        let mut changes = authoring::edit(&mut candidate, target, edit, change.author, &change.id)?;
+        let from_layout = if let Some(Origin::Carried { .. }) = &origin {
+            true
+        } else {
+            false
+        };
+        if let Some(origin) = origin {
+            if let ModelEdit::Create(_, _, _, Some(case)) = edit {
+                // Why: Adding an imported action writes the case list as well as the action.
+                let case = record(&mut candidate, case).unwrap();
+                case.fields
+                    .get_mut("loads")
+                    .unwrap()
+                    .entered
+                    .as_mut()
+                    .unwrap()
+                    .source
+                    .origin = origin.clone();
+            }
+            sources::attribute(
+                &self.model,
+                &mut candidate,
+                target,
+                &mut changes.entries,
+                origin,
+            );
+        }
+        let next = self
+            .model
+            .changed(candidate)
+            .map_err(|issues| issues[0].message.clone())?;
+        choices::pressure_choice(&self.model, &next)?;
+        match edit {
+            ModelEdit::Modify(kind, ..) if from_layout && kind != "operating_values" => {
+                creation::carried(&next, next.get(target).unwrap())?
+            }
+            ModelEdit::Modify(_, values, remove) => {
+                fields::check(&next, next.get(target).unwrap(), values, remove)?
+            }
+            ModelEdit::Section(..) => fields::check_section(&next, next.get(target).unwrap())?,
+            ModelEdit::Create(..) => creation::check(&next, next.get(target).unwrap())?,
+            ModelEdit::Enter(kind, ..)
+            | ModelEdit::Clear(kind, ..)
+            | ModelEdit::ClearFields(kind, ..)
+                if ["condition", "operating_values", "test_values"].contains(&kind) =>
+            {
+                creation::check(&next, next.get(target).unwrap())?
+            }
+            ModelEdit::Enter(..) => load::check(&next, next.get(target).unwrap())?,
+            _ => {}
+        }
+        for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
+            change.records.push(RecordChange {
+                before: snapshot(&self.model, id),
+                after: snapshot(&next, id),
+            });
+        }
+        change.affected_loads = choices::affected_by_up(&self.model, &next);
+        self.model = next;
+        change.entries = changes.entries;
+        Ok(())
     }
 }
 
