@@ -373,6 +373,27 @@ def test_changed_targets_share_the_clean_time_bound_and_use_the_exact_cargo_sour
         ["--lib", "--test", "quick"]]
 
 
+def test_a_remembered_target_cannot_displace_a_faster_changed_regression(product, monkeypatch):
+    write(product, {"crates/a/tests/slow.rs": SLOW + "while a::value() == 0 {} assert_eq!(a::value(), 1); }\n"})
+    commands = Recorder(mutant=5)
+    changed = {"product/crates/a/tests/slow.rs", "product/crates/a/tests/quick.rs"}
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    suite.run("clean")
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (1.5, 1)
+    source = "product/crates/a/src/lib.rs"
+    library = product / "crates/a/src/lib.rs"
+    library.write_text(LIB.replace("1 }", "2 }"))
+    assert suite.run("mutant", origin=source) is True
+    assert suite.detectors[source, "a"] == "tests/slow.rs"
+    commands.calls.clear()
+    library.write_text(LIB.replace("1 }", "0 }"))
+    assert suite.run("mutant", origin=source) is True
+    quick = [*suite.defaults["crates/a"], "--test", "quick"]
+    assert cargo_runs(commands) == [[*quick, "--no-run"], quick]
+
+
 def test_a_regression_lost_to_the_shared_time_limit_goes_first_after_detecting_a_fault(product, monkeypatch):
     changed = {"product/crates/a/tests/slow.rs", "product/crates/a/tests/quick.rs"}
     commands = Recorder()
