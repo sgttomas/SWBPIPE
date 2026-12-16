@@ -110,6 +110,12 @@ pub(super) fn edit(
             }
             BTreeMap::new()
         }
+        ModelEdit::Modify(kind, values, remove) => {
+            super::fields::modify(data, target, kind, values, remove, author, &mut related)?
+        }
+        ModelEdit::Section(section, copy) => {
+            super::fields::section(data, target, section, copy, author, &mut related)?
+        }
         ModelEdit::Set(kind, values) => {
             let row = super::choices::target(data, target, kind)?;
             let (field, next) = values.first_key_value().unwrap();

@@ -69,7 +69,7 @@ pub(super) fn check_quantity(
     Ok(())
 }
 
-fn section(row: &Record) -> Result<(), String> {
+pub(super) fn section(row: &Record) -> Result<(), String> {
     let diameter = length(row, "outside_diameter")?;
     let wall = length(row, "wall_thickness")?;
     if wall >= diameter / 2.0 {
@@ -85,6 +85,12 @@ fn section(row: &Record) -> Result<(), String> {
     ] {
         check_quantity(row, key, dimension, Range::Positive)?;
     }
+    check_quantity(
+        row,
+        "corrosion_allowance",
+        Dimension::Length,
+        Range::Nonnegative,
+    )?;
     let mut values = inputs(
         row,
         &[
@@ -96,11 +102,17 @@ fn section(row: &Record) -> Result<(), String> {
     );
     if let Some(tolerance) = row.quantity("mill_tolerance") {
         if tolerance.unit == "1" {
+            let value = wall * tolerance.value;
+            if value == 0. && tolerance.value != 0. {
+                return Err(format!("{}.mill_tolerance underflows in metres", row.id));
+            }
             values["mill_tolerance"] = to_value(Quantity {
-                value: wall * tolerance.value,
+                value,
                 unit: "m".into(),
             })
             .unwrap();
+        } else {
+            check_quantity(row, "mill_tolerance", Dimension::Length, Range::Nonnegative)?;
         }
     }
     rich_authoring::validate_pipe_section_inputs(&values)
@@ -108,8 +120,14 @@ fn section(row: &Record) -> Result<(), String> {
         .map_err(|e| e.message)
 }
 
-fn material(row: &Record) -> Result<(), String> {
+pub(super) fn material(row: &Record) -> Result<(), String> {
     check_quantity(row, "density", Dimension::Density, Range::Positive)?;
+    check_quantity(
+        row,
+        "expansion_coefficient",
+        Dimension::ThermalExpansionCoefficient,
+        Range::Signed,
+    )?;
     let other = if row.entered("constitutive_basis").is_some() {
         "poisson_ratio"
     } else {
@@ -178,6 +196,12 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
     if row.entered("entered_weight").is_some() {
         weight_dimension(row, "entered_weight")?;
     }
+    check_quantity(
+        row,
+        "added_weight",
+        Dimension::ForcePerLength,
+        Range::Signed,
+    )?;
     for layer in ["insulation", "lining", "coating"] {
         check_quantity(
             row,
@@ -220,19 +244,33 @@ fn station_limit(model: &Model, pipe: &Record, unit: &str) -> Result<f64, String
         })
 }
 
+pub(super) fn station(
+    model: &Model,
+    element: &Record,
+    row: &Record,
+    key: &str,
+) -> Result<(), String> {
+    if length(row, key)? < 0.0 {
+        return Err(format!(
+            "{}.{} precedes the start of {}",
+            row.id, key, element.id
+        ));
+    }
+    let at = row.quantity(key).unwrap();
+    if element.kind == "pipe" && at.value > station_limit(model, element, &at.unit)? {
+        return Err(format!(
+            "{}.{} is beyond the end of {}",
+            row.id, key, element.id
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn point(model: &Model, row: &Record) -> Result<(), String> {
     let axes = required(row, "axes")?;
     if row.text("node").is_none() {
         let id = required(row, "element")?;
-        let distance = length(row, "distance")?;
-        if distance < 0.0 {
-            return Err("The station precedes the start of the element".into());
-        }
-        let element = model.get(id).unwrap();
-        let station = row.quantity("distance").unwrap();
-        if element.kind == "pipe" && station.value > station_limit(model, element, &station.unit)? {
-            return Err(format!("The station is beyond the end of {id}"));
-        }
+        station(model, model.get(id).unwrap(), row, "distance")?;
     } else if axes != "model" {
         return Err("A local action needs a member".into());
     }

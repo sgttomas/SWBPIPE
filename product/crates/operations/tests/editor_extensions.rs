@@ -719,3 +719,90 @@ fn declarations_need_unpadded_identities_and_a_create_example_with_entered_field
         .contains("target"));
     assert!(editor.other().entry.is_none());
 }
+
+#[test]
+fn all_record_types_in_a_field_declaration_are_checked_even_beside_a_good_example() {
+    let files = Resources::new();
+    let good = json!({"name":"edit","description":"Test a named field","effect":{"action":"modify",
+        "records":{"node":["name"]}},"example":{"record":"node","target":"node","values":{"name":"New"}}});
+    files.write("write.json", &good);
+    files.open().unwrap();
+    for (kind, fields) in [
+        ("support", json!([])),
+        ("node", json!(["name", "name"])),
+        ("pipe", json!(["kept"])),
+        ("assumption", json!(["name"])),
+        ("section", json!(["undeclared"])),
+        ("pipe", json!(["bare_basis"])),
+    ] {
+        let mut spec = good.clone();
+        spec["effect"]["records"][kind] = fields;
+        files.write("write.json", &spec);
+        assert!(files.open().is_err(), "{kind}");
+    }
+    for example in [
+        json!({"record":"node","target":"node","values":{"name":true}}),
+        json!({"record":"node","target":"node","values":{"name":"A"},"remove":["name"]}),
+        json!({"record":"node","target":"node","values":{"name":"A"},"remove":["kept"]}),
+        json!({"record":"line","target":"line","values":{"name":"B"}}),
+    ] {
+        let mut spec = good.clone();
+        spec["example"] = example;
+        files.write("write.json", &spec);
+        assert!(files.open().is_err());
+    }
+}
+
+#[test]
+fn a_contributed_case_edit_uses_the_model_validator_and_the_activation_check() {
+    let files = Resources::new();
+    let spec = json!({"name":"change_case","description":"Test a per-case edit",
+        "effect":{"action":"modify","records":{"case":["loads","pressure_elongation"]}},
+        "example":{"record":"case","target":"case","values":{"loads":[]}}});
+    files.write("case.json", &spec);
+    let catalogue = files.open().unwrap();
+    for author in [Author::Person, Author::Assistant] {
+        let mut editor = Editor::new(&catalogue, document(), ()).unwrap();
+        for invalid in [
+            json!({"loads":["node"]}),
+            json!({"loads":["absent"]}),
+            json!({"pressure_elongation":true}),
+        ] {
+            let mut trial = example(&spec);
+            trial["arguments"]["values"] = invalid;
+            assert!(editor.apply(author, "bad", &trial.to_string()).is_err());
+            assert_eq!(editor.model().stored(), document().stored());
+        }
+        let receipt = editor
+            .apply(author, "one", &example(&spec).to_string())
+            .unwrap();
+        assert_eq!(receipt[0].entries["loads"].source.author, author);
+        assert_eq!(
+            editor
+                .model()
+                .get("case")
+                .unwrap()
+                .list("loads")
+                .unwrap()
+                .len(),
+            0
+        );
+        assert!(editor.model().get("load").is_some());
+    }
+}
+
+#[test]
+fn a_detach_example_checks_both_section_identities_before_editing() {
+    let files = Resources::new();
+    for (old, new) in [
+        (" section", "copy"),
+        ("section", " copy"),
+        ("", "copy"),
+        ("section", ""),
+    ] {
+        let declaration = json!({"name":"test","description":"Try a detach","effect":{"action":"detach_section"},
+            "example":{"target":"pipe","section":old,"copy":new,"position":0}});
+        files.write("invalid.json", &declaration);
+        assert!(files.open().is_err());
+    }
+}

@@ -1056,3 +1056,57 @@ fn an_inclined_pipe_accepts_the_exact_end_but_not_the_next_larger_station() {
     }
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+#[test]
+fn editing_a_shared_section_changes_the_solve_until_the_pipe_is_detached() {
+    let list = catalogue();
+    let initial = Model::from_records(cantilever::loaded(1000.)).unwrap();
+    let update = |section: &str, wall: f64| {
+        json!({"operation":"set_field","id":"revise","arguments":{
+        "target":section,"record":"section","values":{"wall_thickness":q(wall,"m")}}})
+    };
+    let at_tip = |editor: &Editor<()>, mode: PreviewSolverMode| {
+        let reopened = Model::open(editor.model().stored()).unwrap();
+        let out = serde_json::to_value(solve_straight_model(&reopened, mode).unwrap()).unwrap();
+        assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED");
+        let rows = out["results"].as_array().unwrap();
+        let get = |name: &str, unit: &str| {
+            let row = rows.iter().find(|row| row["id"] == name).unwrap();
+            assert_eq!(row["unit"], unit);
+            row["value"].as_f64().unwrap()
+        };
+        assert!((get("result:support-action:4:case:6:anchor:Mz", "N*m") + 2000.).abs() < 1e-8);
+        get("result:disp:tip:uy", "mm")
+    };
+    let bending = |wall: f64| {
+        let inertia = std::f64::consts::PI * (0.2_f64.powi(4) - (0.2 - 2. * wall).powi(4)) / 64.;
+        1000. * 2.0_f64.powi(3) / (3. * 200e9 * inertia) * 1000.
+    };
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, initial.clone(), ()).unwrap();
+        for mode in MODES {
+            assert!((at_tip(&editor, mode) - bending(0.01)).abs() < 1e-12);
+        }
+        apply(&mut editor, actor, &update("section", 0.02));
+        for mode in MODES {
+            assert!((at_tip(&editor, mode) - bending(0.02)).abs() < 1e-12);
+        }
+        let local = json!({"id":"private","operation":"detach_section","arguments":{
+            "target":"pipe","section":"section","copy":"private","position":2}});
+        apply(&mut editor, actor, &local);
+        apply(&mut editor, actor, &update("section", 0.015));
+        for mode in MODES {
+            assert!((at_tip(&editor, mode) - bending(0.02)).abs() < 1e-12);
+        }
+        apply(&mut editor, actor, &update("private", 0.005));
+        for mode in MODES {
+            assert!((at_tip(&editor, mode) - bending(0.005)).abs() < 1e-12);
+        }
+        let bind = json!({"id":"reassign","operation":"assign_section","arguments":{
+            "target":"pipe","section":"section"}});
+        apply(&mut editor, actor, &bind);
+        for mode in MODES {
+            assert!((at_tip(&editor, mode) - bending(0.015)).abs() < 1e-12);
+        }
+    }
+}
