@@ -95,12 +95,17 @@ that saved file later in the same scenario, including after restart.
 Names are single JSON file names starting with a letter or digit.
 Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
 
-The runner supplies paths only inside the scenario's private Downloads
-folder. It rejects stale queue entries, unconsumed answers, links,
-empty files and missing output. The parent hashes each selected file
-after the launch. The independent reader compares each fixture with the
-checked source and each reopen with the recorded save. Each step still
-needs a labelled reading or an inventory.
+The runner checks each choice path inside the scenario's private Downloads
+folder before its launch. It requires the exact name on disk, including
+capitalization, and rejects stale queue entries, unconsumed answers, links,
+empty files and missing output. The independent reader checks the fixture
+name and bytes, refuses the empty digest and compares each reopen with
+the recorded save.
+
+The parent hashes selected files after the launch. A save and reopen
+in one launch therefore attest the same final bytes. The visible reading
+must show the effect of opening the file. Use a restart to compare its
+bytes across launches.
 
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and

@@ -44,7 +44,9 @@ def check_choice(step, action, fixtures, known):
     if "choose" not in step:
         return
     selection = step["choose"]
-    if not isinstance(selection, dict) or len(selection) != 1 or not step.get("click"):
+    if (not isinstance(selection, dict) or len(selection) != 1
+            or not isinstance(step.get("click"), str) or not step["click"].strip()
+            or {"call", "solve", "enter", "select"}.intersection(step)):
         raise ValueError("Invalid chooser request")
     (kind, name), = selection.items()
     if kind not in {"fixture", "save", "reopen"} or not isinstance(name, str) or not re.fullmatch(
@@ -54,7 +56,8 @@ def check_choice(step, action, fixtures, known):
     if (not isinstance(receipt, dict) or set(receipt) != {"kind","name","remaining","sha256"}
             or receipt["kind"] != kind or receipt["name"] != name
             or type(receipt["remaining"]) is not int or receipt["remaining"] != 0
-            or not isinstance(receipt["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"])):
+            or not isinstance(receipt["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"])
+            or receipt["sha256"] == sha256(b"").hexdigest()):
         raise ValueError("Missing or wrong file receipt")
     key = name.lower()
     if kind == "reopen":
@@ -65,7 +68,8 @@ def check_choice(step, action, fixtures, known):
         raise ValueError("Reused model destination")
     if kind == "fixture":
         path = fixtures / name
-        if path.resolve() != path.absolute() or not path.is_file() or path.stat().st_nlink != 1:
+        if (path.resolve() != path.absolute() or not path.is_file() or path.stat().st_nlink != 1
+                or name not in os.listdir(fixtures)):
             raise ValueError("Expected a regular model fixture")
         if sha256(path.read_bytes()).hexdigest() != receipt["sha256"]:
             raise ValueError("Wrong model fixture bytes")

@@ -85,6 +85,7 @@ export function challenge(plan, report, pid) {
       reject(entry => { delete entry.choice; });
       reject(entry => { entry.choice.remaining = 1; });
       reject(entry => { entry.choice.name += ".other"; });
+      reject(entry => { entry.choice.kind = step.choice.kind === "save" ? "reopen" : "save"; });
     }
     if (step.call) {
       reject(entry => { delete entry.tool; });

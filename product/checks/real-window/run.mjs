@@ -226,7 +226,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
     for (const { piece, file, setup, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
       try {
-        const files = choices(home, path.join(ROOT, "product/app/tests/fixtures"), steps);
+        const chooser = choices(home, path.join(ROOT, "product/app/tests/fixtures"), steps);
         for (const [index, planned] of launches(steps).entries()) {
           let pid = null;
           let failures = [];
@@ -235,7 +235,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
               ...(build && { discard: true, setup: index ? undefined : setup }),
-              steps: planned.steps.map(step => ({...actionOf(step), choice: files.action(step.id)})) };
+              steps: planned.steps.map(step => ({...actionOf(step), choice: chooser.action(step.id)})) };
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
@@ -248,7 +248,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
                 actions: report?.steps?.map(({ id, tool, solve, choice }) => ({
-                  id, tool, solve, choice: failures.length ? undefined : files.receipt(id, choice),
+                  id, tool, solve, choice: failures.length ? undefined : chooser.receipt(id, choice),
                 })) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }
