@@ -116,9 +116,13 @@ impl Declaration {
 #[derive(Debug)]
 pub struct Kinds(BTreeMap<String, Declaration>);
 
+fn read_error(error: std::io::Error) -> String {
+    error.to_string()
+}
+
 impl Kinds {
     pub fn discover(folder: &Path) -> Result<Self, String> {
-        let entries = std::fs::read_dir(folder).map_err(|e| e.to_string())?;
+        let entries = std::fs::read_dir(folder).map_err(read_error)?;
         Self::from_files(entries.map(|item| item.map(|entry| entry.path())))
     }
 
@@ -127,19 +131,16 @@ impl Kinds {
     ) -> Result<Self, String> {
         let mut files = Vec::new();
         for entry in entries {
-            let path = entry.map_err(|e| e.to_string())?;
+            let path = entry.map_err(read_error)?;
             if path.file_name() == Some(std::ffi::OsStr::new(".DS_Store")) {
                 continue;
             }
-            if !path
-                .symlink_metadata()
-                .map_err(|e| e.to_string())?
-                .is_file()
+            if !path.symlink_metadata().map_err(read_error)?.is_file()
                 || path.extension().and_then(|s| s.to_str()) != Some("json")
             {
                 return Err(format!("Unexpected result declaration {}", path.display()));
             }
-            files.push(std::fs::read_to_string(path).map_err(|e| e.to_string())?);
+            files.push(std::fs::read_to_string(path).map_err(read_error)?);
         }
         Self::from_resources(files)
     }

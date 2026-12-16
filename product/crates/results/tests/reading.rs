@@ -9,6 +9,9 @@ fn kinds() -> Arc<Kinds> {
     }))
 }
 
+#[path = "reading/storage.rs"]
+mod storage;
+
 fn table(rows: Vec<Row>, identity: (&str, &str, u64)) -> Held {
     let mut builder = Builder::new(rows.len()).unwrap();
     for row in rows {

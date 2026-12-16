@@ -97,7 +97,7 @@ impl Builder {
     }
 
     fn reserve(&self, count: usize, width: usize) -> Result<u32, String> {
-        if count > u32::MAX as usize || layout(count, width, self.data.len())? > self.limit {
+        if u32::try_from(count).is_err() || layout(count, width, self.data.len())? > self.limit {
             return Err(TOO_LARGE.into());
         }
         Ok((self.data.len() / WORD) as u32)
