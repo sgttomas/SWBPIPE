@@ -435,10 +435,14 @@ pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
 }
 
 fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
-    if plan["background_session"] == true {
-        for window in &mut context.config_mut().app.windows {
+    let background = plan["background_session"] == true;
+    for window in &mut context.config_mut().app.windows {
+        if background {
             window.focus = false;
             window.visible = false;
+        }
+        // Why: WebKit can suspend the product driver's timers when the visible window is covered.
+        if background || plan["window"] == "product" {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         }
     }
