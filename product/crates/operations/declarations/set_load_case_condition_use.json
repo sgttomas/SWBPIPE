@@ -1,0 +1,22 @@
+{
+  "name": "set_load_case_condition_use",
+  "description": "Select each condition and each added load input independently for this case.",
+  "effect": {
+    "action": "enter",
+    "record": "case",
+    "fields": [
+      "temperature_condition",
+      "pressure_condition",
+      "contents_condition",
+      "use_added_weight",
+      "use_wind_exposure"
+    ],
+    "require_change": true
+  },
+  "example": {
+    "target": "case",
+    "values": {
+      "temperature_condition": "hot"
+    }
+  }
+}

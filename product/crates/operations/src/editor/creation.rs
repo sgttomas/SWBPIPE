@@ -306,8 +306,28 @@ pub(super) fn station(
     Ok(distance)
 }
 
+pub(super) fn assignment(row: &Record) -> Result<(), String> {
+    let owner = if row.kind == "operating_values" {
+        "condition"
+    } else {
+        "case"
+    };
+    required(row, owner)?;
+    required(row, "element")?;
+    check_quantity(row, "pressure", Dimension::Pressure, Range::Signed)?;
+    check_quantity(row, "temperature", Dimension::Temperature, Range::Positive)?;
+    check_quantity(
+        row,
+        "contents_density",
+        Dimension::Density,
+        Range::Nonnegative,
+    )
+}
+
 pub(super) fn check(model: &Model, row: &Record) -> Result<(), String> {
     match row.kind.as_str() {
+        "condition" => required(row, "name").map(drop),
+        "operating_values" | "test_values" => assignment(row),
         "node" => position(row).map(drop),
         "pipe" => pipe(model, row),
         "joint_axes" | "tie_rod" => super::joint::input(model, row),

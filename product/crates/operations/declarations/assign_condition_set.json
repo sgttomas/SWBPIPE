@@ -1,0 +1,24 @@
+{
+  "name": "assign_condition_set",
+  "description": "Assign operating values to an element, or remove the named assignment by giving only its target.",
+  "effect": {
+    "action": "assign",
+    "record": "operating_values"
+  },
+  "example": {
+    "target": "hot-pipe",
+    "position": 0,
+    "values": {
+      "condition": "hot",
+      "element": "pipe",
+      "temperature": {
+        "value": 180,
+        "unit": "degC"
+      },
+      "pressure": {
+        "value": 2,
+        "unit": "bar"
+      }
+    }
+  }
+}

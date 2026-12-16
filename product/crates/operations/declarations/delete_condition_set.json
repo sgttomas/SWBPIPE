@@ -1,0 +1,11 @@
+{
+  "name": "delete_condition_set",
+  "description": "Remove an operating condition after releasing all its assignments and case selections.",
+  "effect": {
+    "action": "delete",
+    "record": "condition"
+  },
+  "example": {
+    "target": "unused-condition"
+  }
+}

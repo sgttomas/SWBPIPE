@@ -79,6 +79,13 @@ pub enum Action {
     Delete {
         record: RecordKinds,
     },
+    Assign {
+        record: RecordKinds,
+    },
+    ClearFields {
+        record: String,
+        fields: Vec<String>,
+    },
     Modify {
         records: BTreeMap<String, Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -171,6 +178,7 @@ pub(super) enum ModelEdit<'a> {
     Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
     Clear(&'a str, &'a str),
+    ClearFields(&'a str, &'a [String]),
     Modify(&'a str, &'a Values, &'a [String]),
     Section(&'a str, Option<(&'a str, usize)>),
     Weight(&'a str, &'a str, &'a Quantity),
@@ -271,7 +279,7 @@ impl Definition {
             return Err("Each operation needs a name and a description".into());
         }
         let fields = match &self.effect {
-            Action::Enter { record, fields, .. } => {
+            Action::Enter { record, fields, .. } | Action::ClearFields { record, fields } => {
                 check_fields(record, fields)?;
                 None
             }
@@ -289,7 +297,7 @@ impl Definition {
                 }
                 None
             }
-            Action::Create { record } | Action::Delete { record } => {
+            Action::Create { record } | Action::Delete { record } | Action::Assign { record } => {
                 record.check()?;
                 None
             }
@@ -335,7 +343,7 @@ impl Definition {
         };
         match (&self.effect, args) {
             (
-                Action::Create { record },
+                Action::Create { record } | Action::Assign { record },
                 Arguments::Create {
                     position,
                     values,
@@ -359,7 +367,7 @@ impl Definition {
                 )))
             }
             (
-                Action::Delete { record },
+                Action::Delete { record } | Action::Assign { record },
                 Arguments::Delete {
                     case,
                     record: choice,
@@ -419,6 +427,19 @@ impl Definition {
             (Action::Setting {}, Arguments::Enter { values, .. }) => Ok(Edit::Model(
                 ModelEdit::Set(super::choices::setting(values)?, values),
             )),
+            (Action::ClearFields { record, fields }, Arguments::Select { field, .. })
+                if fields.contains(field) =>
+            {
+                Ok(Edit::Model(ModelEdit::Clear(record, field)))
+            }
+            (
+                Action::ClearFields { record, fields },
+                Arguments::Delete {
+                    case: None,
+                    record: None,
+                    ..
+                },
+            ) => Ok(Edit::Model(ModelEdit::ClearFields(record, fields))),
             (Action::ClearSetting {}, Arguments::Select { field, .. }) => Ok(Edit::Model(
                 ModelEdit::Clear(super::choices::owner(field)?, field),
             )),

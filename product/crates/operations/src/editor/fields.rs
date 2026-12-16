@@ -51,15 +51,14 @@ pub(super) fn modify(
     };
     let affects_weight = weight_inputs.iter().any(|key| edits(key));
     let changes_entered = row.text("bare_basis") == Some("entered") && edits("entered_weight");
+    if ["condition", "operating_values", "test_values"].contains(&kind)
+        && !values.keys().chain(remove).any(|key| edits(key))
+    {
+        return Err(format!("Unchanged {kind} {id}"));
+    }
     for key in remove {
-        let slot = row
-            .fields
-            .get_mut(key)
-            .filter(|slot| slot.entered.is_some())
-            .ok_or_else(|| format!("No entered value at {id}.{key}"))?;
-        slot.entered = None;
-        if slot.offered.is_none() {
-            row.fields.remove(key);
+        if !super::authoring::clear_entry(row, key) {
+            return Err(format!("No entered value at {id}.{key}"));
         }
     }
     let entries = write_fields(row, values, author);
@@ -195,6 +194,9 @@ pub(super) fn check(
     values: &Values,
     remove: &[String],
 ) -> Result<(), String> {
+    if row.kind == "condition" {
+        return creation::required(row, "name").map(drop);
+    }
     let labels = ["name", "number", "notes", "tags"];
     if values
         .keys()
@@ -204,6 +206,7 @@ pub(super) fn check(
         return Ok(());
     }
     match row.kind.as_str() {
+        "operating_values" | "test_values" => creation::assignment(row),
         "section" => creation::section(row),
         "material" => creation::material(row),
         "node" => check_incident_spans(model, row),

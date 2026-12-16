@@ -1,0 +1,20 @@
+{
+  "name": "assign_test_values",
+  "description": "Enter independent test values or name the operating values to reuse on the same element. Supply only the target to remove the assignment.",
+  "effect": {
+    "action": "assign",
+    "record": "test_values"
+  },
+  "example": {
+    "target": "test-pipe",
+    "position": 0,
+    "values": {
+      "case": "test-case",
+      "element": "pipe",
+      "pressure": {
+        "value": 0.6,
+        "unit": "MPa"
+      }
+    }
+  }
+}

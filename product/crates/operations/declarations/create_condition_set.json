@@ -1,0 +1,15 @@
+{
+  "name": "create_condition_set",
+  "description": "Name a new operating condition. Its values are specific to each assigned element.",
+  "effect": {
+    "action": "create",
+    "record": "condition"
+  },
+  "example": {
+    "target": "cold",
+    "position": 0,
+    "values": {
+      "name": "Cold run"
+    }
+  }
+}

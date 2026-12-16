@@ -128,6 +128,59 @@ missing engineering values.
 The editor records inputs. Load generation, profile evaluation and
 the solver's admission of a case are separate steps.
 
+## Operating conditions and test values
+
+Create a named condition with `create_condition_set`. An assignment has
+its own identity. For example, the following call enters one temperature
+on one element under the condition named `hot`.
+
+```json
+{
+  "id": "run-temperature",
+  "operation": "assign_condition_set",
+  "arguments": {
+    "target": "hot-A",
+    "position": 0,
+    "values": {
+      "condition": "hot",
+      "element": "A",
+      "temperature": {"value": 150, "unit": "degC"}
+    }
+  }
+}
+```
+
+`update_condition_set` edits a condition's name or labels. For an
+assignment, give its identity and `"record": "operating_values"` to edit
+temperature, pressure, contents name or density. Other elements retain
+their own values. Each condition and element can have one assignment.
+To remove it, call `assign_condition_set` with only the assignment target.
+Release references before deleting a condition.
+
+`set_load_case_condition_use` selects the temperature, pressure and
+contents conditions independently. The choices to use added weight
+and wind exposure are also independent. Omitted choices stay unchanged.
+`clear_load_case_condition_use` clears the named `field`, or the full
+group when supplied only the case target. A direct action on the case
+stays in place. Case solving resolves how the inputs apply together.
+
+`set_load_case_test_condition` takes an explicit `hydrostatic` answer.
+An active test requires the project pressure treatment. Each
+`assign_test_values` record names a case and element. Enter test data
+directly or use `reuse_temperature`, `reuse_pressure` or `reuse_contents`
+to reference an operating assignment on that same element. Reusing
+contents covers both its name and its density. Reuse is a reference.
+If the source is unanswered it stays unanswered. Neither the assignment
+nor the reference implies a complete case. Use `set_field` with
+`"record": "test_values"` to switch inputs in one edit. Both operating and test
+assignments can change their name, tags and notes without changing
+their element or owner.
+
+`clear_load_case_test_condition` clears the case's test choice. The
+individual test records stay available until removed explicitly with
+`assign_test_values` and only their target. No condition operation
+chooses support behaviour, sets pressure regions or fills in missing data.
+
 ## Project and weight choices
 
 Set or clear one model setting at a time. A project supplies the signed
