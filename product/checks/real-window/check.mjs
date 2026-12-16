@@ -71,6 +71,37 @@ function claimEverything(results, rows) {
 const passedAll = (results) => results.steps.every((step) => step.status === "passed") && results.launches.every((entry) => !entry.failures.length);
 const read = (id, label, value) => ({ id, requirements: [], items: [], read: label, expect: value });
 
+async function fieldTrials(work, app, head) {
+  const checks = [
+    ["button", "Push", "Push", {}, "one label"],
+    ["reset", "Reset", "Reset", {}, "one label"],
+    ["checkbox", "Agree", "on", {}, "one label"],
+    ["radio", "Pick", "on", {}, "one value"],
+    ["hidden-label", "Hidden field", "undisplayed label", {}, "one label"],
+    ["hidden-id", "Hidden name", "hidden name", {}, "one label"],
+    ["ambiguous", "Repeated", "A", {}, "found 2"],
+    ["covered", "Behind", "Covered", {}, "covered"],
+    ["read-only", "Locked", "Fixed", { enter: { label: "Locked", text: "Fixed" } }, "editable field"],
+    ["number", "Count limit", "", { enter: { label: "Count limit", text: "invalid" } }, "refused the entry"],
+    ["multiple", "Several", "One", { select: { label: "Several", text: "One" } }, "single choice"],
+    ["hidden-option", "Direction", "East", { select: { label: "Direction", text: "South" } }, "unavailable"],
+    ["disabled", "Count", "0", { click: "Unavailable" }, "disabled"],
+    ["inert", "Count", "0", { click: "Inactive" }, "disabled"],
+    ["unlisted", { list: "unclassified" }, [["main", "Driver trial"], ["h1", "Real-window check"]], {}, "read "],
+  ];
+  const files = Object.fromEntries(checks.map(([id, label, value, action]) => [`DEL-99-95/${id}.json`, { steps: [
+    { ...read("open", "Count", "0"), click: "Details" },
+    { ...read("more", "Selection", "Cleared"), click: "Clear" },
+    { ...read(id, label, value), ...action },
+  ] }]));
+  const actual = await run({ app, head, invocation: newNonce(), stepsDir: withSteps(work, files, { fresh: true }) });
+  for (const [id, , , , reason] of checks) {
+    const step = actual.steps.find(step => step.id === id);
+    expect(`the ${id} trial fails on the intended observation`, step?.status === "failed" && step.reason.includes(reason),
+      step?.reason ?? "failure not detected");
+  }
+}
+
 async function main() {
   const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("the checked head is not a commit");
@@ -94,6 +125,7 @@ async function main() {
     expect("the scripted call reaches the stub", results.steps.some((step) => step.observed[0]?.label?.startsWith("tool ") && step.status === "passed"));
 
     await evidenceTrials(work, app, head);
+    await fieldTrials(work, app, head);
 
     const prd = readFileSync(path.join(ROOT, "docs/PRD.md"), "utf8");
     const { ledger, deliverables } = registers();

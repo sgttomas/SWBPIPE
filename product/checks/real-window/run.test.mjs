@@ -43,6 +43,7 @@ test("a step has at most one action with a named target, and each window list ha
     read("x", "Count", "0", { click: "  " }),
     read("x", "Count", "0", { entr: field }),
     read("x", "Count", "0", { enter: { label: "Member" } }),
+    read("x", "Count", "0", { enter: { ...field, expect: "Count" } }),
     read("x", "Count", "0", { select: { text: "West" } }),
     read("x", { list: "controls" }, "[]"),
     read("x", { list: "unknown" }, []),

@@ -7,6 +7,7 @@
   <script type="module" src="page.js"></script>
 </head>
 <body>
+  <div id="root">
   <main aria-label="Driver trial">
     <h1>Real-window check</h1>
     <section aria-label="Counter">
@@ -19,12 +20,14 @@
     <section aria-label="Entry">
       <label for="name">Member</label>
       <input id="name" type="text">
-      <label for="axis">Direction</label>
+      <label><span>Direction</span>
       <select id="axis">
         <option value="1">East</option>
         <option value="-1">West</option>
         <option disabled>None</option>
+        <option hidden>South</option>
       </select>
+      </label>
       <button id="details" role="tab" aria-controls="detail" aria-selected="false">Details</button>
       <div role="tabpanel" id="detail" aria-labelledby="details" hidden>
         <span id="selection">Selection</span>
@@ -35,5 +38,32 @@
     <aside hidden aria-label="Entry"><button type="button">Add one</button></aside>
     <div hidden><span id="hidden-count">Count</span><span aria-labelledby="hidden-count">999</span></div>
   </main>
+  <div id="notice" hidden>Additional commands</div>
+  <section aria-label="More fields" id="more" hidden>
+    <label>Note <textarea id="note" rows="1"></textarea></label>
+    <span id="echo-label">Note received</span>
+    <output id="echo" aria-labelledby="echo-label">Unchanged</output>
+    <div>
+      <input type="submit" value="Run">
+      <button id="also-run">Run</button>
+      <span id="run-label">Run</span><output aria-labelledby="run-label">Done</output>
+      <input type="button" value="Push">
+      <input type="reset" value="Reset">
+      <label><input type="checkbox">Agree</label>
+      <span id="radio-label">Pick</span><input type="radio" aria-labelledby="radio-label">
+    </div>
+    <label hidden for="private-field">Hidden field</label><input id="private-field" value="undisplayed label">
+    <span hidden id="hidden-reference">Hidden name</span><input aria-labelledby="hidden-reference" value="hidden name">
+    <label>Locked<input readonly value="Fixed"></label>
+    <label>Count limit<input type="number" value="7"></label>
+    <label>Several<select multiple size="1"><option selected>One</option></select></label>
+    <div><span id="copy-a">Repeated</span><span id="copy-b">Repeated</span><output aria-labelledby="copy-a">A</output></div>
+    <span id="behind">Behind</span><output class="covered" aria-labelledby="behind">Covered</output>
+    <button role=" " aria-label="" aria-labelledby=" ">Ordinary</button>
+    <button aria-disabled="true">Unavailable</button>
+    <button inert>Inactive</button>
+    <section aria-label=" ">Unnamed part</section>
+  </section>
+  </div>
 </body>
 </html>
