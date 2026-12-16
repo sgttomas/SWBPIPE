@@ -89,9 +89,23 @@ test("the script runs in sequence and the displayed result must agree with the w
   const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed"};
   const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities"] },
     steps: [{id: "one", tool}, {id: "two", solve}]};
-  assert.deepEqual(productFailures(plan, good), []);
-  challenge(plan, good);
-  assert.deepEqual(productFailures(plan, good), []);
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  challenge(plan, good, 20);
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  assert.match(productFailures(plan, good, 52)[0], /PRODUCT-SOLVE/);
+  const later = structuredClone(good);
+  const after = later.steps[1].solve;
+  after.revision = "4";
+  after.native.status.revision = after.native.revision = after.native.solved = after.native.progress[0].revision = 4;
+  assert.match(productFailures(plan, later, 20)[0], /PRODUCT-SOLVE/);
+  after.native.laterPersonEdit = 4;
+  assert.deepEqual(productFailures(plan, later, 20), []);
+  const inactive = structuredClone(later);
+  inactive.steps[1].solve.native.progress[0].state = "not_started";
+  inactive.steps[1].solve.progress[0] = "Not started";
+  assert.deepEqual(productFailures(plan, inactive, 20), []);
+  const opening = { ...good, steps: [], opened: undefined };
+  assert.match(productFailures({setup: [{}], steps: []}, opening, 20)[0], /PRODUCT-SETUP/);
   for (const edit of [
     r => { r.opened = 3; }, r => { r.steps[0].tool.model = 2; },
     r => { r.steps[0].tool.route = "stub"; }, r => { r.steps[0].tool.changed = 7; },
@@ -101,6 +115,6 @@ test("the script runs in sequence and the displayed result must agree with the w
   ]) {
     const altered = structuredClone(good);
     edit(altered);
-    assert.ok(productFailures(plan, altered).length > 0);
+    assert.ok(productFailures(plan, altered, 20).length > 0);
   }
 });

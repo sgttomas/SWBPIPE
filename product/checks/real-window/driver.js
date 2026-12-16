@@ -155,8 +155,10 @@
       if (step.call) await pause();
       if (step.solve) {
         const native = await session.solution(before);
+        await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "solve output to settle");
         const labels = step.solve;
         const list = single(elements("ol,ul,[role=list]").filter(e => nameOf(e) === labels.progress), "progress list");
+        exposed(list, "progress list");
         const job = read(labels.job).value;
         outcome.solve = { native, job, revision: read(labels.revision).value,
           progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };

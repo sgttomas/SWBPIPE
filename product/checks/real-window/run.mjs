@@ -211,37 +211,38 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
   let stub;
   try {
     const driver = build ? productDriver(runDir) : path.join(HERE, "driver.js");
-    const copy = build ? installProduct(build, runDir) : path.join(runDir, "real-window-check");
+    const installed = build && installProduct(build, runDir);
+    const copy = installed?.path ?? path.join(runDir, "real-window-check");
     if (!build) {
       copyFileSync(app, copy);
       chmodSync(copy, 0o755);
     }
     if (withStub) stub = await serveStub();
     let number = 0;
+    const seen = new Set();
     for (const { piece, file, setup, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
       try {
-        const seen = new Set();
-        for (const planned of launches(steps)) {
+        for (const [index, planned] of launches(steps).entries()) {
           let pid = null;
           let failures = [];
           let report = null;
           if (planned.steps.length) {
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
-              ...(build && { discard: true, setup: seen.size ? undefined : setup }),
+              ...(build && { discard: true, setup: index ? undefined : setup }),
               steps: planned.steps.map(actionOf) };
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
             if (build) {
-              failures = [...failures, ...productFailures(plan, report)];
-              if (!failures.length) challenge(plan, report);
+              failures = [...failures, ...productFailures(plan, report, pid)];
+              if (!failures.length) challenge(plan, report, pid);
             }
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
-              ...(build && { executable: build.sha256, identity: report?.identity, opened: report?.opened,
+              ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
                 actions: report?.steps?.map(({ id, tool, solve }) => ({id, tool, solve})) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }

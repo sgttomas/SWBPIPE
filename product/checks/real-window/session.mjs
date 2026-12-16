@@ -14,6 +14,7 @@ function adapter(client) {
     }
     if (!plan.steps.some(step => step.solve || step.call)) return {};
     const events = [];
+    let afterTool = 0;
     const event = "session-change";
     const handler = window.__TAURI_INTERNALS__.transformCallback(message => events.push(message.payload));
     await invoke("plugin:event|listen", { event, target: { kind: "WebviewWindow", label: "main" }, handler });
@@ -30,17 +31,24 @@ function adapter(client) {
           const result = await bridge(params.name, JSON.stringify(params.arguments));
           return Response.json({ jsonrpc, id, result });
         });
+        let reason = "failed";
         try {
           const result = await send({ url: "http://127.0.0.1", secret: plan.nonce, name: call.tool, args: call.arguments });
-          const change = events.slice(start).find(e => e.event === "change");
-          return { route: "interim", name: call.tool, request: key.request, model: result.model,
-            changed: change?.model, author: change?.change.author, recorded: change?.change.request };
+          const changeForRequest = () => events.slice(start).find(e => e.event === "change" && e.change.request === request);
+          await until(changeForRequest, 15000, "the scripted change");
+          const change = changeForRequest();
+          afterTool = events.indexOf(change) + 1;
+          reason = "completed";
+          return { route: "interim", name: change.change.operation, request: key.request, model: result.model,
+            changed: change.model, author: change.change.author, recorded: change.change.request };
         } finally {
-          await bridge("finish", "completed");
+          await bridge("finish", reason);
         }
       },
       async before() {
-        return { revision: await revision(), start: events.length };
+        const current = await revision();
+        const person = events.slice(afterTool).findLast(e => e.event === "change" && e.change.author === "person");
+        return { revision: current, start: events.length, laterPersonEdit: person?.model };
       },
       async solution(before) {
         const current = () => events.slice(before.start);
@@ -52,7 +60,7 @@ function adapter(client) {
         const status = await command("solve_status", payload({ solve: id }));
         const progress = rows.slice(0, at).filter(e => e.event === "progress" && e.solve === id);
         await pause();
-        return { revision: before.revision, id, current: end.current, solved: end.revision,
+        return { revision: before.revision, id, current: end.current, solved: end.revision, laterPersonEdit: before.laterPersonEdit,
           worker: end.report.resource.worker_pid, phase: end.report.state, available: end.report.result_available,
           progress: progress.map(e => ({revision: e.revision, state: e.state})),
           status: { id: status.solve, revision: status.revision, current: status.current, phase: status.report.state } };

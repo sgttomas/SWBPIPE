@@ -10,17 +10,18 @@ export function installProduct(build, runDir) {
   mkdirSync(join(contents, "Resources"));
   copyFileSync(build.app, path);
   const binary = readFileSync(path);
-  if (createHash("sha256").update(binary).digest("hex") !== build.sha256) throw Error("The product executable changed after its build");
+  const sha256 = createHash("sha256").update(binary).digest("hex");
+  if (sha256 !== build.sha256) throw Error("The product executable changed after its build");
   for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_assistant", "native_smoke_finish", "read_capabilities"]) {
     if (!binary.includes(marker)) throw Error("Missing product test hook or command " + marker);
   }
   const notices = "THIRD_PARTY_NOTICES.md";
   copyFileSync(join(dirname(build.app), notices), join(contents, "Resources", notices));
   chmodSync(path, 0o755);
-  return path;
+  return { path, sha256 };
 }
 
-export function productFailures(plan, report) {
+export function productFailures(plan, report, pid) {
   const reasons = [];
   const identity = report?.identity;
   if (identity?.title !== "SWBPIPE" || !Array.isArray(identity.capabilities) || !identity.capabilities.includes("read_capabilities")) {
@@ -28,6 +29,9 @@ export function productFailures(plan, report) {
   }
   if (!Array.isArray(report?.steps) || !isDeepStrictEqual(plan.steps.map(step => step.id), report.steps.map(step => step.id))) {
     reasons.push("PRODUCT-STEPS: missing, extra or out-of-order window observations");
+  }
+  if (plan.setup && (!Number.isSafeInteger(report?.opened) || report.opened < 2)) {
+    reasons.push("PRODUCT-SETUP: missing opening revision");
   }
   let changed;
   for (const [index, step] of plan.steps.entries()) {
@@ -44,7 +48,7 @@ export function productFailures(plan, report) {
     }
     if (step.solve) {
       const solve = reply?.solve;
-      if (!solve || !solutionMatches(solve) || (changed !== undefined && solve.native.revision !== changed)
+      if (!solve || !solutionMatches(solve, pid) || (changed !== undefined && !followsEdit(solve.native, changed))
         || (plan.setup && changed !== undefined && !(changed > report.opened))) {
         reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
       }
@@ -53,22 +57,26 @@ export function productFailures(plan, report) {
   return reasons;
 }
 
-function solutionMatches({ native, job, revision, progress, outcome }) {
+function followsEdit(native, changed) {
+  return native.revision === changed || (native.revision > changed && native.laterPersonEdit === native.revision);
+}
+
+function solutionMatches({ native, job, revision, progress, outcome }, pid) {
   if (!native || !Number.isInteger(native.revision) || native.revision < 1 || native.solved !== native.revision
     || native.current !== true || native.phase !== "completed" || native.available !== true
-    || !Number.isInteger(native.worker) || native.worker <= 0) return false;
+    || !Number.isSafeInteger(pid) || pid < 1 || native.worker === pid || !Number.isSafeInteger(native.worker) || native.worker <= 0) return false;
   if (!native.id || job !== native.id || revision !== String(native.revision) || outcome !== "Completed") return false;
   if (!isDeepStrictEqual(native.status, { id: job, revision: native.revision, current: true, phase: native.phase })) return false;
   return Array.isArray(progress) && progress.length > 0 && Array.isArray(native.progress) && progress.length === native.progress.length &&
-    native.progress.every((e, i) => e.revision === native.revision && progress[i].toLowerCase() === e.state);
+    native.progress.every((e, i) => e.revision === native.revision && progress[i].toLowerCase() === e.state.replaceAll("_", " "));
 }
 
-export function challenge(plan, report) {
+export function challenge(plan, report, pid) {
   for (const [index, step] of plan.steps.entries()) {
     const reject = change => {
       const trial = structuredClone(report);
       change(trial.steps[index]);
-      if (!productFailures(plan, trial).length) throw Error("Falsified evidence passed for " + step.id);
+      if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
     if (step.call) {
       reject(entry => { delete entry.tool; });
@@ -77,6 +85,7 @@ export function challenge(plan, report) {
     }
     if (step.solve) {
       reject(entry => { delete entry.solve; });
+      reject(entry => { entry.solve.native.worker = pid; });
       reject(entry => { entry.solve.native.solved -= 1; });
       reject(entry => { entry.solve.job += "-other"; });
       reject(entry => { entry.solve.progress = []; });

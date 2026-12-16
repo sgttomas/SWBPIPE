@@ -72,7 +72,10 @@ target directory. The runner checks the digest of the private copy,
 the installed hook, the title and the native list. It never uses
 `--app` or the tool stub for these steps. The independent result reader
 compares the invocation, executable, launches and every reported reading
-with the committed steps. Use a new file outside the checkout for
+with the committed steps. It checks each scripted edit and each solve
+again, including their authorship, revision, displayed progress and
+the separate worker process. It rejects repeated launch process IDs.
+Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
 A product file can give an opening `setup` array of model changes. The
@@ -81,13 +84,14 @@ action earns coverage. A product step can make a `call` through the
 scripted client and then `read` the window. This interim transport uses
 the application hook to start and end a named assistant request. The
 runner checks the actual author, request and changed model revision.
-It currently supports model edits. The real tool endpoint is a later
-trial.
+It currently supports individual model edits. The real tool endpoint
+is a later trial.
 
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
 `outcome` gives the label prefix followed by the job identifier. The
-runner compares these readings with the native events, the revision
+runner checks one displayed solve at a time. It compares these readings
+with the native events, the revision
 before the click and the job status. It also changes each type of
 evidence in a copy and requires the comparison to fail. The application
 keeps its result data. The report records identifiers and status.
