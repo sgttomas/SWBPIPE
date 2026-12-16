@@ -123,8 +123,8 @@ pub enum Arguments {
         target: String,
         position: usize,
         values: Values,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        carried: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        carried: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         case: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,7 +203,13 @@ pub struct Definition {
 
 #[derive(Clone, Copy)]
 pub(super) enum ModelEdit<'a> {
-    Create(&'a str, usize, &'a Values, Option<&'a str>, &'a [String]),
+    Create(
+        &'a str,
+        usize,
+        &'a Values,
+        Option<&'a str>,
+        Option<&'a [String]>,
+    ),
     Delete(&'a str, Option<&'a str>),
     Enter(&'a str, &'a Values, bool),
     Set(&'a str, &'a Values),
@@ -400,12 +406,23 @@ impl Definition {
                 for key in values.keys() {
                     direct_field(key)?;
                 }
+                if let Some(fields) = carried {
+                    let mut unique = BTreeSet::new();
+                    for field in fields {
+                        if !super::sources::can_carry(kind, field) {
+                            return Err(format!("{kind}.{field} is not a carried column"));
+                        }
+                        if values.contains_key(field) || !unique.insert(field) {
+                            return Err(format!("A row cannot set {field} twice"));
+                        }
+                    }
+                }
                 Ok(Edit::Model(ModelEdit::Create(
                     kind,
                     *position,
                     values,
                     case.as_deref(),
-                    carried,
+                    carried.as_deref(),
                 )))
             }
             (

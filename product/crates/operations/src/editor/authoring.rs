@@ -114,10 +114,7 @@ pub(super) fn edit(
                 kept: Vec::new(),
             };
             let mut entries = write_fields(&mut row, values, author);
-            for field in carried {
-                if entries.contains_key(field) {
-                    return Err(format!("A row cannot set {field} twice"));
-                }
+            for field in carried.unwrap_or_default() {
                 let entry = super::sources::at_start(original, &row, field, author)?;
                 row.fields.insert(
                     field.clone(),

@@ -273,8 +273,16 @@ fn the_run_side_of_a_branch_supplies_or_contradicts_a_root_column_for_either_act
                 "The elements at origin disagree on section"
             );
             data["records"].as_array_mut().unwrap().last_mut().unwrap()["fields"]["run_node"] =
-                field(json!("bend-start"));
-            let mut from = branch("bend-start");
+                field(json!("unused-node"));
+            let node = data["records"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|r| r["id"] == "unused-node")
+                .unwrap();
+            node["fields"] = json!({"x":field(json!({"value":4,"unit":"m"})),
+                "y":field(json!({"value":1,"unit":"m"})),"z":field(json!({"value":0,"unit":"m"}))});
+            let mut from = branch("unused-node");
             from["arguments"]["values"]["to_node"] = json!("origin");
             let mut editor = Editor::new(&list, model(&data), ()).unwrap();
             let result = apply(&mut editor, actor, &from);
@@ -342,11 +350,12 @@ fn empty_lists_are_typed_inputs_but_null_and_a_carried_import_are_refused() {
         pipe["arguments"]["values"]["section"] = json!("section");
         let mut values = condition("cold");
         values["arguments"]["values"]["temperature"] = json!({"value":270,"unit":"K"});
-        for input in [&mut pipe, &mut values] {
-            input["arguments"]["carried"] = Value::Null;
-            reject(&mut editor, actor, input);
-            input["arguments"]["carried"] = json!([]);
-        }
+        pipe["arguments"]["carried"] = Value::Null;
+        reject(&mut editor, actor, &pipe);
+        pipe["arguments"]["carried"] = json!([]);
+        values["arguments"]["carried"] = Value::Null;
+        reject(&mut editor, actor, &json!([pipe, values]));
+        values["arguments"]["carried"] = json!([]);
         for item in [&pipe, &branch("end")] {
             assert!(editor
                 .check_import_record(actor, "ticket", "demo", "row", &item.to_string())
@@ -412,5 +421,76 @@ fn a_row_refuses_an_installation_temperature_below_absolute_zero_from_either_sou
         typed["arguments"]["carried"] = json!(["section", "material"]);
         typed["arguments"]["values"]["installation_temperature"] = json!({"value":0,"unit":"K"});
         assert!(reject(&mut editor, actor, &typed).contains("installation_temperature"));
+    }
+}
+
+#[test]
+fn fittings_can_decline_the_section_and_carry_a_pending_value_without_confirming_its_source() {
+    let list = catalogue();
+    let mut data = starting();
+    let pipe = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    pipe["fields"]["material"]["entered"]["source"] =
+        json!({"origin":{"kind":"entered_by_assistant"},"author":"assistant","pending":true});
+    let layer = [
+        "insulation_density",
+        "lining_thickness",
+        "lining_density",
+        "coating_thickness",
+        "coating_density",
+    ];
+    for key in layer {
+        pipe["fields"][key] =
+            field(json!({"value":2.5,"unit":if key.ends_with("density") {"kg/m^3"}else{"mm"}}));
+    }
+    let base = model(&data);
+    let descriptor: Value =
+        serde_json::from_str(include_str!("../declarations/insert_component_symbol.json")).unwrap();
+    let q = |number, unit: &str| json!({"value":number,"unit":unit});
+    for actor in AUTHORS {
+        for kind in ["valve", "flange"] {
+            for include in [true, false] {
+                let mut editor = Editor::new(&list, base.clone(), ()).unwrap();
+                let mut request = create(
+                    descriptor["name"].as_str().unwrap(),
+                    "fitting-2",
+                    0,
+                    json!({
+                    "from_node":"end","to_node":"origin","use_pipe_section":include,
+                    "geometry_source":"Measured example","stiffness_behaviour_reference":"Rigid trial",
+                    "rigid_body_length":q(2.,"m"),"end_a_size":q(100.,"mm"),"end_b_size":q(100.,"mm"),
+                    "component_weight":q(1.,"kN"),"centre_of_gravity_x":q(0.,"m"),
+                    "centre_of_gravity_y":q(0.,"m"),"centre_of_gravity_z":q(0.,"m")}),
+                );
+                let mut selected = Vec::from(layer);
+                selected.push("material");
+                if include {
+                    selected.push("section");
+                }
+                request["arguments"]["record"] = json!(kind);
+                request["arguments"]["carried"] = json!(selected);
+                let result = apply(&mut editor, actor, &request);
+                assert_eq!(editor.model().get("pipe"), base.get("pipe"));
+                let row = editor.model().get("fitting-2").unwrap();
+                assert_eq!(row.entered("section").is_some(), include);
+                for key in selected {
+                    let entry = &result[0].entries[key];
+                    assert_eq!(entry.source.author, actor);
+                    assert_eq!(entry.source.pending, actor == Author::Assistant);
+                    assert_eq!(
+                        entry.source.origin,
+                        Origin::Carried {
+                            record: "pipe".into(),
+                            field: key.into()
+                        }
+                    );
+                    assert_eq!(row.entered(key), base.get("pipe").unwrap().entered(key));
+                }
+            }
+        }
     }
 }

@@ -235,7 +235,7 @@ impl<'a, D: Document> Editor<'a, D> {
                 self.model_change(&mut change, edit, Some(selected.origin))?;
             }
             (Edit::Model(edit), None) => self.model_change(&mut change, edit, None)?,
-            (Edit::Model(edit @ ModelEdit::Create(.., [])), origin) => {
+            (Edit::Model(edit @ ModelEdit::Create(.., None)), origin) => {
                 self.model_change(&mut change, edit, origin)?
             }
             _ => return Err("An import must supply a declared record creation".into()),

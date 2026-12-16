@@ -108,38 +108,43 @@ fn is_element(kind: &str) -> bool {
     kind == "pipe" || super::component::is_component(kind)
 }
 
+pub(super) fn can_carry(kind: &str, field: &str) -> bool {
+    match kind {
+        "operating_values" => [
+            "temperature",
+            "pressure",
+            "contents_name",
+            "contents_density",
+        ]
+        .contains(&field),
+        _ => {
+            is_element(kind)
+                && [
+                    "material",
+                    "section",
+                    "installation_temperature",
+                    "insulation_thickness",
+                    "insulation_density",
+                    "lining_thickness",
+                    "lining_density",
+                    "coating_thickness",
+                    "coating_density",
+                    "exposed_to_wind",
+                ]
+                .contains(&field)
+        }
+    }
+}
+
 fn column_owner<'a>(row: &'a Record, field: &str) -> Result<&'a str, String> {
-    Ok(match row.kind.as_str() {
-        kind if is_element(kind)
-            && [
-                "material",
-                "section",
-                "installation_temperature",
-                "insulation_thickness",
-                "insulation_density",
-                "lining_thickness",
-                "lining_density",
-                "coating_thickness",
-                "coating_density",
-                "exposed_to_wind",
-            ]
-            .contains(&field) =>
-        {
-            row.id.as_str()
-        }
-        "operating_values"
-            if [
-                "temperature",
-                "pressure",
-                "contents_name",
-                "contents_density",
-            ]
-            .contains(&field) =>
-        {
-            super::creation::required(row, "element")?
-        }
-        _ => return Err(format!("{}.{field} is not a carried column", row.id)),
-    })
+    if !can_carry(&row.kind, field) {
+        return Err(format!("{}.{field} is not a carried column", row.id));
+    }
+    if is_element(&row.kind) {
+        Ok(&row.id)
+    } else {
+        super::creation::required(row, "element")
+    }
 }
 
 fn column<'m>(
@@ -193,7 +198,9 @@ pub(super) fn at_start(
     let mut candidates = neighbours.clone().filter(ends).collect::<Vec<_>>();
     if candidates.is_empty() {
         candidates.extend(neighbours.filter(|r| {
-            r.text("from_node") == Some(start) || r.text("branch_node") == Some(start)
+            ["from_node", "branch_node", "run_node"]
+                .iter()
+                .any(|key| r.text(key) == Some(start))
         }));
     }
     let (first, others) = candidates

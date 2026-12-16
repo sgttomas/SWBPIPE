@@ -204,6 +204,12 @@ pub(super) fn pipe(model: &Model, row: &Record) -> Result<(), String> {
 }
 
 pub(super) fn carried(model: &Model, row: &Record) -> Result<(), String> {
+    check_quantity(
+        row,
+        "installation_temperature",
+        Dimension::Temperature,
+        Range::Positive,
+    )?;
     for link in ["section", "outlet_section", "branch_section"] {
         if let Some(id) = row.text(link) {
             section(model.get(id).unwrap())?;
