@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"id":"opening", "requirements":[], "items":[], "read":{"list":"regions"},
+     "expect":[["region","Counter"],["region","Entry"]]},
+    {"id":"other", "requirements":[], "items":[], "read":{"list":"unclassified"},
+     "expect":[["main","Driver trial"],["h1","Real-window check"]]},
+    {"id":"enter", "requirements":[], "items":[], "enter":{"label":"Member","text":"C-17"}, "read":"Member", "expect":"C-17"},
+    {"id":"open", "requirements":[], "items":[], "click":"Details", "read":"Selection", "expect":"C-17 (1)"},
+    {"id":"select", "requirements":[], "items":[], "select":{"label":"Direction","text":"West"}, "read":"Selection", "expect":"C-17 (-1)"},
+    {"id":"choice", "requirements":[], "items":[], "read":"Direction", "expect":"West"},
+    {"id":"opened", "requirements":[], "items":[], "read":{"list":"regions"},
+     "expect":[["region","Counter"],["region","Entry"],["tabpanel","Details"]]},
+    {"id":"commands", "requirements":[], "items":[], "read":{"list":"controls"},
+     "expect":[["button","Add one"],["tab","Details"],["menuitem","Clear"]]},
+    {"id":"clear", "requirements":[], "items":[], "click":"Clear", "read":"Selection", "expect":"Cleared"}
+  ]
+}

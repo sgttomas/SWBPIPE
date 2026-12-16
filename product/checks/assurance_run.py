@@ -66,7 +66,8 @@ NATIVE_DATA = ("fixtures/", "schemas/", "validation/references/", "validation/ev
 
 def native_input(name):
     # Why: Retained tests inspect Rust callers across the repository as well as reading data.
-    return name.endswith(".rs") or name.startswith(NATIVE_DATA)
+    return (name.endswith(".rs") or name.startswith(NATIVE_DATA)
+            or name == "docs/THIRD_PARTY_NOTICES.md")
 
 
 def export(root, revision, directory, paths=("product",), *, native_inputs=False):
@@ -164,8 +165,9 @@ def killed(result, kind, admitted=None, *, complete=True):
 
 
 class Suite:
-    def __init__(self, product, commands, native, changed, planned, *, detached=frozenset()):
+    def __init__(self, product, commands, native, changed, planned, *, detached=frozenset(), changed_paths=()):
         self.detached = detached
+        self.changed_paths = frozenset(changed_paths)
         self.product = product
         self.commands = commands
         self.native = native
@@ -184,6 +186,7 @@ class Suite:
             graph = workspace.window_graph(product)
         if missing := changed - graph.keys():
             raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
+        self.graph = graph
         self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
         self.tests = []
         self.defaults = {}
@@ -227,23 +230,35 @@ class Suite:
         if build.returncode:
             raise ValueError(f"TypeScript {mode} build failed (exit {build.returncode})")
 
+    def owners(self, origin):
+        return [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
+
     def stops(self, origin):
-        """Each unit's quickest whole test targets, within FIRST_STOP seconds of clean run in total, as a mutant's
-        first stop, the changed unit's first."""
-        own = [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
-        for unit in own + [unit for unit in self.units if unit not in own]:
+        """Prioritize the mutation's own unit and its direct and indirect readers."""
+        own = self.owners(origin)
+        affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
+        remaining = []
+        for unit in own + [unit for unit in self.units if unit in affected and unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
-            flags, spent = [], 0.0
+            changed, others, spent = [], [], 0.0
             for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
                                            in self.timings.items()
                                            if name == package and ran and (name, harness) in self.targets):
                 if spent + seconds > FIRST_STOP:
                     break
-                flags += self.targets[package, harness]
+                flags = self.targets[package, harness]
+                # Why: Cargo builds every named binary up front, even if the first test detects the mutation.
+                if flags[0] == "--test" and f"product/{unit}/{harness}" in self.changed_paths:
+                    changed.extend(flags)
+                else:
+                    others.extend(flags)
                 spent += seconds
-            if flags:
-                yield self.product, [*argv, *flags]
+            if changed:
+                yield self.product, [*argv, *changed]
+            if others:
+                remaining.append((self.product, [*argv, *others]))
+        yield from remaining
 
     def execute(self, cwd, test, mode, *, complete=True):
         argv = test
@@ -293,11 +308,16 @@ class Suite:
         if not self.native:
             self.build(mode)
         if mode == "mutant":
+            plan = self.tests
             if self.native and origin:
                 for cwd, test in self.stops(origin):
                     if self.execute(cwd, test, mode, complete=False):
                         return True
-            return any(self.execute(cwd, test, mode) for cwd, test in self.tests)
+                # Why: The quick targets use the default build, which can omit the mutated code.
+                owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
+                plan = sorted(plan, key=lambda row: not (
+                    "--all-features" in row[1] and inherited.package(row[1]) in owners))
+            return any(self.execute(cwd, test, mode) for cwd, test in plan)
         counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")

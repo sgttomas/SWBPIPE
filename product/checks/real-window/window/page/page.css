@@ -1,3 +1,8 @@
 body { font: 16px system-ui, sans-serif; margin: 2rem; }
 dl div { display: flex; gap: 1rem; }
 dt { font-weight: 600; min-width: 6rem; }
+section, [role=tabpanel] { margin-block: 1rem; }
+input { width: 8rem; }
+input[type] { width: auto; }
+#more { font-size: 12px; }
+.covered { pointer-events: none; }

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import venv
 
-from . import changeset, gate_trials, generation, rust_inputs, selection, structure, verdict, workspace
+from . import changeset, departures, gate_trials, generation, native_readers, rust_inputs, selection, structure, verdict, workspace
 
 
 NUMERICAL = selection.NUMERICAL
@@ -27,10 +27,10 @@ def populated_solver(root, parts, tracked) -> set[str]:
     return populated
 
 
-def require_numerical_reader(parts, checks, *, populated):
+def require_numerical_reader(parts, checks, *, populated, separate=()):
     reader = next((c for c in checks if c.id == NUMERICAL), None)
     if reader is None:
-        if populated:
+        if populated or separate:
             raise ValueError("missing numerical comparison declaration")
         return
     if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output or reader.requirements
@@ -41,6 +41,7 @@ def require_numerical_reader(parts, checks, *, populated):
     required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**"}
     required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS
                     if name in populated or not parts[name].planned)
+    required.update(f"{path}/**" for path in separate)
     if missing := required.difference(reader.inputs):
         raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
 
@@ -51,13 +52,27 @@ def arguments(parser: argparse.ArgumentParser):
     parser.add_argument("--head", default="HEAD")
 
 
+def layout(root):
+    record = structure.source(root)
+    parts, locations = structure.parse(record)
+    live = {key: row for key, row in departures.parse(record).items() if row.state == "live"}
+    return parts, locations, live
+
+
 def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
     graph = workspace.combined(native, window)
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
-    parts, locations = structure.read(root)
-    require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked))
+    parts, locations, live = layout(root)
+    separate = {row.unit for row in live.values() if row.operation == "separate" and row.caller in NUMERICAL_PARTS}
+    require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
+    if paths and not selected.fallback:
+        readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
+        if readers is None:
+            selected = selection.Plan(set(graph), tuple(checks), True, tuple(sorted(paths)))
+        else:
+            selected = replace(selected, units=selected.units | readers)
     selection.report(selected, checks)
     return selected
 

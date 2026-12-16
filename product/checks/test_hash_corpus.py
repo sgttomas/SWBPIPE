@@ -244,3 +244,16 @@ def test_corpus_drift_reports_the_command_failure_too(candidate, tmp_path):
             raise ValueError("cargo test failed (exit 101)")
     assert "cargo test failed (exit 101)" in str(failure.value)
     assert "missing hash input 0-fixtures/a.json" in str(failure.value)
+
+
+def test_original_and_relocated_names_select_the_hash_reader(candidate):
+    repo, head = candidate
+    record = structure.source(repo, head)
+    parts, _ = structure.parse(record)
+    rows = hash_corpus.departures.parse(record)
+    for path in [*DATA, MOVED, "product/reference/fixtures/a/y.jsonl"]:
+        assert hash_corpus.affected(repo, parts, rows, {path})
+    assert not hash_corpus.affected(repo, parts, rows, {"product/crates/results/extra.json", "fixtures/new.json"})
+    (repo / MOVED).unlink()
+    save(repo)
+    assert hash_corpus.affected(repo, parts, rows, {MOVED})

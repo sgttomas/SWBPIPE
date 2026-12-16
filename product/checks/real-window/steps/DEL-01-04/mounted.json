@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"id":"open", "requirements":[], "items":[], "click":"Details", "read":"Count", "expect":"0"},
+    {"id":"clear", "requirements":[], "items":[], "click":"Clear", "read":"Selection", "expect":"Cleared"},
+    {"id":"mount", "requirements":[], "items":[], "read":{"list":"unclassified"},
+     "expect":[["main","Driver trial"],["h1","Real-window check"],["div","Additional commands"]]},
+    {"id":"more", "requirements":[], "items":[], "read":{"list":"regions"},
+     "expect":[["region","Counter"],["region","Entry"],["tabpanel","Details"],["region","More fields"]]},
+    {"id":"note", "requirements":[], "items":[], "enter":{"label":"Note","text":"New note"}, "read":"Note received", "expect":"New note"},
+    {"id":"output", "requirements":[], "items":[], "read":"Run", "expect":"Done"},
+    {"id":"blank-name", "requirements":[], "items":[], "click":"Ordinary", "read":"Run", "expect":"Done"}
+  ]
+}

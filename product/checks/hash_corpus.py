@@ -27,26 +27,41 @@ def _inputs(tree):
             yield name, Path(f"{position}-{root}", *parts)
 
 
-def _locations(record, parts):
+def _locations(rows, parts):
     roots = {
         "core/runner/headless/": "product/runner",
         "core/product_physics/": "product/" + parts["MOD-07"].path,
         "core/reporting/result_export/": "product/" + parts["MOD-04"].path,
         "core/loads/stress_recovery/": "product/" + parts["MOD-06"].path,
     }
-    for (name, _), row in departures.parse(record).items():
+    for (name, _), row in rows.items():
         if name == "D-5" and row.state == "live" and row.unit:
             roots["core/loads/self_weight_wasm/"] = row.unit
     return roots
 
 
+def _candidates(name, locations):
+    yield name
+    yield "product/reference/" + name
+    for old, new in locations.items():
+        if name.startswith(old):
+            yield new + "/" + name.removeprefix(old)
+
+
+def affected(root, parts, rows, changes):
+    """Include removed and newly ambiguous locations, even if the file is absent at the head."""
+    locations = _locations(rows, parts)
+    prefixes = ("core/", "fixtures/", "product/reference/", *(path + "/" for path in locations.values()))
+    if not any(path.startswith(prefixes) and path.endswith((".json", ".jsonl")) for path in changes):
+        return False
+    original = lineage._tree(root, lineage.BASELINE)
+    return any(path in changes for name, _ in _inputs(original) for path in _candidates(name, locations))
+
+
 def _plan(original, current, locations):
     plan = {}
     for name, relative in _inputs(original):
-        candidates = [name, "product/reference/" + name]
-        for old, new in locations.items():
-            if name.startswith(old):
-                candidates.append(new + "/" + name.removeprefix(old))
+        candidates = _candidates(name, locations)
         existing = [p for p in candidates if p in current]
         if len(existing) != 1:
             raise ValueError(f"missing or ambiguous historical hash input {name}")
@@ -108,7 +123,7 @@ def prepare(root, head, units, scratch):
         raise ValueError(f"missing or non-regular result manifest {manifest_path}")
     manifest = changeset.git(root, "cat-file", "blob", current[manifest_path][1])
     package = tomllib.loads(manifest.decode())["package"]["name"]
-    plan = _plan(lineage._tree(root, lineage.BASELINE), current, _locations(record, parts))
+    plan = _plan(lineage._tree(root, lineage.BASELINE), current, _locations(departures.parse(record), parts))
     folder = scratch.resolve() / "hash-corpus"
     folder.mkdir()
     corpus = Corpus(folder, package, {})

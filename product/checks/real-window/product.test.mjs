@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { challenge, productFailures } from "./product.mjs";
+import { ROOT, discover, run, runProduct } from "./run.mjs";
+
+const head = "c".repeat(40);
+const invocation = "fresh";
+const step = { id: "first", requirements: [], items: ["SOW-001"], read: "Title", expect: "Ready" };
+
+function files(t) {
+  const root = mkdtempSync(join(tmpdir(), "two-windows-"));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const app = join(root, "app");
+  writeFileSync(app, "unrelated");
+  const stepsDir = join(root, "steps");
+  function add(file, window, steps = [step]) {
+    const [piece, name] = file.split("/");
+    mkdirSync(join(stepsDir, piece), {recursive: true});
+    writeFileSync(join(stepsDir, piece, name + ".json"), JSON.stringify({window, steps}));
+  }
+  const build = {head, invocation, app, sha256: createHash("sha256").update("unrelated").digest("hex")};
+  return {root, app, stepsDir, add, options: {head, invocation, build, stepsDir, homeRoot: root}};
+}
+
+test("a product file never runs in the purpose-built window, even with the same labels", async t => {
+  const {app, stepsDir, add} = files(t);
+  add("DEL-10-06/opening", "product");
+  await assert.rejects(run({ app, stepsDir, head, invocation }), /No steps for the purpose-built/);
+  add("DEL-01-04/check", "purpose-built");
+  const results = await run({app, stepsDir, head, invocation, withStub: false, launch: async ({plan}) => {
+    assert.equal(plan.window, "purpose-built");
+    return {pid: 11, failures: [], report: {steps: [{id: "first", observed: [{label: "Title", value: "Ready"}]}]}};
+  }});
+  assert.equal(results.window, "purpose-built");
+  assert.deepEqual(results.steps.map(s => [s.piece, s.status]), [["DEL-01-04", "passed"]]);
+});
+
+test("the product requires the first shell step, the checked build and this invocation", async t => {
+  const {options, add} = files(t);
+  add("DEL-01-04/control", "purpose-built");
+  await assert.rejects(runProduct(options), /No steps for the product/);
+  add("DEL-06-04/open", "product");
+  await assert.rejects(runProduct(options), /first product step/);
+  add("DEL-10-06/opening", "product");
+  assert.throws(() => runProduct({...options, head: "b".repeat(40)}), /another invocation or revision/);
+  assert.throws(() => runProduct({...options, invocation: "stale"}), /another invocation or revision/);
+  await assert.rejects(runProduct({...options, build: {...options.build, sha256: "different"}}), /executable changed/);
+  await assert.rejects(runProduct(options), /Missing product test hook/);
+});
+
+test("unknown targets, a relabelled runner file and a stub call cannot earn product evidence", t => {
+  const {stepsDir, add} = files(t);
+  add("DEL-01-04/self", "other");
+  assert.throws(() => discover(stepsDir), /unknown window/);
+  add("DEL-01-04/self", "product");
+  assert.throws(() => discover(stepsDir), /cannot demonstrate/);
+  add("DEL-01-04/self", "purpose-built");
+  add("DEL-10-06/opening", "product", [{id: "echo", requirements: [], items: [], call: {}, expect: "Ready"}]);
+  assert.throws(() => discover(stepsDir), /window observation/);
+});
+
+test("each launch needs the real title and native list and exactly its own planned steps in order", () => {
+  const plan = {steps: [{id: "first"}, {id: "last"}]};
+  const good = {...plan, identity: {title: "SWBPIPE", capabilities: ["read_capabilities"]}};
+  assert.deepEqual(productFailures(plan, good), []);
+  for (const identity of [null, {...good.identity, title: "Real-window check"}, {...good.identity, capabilities: []}]) {
+    assert.match(productFailures(plan, {...good, identity})[0], /PRODUCT-WINDOW/);
+  }
+  for (const steps of [undefined, [], plan.steps.toReversed(), [...plan.steps, ...plan.steps]]) {
+    assert.match(productFailures(plan, {...good, steps})[0], /PRODUCT-STEPS/);
+  }
+});
+
+test("the independent result reader rejects stale, missing, wrong or misattributed evidence", () => {
+  execFileSync("python3", ["-B", "-m", "unittest", "product.checks.real-window.test_product"], {cwd: ROOT});
+});
+
+test("the script runs in sequence and the displayed result must agree with the worker and current revision", () => {
+  const call = { tool: "edit", arguments: { request: "R", expected: {model: 2} } };
+  const plan = {setup: [{}], steps: [{id: "one", call}, {id: "two", solve: {}}]};
+  const native = {revision: 3, solved: 3, id: "S", worker: 52, current: true, available: true, phase: "completed",
+    status: {id: "S", revision: 3, current: true, phase: "completed"}, progress: [{revision: 3, state: "queued"}]};
+  const tool = {route: "interim", name: "edit", request: "R", recorded: "R", author: "assistant", model: 3, changed: 3};
+  const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed"};
+  const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities"] },
+    steps: [{id: "one", tool}, {id: "two", solve}]};
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  challenge(plan, good, 20);
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  assert.match(productFailures(plan, good, 52)[0], /PRODUCT-SOLVE/);
+  const later = structuredClone(good);
+  const after = later.steps[1].solve;
+  after.revision = "4";
+  after.native.status.revision = after.native.revision = after.native.solved = after.native.progress[0].revision = 4;
+  assert.match(productFailures(plan, later, 20)[0], /PRODUCT-SOLVE/);
+  after.native.laterPersonEdit = 4;
+  assert.deepEqual(productFailures(plan, later, 20), []);
+  const inactive = structuredClone(later);
+  inactive.steps[1].solve.native.progress[0].state = "not_started";
+  inactive.steps[1].solve.progress[0] = "Not started";
+  assert.deepEqual(productFailures(plan, inactive, 20), []);
+  const opening = { ...good, steps: [], opened: undefined };
+  assert.match(productFailures({setup: [{}], steps: []}, opening, 20)[0], /PRODUCT-SETUP/);
+  for (const edit of [
+    r => { r.opened = 3; }, r => { r.steps[0].tool.model = 2; },
+    r => { r.steps[0].tool.route = "stub"; }, r => { r.steps[0].tool.changed = 7; },
+    r => { r.steps[1].solve.native.worker = 0; }, r => { r.steps[1].solve.native.available = false; },
+    r => { r.steps[1].solve.native.progress[0].revision = 2; }, r => { r.steps[1].solve.revision = "4"; },
+    r => { r.steps[1].solve.native.status.id = "unrelated"; },
+  ]) {
+    const altered = structuredClone(good);
+    edit(altered);
+    assert.ok(productFailures(plan, altered, 20).length > 0);
+  }
+});

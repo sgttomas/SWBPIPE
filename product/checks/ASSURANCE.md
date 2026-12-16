@@ -18,9 +18,10 @@ or write reports into the checkout.
 
 When Rust tests run, the same export also stages the committed
 `fixtures/`, `schemas/`, `validation/references/` and
-`validation/evidence/` trees and Rust source files elsewhere in the
-repository. This preserves the relative paths used by compile-time
-includes, runtime file reads and repository-wide source inspections.
+`validation/evidence/` trees, the desktop bundle's `docs/THIRD_PARTY_NOTICES.md`
+and Rust source files elsewhere in the repository. This preserves the
+relative paths used by compile-time includes, runtime file reads and
+repository-wide source inspections.
 A native export rejects symbolic links and submodules anywhere in the
 committed tree before filtering paths. Either could hide a directory
 of Rust sources from the inspection. Staging test inputs does not add build units,
@@ -83,6 +84,12 @@ check to prove an unchanged move. Copies, additions and edits fail as
 unrecognized product source. The source hygiene and policy checks
 still apply to moved tools.
 
+For the app's HTML bootstrap the reader accepts only the document type,
+UTF-8 declaration, language, structural tags and plain text. Scripts,
+event handlers, links and unknown markup stop the run. A macOS icon
+must contain PNG entries with matching bounds and checksums. Both
+checks read the committed bytes of regular, non-executable files.
+
 Pure type declarations, comments and compile-time
 constant definitions do not execute. A static named export such as
 `export {add} from "./add.js"` establishes a binding. It has no local
@@ -116,7 +123,16 @@ the initializer and the function body to distinguish a supplied value.
 
 The Rust planner parses expression arguments of known macros such as
 `format!` and `vec!` as expressions at the same byte positions. It keeps
-the original macro invocation when running code. Unexpanded macros without
+the original macro invocation when running code. This includes the
+fully qualified Tauri context call without arguments and the handler
+registration call with a list of Rust paths. Coverage measures the
+calls. Probes on conditional statements, including the success path of
+`let … else`, carry the statement's configuration guards. An interruption
+uses the same guards. The reader follows nested `cfg_attr` conditions
+and raw identifiers. Lint expectations stay on their original statements.
+A block label belongs to the enclosing statement. Static thread cells in
+`::std::thread_local!` require literal constant initializers. Other
+initializers stop the run. Unexpanded macros without
 a supported argument grammar fail explicitly. The probe build removes
 `const` on a changed Rust function so that a runtime invocation can record
 hits. A call that requires that function in a compile-time context can
@@ -174,6 +190,10 @@ It tests each occurrence individually, starting from the original bytes.
   literal divisors. Multiplication by zero uses addition to avoid introducing
   a constant zero divisor. Boolean and simple string values receive alternate
   values. Pattern literals, type operands and field indices are excluded.
+  In a Rust range, an upper bound can start with a dereference, a borrow
+  or a unary minus. The minus receives the ordinary negation trial.
+  In `rows[..*count * width]` only the second star multiplies. The
+  equals sign in `..=end` belongs to the inclusive range.
 - [TypeScript analysis](assurance_types.mjs) loads the locked compiler from
   the staged workspace. It uses the original types to distinguish string
   concatenation from addition. The former adds a character, the latter
@@ -219,10 +239,18 @@ It tests each occurrence individually, starting from the original bytes.
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
-- A Rust mutant first runs, as whole targets, each unit's quickest test
-  targets, up to 20 seconds in total in the unmodified run, the mutated
-  unit's first. If none detects it, the whole plan runs. Only the whole
-  plan can leave a survivor.
+- For a Rust mutant the first targets are the quickest whole targets in
+  its unit and that unit's direct and indirect Cargo consumers, up to
+  20 seconds of unmodified test time per unit. Within
+  this set Cargo first builds and runs the integration tests whose
+  target files changed. Then it tries the other quick targets. Each
+  group starts with the mutated unit. This avoids linking dozens of
+  executables before running a new regression test.
+  Those targets run with default features. Next the full plan starts
+  with the mutated unit's all-features command when it has one. It retains
+  every selected command, including tests that read another unit's source
+  as data. Only a reported test failure can stop the search early.
+  Only the whole plan can leave a survivor.
 
 The two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,
