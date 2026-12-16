@@ -129,8 +129,7 @@
     await pause();
   }
 
-  function read(label) {
-    if (label.list) return inventory(label.list);
+  function readingTarget(label) {
     const targets = fields(label);
     const terms = elements("[id]").filter(e => !e.children.length && !buttons.has(role(e)) && text(e) === label);
     if (terms.length || !targets.length) {
@@ -138,7 +137,13 @@
       targets.push(...elements("[aria-labelledby]").filter(e => !e.matches("input,select,textarea,button")
         && !buttons.has(role(e)) && e.getAttribute("aria-labelledby").split(/\s+/).includes(term.id)));
     }
-    const target = single([...new Set(targets)], `value labelled "${label}"`);
+    return single([...new Set(targets)], `value labelled "${label}"`);
+  }
+
+  function read(label, scrolled) {
+    if (label.list) return inventory(label.list);
+    const target = readingTarget(label);
+    if (scrolled && target !== scrolled) throw new Error(`value labelled "${label}" changed while scrolling`);
     exposed(target, `value labelled "${label}"`);
     if (target.matches("select")) return { label, value: single([...target.selectedOptions], "selected option").label };
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
@@ -156,6 +161,12 @@
       if (step.click !== undefined) await click(step.click);
       if (step.enter !== undefined) await change(step.enter, false);
       if (step.select !== undefined) await change(step.select, true);
+      let scrolled;
+      if (step.scroll !== undefined) {
+        scrolled = readingTarget(step.scroll);
+        scrolled.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" });
+        await pause();
+      }
       if (step.call) await pause();
       if (step.solve) {
         const native = await session.solution(before);
@@ -173,7 +184,7 @@
         if (remaining !== 0) throw Error("The product did not use the file choice");
         outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
       }
-      if (step.read !== undefined) outcome.observed.push(read(step.read));
+      if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled));
     } catch (error) {
       outcome.error = String(error?.message ?? error);
     }

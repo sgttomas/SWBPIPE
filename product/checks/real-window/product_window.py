@@ -46,7 +46,7 @@ def check_choice(step, action, fixtures, known):
     selection = step["choose"]
     if (not isinstance(selection, dict) or len(selection) != 1
             or not isinstance(step.get("click"), str) or not step["click"].strip()
-            or {"call", "solve", "enter", "select"}.intersection(step)):
+            or {"call", "solve", "enter", "select", "scroll"}.intersection(step)):
         raise ValueError("Invalid chooser request")
     (kind, name), = selection.items()
     if kind not in {"fixture", "save", "reopen"} or not isinstance(name, str) or not re.fullmatch(
@@ -87,6 +87,10 @@ def check_actions(launch, expected, setup, fixtures, known):
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
             raise ValueError("Missing or substituted product action")
+        if "scroll" in step and (not isinstance(step["scroll"], str) or not step["scroll"].strip()
+                                 or step["scroll"] != step.get("read")
+                                 or {"call", "click", "enter", "select", "solve", "choose"}.intersection(step)):
+            raise ValueError("Scroll must name only the value being read")
         check_choice(step, action, fixtures, known)
         if "call" in step:
             call = step["call"]

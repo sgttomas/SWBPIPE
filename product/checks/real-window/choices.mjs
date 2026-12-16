@@ -8,7 +8,7 @@ export function validateChoice(step, saved) {
   const keys = Object.keys(choice ?? {});
   const kind = keys[0], name = choice?.[kind];
   if (typeof step.click !== "string" || !step.click.trim() || keys.length !== 1 ||
-      ["call", "solve", "enter", "select"].some(key => Object.hasOwn(step, key)) ||
+      ["call", "solve", "enter", "select", "scroll"].some(key => Object.hasOwn(step, key)) ||
       !["fixture", "save", "reopen"].includes(kind) || typeof name !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9 _-]*\.json$/.test(name)) {
     throw Error("A file choice needs a click and one model file name");
