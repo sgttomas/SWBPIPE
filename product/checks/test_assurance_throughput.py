@@ -602,3 +602,52 @@ def test_a_slow_ordinary_control_does_not_change_the_quick_plan(product, monkeyp
     suite.prepare_mutations()
     assert len(cargo_runs(commands)) == 2
     assert list(suite.stops(origin)) == original
+
+def test_assessment_only_adds_the_checked_rebuild_for_mutation(product, tmp_path):
+    from product.checks.assurance import evaluate
+    from product.checks.assurance_source import Source
+
+    origin = "product/crates/a/src/lib.rs"
+    trial = ["cargo", "test", "--locked", "-p", "a", *workspace.CHECKED, *workspace.ORDINARY, "--test", "quick"]
+    for enabled in (False, True):
+        source = Source(origin, LIB.encode(), frozenset([1]), tmp_path / str(enabled), head="candidate")
+        commands = Recorder()
+        suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+        results = []
+        assert evaluate(suite, [source], enabled, results) == []
+        assert (product / "crates/a/src/lib.rs").read_text() == LIB
+        runs = [argv for argv in cargo_runs(commands) if "--no-run" not in argv]
+        plan = [argv for _, argv in suite.tests]
+        if enabled:
+            assert runs == [*plan, trial, *plan, trial]
+            assert [r["outcome"] for r in results] == ["killed"]
+        else:
+            assert runs == [*plan, *plan] and not results
+
+
+def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchanged_test(product):
+    target = "tests/quick.rs"
+    original = "product/crates/a/" + target
+    registry = [{"package": "a", "target": target, "test": "manual", "reason": "on request",
+                 "file": original, "from": "core/a/" + target},
+                {"package": "a", "target": "tests/slow.rs", "test": "other", "reason": "separate",
+                 "file": "product/crates/a/tests/slow.rs", "from": "core/a/tests/slow.rs"}]
+    write(product, {inherited.REGISTRY: json.dumps(registry)})
+    for row in registry:
+        with (product.parent / row["file"]).open("a") as stream:
+            stream.write(f'#[test] #[ignore = "{row["reason"]}"] fn {row["test"]}() {{}}\n')
+    commands = Recorder()
+    source = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={original, source})
+    assert suite.run("clean") == [2, 1]
+    assert suite.excluded == {("a", target, "manual"), ("a", "tests/slow.rs", "other")}
+    commands.calls.clear()
+    suite.prepare_mutations()
+    tested, = [argv for argv in cargo_runs(commands) if "--no-run" not in argv]
+    assert tested[-2:] == ["--test", "quick"] and "slow" not in tested
+    assert next(suite.stops(source))[1] == tested
+    quick = product.parent / original
+    quick.write_text(quick.read_text().replace("on request", "other reason"))
+    with pytest.raises(ValueError, match="unsuccessful Cargo test"):
+        suite.prepare_mutations()
+    assert not suite.rebuilds
