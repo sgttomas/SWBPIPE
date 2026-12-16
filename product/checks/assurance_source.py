@@ -124,6 +124,12 @@ CONST_CELL = re.compile(
 )
 
 
+def after_range_start(expression):
+    # Why: The pinned Rust grammar can parse ..*end as a range multiplied by end.
+    left = expression.child_by_field_name("left")
+    return left is not None and left.type == "range_expression" and left.children[-1].type == ".."
+
+
 def static_cells(node):
     if node.child_by_field_name("macro").text != b"::std::thread_local":
         return False
@@ -544,6 +550,8 @@ class Source:
                 else:
                     self.decision(condition, line(node), kind)
         if kind == "binary_expression" and (op := field("operator")) and op.text in {b"&&", b"||", b"??"}:
+            if self.rust and op.text == b"&&" and after_range_start(node):
+                return
             if line(op) in self.added or self.changed(field("left")) or self.changed(field("right")):
                 self.decision(field("left"), line(op), op.text.decode())
                 if op.text != b"??":
@@ -694,6 +702,11 @@ class Source:
         if parent == "field_expression" and node.parent.child_by_field_name("field") == node:
             return
         op = self.data[node.start_byte:node.end_byte].decode()
+        if (self.rust and parent in {"binary_expression", "assignment_expression"}
+                and op in {"*", "&", "&&", "-", "="} and after_range_start(node.parent)):
+            if op != "-":
+                return
+            parent = "unary_expression"
         if parent in {"binary_expression", "unary_expression", "augmented_assignment_expression",
                       "update_expression", "compound_assignment_expr", "boolean_literal"} or node.type in {"true", "false"}:
             replacement = OPERATORS.get(op)

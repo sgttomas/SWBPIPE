@@ -63,6 +63,52 @@ def test_interruption_is_distinct_from_value_replacement(tmp_path):
     assert effect.mutants and all(m.interruption for m in effect.mutants)
 
 
+def test_rust_range_end_prefixes_are_not_binary_operators(tmp_path):
+    program = """fn count(rows: &[u8], position: &usize) -> usize { rows[..*position].len() }
+fn scaled(rows: &[u8], n: &usize, start: usize, k: usize) -> usize { rows[start.. /* end */ *n * k].len() }
+fn negative(n: i32) -> i32 { (..-n).end }
+fn borrowed(n: u32) -> u32 { *(..&n).end }
+fn both(a: bool, b: bool) -> bool { **(..&&a).end && b }
+fn upper(n: u32) -> std::ops::RangeToInclusive<u32> { ..=n }
+"""
+    trial = source(tmp_path, "bounds.rs", program)
+    edits = [(m.line, m.description(trial.data)) for m in trial.mutants]
+    assert sorted(edits) == [(1, "replace returned value"), (2, "* to /"), (3, "- to removed"),
+                             (4, "replace returned value"), (5, "&& to ||"), (6, "interrupt")]
+    assert len([p for p in trial.probes if p.kind == "branch"]) == 4
+    assert any(b"*n / k" in m.apply(trial.data) for m in trial.mutants)
+    assert any(b"..&&a).end || b" in m.apply(trial.data) for m in trial.mutants)
+    main = b"""fn main() {
+        let rows = [0; 10];
+        assert_eq!(count(&rows, &3), 3);
+        assert_eq!(scaled(&rows, &4, 1, 2), 7);
+        assert_eq!(negative(5), -5);
+        assert_eq!(borrowed(4), 4);
+        assert!(!both(false, true) && !both(true, false) && both(true, true));
+        assert_eq!(upper(6).end, 6);
+    }"""
+    trial.folder.mkdir()
+    for expected, code in [(True, trial.data), (True, trial.instrument()),
+                           *((False, m.apply(trial.data)) for m in trial.mutants)]:
+        exe = tmp_path / "bounds"
+        subprocess.run(["rustc", "--edition=2024", "-", "-o", exe], input=code + main, check=True)
+        result = subprocess.run([exe], capture_output=True)
+        assert result.returncode == (0 if expected else 101), result.stderr
+    assert not check.coverage(trial)
+
+
+@pytest.mark.parametrize("expr,edits", [
+    ("..**end", []), ("a.. *end", []), ("..(*end)", []), ("a..=*end", []),
+    ("a..-end", ["- to removed"]), (".. *end - offset", ["- to +"]),
+    ("a..b * c", ["* to /"]), ("a..=b - c", ["- to +"]),
+    ("(..) * factor", ["* to /"]), ("(a..) & mask", ["& to |"]),
+    ("a && b", ["&& to ||"]), ("a..(b && c)", ["&& to ||"]),
+])
+def test_rust_range_end_changes_only_the_immediate_prefix(tmp_path, expr, edits):
+    trial = source(tmp_path, "range.rs", f"fn use_it() {{ let index = {expr}; }}")
+    assert [m.description(trial.data) for m in trial.mutants if not m.interruption] == edits
+
+
 @pytest.mark.parametrize("path,program", [
     ("lib.rs", "pub fn fee(x: i32) -> i32 { if x > 0 { return 5; } 0 }"),
     ("index.ts", "export function fee(x:number) { if (x > 0) return 5; return 0; }"),
