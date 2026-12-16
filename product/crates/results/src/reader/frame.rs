@@ -297,7 +297,7 @@ impl Frame {
             return Ok(Vec::new());
         }
         let at = self.pointer(offset)?;
-        let words = sequence(&self.data[..self.index], at)?;
+        let words = sequence(&mut &self.data[at..self.index])?;
         words
             .chunks_exact(WORD)
             .map(|word| self.string(read_word(word, 0)))
@@ -306,7 +306,7 @@ impl Frame {
 
     pub(super) fn row(&self, ordinal: usize) -> Result<Row, String> {
         if ordinal >= self.count {
-            return Err(INVALID.into());
+            return Err(format!("Unknown result ordinal {ordinal}"));
         }
         let string = |field| self.text(ordinal, field).map(str::to_owned);
         let basis_ref = if self.symbol(ordinal, BasisType) == 0 {
@@ -358,10 +358,10 @@ impl Frame {
     }
 
     pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
-        let mut at = self.index;
-        while at < self.data.len() {
-            let header = self.data[at..].get(..12).ok_or(INVALID)?;
-            let words = sequence(&self.data, at + 12)?;
+        let mut remaining = &self.data[self.index..];
+        while !remaining.is_empty() {
+            let header = remaining.split_off(..12).ok_or(INVALID)?;
+            let words = sequence(&mut remaining)?;
             if self.string(read_word(header, 0))? == basis.ref_type
                 && self.string(read_word(header, 4))? == basis.ref_id
                 && self.string(read_word(header, 8))? == kind
@@ -375,21 +375,15 @@ impl Frame {
                 }
                 return Ok(indices);
             }
-            at += 16 + words.len();
         }
         Ok(Vec::new())
     }
 }
 
-fn sequence(data: &[u8], at: usize) -> Result<&[u8], String> {
-    let length = read_word(
-        data.get(at..)
-            .and_then(|bytes| bytes.get(..WORD))
-            .ok_or(INVALID)?,
-        0,
-    ) as usize;
+fn sequence<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], String> {
+    let length = read_word(data.split_off(..WORD).ok_or(INVALID)?, 0) as usize;
     let bytes = length.saturating_mul(WORD);
-    data[at + WORD..].get(..bytes).ok_or_else(|| INVALID.into())
+    data.split_off(..bytes).ok_or_else(|| INVALID.into())
 }
 
 #[cfg(test)]
@@ -625,6 +619,14 @@ mod tests {
 
     #[test]
     fn every_too_small_grant_refuses_a_partial_record_or_index() {
+        assert_eq!(
+            Builder::bounded(0, HEADER).unwrap().finish().unwrap().len(),
+            HEADER
+        );
+        assert!(Builder::new(0)
+            .unwrap()
+            .reserve(u32::MAX as usize, 1)
+            .is_ok());
         let row = full_row();
         let bytes = single(row.clone());
         for bound in 0..=bytes.len() + 1 {
@@ -766,7 +768,7 @@ mod tests {
                 ..request(1)
             })
             .is_err());
-        assert!(frame.row(1).is_err());
+        assert_eq!(frame.row(1).unwrap_err(), "Unknown result ordinal 1");
     }
 
     #[test]
@@ -865,6 +867,29 @@ mod tests {
                     ..request(2)
                 })
                 .is_err());
+        }
+    }
+
+    #[test]
+    fn a_last_string_or_component_must_fit_even_without_a_case_index() {
+        for body in [false, true] {
+            let mut row = full_row();
+            row.basis_ref = None;
+            row.source_result_refs.clear();
+            row.metadata = None;
+            row.kind = "K".into();
+            if !body {
+                row.component_body = None;
+            }
+            let exact = single(row.clone()).len();
+            let mut tight = Builder::bounded(1, exact - 1).unwrap();
+            assert_eq!(tight.push(row.clone()).unwrap_err(), TOO_LARGE);
+            let mut fit = Builder::bounded(1, exact).unwrap();
+            fit.push(row).unwrap();
+            let data = fit.finish().unwrap();
+            assert_eq!(data.len(), exact);
+            let pos = read_word(&data, slot(0, Kind)) as usize * WORD;
+            assert_eq!(&data[pos + WORD..pos + 2 * WORD], b"K\0\0\0");
         }
     }
 }
