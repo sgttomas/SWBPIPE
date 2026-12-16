@@ -1,0 +1,6 @@
+{
+  "id": "results",
+  "title": "Results",
+  "example": "After a solve, choose Results to inspect rows, change units or save the selection.",
+  "entry": "ResultsPanel.tsx"
+}

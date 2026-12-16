@@ -1,0 +1,161 @@
+//! Exercise preparation, author permissions and the native destination on an actual child solve.
+pub mod support;
+use std::cell::Cell;
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+use support::*;
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        let mut nonce = [0; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let path = std::env::temp_dir().join(format!("table-{:x?}", nonce));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn solve(session: &Session<'_, ()>, revision: u64) -> String {
+    let events = session.subscribe();
+    let start = request(json!({"mode":"sparse_interactive"}), revision);
+    let id = command(session, None, "solve", &start).unwrap()["job_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for name in ["progress", "outcome"] {
+        let event = events.recv_timeout(Duration::from_secs(15)).unwrap();
+        assert_eq!(event["event"], name);
+        assert_eq!(event["revision"], revision);
+        if name == "outcome" {
+            assert_eq!(event["report"]["state"], "completed");
+            assert_eq!(event["report"]["job_id"], id);
+        }
+    }
+    id
+}
+
+#[test]
+fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from_a_caller() {
+    let list = catalogue();
+    let s = start(&list, properties());
+    command(&s, None, "apply_changes", &construction()).unwrap();
+    let (_, original) = s.current();
+    let first = solve(&s, 2);
+    let other = solve(&s, 2);
+    let host = s.begin("demo", "R").unwrap();
+    let folder = Folder::new();
+    let path = folder.0.join("Results Δ.csv");
+    let reads = Cell::new(0);
+    let choose = || {
+        reads.set(reads.get() + 1);
+        Ok(Some(path.clone()))
+    };
+    let prepare = |id: &str, at: u64, who: Option<&Assistant<'_, ()>>| {
+        let args = json!({"solve":id,"revision":at,"units":"stored",
+             "query":{"filter":{"family":"displacement"},"offset":0,"limit":1,
+             "sort":{"column":"value","direction":"descending"}}});
+        command(
+            &s,
+            who,
+            "prepare_result_table",
+            &request(args, s.current().0),
+        )
+        .unwrap()
+    };
+    let save_args = |id: &str, number: Value| json!({"solve":id,"revision":2,"selection":number});
+    let save = |args: Value| {
+        s.window_with_chooser(
+            "save_result_table",
+            &request(args, s.current().0).to_string(),
+            &choose,
+        )
+    };
+    assert!(save(save_args(&first, json!(1))).is_err());
+    let obsolete = prepare(&first, 2, None);
+    let page = prepare(&first, 2, None);
+    assert_eq!(page["rows"].as_array().unwrap().len(), 1);
+    assert!(page["total"].as_u64().unwrap() > 1);
+    assert!(save(save_args(&first, obsolete["selection"].clone())).is_err());
+    let number = page["selection"].clone();
+    let chosen = save_args(&first, number.clone());
+    let mut wrong = chosen.clone();
+    wrong["revision"] = json!(3);
+    assert!(save(wrong).is_err());
+    assert!(save(save_args(&other, number)).is_err());
+    let mut extra = chosen.clone();
+    extra["path"] = json!(path);
+    assert!(save(extra).is_err());
+    let mut text = chosen.clone();
+    text["csv"] = json!("forged file");
+    assert!(save(text).is_err());
+    assert!(command(&s, None, "save_result_table", &request(chosen.clone(), 2)).is_err());
+    let assistant = prepare(&other, 2, Some(&host));
+    assert!(assistant["selection"].is_null());
+    assert_eq!(assistant["rows"], page["rows"]);
+    assert!(
+        command(
+            &s,
+            Some(&host),
+            "save_result_table",
+            &request(chosen.clone(), 2)
+        )
+        .is_err()
+    );
+    assert!(fs::read_dir(&folder.0).unwrap().next().is_none());
+    assert_eq!(reads.get(), 0);
+    let wire = request(chosen.clone(), 2).to_string();
+    let absent = folder.0.join("absent/results.csv");
+    assert_eq!(
+        s.window_with_chooser("save_result_table", &wire, &|| Ok(Some(absent.clone())))
+            .unwrap_err(),
+        "Local result save did not complete. CREATE_NEW_FAILED (cleanup not_needed)"
+    );
+    assert!(!absent.exists());
+    assert_eq!(
+        s.window_with_chooser("save_result_table", &wire, &|| Ok(None))
+            .unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        s.window_with_chooser("save_result_table", &wire, &|| Err("chooser failed".into()))
+            .unwrap_err(),
+        "chooser failed"
+    );
+    let saved = s
+        .window_with_chooser("save_result_table", &wire, &|| {
+            assert!(save(chosen.clone()).unwrap_err().contains("in progress"));
+            assert_eq!(s.current().0, 2);
+            choose()
+        })
+        .unwrap();
+    assert_eq!(reads.get(), 1);
+    assert_eq!(saved["rows"], page["total"]);
+    assert_eq!(saved["identity"], page["identity"]);
+    assert_eq!(saved["identity"]["state"], original.state_id());
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(saved["byte_count"], bytes.len());
+    let text = std::str::from_utf8(&bytes).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), saved["rows"].as_u64().unwrap() as usize + 4);
+    assert!(lines[0].contains(&first));
+    assert!(lines[1].contains(&original.state_id()));
+    assert!(lines[2].ends_with("\"2\""));
+    assert!(lines[4].contains(page["rows"][0]["cells"][6].as_str().unwrap()));
+    assert!(save(chosen.clone()).unwrap_err().contains("existing file"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(reads.get(), 2);
+    let inputs = request(json!({"solve":first,"revision":2}), 2);
+    command(&s, None, "discard_solve_preview", &inputs).unwrap();
+    assert!(save(chosen).is_err());
+    assert_eq!(reads.get(), 2);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}

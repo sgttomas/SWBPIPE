@@ -56,6 +56,8 @@ pub enum Handler {
     Result,
     ResultPage,
     ResultArray,
+    PrepareTable,
+    SaveTable,
     SolvedRecord,
     DiscardPreview,
     Stop,
@@ -76,6 +78,7 @@ impl Handler {
             Self::OpenFile
             | Self::ImportFile
             | Self::SaveFile
+            | Self::SaveTable
             | Self::ExportFile
             | Self::PrintFile
             | Self::DeleteFile
@@ -86,7 +89,7 @@ impl Handler {
         }
     }
     pub(crate) fn extension(self) -> bool {
-        self == Self::Read || (self.personal() && self != Self::Stop)
+        self == Self::Read || (self.personal() && ![Self::Stop, Self::SaveTable].contains(&self))
     }
 }
 

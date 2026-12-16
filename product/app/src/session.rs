@@ -33,6 +33,7 @@ struct Open<'a, D> {
     next_request: u64,
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
+    table: crate::native_csv_stream::Preview,
 }
 
 #[derive(Default)]
@@ -92,6 +93,7 @@ struct Core<'a, D> {
     events: Arc<Mutex<Events>>,
     jobs: SolveJobRegistry,
     bindings: Bindings,
+    csv: crate::native_result_download::SaveAdmission,
 }
 
 impl<D> Drop for Core<'_, D> {
@@ -140,6 +142,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             next_request: 0,
             close: CloseGuard::default(),
             solved: BTreeMap::new(),
+            table: Default::default(),
         };
         let events = Arc::new(Mutex::new(Events {
             model_revision: 1,
@@ -168,6 +171,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             events,
             jobs,
             bindings,
+            csv: Default::default(),
         })))
     }
 
@@ -270,7 +274,24 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn window(&self, name: &str, raw: &str) -> Result<Value, String> {
-        self.invoke(None, name, raw)
+        self.invoke(None, name, raw, None)
+    }
+
+    pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
+        match self.0.list.resolve(Layer::Window, name) {
+            Ok(Capability::Service(service)) => service.handler == Handler::SaveTable,
+            _ => false,
+        }
+    }
+
+    /// The trusted native window supplies the chooser. Its destination never comes from the caller's JSON.
+    pub fn window_with_chooser(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &dyn Fn() -> Result<Option<std::path::PathBuf>, String>,
+    ) -> Result<Value, String> {
+        self.invoke(None, name, raw, Some(choose))
     }
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -294,6 +315,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
+        choose: Option<&dyn Fn() -> Result<Option<std::path::PathBuf>, String>>,
     ) -> Result<Value, String> {
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
@@ -320,6 +342,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     arguments: &call.arguments,
                 });
                 self.edit(&mut open, writer, &call, &[step], false)
+            }
+            Capability::Service(service) if service.handler == Handler::SaveTable => {
+                let plan = open.table.selected(&call.arguments)?;
+                let (job, revision) = plan.solve();
+                let held = self.result_at(job, revision)?;
+                drop(open);
+                let choose = choose.ok_or("Save results from the native window")?;
+                return plan.save(&held, self.0.list.kinds.clone(), &self.0.csv, choose);
             }
             Capability::Service(service) => self.service(&mut open, writer, service, &call),
         };
@@ -498,6 +528,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             | Handler::Result
             | Handler::ResultPage
             | Handler::ResultArray
+            | Handler::PrepareTable
             | Handler::SolvedRecord
             | Handler::DiscardPreview => {
                 let id = text(args, "solve")?;
@@ -547,6 +578,12 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());
                     return Ok(detail);
+                }
+                if service.handler == Handler::PrepareTable {
+                    return held.with_reader(self.0.list.kinds.clone(), |table| {
+                        open.table
+                            .prepare(table, current, writer == Author::Person, args)
+                    });
                 }
                 if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
                     return crate::publication::read(
@@ -598,7 +635,7 @@ impl<D: Document + Serialize> Assistant<'_, D> {
         Ok(self.session.0.list.descriptions(Layer::Assistant))
     }
     pub fn call(&self, name: &str, raw: &str) -> Result<Value, String> {
-        self.session.invoke(Some(&self.key), name, raw)
+        self.session.invoke(Some(&self.key), name, raw, None)
     }
     pub fn end(&self, reason: &str) -> Result<Value, String> {
         let mut state = self.session.state();

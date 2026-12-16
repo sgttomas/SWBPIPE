@@ -3,6 +3,7 @@
 mod frame;
 mod kinds;
 mod query;
+mod table;
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, Unit};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
+pub use table::{DisplayUnits, TablePage, TableRow, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
 
@@ -101,9 +103,15 @@ impl Held {
         &self.kinds
     }
 
-    fn published(&self, ordinal: usize) -> Result<Published, String> {
+    fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = self.frame.row(ordinal)?;
-        self.kinds.get(&row.kind)?.unit(&row.unit)?;
+        let declaration = self.kinds.get(&row.kind)?;
+        let unit = declaration.unit(&row.unit)?;
+        Ok((row, declaration, unit))
+    }
+
+    fn published(&self, ordinal: usize) -> Result<Published, String> {
+        let (row, _, _) = self.checked_row(ordinal)?;
         Ok(Published { ordinal, row })
     }
 

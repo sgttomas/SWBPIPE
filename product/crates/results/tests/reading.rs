@@ -689,3 +689,239 @@ fn locate_cannot_step_one_beyond_the_last_row() {
         }
     }
 }
+
+#[test]
+fn the_table_and_stream_share_units_order_identity_and_rounding_across_slices() {
+    let mut rows = Vec::new();
+    for (i, reading) in [
+        Some(0.001234567),
+        Some(-2000.0),
+        Some(2000.0),
+        Some(-0.0),
+        None,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut row = kinds()
+            .get("global_nodal_displacement_y")
+            .unwrap()
+            .example
+            .clone();
+        row.value = reading;
+        row.entity_ref = format!("tip-{i}");
+        row.id = format!("reading-{i}");
+        rows.push(row);
+        rows.push(value(i));
+    }
+    let data = table(rows, ("σ-1", "saved,revision", 7));
+    let mut query = page();
+    query.limit = 2;
+    query.offset = 2;
+    query.filter.kinds = vec!["global_nodal_displacement_y".into()];
+    query.sort = Some(Sort {
+        column: Column::SourceValue,
+        direction: Direction::Descending,
+    });
+    query.locate = Some(4);
+    let page = data.table(&query, DisplayUnits::Si).unwrap();
+    assert_eq!(page.identity, data.identity());
+    assert_eq!((page.offset, page.total, page.located), (2, 5, Some(1)));
+    assert_eq!(page.rows[0].ordinal, 0);
+    assert_eq!(page.rows[0].cells[6], "1.23457e-6");
+    assert_eq!(page.rows[0].cells[7], "m");
+    assert_eq!(page.rows[0].cells[8], "0.001234567 mm");
+    assert_eq!(page.rows[1].cells[6], "-0.00000");
+    assert_eq!(page.rows[1].value.unwrap().to_bits(), (-0.0f64).to_bits());
+    let mut csv = Vec::new();
+    assert_eq!(
+        data.write_csv(&query, DisplayUnits::Si, &mut csv).unwrap(),
+        5
+    );
+    let text = String::from_utf8(csv).unwrap();
+    let rows: Vec<_> = text.trim_end_matches("\r\n").split("\r\n").collect();
+    assert_eq!(
+        &rows[..3],
+        [
+            "\u{feff}\"Solve\",\"σ-1\"",
+            "\"State\",\"saved,revision\"",
+            "\"Revision\",\"7\""
+        ]
+    );
+    assert_eq!(rows[3], "\"Quantity\",\"Entity\",\"Case\",\"Location\",\"Frame\",\"Component\",\"Value\",\"Unit\",\"Entered source\",\"Kind\",\"ID\"");
+    assert_eq!(rows.len(), 9);
+    for (line, (i, expected)) in rows[4..].iter().zip([
+        (1, "-2.00000"),
+        (2, "2.00000"),
+        (0, "1.23457e-6"),
+        (3, "-0.00000"),
+        (4, ""),
+    ]) {
+        let fields: Vec<_> = line.trim_matches('"').split("\",\"").collect();
+        assert_eq!(fields.len(), 11);
+        assert_eq!(fields[0], "Nodal displacement Y");
+        assert_eq!(fields[1], format!("tip-{i}"));
+        assert_eq!(fields[2], "load_case:Example");
+        assert_eq!(fields[6], expected);
+        assert_eq!(fields[7], "m");
+        assert_eq!(fields[9], "global_nodal_displacement_y");
+        assert_eq!(fields[10], format!("reading-{i}"));
+    }
+    let page = data.table(&query, DisplayUnits::Stored).unwrap();
+    assert_eq!(page.rows[0].cells[6], "0.00123457");
+    assert_eq!(page.rows[0].cells[7], "mm");
+    assert_eq!(page.rows[0].cells[8], "0.001234567 mm");
+}
+
+#[test]
+fn a_missing_case_is_stated_and_a_row_outside_the_declared_units_is_refused() {
+    let mut no_case = value(1);
+    no_case.basis_ref = None;
+    no_case.metadata = None;
+    let mut incomplete = value(2);
+    incomplete.basis_ref = Some(Basis::new("", "no-case-type"));
+    let mut invalid = value(3);
+    invalid.unit = "not-a-force".into();
+    let data = table(vec![no_case, incomplete, invalid], ("solve", "state", 7));
+    let mut request = page();
+    request.limit = 2;
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let shown = data.table(&request, units).unwrap();
+        assert_eq!(shown.rows[0].cells[2], "unstated");
+        assert_eq!(shown.rows[0].cells[4], "unstated");
+        assert_eq!(shown.rows[1].cells[2], "unstated");
+        let error = "Undeclared unit not-a-force for support_reaction_component_v2";
+        assert_eq!(data.table(&page(), units).unwrap_err(), error);
+        assert_eq!(
+            data.write_csv(&request, units, &mut Vec::new())
+                .unwrap_err(),
+            error
+        );
+    }
+}
+
+#[test]
+fn an_overflowing_conversion_cannot_supply_an_infinite_cell_or_a_successful_export() {
+    let mut stress = kinds()
+        .get("element_local_bending_normal_stress_y")
+        .unwrap()
+        .example
+        .clone();
+    for number in [f64::MAX, -f64::MAX] {
+        stress.value = Some(number);
+        let data = table(vec![stress.clone()], ("solve", "state", 2));
+        let stored = data.table(&page(), DisplayUnits::Stored).unwrap();
+        assert_eq!(stored.rows[0].value, Some(number));
+        assert_eq!(stored.rows[0].cells[7], "MPa");
+        let reason = "The converted result is outside the display range";
+        assert_eq!(data.table(&page(), DisplayUnits::Si).unwrap_err(), reason);
+        let mut csv = Vec::new();
+        assert_eq!(
+            data.write_csv(&page(), DisplayUnits::Si, &mut csv)
+                .unwrap_err(),
+            reason
+        );
+        assert_eq!(String::from_utf8(csv).unwrap().lines().count(), 4);
+    }
+}
+
+#[test]
+fn every_kind_can_be_presented_and_streamed_in_either_unit_system() {
+    let source = kinds()
+        .declarations()
+        .map(|item| item.example.clone())
+        .collect::<Vec<_>>();
+    let count = source.len();
+    let data = table(source, ("solve", "state", 4));
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let mut request = page();
+        let view = data.table(&request, units).unwrap();
+        assert_eq!(view.total, count);
+        assert!(view
+            .rows
+            .iter()
+            .all(|row| !row.cells[0].is_empty() && !row.sign.is_empty()));
+        for (column, label) in view.columns {
+            let column_index = view
+                .columns
+                .iter()
+                .position(|header| header.1 == label)
+                .unwrap();
+            if [Column::Value, Column::SourceValue].contains(&column) {
+                continue;
+            }
+            for direction in [Direction::Ascending, Direction::Descending] {
+                request.sort = Some(Sort { column, direction });
+                let sorted = data.table(&request, units).unwrap();
+                let cells = sorted
+                    .rows
+                    .iter()
+                    .map(|r| &r.cells[column_index])
+                    .collect::<Vec<_>>();
+                assert!(
+                    cells.windows(2).all(|w| match direction {
+                        Direction::Ascending => w[0] <= w[1],
+                        Direction::Descending => w[0] >= w[1],
+                    }),
+                    "{units:?} {label}"
+                );
+            }
+        }
+        let mut file = Vec::new();
+        assert_eq!(data.write_csv(&request, units, &mut file).unwrap(), count);
+    }
+}
+
+#[test]
+fn a_csv_write_never_contains_multiple_data_rows_and_stops_at_the_first_io_failure() {
+    use std::io::{self, Write};
+    struct Writes {
+        n: usize,
+        stop: usize,
+    }
+    impl Write for Writes {
+        fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+            assert!(self.n <= self.stop);
+            if self.n == self.stop {
+                return Err(io::Error::other("stream stopped"));
+            }
+            if self.n >= 5 {
+                let row = std::str::from_utf8(b).unwrap();
+                assert_eq!(row.matches("\r\n").count(), CSV_ROWS_PER_CHUNK);
+                assert!(row.ends_with(&format!("\"row-{}\"\r\n", self.n - 5)));
+            }
+            self.n += 1;
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let data = table((0..2201).map(value).collect(), ("run", "version", 2));
+    for stop in [0, 1, 2, 3, 4, 5, 6, 1789, 2205, 2206] {
+        let mut sink = Writes { n: 0, stop };
+        let result = data.write_csv(&page(), DisplayUnits::Stored, &mut sink);
+        assert_eq!(sink.n, stop);
+        if stop == 2206 {
+            assert_eq!(result.unwrap(), 2201)
+        } else {
+            assert_eq!(result.unwrap_err(), "stream stopped")
+        }
+    }
+}
+
+#[test]
+fn csv_quotes_identifiers_without_turning_a_negative_quantity_into_text() {
+    for leading in ["=", "+", "-", "@", "\t", "\n", "\r", "＝", "＋", "－", "＠"] {
+        let mut row = value(2);
+        row.entity_ref = format!("{leading}one,\"Δ\"\nnext");
+        row.value = Some(-12.875);
+        let data = table(vec![row], ("run", "state", 4));
+        let mut bytes = Vec::new();
+        data.write_csv(&page(), DisplayUnits::Stored, &mut bytes)
+            .unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains(&format!("\"'{leading}one,\"\"Δ\"\"\nnext\"")));
+        assert!(text.contains("\"-12.8750\""));
+    }
+}

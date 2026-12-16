@@ -6,6 +6,8 @@ mod memory_pool;
 mod solve_jobs;
 
 mod publication;
+mod native_csv_stream;
+mod native_result_download;
 pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
 
 pub fn run_solve_worker() -> i32 {

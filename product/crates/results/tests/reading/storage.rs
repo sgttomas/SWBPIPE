@@ -144,6 +144,69 @@ fn the_sort_reads_its_keys_outside_the_requested_page_and_propagates_invalid_tex
     assert_eq!(open(bytes).page(&search).unwrap().total, 0);
 }
 
+#[test]
+fn sorting_a_table_checks_both_off_page_keys_before_writing_any_csv() {
+    let mut rows = [value(0), value(1)];
+    for index in 0..2 {
+        for direction in [Direction::Ascending, Direction::Descending] {
+            for (column, field) in [
+                (Column::Quantity, 36),
+                (Column::SiUnit, 36),
+                (Column::SiUnit, 40),
+            ] {
+                let mut query = page();
+                query.offset = 2;
+                query.sort = Some(Sort { column, direction });
+                let mut bytes = frame(&rows);
+                // Why: Interned keys share storage, so change only one row's reference.
+                let offset = field + 60 * index;
+                bytes[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+                let broken = open(bytes);
+                assert_eq!(
+                    broken.table(&query, DisplayUnits::Si).unwrap_err(),
+                    "Invalid solved table"
+                );
+                let mut csv = Vec::new();
+                assert_eq!(
+                    broken
+                        .write_csv(&query, DisplayUnits::Si, &mut csv)
+                        .unwrap_err(),
+                    "Invalid solved table"
+                );
+                assert!(csv.is_empty());
+            }
+        }
+        for (column, invalid_unit, reason) in [
+            (Column::Quantity, false, "Undeclared result kind missing"),
+            (Column::SiUnit, false, "Undeclared result kind missing"),
+            (
+                Column::SiUnit,
+                true,
+                "Undeclared unit missing for support_reaction_component_v2",
+            ),
+        ] {
+            let mut query = page();
+            query.offset = 2;
+            query.sort = Some(Sort {
+                column,
+                direction: Direction::Ascending,
+            });
+            if invalid_unit {
+                rows[index].unit = "missing".to_owned();
+            } else {
+                rows[index].kind = "missing".to_owned();
+            }
+            assert_eq!(
+                open(frame(&rows))
+                    .table(&query, DisplayUnits::Si)
+                    .unwrap_err(),
+                reason
+            );
+            rows[index] = value(index);
+        }
+    }
+}
+
 struct Folder(PathBuf);
 impl Drop for Folder {
     fn drop(&mut self) {

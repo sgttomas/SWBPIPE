@@ -98,7 +98,8 @@ impl Request {
             {
                 match capability {
                     Capability::Service(service)
-                        if service.handler == crate::Handler::ResultPage =>
+                        if [crate::Handler::ResultPage, crate::Handler::PrepareTable]
+                            .contains(&service.handler) =>
                     {
                         Some(0..=usize::MAX as i128)
                     }

@@ -18,7 +18,7 @@ fn events(window: &WebviewWindow<MockRuntime>) -> std::sync::mpsc::Receiver<Valu
     receiver
 }
 
-fn dispatch(
+pub(super) fn dispatch(
     window: &WebviewWindow<MockRuntime>,
     name: &str,
     body: InvokeBody,

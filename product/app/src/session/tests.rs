@@ -168,6 +168,68 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
 }
 
 #[test]
+fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
+    use crate::command_webview::{dispatch_with, main_webview_only};
+    use crate::native_dispatch_tests::dispatch;
+    use crate::native_result_download::choose;
+    use tauri::ipc::InvokeBody;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_dialog::FilePath;
+
+    let list = Box::leak(Box::new(Capabilities::installed().unwrap()));
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let session = build(list, jobs);
+    let rx = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    let other = solve(&session);
+    assert_eq!(outcome(&rx, &other)["state"], "completed");
+    let args = json!({"solve":id, "revision":2, "query":{"offset":0,"limit":8},"units":"stored"});
+    let page = session
+        .window("prepare_result_table", &packet(args))
+        .unwrap();
+    let choice = json!({"solve":id, "revision":2, "selection":page["selection"]});
+    let plan = session.state().table.selected(&choice).unwrap();
+    let wrong = session.solved(&other, 2).unwrap();
+    let refusal = plan.save(&wrong, list.kinds.clone(), &session.0.csv, || {
+        panic!("wrong solve")
+    });
+    assert_eq!(
+        refusal.unwrap_err(),
+        "The solve no longer matches the table"
+    );
+
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(session)
+        .invoke_handler(main_webview_only(|invoke| dispatch_with(invoke, |_| None)))
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let input = InvokeBody::Raw(packet(choice).into_bytes());
+    assert_eq!(
+        dispatch(&window, "save_result_table", input).unwrap(),
+        Value::Null
+    );
+
+    let selected = choose(app.handle(), |_| Some(FilePath::Path("/chosen.csv".into())));
+    assert_eq!(
+        selected.unwrap().unwrap(),
+        std::path::Path::new("/chosen.csv")
+    );
+    let remote = FilePath::Url("https://invalid.invalid/results.csv".parse().unwrap());
+    let expected = remote.into_path().unwrap_err().to_string();
+    let result = choose(app.handle(), |_| {
+        Some(FilePath::Url(
+            "https://invalid.invalid/results.csv".parse().unwrap(),
+        ))
+    });
+    assert_eq!(result.unwrap_err(), expected);
+}
+
+#[test]
 fn report_identity_and_result_custody_are_checked_before_reading_a_source_record() {
     let list = Capabilities::installed().unwrap();
     let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));

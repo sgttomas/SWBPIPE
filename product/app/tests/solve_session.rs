@@ -137,8 +137,13 @@ fn exercise_service(
             refuses(absent);
         }
     }
-    let reply = command(session, actor, name, &valid)
-        .unwrap_or_else(|e| panic!("{name} refused its control: {e}"));
+    let reply = if name == "save_result_table" {
+        assert!(actor.is_none());
+        session.window_with_chooser(name, &valid.to_string(), &|| Ok(None))
+    } else {
+        command(session, actor, name, &valid)
+    }
+    .unwrap_or_else(|e| panic!("{name} refused its control: {e}"));
     assert!(exercised.insert(name.to_owned()));
     reply
 }
@@ -214,6 +219,25 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
                 .unwrap()
                 .contains(&page["rows"][0])
         );
+        let shown = call(
+            "prepare_result_table",
+            json!({"solve":id,"revision":2,"units":"si",
+            "query":{"offset":0,"limit":3,"filter":{"kinds":[kind],"entities":["tip"]}}}),
+        );
+        assert_eq!(shown["identity"], page["identity"]);
+        assert_eq!(shown["total"], 1);
+        assert_eq!(shown["rows"][0]["value"], page["rows"][0]["row"]["value"]);
+        assert_eq!(shown["rows"][0]["cells"][7], "m");
+        if automated {
+            assert!(shown["selection"].is_null());
+            assert!(!host.tools().unwrap().contains_key("save_result_table"));
+        } else {
+            let saved = call(
+                "save_result_table",
+                json!({"solve":id,"revision":2,"selection":shown["selection"]}),
+            );
+            assert!(saved.is_null());
+        }
         let discarded = call("discard_solve_preview", json!({"solve":id,"revision":2}));
         assert_eq!(discarded["event"], "preview_discarded");
         assert_eq!(discarded["solve"], id);
