@@ -236,3 +236,181 @@ fn an_unsupported_column_bad_link_or_missing_assignment_never_enters_a_partial_r
         .unwrap_err();
     assert_eq!(editor.model().stored(), initial.stored());
 }
+
+fn secondary(document: &mut Value, kind: &str, key: &str, start: &str) {
+    let rows = document["records"].as_array_mut().unwrap();
+    let mut neighbour = rows.iter().find(|row| row["id"] == "pipe").unwrap().clone();
+    neighbour["id"] = json!("second");
+    neighbour["kind"] = json!(kind);
+    neighbour.as_object_mut().unwrap().remove("kept");
+    let fields = neighbour["fields"].as_object_mut().unwrap();
+    fields.retain(|key, _| {
+        [
+            "material",
+            "section",
+            "installation_temperature",
+            "insulation_thickness",
+            "exposed_to_wind",
+        ]
+        .contains(&key.as_str())
+    });
+    fields.insert(key.into(), field(json!(start)));
+    rows.push(neighbour);
+}
+
+#[test]
+fn the_run_side_of_a_branch_supplies_or_contradicts_a_root_column_for_either_actor() {
+    let list = catalogue();
+    for kind in ["branch", "olet"] {
+        for actor in AUTHORS {
+            let mut data = starting();
+            secondary(&mut data, kind, "run_node", "origin");
+            let second = data["records"].as_array_mut().unwrap().last_mut().unwrap();
+            second["fields"]["section"] = field(json!("bound-size"));
+            let mut editor = Editor::new(&list, model(&data), ()).unwrap();
+            assert_eq!(
+                reject(&mut editor, actor, &branch("origin")),
+                "The elements at origin disagree on section"
+            );
+            data["records"].as_array_mut().unwrap().last_mut().unwrap()["fields"]["run_node"] =
+                field(json!("bend-start"));
+            let mut from = branch("bend-start");
+            from["arguments"]["values"]["to_node"] = json!("origin");
+            let mut editor = Editor::new(&list, model(&data), ()).unwrap();
+            let result = apply(&mut editor, actor, &from);
+            assert_eq!(
+                result[0].entries["section"].source.origin,
+                Origin::Carried {
+                    record: "second".into(),
+                    field: "section".into()
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn a_predecessor_takes_priority_and_only_bitwise_equal_values_can_be_offered_at_a_root() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        for start in ["origin", "end"] {
+            let mut data = starting();
+            secondary(&mut data, "pipe", "from_node", start);
+            let mut editor = Editor::new(&list, model(&data), ()).unwrap();
+            let result = apply(&mut editor, actor, &branch(start));
+            assert_eq!(
+                result[0].entries["section"].source.origin,
+                Origin::Carried {
+                    record: "pipe".into(),
+                    field: "section".into()
+                }
+            );
+            for (key, quantity) in [
+                (
+                    "installation_temperature",
+                    json!({"value":0.0,"unit":"degC"}),
+                ),
+                ("insulation_thickness", json!({"value":1.25,"unit":"mm"})),
+            ] {
+                let mut changed = data.clone();
+                changed["records"]
+                    .as_array_mut()
+                    .unwrap()
+                    .last_mut()
+                    .unwrap()["fields"][key] = field(quantity);
+                let mut editor = Editor::new(&list, model(&changed), ()).unwrap();
+                if start == "end" {
+                    apply(&mut editor, actor, &branch(start));
+                } else {
+                    assert_eq!(
+                        reject(&mut editor, actor, &branch(start)),
+                        format!("The elements at {start} disagree on {key}")
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn empty_lists_are_typed_inputs_but_null_and_a_carried_import_are_refused() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model(&starting()), ()).unwrap();
+        let mut pipe = branch("end");
+        pipe["arguments"]["values"]["material"] = json!("material");
+        pipe["arguments"]["values"]["section"] = json!("section");
+        let mut values = condition("cold");
+        values["arguments"]["values"]["temperature"] = json!({"value":270,"unit":"K"});
+        for input in [&mut pipe, &mut values] {
+            input["arguments"]["carried"] = Value::Null;
+            reject(&mut editor, actor, input);
+            input["arguments"]["carried"] = json!([]);
+        }
+        for item in [&pipe, &branch("end")] {
+            assert!(editor
+                .check_import_record(actor, "ticket", "demo", "row", &item.to_string())
+                .is_err());
+            assert!(editor
+                .import_record(actor, "ticket", "demo", "row", &item.to_string())
+                .is_err());
+        }
+        let receipt = apply(&mut editor, actor, &json!([pipe, values]));
+        for change in receipt {
+            for entry in change.entries.values() {
+                assert_eq!(
+                    entry.source.origin,
+                    if actor == Author::Person {
+                        Origin::Entered {}
+                    } else {
+                        Origin::EnteredByAssistant {}
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn discovery_checks_carried_columns_in_the_declared_examples() {
+    use open_pipe_stress_operation_applier::editor::Catalogue;
+    let path = std::env::temp_dir().join(format!("carried-example-{}", std::process::id()));
+    std::fs::create_dir(&path).unwrap();
+    let example = path.join("sample.json");
+    let check = |record: &str, carried: Value| {
+        let descriptor = json!({"name":"plant","description":"Plant an example","effect":{"action":"create","record":record},
+            "example":{"position":0,"target":"sample","values":{"name":"Test"},"carried":carried}});
+        std::fs::write(&example, descriptor.to_string()).unwrap();
+        Catalogue::discover(&path).is_ok()
+    };
+    let answers = [
+        check("pipe", json!(["material"])),
+        check("pipe", json!(["section", "section"])),
+        check("pipe", json!(["name"])),
+        check("node", json!(["section"])),
+        check("pipe", json!(["occult"])),
+    ];
+    std::fs::remove_dir_all(&path).unwrap();
+    assert_eq!(answers, [true, false, false, false, false]);
+}
+
+#[test]
+fn a_row_refuses_an_installation_temperature_below_absolute_zero_from_either_source() {
+    let list = catalogue();
+    let mut data = starting();
+    let row = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["id"] == "pipe")
+        .unwrap();
+    row["fields"]["installation_temperature"] = field(json!({"value":-300,"unit":"degC"}));
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, model(&data), ()).unwrap();
+        assert!(reject(&mut editor, actor, &branch("end")).contains("installation_temperature"));
+        let mut typed = branch("end");
+        typed["arguments"]["carried"] = json!(["section", "material"]);
+        typed["arguments"]["values"]["installation_temperature"] = json!({"value":0,"unit":"K"});
+        assert!(reject(&mut editor, actor, &typed).contains("installation_temperature"));
+    }
+}
