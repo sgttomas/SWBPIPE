@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { openSession } from "../index.js";
+import { revisions } from "./session.js";
+import { outcome, service, trial, view } from "./test/session.js";
+
+test("the session projects the current revision and does not retain the input model or an earlier view", async () => {
+  const { session, emit } = await trial();
+  const { document, ...first } = view(1);
+  assert.deepEqual(session.snapshot(), { view: first, pack: 6, runs: [] });
+  assert.ok(document.records.length);
+  const second = view(2);
+  let calls = 0;
+  const detach = session.subscribe(() => { ++calls; });
+  emit({event: "view", view: second});
+  detach();
+  const projected = session.snapshot();
+  assert.equal(projected.view?.geometry, second.geometry);
+  assert.equal(projected.view?.state, "model-2");
+  for (const revision of [1, 2]) emit({event: "view", view: view(revision)});
+  emit({event: "started"});
+  assert.equal(calls, 1);
+  assert.equal(session.snapshot(), projected);
+  assert.throws(() => emit({event: "view", view: {...second, revision: 3}}), /Geometry/);
+  assert.equal(session.snapshot(), projected);
+  for (const revision of [5, 6]) {
+    emit({event: "pack", revision});
+    assert.equal(session.snapshot(), projected);
+  }
+  assert.deepEqual(revisions(session.snapshot()), {model: 2, pack: 6});
+});
+
+test("a notification can arrive between subscription and the opening read", async () => {
+  let publish!: (event: {payload: unknown}) => void;
+  const session = await openSession(async name => {
+    if (name === "read_capabilities") return { read_model: service("Read"), read_pack: service("Pack") };
+    publish({payload: {event: "view", view: view(8)}});
+    publish({payload: {event: "pack", revision: 4}});
+    return view(3);
+  }, async (_, receive) => { publish = receive; return () => {}; });
+  assert.deepEqual(revisions(session.snapshot()), {model: 8, pack: 4});
+});
+
+test("unknown commands and malformed arguments stop before invocation and original numeric text survives", async () => {
+  const { calls, session } = await trial({
+    hidden: {layers: ["assistant"], description: "Assistant only"}, a: service("Entry"),
+  });
+  assert.deepEqual([...session.offered.keys()], ["read_model", "read_pack", "a"]);
+  for (const key of ["toString", "hidden", "absent"]) {
+    await assert.rejects(session.send(key, "{}"), { message: "Unavailable command " + key });
+  }
+  for (const raw of ["null", "true", "1", "[]"]) {
+    await assert.rejects(session.send("a", raw), {message: "Supply a JSON object"});
+  }
+  for (const raw of ["{}{}", ""]) await assert.rejects(session.send("a", raw), SyntaxError);
+  assert.equal(calls.length, 3);
+  const raw = '{ "fraction": 9007199254740992.7, "sign": -0.0 }';
+  await session.send("a", raw);
+  await session.send("a", "{}", {model: 2});
+  assert.equal(calls[3].name, "a");
+  assert.equal(calls[3].source, '{"id":"window-3","request":"window","expected":{"model":1,"pack":6},"arguments":' + raw + '}');
+  assert.deepEqual(JSON.parse(calls[4].source), {id: "window-4", request: "window", arguments: {}, expected: {model: 2}});
+});
+
+test("only offered startup reads run, and a failed opening read detaches the listener", async () => {
+  let closed = 0;
+  const listen = async () => () => { ++closed; };
+  const session = await openSession(async name => {
+    assert.equal(name, "read_capabilities");
+    return {};
+  }, listen);
+  assert.deepEqual(session.snapshot(), {runs: []});
+  assert.equal(closed, 0);
+  await assert.rejects(openSession(async name => {
+    if (name === "read_capabilities") return {read_model: service("Inspect")};
+    throw Error("opening");
+  }, listen), /opening/);
+  assert.equal(closed, 1);
+});
+
+test("events retain per-job order and identity including interleaving, failure and disposal", async () => {
+  const { session, emit } = await trial();
+  const progress = {event: "progress", revision: 1, solve: "A", state: "queued"};
+  emit(progress);
+  emit({ ...progress, solve: "B" });
+  emit({ ...progress, state: "running" });
+  emit({ event: "outcome", revision: 1, current: false, report: outcome("B") });
+  const saved = session.snapshot();
+  assert.deepEqual(saved.runs.map(run => [run.id, run.progress, run.outcome?.current]),
+    [["B", ["queued"], false], ["A", ["queued", "running"], undefined]]);
+  assert.throws(() => emit({...progress, revision: 2}), /solve revision/);
+  assert.throws(() => emit({event: "outcome", revision: 1, report: outcome("A", 2)}), /another revision/);
+  assert.equal(session.snapshot(), saved);
+  emit({event: "preview_discarded", solve: "B"});
+  assert.deepEqual(session.snapshot().runs.map(run => run.id), ["A"]);
+  emit({event: "outcome", revision: 5, current: true, report: outcome("C", 5)});
+  assert.deepEqual(session.snapshot().runs[0].progress, []);
+});
