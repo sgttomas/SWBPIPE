@@ -236,31 +236,33 @@ class Suite:
     def owners(self, origin):
         return [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
 
+    def regression(self, unit, harness):
+        package = inherited.package(self.defaults[unit])
+        seconds, ran = self.timings.get((package, harness), (0., 0))
+        flags = self.targets.get((package, harness))
+        if (ran and seconds <= FIRST_STOP and flags and flags[0] == "--test"
+                and f"product/{unit}/{harness}" in self.changed_paths):
+            return flags
+        return None
+
     def stops(self, origin):
         """Prioritize the mutation's own unit and its direct and indirect readers."""
         own = self.owners(origin)
         affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
+        remembered = []
         remaining = []
         for unit in own + [unit for unit in self.units if unit in affected and unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
             changed, others, spent = [], [], 0.0
             previous = self.detectors.get((origin, package))
-            # Why: Many faster targets can exhaust the group before Cargo gets to the regression.
-            if previous is not None:
-                seconds, ran = self.timings.get((package, previous), (0., 0))
-                flags = self.targets.get((package, previous))
-                if (ran and seconds <= FIRST_STOP and flags and flags[0] == "--test"
-                        and f"product/{unit}/{previous}" in self.changed_paths):
-                    yield self.product, [*argv, *flags]
-                    spent = seconds
-                else:
-                    previous = None
             for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
                                            in self.timings.items()
-                                           if name == package and harness != previous and ran and (name, harness) in self.targets):
+                                           if name == package and ran and (name, harness) in self.targets):
                 if spent + seconds > FIRST_STOP:
                     break
+                if harness == previous:
+                    previous = None
                 flags = self.targets[package, harness]
                 # Why: Cargo builds every named binary up front, even if the first test detects the mutation.
                 if flags[0] == "--test" and f"product/{unit}/{harness}" in self.changed_paths:
@@ -270,8 +272,12 @@ class Suite:
                 spent += seconds
             if changed:
                 yield self.product, [*argv, *changed]
+            # Why: A slower regression can hang on a fault already caught by an earlier changed test.
+            if previous and (flags := self.regression(unit, previous)):
+                remembered.append((self.product, [*argv, *flags]))
             if others:
                 remaining.append((self.product, [*argv, *others]))
+        yield from remembered
         yield from remaining
 
     def execute(self, cwd, test, mode, *, complete=True, origin=None):
@@ -298,7 +304,11 @@ class Suite:
         admitted = inherited.admitted(argv, self.product) if self.native else None
         if mode == "mutant":
             def remember(harness):
-                self.detectors[origin, inherited.package(test)] = harness
+                package = inherited.package(test)
+                for unit in self.units:
+                    if inherited.package(self.defaults[unit]) == package and self.regression(unit, harness):
+                        self.detectors[origin, package] = harness
+                        break
             return killed(result, self.kind, admitted, complete=complete, on_failure=remember)
         passed = count(result, self.kind, mode, admitted)
         if not passed:
