@@ -92,6 +92,28 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             ),
             json!(["0", "0.0000001", "1000000000000000.3"])
         );
+        let offsets = call(
+            "convert_quantities",
+            json!({"items":[
+                {"id":"x","value":1,"from_unit":"in","to_unit":"m","dimension_id":"length"},
+                {"id":"y","value":-1,"from_unit":"ft","to_unit":"m","dimension_id":"length"},
+                {"id":"z","value":25,"from_unit":"mm","to_unit":"m","dimension_id":"length"},
+                {"id":"wrong","value":1,"from_unit":"N","to_unit":"m","dimension_id":"length"}
+            ]}),
+        );
+        for (i, (axis, metres)) in [("x", 0.0254), ("y", -0.3048), ("z", 0.025)]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                offsets["items"][i],
+                json!({"id":axis, "value":metres, "unit":"m", "status":"converted"})
+            );
+        }
+        assert_eq!(offsets["items"][3]["id"], "wrong");
+        assert_eq!(offsets["items"][3]["status"], "unavailable");
+        assert!(offsets["items"][3].get("value").is_none());
+        assert_eq!(s.current().1.stored(), snapshot.stored());
         let modulus = call(
             "derive_shear_modulus",
             json!({"unit":"GPa","elastic_modulus":200.0,"poisson_ratio":0.25}),
