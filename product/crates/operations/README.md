@@ -386,6 +386,44 @@ need to be located again before trimming them. The receipt includes
 the retired corner, both tangents, both edited legs, the bend and any
 changed line.
 
+## Splitting a straight pipe
+
+`split_pipe_run` takes a `target` and a `split` object. Give a
+`fraction` strictly between 0 and 1 measured from the start, and two
+unused identities in `new_node` and `new_pipe`. The first length keeps
+the original pipe identity and number. The new node uses the starting
+node's coordinate units. Both lengths meet there and keep the outer
+connections. Both are checked against the frame kernel.
+
+An action at the cut remains at the end of the first length. A later
+station moves to the second with its distance measured from the new
+node, in the original unit. For a station near the far end, the editor
+preserves the distance remaining to that end. It allows the same
+cross-unit rounding at a cut as at a terminal. An end factor stays
+at its original outer end. A distributed load or wind span crossing
+the cut covers both lengths in two pieces. Wind fractions refer to
+each piece's own pipe. A draft can keep its unanswered force and axes.
+New interval boundaries belong to the actor making the cut even when a
+new boundary repeats a number formerly entered at a different location.
+The editor updates every affected case, resisted-load list and wind
+exposure. Whole-member loads, line lists and pressure regions take the
+second length immediately after the first. An end can identify its
+outer node directly or by position. Resolve ambiguous ends and any
+joint replacing the original span before splitting.
+
+Operating and test assignments follow both lengths. Each test on the
+second length reuses values only from that length. The per-length
+weights continue along both parts. A lumped weight and its centre of
+gravity remain on the original record once.
+
+The split preserves existing physical inputs, sources and marks.
+The new records, geometry and changed references identify the actor
+making the split. The model supplies the second length's original file
+attributes from the first, preserving their bytes, order, keys, file
+and source associations under fresh identities. The caller cannot
+supply any of them. The receipt includes both sides of each change
+and the positions of all new records.
+
 ## Expansion joints
 
 Create the straight span and the frames the joint uses. A frame or tie

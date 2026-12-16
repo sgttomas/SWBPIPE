@@ -1,6 +1,8 @@
 //! Edit records on the private batch copy, including a load's case membership.
 use super::{record, source, value, write_fields, ModelEdit, Values};
-use open_pipe_stress_canonical_json::model::{Author, Confirmation, Datum, Draft, Entry, Record};
+use open_pipe_stress_canonical_json::model::{
+    Author, Confirmation, Datum, Draft, Entry, Model, Record,
+};
 use std::collections::BTreeMap;
 
 pub(super) struct Effect {
@@ -64,6 +66,7 @@ pub(super) fn clear_entry(row: &mut Record, key: &str) -> bool {
 }
 
 pub(super) fn edit(
+    original: &Model,
     data: &mut Draft,
     target: &str,
     edit: ModelEdit<'_>,
@@ -147,6 +150,7 @@ pub(super) fn edit(
         ModelEdit::Corner(corner, radius) => {
             corner.insert(data, target, author, &mut related, radius)?
         }
+        ModelEdit::Split(plan) => plan.insert(original, data, target, author, &mut related)?,
         ModelEdit::Section(section, copy) => {
             super::fields::section(data, target, section, copy, author, &mut related)?
         }

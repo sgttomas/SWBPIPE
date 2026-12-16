@@ -2133,3 +2133,342 @@ fn objects_cannot_be_replaced_by_positional_arrays() {
         assert_eq!(validate_model_document(&changed), errors);
     }
 }
+
+fn split_states() -> (Draft, Draft) {
+    let mut pipe = record("pipe", "old");
+    put(&mut pipe, "from_node", text("a"));
+    put(&mut pipe, "to_node", text("b"));
+    pipe.kept = vec![
+        kept("wall", AttributeKind::Numbered),
+        kept("wall:", AttributeKind::FreeText),
+    ];
+    let mut before = draft(vec![
+        pipe.clone(),
+        record("node", "a"),
+        record("node", "b"),
+        record("line", "tail:wall"),
+    ]);
+    for (key, value) in [("x", 4.), ("y", 2.), ("z", -1.)] {
+        put(&mut before.records[1], key, q(0., "m"));
+        put(&mut before.records[2], key, q(value, "m"));
+    }
+    let mut after = before.clone();
+    put(&mut after.records[0], "to_node", text("join"));
+    let mut join = record("node", "join");
+    for (key, value) in [("x", 1000.), ("y", 500.), ("z", -250.)] {
+        put(&mut join, key, q(value, "mm"));
+    }
+    after.records.push(join);
+    pipe.kept.clear();
+    pipe.id = "tail".into();
+    put(&mut pipe, "from_node", text("join"));
+    after.records.push(pipe);
+    (before, after)
+}
+
+#[test]
+fn a_split_derives_opaque_originals_only_from_the_existing_pipe() {
+    let (before, after) = split_states();
+    let previous = open(&before);
+    let original = &before.records[0].kept;
+    let split = previous
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .unwrap();
+    let fresh = split.get("tail").unwrap();
+    assert_eq!(&split.get("old").unwrap().kept, original);
+    assert_eq!(fresh.kept.len(), 2);
+    assert_eq!(fresh.kept[0].id, "tail:wall:");
+    assert_eq!(fresh.kept[1].id, "tail:wall::");
+    for (a, b) in fresh.kept.iter().zip(original) {
+        let mut exact = a.clone();
+        exact.id.clone_from(&b.id);
+        assert_eq!(exact, *b);
+    }
+    assert_eq!(split.records().identities().len(), 11);
+    assert_eq!(round_trip(split.records()).stored(), split.stored());
+    assert_eq!(previous.records(), &before);
+    for problem in [
+        previous.changed(split.records().clone()).unwrap_err(),
+        previous.changed_text(split.stored()).unwrap_err(),
+        previous
+            .changed_after_pipe_split(split.records().clone(), "old", "tail")
+            .unwrap_err(),
+    ] {
+        assert_eq!(problem[0].code, "MODEL-KEPT");
+        assert_eq!(problem[0].path, "pipe[tail].kept");
+    }
+    let mut forged = after;
+    forged.records[0].kept[0].bytes[0] ^= 1;
+    assert_eq!(
+        previous
+            .changed_after_pipe_split(forged, "old", "tail")
+            .unwrap_err()[0]
+            .path,
+        "pipe[old].kept"
+    );
+}
+
+#[test]
+fn changing_a_pipe_is_not_authority_to_assign_its_file_information_elsewhere() {
+    let (before, after) = split_states();
+    let refuse = |src: &Draft, dst: &Draft, first: &str, second: &str| {
+        let model = open(src);
+        let issue = model
+            .changed_after_pipe_split(dst.clone(), first, second)
+            .unwrap_err();
+        assert_eq!(issue[0].code, "MODEL-SPLIT");
+        assert!(issue[0].is_blocking());
+        assert_eq!(issue[0].path, format!("pipe[{first}]"));
+        assert_eq!(issue[0].affected_refs, [first, second]);
+        assert!(issue[0].message.contains(first));
+        assert!(issue[0].message.contains(second));
+        assert_eq!(model.records(), src);
+    };
+    refuse(&before, &after, "missing", "tail");
+    refuse(&before, &after, "old", "missing");
+    let mut no_old = after.clone();
+    no_old.records.remove(0);
+    refuse(&before, &no_old, "old", "tail");
+    for key in ["from_node", "to_node"] {
+        let mut unanswered = before.clone();
+        unanswered.records[0].fields.remove(key);
+        refuse(&unanswered, &after, "old", "tail");
+    }
+    let mut unopened = after.clone();
+    unopened.records[0].fields.remove("to_node");
+    refuse(&before, &unopened, "old", "tail");
+    for i in [0, 5] {
+        let mut other = after.clone();
+        other.records[i].kind = "bend".into();
+        refuse(&before, &other, "old", "tail");
+    }
+    let mut other = before.clone();
+    other.records[0].kind = "bend".into();
+    refuse(&other, &after, "old", "tail");
+    let mut looped = before.clone();
+    put(&mut looped.records[0], "to_node", text("a"));
+    let mut loop_tail = after.clone();
+    put(&mut loop_tail.records[5], "to_node", text("a"));
+    refuse(&looped, &loop_tail, "old", "tail");
+    for row in [record("pipe", "tail"), record("node", "join")] {
+        let mut taken = before.clone();
+        taken.records.push(row);
+        refuse(&taken, &after, "old", "tail");
+    }
+    for (i, key, value) in [
+        (0, "from_node", text("b")),
+        (5, "from_node", text("a")),
+        (5, "to_node", text("a")),
+        (1, "x", q(1., "m")),
+        (2, "y", q(1., "m")),
+    ] {
+        let mut changed = after.clone();
+        put(&mut changed.records[i], key, value);
+        refuse(&before, &changed, "old", "tail");
+    }
+}
+
+#[test]
+fn a_new_join_cannot_transfer_imported_bytes_to_an_off_line_pipe() {
+    let (before, after) = split_states();
+    let refuse = |src: &Draft, dst: Draft| {
+        let original = open(src);
+        assert!(original.changed(dst.clone()).is_ok());
+        let problem = original
+            .changed_after_pipe_split(dst, "old", "tail")
+            .unwrap_err();
+        assert_eq!(problem[0].code, "MODEL-SPLIT");
+        assert!(problem[0].message.contains("original chord"));
+        assert_eq!(original.records(), src);
+    };
+    for (axis, v) in [
+        ("x", 0.),
+        ("x", 4.),
+        ("x", -0.01),
+        ("x", 4.01),
+        ("x", 1.5),
+        ("y", 0.5001),
+        ("z", 0.25),
+    ] {
+        let mut off = after.clone();
+        put(&mut off.records[4], axis, q(v, "m"));
+        refuse(&before, off);
+    }
+    for i in [1, 2, 4] {
+        let mut incomplete = before.clone();
+        let mut off = after.clone();
+        if i != 4 {
+            incomplete.records[i].fields.remove("y");
+        }
+        off.records[i].fields.remove("y");
+        refuse(&incomplete, off);
+    }
+    let mut underflow = after.clone();
+    put(&mut underflow.records[4], "y", q(f64::from_bits(1), "mm"));
+    refuse(&before, underflow);
+    let mut base = before.clone();
+    let mut split = after.clone();
+    for value in [&mut base, &mut split] {
+        put(&mut value.records[1], "x", q(3., "ft"));
+        put(&mut value.records[2], "x", q(3., "ft"));
+        put(&mut value.records[1], "z", q(-6., "m"));
+        put(&mut value.records[2], "z", q(-2., "m"));
+    }
+    put(&mut split.records[4], "x", q(0.9144, "m"));
+    put(&mut split.records[4], "z", q(-5., "m"));
+    let line = open(&base)
+        .changed_after_pipe_split(split.clone(), "old", "tail")
+        .unwrap();
+    assert_eq!(line.get("tail").unwrap().kept.len(), 2);
+    put(&mut split.records[4], "x", q(0.9144 + 1e-12, "m"));
+    refuse(&base, split);
+}
+
+#[test]
+fn the_split_must_be_strictly_interior_even_on_a_translated_axis_aligned_pipe() {
+    let (mut before, mut after) = split_states();
+    for data in [&mut before, &mut after] {
+        for i in [1, 2] {
+            put(&mut data.records[i], "y", q(512., "m"));
+            put(&mut data.records[i], "z", q(0., "m"));
+        }
+    }
+    put(&mut after.records[4], "z", q(0., "m"));
+    let at_limit = 512. + 64. * f64::EPSILON * 512.;
+    put(&mut after.records[4], "y", q(at_limit, "m"));
+    let original = open(&before);
+    assert!(original
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .is_ok());
+    for (key, value, unit) in [
+        ("x", 0., "mm"),
+        ("x", 4000., "mm"),
+        ("x", 5000., "mm"),
+        ("x", -1., "mm"),
+        ("y", f64::from_bits(at_limit.to_bits() + 1), "m"),
+        ("z", f64::from_bits(1), "mm"),
+    ] {
+        let mut candidate = after.clone();
+        put(&mut candidate.records[4], key, q(value, unit));
+        let error = original
+            .changed_after_pipe_split(candidate, "old", "tail")
+            .unwrap_err();
+        assert_eq!(error[0].code, "MODEL-SPLIT");
+    }
+}
+
+#[test]
+fn a_rounded_fraction_on_a_long_coordinate_cannot_reassign_an_off_line_join() {
+    for (along, rise) in [("x", "z"), ("y", "x"), ("z", "y")] {
+        let (mut before, mut after) = split_states();
+        for draft in [&mut before, &mut after] {
+            for i in [1, 2] {
+                for axis in ["x", "y", "z"] {
+                    put(&mut draft.records[i], axis, q(0., "m"));
+                }
+            }
+            put(&mut draft.records[1], along, q(50., "m"));
+            put(&mut draft.records[2], along, q(50.2, "m"));
+            put(&mut draft.records[2], rise, q(0.002, "m"));
+        }
+        let m = open(&before);
+        for axis in ["x", "y", "z"] {
+            put(&mut after.records[4], axis, q(0., "m"));
+        }
+        for fraction in [0.1, 0.25, 0.75] {
+            put(
+                &mut after.records[4],
+                along,
+                q(50. + (50.2 - 50.) * fraction, "m"),
+            );
+            put(&mut after.records[4], rise, q(0.002 * fraction, "m"));
+            assert!(m
+                .changed_after_pipe_split(after.clone(), "old", "tail")
+                .is_ok());
+            put(
+                &mut after.records[4],
+                rise,
+                q(0.002 * fraction + 1e-10, "m"),
+            );
+            assert_eq!(
+                m.changed_after_pipe_split(after.clone(), "old", "tail")
+                    .unwrap_err()[0]
+                    .code,
+                "MODEL-SPLIT"
+            );
+        }
+    }
+}
+
+#[test]
+fn projected_coordinate_uncertainty_decreases_with_a_shallower_slope() {
+    let (mut before, mut after) = split_states();
+    for d in [&mut before, &mut after] {
+        for (i, x, z) in [(1, 500., 0.), (2, 516., 1.)] {
+            put(&mut d.records[i], "x", q(x, "m"));
+            put(&mut d.records[i], "z", q(z, "m"));
+        }
+    }
+    put(&mut after.records[4], "x", q(504., "m"));
+    put(&mut after.records[4], "z", q(0.25, "m"));
+    let original = open(&before);
+    let legitimate = original
+        .changed_after_pipe_split(after.clone(), "old", "tail")
+        .unwrap();
+    assert_eq!(legitimate.get("tail").unwrap().kept.len(), 2);
+    put(&mut after.records[4], "z", q(0.25 + 1e-11, "m"));
+    let issue = original
+        .changed_after_pipe_split(after, "old", "tail")
+        .unwrap_err();
+    assert_eq!(issue[0].code, "MODEL-SPLIT");
+}
+
+#[test]
+fn a_different_spelling_of_either_endpoint_cannot_authorize_an_attribute_transfer() {
+    for (a, b, join) in [
+        ((0., "m"), (3., "ft"), (0.9144, "m")),
+        ((0., "m"), (1., "ft"), (12., "in")),
+        ((0., "m"), (700., "mm"), (0.7, "m")),
+        ((12., "in"), (2., "ft"), (1., "ft")),
+        ((0.9144, "m"), (6., "ft"), (3., "ft")),
+    ] {
+        let (mut before, mut after) = split_states();
+        for data in [&mut before, &mut after] {
+            for (i, (v, u)) in [(1, a), (2, b)] {
+                put(&mut data.records[i], "x", q(v, u));
+                put(&mut data.records[i], "y", q(0., "m"));
+                put(&mut data.records[i], "z", q(0., "m"));
+            }
+        }
+        let original = open(&before);
+        put(&mut after.records[4], "x", q(join.0, join.1));
+        put(&mut after.records[4], "y", q(-0., "in"));
+        put(&mut after.records[4], "z", q(0., "mm"));
+        let issue = original
+            .changed_after_pipe_split(after.clone(), "old", "tail")
+            .unwrap_err();
+        assert_eq!(issue[0].code, "MODEL-SPLIT");
+        assert_eq!(original.records(), &before);
+        let step = if a.0 == 0. { -1e-7 } else { 1e-7 };
+        put(&mut after.records[4], "x", q(join.0 + step, join.1));
+        assert!(original
+            .changed_after_pipe_split(after, "old", "tail")
+            .is_ok());
+    }
+}
+
+#[test]
+fn conversion_roundoff_is_relative_and_requires_two_finite_measurements() {
+    for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(!same_after_conversion(v, 0.));
+        assert!(!same_after_conversion(1., v));
+    }
+    for magnitude in [0.03125_f64, 1., 512.] {
+        let nearby = f64::from_bits(magnitude.to_bits() + 4);
+        let different = f64::from_bits(magnitude.to_bits() + 5);
+        assert!(same_after_conversion(magnitude, nearby));
+        assert!(same_after_conversion(-nearby, -magnitude));
+        assert!(!same_after_conversion(magnitude, different));
+    }
+    assert!(same_after_conversion(0., -0.));
+}

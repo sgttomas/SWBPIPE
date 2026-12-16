@@ -1,0 +1,15 @@
+{
+  "name": "split_pipe_run",
+  "description": "Split a straight pipe at a fraction measured from its start, keeping connections and loads.",
+  "effect": {
+    "action": "split"
+  },
+  "example": {
+    "target": "leg-in",
+    "split": {
+      "fraction": 0.4,
+      "new_node": "join",
+      "new_pipe": "tail"
+    }
+  }
+}

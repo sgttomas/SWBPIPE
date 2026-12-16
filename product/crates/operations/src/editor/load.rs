@@ -98,6 +98,15 @@ fn distributed(model: &Model, row: &Record) -> Result<(), String> {
     let id = required(row, "element")?;
     required(row, "axes")?;
     let element = model.get(id).unwrap();
+    interval(model, element, row)?;
+    components(
+        row,
+        &[("", Dimension::ForcePerLength)],
+        "a distributed force",
+    )
+}
+
+pub(super) fn interval(model: &Model, element: &Record, row: &Record) -> Result<(), String> {
     match (row.quantity("start"), row.quantity("end")) {
         (None, None) => {}
         (Some(_), Some(_)) => {
@@ -114,11 +123,7 @@ fn distributed(model: &Model, row: &Record) -> Result<(), String> {
             ))
         }
     }
-    components(
-        row,
-        &[("", Dimension::ForcePerLength)],
-        "a distributed force",
-    )
+    Ok(())
 }
 
 fn gravity(row: &Record) -> Result<f64, String> {

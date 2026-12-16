@@ -4,10 +4,13 @@ mod beam;
 #[path = "support/requests.rs"]
 mod requests;
 use open_pipe_stress_canonical_json::model::{Author, Model};
-use open_pipe_stress_operation_applier::editor::{Change, Editor};
+use open_pipe_stress_operation_applier::editor::Editor;
+#[path = "support/snapshots.rs"]
+mod snapshots;
 use open_pipe_stress_product_physics::{solve_straight_model, PreviewSolverMode};
 use requests::*;
 use serde_json::{json, Value};
+use snapshots::restore;
 
 fn q(value: f64, unit: &str) -> Value {
     json!({"value":value,"unit":unit})
@@ -72,26 +75,6 @@ fn corner() -> Value {
 fn move_end(pipe: &str, end: &str, previous: &str, node: &str) -> Value {
     json!({"id":"join","operation":"reconnect_pipe_run","arguments":{"target":pipe,
         "connection":{"end":end,"previous":previous,"node":node}}})
-}
-fn restore(current: &Model, change: &Change) -> Model {
-    let mut data = current.records().clone();
-    for pair in &change.records {
-        if let Some(after) = &pair.after {
-            assert_eq!(current.get(&after.record.id), Some(&after.record));
-            data.records.retain(|r| r.id != after.record.id);
-        }
-    }
-    let mut previous: Vec<_> = change
-        .records
-        .iter()
-        .filter_map(|pair| pair.before.as_ref())
-        .collect();
-    previous.sort_by_key(|item| item.position);
-    for snapshot in previous {
-        data.records
-            .insert(snapshot.position.unwrap(), snapshot.record.clone());
-    }
-    Model::from_records(data).unwrap()
 }
 
 #[test]
