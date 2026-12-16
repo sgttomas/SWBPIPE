@@ -643,7 +643,9 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
     monkeypatch.setattr(selection, "inventory", lambda *args: ([], paths or set()))
     monkeypatch.setattr(change.workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(change.workspace, "install_window", lambda *args: None)
-    monkeypatch.setattr(change.workspace, "native_graph", lambda *args: {"app": set()})
+    # Why: the real native source check needs the application's declared dependencies.
+    native = change.workspace.native_graph(ROOT / "product")
+    monkeypatch.setattr(change.workspace, "native_graph", lambda *args: native)
     monkeypatch.setattr(change.workspace, "window_graph", lambda *args: {})
 
     def observe(argv, root, kind):

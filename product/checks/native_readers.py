@@ -1,7 +1,7 @@
 """Select native tests that consume other packages' data without a Cargo dependency."""
 from pathlib import Path, PurePosixPath
 
-from . import hash_corpus, hygiene, rust_inputs
+from . import hash_corpus, hygiene, native_client, rust_inputs
 
 
 def _arguments(tree):
@@ -35,7 +35,7 @@ def _text(items, directory):
     return "".join(fragments)
 
 
-def _includes(file, directory, *, modules):
+def _includes(file, directory, *, modules, packaged):
     data = file.read_bytes()
     if b"include" not in data and not (modules and b"path" in data):
         return
@@ -59,6 +59,10 @@ def _includes(file, directory, *, modules):
         bang = rust_inputs._next(name)
         token = rust_inputs._next(bang) if bang and bang.type == "!" else None
         if token and token.type == "token_tree":
+            if macro == b"include_bytes" and token.text in packaged:
+                for path in packaged[token.text]:
+                    yield path, False
+                continue
             path = _text(_arguments(token), directory)
             yield (file.parent / path).resolve() if path is not None else None, source
         elif name.parent.type in {"use_declaration", "use_as_clause", "use_list", "token_tree"}:
@@ -97,6 +101,13 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
     changed = {(root / path).resolve() for path in paths}
     owners = sorted(native, key=len, reverse=True)
     product = root.resolve() / "product"
+    # Why: app/build.rs stages these files, checked byte for byte by native_examples.
+    # Match the change list so a removed declaration still selects the application.
+    assets = {
+        b'(concat!(env!("OUT_DIR"), "/operations.json"))': {
+            path for path in changed if path.parent == product.parent / native_client.OPERATIONS and path.suffix == ".json"
+        }
+    }
     for name in active:
         if not name.endswith(".rs"):
             continue
@@ -106,7 +117,8 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
         modules = not rust_inputs.part(owner)
         if not modules and owner in found:
             continue
-        for path, source in _includes(root / name, product / owner, modules=modules):
+        packaged = assets if name == "product/app/src/capabilities.rs" else {}
+        for path, source in _includes(root / name, product / owner, modules=modules, packaged=packaged):
             # Why: A source inclusion outside a test can also change downstream compiled modules.
             if source and not name.startswith(f"product/{owner}/tests/") and (path is None or path in changed):
                 return None
