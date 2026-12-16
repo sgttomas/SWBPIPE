@@ -5,6 +5,7 @@ from queue import Queue
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from contextlib import ExitStack
 
 from product.reference.archive import encode
 from . import numerical, replay, worker
@@ -13,6 +14,69 @@ from .expected.runtime import Build
 
 
 class NativeComparison(unittest.TestCase):
+    def test_independent_reader_starts_before_join_and_every_report_is_required(self):
+        reports = ({"details": {"annular": {}, "supplemental": {}, "suites": {"probe_digest": "same"}},
+                    "response_digest": "same"}, {"requests": 3, "cases": 5, "values": 7})
+        root, temp = Path("root"), Path("scratch")
+        for change in ("none", "missing reader", "different population", "changed publication"):
+            events = []
+
+            def submit(task, tool, other):
+                phase = tool.root.name
+                events.append(("start", phase))
+                self.assertIs(task, {"base": numerical.observe, "head": worker.observe,
+                                     "reader": numerical.observe_reader}[phase])
+                self.assertEqual(tool.bin, temp / (phase + "-build"))
+
+                def result():
+                    events.append(("join", phase))
+                    if phase != "reader":
+                        return reports
+                    if change == "missing reader":
+                        raise ValueError(change)
+                    seen, count = reports
+                    if change == "different population":
+                        count = {**count, "values": 6}
+                    if change == "changed publication":
+                        seen = {**seen, "response_digest": "other"}
+                    return seen, count, {"recorded": 3}
+
+                return SimpleNamespace(result=result)
+
+            with self.subTest(change=change), ExitStack() as stack:
+                def stub(obj, name, **kwargs):
+                    return stack.enter_context(patch.object(obj, name, **kwargs))
+                pool = stub(numerical, "ProcessPoolExecutor")
+                pool.return_value.__enter__.return_value.submit.side_effect = submit
+                stub(numerical.extraction, "closing", return_value=False)
+                stub(numerical.numbers, "introduced", return_value=False)
+                stub(numerical.prepare, "export")
+                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
+                desktop = stub(worker, "compile_app", return_value="desktop")
+                stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
+                distinct = stub(numerical, "separate")
+                assess = stub(numerical, "assess", return_value={})
+                annular = stub(numerical.annular, "reconcile")
+                supplemental = stub(numerical.supplemental, "reconcile")
+                stub(numerical.straight, "run")
+                stub(numerical.replay, "raw_refusals")
+                stub(numerical.recovery, "compare")
+                if change != "none":
+                    error = {"missing reader": "missing reader", "different population": "reader population",
+                             "changed publication": "solve response"}[change]
+                    stack.enter_context(self.assertRaisesRegex(ValueError, error))
+                answer = numerical.verify(root, temp, "base", "head", False, "fixed",
+                                          through_worker=(False, True), read_results=True)
+                self.assertEqual(answer["result_reader"], {"recorded": 3})
+                self.assertEqual(events[:3], [("start", role) for role in ("base", "head", "reader")])
+                self.assertCountEqual(events[3:], [("join", role) for role in ("base", "head", "reader")])
+                self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
+                self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
+                desktop.assert_called_once_with(temp/"head", temp/"head-app")
+                self.assertEqual(distinct.call_count, 2)
+                for check in [annular, supplemental, assess]:
+                    self.assertEqual(check.call_count, 2)
+
     def test_a_repeat_cannot_replace_a_different_request_or_solver_mode(self):
         sparse, dense = "sparse_interactive", "dense_scrutiny"
         rows = [

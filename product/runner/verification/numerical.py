@@ -75,15 +75,18 @@ def observe_reader(tool, trace):
     return references, bound, dict(recorded=recorded, independent=independent)
 
 
-def verify_reader(root, folder, revision, clean, after, recorded, census):
+def start_reader(root, folder, revision, clean, pool):
     source = folder / "reader"
     prepare.export(root, revision, source)
     trace = result_reader.instrument(source)
     profile = prepare.compile_runner(source, folder / "reader-build")
     tool = Build(source, profile, False)
     separate(clean, tool)
-    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
-        observed, bound, counts = pool.submit(observe_reader, tool, trace).result()
+    return pool.submit(observe_reader, tool, trace)
+
+
+def verify_reader(result, after, recorded, census):
+    observed, bound, counts = result
     require(all(bound[k] == recorded[k] for k in ("requests", "cases", "values")), "reader population differs")
     check_publications(after, observed)
     assess(after, observed, census, transfer=True)
@@ -106,23 +109,27 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)
     tools = []
-    programs = []
-    for index, (label, revision) in enumerate((("base", old), ("head", new))):
+    for label, revision in (("base", old), ("head", new)):
         source = folder / label
         prepare.export(root, revision, source)
         profile = prepare.compile_runner(source, folder / (label + "-build"))
         tools.append(Build(source, profile, False))
-        programs.append(worker.compile_app(source, folder / (label + "-app")) if through_worker[index] else None)
     separate(*tools)
     builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=2, mp_context=ctx, max_tasks_per_child=1) as pool:
-        first, second = [pool.submit(worker.observe, tool, programs[index]) if programs[index]
-                         else pool.submit(observe, tool, index == 1 and not records_move)
-                         for index, tool in enumerate(tools)]
+    # Why: Each observer can work while Cargo builds the next isolated target.
+    with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
+        checks = []
+        for index, tool in enumerate(tools):
+            if through_worker[index]:
+                program = worker.compile_app(tool.root, folder / (tool.root.name + "-app"))
+                checks.append(pool.submit(worker.observe, tool, program))
+            else:
+                checks.append(pool.submit(observe, tool, index == 1 and not records_move))
+        reader = start_reader(root, folder, new, tools[1], pool) if read_results else None
         comparison = extraction.compare(builds) if records_move else None
-        before, _ = first.result()
-        after, recorded = second.result()
+        before, _ = checks[0].result()
+        after, recorded = checks[1].result()
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
@@ -135,7 +142,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
     cantilever = straight.run(builds[1])
     if read_results:
-        counts["result_reader"] = verify_reader(root, folder, new, tools[1], after, recorded, census)
+        counts["result_reader"] = verify_reader(reader.result(), after, recorded, census)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
                 worker=through_worker[1],
                 cantilever=cantilever,

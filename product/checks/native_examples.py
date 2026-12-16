@@ -35,7 +35,7 @@ def check_assets(product, binary, messages):
     output, = [Path(r["out_dir"]).resolve() for r in messages
                if r["reason"] == "build-script-executed" and r["package_id"] == package]
     inputs = {product / "app/tauri.conf.json", *(product.parent / native_client.SERVICES).glob("*.json")}
-    for source, name in [(native_client.OPERATIONS, "operations.json"), (native_client.RESULTS, "kinds.json")]:
+    for name, source in native_client.PACKAGED.items():
         folder = product.parent / source
         if any(path.is_relative_to(folder) for path in dependencies):
             raise ValueError(f"The application compiled another package's declarations under {folder}")

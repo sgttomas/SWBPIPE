@@ -666,6 +666,56 @@ def test_run_time_source_scans_and_original_inputs_reach_native_tests():
         assert not selected.fallback
 
 
+@pytest.mark.parametrize("action", ["add", "edit", "delete"])
+@pytest.mark.parametrize("unit, folder, output", [
+    ("crates/operations", "declarations", "operations.json"),
+    ("crates/results", "kinds", "kinds.json"),
+])
+def test_packaged_declarations_reach_the_desktop_even_on_removal(generated, action, unit, folder, output):
+    root, _ = generated
+    source = "product/app/src/capabilities.rs"
+    file = root / source
+    file.parent.mkdir(parents=True)
+    file.write_text(f'const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/{output}"));')
+    asset = f"product/{unit}/{folder}/test.json"
+    data = root / asset
+    data.parent.mkdir(parents=True)
+    if action != "add":
+        data.write_text("before")
+    base = commit(root)
+    if action == "delete":
+        data.unlink()
+    else:
+        data.write_text("after")
+    commit(root)
+    graph = {"app": set(), unit: set(), "runner": set()}
+    selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
+    assert selected.units == {"app", unit} and not selected.fallback
+
+    def readers(name):
+        return change.native_readers.readers(root, graph, {source}, {name}, {}, {}, set())
+
+    assert readers(asset) == {"app"}
+    assert readers(f"product/{unit}/tests/test.json") == set()
+    assert readers(f"product/{unit}/{folder}/test.txt") == set()
+
+
+@pytest.mark.parametrize("source, expression", [
+    ("app/src/capabilities.rs", 'concat!(env!("OUT_DIR"), "/unknown.json")'),
+    ("app/src/capabilities.rs", 'concat!(env!("OTHER"), "/operations.json")'),
+    ("app/src/capabilities.rs", 'concat!(env!("OUT_DIR"), "/operations.json", env!("EXTRA"))'),
+    ("app/src/other.rs", 'concat!(env!("OUT_DIR"), "/operations.json")'),
+    ("crates/example/src/capabilities.rs", 'concat!(env!("OUT_DIR"), "/operations.json")'),
+])
+def test_unknown_build_outputs_still_require_all_tests(tmp_path, source, expression):
+    file = tmp_path / "product" / source
+    file.parent.mkdir(parents=True)
+    file.write_text(f'const DATA: &[u8] = include_bytes!({expression});')
+    assert change.native_readers.readers(
+        tmp_path, {"app": set(), "crates/example": set()}, {"product/" + source}, {"docs/note.md"}, {}, {}, set()
+    ) is None
+
+
 def test_an_unresolved_native_input_runs_the_full_plan(generated):
     root, _ = generated
     graph = {"crates/units": set(), "crates/results": set(), "runner": set()}

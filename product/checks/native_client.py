@@ -9,6 +9,7 @@ import sys
 SERVICES = "product/app/services/"
 RESULTS = "product/crates/results/kinds/"
 OPERATIONS = "product/crates/operations/declarations/"
+PACKAGED = {"operations.json": OPERATIONS, "kinds.json": RESULTS}
 OUTPUT = "product/app/generated/client/"
 
 
