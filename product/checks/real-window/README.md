@@ -88,16 +88,22 @@ holds a `steps` list:
   keyboard and pointer trial without the hook is separate.
 - A window step makes at most one action. `read` names a label. The
   driver waits for the page to clear `aria-busy="true"` and reads the
-  labelled value, including a field's current text or selected option.
-  Ambiguous labels, hidden values and covered centres fail.
+  labelled value in place. A text, number or search input, text area
+  or single choice can supply a reading. A button, radio or checkbox
+  cannot. A referenced label must be drawn. The driver excludes nested
+  controls when reading a wrapping label. Ambiguity, an off-screen or
+  covered centre and an output with no drawn box fail.
 - `"read": {"list": "controls"}` compares the drawn buttons, menu items
   and tabs in document order with an array such as
   `"expect": [["button","Add one"],["tab","Details"]]`. Use `regions`
-  for regions, dialogs, tab panels and complementary areas, and
-  `unclassified` for other children of the body and main elements.
+  for regions, dialogs, tab panels and complementary areas, including
+  nested ones. Use `unclassified` for other children of the body and main
+  elements. The latter looks through unlabelled layout divs so a mount
+  node cannot collapse several panels into one name.
   The driver reads roles, HTML elements and names from the page,
   independently of panel registration. It keeps duplicate entries.
-  These lists describe the rendered layout, including scrollable content.
+  These lists describe the rendered layout, including scrollable content
+  and disabled controls. A click separately checks reachability.
 - `expect` is the text the step expects to see. `{"process": "launched"}`
   expects the identity of the launch's own process.
 - `requirements` and `items` name what the step demonstrates. An item

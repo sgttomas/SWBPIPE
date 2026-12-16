@@ -60,7 +60,9 @@ function validSteps(file, document) {
     if (action === "click" && !nonempty(step.click)) throw new Error(`${file} ${step.id}: missing button name`);
     if (action === "enter" || action === "select") {
       const target = step[action];
-      if (!nonempty(target?.label) || typeof target.text !== "string") throw new Error(`${file} ${step.id}: ${action} needs a label and text`);
+      if (!nonempty(target?.label) || typeof target.text !== "string" || Object.keys(target).length !== 2) {
+        throw new Error(`${file} ${step.id}: ${action} needs a label and text`);
+      }
     }
     if (step.read !== undefined) {
       if (!nonempty(step.read) && !(INVENTORIES.has(step.read?.list) && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {

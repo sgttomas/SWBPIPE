@@ -21,32 +21,59 @@
   const buttons = new Set(["button", "menuitem", "tab"]);
   const regions = new Set(["region", "dialog", "tabpanel", "complementary"]);
 
+  function labelText(element) {
+    const words = [...element.childNodes].map(node => {
+      if (node.nodeType === 3) return node.textContent;
+      if (node.nodeType !== 1 || node.matches("input,textarea,select,button,output") || !drawn(node)) return "";
+      return labelText(node);
+    });
+    return words.join("").trim().replace(/\s+/g, " ");
+  }
+
+  function labelOf(element) {
+    const by = element.getAttribute("aria-labelledby")?.trim();
+    const references = by ? by.split(/\s+/).map(id => document.getElementById(id)).filter(e => e && drawn(e)) : [];
+    return references.map(labelText).filter(Boolean).join(" ") || element.getAttribute("aria-label")?.trim()
+      || [...(element.labels ?? [])].filter(drawn).map(labelText).filter(Boolean).join(" ");
+  }
+
   function nameOf(element) {
-    const by = element.getAttribute("aria-labelledby");
-    if (by) return by.trim().split(/\s+/).map(id => document.getElementById(id)?.textContent.trim() ?? "").join(" ");
-    if (element.hasAttribute("aria-label")) return element.getAttribute("aria-label").trim();
-    if (element.labels?.length) return [...element.labels].map(text).join(" ");
-    if (element.matches("input[type=button],input[type=submit],input[type=reset]")) return element.value;
-    if (element.matches("section[title]")) return element.title.trim();
-    return text(element);
+    if (element.matches("section[title]")) return labelOf(element) || element.title.trim();
+    if (element.matches("input[type=button],input[type=submit],input[type=reset]")) return labelOf(element) || element.value.trim();
+    return labelOf(element) || text(element);
   }
 
   function role(element) {
-    const explicit = element.getAttribute("role");
-    if (explicit) return explicit.trim().split(/\s+/)[0];
+    const explicit = element.getAttribute("role")?.trim();
+    if (explicit) return explicit.split(/\s+/)[0];
     if (element.matches("button,input[type=button],input[type=submit],input[type=reset]")) return "button";
     if (element.matches("aside")) return "complementary";
     if (element.matches("dialog")) return "dialog";
-    if (element.matches("section[aria-label],section[aria-labelledby],section[title]")) return "region";
+    if (element.matches("section") && (labelOf(element) || element.title.trim())) return "region";
     return "";
   }
 
   const controls = () => elements("button,input,[role]").filter(e => buttons.has(role(e)));
 
+  function unclassified() {
+    const result = [];
+    function visit(container) {
+      for (const node of container.children) {
+        if (node.matches("script,style,template") || regions.has(role(node))) continue;
+        const wrapper = node.matches("div") && node.children.length && !role(node) && !labelOf(node)
+          && ![...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim());
+        if (drawn(node) && !wrapper) result.push(node);
+        if (wrapper || node.matches('main,[role="main"]')) visit(node);
+      }
+    }
+    visit(document.body);
+    return result;
+  }
+
   function inventory(list) {
     const entries = list === "controls" ? controls()
       : list === "regions" ? elements("aside,dialog,section,[role]").filter(e => regions.has(role(e)))
-      : elements("body > *,main > *").filter(e => !regions.has(role(e)));
+      : unclassified();
     return { label: `Window ${list}`, value: JSON.stringify(entries.map(e => [role(e) || e.localName, nameOf(e)])) };
   }
 
@@ -75,7 +102,9 @@
     await until(() => !button.isConnected || !button.disabled, SETTLE_MS, `button "${name}" to settle`);
   }
 
-  const fields = label => elements("input,textarea,select").filter(e => nameOf(e) === label);
+  const editable = "textarea,input:not([type]),input[type=text],input[type=number],input[type=search]";
+  const fields = label => elements("input,textarea,select")
+    .filter(e => (e.matches(editable) || e.matches("select")) && labelOf(e) === label);
 
   async function change({ label, text }, select) {
     const field = single(fields(label), `field "${label}"`);
@@ -87,10 +116,11 @@
       if (option.matches(":disabled") || option.closest("[hidden]")) throw new Error(`option "${text}" is unavailable`);
       field.selectedIndex = option.index;
     } else {
-      if (!field.matches("textarea,input:not([type]),input[type=text],input[type=number],input[type=search]") || field.readOnly) {
+      if (!field.matches(editable) || field.readOnly) {
         throw new Error(`expected an editable field for "${label}"`);
       }
-      field.value = text;
+      const prototype = field.matches("textarea") ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, "value").set.call(field, text);
       if (field.value !== text) throw new Error(`field "${label}" refused the entry`);
     }
     field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -102,10 +132,11 @@
   function read(label) {
     if (label.list) return inventory(label.list);
     const targets = fields(label);
-    const terms = elements("[id]").filter(e => !e.children.length && text(e) === label);
+    const terms = elements("[id]").filter(e => !e.children.length && !buttons.has(role(e)) && text(e) === label);
     if (terms.length || !targets.length) {
       const term = single(terms, `label "${label}"`);
-      targets.push(...elements("[aria-labelledby]").filter(e => e.getAttribute("aria-labelledby").split(/\s+/).includes(term.id)));
+      targets.push(...elements("[aria-labelledby]").filter(e => !e.matches("input,select,textarea,button")
+        && !buttons.has(role(e)) && e.getAttribute("aria-labelledby").split(/\s+/).includes(term.id)));
     }
     const target = single([...new Set(targets)], `value labelled "${label}"`);
     exposed(target, `value labelled "${label}"`);

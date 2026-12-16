@@ -9,6 +9,7 @@ function element({ id = null, text = "", labelledBy = null, tag = "div" }) {
   return {
     tag, id, textContent: text, children: [], disabled: false, attributes: labelledBy ? { "aria-labelledby": labelledBy } : {},
     getAttribute(name) { return this.attributes[name] ?? null; },
+    get childNodes() { return [{ nodeType: 3, textContent: this.textContent }]; },
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); },
     get innerText() { return this.textContent; },
     getClientRects() { return [this.getBoundingClientRect()]; },
@@ -33,6 +34,7 @@ function page({ ready = true } = {}) {
   all.forEach((element, index) => { element.position = index * 10; });
   const document = {
     body: { dataset: { ready: ready ? "true" : "false" } },
+    getElementById(id) { return all.find(element => element.id === id); },
     elementFromPoint(x) { return all[Math.floor(x / 10)]; },
     querySelector() { return null; },
     querySelectorAll(selector) {
