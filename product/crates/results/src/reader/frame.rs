@@ -422,9 +422,10 @@ impl Frame {
     pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
         self.directory.clone()?;
         let mut remaining = &self.data[self.index..];
+        // Why: The complete directory was checked on these immutable bytes before any lookup.
         while !remaining.is_empty() {
-            let header = remaining.split_off(..12).expect("Checked directory header");
-            let words = sequence(&mut remaining).expect("Checked group length");
+            let header = remaining.split_off(..12).unwrap();
+            let words = sequence(&mut remaining).unwrap();
             if self.string(read_word(header, 0))? == basis.ref_type
                 && self.string(read_word(header, 4))? == basis.ref_id
                 && self.string(read_word(header, 8))? == kind
