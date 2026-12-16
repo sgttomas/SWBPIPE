@@ -164,6 +164,25 @@ test("a disabled or absent button is not clicked", async () => {
   assert.match((await drive(plan([{ id: "y", click: "Remove one" }]), page())).report.steps[0].error, /button "Remove one", found 0/);
 });
 
+test("a labelled scroll must expose the same value before it can be read", async () => {
+  const step = { id: "below", scroll: "Count", read: "Count" };
+  for (const mode of ["moves", "in place", "covered", "hidden", "changed"]) {
+    const trial = page();
+    let scrolls = 0;
+    trial.count.hidden = mode === "hidden";
+    trial.document.elementFromPoint = () => scrolls && mode !== "covered" ? trial.count : trial.add;
+    trial.count.scrollIntoView = () => {
+      scrolls++;
+      if (mode === "changed") trial.count.hidden = true;
+    };
+    const action = mode === "in place" ? { id: "plain", read: "Count" } : step;
+    const { report } = await drive(plan([action]), trial);
+    assert.equal(scrolls, Number(!["in place", "hidden"].includes(mode)), mode);
+    assert.equal(report.completed, mode === "moves", mode);
+    assert.deepEqual(report.steps[0].observed, mode === "moves" ? [{ label: "Count", value: "0" }] : []);
+  }
+});
+
 test("a hidden, covered or ambiguous control cannot act, and a hidden value cannot pass", async () => {
   for (const change of [
     trial => { trial.add.hidden = true; },
