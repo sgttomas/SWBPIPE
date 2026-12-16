@@ -8,19 +8,7 @@ use open_pipe_stress_canonical_json::records::{
 };
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
 
-pub(super) fn owner(key: &str) -> Result<&'static str, String> {
-    match key {
-        "up"
-        | "gravity"
-        | "near_node_distance"
-        | "short_element_length"
-        | "shear_model"
-        | "pressure_treatment"
-        | "moment_reference" => Ok("project"),
-        "pressure_elongation" => Ok("case"),
-        _ => Err(format!("Unknown setting {key}")),
-    }
-}
+pub(super) use crate::model_settings_authoring::owner;
 
 pub(super) fn target<'a>(
     data: &'a mut Draft,
@@ -160,19 +148,4 @@ pub(super) fn pressure_choice(before: &Model, after: &Model) -> Result<(), Strin
         }
     }
     Ok(())
-}
-
-pub(super) fn affected_by_up(before: &Model, after: &Model) -> Vec<String> {
-    if before.records().project.text("up") == after.records().project.text("up") {
-        return Vec::new();
-    }
-    after
-        .records()
-        .records
-        .iter()
-        .filter(|r| {
-            r.kind == "weight_load" || (r.kind == "wind_load" && r.entered("profile").is_some())
-        })
-        .map(|row| row.id.clone())
-        .collect()
 }

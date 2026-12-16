@@ -5,7 +5,7 @@ use fixture::document;
 mod opened_records;
 use open_pipe_stress_canonical_json::binary64::engineering::Canonical;
 use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Origin};
-use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Document, Editor};
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Change, Document, Editor};
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -104,7 +104,11 @@ fn omitted_or_repeated_declarations_and_undeclared_writes_are_not_available() {
     files.write("first.json", &missing);
     assert!(files.open().is_err());
     for (pointer, replacement) in [
+        ("/name", json!("")),
         ("/name", json!("4invalid")),
+        ("/name", json!("name/segment")),
+        ("/name", json!("nameé")),
+        ("/name", json!(" good")),
         ("/description", json!(" ")),
         ("/effect/record", json!("unknown")),
         ("/effect/fields", json!(["family", "family"])),
@@ -309,66 +313,39 @@ fn an_invalid_second_document_is_refused_before_editing() {
     assert!(files.open().unwrap_err().contains("Arguments do not match"));
 }
 
-fn example_document() -> Model {
-    let mut raw: Value = serde_json::from_str(document().stored()).unwrap();
-    let author = raw["project"]["source"].clone();
-    let field = |value: Value| json!({"entered":{"source":author,"value":value}});
-    raw["project"]["fields"]["pressure_treatment"] = field(json!("exact_pressure_v3"));
-    let records = raw["records"].as_array_mut().unwrap();
-    for kind in ["section", "material"] {
-        let mut copy = records
-            .iter()
-            .find(|row| row["id"] == kind)
-            .unwrap()
-            .clone();
-        copy["id"] = json!(format!("layout-{kind}"));
-        records.push(copy);
+#[path = "support/example_model.rs"]
+mod example_model;
+use example_model::example_document;
+
+fn comparable(mut data: Value) -> Value {
+    fn visit(node: &mut Value) {
+        match node {
+            Value::Array(list) => list.iter_mut().for_each(visit),
+            Value::Object(fields) => {
+                for key in [
+                    "approval",
+                    "acceptance",
+                    "requires_user_acceptance",
+                    "accepted",
+                    "acceptance_record",
+                ] {
+                    assert!(!fields.contains_key(key), "Unexpected {key} in {fields:?}");
+                }
+                if let Some(Value::Object(source)) = fields.get_mut("source") {
+                    source.remove("author");
+                    source.remove("pending");
+                    source.remove("confirmation");
+                    if source["origin"]["kind"] == "entered_by_assistant" {
+                        source["origin"]["kind"] = json!("entered");
+                    }
+                }
+                fields.values_mut().for_each(visit);
+            }
+            _ => {}
+        }
     }
-    let quantity = |value| field(json!({"value":value,"unit":"1"}));
-    records.push(
-        json!({"source":author,"kind":"pipe","id":"next-row","fields":{
-            "section":field(json!("layout-section")), "material":field(json!("layout-material")),
-            "from_node":field(json!("origin")), "to_node":field(json!("end")),
-            "local_y_x":quantity(0.), "local_y_y":quantity(1.), "local_y_z":quantity(0.)
-        }}),
-    );
-    for (id, y) in [("turn", 0.), ("turn-far", 6.)] {
-        records.push(json!({"source":author,"kind":"node","id":id,"fields":{
-            "x":field(json!({"value":5000.,"unit":"mm"})),"y":field(json!({"value":y,"unit":"m"})),
-            "z":field(json!({"value":0.,"unit":"in"}))
-        }}));
-    }
-    for (id, from, to) in [
-        ("leg-in", "origin", "turn"),
-        ("leg-out", "turn", "turn-far"),
-    ] {
-        records.push(json!({"source":author,"kind":"pipe","id":id,"fields":{
-            "section":field(json!("layout-section")), "material":field(json!("layout-material")),
-            "from_node":field(json!(from)), "to_node":field(json!(to)),
-            "local_y_x":quantity(0.), "local_y_y":quantity(0.), "local_y_z":quantity(1.)
-        }}));
-    }
-    for (kind, id, fields) in [
-        ("condition", "hot", json!({"name":field(json!("Hot run"))})),
-        (
-            "condition",
-            "unused-condition",
-            json!({"name":field(json!("Spare"))}),
-        ),
-        (
-            "case",
-            "run-case",
-            json!({"temperature_condition":field(json!("hot")),"use_added_weight":field(json!(false))}),
-        ),
-        (
-            "case",
-            "test-case",
-            json!({"hydrostatic":field(json!(true))}),
-        ),
-    ] {
-        records.push(json!({"source":author,"kind":kind,"id":id,"fields":fields}));
-    }
-    Model::open(&raw.to_string()).unwrap()
+    visit(&mut data);
+    data
 }
 
 #[test]
@@ -401,8 +378,10 @@ fn shipped_operations_and_examples_match_the_package() {
     let list = Catalogue::discover(&directory).unwrap();
     let names: Vec<_> = list.operations().map(|op| &op.name).collect();
     assert_eq!(names, expected.keys().collect::<Vec<_>>());
+    let mut results = BTreeMap::new();
     for actor in [Author::Person, Author::Assistant] {
         for op in list.operations() {
+            assert!(std::ptr::eq(list.operation(&op.name).unwrap(), op));
             let expected = Canonical::parse(&expected[&op.name].to_string()).unwrap();
             let offered = Canonical::parse(&serde_json::to_string(op).unwrap()).unwrap();
             assert_eq!(offered, expected);
@@ -413,13 +392,71 @@ fn shipped_operations_and_examples_match_the_package() {
                 .unwrap()
                 .with_sources(sources);
             let arguments = serde_json::to_value(&op.example).unwrap();
-            let call = json!({"id":"single","operation":op.name,"arguments":arguments}).to_string();
+            let input = json!({"id":"single","operation":op.name,"arguments":arguments});
+            let call = input.to_string();
+            comparable(input.clone());
+            let mut as_batch = editor.clone();
+            let checked = editor.check(actor, "single", &call).unwrap();
+            assert_eq!(editor.model().stored(), original.stored());
+            assert!(editor.other().entry.is_none());
             let change = editor.apply(actor, "single", &call).unwrap();
+            assert_eq!(
+                serde_json::to_vec(&checked).unwrap(),
+                serde_json::to_vec(&change).unwrap()
+            );
+            let batch = as_batch
+                .apply(actor, "single", &json!([input]).to_string())
+                .unwrap();
+            assert_eq!(
+                serde_json::to_vec(&change).unwrap(),
+                serde_json::to_vec(&batch).unwrap()
+            );
+            assert_eq!(editor.model().stored(), as_batch.model().stored());
+            assert_eq!(editor.other().entry, as_batch.other().entry);
+            let reopened = Model::open(editor.model().stored()).unwrap();
+            assert_eq!(reopened.stored(), editor.model().stored());
+            assert_eq!(reopened.state_id(), editor.model().state_id());
+            let effect =
+                comparable(json!({"model":reopened.records(),"other":editor.other().entry}));
+            if actor == Author::Person {
+                assert!(results.insert(op.name.clone(), effect).is_none());
+            } else {
+                assert_eq!(
+                    results.remove(&op.name).unwrap(),
+                    effect,
+                    "actor effects for {}",
+                    op.name
+                );
+            }
+            comparable(json!(change));
             assert_eq!(change.len(), 1);
             assert_eq!(change[0].operation, op.name);
             assert_eq!(change[0].author, actor);
             assert_eq!(change[0].request, "single");
             let receipt = &change[0];
+            assert_eq!(receipt.target, arguments["target"]);
+            if let Some(entered) = arguments["values"].as_object() {
+                for (key, asked) in entered {
+                    assert_eq!(
+                        &json!(receipt.entries[key].value),
+                        asked,
+                        "{} {key}",
+                        op.name
+                    );
+                }
+            }
+            for pair in &receipt.records {
+                if let Some(prior) = &pair.before {
+                    assert_eq!(Some(&prior.record), original.get(&prior.record.id));
+                }
+                if let Some(next) = &pair.after {
+                    assert_eq!(Some(&next.record), reopened.get(&next.record.id));
+                }
+                if let (Some(prior), Some(next)) = (&pair.before, &pair.after) {
+                    assert_eq!(prior.record.id, next.record.id);
+                    assert_eq!(prior.record.kept, next.record.kept);
+                }
+            }
             if let Action::Delete { .. } = op.effect {
                 assert!(receipt.entries.is_empty());
                 assert!(editor.model().get(&receipt.target).is_none());
@@ -515,6 +552,7 @@ fn shipped_operations_and_examples_match_the_package() {
             expected.contains_key("set_limit")
         );
     }
+    assert!(results.is_empty());
 }
 
 #[test]
@@ -1099,5 +1137,100 @@ fn contributed_edits_check_condition_assignments_and_clear_only_declared_inputs(
         }
         assert_eq!(current.text("condition"), Some("hot"));
         assert_eq!(current.text("element"), Some("pipe"));
+    }
+}
+
+#[test]
+fn the_check_and_apply_calls_take_only_the_writer_request_and_operations_for_both_documents() {
+    fn exercise<'a>(mut editor: Editor<'a, Limit>, actor: Author) {
+        let check: fn(&Editor<'a, Limit>, Author, &str, &str) -> Result<Vec<Change>, String> =
+            Editor::check;
+        let apply: fn(&mut Editor<'a, Limit>, Author, &str, &str) -> Result<Vec<Change>, String> =
+            Editor::apply;
+        let held = editor.model().stored().to_owned();
+        let steps = [example(&placement()), example(&limit())];
+        for step in &steps {
+            for (key, body) in [
+                ("model", serde_json::from_str(&held).unwrap()),
+                ("document", json!({"id":"unopened"})),
+                ("pack", json!({"limit":{"value":1.,"unit":"MPa"}})),
+                ("author", json!("person")),
+                ("acceptance", json!("user_initiated_apply_in_local_session")),
+                ("requires_user_acceptance", json!(false)),
+                ("approval", json!(true)),
+            ] {
+                for in_arguments in [false, true] {
+                    let mut bad = step.clone();
+                    if in_arguments {
+                        bad["arguments"][key] = body.clone()
+                    } else {
+                        bad[key] = body.clone()
+                    }
+                    let other = if step["id"] == steps[0]["id"] {
+                        &steps[1]
+                    } else {
+                        &steps[0]
+                    };
+                    for input in [bad.clone(), json!([other, bad])] {
+                        let text = input.to_string();
+                        let refusal = check(&editor, actor, "request", &text).unwrap_err();
+                        assert_eq!(
+                            apply(&mut editor, actor, "request", &text).unwrap_err(),
+                            refusal
+                        );
+                        assert_eq!(editor.model().stored(), held);
+                        assert!(editor.other().entry.is_none());
+                    }
+                }
+            }
+        }
+        let text = json!(steps).to_string();
+        let expected = check(&editor, actor, "request", &text).unwrap();
+        assert_eq!(editor.model().stored(), held);
+        assert!(editor.other().entry.is_none());
+        let receipt = apply(&mut editor, actor, "request", &text).unwrap();
+        assert_eq!(expected, receipt);
+        assert_eq!(receipt.len(), 2);
+        assert_eq!(
+            editor.model().get("support").unwrap().text("family"),
+            Some("constant_effort_support")
+        );
+        let limit = editor.other().entry.as_ref().unwrap();
+        assert_eq!(limit.source.author, actor);
+        assert_eq!(limit.source.pending, actor == Author::Assistant);
+        assert_eq!(json!(limit.value), json!({"value":37.,"unit":"MPa"}));
+        for step in &receipt {
+            let record = json!(step);
+            let keys = record
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(
+                keys,
+                std::collections::BTreeSet::from([
+                    "id",
+                    "operation",
+                    "author",
+                    "request",
+                    "target",
+                    "entries",
+                    "records",
+                    "affected_loads"
+                ])
+            );
+            comparable(record);
+        }
+    }
+    let files = Resources::new();
+    files.write("placement.json", &placement());
+    files.write("limit.json", &limit());
+    let list = files.open().unwrap();
+    for writer in [Author::Person, Author::Assistant] {
+        exercise(
+            Editor::new(&list, document(), Limit::default()).unwrap(),
+            writer,
+        );
     }
 }

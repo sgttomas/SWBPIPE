@@ -17,8 +17,12 @@ pub fn restore(current: &Model, change: &Change) -> Model {
         .collect();
     previous.sort_by_key(|item| item.position);
     for snapshot in previous {
-        data.records
-            .insert(snapshot.position.unwrap(), snapshot.record.clone());
+        if let Some(position) = snapshot.position {
+            data.records.insert(position, snapshot.record.clone());
+        } else {
+            assert_eq!(data.project.id, snapshot.record.id);
+            data.project = snapshot.record.clone();
+        }
     }
     Model::from_records(data).unwrap()
 }

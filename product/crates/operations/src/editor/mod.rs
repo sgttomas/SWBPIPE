@@ -7,6 +7,8 @@ mod component;
 mod creation;
 mod fields;
 mod joint;
+#[path = "../joint_pressure_authoring.rs"]
+mod joint_pressure;
 mod load;
 mod routing;
 mod sources;
@@ -321,7 +323,7 @@ impl<'a, D: Document> Editor<'a, D> {
                 after: snapshot(&next, id),
             });
         }
-        change.affected_loads = choices::affected_by_up(&self.model, &next);
+        change.affected_loads = crate::load_state_authoring::affected_by_up(&self.model, &next);
         self.model = next;
         change.entries = changes.entries;
         Ok(())

@@ -9,13 +9,15 @@ import subprocess
 import tempfile
 import unittest
 
-from . import assurance_run, changeset, generation, selection, verdict, workspace
+from . import assurance_run, changeset, generation, lineage, selection, verdict, workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = "editor_extensions"
 DIRECT = "direct_edits"
 LABELS = "both_actors_edit_labels_notes_and_confirmations_by_identity"
 SHIPPED = "shipped_operations_and_examples_match_the_package"
+# Why: The last pre-cutover tree runs the old contracts without installing another editor in the product.
+EARLIER_ENTRY = "65da7d6b9e5b9a43649af1bd89758f2403c13dcb"
 
 
 def inventory(folder):
@@ -46,6 +48,30 @@ def build(product, cache, incremental):
 
 
 class InstalledExamples(unittest.TestCase):
+    def test_the_transferred_contracts_against_their_original_entry(self):
+        earlier = "core/model_operations/operation_applier/tests/"
+        current = "product/crates/operations/tests/"
+        paths = changeset.git(ROOT, "ls-tree", "-r", "--name-only", lineage.BASELINE, "--", earlier)
+        moved = changeset.git(ROOT, "ls-tree", "-r", "--name-only", EARLIER_ENTRY, "--", current)
+        targets = sorted({Path(p).stem for p in paths.decode().splitlines() if p.endswith(".rs")}
+                         & {Path(p).stem for p in moved.decode().splitlines() if p.endswith(".rs")})
+        self.assertEqual(len(targets), 35)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            product = assurance_run.export(ROOT, EARLIER_ENTRY, root / "earlier", native_inputs=True)
+            command = ["cargo", "test", "--locked", "--offline", "-p", "swbpipe-operations",
+                       "--lib", *(arg for target in targets for arg in ["--test", target]),
+                       "--target-dir", str(root / "target"), *workspace.CHECKED, "--config",
+                       "profile.test.opt-level=0"]
+            result = subprocess.run(command, cwd=product, env=verdict.isolate_cargo(dict(os.environ), command),
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:] + result.stdout[-2000:])
+            reports = re.findall(r"^test result: ok\. ([1-9][0-9]*) passed; 0 failed; 0 ignored; "
+                                 r"0 measured; 0 filtered out;", result.stdout, re.MULTILINE)
+            self.assertEqual(len(reports), 1 + len(targets))
+            self.assertEqual(sum(map(int, reports)), 492)
+            self.assertEqual(result.stdout.count(" ... ok\n"), 492)
+
     def execute(self, program, expected, *, test=SHIPPED, failure=None):
         before = inventory(program.parent)
         env = verdict.isolate_cargo(dict(os.environ))

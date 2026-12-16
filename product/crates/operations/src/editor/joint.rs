@@ -161,23 +161,7 @@ fn basis(row: &Record) -> Result<(), String> {
         }
     }
     check_quantity(row, "movement_limit", Dimension::Length, Range::Positive)?;
-    let pressure_fields = [
-        "effective_area",
-        "thrust_basis",
-        "pressure_thrust_reference",
-    ];
-    if required(row, "pressure_model")? == "unpressurized" {
-        if pressure_fields.iter().any(|key| row.entered(key).is_some()) {
-            return Err(format!(
-                "{} is unpressurized but contains pressure thrust data",
-                row.id
-            ));
-        }
-    } else {
-        present(row, &pressure_fields)?;
-        check_quantity(row, "effective_area", Dimension::Area, Range::Positive)?;
-    }
-    Ok(())
+    super::joint_pressure::check(row)
 }
 
 fn hardware(model: &Model, row: &Record) -> Result<Vec<TieRodInput>, String> {

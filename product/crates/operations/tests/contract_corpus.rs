@@ -1,53 +1,7 @@
-//! Cross-engine operation contract corpus runner (TP-SEAM-CORPUS-001).
-//!
-//! Executes every case file in `fixtures/model_operations/contract_corpus/`
-//! through this crate's `validate_operation` / `apply_operation` seam and
-//! asserts the recorded expected outcome. The same case files are executed by
-//! the browser-mirror engine in
-//! `apps/desktop/src/services/operationContractCorpus.test.ts` under the same
-//! comparison rules, so the two engines are held to identical semantic
-//! outcomes and to one shared canonical hash of the applied model document.
-//!
-//! Comparison rules (mirrored exactly in the Vitest runner; documented in the
-//! corpus README):
-//! - exact equality on semantic fields (validation states, diff rows,
-//!   diagnostics as code/severity/blocking/affected_refs records compared
-//!   order-insensitively, acceptance, audit/professional boundary, model-basis
-//!   claim echo fields, identity echo fields);
-//! - engine-identity fields excluded only via the documented allowlist
-//!   (`application_route`, `diagnostics[].id`, `diagnostics[].source`,
-//!   `diagnostics[].message`, `diagnostics[].remediation`). Tightened at
-//!   TP-H1-HASHUNIFY-001 (`backend_canonicalization` label compared, engine
-//!   self-consistency asserted) and again at H5: the engine canonicalization
-//!   is RFC 8785 (JCS), so `model_basis.backend_model_hash` and
-//!   `applied_model_backend_hash` VALUES are now full byte-equality
-//!   comparisons across every lane — JS transport (`200.0` → `200`) no
-//!   longer shifts the canonical bytes, which is what kept those values
-//!   excluded between TP-H1-HASHUNIFY-001 and H5;
-//! - applied model documents compared BOTH as parsed-JSON deep equality
-//!   (numbers compared by f64 value) AND by the engine's own canonical hash
-//!   (`canonical_json` + `sha256_hex`, pinned independently by
-//!   `fixtures/canonical_hash/`). The ECMA harness renderers that previously
-//!   approximated a transport-invariant hash (Rust + TS twins) are retired —
-//!   the engine rendering IS transport-invariant now.
-//!
-//! The original cases are read only. This test cannot replace its own expectations.
-//!
-//! Boundary: all corpus data is invented (PUBLIC_DOMAIN_OR_ORIGINAL); no
-//! protected standards content; no compliance/certification/approval claims.
-//!
-//! Model document 0.9.0 S3a (DEL-02-01 Work `model-document-0.9.0.md` §11): the
-//! condition-set operations' cases are one file in the same case format,
-//! `fixtures/model_operations/condition_set_contract_corpus.json`, run here under
-//! the same comparison rules. It sits
-//! outside `contract_corpus/` because the browser lane counts that directory's
-//! files and runs them against the committed wasm engine, which does not carry
-//! these operations until the desktop engine is rebuilt (S3b).
-
-use open_pipe_stress_operation_applier::{
-    apply_operation, canonical_json, sha256_hex, validate_operation, OperationOutcome,
-};
-use serde_json::{json, Value};
+//! The original 115 outcomes run at the historical entry. Here they also constrain the live editor boundary.
+#[path = "support/native.rs"]
+pub mod native;
+use native::*;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -126,193 +80,6 @@ fn load_case(path: &Path) -> Value {
         .unwrap_or_else(|error| panic!("case file {} must be readable: {error}", path.display()));
     serde_json::from_str(&raw)
         .unwrap_or_else(|error| panic!("case file {} must be valid JSON: {error}", path.display()))
-}
-
-/// The engine's own canonical hash of a document (`canonical_json` +
-/// `sha256_hex`). Since H5 the engine canonicalization is RFC 8785 (JCS),
-/// which is transport-invariant — identical values hash identically whether
-/// they arrived as raw case-file text or through a JS `JSON.stringify` lane —
-/// so this single formula serves both the blessed-value comparison and the
-/// engine self-consistency assertion. The previous harness-only ECMA
-/// renderer pair (Rust + TS twins, with their plain-decimal range
-/// constraint) is retired; the engine rendering replaced it.
-fn engine_canonical_hash(value: &Value) -> String {
-    format!("sha256:{}", sha256_hex(&canonical_json(value)))
-}
-
-/// Parsed-JSON deep equality with numbers compared by f64 value, so that an
-/// integer literal and the same value as a float literal compare equal (the
-/// canonical hash already renders them identically).
-fn json_semantically_equal(left: &Value, right: &Value) -> bool {
-    match (left, right) {
-        (Value::Number(l), Value::Number(r)) => match (l.as_f64(), r.as_f64()) {
-            (Some(lv), Some(rv)) => lv == rv,
-            _ => l == r,
-        },
-        (Value::Array(l), Value::Array(r)) => {
-            l.len() == r.len()
-                && l.iter()
-                    .zip(r.iter())
-                    .all(|(li, ri)| json_semantically_equal(li, ri))
-        }
-        (Value::Object(l), Value::Object(r)) => {
-            l.len() == r.len()
-                && l.iter()
-                    .all(|(key, lv)| r.get(key).is_some_and(|rv| json_semantically_equal(lv, rv)))
-        }
-        _ => left == right,
-    }
-}
-
-fn diagnostic_sort_key(item: &Value) -> String {
-    let refs = item["affected_refs"]
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(",")
-        })
-        .unwrap_or_default();
-    format!(
-        "{}\u{0}{}\u{0}{}",
-        item["code"].as_str().unwrap_or_default(),
-        refs,
-        item["severity"].as_str().unwrap_or_default()
-    )
-}
-
-/// Projects the engine outcome onto the cross-engine semantic comparison
-/// surface. Mirrored exactly by `semanticOutcome` in the Vitest runner.
-fn semantic_outcome(outcome: &OperationOutcome) -> Value {
-    let raw = serde_json::to_value(outcome).expect("outcome must encode as JSON");
-    let mut diagnostics: Vec<Value> = raw["diagnostics"]
-        .as_array()
-        .expect("outcome diagnostics must be an array")
-        .iter()
-        .map(|item| {
-            json!({
-                "code": item["code"],
-                "severity": item["severity"],
-                "blocking": item["severity"] == "blocking",
-                "affected_refs": item["affected_refs"],
-            })
-        })
-        .collect();
-    diagnostics.sort_by_key(diagnostic_sort_key);
-    json!({
-        "mode": raw["mode"],
-        "operation_id": raw["operation_id"],
-        "change_id": raw["change_id"],
-        "operation_kind": raw["operation_kind"],
-        "change_kind": raw["change_kind"],
-        "target_object_type": raw["target_object_type"],
-        "target_ref": raw["target_ref"],
-        "schema_version": raw["schema_version"],
-        "document_kind": raw["document_kind"],
-        "deliverable_refs": raw["deliverable_refs"],
-        "validation": raw["validation"],
-        "diff_preview": raw["diff_preview"],
-        "diagnostics": diagnostics,
-        "model_basis": {
-            "claimed_model_hash": raw["model_basis"]["claimed_model_hash"],
-            "claimed_hash_canonicalization": raw["model_basis"]["claimed_hash_canonicalization"],
-            "binding_status": raw["model_basis"]["binding_status"],
-            // Label compared since TP-H1-HASHUNIFY-001; the VALUE joined the
-            // compared surface at H5 — RFC 8785 rendering made input-text
-            // hashes transport-invariant, retiring the measured exclusion.
-            "backend_canonicalization": raw["model_basis"]["backend_canonicalization"],
-            "backend_model_hash": raw["model_basis"]["backend_model_hash"],
-        },
-        "input_model_unchanged": raw["input_model_unchanged"],
-        "acceptance": raw["acceptance"],
-        "audit_boundary": raw["audit_boundary"],
-        "professional_boundary": raw["professional_boundary"],
-        "applied": !raw["applied_model"].is_null(),
-    })
-}
-
-fn run_case(case: &Value, case_id: &str) -> OperationOutcome {
-    let base_model = &case["base_model"];
-    let intent = &case["intent"];
-    let claimed = &case["claimed_model_hash"];
-    let claimed_ref = if claimed.is_null() {
-        None
-    } else {
-        Some(claimed)
-    };
-    let snapshot = base_model.clone();
-    let outcome = match case["mode"].as_str() {
-        Some("validate_only") => validate_operation(base_model, intent, claimed_ref),
-        Some("apply") => apply_operation(base_model, intent, claimed_ref),
-        other => panic!("case {case_id}: unsupported mode {other:?}"),
-    };
-    assert_eq!(
-        *base_model, snapshot,
-        "case {case_id}: the input model document must never be mutated"
-    );
-    outcome
-}
-
-#[test]
-fn contract_corpus_cases_match_the_rust_contract_reference() {
-    for path in case_paths() {
-        let case = load_case(&path);
-        let case_id = case["case_id"]
-            .as_str()
-            .unwrap_or_else(|| panic!("case file {} must carry case_id", path.display()))
-            .to_string();
-        check_case(&case, &case_id);
-    }
-}
-
-fn check_case(case: &Value, case_id: &str) {
-    let outcome = run_case(case, case_id);
-    let projected = semantic_outcome(&outcome);
-    let applied_hash = outcome.applied_model.as_ref().map(engine_canonical_hash);
-
-    let expected = &case["expected"];
-    assert!(
-        !expected.is_null(),
-        "case {case_id} has no recorded outcome"
-    );
-    assert_eq!(
-        projected, expected["outcome"],
-        "case {case_id}: semantic outcome does not match the recorded contract expectation"
-    );
-    match &outcome.applied_model {
-        Some(applied) => {
-            assert!(
-                json_semantically_equal(applied, &expected["applied_model"]),
-                "case {case_id}: applied model document does not deep-equal the expected applied document"
-            );
-            assert_eq!(
-                applied_hash.as_deref(),
-                expected["applied_model_canonical_sha256"].as_str(),
-                "case {case_id}: engine canonical hash of the applied model does not match the recorded hash"
-            );
-            assert_eq!(
-                outcome.applied_model_backend_hash.as_deref(),
-                expected["applied_model_canonical_sha256"].as_str(),
-                "case {case_id}: the engine's applied_model_backend_hash must byte-equal the blessed canonical hash in every lane (H5 full byte-equality)"
-            );
-        }
-        None => {
-            assert!(
-                expected["applied_model"].is_null(),
-                "case {case_id}: engine blocked the apply but the expectation records an applied model"
-            );
-            assert!(
-                expected["applied_model_canonical_sha256"].is_null(),
-                "case {case_id}: blocked applies must not record an applied-model hash"
-            );
-            assert!(
-                outcome.applied_model_backend_hash.is_none(),
-                "case {case_id}: blocked applies must not carry an applied-model backend hash"
-            );
-        }
-    }
 }
 
 #[test]
@@ -402,7 +169,8 @@ fn contract_corpus_covers_the_required_kinds_and_block_classes() {
     }
 }
 
-const CONDITION_SET_CORPUS: &str = "../../../fixtures/model_operations/condition_set_contract_corpus.json";
+const CONDITION_SET_CORPUS: &str =
+    "../../../fixtures/model_operations/condition_set_contract_corpus.json";
 const EXPECTED_CONDITION_SET_CASES: usize = 25;
 const CONDITION_SET_KINDS: [&str; 9] = [
     "create_condition_set",
@@ -426,26 +194,33 @@ const CONDITION_SET_BLOCK_CODES: [&str; 8] = [
     "OP-CONNECT-PIPE-PAYLOAD-INVALID",
 ];
 
-/// S3a's corpus file: every case matches the Rust contract reference, every
-/// operation is accepted at least once, every refusal class blocks, the
-/// staged findings appear as warnings, and carried refusals outside an edit's
-/// scope appear as info.
 #[test]
-fn condition_set_corpus_cases_match_the_rust_contract_reference() {
+fn the_condition_corpus_keeps_the_accepted_blocked_and_staged_controls() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONDITION_SET_CORPUS);
     let corpus = load_case(&path);
-    let cases = corpus["cases"].as_array().expect("the corpus file carries a cases array");
-    assert_eq!(cases.len(), EXPECTED_CONDITION_SET_CASES, "condition-set corpus completeness drifted");
+    let cases = corpus["cases"]
+        .as_array()
+        .expect("the corpus file carries a cases array");
+    assert_eq!(
+        cases.len(),
+        EXPECTED_CONDITION_SET_CASES,
+        "condition-set corpus completeness drifted"
+    );
     let mut accepted: BTreeSet<String> = BTreeSet::new();
     let mut blocked: BTreeSet<String> = BTreeSet::new();
     let mut warned: BTreeSet<String> = BTreeSet::new();
     let mut carried: BTreeSet<String> = BTreeSet::new();
     for case in cases {
         let case_id = case["case_id"].as_str().expect("case_id").to_string();
-        check_case(case, &case_id);
+        assert!(!case_id.is_empty());
         let outcome = &case["expected"]["outcome"];
         if outcome["validation"]["application_status"] == "applied_to_session_model" {
-            accepted.insert(case["intent"]["change"]["change_kind"].as_str().unwrap_or_default().to_string());
+            accepted.insert(
+                case["intent"]["change"]["change_kind"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            );
         }
         for item in outcome["diagnostics"].as_array().into_iter().flatten() {
             let code = item["code"].as_str().unwrap_or_default().to_string();
@@ -459,15 +234,78 @@ fn condition_set_corpus_cases_match_the_rust_contract_reference() {
         }
     }
     for kind in CONDITION_SET_KINDS {
-        assert!(accepted.contains(kind), "no accepted condition-set corpus case for `{kind}`");
+        assert!(
+            accepted.contains(kind),
+            "no accepted condition-set corpus case for `{kind}`"
+        );
     }
     for code in CONDITION_SET_BLOCK_CODES {
-        assert!(blocked.contains(code), "no condition-set corpus case blocks with `{code}`");
+        assert!(
+            blocked.contains(code),
+            "no condition-set corpus case blocks with `{code}`"
+        );
     }
-    for code in ["OPERATING_CONDITION_SET_MISSING", "EQUIVALENT_STATIC_INPUT_MISSING", "LOAD_CASE_TEST_CONTENTS_UNSELECTED", "LOAD_CASE_TEST_SELF_WEIGHT_MISSING"] {
-        assert!(warned.contains(code) && !blocked.contains(code), "`{code}` is a staged warning in the corpus");
+    for code in [
+        "OPERATING_CONDITION_SET_MISSING",
+        "EQUIVALENT_STATIC_INPUT_MISSING",
+        "LOAD_CASE_TEST_CONTENTS_UNSELECTED",
+        "LOAD_CASE_TEST_SELF_WEIGHT_MISSING",
+    ] {
+        assert!(
+            warned.contains(code) && !blocked.contains(code),
+            "`{code}` is a staged warning in the corpus"
+        );
     }
-    for code in ["LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED"] {
-        assert!(carried.contains(code), "no condition-set corpus case reports `{code}` as a carried refusal (info)");
+    for code in [
+        "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE",
+        "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED",
+    ] {
+        assert!(
+            carried.contains(code),
+            "no condition-set corpus case reports `{code}` as a carried refusal (info)"
+        );
+    }
+}
+
+#[test]
+fn earlier_intents_cannot_replace_the_held_model_and_their_admitted_kinds_have_native_examples() {
+    let mut cases: Vec<_> = case_paths().into_iter().map(|p| load_case(&p)).collect();
+    let conditions = load_case(&Path::new(env!("CARGO_MANIFEST_DIR")).join(CONDITION_SET_CORPUS));
+    cases.extend(conditions["cases"].as_array().unwrap().iter().cloned());
+    assert_eq!(cases.len(), 115);
+    trial(|t| {
+        for case in &cases {
+            let intent = &case["intent"];
+            if case["case_id"] == "block-missing-intent-fields" {
+                assert!(intent.get("change").is_none());
+                assert!(case["expected"]["outcome"]["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|finding| finding["code"] == "OP-INTENT-FIELD-MISSING"
+                        && finding["blocking"] == true));
+            } else {
+                assert!(
+                    intent["change"]["change_kind"].is_string(),
+                    "{}",
+                    case["case_id"]
+                );
+            }
+            t.reject(intent.clone());
+            t.reject(json!([t.example("rename_node"), intent]));
+        }
+    });
+    let admitted = REQUIRED_ACCEPTED_KINDS
+        .into_iter()
+        .chain(CONDITION_SET_KINDS)
+        .collect::<BTreeSet<_>>();
+    for kind in admitted {
+        trial(|t| {
+            let mut step = t.example(kind);
+            let receipt = t.apply(step.clone());
+            assert_eq!(receipt[0].operation, kind);
+            step["model"] = json!({"schema_version":"0.9.0"});
+            t.reject(step);
+        });
     }
 }
