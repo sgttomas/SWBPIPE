@@ -3039,6 +3039,7 @@ name = "swbpipe-app"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
+ "glob",
  "libc",
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_load_case_algebra",

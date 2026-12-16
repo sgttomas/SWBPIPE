@@ -99,6 +99,12 @@ an obsolete prompt cannot discard a later edit.
 ## Add and check a capability
 
 Model operations come from the [editor declarations](../crates/operations/declarations/).
+The application build watches that folder and packages the original JSON
+texts by file name in its own Cargo output directory. The executable
+embeds that asset and the editor reads the declarations. The installation
+check compares every packaged text with its source and checks the
+compiler's input list on clean and incremental builds.
+
 Other services each have a file under [services](services/). Declare
 their permitted layers, handler and argument types there. File acts
 and provider or key setup belong to the person. Generate the client
