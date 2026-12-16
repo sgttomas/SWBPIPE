@@ -147,7 +147,7 @@ the npm and TypeScript graphs. It runs the unmodified tests first, then
 compares the same test counts with source probes in a disposable build.
 Cargo uses the locked workspace. Every Cargo command of the checks
 compiles with debug assertions, overflow checks and no debug information,
-and a test command at optimisation level 2 unless the package sets
+and the full test plan at optimisation level 2 unless the package sets
 `test-optimised = false` under `[package.metadata.swbpipe]`, which pins
 Cargo's ordinary level 0. These are passed as compiler flags after every
 manifest, package and configured profile setting, so none of those can
@@ -155,7 +155,7 @@ change them. Other profile settings are not overridden. Compiler flags,
 compiler and wrapper selections and profile settings inherited from the
 environment, and compiler flags and wrappers from Cargo configuration,
 are discarded, and Cargo keeps no incremental caches. The unmodified,
-probe, control and mutant runs use the same commands. The workspace job
+probe, control and mutant runs retain the same full commands. The workspace job
 uses the same settings for the default and required-feature commands;
 only assurance adds an all-features command. Each Cargo command is built
 with `--no-run` before it runs. Node runs the emitted JavaScript through
@@ -242,7 +242,17 @@ It tests each occurrence individually, starting from the original bytes.
 - For a Rust mutant the first targets are whole targets in its unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration
-  targets in this group first, then all other quick targets. After
+  targets in this group first, then all other quick targets.
+  For a package normally built at level 2 the checker first tries
+  rebuilding just those changed integration targets at level 0. This
+  saves the cost of optimising the package on each edit when the same
+  tests run quickly without optimisation. The exact level 0 command
+  must pass on unmodified source with the same target names and passing
+  counts, including a check of the inherited exclusions for those targets.
+  Its test run must take at most 20 seconds and at most half the mutant
+  time limit to be used on mutations. A slower control leaves the original
+  order alone. If the level 0 run does not detect a mutation, the original
+  level 2 group still runs, followed by the other quick targets. After
   these it can try one extra integration target per unit before the
   full plan. Among changed targets outside the quick group that passed
   tests within 20 seconds in the clean default build, it tries the last
