@@ -9,6 +9,15 @@ function element({ id = null, text = "", labelledBy = null, tag = "div" }) {
   return {
     tag, id, textContent: text, children: [], disabled: false, attributes: labelledBy ? { "aria-labelledby": labelledBy } : {},
     getAttribute(name) { return this.attributes[name] ?? null; },
+    hasAttribute(name) { return Object.hasOwn(this.attributes, name); },
+    get innerText() { return this.textContent; },
+    getClientRects() { return [this.getBoundingClientRect()]; },
+    getBoundingClientRect() { return { x: this.position, y: 0, width: 8, height: 8 }; },
+    checkVisibility() { return !this.hidden; },
+    matches(selector) { return selector === ":disabled" ? this.disabled : selector.split(",").includes(this.tag); },
+    closest() { return null; },
+    scrollIntoView() {},
+    contains(target) { return target === this; },
     click() { this.onclick?.(); },
   };
 }
@@ -21,10 +30,13 @@ function page({ ready = true } = {}) {
   const add = element({ tag: "button", id: "add", text: "Add one" });
   add.onclick = () => { count.textContent = String(Number(count.textContent) + 1); };
   const all = [label, count, processLabel, process, add];
+  all.forEach((element, index) => { element.position = index * 10; });
   const document = {
     body: { dataset: { ready: ready ? "true" : "false" } },
+    elementFromPoint(x) { return all[Math.floor(x / 10)]; },
+    querySelector() { return null; },
     querySelectorAll(selector) {
-      if (selector === "button") return all.filter((e) => e.tag === "button");
+      if (selector === "button,input,[role]" || selector === "input,textarea,select") return all.filter(e => e.matches(selector));
       if (selector === "[id]") return all.filter((e) => e.id);
       if (selector === "[aria-labelledby]") return all.filter((e) => e.getAttribute("aria-labelledby"));
       throw new Error(`unexpected selector ${selector}`);
@@ -82,4 +94,27 @@ test("a disabled or absent button is not clicked", async () => {
   assert.match(result.report.steps[0].error, /is disabled/);
   assert.equal(disabled.count.textContent, "0");
   assert.match((await drive(plan([{ id: "y", click: "Remove one" }]), page())).report.steps[0].error, /button "Remove one", found 0/);
+});
+
+test("a hidden, covered or ambiguous control cannot act, and a hidden value cannot pass", async () => {
+  for (const change of [
+    trial => { trial.add.hidden = true; },
+    trial => { trial.document.elementFromPoint = () => trial.count; },
+    trial => { trial.all.push(element({ tag: "button", text: "Add one" })); },
+  ]) {
+    const trial = page();
+    change(trial);
+    const { report } = await drive(plan([{ id: "x", click: "Add one", read: "Count" }]), trial);
+    assert.equal(report.completed, false);
+    assert.match(report.steps[0].error, /found [02]|covered/);
+    assert.equal(trial.count.textContent, "0");
+  }
+  const missing = page();
+  missing.count.hidden = true;
+  const { report } = await drive(plan([{ id: "x", read: "Count" }]), missing);
+  assert.match(report.steps[0].error, /expected one value labelled "Count", found 0/);
+  const covered = page();
+  covered.document.elementFromPoint = () => covered.add;
+  const behind = await drive(plan([{ id: "x", read: "Count" }]), covered);
+  assert.match(behind.report.steps[0].error, /covered or off screen/);
 });

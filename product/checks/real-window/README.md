@@ -79,8 +79,25 @@ holds a `steps` list:
 }
 ```
 
-- `click` names a button, and the driver clicks it in the window.
-- `read` names a label. The driver reads the value labelled by it.
+- `click` names one drawn button, menu item or tab. The driver scrolls
+  the control into view and checks that its centre is reachable.
+- `"enter": {"label": "Member", "text": "C-17"}` replaces the text in
+  the named field. `"select": {"label": "Direction", "text": "West"}`
+  chooses one option by its displayed name. Each dispatches input and
+  change events and leaves the field. These are webview actions. The
+  keyboard and pointer trial without the hook is separate.
+- A window step makes at most one action. `read` names a label. The
+  driver waits for the page to clear `aria-busy="true"` and reads the
+  labelled value, including a field's current text or selected option.
+  Ambiguous labels, hidden values and covered centres fail.
+- `"read": {"list": "controls"}` compares the drawn buttons, menu items
+  and tabs in document order with an array such as
+  `"expect": [["button","Add one"],["tab","Details"]]`. Use `regions`
+  for regions, dialogs, tab panels and complementary areas, and
+  `unclassified` for other children of the body and main elements.
+  The driver reads roles, HTML elements and names from the page,
+  independently of panel registration. It keeps duplicate entries.
+  These lists describe the rendered layout, including scrollable content.
 - `expect` is the text the step expects to see. `{"process": "launched"}`
   expects the identity of the launch's own process.
 - `requirements` and `items` name what the step demonstrates. An item
@@ -93,7 +110,8 @@ holds a `steps` list:
   ends.
 - `call` makes one tool call through the scripted client.
 
-Each launch gets a new nonce and the checked head. The parent accepts
+Each launch gets a new nonce and the checked head. The parent retains
+the expectations and sends only actions and readings. It accepts
 only a report carrying both. The launch must end as planned, and no
 process of its private copy may remain. Each passing step is judged a
 second time against a falsified expectation, and that judgement must

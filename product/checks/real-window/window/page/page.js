@@ -2,6 +2,25 @@ const { invoke } = window.__TAURI_INTERNALS__;
 const count = document.getElementById("count");
 const process = document.getElementById("process");
 const add = document.getElementById("add");
+const member = document.getElementById("name");
+const axis = document.getElementById("axis");
+const details = document.getElementById("details");
+const chosen = document.getElementById("chosen");
+
+function display() {
+  chosen.textContent = `${member.value} (${axis.value})`;
+}
+
+member.addEventListener("input", display);
+axis.addEventListener("change", display);
+details.addEventListener("click", () => {
+  details.setAttribute("aria-selected", "true");
+  document.getElementById("detail").hidden = false;
+});
+document.getElementById("clear").addEventListener("click", () => {
+  member.value = "";
+  chosen.textContent = "Cleared";
+});
 
 let value = 0;
 

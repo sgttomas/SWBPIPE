@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { discover, falsify, launches, meets, run } from "./run.mjs";
+import { actionOf, discover, falsify, judgeRead, launches, meets, run } from "./run.mjs";
 
 const HEAD = "e".repeat(40);
 const read = (id, label, expect, more = {}) => ({ id, requirements: [], items: [], read: label, expect, ...more });
@@ -33,6 +33,40 @@ test("a folder not named for a piece, a stray file or a malformed step file is r
   assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0"), { restart: "crash" }] } })), /"quit" \| "kill"/);
   assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0"), { restart: "quit" }] } })), /read the window before it ends/);
   assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [read("x", "Count", "0", { call: { tool: "echo" } })] } })), /either reads the window or calls/);
+});
+
+test("a step has at most one action with a named target, and each window list has an array to compare", t => {
+  const field = { label: "Name", text: "A" };
+  const invalid = [
+    read("x", "Count", "0", { enter: field, click: "Add" }),
+    { id: "x", requirements: [], items: [], call: { tool: "echo" }, enter: field, expect: {} },
+    read("x", "Count", "0", { click: "  " }),
+    read("x", "Count", "0", { entr: field }),
+    read("x", "Count", "0", { enter: { label: "Member" } }),
+    read("x", "Count", "0", { select: { text: "West" } }),
+    read("x", { list: "controls" }, "[]"),
+    read("x", { list: "unknown" }, []),
+    read("x", { list: "regions", extra: "field" }, []),
+    read("x", "", ""),
+    { restart: "quit" },
+  ];
+  for (const step of invalid) {
+    assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [step, read("last", "Count", "1")] } })), /a.json/);
+  }
+});
+
+test("window actions contain no expectation and a missing, extra, reordered or ambiguous list fails", () => {
+  const pairs = [["button", "Solve"], ["tab", "Details"]];
+  const step = read("change", { list: "controls" }, pairs, { select: { label: "Axis", text: "West" } });
+  assert.deepEqual(JSON.parse(JSON.stringify(actionOf(step))), { id: "change", select: step.select, read: step.read });
+  const entry = pairs => ({ label: "Window controls", value: JSON.stringify(pairs) });
+  const judge = observed => judgeRead(step, { observed }, 11, []);
+  assert.equal(judge([entry(pairs)]).passed, true);
+  assert.equal(judge([entry(pairs)]).falsified, "failed");
+  for (const observed of [[], [entry(pairs.slice(1))], [entry([...pairs, pairs[0]])], [entry(pairs.toReversed())],
+    [entry(pairs), entry(pairs)], [{ ...entry(pairs), label: "Window regions" }]]) {
+    assert.equal(judge(observed).passed, false);
+  }
 });
 
 test("window steps between restarts share a launch, ended as the following restart says", () => {

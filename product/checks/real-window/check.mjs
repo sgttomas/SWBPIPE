@@ -118,6 +118,22 @@ async function main() {
     const failing = control.steps.filter((step) => step.status !== "passed").map((step) => step.id);
     expect("a step built to fail fails the run, and only it", failing.length === 1 && failing[0] === "built-to-fail", JSON.stringify(failing));
 
+    const adverse = await run({ app, head, invocation: newNonce(), stepsDir: withSteps(work, {
+      "DEL-99-96/entry.json": { steps: [
+        { ...read("wrong-member", "Member", "D-22"), enter: { label: "Member", text: "C-17" } },
+        { ...read("wrong-direction", "Direction", "East"), select: { label: "Direction", text: "West" } },
+        read("hidden-control", { list: "controls" }, [["button", "Add one"], ["tab", "Details"], ["menuitem", "Clear"]]),
+        read("missing-region", { list: "regions" }, [["region", "Entry"]]),
+      ] },
+      "DEL-99-96/refusal.json": { steps: [
+        { ...read("disabled-choice", "Direction", "East"), select: { label: "Direction", text: "None" } },
+      ] },
+    }, { fresh: true }) });
+    expect("wrong field and option values and wrong lists fail on the readings", adverse.steps.length === 5 &&
+      adverse.steps.slice(0, 4).every(step => step.status === "failed" && step.reason?.startsWith("read ")));
+    expect("choosing a disabled option fails even with the unchanged value expected",
+      adverse.steps.at(-1)?.status === "failed" && adverse.steps.at(-1)?.reason?.includes('option "None" is unavailable'));
+
     const second = await run({ app, head, invocation: newNonce(),
       stepsDir: withSteps(work, { "DEL-99-99/second.json": { steps: [read("second-file", "Count", "0")] } }) });
     const files = (found) => [...new Set(found.steps.map((step) => step.file))].sort();

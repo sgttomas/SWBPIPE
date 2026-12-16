@@ -7,13 +7,33 @@
   <script type="module" src="page.js"></script>
 </head>
 <body>
-  <main>
+  <main aria-label="Driver trial">
     <h1>Real-window check</h1>
-    <dl>
-      <div><dt id="count-label">Count</dt><dd id="count" aria-labelledby="count-label"></dd></div>
-      <div><dt id="process-label">Process</dt><dd id="process" aria-labelledby="process-label"></dd></div>
-    </dl>
-    <button type="button" id="add">Add one</button>
+    <section aria-label="Counter">
+      <dl>
+        <div><dt id="count-label">Count</dt><dd id="count" aria-labelledby="count-label"></dd></div>
+        <div><dt id="process-label">Process</dt><dd id="process" aria-labelledby="process-label"></dd></div>
+      </dl>
+      <button type="button" id="add">Add one</button>
+    </section>
+    <section aria-label="Entry">
+      <label for="name">Member</label>
+      <input id="name" type="text">
+      <label for="axis">Direction</label>
+      <select id="axis">
+        <option value="1">East</option>
+        <option value="-1">West</option>
+        <option disabled>None</option>
+      </select>
+      <button id="details" role="tab" aria-controls="detail" aria-selected="false">Details</button>
+      <div role="tabpanel" id="detail" aria-labelledby="details" hidden>
+        <span id="selection">Selection</span>
+        <output id="chosen" aria-labelledby="selection"></output>
+        <button role="menuitem" id="clear">Clear</button>
+      </div>
+    </section>
+    <aside hidden aria-label="Entry"><button type="button">Add one</button></aside>
+    <div hidden><span id="hidden-count">Count</span><span aria-labelledby="hidden-count">999</span></div>
   </main>
 </body>
 </html>
