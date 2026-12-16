@@ -450,10 +450,14 @@ pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
 }
 
 fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
-    if plan["background_session"] == true {
-        for window in &mut context.config_mut().app.windows {
+    let background = plan["background_session"] == true;
+    for window in &mut context.config_mut().app.windows {
+        if background {
             window.focus = false;
             window.visible = false;
+        }
+        // Why: WebKit can suspend the product driver's timers when the visible window is covered.
+        if background || plan["window"] == "product" {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         }
     }
@@ -488,6 +492,22 @@ mod hidden_page_tests {
             .unwrap();
         assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
         assert!(String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+    }
+
+    #[test]
+    fn the_product_driver_keeps_its_timers_when_another_window_covers_it() {
+        let mut context = crate::context();
+        let focus = context.config().app.windows[0].focus;
+        for plan in [serde_json::json!({}), serde_json::json!({"window":"other"})] {
+            super::prepare_windows(&mut context, &plan);
+            assert!(context.config().app.windows[0].background_throttling.is_none());
+        }
+        super::prepare_windows(&mut context, &serde_json::json!({"window":"product"}));
+        let window = &context.config().app.windows[0];
+        assert!(window.visible);
+        assert_eq!(window.focus, focus);
+        assert!(matches!(window.background_throttling,
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
     }
 
     #[test]

@@ -54,7 +54,7 @@ def generate(root, folder):
                 continue
             if path.suffix != ".json" or not path.is_file() or path.is_symlink():
                 raise ValueError(f"invalid capability input {path}")
-            # Why: Tauri embeds these directories into one namespace.
+            # Why: Installed declarations must also be unambiguous on a case-insensitive volume.
             if path.name.casefold() in asset_names:
                 raise ValueError(f"duplicate application asset {path.name}")
             asset_names.add(path.name.casefold())

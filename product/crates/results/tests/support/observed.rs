@@ -98,6 +98,7 @@ fn verify_buffer(log: &mut Journal, frame: &Frame) {
         count: _,
         strings: _,
         index: _,
+        directory: _,
     } = frame;
     assert_eq!(
         (data.as_ptr() as usize, data.len()),

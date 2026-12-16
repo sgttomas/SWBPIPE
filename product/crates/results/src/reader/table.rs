@@ -146,10 +146,8 @@ impl Held {
             .map(|m| m.component.clone())
             .unwrap_or_default();
         let case = match &row.basis_ref {
-            Some(basis) if !basis.ref_type.is_empty() => {
-                format!("{}:{}", basis.ref_type, basis.ref_id)
-            }
-            _ => "unstated".into(),
+            Some(basis) => format!("{}:{}", basis.ref_type, basis.ref_id),
+            None => "unstated".into(),
         };
         let axes = row
             .metadata

@@ -16,11 +16,17 @@ including the sign of zero. An absent value has a separate representation.
 The byte allowance covers the frame. The caller accounts for transient
 allocations while building it.
 
-`Frame::open` takes ownership of the received buffer and checks the frame
-boundaries. Row and group reads check their own references. A damaged
-unrequested row can therefore remain undetected until it is needed.
+`Frame::open` takes ownership of the received buffer and checks its length
+and word alignment. It checks the directory against the fixed references
+for each row, without decoding the readings. An incomplete directory
+prevents array reads. Each array lookup checks the entire directory for
+invalid labels or a second match, even at a different string offset.
+Pages can still read undamaged rows independently.
+The reader checks optional groups of fields together. An empty label in
+a present group is distinct from an absent group.
 
-`Held::page` returns up to 1,000 rows. The offset and publication ordinal
+`Held::page` returns up to 1,000 rows. Each of the kind, entity and ID
+filters accepts up to 1,000 keys. The offset and publication ordinal
 are zero-based. A nonempty filter combines its conditions before ordering.
 The located position is in the filtered order, even when that position
 falls outside the requested page. Use the ordinal to distinguish a result
@@ -30,7 +36,8 @@ Magnitude order groups rows by stored unit, in first-admitted order.
 Equal magnitudes retain their publication order in either direction.
 Rows without numbers come last. An unfiltered page in publication order
 reads only its slice. Other queries may scan comparison fields and retain
-row positions. `Held::array` reads one case or combination and kind from
+row positions. Text ordering checks all admitted keys before sorting.
+`Held::array` reads one case or combination and kind from
 the directory. A row with no basis remains available through pages.
 
 ## Adding a kind
@@ -41,7 +48,15 @@ unit map, family, axes, sign, place, section, combination rule and
 example row. The example's unit must occur in the declaration. Each
 physical unit must resolve for the stated dimension. Discovery checks
 each file and rejects duplicate identities. The declaration describes
-how the quantity combines. The reader never forms a load combination.
+how the quantity combines. In an algebraic sum, signed stress components
+combine directly. Resultants require recovery at a common station. Final
+active-set diagnostics belong to one solve. The reader never forms a load
+combination.
+
+For stress kinds with `published_basis`, read the nominal or reduced
+section from the individual row's basis. The moved solver can publish both
+for the same member and kind. A member declaration gives the type of
+place. The row's location distinguishes the ends and intermediate stations.
 
 ## Verification
 
