@@ -494,3 +494,24 @@ fn fittings_can_decline_the_section_and_carry_a_pending_value_without_confirming
         }
     }
 }
+
+#[test]
+fn a_condition_column_requires_both_the_new_element_and_the_chosen_condition() {
+    let list = catalogue();
+    let initial = model(&starting());
+    for actor in AUTHORS {
+        for field in ["element", "condition"] {
+            let mut editor = Editor::new(&list, initial.clone(), ()).unwrap();
+            let mut values = condition("hot");
+            values["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            assert_eq!(
+                reject(&mut editor, actor, &json!([branch("end"), values])),
+                format!("Missing hot-next.{field}")
+            );
+            assert!(editor.model().get("new").is_none());
+        }
+    }
+}
