@@ -29,7 +29,8 @@ class Product(unittest.TestCase):
             source.write_text(json.dumps(dict(window="product", steps=[step])), encoding="utf8")
             built = dict(sha256="binary", head="commit", invocation="invocation")
             seen = dict(label="Workspace", value="Ready", expected="Ready", falsified="failed")
-            launch = dict(file=key, executable="binary", failures=[],
+            launch = dict(file=key, executable="binary", failures=[], launch=1, pid=51, status=0, signal=None,
+                          ending="quit", actions=[{"id": "opening"}],
                           identity=dict(title="SWBPIPE", capabilities=["read_capabilities"]))
             row = dict(id="opening", file=key, piece="DEL-10-06", status="passed", requirements=[], items=["SOW-001"],
                        observed=[seen], falsified="failed")
@@ -38,6 +39,9 @@ class Product(unittest.TestCase):
             for path, replacement in [
                 (["head"], "previous"), (["invocation"], "earlier"), (["window"], "purpose-built"),
                 (["launches"], []), (["launches", 0, "executable"], "old"), (["launches", 0, "failures"], ["failed"]),
+                (["launches", 0, "pid"], 0), (["launches", 0, "launch"], 2), (["launches", 0, "actions"], []),
+                (["launches", 0, "status"], 9), (["launches", 0, "signal"], "SIGKILL"),
+                (["launches", 0, "actions", 0, "solve"], {"native": {"worker": 51}}),
                 (["steps"], []), (["steps", 0, "piece"], "DEL-01-04"), (["steps", 0, "items"], []),
                 (["steps", 0, "status"], "skipped"), (["steps", 0, "falsified"], "passed"),
                 (["steps", 0, "observed"], []), (["steps", 0, "observed", 0, "label"], "Other"),

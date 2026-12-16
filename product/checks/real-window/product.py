@@ -1,4 +1,6 @@
 """Build and drive the checked revision in a private, disposable product installation."""
+import argparse
+from collections import defaultdict
 from hashlib import sha256
 import json
 import os
@@ -48,10 +50,36 @@ def verify(result, built, steps: Path) -> int:
             or not result["launches"] or not result["steps"] or result["launches"][0]["file"] != first
             or result["steps"][0]["file"] != first):
         raise ValueError("Product-window evidence does not match this build and invocation")
-    for launch in result["launches"]:
+    launches = defaultdict(list)
+    for file, sequence in files.items():
+        ids = []
+        for step in sequence:
+            if "restart" in step:
+                launches[file].append((ids, step["restart"]))
+                ids = []
+            else:
+                ids.append(step["id"])
+        launches[file].append((ids, "quit"))
+    observed_files = defaultdict(list)
+    processes = {}
+    for index, launch in enumerate(result["launches"], 1):
         if (launch["executable"] != built["sha256"] or launch["failures"]
                 or launch["identity"]["title"] != "SWBPIPE" or "read_capabilities" not in launch["identity"]["capabilities"]):
             raise ValueError("Wrong or failed product launch")
+        if launch["launch"] != index or type(launch["pid"]) is not int or launch["pid"] < 1:
+            raise ValueError("Invalid process or launch identity")
+        status = (None, "SIGKILL") if launch["ending"] == "kill" else (0, None)
+        if (launch["status"], launch["signal"]) != status:
+            raise ValueError("Wrong product exit")
+        file = launch["file"]
+        action_ids = [row["id"] for row in launch["actions"]]
+        observed_files[file].append((action_ids, launch["ending"]))
+        for row in launch["actions"]:
+            processes[file, row["id"]] = launch["pid"]
+            if "solve" in row and row["solve"]["native"]["worker"] == launch["pid"]:
+                raise ValueError("The solve did not use a separate process")
+    if observed_files != launches:
+        raise ValueError("Missing or unexpected product launches")
     expected = {(file, step["id"]): step for file, steps in files.items() for step in steps if "restart" not in step}
     for row in result["steps"]:
         step = expected.pop((row["file"], row["id"]))
@@ -63,6 +91,8 @@ def verify(result, built, steps: Path) -> int:
         if isinstance(label, dict):
             label = "Window " + label["list"]
             value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        elif value == {"process": "launched"}:
+            value = str(processes[row["file"], row["id"]])
         if observed != {"label": label, "value": value, "expected": value, "falsified": "failed"}:
             raise ValueError("Wrong product observation")
     if expected:
@@ -71,6 +101,9 @@ def verify(result, built, steps: Path) -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results", type=Path)
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     invocation = secrets.token_hex(16)
@@ -84,6 +117,10 @@ def main() -> None:
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)
         result = json.loads((work / "results.json").read_bytes())
         count = verify(result, built, product / "checks/real-window/steps")
+        if args.results:
+            with args.results.open("x", encoding="utf8") as stream:
+                json.dump(result, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")
         print(json.dumps({"passed": count, "failed": 0, "skipped": 0}))
 
 

@@ -10,7 +10,7 @@ import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
 import { productDriver } from "./session.mjs";
-import { installProduct, productFailures } from "./product.mjs";
+import { challenge, installProduct, productFailures } from "./product.mjs";
 import { serveStub } from "./stub.mjs";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -70,7 +70,8 @@ function validSteps(file, document) {
       throw Error(`${file} ${step.id}: a product step requires a window observation`);
     }
     if (!product && Object.hasOwn(step, "call") === Object.hasOwn(step, "read")) throw new Error(`${file} ${step.id}: a step either reads the window or calls a tool`);
-    if (product && Object.hasOwn(step, "call") && (!nonempty(step.call?.tool) || !nonempty(step.call?.arguments?.request))) {
+    if (product && Object.hasOwn(step, "call") && (!nonempty(step.call?.tool) || !nonempty(step.call?.arguments?.request)
+        || !Number.isSafeInteger(step.call?.arguments?.expected?.model))) {
       throw Error(`${file} ${step.id}: the client needs a named tool and request`);
     }
     if (Object.hasOwn(step, "solve") && (!nonempty(step.click) ||
@@ -233,7 +234,10 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
-            if (build) failures = [...failures, ...productFailures(plan, report)];
+            if (build) {
+              failures = [...failures, ...productFailures(plan, report)];
+              if (!failures.length) challenge(plan, report);
+            }
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { productFailures } from "./product.mjs";
+import { challenge, productFailures } from "./product.mjs";
 import { ROOT, discover, run, runProduct } from "./run.mjs";
 
 const head = "c".repeat(40);
@@ -78,4 +78,29 @@ test("each launch needs the real title and native list and exactly its own plann
 
 test("the independent result reader rejects stale, missing, wrong or misattributed evidence", () => {
   execFileSync("python3", ["-B", "-m", "unittest", "product.checks.real-window.test_product"], {cwd: ROOT});
+});
+
+test("the script runs in sequence and the displayed result must agree with the worker and current revision", () => {
+  const call = { tool: "edit", arguments: { request: "R", expected: {model: 2} } };
+  const plan = {setup: [{}], steps: [{id: "one", call}, {id: "two", solve: {}}]};
+  const native = {revision: 3, solved: 3, id: "S", worker: 52, current: true, available: true, phase: "completed",
+    status: {id: "S", revision: 3, current: true, phase: "completed"}, progress: [{revision: 3, state: "queued"}]};
+  const tool = {route: "interim", name: "edit", request: "R", recorded: "R", author: "assistant", model: 3, changed: 3};
+  const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed"};
+  const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities"] },
+    steps: [{id: "one", tool}, {id: "two", solve}]};
+  assert.deepEqual(productFailures(plan, good), []);
+  challenge(plan, good);
+  assert.deepEqual(productFailures(plan, good), []);
+  for (const edit of [
+    r => { r.opened = 3; }, r => { r.steps[0].tool.model = 2; },
+    r => { r.steps[0].tool.route = "stub"; }, r => { r.steps[0].tool.changed = 7; },
+    r => { r.steps[1].solve.native.worker = 0; }, r => { r.steps[1].solve.native.available = false; },
+    r => { r.steps[1].solve.native.progress[0].revision = 2; }, r => { r.steps[1].solve.revision = "4"; },
+    r => { r.steps[1].solve.native.status.id = "unrelated"; },
+  ]) {
+    const altered = structuredClone(good);
+    edit(altered);
+    assert.ok(productFailures(plan, altered).length > 0);
+  }
 });

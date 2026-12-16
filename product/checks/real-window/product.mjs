@@ -36,7 +36,8 @@ export function productFailures(plan, report) {
       const tool = reply?.tool;
       if (!tool || tool.route !== "interim" || tool.name !== step.call.tool || tool.request !== step.call.arguments.request
         || tool.author !== "assistant" || tool.recorded !== tool.request || !Number.isInteger(tool.model)
-        || tool.model !== tool.changed || tool.model <= step.call.arguments.expected.model) {
+        || tool.model !== tool.changed || tool.model <= step.call.arguments.expected.model
+        || (plan.setup && changed === undefined && report.opened !== step.call.arguments.expected.model)) {
         reasons.push("PRODUCT-TOOL: missing native change for " + step.id);
       }
       changed = tool?.model;
@@ -58,6 +59,30 @@ function solutionMatches({ native, job, revision, progress, outcome }) {
     || !Number.isInteger(native.worker) || native.worker <= 0) return false;
   if (!native.id || job !== native.id || revision !== String(native.revision) || outcome !== "Completed") return false;
   if (!isDeepStrictEqual(native.status, { id: job, revision: native.revision, current: true, phase: native.phase })) return false;
-  return Array.isArray(progress) && progress.length > 0 && progress.length === native.progress.length &&
+  return Array.isArray(progress) && progress.length > 0 && Array.isArray(native.progress) && progress.length === native.progress.length &&
     native.progress.every((e, i) => e.revision === native.revision && progress[i].toLowerCase() === e.state);
+}
+
+export function challenge(plan, report) {
+  for (const [index, step] of plan.steps.entries()) {
+    const reject = change => {
+      const trial = structuredClone(report);
+      change(trial.steps[index]);
+      if (!productFailures(plan, trial).length) throw Error("Falsified evidence passed for " + step.id);
+    };
+    if (step.call) {
+      reject(entry => { delete entry.tool; });
+      reject(entry => { entry.tool.author = "person"; });
+      reject(entry => { entry.tool.recorded += "-other"; });
+    }
+    if (step.solve) {
+      reject(entry => { delete entry.solve; });
+      reject(entry => { entry.solve.native.solved -= 1; });
+      reject(entry => { entry.solve.job += "-other"; });
+      reject(entry => { entry.solve.progress = []; });
+      reject(entry => { entry.solve.progress[0] = "Missing"; });
+      reject(entry => { entry.solve.outcome = "Failed"; });
+      reject(entry => { entry.solve.native.status.current = false; });
+    }
+  }
 }
