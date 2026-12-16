@@ -1,0 +1,12 @@
+{
+  "name": "canonical_value",
+  "description": "Return canonical text and its SHA-256 digest for an engineering JSON value.",
+  "handler": "canonical_value",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "text": "text"
+  }
+}

@@ -1,5 +1,6 @@
 //! The application owns open documents and each solve's input revision.
 mod command_ingress;
+mod engineering;
 mod host_memory;
 mod ingress;
 mod memory_pool;
@@ -184,6 +185,7 @@ pub fn run_with_host(
 extern crate swbpipe_model_records as open_pipe_stress_canonical_json;
 mod native_dispatch_tests;
 mod native_ledger_tests;
+mod native_readings_tests;
 mod native_replay_tests;
 
 #[cfg(test)]

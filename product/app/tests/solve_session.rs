@@ -81,6 +81,35 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         let changes = construction()["arguments"].clone();
         assert_eq!(call("check_changes", changes.clone())["model"], 1);
         assert_eq!(call("apply_changes", changes)["model"], 2);
+        let snapshot = s.current().1;
+        let identity = call("canonical_value", json!({"text":snapshot.stored()}));
+        assert_eq!(identity["canonical"], snapshot.stored());
+        assert_eq!(identity["sha256"], snapshot.state_id());
+        assert_eq!(
+            call(
+                "display_numbers",
+                json!({"numbers":[-0.0,1e-7,1_000_000_000_000_000.25]})
+            ),
+            json!(["0", "0.0000001", "1000000000000000.3"])
+        );
+        let modulus = call(
+            "derive_shear_modulus",
+            json!({"unit":"GPa","elastic_modulus":200.0,"poisson_ratio":0.25}),
+        );
+        assert_eq!(modulus, q(80e9, "Pa"));
+        let report = call(
+            "check_document",
+            json!({"scope":"model","text":snapshot.stored()}),
+        );
+        assert_eq!(report["scope"], "model");
+        assert_eq!(report["report"]["blocking"], false);
+        let preview = call("preview_conditions", json!({}));
+        assert_eq!(preview["revision"], 2);
+        assert_eq!(preview["state"], snapshot.state_id());
+        let projected = snapshot.straight_static_input().unwrap()["model"].to_string();
+        let from_text = call("preview_condition_source", json!({"text":projected}));
+        assert_eq!(preview["resolution"], from_text);
+        assert_eq!(s.current().1.stored(), snapshot.stored());
         let record = call("read_record", json!({"record":"tip","revision":2}));
         assert_eq!(record["record"]["id"], "tip");
         let events = s.subscribe();

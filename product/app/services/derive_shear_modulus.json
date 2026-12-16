@@ -1,0 +1,14 @@
+{
+  "name": "derive_shear_modulus",
+  "description": "Calculate the isotropic shear modulus in pascals from an elastic modulus and Poisson ratio.",
+  "handler": "derive_shear_modulus",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "elastic_modulus": "number",
+    "unit": "text",
+    "poisson_ratio": "number"
+  }
+}

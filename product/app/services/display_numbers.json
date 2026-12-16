@@ -1,0 +1,12 @@
+{
+  "name": "display_numbers",
+  "description": "Read the native display text for each supplied number, in order.",
+  "handler": "display_numbers",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "numbers": "array"
+  }
+}
