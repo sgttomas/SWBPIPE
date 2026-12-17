@@ -143,9 +143,13 @@ class CurrentTests(unittest.TestCase):
                 self.assertEqual(list(live.observed), ["0"])
 
     def test_reader_stops_submitting_on_a_known_failure_and_joins_an_unfinished_sibling(self):
+        class ControlledReply(Future):
+            def result(self):
+                return super().result(timeout=0)
+
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
         for sibling in (False, True):
-            first, pending = Future(), Future()
+            first, pending = ControlledReply(), ControlledReply()
             if not sibling:
                 first.set_exception(ValueError("first failed"))
             submitted = []
