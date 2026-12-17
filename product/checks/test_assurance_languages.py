@@ -540,6 +540,74 @@ test("defaults",()=>{
     }
 
 
+def test_interruptions_keep_single_statement_bodies_valid_with_or_without_a_semicolon(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    path = unit / "index.ts"
+    original = """type Destination = {send():void; other():void};
+export function deliver(t?:Destination) {
+  if(t)
+    t.other();
+}
+export function repeat(items: Destination[]) {
+  for(const t of items)
+    t.other();
+}
+export function alternative(active:boolean,t:Destination) {
+  if(active) return;
+  else
+    return t.other();
+}
+export function automatic(t:Destination,active:boolean) {
+  if(active)
+    t.other()
+}
+"""
+    path.write_text(original)
+    (unit / "single.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {deliver,repeat,alternative,automatic} from "./index.js";
+test("invoke",()=>{
+  let sent=0;
+  const t={send(){sent++},other(){}};
+  deliver(); deliver(t); repeat([]); repeat([t]);
+  alternative(true,t); alternative(false,t); automatic(t,true); automatic(t,false);
+  strictEqual(sent,4);
+});""")
+    base = commit(tmp_path)
+    path.write_text(original.replace("t.other()", "t.send()"))
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 4
+    assert report["mutants"] == 0
+
+
+def test_coalescing_checks_present_literals_and_keeps_the_zero_bigint_distinction(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function label(x?: string) { return x ?? ``; }
+export function digits(x?: 1|2) { return x ?? 3; }
+export function enabled(x?: true) { return x ?? false; }
+export function positive(other: bigint, x?: 1n|2n) { return x ?? other; }
+export function includeZero(other: bigint, x?: 0n|1n) { return x ?? other; }
+""")
+    (unit / "present.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {label,digits,enabled,positive,includeZero} from "./index.js";
+test("choices",()=>{
+  eq(label(),""); eq(label("one"),"one");
+  eq(digits(),3); eq(digits(1),1);
+  eq(enabled(),false); eq(enabled(true),true);
+  eq(positive(3n),3n); eq(positive(3n,2n),2n);
+  eq(includeZero(3n),3n); eq(includeZero(3n,0n),0n);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    choices = {int(row["site"].split(":")[-2]): row["change"] for row in report["results"]
+               if row["change"] in ("always use fallback", "?? to ||")}
+    assert choices == {1: "always use fallback", 2: "always use fallback", 3: "always use fallback",
+                       4: "always use fallback", 5: "?? to ||"}
+    assert report["killed"] == report["mutants"] >= 5
+
+
 def test_an_import_only_change_must_exercise_the_named_bindings(tmp_path):
     seed(Path(__file__).resolve().parents[2], tmp_path)
     unit = tmp_path / "product/window/tables"

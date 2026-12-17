@@ -213,8 +213,9 @@ It tests each occurrence individually, starting from the original bytes.
   keep a surrounding chain legal. When OR would keep the same present
   values, the trial evaluates the left operand once but supplies
   `undefined` to the choice, forcing its fallback. This applies to
-  object and literal string types that admit no falsy primitive, and to
-  strings falling back to the empty string. The compiler checks whether
+  object and literal types that admit no falsy primitive, and to
+  strings falling back to empty text written with quotes or backticks.
+  The compiler checks whether
   a type accepts zero, empty text, false or zero BigInt. In particular
   `{}` can accept all four. A trial still has to compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
@@ -241,7 +242,8 @@ It tests each occurrence individually, starting from the original bytes.
   trials separately when a value replacement
   is unavailable. Rust and TypeScript expression interruptions retain
   the original expression for type inference. In TypeScript a fresh
-  single-element array supplies a true condition at runtime. This lets
+  single-element array supplies a true condition at runtime. A single
+  statement under a conditional or loop gets its own block. This lets
   the compiler check the original branch and narrow values after guards
   even though the interruption always throws first. Calls that catch the
   exception and still pass cannot establish detection. A panic or throw establishes execution

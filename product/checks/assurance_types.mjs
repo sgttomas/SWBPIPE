@@ -34,8 +34,8 @@ function orKeepsPresentValues(checker, type, fallback) {
   const falsy = [checker.getStringLiteralType(""), checker.getNumberLiteralType(0), checker.getFalseType(),
     checker.getBigIntLiteralType({negative: false, base10Value: "0"})];
   return present.length > 0 && present.every(t => {
-    if (t.flags & flags.StringLike && ts.isStringLiteral(fallback) && fallback.text === "") return true;
-    return (t.flags & (flags.Object | flags.StringLiteral)) && !falsy.some(v => checker.isTypeAssignableTo(v, t));
+    if (t.flags & flags.StringLike && ts.isStringLiteralLike(fallback) && fallback.text === "") return true;
+    return (t.flags & (flags.Object | flags.Literal)) && !falsy.some(v => checker.isTypeAssignableTo(v, t));
   });
 }
 
