@@ -104,7 +104,8 @@ def readers(root: Path, native, tracked, paths, parts, live, selected):
     # Why: A deleted declaration changes the asset built by app/build.rs but is absent from the tree.
     assets = {
         b'(concat!(env!("OUT_DIR"), "/operations.json"))': {
-            path for path in changed if path.parent == product.parent / native_client.OPERATIONS and path.suffix == ".json"
+            path for path in changed
+            if path.parent == product.parent / native_client.OPERATIONS and path.name.endswith(".json")
         }
     }
     for name in active:
