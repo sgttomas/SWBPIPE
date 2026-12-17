@@ -651,3 +651,78 @@ def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchan
     with pytest.raises(ValueError, match="unsuccessful Cargo test"):
         suite.prepare_mutations()
     assert not suite.rebuilds
+
+def window_plan(tmp_path):
+    from product.checks.assurance_source import Source
+    from product.checks.test_assurance_trials import commit, seed
+
+    root = tmp_path / "source"
+    root.mkdir()
+    seed(Path(__file__).resolve().parents[2], root)
+    unit = "window/tables"
+    origin = "product/" + unit + "/fee.ts"
+    body = "export const fee = (x:number) => x+1;\n"
+    write(root / "product" / unit, {
+        "fee.ts": body,
+        "fee.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                       'test("sign",()=>{if(fee(0)<0)throw Error("sign")});\n',
+        "fee.limit.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                             'test("limit",()=>{if(fee(0)>5)throw Error("limit")});\n',
+        "fees.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                        'test("exact",()=>{if(fee(0)!==1)throw Error("exact")});\n',
+    })
+    head = commit(root)
+    product = assurance_run.export(root, head, tmp_path / "build")
+    commands = Recorder()
+    suite = Suite(product, commands, False, {unit}, {"window/shell"}, changed_paths={origin})
+    source = Source(origin, body.encode(), frozenset([1]), tmp_path/"hits", head=head)
+    suite.types([(unit, source)])
+    return suite, commands, origin
+
+
+def window_runs(commands):
+    return [argv for argv, _ in commands.calls if "--test" in argv]
+
+
+def test_window_regressions_run_first_only_after_an_independent_control_and_keep_the_full_fallback(tmp_path):
+    suite, commands, origin = window_plan(tmp_path)
+    assert suite.run("clean") == [3]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    checks = window_runs(commands)
+    assert len(checks) == 1
+    targets = ["dist/fee.limit.test.js", "dist/fee.test.js"]
+    assert checks[0][-2:] == targets
+    assert suite.run("instrumented") == [3]
+
+    for value, killed, runs in [(-1, True, 1), (7, True, 1), (2, True, 2), (1, False, 2)]:
+        (suite.product.parent / origin).write_text(f"export const fee = (x:number) => x+({value});\n")
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is killed
+        calls = window_runs(commands)
+        assert len(calls) == runs and calls[0][-2:] == targets
+        assert all("--test-reporter=tap" in call for call in calls)
+        if runs == 2:
+            assert calls[1] == ["node", "--no-experimental-strip-types", "--test", "--test-reporter=tap"]
+        assert commands.calls[0][0][:3] == ["node", "node_modules/typescript/bin/tsc", "--build"]
+        assert "--noCheck" not in commands.calls[0][0]
+    commands.calls.clear()
+    assert suite.run("mutant", origin="product/window/tables/other.ts") is False
+    assert len(window_runs(commands)) == 1
+    assert window_runs(commands)[0][-1] == "--test-reporter=tap"
+
+
+def test_extra_window_proof_refuses_population_drift_and_does_not_use_a_slow_control(tmp_path, monkeypatch):
+    suite, commands, origin = window_plan(tmp_path)
+    assert suite.run("clean") == [3]
+    first = suite.product / "window/tables/dist/fee.test.js"
+    original = first.read_text()
+    first.write_text(original + '\ntest("additional",()=>{});\n')
+    with pytest.raises(ValueError, match="population"):
+        suite.prepare_mutations()
+    first.write_text(original)
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 0)
+    suite.prepare_mutations()
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert len(window_runs(commands)) == 1 and window_runs(commands)[0][-1] == "--test-reporter=tap"
