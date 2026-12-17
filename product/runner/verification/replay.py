@@ -198,8 +198,12 @@ def case_groups(root):
         yield key, cases
 
 
-def checked_groups(root, rows):
-    remaining = {r["id"] for r in rows if r.get("group") in BOUND}
+def bound_ids(rows):
+    return {r["id"] for r in rows if r.get("group") in BOUND}
+
+
+def checked_groups(root, keys):
+    remaining = set(keys)
     control = None
     for key, cases in case_groups(root):
         if key not in remaining:
@@ -217,7 +221,7 @@ def checked_groups(root, rows):
 
 def bound_records(root, rows):
     """The historical comparisons look up records in wire order."""
-    return dict(checked_groups(root, rows))
+    return dict(checked_groups(root, bound_ids(rows)))
 
 
 def check_bound(build, key, request, metadata, cases, *, solved=None, stored=None):
@@ -234,21 +238,24 @@ def check_bound(build, key, request, metadata, cases, *, solved=None, stored=Non
     return Counter(cases=len(actual), values=sum(len(r["values"]) for r in actual))
 
 
-def recorded(build, metadata, jobs):
-    """Exercise the current public runner for all recorded cases, without an earlier executable."""
+def bound_models(build):
     rows = list(population(build.root))
     translated = models(build.root, rows, build)
+    return {key: translated[key] for key in bound_ids(rows)}
+
+
+def recorded(build, metadata, jobs):
+    """Exercise the current public runner for all recorded cases, without an earlier executable."""
+    requests = bound_models(build)
     # Why: Verify the whole census before solving without retaining a million decoded readings per observer.
-    index = {key: identity(list(cases.values())) for key, cases in checked_groups(build.root, rows)}
-    requests = {key: translated[key] for key in index}
-    del rows, translated
+    index = {key: tuple(map(identity, cases.values())) for key, cases in checked_groups(build.root, requests)}
     counts = Counter(requests=len(index))
     pending = deque()
     with ThreadPoolExecutor(jobs) as pool:
-        for (expected, digest), (key, cases) in zip(index.items(), case_groups(build.root), strict=True):
+        for (expected, digests), (key, cases) in zip(index.items(), case_groups(build.root), strict=True):
             same(key, expected, "recorded request order")
-            same(identity(list(cases.values())), digest, f"recorded cases for {key}")
-            pending.append(pool.submit(check_bound, build, key, requests[key], metadata, cases))
+            same(tuple(map(identity, cases.values())), digests, f"recorded cases for {key}")
+            pending.append(pool.submit(check_bound, build, key, requests.pop(key), metadata, cases))
             while pending and (len(pending) == jobs or pending[0].done()):
                 counts.update(pending.popleft().result())
         while pending:
