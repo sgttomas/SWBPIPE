@@ -223,7 +223,7 @@ jobs:
       # Warrant: CON-04: Reject sensitive path names before the readers run.
       - name: Check changed paths
         run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
-      # Warrant: CON-04: Use the same workspace resolver in both reader jobs.
+      # Warrant: CON-04: Use the same workspace resolver in both reader groups.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'

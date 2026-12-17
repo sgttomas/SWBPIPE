@@ -105,8 +105,10 @@ the same 45-minute limit. The comparison job runs the clean pair and the
 isolated result reader when selected. The base and head jobs each repeat
 their side through the application where it has landed. Both the pull
 request and nightly verdicts require the application reports to match
-their own clean reports. All three jobs must agree on an unselected
-comparison. The ordinary reader job executes the remaining selected
+their own clean reports. Only pull requests and merge groups can report
+an unselected comparison, and all three jobs must agree. Pushes to main,
+dispatches and scheduled runs require the full selection.
+The ordinary reader job executes the remaining selected
 readers. Both groups must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
 registers the numerical command in the runner. Once the kernel or case solving is populated,
@@ -200,7 +202,7 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job, both reader jobs and the assurance job. Only
+route decision, the safety job, both reader groups and the assurance job. Only
 the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
@@ -208,7 +210,7 @@ source hygiene, checks inherited exclusions against their sources on
 every head, and runs the repository scans. An empty trigger list alone cannot
 qualify a change for the [ordinary code exception](POLICY.md).
 
-Safety, both reader jobs and assurance fetch full history and file contents
+Safety, all reader jobs and assurance fetch full history and file contents
 during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The

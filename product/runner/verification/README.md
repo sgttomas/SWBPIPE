@@ -52,8 +52,10 @@ The hosted verdict requires four matching outputs in two pairs. Each
 pair binds the side, base and head revisions and a SHA-256 digest of
 that side's complete independent report and recorded counts. The clean
 comparison provides both expected digests. A revision before application
-transfer must be identified as such by both jobs for that side. If no
-comparison is selected, all three jobs must say so for the same revisions.
+transfer must be identified as such by both jobs for that side. When both
+sides have an application, their side-specific digests must be distinct.
+Only a pull request or merge group may omit an unselected comparison.
+All three jobs must say so for the same revisions. Full runs require it.
 Missing outputs, mismatches and any failed job block both hosted verdicts.
 Only those short outputs travel between jobs.
 
