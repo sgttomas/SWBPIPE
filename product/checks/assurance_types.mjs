@@ -22,7 +22,7 @@ function constant(type) {
   if (type.isUnion()) {
     for (const t of parts) {
       if (t.isLiteral() && typeof t.value !== "object") return JSON.stringify(t.value);
-      if (t.flags & flags.BooleanLiteral) return "false";
+      if (t.flags & flags.BooleanLiteral) return t.intrinsicName;
     }
   }
   return null;
@@ -60,7 +60,89 @@ function inspect(source, checker, bytes) {
   const start = node => offset(node.getStart(source));
   const end = node => offset(node.end);
   const value = node => node.getText(source);
-  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}};
+  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}, imports: []};
+  function importSubstitute(result) {
+    if (result.flags & flags.Void) return "void 0";
+    const fixed = flags.Literal | flags.Null | flags.Undefined;
+    if (result.flags & fixed || contains(result, flags.EnumLike)) return null;
+    if (checker.isArrayType(result)) return "[]";
+    if (result.flags & flags.Object) {
+      if (result.target?.isClassOrInterface() || result.getConstructSignatures().length ||
+          checker.getIndexInfosOfType(result).length) return null;
+      let variable = false;
+      for (const field of checker.getPropertiesOfType(result)) {
+        // Why: A mapped symbol key can have no declaration and its internal name is not a string key.
+        if (field.escapedName !== ts.escapeLeadingUnderscores(field.name) || field.name === "__proto__") return null;
+        const type = checker.getTypeOfSymbolAtLocation(field, source);
+        if (contains(type, flags.EnumLike)) return null;
+        if (field.flags & ts.SymbolFlags.Optional || !(type.flags & fixed)) variable = true;
+        for (const member of field.declarations ?? []) {
+          if (ts.getCombinedModifierFlags(member) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return null;
+          if (member.name && (ts.isPrivateIdentifier(member.name) || ts.isComputedPropertyName(member.name))) return null;
+        }
+      }
+      if (!variable) return null;
+    }
+    return freshValue(result);
+  }
+  function importedTypes(item, name, alias) {
+    const binding = checker.getSymbolAtLocation(item.name);
+    if (!binding || !(binding.flags & ts.SymbolFlags.Alias)) return null;
+    const provider = checker.getAliasedSymbol(binding);
+    const generic = symbol => symbol.declarations?.some(decl => decl.typeParameters?.length);
+    if (generic(provider)) return null;
+    let written = provider.flags & ts.SymbolFlags.Type ? "type " + name + "=" + alias + ";" : "";
+    if (provider.flags & ts.SymbolFlags.Namespace) {
+      const members = [];
+      for (const symbol of checker.getExportsOfModule(provider)) {
+        if (!(symbol.flags & ts.SymbolFlags.Type) || symbol.flags & (ts.SymbolFlags.Value | ts.SymbolFlags.Namespace) ||
+            generic(symbol) || !ts.isIdentifierText(symbol.name, ts.ScriptTarget.ES2022)) return null;
+        members.push("export type " + symbol.name + "=" + alias + "." + symbol.name + ";");
+      }
+      written += "declare namespace " + name + "{" + members.join("") + "}";
+    }
+    return written;
+  }
+  function importTrial(node, item) {
+    const type = checker.getTypeAtLocation(item.name);
+    const signatures = type.getCallSignatures();
+    if (signatures.length !== 1 || type.getConstructSignatures().length || type.getProperties().length ||
+        checker.getIndexInfosOfType(type).length) return null;
+    const [signature] = signatures;
+    if (signature.typeParameters?.length || signature.thisParameter || checker.getTypePredicateOfSignature(signature)) return null;
+    const substitute = importSubstitute(checker.getReturnTypeOfSignature(signature));
+    const name = value(item.name);
+    let alias = "__swbpipeImported" + start(item.name);
+    while (source.text.includes(alias)) alias += "_";
+    // Why: A function can also introduce a type name and names qualified by its namespace.
+    const typed = /\.[cm]?tsx?$/.test(source.fileName);
+    const types = typed ? importedTypes(item, name, alias) : "";
+    if (types === null) return null;
+    const renamed = item.propertyName ? alias : name + " as " + alias;
+    const suffix = bytes.subarray(end(item.name), end(node)).toString("utf8");
+    // Why: Imported functions can be called during module initialization before their declaration in the file.
+    const params = typed ? ": Parameters<typeof " + alias + ">" : "";
+    const output = typed ? ": ReturnType<typeof " + alias + ">" : "";
+    const declaration = renamed + suffix + (suffix.endsWith(";") ? "" : ";") + types +
+      "function " + name + "(..._args" + params + ")" + output + "{";
+    const forwarded = declaration + "return " + alias + "(..._args);}";
+    const body = substitute === null ? 'throw new Error("interrupted");' : "return " + substitute + ";";
+    return [forwarded, declaration + body + "}", substitute === null];
+  }
+  function importedFunctions(node) {
+    const clause = node.importClause;
+    if (!clause || clause.isTypeOnly) return;
+    const record = (item, name, trial) => {
+      info.imports.push([start(node), start(item), start(name), end(item), start(node.moduleSpecifier), end(node), trial]);
+    };
+    if (clause.name) record(clause.name, clause.name, null);
+    const refs = clause.namedBindings;
+    if (refs && ts.isNamedImports(refs)) {
+      for (const item of refs.elements) {
+        if (!item.isTypeOnly) record(item, item.name, importTrial(node, item));
+      }
+    }
+  }
   function replace(site, node, replacement, label) {
     info.edits[start(site)] = [start(node), end(node), replacement, label];
   }
@@ -177,6 +259,7 @@ function inspect(source, checker, bytes) {
     return false;
   }
   function visit(node) {
+    if (ts.isImportDeclaration(node)) importedFunctions(node);
     if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) recordTag(node);
     if (ts.isFunctionLike(node) && node.body) {
       const signature = checker.getSignatureFromDeclaration(node);

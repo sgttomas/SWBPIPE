@@ -245,6 +245,7 @@ class Source:
         self.return_sites = defaultdict(list)
         self.fallback = {}
         self.ordinary = set()
+        self.changed_imports = set()
         self.data.decode("utf-8")
         root, self.templates = expression_tree(self.path, self.data, self.added)
         self.visit(root, None)
@@ -280,6 +281,33 @@ class Source:
                                            start - self.data.rfind(b"\n", 0, start), label=label))
         self.alternatives = info.get("alternatives", {})
         self.finish(info["returns"])
+        if self.changed_imports and len(self.changed_imports) == len(self.sites) and not self.mutants:
+            self.import_trials(info.get("imports", []))
+
+    def import_trials(self, bindings):
+        """A changed provider can affect each callable binding even with no changed function bodies."""
+        def row(pos):
+            return self.data.count(b"\n", 0, pos) + 1
+
+        providers = set()
+        controls = []
+        trials = []
+        for declaration, specifier, name, last, module, end, trial in bindings:
+            if not 0 <= declaration <= specifier <= name < last <= module < end <= len(self.data):
+                raise ValueError(f"{self.path}: invalid import span")
+            if self.lines.isdisjoint(range(row(specifier), row(last - 1) + 1)) and row(module) not in self.lines:
+                continue
+            if trial is None:
+                return
+            forwarded, replacement, interruption = trial
+            providers.add(declaration)
+            column = name - self.data.rfind(b"\n", 0, name)
+            controls.append(Mutant(name, end, forwarded.encode(), row(name), column, label="import"))
+            trials.append(Mutant(name, end, replacement.encode(), row(name), column, interruption,
+                                 "interrupt imported function" if interruption else "replace imported function"))
+        if providers == self.changed_imports:
+            self.controls.extend(controls)
+            self.mutants.extend(trials)
 
     def finish(self, inferred=None):
         self.syntax_count = len(self.mutants)
@@ -632,6 +660,8 @@ class Source:
         row = min(rows)
         self.lines.update(rows)
         mode, target = site
+        if target.type == "import_statement":
+            self.changed_imports.add(target.start_byte)
         key = (mode, target.id)
         if key not in self.sites:
             code = self.hit("line", row, mode)
