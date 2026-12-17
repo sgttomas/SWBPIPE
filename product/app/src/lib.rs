@@ -74,9 +74,13 @@ fn desktop(
     catalogue
         .set(list)
         .map_err(|_| "Application already started")?;
+    #[cfg(feature = "native-smoke")]
+    let initial = native_smoke::opening_model()?;
+    #[cfg(not(feature = "native-smoke"))]
+    let initial = blank();
     Session::open(
         catalogue.get().unwrap(),
-        blank(),
+        initial,
         (),
         Default::default(),
         jobs?,
