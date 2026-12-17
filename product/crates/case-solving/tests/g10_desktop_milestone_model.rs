@@ -99,8 +99,8 @@ fn desktop_model_adds_only_display_fields() {
 }
 
 fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
-    let suffix = &s[s.find(start).unwrap()..];
-    &suffix[..suffix.find(end).unwrap()]
+    let suffix = &s[s.find(start).unwrap_or_else(|| panic!("missing {start}"))..];
+    &suffix[..suffix.find(end).unwrap_or_else(|| panic!("missing {end} after {start}"))]
 }
 // Why: The desktop and comparison workers publish differently but must use the same ordinary solver entry.
 #[test]
@@ -134,9 +134,10 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     assert!(app.contains("swbpipe_solve_process::run_solve_worker(publication::encode)"));
     let build = section(publication,
         "let mut table = match Builder::with_context(results.len(), limit, labels) {",
-        "for item in results");
+        "table.push(record(item))");
     assert!(build.contains("Ok(table) =>") && build.contains("Err(error) =>"));
     assert!(build.contains("return Err(error)"));
+    assert!(build.contains("for item in "));
     assert!(command.contains(".start(&raw, revision, source_state, mode)"));
     for source in [native, original, worker, command, publication] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
