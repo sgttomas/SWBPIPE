@@ -54,7 +54,7 @@ that side's complete independent report and recorded counts. The clean
 comparison provides both expected digests. A revision before application
 transfer must be identified as such by both jobs for that side. When both
 sides have an application, their side-specific digests must be distinct.
-Only a pull request or merge group may omit an unselected comparison.
+Only a pull request or merge group may report an unselected comparison.
 All three jobs must say so for the same revisions. Full runs require it.
 Missing outputs, mismatches and any failed job block both hosted verdicts.
 Only those short outputs travel between jobs.
