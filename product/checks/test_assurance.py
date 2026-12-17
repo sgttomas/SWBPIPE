@@ -600,6 +600,9 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
     b'"refusal":{"kind":"pressure_elevated","level":"warning"}',
     b'queue_reason: Some(PressureElevated { level: Warning })',
     b'"queue_reason":{"kind":"pressure_elevated","level":"warning"}',
+    b'last_refusal: Some(PressureElevated { level: Critical })',
+    br'\\\"resource_refusal\\\":{\\\"kind\\\":\\\"pressure_elevated\\\",\\\"level\\\":\\\"warning\\\"}',
+    b'assertion `left == right` failed\n  left: Some(PressureElevated { level: Warning })\n right: None',
 ])
 def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
     report = (b"running 1 test\ntest solve ... FAILED\n\nfailures:\n"
@@ -624,7 +627,7 @@ def test_a_test_expecting_pressure_can_still_detect_a_wrong_answer(tmp_path, che
     (tmp_path / "src").mkdir()
     (tmp_path / "src/lib.rs").write_text("#[test] fn scripted() { " + check + " }")
     result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
-    assert b"assertion \x60left == right\x60 failed" in result.stdout
+    assert b"assertion `left == right` failed" in result.stdout
     assert killed(result, "cargo")
 
 
