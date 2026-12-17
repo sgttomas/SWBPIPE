@@ -276,6 +276,16 @@ It tests each occurrence individually, starting from the original bytes.
   every selected command, including tests that read another unit's source
   as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
+- The Node reporter can supply counts by file from the same successful
+  clean run. For a changed TypeScript file such as `src/fee.ts`, the
+  checker can first run `dist/src/fee.test.js` and tests like
+  `dist/src/fee.limit.test.js` in the same unit. It uses only literal
+  paths to files that passed tests in that run. It also checks the
+  exact group separately on unchanged code. File membership and counts
+  must agree. The group must run within 20 seconds and half the mutant
+  ceiling. The mutation still gets the normal TypeScript build.
+  A valid test failure can stop the search. A pass continues into
+  every original command until a test fails or the whole plan finishes.
 
 The two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,
