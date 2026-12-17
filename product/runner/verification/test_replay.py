@@ -37,17 +37,21 @@ class RecordedReplayTests(unittest.TestCase):
 
     def test_all_inputs_and_the_perturbation_are_checked_before_solving(self):
         a,b,c,d = self.records
-        for name, records in [
-            ("missing", [a,b,c]), ("unexpected", [a,b,c,d,dict(d, request="extra")]),
-            ("duplicate", [a,b,c,d,d]), ("split", [a,c,b,d]), ("combination", [a,b,c,dict(d,combination=True)]),
-            ("no control", [dict(r,rcond=0.1) for r in self.records]),
+        for name, records, reason in [
+            ("missing", [a,b,c], "bound requests changed"),
+            ("unexpected", [a,b,c,d,dict(d, request="extra")], "unexpected or repeated"),
+            ("duplicate", [a,b,c,d,d], "duplicate or non-case"),
+            ("split", [a,c,b,d], "unexpected or repeated"),
+            ("combination", [a,b,c,dict(d,combination=True)], "duplicate or non-case"),
+            ("no control", [dict(r,rcond=0.1) for r in self.records], "no recorded value"),
         ]:
             with (self.subTest(name=name), patch.object(replay, "population", return_value=self.rows),
                   patch.object(replay, "models", return_value=self.models),
-                  patch.object(replay, "recorded_cases", return_value=iter(records)),
+                  patch.object(replay, "recorded_cases", side_effect=lambda **kw: iter(records)) as read,
                   patch.object(replay, "negative_controls"), patch.object(replay, "check_bound") as solve):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, reason):
                     replay.recorded(self.build, {}, jobs=2)
+                read.assert_called_once()
                 solve.assert_not_called()
         with (patch.object(replay,"recorded_cases",return_value=iter(self.records)),
               patch.object(replay,"negative_controls") as control):
@@ -118,9 +122,24 @@ class RecordedReplayTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "failed recorded case " + failing):
                     replay.recorded(self.build, "meta", 2)
 
+    def test_the_last_unfinished_comparison_must_be_joined(self):
+        late = Mock()
+        late.done.return_value = False
+        late.result.side_effect = ValueError("late comparison failed")
+        with (patch.object(replay,"population",return_value=self.rows), patch.object(replay,"models",return_value=self.models),
+              patch.object(replay,"recorded_cases",side_effect=lambda **kwargs: iter(self.records)),
+              patch.object(replay,"negative_controls"), patch.object(replay,"ThreadPoolExecutor") as pool):
+            ready = Mock()
+            ready.done.return_value = True
+            ready.result.return_value = Counter(cases=1, values=1)
+            pool.return_value.__enter__.return_value.submit.side_effect = [ready, ready, late]
+            with self.assertRaisesRegex(ValueError, "late comparison failed"):
+                replay.recorded(self.build,"meta",2)
+            late.result.assert_called_once_with()
+
     def test_the_cases_used_for_comparison_must_match_the_complete_first_read(self):
         a,b,c,d = self.records
-        for changed in ([a,b,c], [a,b,c,d,d], [c,a,b,d], [a,b,c,dict(d,rcond=0.2)],
+        for changed in ([a,b,c], [a,b,c,d,d], [c,a,b,d], [b,a,c,d], [a,b,c,dict(d,rcond=0.2)],
                         [a,dict(b,values=[dict(required=True,value=-0.5)]),c,d]):
             with (self.subTest(changed=changed), patch.object(replay,"population",return_value=self.rows),
                   patch.object(replay,"models",return_value=self.models), patch.object(replay,"negative_controls"),
