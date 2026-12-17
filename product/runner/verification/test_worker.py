@@ -32,11 +32,13 @@ class NativeComparison(unittest.TestCase):
         population = {"requests": 3, "cases": 5, "values": 7}
         root = Path("root")
         for change in ("none", "not selected", "head ready", "base ready", "missing reader", "different population",
-                       "changed publication", "changed transfer"):
+                       "changed publication", "changed transfer", "shared binary"):
             selected = change != "not selected"
-            transfer = change not in ("head ready", "base ready")
+            transfer = change not in ("head ready", "base ready", "shared binary")
             events = []
             temp = Path(self.enterContext(TemporaryDirectory()))
+            if change == "shared binary":
+                (temp / "common").touch()
             applications = {}
             observed = {role: Event() for role in reports}
 
@@ -92,6 +94,10 @@ class NativeComparison(unittest.TestCase):
                             self.assertTrue(observed["reader"].wait(5))
                             self.assertTrue(observed["head" if slow == "base" else "base"].is_set())
                     applications[source.name] = binaries(target)
+                    if change == "shared binary":
+                        host = applications[source.name].host
+                        host.unlink()
+                        host.hardlink_to(temp / "common")
                     return applications[source.name]
 
                 threads = stub(numerical, "ThreadPoolExecutor", wraps=ThreadPoolExecutor)
@@ -116,10 +122,11 @@ class NativeComparison(unittest.TestCase):
                                             through_worker=(not transfer, True), read_results=selected)
                 if change not in ("none", "not selected", "head ready", "base ready"):
                     error = {"missing reader": "missing reader", "different population": "reader population",
-                             "changed publication": "solve response", "changed transfer": "solve response"}[change]
+                             "changed publication": "solve response", "changed transfer": "solve response",
+                             "shared binary": "shared worker executable"}[change]
                     with self.assertRaisesRegex(ValueError, error):
                         run()
-                    if change == "missing reader":
+                    if change in ("missing reader", "shared binary"):
                         assess.assert_not_called()
                     continue
                 answer = run()
