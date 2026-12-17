@@ -538,3 +538,44 @@ test("defaults",()=>{
         "product/window/tables/index.ts:1:71",
         next(entry["site"] for entry in report["results"] if ":3:" in entry["site"] and entry["change"] == "?? to ||"),
     }
+
+
+def test_interruptions_keep_single_statement_bodies_valid_with_or_without_a_semicolon(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    path = unit / "index.ts"
+    original = """type Destination = {send():void; other():void};
+export function deliver(t?:Destination) {
+  if(t)
+    t.other();
+}
+export function repeat(items: Destination[]) {
+  for(const t of items)
+    t.other();
+}
+export function alternative(active:boolean,t:Destination) {
+  if(active) return;
+  else
+    return t.other();
+}
+export function automatic(t:Destination,active:boolean) {
+  if(active)
+    t.other()
+}
+"""
+    path.write_text(original)
+    (unit / "single.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {deliver,repeat,alternative,automatic} from "./index.js";
+test("invoke",()=>{
+  let sent=0;
+  const t={send(){sent++},other(){}};
+  deliver(); deliver(t); repeat([]); repeat([t]);
+  alternative(true,t); alternative(false,t); automatic(t,true); automatic(t,false);
+  strictEqual(sent,4);
+});""")
+    base = commit(tmp_path)
+    path.write_text(original.replace("t.other()", "t.send()"))
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 4
+    assert report["mutants"] == 0

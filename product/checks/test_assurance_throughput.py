@@ -846,3 +846,11 @@ def test_node_file_evidence_requires_unique_local_paths_and_counts(tmp_path):
                  [[name, True]], [[name, -1]], [[str(tmp_path.parent / "other.test.js"), 1]]]:
         with pytest.raises(ValueError):
             read(data)
+
+
+def test_a_skipped_node_test_still_names_the_missing_clean_verdict(tmp_path):
+    suite, _, _ = window_plan(tmp_path)
+    test = suite.product / "window/tables/fee.test.ts"
+    test.write_text(test.read_text() + '\ntest.skip("skipped",()=>{});\n')
+    with pytest.raises(ValueError, match="missing or unsuccessful node result"):
+        suite.run("clean")
