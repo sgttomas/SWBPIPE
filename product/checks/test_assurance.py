@@ -589,8 +589,10 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
 def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
     report = (b"running 1 test\ntest solve ... FAILED\n\nfailures:\n" + detail
               + b"\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    launch = b"     Running tests/session.rs (session)\n"
+    assert killed(subprocess.CompletedProcess([], 101, report.replace(detail, b"wrong value"), launch), "cargo")
     with pytest.raises(ValueError, match="memory pressure"):
-        killed(subprocess.CompletedProcess([], 101, report, b""), "cargo")
+        killed(subprocess.CompletedProcess([], 101, report, launch), "cargo")
 
 
 def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
