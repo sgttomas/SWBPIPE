@@ -399,6 +399,14 @@ pub fn native_smoke_plan() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Result<String, String> {
+    if native_smoke_plan()?["supplied"] != "cantilever" {
+        return Err("The window plan did not request supplied results".into());
+    }
+    session.supply_cantilever()
+}
+
 
 #[tauri::command]
 pub fn native_smoke_log(line: String) {

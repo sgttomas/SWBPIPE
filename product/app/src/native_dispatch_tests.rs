@@ -130,6 +130,7 @@ fn one_catalogue_and_one_session_serve_the_installed_handler_and_the_host() {
     for retired in [
         "save_report_package",
         "native_smoke_plan",
+        "native_smoke_supplied",
         "native_smoke_assistant",
         "does_not_exist",
     ] {
