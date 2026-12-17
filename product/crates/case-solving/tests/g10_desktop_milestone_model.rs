@@ -99,8 +99,8 @@ fn desktop_model_adds_only_display_fields() {
 }
 
 fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
-    let suffix = &s[s.find(start).unwrap()..];
-    &suffix[..suffix.find(end).unwrap()]
+    let suffix = &s[s.find(start).unwrap_or_else(|| panic!("missing {start}"))..];
+    &suffix[..suffix.find(end).unwrap_or_else(|| panic!("missing {end} after {start}"))]
 }
 // Why: The desktop and comparison workers publish differently but must use the same ordinary solver entry.
 #[test]
@@ -126,10 +126,18 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     assert!(child.contains("workload(raw, request.task, publish, request.max_grant as usize)"));
     let solve = section(worker, "fn workload(", "pub trait WorkerLauncher");
     assert_eq!(solve.matches("run_linear_static_preview_value_with_mode(").count(), 1);
-    assert!(solve.contains("let result = swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode)?;"));
-    assert!(solve.contains("publish(result, limit)"));
+    let ordinary = section(solve,
+        "match swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode) {",
+        "Err(error) =>");
+    assert!(ordinary.split_once("Ok(result) =>").unwrap().1.contains("publish(result, limit)"));
+    assert_eq!(solve.matches("publish(result, limit)").count(), 1);
     assert!(app.contains("swbpipe_solve_process::run_solve_worker(publication::encode)"));
-    assert!(publication.contains("Builder::with_context(results.len(), limit, labels)?"));
+    let build = section(publication,
+        "let mut table = match Builder::with_context(results.len(), limit, labels) {",
+        "table.push(record(item))");
+    assert!(build.contains("Ok(table) =>") && build.contains("Err(error) =>"));
+    assert!(build.contains("return Err(error)"));
+    assert!(build.contains("for item in "));
     assert!(command.contains(".start(&raw, revision, source_state, mode)"));
     for source in [native, original, worker, command, publication] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
