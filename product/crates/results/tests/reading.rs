@@ -43,6 +43,25 @@ fn context_is_an_independent_symbol_in_the_received_allocation() {
     assert_eq!(Arc::strong_count(&frame), 2);
 }
 
+#[test]
+fn a_valid_aligned_frame_must_report_its_exact_byte_count() {
+    for mut builder in [
+        Builder::new(1).unwrap(),
+        Builder::with_context(1, usize::MAX, "Model Δ".into()).unwrap(),
+    ] {
+        builder.push(value(2)).unwrap();
+        let bytes = builder.finish().unwrap();
+        let size = bytes.len() as u64;
+        assert_eq!(&bytes[16..24], size.to_le_bytes().as_slice());
+        Frame::open(bytes.clone()).unwrap();
+        for reported in [size - 4, size + 4] {
+            let mut wrong = bytes.clone();
+            wrong[16..24].copy_from_slice(&reported.to_le_bytes());
+            assert_eq!(Frame::open(wrong).unwrap_err(), "Invalid solved table");
+        }
+    }
+}
+
 #[path = "reading/storage.rs"]
 mod storage;
 
