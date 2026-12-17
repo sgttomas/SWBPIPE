@@ -1,6 +1,8 @@
 """Read IF-06 responses from the application after a real grant, handshake and child exit."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -107,6 +109,7 @@ class Workers:
             self.available.put(host)
         self.typed = Host(programs, True)
         stack.callback(self.typed.close)
+        self.direct = stack.enter_context(ThreadPoolExecutor(max_workers=len(self.regular)))
 
     def solve(self, raw, mode):
         host = self.available.get()
@@ -115,11 +118,21 @@ class Workers:
         finally:
             self.available.put(host)
 
-    def envelope(self, request, mode, direct):
-        raw = self.solve(encode(request), mode)
-        answer = json.loads(raw)[1]["Ok"]
-        replay.same(encode(answer), encode(direct), f"worker response for {identity(request)} in {mode}")
-        return answer
+    def pair(self, raw, mode, direct, *, typed=False):
+        """Join the independent direct observation even if the native call fails."""
+        reference = self.direct.submit(direct)
+        try:
+            handler = self.typed if typed else self
+            observed = handler.solve(raw, mode)
+        finally:
+            expected = reference.result()
+        return observed, expected
+
+
+def envelope(request, mode, raw, direct):
+    answer = json.loads(raw)[1]["Ok"]
+    replay.same(encode(answer), encode(direct), f"worker response for {identity(request)} in {mode}")
+    return answer
 
 
 @dataclass(frozen=True)
@@ -127,12 +140,13 @@ class Recorded(replay.Build):
     workers: Workers
 
     def command(self, verb, body, *options):
-        code, reply = super().command(verb, body, *options)
-        if verb == "solve":
-            require(not options, "unexpected recorded solve mode")
-            reply["mechanics_envelope"] = self.workers.envelope(
-                body["solve"]["preview_model"], "sparse_interactive", reply["mechanics_envelope"]
-            )
+        if verb != "solve":
+            return super().command(verb, body, *options)
+        require(not options, "unexpected recorded solve mode")
+        request = body["solve"]["preview_model"]
+        mode = "sparse_interactive"
+        observed, (code, reply) = self.workers.pair(encode(request), mode, partial(super().command, verb, body))
+        reply["mechanics_envelope"] = envelope(request, mode, observed, reply["mechanics_envelope"])
         return code, reply
 
 
@@ -141,19 +155,19 @@ class Native(Build):
     workers: Workers
 
     def invoke(self, command, *args, data=None, timeout=600):
-        direct = super().invoke(command, *args, data=data, timeout=timeout)
+        invoke = partial(super().invoke, command, *args, data=data, timeout=timeout)
         if command not in {"value", "typed"}:
-            return direct
+            return invoke()
         require(data and len(args) <= 1, f"unexpected {command} input")
         mode = args[0] if args else "sparse_interactive"
-        handler = self.workers.typed if command == "typed" else self.workers
-        observed = handler.solve(data, mode)
+        observed, direct = self.workers.pair(data, mode, invoke, typed=command == "typed")
         replay.same(observed, direct, f"worker and {command} entry for {identity(json.loads(data))} in {mode}")
         return observed
 
     def runner_solve(self, request, mode, metadata):
-        direct = super().runner_solve(request, mode, metadata)
-        return self.workers.envelope(request, mode, direct)
+        invoke = partial(super().runner_solve, request, mode, metadata)
+        observed, direct = self.workers.pair(encode(request), mode, invoke)
+        return envelope(request, mode, observed, direct)
 
 
 def check_entries(rows, regular, typed):
