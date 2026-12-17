@@ -93,7 +93,7 @@ test("the save receipt must use the name on disk", t => {
 });
 
 test("a file choice is the only action of a named click", () => {
-  for (const override of [{click:true}, {click:" "}, {call:null}, {solve:{}}, {enter:{}}, {select:{}}]) {
+  for (const override of [{click:true}, {click:" "}, {call:null}, {solve:{}}, {enter:{}}, {select:{}}, {scroll:"Result"}]) {
     assert.throws(() => validateChoice({...input, ...override}, new Map()), /file choice/);
   }
 });
