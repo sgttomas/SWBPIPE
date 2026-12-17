@@ -574,7 +574,11 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
         with pytest.raises(ValueError, match="memory pressure"):
             killed(refused, "cargo", complete=complete, on_failure=remembered.append)
     assert not remembered
-    lib.write_text('#[test] fn solve() { println!("PressureElevated control"); assert_eq!(2 - 1, 3); }')
+    lib.write_text('''#[test] fn solve() {
+        let expected = r#"PressureElevated { level: Warning } or {"kind":"pressure_elevated"}"#;
+        println!("PressureElevated control {expected}");
+        assert_eq!(2 - 1, 3);
+    }''')
     changed = commands.run(tmp_path, command)
     assert killed(changed, "cargo", on_failure=remembered.append)
     assert len(remembered) == 1

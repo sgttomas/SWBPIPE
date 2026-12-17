@@ -256,9 +256,12 @@ It tests each occurrence individually, starting from the original bytes.
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit. A failing Cargo
   report that names the desktop's elevated memory pressure refusal at
-  command admission or in a worker outcome also stops the check. The
-  host may have refused a solve independently of the change. That run
-  supplies neither a detection nor a test target to try first later.
+  command admission, in the queue or in a worker outcome also stops the
+  check. This includes the cause of a refused request to grow a worker's
+  memory grant. The host may have refused a solve independently of the
+  change. The checker stops before crediting a detection or remembering
+  the failed target. A bare enum value in a memory-policy assertion
+  and a job state without its cause do not identify host pressure.
 - For a Rust mutant the first targets are whole targets in its unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration

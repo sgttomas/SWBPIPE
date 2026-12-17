@@ -17,10 +17,11 @@ from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict
 # Why: Targets this quick in total in the clean run cost little to try before the whole plan.
 FIRST_STOP = 20
 
-# Why: The desktop can refuse memory at command admission or report the refusal on a worker outcome.
+# Why: Worker growth can wrap the pressure refusal in a cause. Match the labelled reason, not a test's expected enum.
 HOST_PRESSURE = re.compile(
-    rb'(?:Memory unavailable:\s*|resource_refusal:\s*Some\(\s*)PressureElevated\b'
-    rb'|"resource_refusal"\s*:\s*(?:Object\s*)?\{\s*"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
+    rb'(?:Memory unavailable|resource_refusal|queue_reason|refusal|cause):\s*(?:Some\(\s*)?PressureElevated\b'
+    rb'|"(?:resource_refusal|queue_reason|refusal|cause)"\s*:\s*(?:Object\s*)?\{\s*'
+    rb'"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
 )
 
 
