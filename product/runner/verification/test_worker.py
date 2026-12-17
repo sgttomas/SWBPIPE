@@ -416,6 +416,18 @@ sys.exit(2)
         for host in hosts:
             host.close.assert_called_once_with()
 
+    def test_clean_exit_without_a_response_is_not_an_empty_success(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        with patch.object(worker.subprocess, "Popen") as start:
+            process = start.return_value
+            process.stdout, process.stdin = BytesIO(), BytesIO()
+            process.wait.return_value = 0
+            host = worker.Host(programs, False)
+            with self.assertRaisesRegex(ValueError, "no worker answer for revision 1"):
+                host.solve(b"{}", "sparse_interactive")
+            with self.assertRaisesRegex(ValueError, "missing native comparison"):
+                host.close()
+
     def hosts(self):
         stack = self.enterContext(ExitStack())
         with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):

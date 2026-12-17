@@ -6,8 +6,11 @@ from functools import partial
 import json
 import os
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
+import shutil
 import subprocess
+import sys
+from tempfile import TemporaryFile
 from threading import Thread
 
 from product.reference.archive import encode, identity, inventory
@@ -60,7 +63,7 @@ def compile_app(root, target):
 
 
 class Host:
-    def __init__(self, programs, typed):
+    def __init__(self, programs, typed, *, stderr=None):
         env = dict(os.environ, SWBPIPE_COMPARE_EXECUTABLE=str(programs.typed if typed else programs.desktop))
         env.pop("SWBPIPE_COMPARE_TYPED", None)
         if typed:
@@ -68,10 +71,11 @@ class Host:
         self.proc = subprocess.Popen(
             [programs.host, "--exact", "native_replay_tests::translated_request_comparison",
              "--test-threads=1", "--nocapture", "--quiet"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=env,
         )
         self.replies = Queue()
         self.revision = 0
+        self.early_eof = False
         self.observed = set()
         self.reader = Thread(target=self.receive, daemon=True)
         self.reader.start()
@@ -91,8 +95,13 @@ class Host:
         message = b"[" + token + b"," + encode(mode) + b"," + raw + b"]\n"
         self.proc.stdin.write(message)
         self.proc.stdin.flush()
-        answer = self.replies.get(timeout=620)
-        require(answer and answer.startswith(token + b" "), f"no worker answer for revision {self.revision}")
+        try:
+            answer = self.replies.get(timeout=620)
+        except Empty as error:
+            raise ValueError(f"worker timed out at revision {self.revision}") from error
+        if answer is None:
+            self.early_eof = True
+        require(answer and answer.startswith(token + b" "), f"no worker answer for revision {self.revision} in {mode}")
         self.observed.add((identity(json.loads(raw)), mode))
         return answer.partition(b" ")[2]
 
@@ -101,8 +110,9 @@ class Host:
             self.proc.stdin.close()
             code = self.proc.wait(timeout=30)
             self.reader.join(timeout=5)
-            require(code == 0 and self.revision and self.replies.get(timeout=5) is None,
-                    "missing, failed or extra native comparison")
+            require(code == 0, f"exit status {code}")
+            require(self.revision and not self.early_eof, "missing native comparison")
+            require(self.replies.get(timeout=5) is None, "extra native comparison")
         finally:
             if self.proc.poll() is None:
                 self.proc.kill()
@@ -110,17 +120,39 @@ class Host:
             self.proc.stdout.close()
 
 
+def finish_host(host, label, diagnostics, exc_type, failure, traceback):
+    """Keep a failed observation primary when several hosts fail during cleanup."""
+    try:
+        host.close()
+    except Exception as error:
+        diagnostics.seek(max(0, diagnostics.seek(0, os.SEEK_END) - 512))
+        tail = diagnostics.read().decode(errors="replace").strip()
+        message = f"{label} at revision {host.revision}: {type(error).__name__}: {error} {tail}".rstrip()
+        if failure is None:
+            raise ValueError(message) from error
+        failure.add_note(message)
+    finally:
+        if diagnostics.seek(0, os.SEEK_END):
+            diagnostics.seek(0)
+            shutil.copyfileobj(diagnostics, sys.stderr.buffer)
+            sys.stderr.buffer.flush()
+
+
 class Workers:
-    def __init__(self, programs, stack):
+    def __init__(self, programs, stack, side="worker"):
+        def start(label, typed):
+            diagnostics = stack.enter_context(TemporaryFile())
+            host = Host(programs, typed, stderr=diagnostics)
+            stack.push(partial(finish_host, host, f"{side} {label}", diagnostics))
+            return host
+
         self.available = Queue()
         self.regular = []
-        for _ in range(2):
-            host = Host(programs, False)
-            stack.callback(host.close)
+        for slot in range(2):
+            host = start(f"ordinary {slot + 1}", False)
             self.regular.append(host)
             self.available.put(host)
-        self.typed = Host(programs, True)
-        stack.callback(self.typed.close)
+        self.typed = start("typed", True)
         self.direct = stack.enter_context(ThreadPoolExecutor(max_workers=len(self.regular)))
 
     def solve(self, raw, mode):
@@ -136,9 +168,13 @@ class Workers:
         try:
             handler = self.typed if typed else self
             observed = handler.solve(raw, mode)
-        finally:
-            expected = reference.result()
-        return observed, expected
+        except BaseException as failure:
+            try:
+                reference.result()
+            except Exception as error:
+                failure.add_note(f"Direct comparison also failed: {type(error).__name__}: {error}")
+            raise
+        return observed, reference.result()
 
 
 def envelope(request, mode, raw, direct):
@@ -200,7 +236,7 @@ def check_entries(rows, regular, typed):
 def observe(tool, programs, prepared=None):
     os.chdir(tool.root)
     with ExitStack() as stack:
-        workers = Workers(programs, stack)
+        workers = Workers(programs, stack, tool.root.name)
         recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
         report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES, prepared=prepared)
         regular = set.union(*(host.observed for host in workers.regular))
