@@ -212,6 +212,11 @@ def line(node):
     return node.start_point.row + 1
 
 
+def interrupt_expression(original):
+    # Why: Replacing the whole expression with a throw would infer never at its callers.
+    return b'([true][0]?(()=>{throw new Error("interrupted")})():(' + original + b'))'
+
+
 class Source:
     def __init__(self, path: str, data: bytes, added: frozenset[int], folder: Path, *, head: str):
         self.path = path
@@ -324,8 +329,8 @@ class Source:
                     else:
                         value = None
                 if not value or value == original:
-                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte,
-                                               b'panic!("interrupted")' if self.rust else b'(()=>{throw Error()})()',
+                    changed = b'panic!("interrupted")' if self.rust else interrupt_expression(original)
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte, changed,
                                                line(expr), expr.start_point.column + 1, True))
                 else:
                     self.mutants.append(Mutant(expr.start_byte, expr.end_byte, value,
@@ -646,12 +651,15 @@ class Source:
         if not self.rust and owner is None:
             return
         start, end = target.start_byte, target.end_byte
-        if mode == "statement" or target.type in {"block", "statement_block"}:
+        if not self.rust and mode == "body" and target.type.endswith("_statement"):
+            # Why: A single loop or conditional body can include a return or a terminating semicolon.
+            replacement = b'{if([true][0]){throw new Error("interrupted");}' + self.data[start:end] + b"}"
+        elif mode == "statement" or target.type in {"block", "statement_block"}:
             start += int(target.type in {"block", "statement_block"})
             end = start
-            # Why: An unconditional panic suppresses diagnostics expected on the original statement.
+            # Why: A statically unreachable body loses narrowing in TypeScript and suppresses Rust diagnostics.
             replacement = (b'if ::core::hint::black_box(true){panic!("interrupted");}'
-                           if self.rust else b'throw new Error("interrupted");')
+                           if self.rust else b'if([true][0]){throw new Error("interrupted");}')
             if mode == "statement" and start == target.start_byte:
                 start, prefix = self.statement_start(target)
                 end = start
@@ -661,7 +669,7 @@ class Source:
                 replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
                                + self.data[start:end] + b"}")
             else:
-                replacement = b'(()=>{throw new Error("interrupted")})()'
+                replacement = interrupt_expression(self.data[start:end])
         self.fallback[owner] = Mutant(start, end, replacement, line(node), node.start_point.column + 1, True)
 
     def counter_step(self, node):
