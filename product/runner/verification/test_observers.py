@@ -2,6 +2,8 @@
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -18,6 +20,27 @@ def result(side):
 
 
 class HostedObservers(unittest.TestCase):
+    def test_exact_values_cannot_alias_rounded_or_textual_answers(self):
+        def digest(number):
+            report, recorded = result("base")
+            report["cases"][0]["value"] = number
+            return numerical.fingerprint("a", "b", "base", (report, recorded), "census")
+
+        exact = Fraction(2**55 + 1, 2**55)
+        self.assertEqual(float(exact), 1.0)
+        values = [exact, Fraction(1), float(exact), 1, True, "1", str(exact), Decimal(1),
+                  ["fraction", exact.numerator, exact.denominator], -0.0, 0.0]
+        with patch.object(numerical, "observation"):
+            self.assertEqual(len(set(map(digest, values))), len(values))
+            self.assertEqual(digest(exact), digest(Fraction(exact.numerator * 2, exact.denominator * 2)))
+            self.assertEqual(digest({"a":1, "b":2}), digest({"b":2, "a":1}))
+            self.assertNotEqual(digest([1,2]), digest([2,1]))
+            for invalid in (float("inf"), float("nan"), Decimal("-Infinity"), Decimal("NaN")):
+                with self.assertRaises(ValueError):
+                    digest(invalid)
+            with self.assertRaises(TypeError):
+                digest(object())
+
     def test_comparison_uses_the_worker_route_for_transfer_and_matches_the_clean_results_by_side(self):
         for route in [(False, False), (False, True), (True, True)]:
             for move in (False, True):
