@@ -1,5 +1,5 @@
 """Prove each comparison reads the native result and checks the response's revision."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -172,17 +172,52 @@ class NativeComparison(unittest.TestCase):
             worker.check_programs(first, base, used)
             with self.assertRaisesRegex(ValueError, "outside"):
                 worker.check_programs(first, head, set())
+            (head / "other").touch()
+            for outside in (head / "other", head / "release" / ".." / "other"):
+                misplaced = worker.Executables(outside, second.host, second.typed)
+                with self.assertRaisesRegex(ValueError, "outside"):
+                    worker.check_programs(misplaced, head, set())
             for name in ("desktop", "host", "typed"):
                 file = getattr(second, name)
                 file.unlink()
                 with self.assertRaisesRegex(ValueError, "missing"):
                     worker.check_programs(second, head, set())
+                file.mkdir()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    worker.check_programs(second, head, set())
+                file.rmdir()
                 file.hardlink_to(getattr(first, name))
                 with self.assertRaisesRegex(ValueError, "shared"):
                     worker.check_programs(second, head, used.copy())
                 file.unlink()
                 file.touch()
             worker.check_programs(second, head, used)
+
+    def test_finished_failures_stop_observation_and_reuse_of_a_build_slot(self):
+        for together in (True, False):
+            with self.subTest(together=together):
+                base, head = Future(), Future()
+                compiler = Mock()
+                compiler.submit.side_effect = [base, head, Future()]
+                jobs = [("base", worker.compile_app), ("head", worker.compile_app),
+                        ("reader", numerical.compile_reader)]
+
+                def finish(active, *, return_when):
+                    if not base.done():
+                        base.set_result("base program")
+                        if together:
+                            head.set_exception(ValueError("failed head"))
+                    # Why: Visit success first to detect dispatch before the entire batch is checked.
+                    return [job for job in active if job.done()], {job for job in active if not job.done()}
+
+                with patch.object(numerical, "wait", side_effect=finish):
+                    builds = numerical.completed_builds(compiler, jobs)
+                    if not together:
+                        self.assertEqual(next(builds), ("base", "base program"))
+                        head.set_exception(ValueError("failed head"))
+                    with self.assertRaisesRegex(ValueError, "failed head"):
+                        next(builds)
+                self.assertEqual(compiler.submit.call_count, 2)
 
     def test_each_pair_of_release_builds_can_overlap_and_no_failed_build_can_be_credited(self):
         root = Path("root")
