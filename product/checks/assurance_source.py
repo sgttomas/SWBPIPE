@@ -646,7 +646,10 @@ class Source:
         if not self.rust and owner is None:
             return
         start, end = target.start_byte, target.end_byte
-        if mode == "statement" or target.type in {"block", "statement_block"}:
+        if not self.rust and mode == "body" and target.type.endswith("_statement"):
+            # Why: A single loop or conditional body can include a return or a terminating semicolon.
+            replacement = b'{if([true][0]){throw new Error("interrupted");}' + self.data[start:end] + b"}"
+        elif mode == "statement" or target.type in {"block", "statement_block"}:
             start += int(target.type in {"block", "statement_block"})
             end = start
             # Why: A statically unreachable body loses narrowing in TypeScript and suppresses Rust diagnostics.
