@@ -608,8 +608,24 @@ def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
     assert killed(subprocess.CompletedProcess([], 101, report, launch), "cargo")
     for out, err in ((report.replace(b"failures:\n", b"failures:\n" + detail + b"\n"), launch),
                      (report, launch + detail + b"\n")):
+        remembered = []
         with pytest.raises(ValueError, match="memory pressure"):
-            killed(subprocess.CompletedProcess([], 101, out, err), "cargo")
+            killed(subprocess.CompletedProcess([], 101, out, err), "cargo", on_failure=remembered.append)
+        assert not remembered
+
+
+@pytest.mark.parametrize("check", [
+    'assert_eq!("unknown", "Memory unavailable: PressureElevated { level: Warning }");',
+    'assert_eq!("failed", "refused", "{}", "resource_refusal: Some(PressureElevated { level: Warning })");',
+    'assert_eq!("failed", "refused", "{}", r#"{"resource_refusal":{"kind":"pressure_elevated"}}"#);',
+])
+def test_a_test_expecting_pressure_can_still_detect_a_wrong_answer(tmp_path, check):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="scripted"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/lib.rs").write_text("#[test] fn scripted() { " + check + " }")
+    result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+    assert b"assertion \x60left == right\x60 failed" in result.stdout
+    assert killed(result, "cargo")
 
 
 def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
