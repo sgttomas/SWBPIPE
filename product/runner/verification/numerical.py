@@ -117,7 +117,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     separate(*tools)
     builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
     ctx = multiprocessing.get_context("spawn")
-    # Why: Each observer can work while Cargo builds the next isolated target.
+    # Why: Base and head observations can proceed while Cargo builds the isolated reader.
     with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
         checks = []
         for index, tool in enumerate(tools):
@@ -130,6 +130,8 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         comparison = extraction.compare(builds) if records_move else None
         before, _ = checks[0].result()
         after, recorded = checks[1].result()
+        if read_results:
+            observed = reader.result()
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
@@ -142,7 +144,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     added = supplemental.reconcile(before["details"]["supplemental"], after["details"]["supplemental"], transfer)
     cantilever = straight.run(builds[1])
     if read_results:
-        counts["result_reader"] = verify_reader(reader.result(), after, recorded, census)
+        counts["result_reader"] = verify_reader(observed, after, recorded, census)
     return dict(counts, recorded=dict(recorded), base=old, head=new, first_move=first_move, records_move=records_move,
                 worker=through_worker[1],
                 cantilever=cantilever,

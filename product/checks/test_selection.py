@@ -696,6 +696,8 @@ def test_packaged_declarations_reach_the_desktop_even_on_removal(generated, acti
         return change.native_readers.readers(root, graph, {source}, {name}, {}, {}, set())
 
     assert readers(asset) == {"app"}
+    assert readers(f"product/{unit}/{folder}/.json") == {"app"}
+    assert readers(f"product/{unit}/{folder}/nested/record.json") == set()
     assert readers(f"product/{unit}/tests/test.json") == set()
     assert readers(f"product/{unit}/{folder}/test.txt") == set()
 

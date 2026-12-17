@@ -91,6 +91,7 @@ class Outcome:
     failed: int = 0
     excluded: list[tuple[str, str]] = field(default_factory=list)
     harnesses: list[tuple[str, float, int]] = field(default_factory=list)
+    failed_harness: str | None = None
 
 
 _NOTICE = re.compile(r"test .+ has been running for over [0-9]+ seconds")
@@ -162,6 +163,8 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
             raise ValueError(f"missing or inconsistent Cargo summary: {summary[:160]}")
         if harness is not None:
             outcome.harnesses.append((harness, float(match[1]), ok))
+        if failed:
+            outcome.failed_harness = harness
         outcome.passed += ok
         outcome.failed += failed
         suites += 1

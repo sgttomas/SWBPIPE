@@ -41,9 +41,9 @@ helper is tested by package outside Cargo workspace membership.
 When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer or the numerical comparison driver changes,
 a third export repeats both comparisons. Cargo builds one target
-directory at a time. Each observer starts in its own fresh interpreter
-as soon as its build is ready, so observations can overlap the next
-build. The parent waits for every required report and compares the
+directory at a time. The base and head observations can run while
+Cargo builds the reader. Each observation uses a fresh interpreter.
+The parent waits for every required report and compares the
 reader's report against the clean head. Only this
 disposable build observes the final typed publication of each solve. It
 keeps the original rows as a test oracle, builds the binary holding and

@@ -4,7 +4,7 @@ from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from contextlib import ExitStack
 
 from product.reference.archive import encode
@@ -15,26 +15,35 @@ from .expected.runtime import Build
 
 class NativeComparison(unittest.TestCase):
     def test_independent_reader_starts_before_join_and_every_report_is_required(self):
-        reports = ({"details": {"annular": {}, "supplemental": {}, "suites": {"probe_digest": "same"}},
-                    "response_digest": "same"}, {"requests": 3, "cases": 5, "values": 7})
+        reports = {role: {"details": {"annular": {"origin": role}, "supplemental": {"origin": role},
+                                     "suites": {"probe_digest": "same"}}, "response_digest": "same"}
+                   for role in ("base", "head", "reader")}
+        population = {"requests": 3, "cases": 5, "values": 7}
         root, temp = Path("root"), Path("scratch")
-        for change in ("none", "missing reader", "different population", "changed publication"):
+        for change in ("none", "not selected", "both workers", "missing reader", "different population",
+                       "changed publication", "changed transfer"):
+            selected = change != "not selected"
+            transfer = change != "both workers"
             events = []
 
             def submit(task, tool, other):
                 phase = tool.root.name
                 events.append(("start", phase))
-                self.assertIs(task, {"base": numerical.observe, "head": worker.observe,
+                self.assertIs(task, {"base": numerical.observe if transfer else worker.observe, "head": worker.observe,
                                      "reader": numerical.observe_reader}[phase])
                 self.assertEqual(tool.bin, temp / (phase + "-build"))
+                if task is worker.observe:
+                    self.assertEqual(other, temp / (phase + "-app"))
 
                 def result():
                     events.append(("join", phase))
+                    if change == "changed transfer" and phase == "base":
+                        return {**reports[phase], "response_digest": "different"}, None
                     if phase != "reader":
-                        return reports
+                        return reports[phase], population if phase == "head" else None
                     if change == "missing reader":
                         raise ValueError(change)
-                    seen, count = reports
+                    seen, count = reports[phase], population
                     if change == "different population":
                         count = {**count, "values": 6}
                     if change == "changed publication":
@@ -50,32 +59,60 @@ class NativeComparison(unittest.TestCase):
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
                 stub(numerical.extraction, "closing", return_value=False)
                 stub(numerical.numbers, "introduced", return_value=False)
-                stub(numerical.prepare, "export")
+                export = stub(numerical.prepare, "export")
                 stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
-                desktop = stub(worker, "compile_app", return_value="desktop")
-                stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
+                desktop = stub(worker, "compile_app", side_effect=lambda _, directory: directory)
+                instrument = stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
                 distinct = stub(numerical, "separate")
                 assess = stub(numerical, "assess", return_value={})
                 annular = stub(numerical.annular, "reconcile")
                 supplemental = stub(numerical.supplemental, "reconcile")
                 stub(numerical.straight, "run")
-                stub(numerical.replay, "raw_refusals")
-                stub(numerical.recovery, "compare")
-                if change != "none":
+                refusals = stub(numerical.replay, "raw_refusals")
+                recovery = stub(numerical.recovery, "compare")
+                def run():
+                    return numerical.verify(root, temp, "old", "new", False, "fixed",
+                                            through_worker=(not transfer, True), read_results=selected)
+                if change not in ("none", "not selected", "both workers"):
                     error = {"missing reader": "missing reader", "different population": "reader population",
-                             "changed publication": "solve response"}[change]
-                    stack.enter_context(self.assertRaisesRegex(ValueError, error))
-                answer = numerical.verify(root, temp, "base", "head", False, "fixed",
-                                          through_worker=(False, True), read_results=True)
-                self.assertEqual(answer["result_reader"], {"recorded": 3})
-                self.assertEqual(events[:3], [("start", role) for role in ("base", "head", "reader")])
-                self.assertCountEqual(events[3:], [("join", role) for role in ("base", "head", "reader")])
+                             "changed publication": "solve response", "changed transfer": "solve response"}[change]
+                    with self.assertRaisesRegex(ValueError, error):
+                        run()
+                    if change == "missing reader":
+                        assess.assert_not_called()
+                    continue
+                answer = run()
+                roles = ["base", "head"] + (["reader"] if selected else [])
+                self.assertEqual(events[:len(roles)], [("start", role) for role in roles])
+                self.assertCountEqual(events[len(roles):], [("join", role) for role in roles])
+                self.assertEqual(pool.call_args.kwargs["max_workers"], len(roles))
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
-                desktop.assert_called_once_with(temp/"head", temp/"head-app")
-                self.assertEqual(distinct.call_count, 2)
+                programs = ["head"] if transfer else ["base", "head"]
+                self.assertEqual(desktop.call_args_list,
+                                 [call(temp/role, temp/(role + "-app")) for role in programs])
+                self.assertEqual(assess.call_args_list[0], call(reports["base"], reports["head"], "fixed", transfer=transfer))
+                for check in [refusals, recovery]:
+                    if transfer:
+                        check.assert_called_once()
+                        self.assertEqual([tool.root for tool in check.call_args.args[0]], [temp/"base", temp/"head"])
+                    else:
+                        check.assert_not_called()
+                self.assertEqual([call.args for call in export.call_args_list],
+                                 [(root, "old" if role == "base" else "new", temp/role) for role in roles])
+                self.assertEqual([tuple(tool.root.name for tool in call.args) for call in distinct.call_args_list],
+                                 list(zip(roles, roles[1:])))
+                if selected:
+                    instrument.assert_called_once_with(temp/"reader")
+                    self.assertEqual(answer["result_reader"], {"recorded": 3})
+                    assess.assert_called_with(reports["head"], reports["reader"], "fixed", transfer=True)
+                    for check in [annular, supplemental]:
+                        check.assert_called_with({"origin": "head"}, {"origin": "reader"}, True)
+                else:
+                    instrument.assert_not_called()
+                    self.assertNotIn("result_reader", answer)
                 for check in [annular, supplemental, assess]:
-                    self.assertEqual(check.call_count, 2)
+                    self.assertEqual(check.call_count, len(roles)-1)
 
     def test_a_repeat_cannot_replace_a_different_request_or_solver_mode(self):
         sparse, dense = "sparse_interactive", "dense_scrutiny"
