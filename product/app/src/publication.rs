@@ -54,7 +54,8 @@ pub(crate) fn encode(output: MechanicsEnvelope, limit: usize) -> Result<Vec<u8>,
         status,
         diagnostics,
     };
-    let labels = serde_json::to_string(&context).expect("The context contains only text and lists");
+    // Why: The context contains only text and lists, with no fallible custom serializer or map keys.
+    let labels = serde_json::to_string(&context).unwrap();
     let mut table = match Builder::with_context(results.len(), limit, labels) {
         Ok(table) => table,
         Err(error) => return Err(error),
