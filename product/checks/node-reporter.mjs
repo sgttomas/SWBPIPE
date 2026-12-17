@@ -5,6 +5,7 @@ export default async function* report(events) {
   let tests = 0;
   let total;
   let valid = true;
+  const files = [];
   for await (const { type, data } of events) {
     if (type === "test:fail" || (type === "test:pass" && (data.skip || data.todo))) {
       console.error(data.name, data.details.error ?? "skipped or pending");
@@ -16,8 +17,13 @@ export default async function* report(events) {
         counts.skipped !== 0 || counts.todo !== 0 || counts.cancelled !== 0 ||
         total !== undefined) valid = false;
     if (data.file === undefined) total = counts.tests;
-    else tests += counts.tests;
+    else {
+      tests += counts.tests;
+      files.push([data.file, counts.tests]);
+    }
   }
-  if (valid && total === tests) yield `SWBPIPE node ${total}\n`;
-  else yield "Missing or unsuccessful Node test result\n";
+  if (valid && total === tests) {
+    if (new URL(import.meta.url).searchParams.has("files")) yield JSON.stringify(files) + "\n";
+    yield `SWBPIPE node ${total}\n`;
+  } else yield "Missing or unsuccessful Node test result\n";
 }

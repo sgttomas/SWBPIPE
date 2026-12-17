@@ -462,3 +462,79 @@ test("typed",()=>{
     assert {i.site for i in issues if i.kind == "survivor"} == {
         f"product/window/tables/index.ts:2:{line.index(token)+1}" for token in ("===", '"string"')
     }
+
+def test_interruptions_preserve_guarded_uses_and_inferred_record_types(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function deliver(target?: {send():void}) {
+  if (target) target.send();
+}
+export const wrap = (point: {x:number}) => ({point});
+export function use(point: {x:number}) { return wrap(point).point.x; }
+""")
+    trial = unit / "interrupt.test.ts"
+    trial.write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {deliver,use} from "./index.js";
+test("submit",()=>{
+  let calls=0;
+  deliver();
+  deliver({send:()=>{calls++;}});
+  eq(calls,1);
+  eq(use({x:3}),3);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 2
+    assert report["mutants"] == report["killed"] == 1
+    trial.write_text("""import {test} from "node:test";
+import {deliver,use} from "./index.js";
+test("exercise without checking",()=>{
+  for (const target of [undefined,{send(){}}]) {
+    try { deliver(target); } catch {}
+  }
+  try { use({x:3}); } catch {}
+});""")
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["interruptions"] == 2 and weak["interrupted"] == 0
+    assert sum(i.kind == "interruption-survivor" for i in issues) == 2
+    assert weak["mutants"] == 1 and weak["killed"] == 0
+
+def test_nullish_trials_detect_lost_objects_and_still_distinguish_zero_and_false(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function rows(first?:string[],second?:string[]) { return first ?? second ?? []; }
+export function name(input?:string) { return input ?? ""; }
+export function count(input?:number) { return input ?? 3; }
+export function state(input?:boolean) { return input ?? true; }
+export function tag(input?:"full"|"partial") { return input ?? "partial"; }
+export function anyPresent(input?:{}) { return input ?? "missing"; }
+export function preference(a?:number, b?:number) { return a ?? b ?? 2; }
+""")
+    trial = unit / "nullish.test.ts"
+    checks = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {rows,name,count,state,tag,anyPresent,preference} from "./index.js";
+test("defaults",()=>{
+  const a=["data"], b=["other"];
+  eq(rows().length,0); eq(rows(undefined,b),b); eq(rows(a,b),a);
+  eq(name("pipe"),"pipe"); eq(name(),"");
+  eq(count(),3); eq(count(0),0);
+  eq(state(),true); eq(state(false),false);
+  eq(tag("full"),"full"); eq(tag(),"partial");
+  eq(anyPresent(),"missing"); eq(anyPresent(0),0); eq(anyPresent(false),false); eq(anyPresent(""),"");
+  eq(preference(),2); eq(preference(0,4),0); eq(preference(undefined,0),0);
+});"""
+    trial.write_text(checks)
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    selected = {(entry["site"].split(":")[-2], entry["change"]) for entry in report["results"]}
+    assert {("3", "?? to ||"), ("4", "?? to ||"), ("6", "?? to ||")} <= selected
+    assert sum(entry["change"] == "?? to ||" and ":7:" in entry["site"] for entry in report["results"]) == 2
+    targets = [entry["site"] for entry in report["results"] if entry["change"] == "always use fallback"]
+    assert len(targets) == 4 and report["mutants"] == report["killed"]
+    trial.write_text(checks.replace('eq(rows(a,b),a);', 'rows(a,b);').replace('eq(count(0),0);','count(0);'))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["mutants"] == report["mutants"]
+    assert {i.site for i in issues if i.kind == "survivor"} == {
+        "product/window/tables/index.ts:1:71",
+        next(entry["site"] for entry in report["results"] if ":3:" in entry["site"] and entry["change"] == "?? to ||"),
+    }

@@ -649,9 +649,9 @@ class Source:
         if mode == "statement" or target.type in {"block", "statement_block"}:
             start += int(target.type in {"block", "statement_block"})
             end = start
-            # Why: An unconditional panic suppresses diagnostics expected on the original statement.
+            # Why: A statically unreachable body loses narrowing in TypeScript and suppresses Rust diagnostics.
             replacement = (b'if ::core::hint::black_box(true){panic!("interrupted");}'
-                           if self.rust else b'throw new Error("interrupted");')
+                           if self.rust else b'if([true][0]){throw new Error("interrupted");}')
             if mode == "statement" and start == target.start_byte:
                 start, prefix = self.statement_start(target)
                 end = start
@@ -661,7 +661,9 @@ class Source:
                 replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
                                + self.data[start:end] + b"}")
             else:
-                replacement = b'(()=>{throw new Error("interrupted")})()'
+                # Why: Replacing the whole expression with a throw would infer never at its callers.
+                replacement = (b'([true][0]?(()=>{throw new Error("interrupted")})():('
+                               + self.data[start:end] + b'))')
         self.fallback[owner] = Mutant(start, end, replacement, line(node), node.start_point.column + 1, True)
 
     def counter_step(self, node):

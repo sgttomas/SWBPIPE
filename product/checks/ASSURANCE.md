@@ -209,6 +209,14 @@ It tests each occurrence individually, starting from the original bytes.
   An optional receiver can be treated as missing. For a record with a
   Boolean tag, a replacement can construct the other member of the union
   with its required fields.
+- A TypeScript nullish choice normally tries logical OR, grouped to
+  keep a surrounding chain legal. When OR would keep the same present
+  values, the trial evaluates the left operand once but supplies
+  `undefined` to the choice, forcing its fallback. This applies to
+  object and literal string types that admit no falsy primitive, and to
+  strings falling back to the empty string. The compiler checks whether
+  a type accepts zero, empty text, false or zero BigInt. In particular
+  `{}` can accept all four. A trial still has to compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
   by a required property with distinct string tags. The same rule covers
   `typeof` on a simple identifier whose type is exactly `string | number`.
@@ -231,8 +239,12 @@ It tests each occurrence individually, starting from the original bytes.
   a default element. For results with one of these success types it
   substitutes a successful default value. The check records interruption
   trials separately when a value replacement
-  is unavailable. Rust closure interruptions retain the original expression
-  for type inference. A panic or throw establishes execution
+  is unavailable. Rust and TypeScript expression interruptions retain
+  the original expression for type inference. In TypeScript a fresh
+  single-element array supplies a true condition at runtime. This lets
+  the compiler check the original branch and narrow values after guards
+  even though the interruption always throws first. Calls that catch the
+  exception and still pass cannot establish detection. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after
@@ -270,6 +282,16 @@ It tests each occurrence individually, starting from the original bytes.
   every selected command, including tests that read another unit's source
   as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
+- The Node reporter can supply counts by file from the same successful
+  clean run. For a changed TypeScript file such as `src/fee.ts`, the
+  checker can first run `dist/src/fee.test.js` and tests like
+  `dist/src/fee.limit.test.js` in the same unit. It uses only literal
+  paths to files that passed tests in that run. It also checks the
+  exact group separately on unchanged code. File membership and counts
+  must agree. The group must run within 20 seconds and half the mutant
+  ceiling. The mutation still gets the normal TypeScript build.
+  A valid test failure can stop the search. A pass continues into
+  every original command until a test fails or the whole plan finishes.
 
 The two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,
