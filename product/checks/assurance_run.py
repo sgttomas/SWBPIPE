@@ -371,6 +371,7 @@ class Suite:
         """Check individual targets against the clean all-features run before any fault is inserted."""
         self.feature_targets.clear()
         self.feature_detectors.clear()
+        qualified = {}
         for unit in sorted(self.changed):
             default = self.defaults[unit]
             package = inherited.package(default)
@@ -391,7 +392,8 @@ class Suite:
                 if [(target, count) for target, _, count in report.harnesses] != [(name, ran)]:
                     raise ValueError(f"{unit}: changed test population for all-features target {name}")
                 if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
-                    self.feature_targets[package, name] = command
+                    qualified[package, name] = command
+        self.feature_targets = qualified
 
     def prepare_mutations(self):
         """Check the time margin and any additional commands against the unmodified program."""

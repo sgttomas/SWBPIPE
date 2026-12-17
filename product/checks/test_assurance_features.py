@@ -66,9 +66,12 @@ def test_a_feature_failure_changes_only_the_next_search_in_the_same_source(produ
 
 
 def test_no_unchecked_target_runs_first(product):
+    manifest = product / "crates/b/Cargo.toml"
+    manifest.write_text(manifest.read_text().replace("test-optimised = false", "test-optimised = true"))
     suite = feature_suite(product, changed=(ORIGIN,))
     suite.prepare_mutations()
     ordinary, full = [cmd for _, cmd in suite.tests]
+    assert "profile.test.opt-level=2" in ordinary
     assert [cmd for cmd in cargo_runs(suite.commands) if "--no-run" not in cmd] == [
         [*ordinary, "--all-features", "--lib"]]
     write(product, {"crates/b/src/lib.rs": SOURCE.replace("{ 1 }", "{ 2 }")})
@@ -138,6 +141,23 @@ def test_feature_target_must_match_the_enabled_population_before_mutation(produc
         suite.prepare_mutations()
 
 
+def test_a_wrong_target_with_the_right_count_disqualifies_the_whole_set(product, monkeypatch):
+    suite = Suite(product, Recorder(), True, {"crates/b"}, set(), changed_paths={ORIGIN, ENTRY})
+    suite.feature_runs["b"] = [("src/lib.rs", 1, 2), ("tests/next.rs", 2, 1)]
+    commands = []
+
+    def control(cwd, cmd, mode, *, complete):
+        commands.append(cmd[-1])
+        row = ("src/lib.rs", 1, 2) if cmd[-1] == "--lib" else ("tests/other.rs", 2, 1)
+        return SimpleNamespace(harnesses=[row]), 0.01
+
+    monkeypatch.setattr(suite, "execute", control)
+    with pytest.raises(ValueError, match="changed test population.*tests/next.rs"):
+        suite.prepare_feature_targets()
+    assert commands == ["--lib", "next"]
+    assert not suite.feature_targets
+
+
 def test_feature_controls_check_the_target_and_its_ignored_tests(product):
     registry = [{"package": "b", "target": "tests/next.rs", "test": "manual", "reason": "by request",
                  "file": ENTRY, "from": "core/b/tests/next.rs"}]
@@ -149,6 +169,17 @@ def test_feature_controls_check_the_target_and_its_ignored_tests(product):
     assert suite.run("clean") == [1, 3]
     suite.prepare_mutations()
     assert suite.excluded == {("b", "tests/next.rs", "manual")}
+    lib = product.parent / ORIGIN
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 3 }"))
+    assert suite.run("mutant", origin=ORIGIN)
+    control = [*suite.defaults["crates/b"], "--all-features", "--lib"]
+    assert suite.feature_detectors[ORIGIN] == control
+    # Why: Only the full command owes the exclusion from the sibling target.
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 1 + 0 }"))
+    suite.commands.calls.clear()
+    assert not suite.run("mutant", origin=ORIGIN)
+    assert control in cargo_runs(suite.commands)
+    lib.write_text(SOURCE)
     target.write_text(target.read_text().replace("by request", "renamed"))
     with pytest.raises(ValueError, match="unsuccessful Cargo test"):
         suite.prepare_mutations()
@@ -201,7 +232,7 @@ def test_only_quick_proven_library_and_changed_integration_targets_qualify(
     paths = {ENTRY, "product/crates/b/tests/binary.rs"}
     suite = Suite(product, Recorder(mutant=limit), True, {"crates/b"}, set(), changed_paths=paths)
     suite.feature_runs["b"] = [("src/lib.rs", second, 3), ("tests/next.rs", first, 1),
-                               ("missing", 0, 1), ("tests/binary.rs", 0, 1), ("tests/empty.rs", 0, 0)]
+                               ("missing", 1, 1), ("tests/binary.rs", 1, 1), ("tests/empty.rs", 1, 0)]
     suite.targets["b", "tests/binary.rs"] = ["--bin", "other"]
     suite.targets["b", "tests/empty.rs"] = ["--lib"]
     checked = []
