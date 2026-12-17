@@ -55,7 +55,10 @@ pub(crate) fn encode(output: MechanicsEnvelope, limit: usize) -> Result<Vec<u8>,
         diagnostics,
     };
     let labels = serde_json::to_string(&context).expect("The context contains only text and lists");
-    let mut table = Builder::with_context(results.len(), limit, labels)?;
+    let mut table = match Builder::with_context(results.len(), limit, labels) {
+        Ok(table) => table,
+        Err(error) => return Err(error),
+    };
     for item in results {
         table.push(record(item))?;
     }

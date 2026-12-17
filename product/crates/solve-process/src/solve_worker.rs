@@ -398,8 +398,10 @@ fn workload(raw: Vec<u8>, task: WorkerTask, publish: crate::Publish, limit: usiz
     }
     let request: serde_json::Value = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
     drop(raw);
-    let result = swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode)?;
-    publish(result, limit)
+    match swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode) {
+        Ok(result) => publish(result, limit),
+        Err(error) => Err(error),
+    }
 }
 
 // ---------------------------------------------------------------------------
