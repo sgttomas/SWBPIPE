@@ -1,6 +1,25 @@
 import { example, assert, client, render, screen, ready, fireEvent, page, row, click, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 
+example("the selection identifies the component even when reactions share a quantity and place", async () => {
+  const rows = ["Fy", "Mz", ""].map((component, index) => ({
+    ...row(index),
+    cells: ["Support reaction component", "fixed", "load_case:east", "node", "global", component,
+      "-700.000", index === 0 ? "N" : "N*m", "-700", "support_reaction_component_v2", "row-" + index],
+  }));
+  const {props} = await client(() => page({rows, total:rows.length}));
+  render(<ResultsPanel {...props}/>);
+  const [, force, moment, unnamed] = within(await ready()).getAllByRole("row");
+  const component = () => screen.getByLabelText("Component").textContent;
+  assert.equal(component(), "Fy");
+  fireEvent.click(moment);
+  assert.equal(component(), "Mz");
+  fireEvent.click(unnamed);
+  assert.equal(component(), "Unstated");
+  fireEvent.click(force);
+  assert.equal(component(), "Fy");
+});
+
 example("navigate signed rows by position, by click and by arrows and move through native pages", async () => {
   const {props,calls} = await client((_, {query}) => page({
     total:10, offset:query.offset,
