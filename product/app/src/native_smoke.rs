@@ -407,9 +407,11 @@ pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Resul
     session.supply_cantilever()
 }
 
+const CANTILEVER: &str = include_str!("../tests/fixtures/supplied-model.json");
+
 pub(crate) fn opening_model() -> Result<crate::Model, String> {
     if native_smoke_plan().is_ok_and(|plan| plan["supplied"] == "cantilever") {
-        crate::Model::open(include_str!("../tests/fixtures/supplied-model.json"))
+        crate::Model::open(CANTILEVER)
             .map_err(|_| "Invalid supplied cantilever".into())
     } else {
         Ok(crate::blank())

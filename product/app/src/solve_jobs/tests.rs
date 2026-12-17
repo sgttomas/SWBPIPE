@@ -24,6 +24,20 @@ fn queued() -> (SolveJobRegistry, Receiver<Task>) {
     (registry, take)
 }
 
+#[cfg(feature = "native-smoke")]
+#[test]
+fn supplying_a_table_never_enqueues_a_worker_or_announces_invalid_bytes() {
+    let (jobs, tasks) = queued();
+    let original = jobs.pool_status();
+    let error = jobs
+        .supply_table(1, "state".into(), vec![0; 128])
+        .unwrap_err();
+    assert_eq!(error, "The supplied result could not be published");
+    assert!(tasks.try_recv().is_err());
+    assert_eq!(jobs.table().counts().retained, 0);
+    assert_eq!(jobs.pool_status().reserved_bytes, original.reserved_bytes);
+}
+
 fn submit(jobs: &SolveJobRegistry, revision: u64) -> SolveJobStartReceipt {
     jobs.start(
         b"{}",

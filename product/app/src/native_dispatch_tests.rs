@@ -47,6 +47,55 @@ fn slot() -> &'static OnceLock<Capabilities> {
     Box::leak(Box::new(OnceLock::new()))
 }
 
+#[cfg(feature = "native-smoke")]
+#[test]
+fn only_the_named_window_trial_can_install_the_fixed_table() {
+    const RUN: &str = "SWBPIPE_TEST_SUPPLIED_CASE";
+    if let Ok(choice) = std::env::var(RUN) {
+        let session = desktop(
+            slot(),
+            Capabilities::installed(),
+            SolveJobRegistry::native(),
+            Bindings::new(),
+        )
+        .unwrap();
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        app.manage(session.clone());
+        let result = native_smoke::native_smoke_supplied(app.state::<Desktop>());
+        if choice == "cantilever" {
+            let id = result.unwrap();
+            let saved = session.solved(&id, 1).unwrap();
+            assert_eq!(saved.state, session.current().1.state_id());
+            assert!(native_smoke::native_smoke_supplied(app.state::<Desktop>()).is_err());
+        } else {
+            assert_eq!(session.current().1.state_id(), blank().state_id());
+            assert_eq!(
+                result.unwrap_err(),
+                "The window plan did not request supplied results"
+            );
+            assert!(session.supply_cantilever().is_err());
+        }
+        return;
+    }
+    for name in ["cantilever", "other"] {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("only_the_named_window_trial_can_install_the_fixed_table")
+            .env(RUN, name)
+            .env(
+                "SWBPIPE_NATIVE_SMOKE_PLAN",
+                json!({"supplied":name}).to_string(),
+            )
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+        assert!(String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+    }
+}
+
 #[test]
 fn one_catalogue_and_one_session_serve_the_installed_handler_and_the_host() {
     let list = slot();
