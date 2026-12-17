@@ -17,6 +17,13 @@ from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict
 # Why: Targets this quick in total in the clean run cost little to try before the whole plan.
 FIRST_STOP = 20
 
+# Why: A worker can report elevated pressure as the cause of a failed request for a larger grant.
+PRESSURE_OBJECT = rb'(?:Object\s*)?\{\s*"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
+HOST_PRESSURE = re.compile(
+    rb'(?:Memory unavailable|resource_refusal|queue_reason|last_refusal|refusal|cause):\s*(?:Some\(\s*)?PressureElevated\b'
+    rb'|"(?:resource_refusal|queue_reason|last_refusal|refusal|cause)"\s*:\s*' + PRESSURE_OBJECT
+)
+
 
 class Commands:
     def __init__(self, budget=18000, *, build=1800, test=1800, mutant=1800):
@@ -154,6 +161,33 @@ def window_files(cwd, result):
     return files
 
 
+def pressure_refusal(result):
+    """Inspect the failed Cargo target, excluding compiler diagnostics and earlier targets."""
+    stdout = re.split(rb"(?m)^test result: ok\. .*finished in [\d.]+s\r?$", result.stdout)[-1]
+    stderr = re.split(rb"(?m)^[ \t]*(?:Running |Doc-tests ).*$", result.stderr)[-1]
+    for stream in (stdout, stderr):
+        if b"PressureElevated" not in stream and b"pressure_elevated" not in stream:
+            continue
+        for failure in re.split(rb"(?m)^---- .* stdout ----\r?$", stream):
+            text = re.sub(rb'\\+"', b'"', failure)
+            # Why: An equality test can require a refusal. Its expected value is not a report from the host.
+            sides = re.search(rb"(?m)^[ \t]+left: (.*)\r?\n[ \t]+right: (.*)$", text)
+            if sides and b"assertion `left == right` failed" in text[:sides.start()]:
+                expected = sides[2].strip()
+                if b"PressureElevated" in expected or b"pressure_elevated" in expected:
+                    continue
+                text = text[:sides.end(1)]
+                if expected in (b'"refused"', b'String("refused")', b'Some("refused")', b'Refused'):
+                    text = sides[1]
+                if re.match(rb"Some\(\s*PressureElevated\b", sides[1]):
+                    return True
+                if expected in (b"Null", b"None") and re.match(PRESSURE_OBJECT, sides[1]):
+                    return True
+            if HOST_PRESSURE.search(text):
+                return True
+    return False
+
+
 def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
@@ -167,6 +201,8 @@ def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
         except ValueError:
             report = None
         if report and result.returncode and report.failed:
+            if pressure_refusal(result):
+                raise ValueError("host memory pressure during Rust mutation test")
             if on_failure is not None and report.failed_harness is not None:
                 on_failure(report.failed_harness)
             return True

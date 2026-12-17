@@ -545,6 +545,56 @@ def support_rebuild(product, name="quick"):
         manifest.write('[package.metadata.swbpipe]\nordinary-rebuild = ' + json.dumps([name]) + '\n')
 
 
+def test_pressure_in_a_build_warning_does_not_displace_a_level_zero_detection(product):
+    support_rebuild(product)
+    origin = "product/crates/a/src/lib.rs"
+    source = LIB + 'fn example() { let _ = "Memory unavailable: PressureElevated { level: Warning }"; }\n'
+    write(product, {"crates/a/src/lib.rs": source,
+                    "crates/a/tests/quick.rs": "#[test] fn exact() { assert_eq!(a::value(), 1); }\n"})
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    suite.prepare_mutations()
+    assert suite.rebuilds
+    write(product, {"crates/a/src/lib.rs": source.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+
+
+def test_only_the_failed_target_can_report_pressure(product):
+    origin = "product/crates/a/src/lib.rs"
+    first = '''#[test] fn sample() {
+        use std::io::Write;
+        std::io::stderr().write_all(b"Memory unavailable: PressureElevated { level: Warning }\\n").unwrap();
+    }'''
+    second = '''#[test] fn response() {
+        if a::value() == 3 {
+            panic!("{}", "resource_refusal: Some(WorkerGrowthRefused { cause: PressureElevated { level: Warning } })");
+        }
+        assert_eq!(a::value(), 1);
+    }'''
+    write(product, {"crates/a/tests/quick.rs": first, "crates/a/tests/slow.rs": second})
+    changed = {f"product/crates/a/tests/{name}.rs" for name in ("quick", "slow")}
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths=changed)
+    assert suite.run("clean") == [2, 1]
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (2., 1)
+    first_group = next(iter(suite.stops(origin)))[1]
+    assert first_group[-4:] == ["--test", "quick", "--test", "slow"]
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "3 }")})
+    with pytest.raises(ValueError, match="memory pressure"):
+        suite.run("mutant", origin=origin)
+    assert not suite.detectors
+    suite.timings["a", "tests/slow.rs"] = (assurance_run.FIRST_STOP, 1)
+    assert suite.regression("crates/a", "tests/slow.rs")
+    with pytest.raises(ValueError, match="memory pressure"):
+        suite.run("mutant", origin=origin)
+    assert not suite.detectors
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+    assert suite.detectors[origin, "a"] == "tests/slow.rs"
+
+
 def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(product):
     support_rebuild(product)
     commands = Recorder()
