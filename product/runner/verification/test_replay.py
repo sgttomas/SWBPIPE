@@ -141,13 +141,14 @@ class ResultReaderTests(unittest.TestCase):
               patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
               patch.object(numerical,"run") as run):
             trace = Path(folder) / "reads"
-            def exercise(*args):
+            def exercise(*args, prepared):
+                self.assertEqual(prepared, Path(folder) / "inputs" / "large")
                 trace.write_text("4 2 4\n")
                 return {"observed_requests": 2}
             run.side_effect = exercise
             trace.write_text("9 3 9\n")
             with self.assertRaisesRegex(ValueError, "missing solver observations"):
-                numerical.observe_reader(Mock(),trace)
+                numerical.observe_reader(Mock(), trace, Path(folder) / "inputs" / "large")
 
     def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
         with TemporaryDirectory() as folder:

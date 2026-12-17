@@ -117,6 +117,29 @@ class NativeComparison(unittest.TestCase):
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, len(roles)-1)
 
+    def test_generation_overlaps_builds_and_its_failure_stops_the_comparison(self):
+        barrier = Barrier(2, timeout=5)
+
+        def generate_inputs(destination):
+            barrier.wait()
+            raise ValueError("incomplete generated inputs")
+
+        def build(source, destination):
+            if source.name == "base":
+                barrier.wait()
+            return destination
+
+        with (patch.object(numerical.extraction, "closing", return_value=False),
+              patch.object(numerical.numbers, "introduced", return_value=False),
+              patch.object(numerical.prepare, "export"),
+              patch.object(numerical.prepare, "compile_runner", side_effect=build),
+              patch.object(numerical, "separate"),
+              patch.object(generate, "generate", side_effect=generate_inputs),
+              patch.object(numerical, "ProcessPoolExecutor") as observations,
+              self.assertRaisesRegex(ValueError, "incomplete generated inputs")):
+            numerical.verify(Path("repo"), Path("work"), "base", "head", False, "census")
+        observations.assert_not_called()
+
     def test_a_repeat_cannot_replace_a_different_request_or_solver_mode(self):
         sparse, dense = "sparse_interactive", "dense_scrutiny"
         rows = [

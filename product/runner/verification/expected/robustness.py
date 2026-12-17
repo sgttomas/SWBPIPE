@@ -10,7 +10,7 @@ from pathlib import Path
 
 from product.reference.direct.inventory import REFERENCE, ROBUST, SOLVE
 
-from .generate import generate
+from .generate import private_models
 from . import deferred
 from .binding import published
 from .live import agreed, judge
@@ -126,9 +126,9 @@ def run_pair(tools, programs, large, raw, mode, parity):
     return values
 
 
-def check(report, tools, fixtures, target):
+def check(report, tools, fixtures, target, prepared=None):
     programs = [build(t, target) for t in tools]
-    large = generate(target)
+    large = private_models(target, prepared)
     outcomes = []
     recovered = {}
     outside = json.loads((REFERENCE / ROBUST / "absolute_range_rows.json").read_bytes())

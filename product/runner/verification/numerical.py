@@ -1,6 +1,6 @@
 """Check the change on two fresh product builds. Keep unmet engineering results visible."""
 import argparse
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import json
 import multiprocessing
 import os
@@ -9,7 +9,7 @@ import tempfile
 
 from product.checks import changeset, structure
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
-from .expected import annular, live, supplemental
+from .expected import annular, generate, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
@@ -38,13 +38,13 @@ def comparison(root, event, base, head):
     return first, new, True
 
 
-def observe(tool, head):
+def observe(tool, head, prepared):
     """One fresh interpreter per build keeps each reader's process state private."""
     os.chdir(tool.root)
     quantities = None
     if head:
         quantities = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
-    return run(freeze(), (tool,), FAMILIES), quantities
+    return run(freeze(), (tool,), FAMILIES, prepared=prepared), quantities
 
 
 def separate(left, right):
@@ -64,25 +64,25 @@ def check_publications(before, after):
     require(original and original == candidate, "changed or missing raw benchmark at transfer")
 
 
-def observe_reader(tool, trace):
+def observe_reader(tool, trace, prepared=None):
     os.chdir(tool.root)
     bound = replay.recorded(replay.Build(tool.root, tool.bin, False), live.present_metadata(), jobs=2)
     recorded = result_reader.readings(trace, bound["requests"])
     require(recorded["solves"] == bound["requests"], "one reader observation per recorded request required")
     trace.rename(trace.with_name("recorded-reads"))
-    references = run(freeze(), (tool,), FAMILIES)
+    references = run(freeze(), (tool,), FAMILIES, prepared=prepared)
     independent = result_reader.readings(trace, references["observed_requests"])
     return references, bound, dict(recorded=recorded, independent=independent)
 
 
-def start_reader(root, folder, revision, clean, pool):
+def start_reader(root, folder, revision, clean, pool, prepared):
     source = folder / "reader"
     prepare.export(root, revision, source)
     trace = result_reader.instrument(source)
     profile = prepare.compile_runner(source, folder / "reader-build")
     tool = Build(source, profile, False)
     separate(clean, tool)
-    return pool.submit(observe_reader, tool, trace)
+    return pool.submit(observe_reader, tool, trace, prepared)
 
 
 def verify_reader(result, after, recorded, census):
@@ -108,13 +108,17 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     transfer = first_move or records_move or through_worker == (False, True)
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)
-    tools = []
-    for label, revision in (("base", old), ("head", new)):
-        source = folder / label
-        prepare.export(root, revision, source)
-        profile = prepare.compile_runner(source, folder / (label + "-build"))
-        tools.append(Build(source, profile, False))
-    separate(*tools)
+    # Why: The independent generator reads only the fixed reference, so it can run during compilation.
+    with ThreadPoolExecutor(max_workers=1) as inputs:
+        models = inputs.submit(generate.generate, folder / "inputs")
+        tools = []
+        for label, revision in (("base", old), ("head", new)):
+            source = folder / label
+            prepare.export(root, revision, source)
+            profile = prepare.compile_runner(source, folder / (label + "-build"))
+            tools.append(Build(source, profile, False))
+        separate(*tools)
+        prepared = models.result()
     builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
     ctx = multiprocessing.get_context("spawn")
     # Why: Base and head observations can proceed while Cargo builds the isolated reader.
@@ -123,10 +127,10 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         for index, tool in enumerate(tools):
             if through_worker[index]:
                 program = worker.compile_app(tool.root, folder / (tool.root.name + "-app"))
-                checks.append(pool.submit(worker.observe, tool, program))
+                checks.append(pool.submit(worker.observe, tool, program, prepared))
             else:
-                checks.append(pool.submit(observe, tool, index == 1 and not records_move))
-        reader = start_reader(root, folder, new, tools[1], pool) if read_results else None
+                checks.append(pool.submit(observe, tool, index == 1 and not records_move, prepared))
+        reader = start_reader(root, folder, new, tools[1], pool, prepared) if read_results else None
         comparison = extraction.compare(builds) if records_move else None
         before, _ = checks[0].result()
         after, recorded = checks[1].result()

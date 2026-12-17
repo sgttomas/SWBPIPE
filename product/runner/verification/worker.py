@@ -185,12 +185,12 @@ def check_entries(rows, regular, typed):
                 require((key, mode) in typed, f"missing typed physics request {key} in {mode}")
 
 
-def observe(tool, programs):
+def observe(tool, programs, prepared=None):
     os.chdir(tool.root)
     with ExitStack() as stack:
         workers = Workers(programs, stack)
         recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
-        report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES)
+        report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES, prepared=prepared)
         regular = set.union(*(host.observed for host in workers.regular))
         check_entries(inventory(), regular, workers.typed.observed)
         print("Distinct application worker inputs by mode", len(regular),

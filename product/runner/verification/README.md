@@ -38,6 +38,20 @@ The candidate also runs every bound case through the public runner
 and the recorded comparison. The mechanics benchmark's user-loads
 helper is tested by package outside Cargo workspace membership.
 
+The maintained robustness generator reads the same frozen inputs for
+every observer. Run it once in a fresh directory during the two runner
+builds. Check its complete output before starting the observations.
+Each observer takes a private copy and checks every generated file and
+both hashes for each of the twelve large models again. It then runs
+its own kernel probes, cases, controls and comparisons. No result or
+compiled product is shared. A separate invocation starts afresh.
+
+On the desktop path run the direct entry alongside its matching worker
+request. The recorded cases still use two ordinary hosts and the typed
+entry keeps its own host. Always join the direct result for that same
+request and mode, including when the worker fails. Compare the original
+bytes or complete response envelope before returning a worker answer.
+
 When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer or the numerical comparison driver changes,
 a third export repeats both comparisons. Cargo builds one target
