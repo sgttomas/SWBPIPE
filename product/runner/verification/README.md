@@ -56,6 +56,10 @@ When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer or the numerical comparison driver changes,
 a third export repeats both comparisons. At most two release builds run
 at once. The base and head runners use separate exports and targets.
+While the generator runs, each runner build uses half the remaining
+processor count after allowing one for generation, rounded down with
+a minimum of one Cargo job. An explicit `CARGO_BUILD_JOBS` still takes
+precedence. This scheduling applies only to the initial pair of runners.
 Once both runners and the generated inputs are verified, each required
 application builds in its own target. A completed build must succeed
 before its slot can pass to the isolated reader. A failed build stops

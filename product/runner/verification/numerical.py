@@ -88,11 +88,15 @@ def compile_reader(root, folder, revision, clean):
 
 def compile_pair(compiler, root, folder, old, new):
     """Keep each runner bound to its own revision even when the head finishes first."""
+    # Why: Two full sets of compiler jobs can starve the generator on a small machine.
+    jobs = None
+    if "CARGO_BUILD_JOBS" not in os.environ:
+        jobs = max(1, ((os.process_cpu_count() or 1) - 1) // BUILD_SLOTS)
     runners = []
     for label, revision in (("base", old), ("head", new)):
         source = folder / label
         prepare.export(root, revision, source)
-        profile = compiler.submit(prepare.compile_runner, source, folder / (label + "-build"))
+        profile = compiler.submit(prepare.compile_runner, source, folder / (label + "-build"), jobs=jobs)
         runners.append((source, profile))
     tools = [Build(source, profile.result(), False) for source, profile in runners]
     separate(*tools)
