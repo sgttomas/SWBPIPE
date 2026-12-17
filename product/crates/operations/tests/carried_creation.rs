@@ -540,14 +540,15 @@ fn history_keeps_the_sources_of_columns_carried_into_new_rows() {
     let rename = json!({"id":"name","operation":"rename_node",
         "arguments":{"target":"origin","values":{"name":"Inlet"}}})
     .to_string();
-    // The pipe starts at -0.0 degC. Undo may not replace a carried +0.0 with that value.
-    let change = json!({"id":"temperature","operation":"set_field","arguments":{
+    let positive_zero = json!({"id":"temperature","operation":"set_field","arguments":{
         "record":"pipe","target":"pipe","values":{"installation_temperature":{"value":0.0,"unit":"degC"}}}});
     let pressure = json!({"id":"pressure","operation":"update_condition_set","arguments":{
         "record":"operating_values","target":"hot-source","values":{"pressure":{"value":210,"unit":"kPa"}}}});
     let rows = json!([branch("end"), condition("cold"), condition("hot")]).to_string();
-    for (edit, dependent, expected) in [(change, "new", 0.0_f64), (pressure, "hot-next", -0.0_f64)]
-    {
+    for (edit, dependent, expected) in [
+        (positive_zero, "new", 0.0_f64),
+        (pressure, "hot-next", -0.0_f64),
+    ] {
         let setup = edit.to_string();
         for actor in AUTHORS {
             let mut history = History::new(start.clone());
