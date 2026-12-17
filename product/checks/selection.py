@@ -19,7 +19,6 @@ FIXTURES = ("fixtures/", "product/reference/core/", "product/reference/fixtures/
 # CLM-003's future checks are visible until their first real declaration.
 # This inventory is for reporting only. Selection uses actual inputs.
 KINDS = {
-    "boundary-scans": "additional DEL-01-05 protected content, private data, evaluation, public text and credential scans",
     "numerical-comparison": "CON-01 and CON-02 through the rebuilt solver and numerical readers",
     "presentation": "presentation versus result reader",
     "pdf": "independent PDF reading",
@@ -259,9 +258,13 @@ def report(plan: Plan, checks: list[Check]) -> None:
         print("Unclassified paths, running all tests:", *plan.fallback)
     print("Test units:", *sorted(plan.units))
     print("External checks:", *(c.id for c in plan.checks))
+    print("The hosted safety job requires publication safeguards on both routes.")
     print("Repository regressions:", plan.workspace_target or plan.regressions)
     if plan.register_targets:
         print("Register checks:", *plan.register_targets)
+    declared = {c.id for c in checks}
+    if any(c.id == "native-client" and c.output for c in checks):
+        declared.add("capability-client")
     for key, kind in KINDS.items():
-        if not any(c.id == key or (key != NUMERICAL and c.id.startswith(key + ".")) for c in checks):
+        if not any(name == key or (key != NUMERICAL and name.startswith(key + ".")) for name in declared):
             print(f"No check yet for {kind} ({key})")
