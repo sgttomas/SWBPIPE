@@ -264,10 +264,17 @@ It tests each occurrence individually, starting from the original bytes.
   for a void call. A single literal return type, null, undefined or a
   type with no supported replacement gets an interruption only. This
   requires one call signature without type parameters, an explicit
-  receiver, a type predicate, constructors or extra properties.
-  If a changed import has no suitable binding the file still lacks
-  mutation evidence and the run fails. The normal compile and test
-  verdicts apply to every trial.
+  receiver, a type predicate, constructors, index signatures or extra
+  properties. A simple type or namespace sharing the function name
+  keeps its type bindings. Constructors, generic classes, enums and
+  records with symbol keys cannot be replaced by plain object literals.
+
+  A trial of one function cannot supply evidence for a neighbouring
+  default import, constant or other unsupported runtime binding.
+  Every selected runtime binding in every changed declaration must
+  qualify. Otherwise this fallback supplies no evidence, the ordinary
+  review gate remains unavailable and a full mutation run fails.
+  The normal compile and test verdicts apply to every trial.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after
   selection is a check failure. A failing child test with its reported

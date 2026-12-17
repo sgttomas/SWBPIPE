@@ -292,11 +292,14 @@ class Source:
         providers = set()
         controls = []
         trials = []
-        for declaration, specifier, name, last, module, end, forwarded, replacement, interruption in bindings:
+        for declaration, specifier, name, last, module, end, trial in bindings:
             if not 0 <= declaration <= specifier <= name < last <= module < end <= len(self.data):
                 raise ValueError(f"{self.path}: invalid import span")
             if self.lines.isdisjoint(range(row(specifier), row(last - 1) + 1)) and row(module) not in self.lines:
                 continue
+            if trial is None:
+                return
+            forwarded, replacement, interruption = trial
             providers.add(declaration)
             column = name - self.data.rfind(b"\n", 0, name)
             controls.append(Mutant(name, end, forwarded.encode(), row(name), column, label="import"))

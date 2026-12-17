@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from product.checks import assurance
+from product.checks import assurance, changeset, policy, structure
 from product.checks.test_assurance_trials import commit, seed
 
 
@@ -155,7 +155,12 @@ test("identity",()=>strictEqual(exposed(),get));
     '{\n  generic,\n  get\n}',
 ])
 def test_an_unsupported_binding_cannot_hide_beside_a_checked_function(tmp_path, other):
-    seed(Path(__file__).resolve().parents[2], tmp_path)
+    root = Path(__file__).resolve().parents[2]
+    seed(root, tmp_path)
+    record = tmp_path / structure.RECORD
+    record.write_text(record.read_text().replace("`product/window/tables/` | planned",
+                                                  "`product/window/tables/` | built"))
+    (tmp_path / policy.MAP).write_bytes((root / policy.MAP).read_bytes())
     unit = tmp_path / "product/window/tables"
     sources = unit / "src"
     sources.mkdir(exist_ok=True)
@@ -177,6 +182,9 @@ test("only the ordinary function",()=>strictEqual(value(),1));
     base = commit(tmp_path)
     source.write_text(code.replace("original.js", "next.js"))
     head = commit(tmp_path)
+    raw = changeset.between(tmp_path, base, head)
+    assert policy.evaluate(tmp_path, base, head, raw, target=base)["ordinary_candidate"] == {
+        "module": "MOD-24", "implementation": ["product/window/tables/src/widget.ts"], "new_tests": []}
     summary, _ = assurance.assess(tmp_path, "pull_request", base, head)
     assert summary["ordinary_review_gate"] is None
     with pytest.raises(ValueError, match="widget.ts: no applicable mutation evidence"):
