@@ -290,17 +290,23 @@ class Source:
             return self.data.count(b"\n", 0, pos) + 1
 
         providers = set()
+        controls = []
         trials = []
-        for declaration, specifier, name, last, module, end, replacement, interruption in bindings:
+        for declaration, specifier, name, last, module, end, trial in bindings:
             if not 0 <= declaration <= specifier <= name < last <= module < end <= len(self.data):
                 raise ValueError(f"{self.path}: invalid import span")
             if self.lines.isdisjoint(range(row(specifier), row(last - 1) + 1)) and row(module) not in self.lines:
                 continue
+            if trial is None:
+                return
+            forwarded, replacement, interruption = trial
             providers.add(declaration)
-            trials.append(Mutant(name, end, replacement.encode(), row(name),
-                                 name - self.data.rfind(b"\n", 0, name), interruption,
+            column = name - self.data.rfind(b"\n", 0, name)
+            controls.append(Mutant(name, end, forwarded.encode(), row(name), column, label="import"))
+            trials.append(Mutant(name, end, replacement.encode(), row(name), column, interruption,
                                  "interrupt imported function" if interruption else "replace imported function"))
         if providers == self.changed_imports:
+            self.controls.extend(controls)
             self.mutants.extend(trials)
 
     def finish(self, inferred=None):
