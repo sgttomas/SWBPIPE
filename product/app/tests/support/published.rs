@@ -14,6 +14,7 @@ pub fn read(saved: &SolveBytes, kinds: Arc<Kinds>) -> (Value, Vec<Row>) {
     let context: Value = serde_json::from_str(saved.context()).unwrap();
     let rows = saved
         .with_reader(kinds, |held| {
+            assert_eq!(held.bytes(), saved.bytes());
             let mut rows = Vec::new();
             let mut groups = BTreeMap::new();
             let limit = 127;
