@@ -75,7 +75,7 @@ class Host:
         )
         self.replies = Queue()
         self.revision = 0
-        self.early_eof = False
+        self.awaiting_reply = False
         self.observed = set()
         self.reader = Thread(target=self.receive, daemon=True)
         self.reader.start()
@@ -90,34 +90,50 @@ class Host:
             self.replies.put(None)
 
     def solve(self, raw, mode):
+        require(not self.awaiting_reply, f"worker stopped at revision {self.revision}")
         self.revision += 1
         token = str(self.revision).encode()
         message = b"[" + token + b"," + encode(mode) + b"," + raw + b"]\n"
+        self.awaiting_reply = True
         self.proc.stdin.write(message)
         self.proc.stdin.flush()
         try:
             answer = self.replies.get(timeout=620)
         except Empty as error:
             raise ValueError(f"worker timed out at revision {self.revision}") from error
-        if answer is None:
-            self.early_eof = True
+        self.awaiting_reply = answer is None
         require(answer and answer.startswith(token + b" "), f"no worker answer for revision {self.revision} in {mode}")
         self.observed.add((identity(json.loads(raw)), mode))
         return answer.partition(b" ")[2]
 
     def close(self):
         try:
-            self.proc.stdin.close()
+            try:
+                self.proc.stdin.close()
+            except BrokenPipeError:
+                # Why: A buffered write can fail again on close. Wait for the child's actual status.
+                self.awaiting_reply = True
             code = self.proc.wait(timeout=30)
             self.reader.join(timeout=5)
             require(code == 0, f"exit status {code}")
-            require(self.revision and not self.early_eof, "missing native comparison")
+            require(self.revision and not self.awaiting_reply, "missing native comparison")
             require(self.replies.get(timeout=5) is None, "extra native comparison")
         finally:
             if self.proc.poll() is None:
                 self.proc.kill()
                 self.proc.wait()
             self.proc.stdout.close()
+
+
+def forward(diagnostics):
+    if diagnostics.seek(0, os.SEEK_END):
+        diagnostics.seek(0)
+        if hasattr(sys.stderr, "buffer"):
+            shutil.copyfileobj(diagnostics, sys.stderr.buffer)
+        else:
+            for line in diagnostics:
+                sys.stderr.write(line.decode(errors="backslashreplace"))
+        sys.stderr.flush()
 
 
 def finish_host(host, label, diagnostics, exc_type, failure, traceback):
@@ -129,13 +145,16 @@ def finish_host(host, label, diagnostics, exc_type, failure, traceback):
         tail = diagnostics.read().decode(errors="replace").strip()
         message = f"{label} at revision {host.revision}: {type(error).__name__}: {error} {tail}".rstrip()
         if failure is None:
-            raise ValueError(message) from error
+            failure = ValueError(message)
+            raise failure from error
         failure.add_note(message)
     finally:
-        if diagnostics.seek(0, os.SEEK_END):
-            diagnostics.seek(0)
-            shutil.copyfileobj(diagnostics, sys.stderr.buffer)
-            sys.stderr.buffer.flush()
+        try:
+            forward(diagnostics)
+        except Exception as error:
+            if failure is None:
+                raise
+            failure.add_note(f"{label} stderr forwarding failed: {error}")
 
 
 class Workers:
@@ -172,7 +191,8 @@ class Workers:
             try:
                 reference.result()
             except Exception as error:
-                failure.add_note(f"Direct comparison also failed: {type(error).__name__}: {error}")
+                detail = str(error).encode(errors="replace")[:256].decode(errors="ignore")
+                failure.add_note(f"Direct comparison also failed: {type(error).__name__}: {detail}")
             raise
         return observed, reference.result()
 

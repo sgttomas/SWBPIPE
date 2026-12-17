@@ -54,7 +54,10 @@ bytes or complete response envelope before returning a worker answer.
 If a host fails, keep the first observation error and attach any cleanup
 failures with the build, host slot and revision. Each host's stderr is
 forwarded in full at shutdown. The last 512 bytes also accompany a host
-failure so a later traceback cannot push them out of the job's log tail.
+failure. A simultaneous direct error contributes up to 256 bytes of
+detail to leave room for the native error in the job's log tail.
+After a broken pipe, timeout or premature end of output, no further
+request advances that host's revision. Cleanup waits for its exit status.
 
 When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer, the numerical comparison driver or the
