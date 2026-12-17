@@ -29,13 +29,18 @@ function constant(type) {
 }
 
 function orKeepsPresentValues(checker, type, fallback) {
+  while (ts.isParenthesizedExpression(fallback)) fallback = fallback.expression;
   const parts = type.isUnion() ? type.types : [type];
   const present = parts.filter(t => !(t.flags & nullable));
   const falsy = [checker.getStringLiteralType(""), checker.getNumberLiteralType(0), checker.getFalseType(),
     checker.getBigIntLiteralType({negative: false, base10Value: "0"})];
   return present.length > 0 && present.every(t => {
     if (t.flags & flags.StringLike && ts.isStringLiteralLike(fallback) && fallback.text === "") return true;
-    return (t.flags & (flags.Object | flags.Literal)) && !falsy.some(v => checker.isTypeAssignableTo(v, t));
+    if (t.flags & flags.BooleanLike && fallback.kind === ts.SyntaxKind.FalseKeyword) return true;
+    const object = flags.Object | flags.NonPrimitive;
+    const candidate = (t.flags & (object | flags.Literal | flags.TemplateLiteral)) ||
+      (t.isIntersection() && t.types.every(part => part.flags & object));
+    return candidate && !falsy.some(v => checker.isTypeAssignableTo(v, t));
   });
 }
 
@@ -248,8 +253,11 @@ function inspect(source, checker, bytes) {
       const rightType = checker.getTypeAtLocation(right);
       if (op === "??") {
         if (orKeepsPresentValues(checker, leftType, right)) {
-          // Why: Read the original value once and retain its inferred type while forcing the fallback.
-          replace(token, node, "([(" + value(left) + "), void 0][1] ?? (" + value(right) + "))", "always use fallback");
+          // Why: The generic parameter carries the surrounding type back to callbacks and literal choices.
+          const read = /\.[cm]?tsx?$/.test(source.fileName)
+            ? "(<T,>(_value:T|null|undefined):T|undefined=>void 0)(" + value(left) + ")"
+            : "[(" + value(left) + "), void 0][1]";
+          replace(token, node, "(" + read + " ?? (" + value(right) + "))", "always use fallback");
         } else {
           // Why: A surrounding nullish expression cannot mix with an unparenthesised logical OR.
           replace(token, node, "((" + value(left) + ") || (" + value(right) + "))", "?? to ||");
