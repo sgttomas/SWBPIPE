@@ -30,10 +30,18 @@ def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
 class RecordedReplayTests(unittest.TestCase):
     def setUp(self):
         self.build = SimpleNamespace(root=Path("export"))
-        self.rows = [dict(id=key, group=group) for key, group in zip("abcd", ("G1","G2","G3",None))]
-        self.models = {key: {"model": key} for key in "abcd"}
-        self.records = [dict(request=key, case=index, values=[dict(required=True, value=0.5)], rcond=index+0.1)
-                        for index,key in enumerate("aabc")]
+        groups = ("G1", "G2", "G3", "G4", "none", None)
+        self.rows = [dict(id=key, group=group) for key, group in zip("abcdef", groups, strict=True)]
+        self.models = {row["id"]: {"model": row["id"]} for row in self.rows}
+        self.records = [dict(request=key, case=index, values=[dict(required=index != 0, value=0.5)], rcond=1.0)
+                        for index, key in enumerate("aabc")]
+
+    def test_replay_needs_an_explicit_positive_worker_limit(self):
+        for limit in (None, 0, -1, 1.5, True):
+            with self.subTest(limit=limit), patch.object(replay, "bound_models") as read:
+                with self.assertRaisesRegex(ValueError, "worker limit"):
+                    replay.recorded(self.build, {}, jobs=limit)
+                read.assert_not_called()
 
     def test_all_inputs_and_the_perturbation_are_checked_before_solving(self):
         a,b,c,d = self.records
@@ -44,11 +52,14 @@ class RecordedReplayTests(unittest.TestCase):
             ("split", [a,c,b,d], "unexpected or repeated"),
             ("combination", [a,b,c,dict(d,combination=True)], "duplicate or non-case"),
             ("no control", [dict(r,rcond=0.1) for r in self.records], "no recorded value"),
+            ("no required value", [dict(r, values=a["values"]) for r in self.records], "no recorded value"),
+            ("perturbation", self.records, "perturbed result went undetected"),
         ]:
             with (self.subTest(name=name), patch.object(replay, "population", return_value=self.rows),
                   patch.object(replay, "models", return_value=self.models),
                   patch.object(replay, "recorded_cases", side_effect=lambda **kw: iter(records)) as read,
-                  patch.object(replay, "negative_controls"), patch.object(replay, "check_bound") as solve):
+                  patch.object(replay, "negative_controls", side_effect=ValueError("perturbed result went undetected")),
+                  patch.object(replay, "check_bound") as solve):
                 with self.assertRaisesRegex(ValueError, reason):
                     replay.recorded(self.build, {}, jobs=2)
                 read.assert_called_once()
@@ -61,14 +72,19 @@ class RecordedReplayTests(unittest.TestCase):
 
     def test_two_solves_can_overlap_without_queueing_the_whole_reference(self):
         keys = [str(i) for i in range(12)]
-        models = {key: object() for key in keys}
+        models = WeakValueDictionary()
         rows = [dict(id=k, group="G1") for k in keys]
         submitted, finished, passes = [], set(), []
         together = Barrier(2, timeout=5)
         retained = WeakValueDictionary()
 
-        class Case(dict):
+        class Record(dict):
             pass
+
+        def translated(*args):
+            result = {key: Record(id=key) for key in [*keys, "unbound"]}
+            models.update(result)
+            return result
 
         class Pool(ThreadPoolExecutor):
             def submit(pool, task, *args, **kwargs):
@@ -78,15 +94,18 @@ class RecordedReplayTests(unittest.TestCase):
 
         def reference(*, data):
             self.assertEqual(data, self.build.root / "product/reference/baseline")
+            self.assertNotIn("unbound", models)
             passes.append([])
             for key in keys:
                 if key == keys[-1]:
                     gc.collect()
                     self.assertLessEqual(len(retained), 5)
+                    if len(passes) == 2:
+                        self.assertLessEqual(len(models), 5)
                 if len(passes) == 2:
                     self.assertLessEqual(len(passes[-1])-len(finished), 3)
                 passes[-1].append(key)
-                case = Case(self.records[1], request=key)
+                case = Record(self.records[1], request=key)
                 retained[len(passes),key] = case
                 yield case
 
@@ -99,7 +118,7 @@ class RecordedReplayTests(unittest.TestCase):
             finished.add(key)
             return Counter(cases=1, values=1)
 
-        with (patch.object(replay,"population",return_value=rows), patch.object(replay,"models",return_value=models),
+        with (patch.object(replay,"population",return_value=rows), patch.object(replay,"models",translated),
               patch.object(replay,"recorded_cases",side_effect=reference), patch.object(replay,"ThreadPoolExecutor",Pool),
               patch.object(replay,"negative_controls") as control, patch.object(replay,"check_bound",check)):
             with self.assertRaisesRegex(ValueError, "bound population changed"):
@@ -107,6 +126,21 @@ class RecordedReplayTests(unittest.TestCase):
         control.assert_called_once_with(dict(self.records[1],request="0"))
         self.assertEqual(passes, [keys,keys])
         self.assertEqual((submitted,finished),(keys,set(keys)))
+
+    def test_finished_failure_stops_submission_when_the_older_request_completes(self):
+        first, failed = Mock(), Mock()
+        first.done.return_value = False
+        first.result.return_value = Counter(cases=2, values=2)
+        failed.done.return_value = True
+        failed.result.side_effect = ValueError("second comparison failed")
+        with (patch.object(replay, "bound_models", return_value={k: self.models[k] for k in "abc"}),
+              patch.object(replay, "recorded_cases", side_effect=lambda **kw: iter(self.records)),
+              patch.object(replay, "negative_controls"), patch.object(replay, "ThreadPoolExecutor") as pool):
+            submit = pool.return_value.__enter__.return_value.submit
+            submit.side_effect = [first, failed, Mock()]
+            with self.assertRaisesRegex(ValueError, "second comparison failed"):
+                replay.recorded(self.build, {}, jobs=2)
+            self.assertEqual(submit.call_count, 2)
 
     def test_a_failed_recorded_comparison_always_reaches_the_caller(self):
         for failing in ("a", "b", "c"):
@@ -149,6 +183,18 @@ class RecordedReplayTests(unittest.TestCase):
                     replay.recorded(self.build,"meta",1)
                 self.assertNotIn("bound population",str(failure.exception))
                 self.assertLess(solve.call_count,3)
+
+    def test_a_trailing_group_cannot_be_ignored_after_every_expected_request(self):
+        for key in ("extra", "a"):
+            longer = [*self.records, dict(self.records[0], request=key, case=4)]
+            with (self.subTest(request=key), patch.object(replay, "population", return_value=self.rows),
+                  patch.object(replay, "models", return_value=self.models), patch.object(replay, "negative_controls"),
+                  patch.object(replay, "recorded_cases", side_effect=[iter(self.records), iter(longer)]),
+                  patch.object(replay, "check_bound", return_value=Counter()) as solve):
+                with self.assertRaises(ValueError) as failure:
+                    replay.recorded(self.build, {}, jobs=1)
+                self.assertNotIn("bound population", str(failure.exception))
+                self.assertEqual(solve.call_count, 3)
 
 
 class ResultReaderTests(unittest.TestCase):
