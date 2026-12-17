@@ -38,6 +38,10 @@ class ResultReaderTests(unittest.TestCase):
                 self.assertIs(task, {"base": numerical.observe, "head": numerical.observe,
                                      "reader": numerical.observe_reader}[phase])
                 self.assertEqual(tool.bin, temp / (phase + "-build"))
+                if phase == "reader":
+                    self.assertEqual(other, temp / "reader" / "trace")
+                else:
+                    self.assertIs(other, phase == "head")
 
                 def result():
                     events.append(("join", phase))

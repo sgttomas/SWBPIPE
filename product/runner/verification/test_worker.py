@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Barrier, Event
 from types import SimpleNamespace
 import unittest
@@ -14,18 +15,30 @@ from .expected import alternate, generate, live, robustness
 from .expected.runtime import Build
 
 
+def binaries(target):
+    release = target / "release"
+    programs = worker.Executables(release / "swbpipe-app", release / "host", release / "typed")
+    release.mkdir(parents=True)
+    for file in (programs.desktop, programs.host, programs.typed):
+        file.touch()
+    return programs
+
+
 class NativeComparison(unittest.TestCase):
     def test_independent_reader_starts_before_join_and_every_report_is_required(self):
         reports = {role: {"details": {"annular": {"origin": role}, "supplemental": {"origin": role},
                                      "suites": {"probe_digest": "same"}}, "response_digest": "same"}
                    for role in ("base", "head", "reader")}
         population = {"requests": 3, "cases": 5, "values": 7}
-        root, temp = Path("root"), Path("scratch")
-        for change in ("none", "not selected", "both workers", "missing reader", "different population",
+        root = Path("root")
+        for change in ("none", "not selected", "head ready", "base ready", "missing reader", "different population",
                        "changed publication", "changed transfer"):
             selected = change != "not selected"
-            transfer = change != "both workers"
+            transfer = change not in ("head ready", "base ready")
             events = []
+            temp = Path(self.enterContext(TemporaryDirectory()))
+            applications = {}
+            observed = {role: Event() for role in reports}
 
             def submit(task, tool, other, models=None):
                 self.assertEqual(models, temp / "inputs" / "large")
@@ -35,7 +48,12 @@ class NativeComparison(unittest.TestCase):
                                      "reader": numerical.observe_reader}[phase])
                 self.assertEqual(tool.bin, temp / (phase + "-build"))
                 if task is worker.observe:
-                    self.assertEqual(other, temp / (phase + "-app"))
+                    self.assertIs(other, applications[phase])
+                elif task is numerical.observe_reader:
+                    self.assertEqual(other, temp / "reader" / "trace")
+                else:
+                    self.assertIs(other, False)
+                observed[phase].set()
 
                 def result():
                     events.append(("join", phase))
@@ -58,19 +76,25 @@ class NativeComparison(unittest.TestCase):
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
 
-                reader_started = Event()
+                head_ready = Event()
 
                 def runner(source, target):
-                    if source == temp / "reader":
-                        reader_started.set()
+                    if source == temp / "base":
+                        self.assertTrue(head_ready.wait(5))
+                    if source == temp / "head":
+                        head_ready.set()
                     return target
 
                 def application(source, target):
-                    # Why: The head can free a build slot while the base is still compiling.
-                    if change == "both workers" and source == temp / "base":
-                        self.assertTrue(reader_started.wait(5))
-                    return target
+                    if selected and change in ("none", "head ready", "base ready"):
+                        slow = "base" if change == "head ready" else "head"
+                        if source.name == slow:
+                            self.assertTrue(observed["reader"].wait(5))
+                            self.assertTrue(observed["head" if slow == "base" else "base"].is_set())
+                    applications[source.name] = binaries(target)
+                    return applications[source.name]
 
+                threads = stub(numerical, "ThreadPoolExecutor", wraps=ThreadPoolExecutor)
                 generated = stub(generate, "generate", return_value=temp / "inputs" / "large")
                 pool = stub(numerical, "ProcessPoolExecutor")
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
@@ -90,7 +114,7 @@ class NativeComparison(unittest.TestCase):
                 def run():
                     return numerical.verify(root, temp, "old", "new", False, "fixed",
                                             through_worker=(not transfer, True), read_results=selected)
-                if change not in ("none", "not selected", "both workers"):
+                if change not in ("none", "not selected", "head ready", "base ready"):
                     error = {"missing reader": "missing reader", "different population": "reader population",
                              "changed publication": "solve response", "changed transfer": "solve response"}[change]
                     with self.assertRaisesRegex(ValueError, error):
@@ -100,8 +124,9 @@ class NativeComparison(unittest.TestCase):
                     continue
                 answer = run()
                 roles = ["base", "head"] + (["reader"] if selected else [])
-                self.assertEqual(events[:len(roles)], [("start", role) for role in roles])
+                self.assertCountEqual(events[:len(roles)], [("start", role) for role in roles])
                 self.assertCountEqual(events[len(roles):], [("join", role) for role in roles])
+                self.assertCountEqual(threads.call_args_list, [call(max_workers=2), call(max_workers=1)])
                 self.assertEqual(pool.call_args.kwargs["max_workers"], len(roles))
                 generated.assert_called_once_with(temp / "inputs")
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
@@ -132,38 +157,79 @@ class NativeComparison(unittest.TestCase):
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, len(roles)-1)
 
+    def test_each_worker_program_must_come_from_its_own_release_target(self):
+        with TemporaryDirectory() as temp:
+            base, head = Path(temp) / "base-app", Path(temp) / "head-app"
+            first, second = binaries(base), binaries(head)
+            used = set()
+            worker.check_programs(first, base, used)
+            with self.assertRaisesRegex(ValueError, "outside"):
+                worker.check_programs(first, head, set())
+            for name in ("desktop", "host", "typed"):
+                file = getattr(second, name)
+                file.unlink()
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    worker.check_programs(second, head, set())
+                file.hardlink_to(getattr(first, name))
+                with self.assertRaisesRegex(ValueError, "shared"):
+                    worker.check_programs(second, head, used.copy())
+                file.unlink()
+                file.touch()
+            worker.check_programs(second, head, used)
+
     def test_each_pair_of_release_builds_can_overlap_and_no_failed_build_can_be_credited(self):
-        root, temp = Path("root"), Path("scratch")
-        for failure in ("base-build", "head-build", "base-app", "head-app", "reader-build"):
+        root = Path("root")
+        for failure in ("base-build", "head-build", "base-app", "head-app", "reader-build", "transfer-reader"):
             with self.subTest(failure=failure), ExitStack() as stack:
+                temp = Path(stack.enter_context(TemporaryDirectory()))
                 runners, applications = Barrier(2, timeout=5), Barrier(2, timeout=5)
+                transfer = failure == "transfer-reader"
+                failed = Event()
+
+                class TracedExecutor(ThreadPoolExecutor):
+                    def submit(self, *args, **kwargs):
+                        result = super().submit(*args, **kwargs)
+                        result.add_done_callback(lambda f: failed.set() if f.exception() else None)
+                        return result
 
                 def build(source, destination):
-                    role = source.name
-                    if role != "reader":
-                        pair = applications if destination.name.endswith("-app") else runners
-                        pair.wait()
-                    if destination.name == failure:
+                    application = destination.name.endswith("-app")
+                    if application or (transfer and source.name == "reader"):
+                        applications.wait()
+                    elif source.name != "reader":
+                        runners.wait()
+                    if destination.name == failure or (transfer and source.name == "reader"):
                         raise ValueError(f"failed {failure}")
+                    if application:
+                        if failure.endswith("-app") or transfer:
+                            self.assertTrue(failed.wait(5))
+                        return binaries(destination)
                     return destination
 
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
 
                 stub(numerical.prepare, "export")
+                stub(numerical, "ThreadPoolExecutor", new=TracedExecutor)
                 stub(numerical.prepare, "compile_runner", side_effect=build)
                 stub(worker, "compile_app", side_effect=build)
                 stub(generate, "generate", return_value=temp / "inputs" / "large")
                 stub(numerical.extraction, "closing", return_value=False)
                 stub(numerical.numbers, "introduced", return_value=False)
                 stub(numerical, "separate")
-                stub(numerical.result_reader, "instrument", return_value=temp / "reader" / "trace")
-                stub(numerical, "ProcessPoolExecutor")
+                instrument = stub(numerical.result_reader, "instrument", return_value=temp / "reader" / "trace")
+                pool = stub(numerical, "ProcessPoolExecutor")
+                submit = pool.return_value.__enter__.return_value.submit
                 assess = stub(numerical, "assess")
                 with self.assertRaisesRegex(ValueError, f"failed {failure}"):
                     numerical.verify(root, temp, "old", "new", False, "fixed",
-                                     through_worker=(True, True), read_results=True)
+                                     through_worker=(not transfer, True), read_results=True)
                 assess.assert_not_called()
+                if failure not in ("reader-build", "transfer-reader"):
+                    instrument.assert_not_called()
+                    submit.assert_not_called()
+                if transfer:
+                    self.assertEqual([c.args[1].root.name for c in submit.call_args_list], ["base"])
 
     def test_generation_overlaps_builds_and_its_failure_stops_the_comparison(self):
         barrier = Barrier(2, timeout=5)
@@ -181,11 +247,16 @@ class NativeComparison(unittest.TestCase):
               patch.object(numerical.numbers, "introduced", return_value=False),
               patch.object(numerical.prepare, "export"),
               patch.object(numerical.prepare, "compile_runner", side_effect=build),
+              patch.object(worker, "compile_app") as applications,
+              patch.object(numerical, "compile_reader") as reader,
               patch.object(numerical, "separate"),
               patch.object(generate, "generate", side_effect=generate_inputs),
               patch.object(numerical, "ProcessPoolExecutor") as observations,
               self.assertRaisesRegex(ValueError, "incomplete generated inputs")):
-            numerical.verify(Path("repo"), Path("work"), "base", "head", False, "census")
+            numerical.verify(Path("repo"), Path("work"), "base", "head", False, "census",
+                             through_worker=(True, True), read_results=True)
+        applications.assert_not_called()
+        reader.assert_not_called()
         observations.assert_not_called()
 
     def test_a_repeat_cannot_replace_a_different_request_or_solver_mode(self):
