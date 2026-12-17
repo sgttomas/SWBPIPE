@@ -260,11 +260,13 @@ It tests each occurrence individually, starting from the original bytes.
   check. This includes the cause of a refused request to grow a worker's
   memory grant. The host may have refused a solve independently of the
   change. The checker stops before crediting a detection or remembering
-  the failed target. Ignore build warnings and earlier targets' standard
-  error. In the desktop's equality checks the left operand is the observed
-  value. A refusal expected on the right, including a test that expects
-  a refused job, is no evidence of host pressure. A job state or a wait
-  timeout alone cannot identify the cause.
+  the failed target. Ignore build warnings and earlier completed targets.
+  In the desktop's equality checks the left operand is the observed
+  value. If the right operand specifies elevated pressure, a difference
+  in the level or grant is still a test failure. When the test expects
+  a refused job, its explanatory message alone is no evidence of host
+  pressure. Check each failure separately. A job state or a wait timeout
+  alone cannot identify the cause.
 - For a Rust mutant the first targets are whole targets in its unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration

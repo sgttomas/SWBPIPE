@@ -601,7 +601,7 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
     b'queue_reason: Some(PressureElevated { level: Warning })',
     b'"queue_reason":{"kind":"pressure_elevated","level":"warning"}',
     b'last_refusal: Some(PressureElevated { level: Critical })',
-    b'assertion \x60left == right\x60 failed\n  left: Object {"kind": String("pressure_elevated")}\n right: Null',
+    b'assertion `left == right` failed\n  left: Object {"kind": String("pressure_elevated")}\n right: Null',
     br'\\\"resource_refusal\\\":{\\\"kind\\\":\\\"pressure_elevated\\\",\\\"level\\\":\\\"warning\\\"}',
     b'assertion `left == right` failed\n  left: Some(PressureElevated { level: Warning })\n right: None',
 ])
@@ -648,6 +648,26 @@ def test_a_test_expecting_pressure_can_still_detect_a_wrong_answer(tmp_path, che
     result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
     assert b"assertion `left == right` failed" in result.stdout
     assert killed(result, "cargo")
+
+
+def test_one_expected_refusal_cannot_mask_pressure_on_another_failure(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="pair"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    scripted = '''#[test] fn middle() {
+        assert_eq!("unknown", "Memory unavailable: PressureElevated { level: Warning }");
+    }'''
+    unrelated = '#[test] fn b() { assert_eq!(1,2); }'
+    refused = '#[test] fn b() { Err::<(), _>("Memory unavailable: PressureElevated { level: Critical }").unwrap(); }'
+    for body in [unrelated, refused, refused.replace("fn b()", "fn z()")]:
+        lib.write_text(scripted + body)
+        report = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+        assert b"2 failed" in report.stdout
+        if body == unrelated:
+            assert killed(report, "cargo")
+        else:
+            with pytest.raises(ValueError, match="memory pressure"):
+                killed(report, "cargo")
 
 
 def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):

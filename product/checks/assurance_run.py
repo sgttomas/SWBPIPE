@@ -18,10 +18,10 @@ from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict
 FIRST_STOP = 20
 
 # Why: A worker can report elevated pressure as the cause of a failed request for a larger grant.
+PRESSURE_OBJECT = rb'(?:Object\s*)?\{\s*"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
 HOST_PRESSURE = re.compile(
     rb'(?:Memory unavailable|resource_refusal|queue_reason|last_refusal|refusal|cause):\s*(?:Some\(\s*)?PressureElevated\b'
-    rb'|"(?:resource_refusal|queue_reason|last_refusal|refusal|cause)"\s*:\s*(?:Object\s*)?\{\s*'
-    rb'"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
+    rb'|"(?:resource_refusal|queue_reason|last_refusal|refusal|cause)"\s*:\s*' + PRESSURE_OBJECT
 )
 
 
@@ -163,19 +163,25 @@ def window_files(cwd, result):
 
 def pressure_refusal(result):
     """Inspect the failed Cargo target, excluding compiler diagnostics and earlier targets."""
+    stdout = re.split(rb"(?m)^test result: ok\. .*finished in [\d.]+s\r?$", result.stdout)[-1]
     stderr = re.split(rb"(?m)^[ \t]*(?:Running |Doc-tests ).*$", result.stderr)[-1]
-    for stream in (result.stdout, stderr):
+    for stream in (stdout, stderr):
         if b"PressureElevated" not in stream and b"pressure_elevated" not in stream:
             continue
-        for failure in re.split(rb"(?m)^---- .* stdout ----$", stream):
+        for failure in re.split(rb"(?m)^---- .* stdout ----\r?$", stream):
             text = re.sub(rb'\\+"', b'"', failure)
             # Why: An equality test can require a refusal. Its expected value is not a report from the host.
             sides = re.search(rb"(?m)^[ \t]+left: (.*)\r?\n[ \t]+right: (.*)$", text)
             if sides and b"assertion `left == right` failed" in text[:sides.start()]:
+                expected = sides[2].strip()
+                if b"PressureElevated" in expected or b"pressure_elevated" in expected:
+                    continue
                 text = text[:sides.end(1)]
-                if sides[2].strip() in (b'"refused"', b'String("refused")'):
+                if expected in (b'"refused"', b'String("refused")', b'Some("refused")', b'Refused'):
                     text = sides[1]
                 if re.match(rb"Some\(\s*PressureElevated\b", sides[1]):
+                    return True
+                if expected in (b"Null", b"None") and re.match(PRESSURE_OBJECT, sides[1]):
                     return True
             if HOST_PRESSURE.search(text):
                 return True
