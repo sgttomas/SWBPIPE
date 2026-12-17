@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stderr
 from io import BytesIO, StringIO
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
@@ -57,14 +57,28 @@ class NativeComparison(unittest.TestCase):
             with self.subTest(change=change), ExitStack() as stack:
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
+
+                reader_started = Event()
+
+                def runner(source, target):
+                    if source == temp / "reader":
+                        reader_started.set()
+                    return target
+
+                def application(source, target):
+                    # Why: The head can free a build slot while the base is still compiling.
+                    if change == "both workers" and source == temp / "base":
+                        self.assertTrue(reader_started.wait(5))
+                    return target
+
                 generated = stub(generate, "generate", return_value=temp / "inputs" / "large")
                 pool = stub(numerical, "ProcessPoolExecutor")
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
                 stub(numerical.extraction, "closing", return_value=False)
                 stub(numerical.numbers, "introduced", return_value=False)
                 export = stub(numerical.prepare, "export")
-                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
-                desktop = stub(worker, "compile_app", side_effect=lambda _, directory: directory)
+                stub(numerical.prepare, "compile_runner", side_effect=runner)
+                desktop = stub(worker, "compile_app", side_effect=application)
                 instrument = stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
                 distinct = stub(numerical, "separate")
                 assess = stub(numerical, "assess", return_value={})
