@@ -819,3 +819,26 @@ test("fixed",()=>deepStrictEqual(details(),["valve",true,null,undefined]));
     report = assurance.run(tmp_path, "local", base, commit(tmp_path))
     assert report["interruptions"] == report["interrupted"] == 4
     assert report["mutants"] == 0
+
+
+def test_a_forwarding_import_that_changes_observed_identity_cannot_establish_detection(tmp_path):
+    import pytest
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "original.ts").write_text("export function get(): number { return 1; }\n")
+    (unit / "next.ts").write_text('export {get} from "./original.js";\n')
+    source = unit / "index.ts"
+    original = """import {get} from "./original.js";
+export function exposed() { return get; }
+"""
+    source.write_text(original)
+    (unit / "identity.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {get} from "./original.js";
+import {exposed} from "./index.js";
+test("identity",()=>strictEqual(exposed(),get));
+""")
+    base = commit(tmp_path)
+    source.write_text(original.replace("original.js", "next.js"))
+    with pytest.raises(ValueError, match="node control test failed"):
+        assurance.assess(tmp_path, "local", base, commit(tmp_path))
