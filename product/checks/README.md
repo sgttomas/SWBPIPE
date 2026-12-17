@@ -91,23 +91,29 @@ command and check the temporary files before and after it. They discard
 any inherited value. Running Cargo directly with no override walks the
 current directories and can exercise a different set of files.
 
-The numerical job installs the annular reference's pinned dependencies
+Each numerical job installs the annular reference's pinned dependencies
 for the independent frame calculation. Use the same environment locally.
 
 ```sh
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-Both reader jobs make the same selection on both routes. The numerical
-job executes the registered `numerical-comparison` with the event, base and
-head used for selection. The ordinary reader job executes the remaining
-selected readers. Both must pass. Local runs include both groups unless
+Both reader groups make the same selection on both routes. The numerical
+group executes the registered `numerical-comparison` with the event, base and
+head used for selection. Its three hosted jobs run in parallel, each with
+the same 45-minute limit. The comparison job runs the clean pair and the
+isolated result reader when selected. The base and head jobs each repeat
+their side through the application where it has landed. Both the pull
+request and nightly verdicts require the application reports to match
+their own clean reports. All three jobs must agree on an unselected
+comparison. The ordinary reader job executes the remaining selected
+readers. Both groups must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
 registers the numerical command in the runner. Once the kernel or case solving is populated,
 selection rejects a missing declaration, a replaced command or omitted
 inputs. Cover the built numerical parts, the runner, reference data,
 fixtures, classification and Cargo workspace files. Until registration,
-the plan names the missing comparison. The numerical job reports when
+the plan names the missing comparison. Each numerical job reports when
 there is no comparison to run. Neither case proves numerical agreement.
 
 For a pull request or merge group, the reader receives the resolved
