@@ -70,6 +70,14 @@ are ready. The comparison binds the binaries by revision, regardless
 of completion order. Each worker executable must be inside its own
 release directory. The base and head cannot share an application
 or a comparison binary.
+
+In the isolated result reader, the complete component, load, hanger
+and fitting populations can have two value commands in flight. Each
+command still starts a new process. Responses are checked and recorded
+in input order. A caller requesting one sample runs only that sample.
+The application observations and historical two-build comparisons
+keep their original request order.
+
 The parent waits for every required report and compares the
 reader's report against the clean head. Only this
 disposable build observes the final typed publication of each solve. It

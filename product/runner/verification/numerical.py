@@ -71,7 +71,8 @@ def observe_reader(tool, trace, prepared=None):
     recorded = result_reader.readings(trace, bound["requests"])
     require(recorded["solves"] == bound["requests"], "one reader observation per recorded request required")
     trace.rename(trace.with_name("recorded-reads"))
-    references = run(freeze(), (tool,), FAMILIES, prepared=prepared)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        references = run(freeze(), (tool,), FAMILIES, prepared=prepared, reader_pool=pool)
     independent = result_reader.readings(trace, references["observed_requests"])
     return references, bound, dict(recorded=recorded, independent=independent)
 

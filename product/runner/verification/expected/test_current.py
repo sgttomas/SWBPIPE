@@ -1,7 +1,7 @@
 """Single-build controls for reference identity, failures and population parity."""
 
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from fractions import Fraction
 from hashlib import sha256
@@ -37,6 +37,12 @@ class CurrentTests(unittest.TestCase):
                    for r in items]
         release = Event()
         completed = []
+        submissions = []
+
+        class Probes(ThreadPoolExecutor):
+            def submit(pool, task, *args, **kwargs):
+                submissions.append(len(live.observed))
+                return super().submit(task, *args, **kwargs)
 
         def invoke(command, *, data):
             self.assertEqual(command, "value")
@@ -55,11 +61,14 @@ class CurrentTests(unittest.TestCase):
             patch.object(live, "translate", side_effect=lambda raw: raw),
             patch.object(live, "builds", [tool]),
             patch.object(live, "observed", {}),
-            ThreadPoolExecutor(max_workers=2) as pool,
+            Probes(max_workers=2) as pool,
             patch.object(live, "reader_pool", pool),
         ):
             values = list(live.all_pairs({"example"}))
             self.assertEqual(completed, [1, 0, 2])
+            self.assertEqual(submissions[:2], [0, 0])
+            self.assertGreaterEqual(submissions[2], 1)
+            self.assertEqual(list(live.observed), [item["id"] for item in items])
             self.assertEqual([(item["id"], value["key"]) for item, value in values],
                              [(item["id"], item["id"]) for item in items])
             self.assertEqual(live.observed, {item["id"]: sha256(reply).hexdigest()
@@ -68,6 +77,20 @@ class CurrentTests(unittest.TestCase):
             sample, reading = next(live.pairs({"example"}))
             self.assertEqual((sample, reading["key"]), (items[0], items[0]["id"]))
         self.assertEqual(completed, [0])
+        self.assertEqual(len(submissions), 3)
+
+    def test_application_and_two_build_runs_keep_their_ordinary_lookups(self):
+        item = dict(id="chosen", group="G2", packages=["example"])
+        with (
+            patch.object(live, "inventory", return_value=[item]),
+            patch.object(live, "lookup", return_value=["base", "head"]) as lookup,
+            patch.object(live, "reader_pool", None),
+            patch.object(live, "builds", []),
+        ):
+            self.assertEqual(list(live.all_pairs({"example"})), [(item, "base", "head")])
+            lookup.assert_called_once_with(item)
+            with self.assertRaisesRegex(ValueError, "single reader build"):
+                live.start((Mock(), Mock()), Mock(), None, probes=Mock())
 
     def test_reader_cannot_skip_a_failed_or_unsolved_probe(self):
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
@@ -93,6 +116,39 @@ class CurrentTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     list(live.all_pairs({"example"}))
                 self.assertEqual(list(live.observed), ["0"])
+
+    def test_reader_stops_submitting_on_a_known_failure_and_joins_an_unfinished_sibling(self):
+        items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
+        for sibling in (False, True):
+            first, pending = Future(), Future()
+            if not sibling:
+                first.set_exception(ValueError("first failed"))
+            submitted = []
+
+            def submit(*args, data):
+                submitted.append(data)
+                if len(submitted) == 1:
+                    return first
+                first.set_exception(ValueError("first failed"))
+                return pending
+
+            def finish(jobs):
+                self.assertEqual(jobs, [pending] if sibling else [])
+                for job in jobs:
+                    job.set_result(b"unused")
+
+            with (
+                self.subTest(sibling=sibling),
+                patch.object(live, "inventory", return_value=items),
+                patch.object(live, "regenerate", side_effect=lambda item, side: item["id"]),
+                patch.object(live, "builds", [Mock()]),
+                patch.object(live, "reader_pool", Mock(submit=submit)),
+                patch.object(live, "wait", side_effect=finish),
+            ):
+                with self.assertRaisesRegex(ValueError, "first failed"):
+                    list(live.all_pairs({"example"}))
+                self.assertEqual(submitted, [encode("0"), encode("1")] if sibling else [encode("0")])
+                self.assertEqual(pending.done(), sibling)
 
     def test_no_history_or_decisions(self):
         expected = reading("id", 10)

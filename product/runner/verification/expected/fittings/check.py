@@ -7,7 +7,7 @@ from hashlib import sha256
 from product.reference.archive import identity, inventory
 
 from .. import live
-from ..live import pairs
+from ..live import all_pairs
 from .common import FAMILIES, ROOT, input_rows, require
 from .effort import bind_ce, ce_controls
 from .fitting import additional, bind
@@ -37,7 +37,7 @@ def check_inputs(pkg, source=None):
         "membership",
     )
     seen = set()
-    for item, *envs in pairs({pkg}) if source is None else source:
+    for item, *envs in all_pairs({pkg}) if source is None else source:
         id = item["id"]
         require(id not in seen and expected.get(id) == item and identity(item["request"]) == id, pkg, id)
         seen.add(id)

@@ -13,7 +13,7 @@ from functools import lru_cache
 from product.reference.archive import DATA, encode, identity, inventory, lines
 
 from . import binding, live
-from .live import bins, pairs, roots
+from .live import all_pairs, bins, roots
 
 BASE = DATA.parent / "validation/references"
 PACKAGES = [
@@ -1278,7 +1278,7 @@ def details():
 
 def check_all():
     initialize()
-    compare_all(pairs(set(PACKAGES)))
+    compare_all(all_pairs(set(PACKAGES)))
     generators()
     superpose()
     summary()

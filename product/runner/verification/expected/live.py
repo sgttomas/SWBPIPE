@@ -1,7 +1,9 @@
 """Fresh observations for one or two builds, using the captured inputs as the census."""
 
-import json
+from collections import deque
+from concurrent.futures import wait
 from hashlib import sha256
+import json
 
 from product.reference.archive import encode, identity, inventory
 from product.reference.comparison import compare_change, compare_expected
@@ -16,11 +18,14 @@ roots = []
 bins = []
 builds = []
 observed = {}
+reader_pool = None
 
 
-def start(tools, result, folder):
-    global work, report
+def start(tools, result, folder, *, probes=None):
+    global work, report, reader_pool
     require(not builds, "start a fresh verification process")
+    require(probes is None or len(tools) == 1, "expected a single reader build")
+    reader_pool = probes
     work = folder
     report = result
     for tool in tools:
@@ -85,6 +90,10 @@ def lookup(item):
     for side, tool in enumerate(builds):
         data = encode(regenerate(item, side))
         results.append(tool.invoke("value", data=data))
+    return readings_for(item, results)
+
+
+def readings_for(item, results):
     if not agreed(results):
         report.issues.append(dict(request=item["id"], reason="changed public response"))
     readings = [json.loads(b)[1]["Ok"] for b in results]
@@ -96,10 +105,41 @@ def lookup(item):
     return readings
 
 
-def pairs(names):
+def requests(names):
     for item in inventory():
         if item.get("group") and (names & set(item["packages"])):
-            yield item, *lookup(item)
+            yield item
+
+
+def pairs(names):
+    """A caller taking one sample must run just that request."""
+    for item in requests(names):
+        yield item, *lookup(item)
+
+
+def all_pairs(names):
+    """For a complete population, let the isolated reader run two value commands at once."""
+    if reader_pool is None:
+        yield from pairs(names)
+        return
+    tool, = builds
+    pending = deque()
+
+    def oldest():
+        item, reply = pending.popleft()
+        return item, *readings_for(item, [reply.result()])
+
+    # Why: Keep requests, observed digests and comparisons in census order even if the second reply arrives first.
+    try:
+        for item in requests(names):
+            while pending and (len(pending) == 2 or pending[0][1].done()):
+                yield oldest()
+            data = encode(regenerate(item, 0))
+            pending.append((item, reader_pool.submit(tool.invoke, "value", data=data)))
+        while pending:
+            yield oldest()
+    finally:
+        wait([reply for _, reply in pending])
 
 
 def metadata():
