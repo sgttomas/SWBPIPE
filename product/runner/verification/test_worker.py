@@ -1,12 +1,12 @@
 """Prove each comparison reads the native result and checks the response's revision."""
 from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
+from contextlib import ExitStack, redirect_stderr
+from io import BytesIO, StringIO
 from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
-from contextlib import ExitStack
 
 from product.reference.archive import encode
 from . import numerical, replay, worker
@@ -188,14 +188,19 @@ class NativeComparison(unittest.TestCase):
             return worker.Workers(None, stack)
 
     def test_a_failed_worker_still_joins_its_direct_call(self):
-        hosts = self.hosts()
-        direct = Mock()
-        with (patch.object(hosts.direct, "submit") as submit,
-              patch.object(hosts, "solve", side_effect=ValueError("worker failed")),
-              self.assertRaisesRegex(ValueError, "worker failed")):
-            hosts.pair(b"{}", "sparse_interactive", direct)
-        submit.assert_called_once_with(direct)
-        submit.return_value.result.assert_called_once_with()
+        for typed in (False, True):
+            with self.subTest(typed=typed):
+                hosts = self.hosts()
+                host = hosts.typed if typed else hosts.regular[0]
+                host.solve.side_effect = ValueError("worker failed")
+                direct = Mock()
+                with (patch.object(hosts.direct, "submit") as submit,
+                      self.assertRaisesRegex(ValueError, "worker failed")):
+                    hosts.pair(b"{}", "sparse_interactive", direct, typed=typed)
+                submit.assert_called_once_with(direct)
+                submit.return_value.result.assert_called_once_with()
+                self.assertEqual(hosts.available.qsize(), len(hosts.regular))
+                self.assertCountEqual([hosts.available.get_nowait() for _ in hosts.regular], hosts.regular)
 
     def test_both_regular_slots_can_compare_different_inputs_at_once(self):
         hosts = self.hosts()
@@ -222,19 +227,25 @@ class NativeComparison(unittest.TestCase):
             host.solve.assert_called_once()
         hosts.typed.solve.assert_not_called()
 
-    def test_worker_forwards_the_prepared_inputs_all_the_way_to_the_kernel_reader(self):
+    def test_both_observers_forward_the_prepared_inputs_to_the_kernel_reader(self):
         class AtCopy(Exception):
             pass
 
         models = Path("inputs") / "large"
-        with (patch.object(worker.os, "chdir"), patch.object(worker, "Host"),
-              patch.object(worker.replay, "recorded"), patch.object(worker, "freeze", return_value={"direct": []}),
-              patch.object(worker, "FAMILIES", ("robustness",)), patch.object(live, "start"),
-              patch.object(robustness, "build"), patch.object(robustness, "private_models", side_effect=AtCopy) as copy,
-              self.assertRaises(AtCopy)):
-            worker.observe(Build(Path("head"), Path("bin"), False), None, models)
-        copy.assert_called_once()
-        self.assertEqual(copy.call_args.args[1], models)
+        for observer, entry in ((worker, None), (numerical, False)):
+            with self.subTest(observer=observer.__name__):
+                # Keep the nested reader's progress separate from unittest's test count.
+                with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
+                      patch.object(worker, "Host"), patch.object(replay, "recorded"),
+                      patch.object(observer, "freeze", return_value={"direct": []}),
+                      patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start"),
+                      patch.object(robustness, "build"),
+                      patch.object(robustness, "private_models", side_effect=AtCopy) as copy,
+                      self.assertRaises(AtCopy)):
+                    observer.observe(Build(Path("head"), Path("bin"), False), entry, models)
+                self.assertEqual(progress.getvalue().splitlines(), ["checking robustness"])
+                copy.assert_called_once()
+                self.assertEqual(copy.call_args.args[1], models)
 
     def test_direct_and_worker_need_the_same_input_and_must_both_finish(self):
         hosts = self.hosts()
