@@ -55,6 +55,19 @@ place of a selection or assign their own origin.
   assignment requires that same condition on the preceding element.
   The source identifies the original record and column. A missing
   predecessor or an unanswered column cannot supply a value.
+- When creating an element or its operating values, list the columns
+  to carry in `carried` alongside `values`. Each column belongs in just
+  one of those lists. The editor takes the original value and unit from
+  the row ending at the starting node. When no row ends there, it looks
+  at the other elements meeting there through their start, branch or
+  run connection. Multiple candidates must agree
+  on each requested column, down to the stored bits and unit. The first
+  matching record in model order supplies the source identity. A condition
+  assignment reads only the matching condition. The editor checks the
+  assembled row before committing, so a new pipe can carry its required
+  material and section in the same edit. Omitting `carried` or passing
+  an empty list selects no columns. Imports must omit it. An installation
+  temperature, typed or carried, must be above absolute zero.
 - `apply_library_record` names an open library's session key in
   `provider` and a record identity in `entry`. The native input includes a file name and
   the bytes holding the version and typed records. The source records
