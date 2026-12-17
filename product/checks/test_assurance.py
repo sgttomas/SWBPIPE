@@ -601,6 +601,7 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
     b'queue_reason: Some(PressureElevated { level: Warning })',
     b'"queue_reason":{"kind":"pressure_elevated","level":"warning"}',
     b'last_refusal: Some(PressureElevated { level: Critical })',
+    b'assertion \x60left == right\x60 failed\n  left: Object {"kind": String("pressure_elevated")}\n right: Null',
     br'\\\"resource_refusal\\\":{\\\"kind\\\":\\\"pressure_elevated\\\",\\\"level\\\":\\\"warning\\\"}',
     b'assertion `left == right` failed\n  left: Some(PressureElevated { level: Warning })\n right: None',
 ])
@@ -621,11 +622,29 @@ def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
     'assert_eq!("unknown", "Memory unavailable: PressureElevated { level: Warning }");',
     'assert_eq!("failed", "refused", "{}", "resource_refusal: Some(PressureElevated { level: Warning })");',
     'assert_eq!("failed", "refused", "{}", r#"{"resource_refusal":{"kind":"pressure_elevated"}}"#);',
+    'assert_eq!(Some(PressureElevated { level: Critical }), Some(PressureElevated { level: Warning }));',
+    'assert_eq!(None, Some(PressureElevated { level: Warning }), "{status}");',
+    'assert_eq!(Some("failed"), Some("refused"), "{status}");',
+    'assert_eq!(State::Failed, State::Refused, "{status}");',
+    'assert_eq!(growth(1), growth(2));',
+    'assert_eq!(r#"{"cause":{"kind":"pressure_elevated"},"value":1}"#, '
+    'r#"{"cause":{"kind":"pressure_elevated"},"value":2}"#);',
+    'assert_eq!("Memory unavailable: PressureElevated { level: Critical }", '
+    '"Memory unavailable: PressureElevated { level: Warning }");',
 ])
 def test_a_test_expecting_pressure_can_still_detect_a_wrong_answer(tmp_path, check):
     (tmp_path / "Cargo.toml").write_text('[package]\nname="scripted"\nversion="0.0.0"\nedition="2024"\n')
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/lib.rs").write_text("#[test] fn scripted() { " + check + " }")
+    (tmp_path / "src/lib.rs").write_text('''
+        #[derive(Debug, PartialEq)] enum State { Failed, Refused }
+        #[derive(Debug, PartialEq)] enum Level { Critical, Warning }
+        #[derive(Debug, PartialEq)] struct PressureElevated { level: Level }
+        #[derive(Debug, PartialEq)] struct WorkerGrowthRefused { cause: PressureElevated, granted_bytes: u64 }
+        #[test] fn scripted() {
+            use Level::*;
+            let status = "queue_reason: Some(PressureElevated { level: Warning })";
+            let growth = |granted_bytes| WorkerGrowthRefused { cause: PressureElevated { level: Warning }, granted_bytes };
+        ''' + check + " }")
     result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
     assert b"assertion `left == right` failed" in result.stdout
     assert killed(result, "cargo")
