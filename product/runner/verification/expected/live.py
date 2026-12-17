@@ -134,8 +134,15 @@ def all_pairs(names):
         for item in requests(names):
             while pending and (len(pending) == 2 or pending[0][1].done()):
                 yield oldest()
-            data = encode(regenerate(item, 0))
-            pending.append((item, reader_pool.submit(tool.invoke, "value", data=data)))
+            try:
+                data = encode(regenerate(item, 0))
+                reply = reader_pool.submit(tool.invoke, "value", data=data)
+            except Exception:
+                # Why: A later preparation failure must not turn the preceding response into a census gap.
+                while pending:
+                    yield oldest()
+                raise
+            pending.append((item, reply))
         while pending:
             yield oldest()
     finally:
