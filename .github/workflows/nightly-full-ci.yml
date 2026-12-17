@@ -139,9 +139,18 @@ jobs:
         run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
 
   numerical:
-    name: Numerical change and independent references
+    name: Numerical change and independent references (${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [comparison, base, head]
+    outputs:
+      clean_base: ${{ steps.verify.outputs.clean_base }}
+      clean_head: ${{ steps.verify.outputs.clean_head }}
+      worker_base: ${{ steps.verify.outputs.worker_base }}
+      worker_head: ${{ steps.verify.outputs.worker_head }}
     steps:
       # Warrant: CON-04: Resolve the exact comparison pair and build the selected product revisions.
       - uses: actions/checkout@v4
@@ -177,7 +186,10 @@ jobs:
           python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
       # Warrant: CON-02: Compare independent expectations and recorded cases whenever the selection requires them.
       - name: Verify the numerical change
-        run: python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+        id: verify
+        env:
+          NUMERICAL_PART: ${{ matrix.part }}
+        run: python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" --numerical-part "$NUMERICAL_PART"
 
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.

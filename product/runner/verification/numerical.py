@@ -8,12 +8,14 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
+from product.reference.archive import identity
+from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
 from .expected import annular, generate, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
-from .preservation import assess
+from .preservation import assess, observation
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
@@ -118,14 +120,15 @@ def completed_builds(compiler, jobs):
 
 
 def start_checks(compiler, pool, root, folder, revision, tools, prepared, *,
-                 through_worker, read_results, records_move):
+                 through_worker, read_results, records_move, clean_only=False):
     jobs, checks, used = [], {}, set()
     for tool, needed in zip(tools, through_worker, strict=True):
         role = tool.root.name
-        if needed:
+        if needed and not clean_only:
             jobs.append((role, worker.compile_app, tool.root, folder / (role + "-app")))
         else:
-            checks[role] = pool.submit(observe, tool, role == "head" and not records_move, prepared)
+            recorded = needed or (role == "head" and not records_move)
+            checks[role] = pool.submit(observe, tool, recorded, prepared)
     if read_results:
         jobs.append(("reader", compile_reader, root, folder, revision, tools[1]))
     runners = {tool.root.name: tool for tool in tools}
@@ -154,8 +157,39 @@ def worker_build(root, revision):
     return not parts["MOD-18"].planned
 
 
+def fingerprint(old, new, side, result, census):
+    """Bind all reported values and the recorded population to this side of this comparison."""
+    report, recorded = result
+    observation(report, census)
+    require(recorded and recorded["cases"] > 0, "missing recorded replay")
+    return identity([old, new, side, report, recorded])
+
+
+def application(root, folder, old, new, side, census):
+    """Repeat one clean runner with the same revision's application on its own machine."""
+    revision = {"base": old, "head": new}[side]
+    if not worker_build(root, revision):
+        return numerical_outputs.NO_WORKER
+    source = folder / side
+    jobs = None
+    if "CARGO_BUILD_JOBS" not in os.environ:
+        jobs = max(1, (os.process_cpu_count() or 1) - 1)
+    with ThreadPoolExecutor(max_workers=1) as inputs:
+        models = inputs.submit(generate.generate, folder / "inputs")
+        prepare.export(root, revision, source)
+        profile = prepare.compile_runner(source, folder / (side + "-build"), jobs=jobs)
+        prepared = models.result()
+    target = folder / (side + "-app")
+    programs = worker.compile_app(source, target)
+    worker.check_programs(programs, target, set())
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1) as pool:
+        result = pool.submit(worker.observe, Build(source, profile, False), programs, prepared).result()
+    return fingerprint(old, new, side, result, census)
+
+
 def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False,
-           through_worker=(False, False), read_results=False):
+           through_worker=(False, False), read_results=False, clean_reports=None):
     records_move = extraction.closing(root, old, new) or repeat_extraction or numbers.introduced(root, old, new)
     require(through_worker != (True, False), "solve process lost at head")
     transfer = first_move or records_move or through_worker == (False, True)
@@ -171,12 +205,17 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         ctx = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
             checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
-                                  through_worker=through_worker, read_results=read_results, records_move=records_move)
+                                  through_worker=through_worker, read_results=read_results, records_move=records_move,
+                                  clean_only=clean_reports is not None)
             comparison = extraction.compare(builds) if records_move else None
-            before, _ = checks["base"].result()
+            before, base_recorded = checks["base"].result()
             after, recorded = checks["head"].result()
             if read_results:
                 observed = checks["reader"].result()
+    if clean_reports is not None:
+        for side, needed, result in zip(numerical_outputs.SIDES, through_worker,
+                                        ((before, base_recorded), (after, recorded)), strict=True):
+            clean_reports[side] = fingerprint(old, new, side, result, census) if needed else numerical_outputs.NO_WORKER
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
@@ -201,6 +240,7 @@ def main():
     parser.add_argument("--event", default="local")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--part", choices=numerical_outputs.PARTS)
     parser.add_argument("--extraction", action="store_true",
                         help="repeat the full record comparison even after D-1 closed")
     args = parser.parse_args()
@@ -211,8 +251,18 @@ def main():
     read_results = result_reader.selected(prepare.ROOT, old, new)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
         route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
+        if args.part in numerical_outputs.SIDES:
+            value = application(prepare.ROOT, Path(tmp).resolve(), old, new, args.part, CENSUS)
+            numerical_outputs.publish(args.part, old, new, {args.part: value})
+            print("Application comparison", args.part, old, new, value)
+            print(json.dumps(dict(passed=1, failed=0, skipped=0)))
+            return
+        clean = {} if args.part == "comparison" else None
         result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,
-                        repeat_extraction=args.extraction, through_worker=route, read_results=read_results)
+                        repeat_extraction=args.extraction, through_worker=route, read_results=read_results,
+                        clean_reports=clean)
+    if clean is not None:
+        numerical_outputs.publish(args.part, old, new, clean)
     print("Numerical change", json.dumps(result, sort_keys=True))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as out:

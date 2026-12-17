@@ -112,8 +112,10 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
                 verdict.run(argv, root, "external")
 
 
-def partition(selected: selection.Plan, group, event, base, head):
+def partition(selected: selection.Plan, group, event, base, head, *, part=None):
     """Assign the selected numerical comparison to its own job. Local runs include both groups."""
+    if part and group != "numerical":
+        raise ValueError("A hosted numerical part requires the numerical group")
     checks = []
     for check in selected.checks:
         numerical = check.id == NUMERICAL
@@ -123,6 +125,8 @@ def partition(selected: selection.Plan, group, event, base, head):
             if not base or not head:
                 raise ValueError("numerical comparison requires both revisions")
             revisions = ("--event", event, "--base", base, "--head", head)
+            if part:
+                revisions += ("--part", part)
             check = replace(check, argv=check.argv + revisions)
         checks.append(check)
     if group == "numerical":
@@ -131,10 +135,13 @@ def partition(selected: selection.Plan, group, event, base, head):
 
 
 def main():
+    from tools.software_workflow import numerical_outputs
+
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
     parser.add_argument("--external", action="store_true", required=True)
     parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
+    parser.add_argument("--numerical-part", choices=numerical_outputs.PARTS)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
@@ -152,10 +159,13 @@ def main():
     if event is None and args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks):
         base = changeset.commit(root, head + "^1")
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
-    assigned = partition(selected, args.group, args.event, base, head)
+    assigned = partition(selected, args.group, args.event, base, head, part=args.numerical_part)
     print(f"Assigned to {args.group}:", *(c.id for c in assigned.checks))
     if args.group == "numerical" and not assigned.checks:
         print("No numerical comparison selected for this change")
+        if args.numerical_part:
+            sides = numerical_outputs.sides(args.numerical_part)
+            numerical_outputs.publish(args.numerical_part, base, head, dict.fromkeys(sides, numerical_outputs.UNSELECTED))
     external(root, assigned, trials=required)
     if required:
         print(f"Gate trials passed at {head}")
