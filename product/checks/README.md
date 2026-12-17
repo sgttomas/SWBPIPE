@@ -308,7 +308,11 @@ For example, two independent checks could share a declaration like this.
 
 - Use a unique stable ID. The names in `selection.KINDS` and their dotted
   suffixes identify the scope's kinds in the report. Discovery and test
-  selection do not depend on that list.
+  selection do not depend on that list. The report also recognises the
+  application core's `native-client` generator under `capability-client`. It checks
+  availability against all declarations, including checks that the current
+  change does not select. Publication safeguards belong to the hosted
+  safety job on both routes.
 - Commands run from the repository root without a shell. Include the reader,
   its helpers and every file it reads in `inputs`. Patterns use repository
   paths with `/`, `*` for one component and `**` for recursive matching.

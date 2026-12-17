@@ -72,6 +72,34 @@ def test_document_and_nonpart_inputs_and_unavailable_kinds(capsys):
         assert (f"({key})" in text) == (key not in {c.id for c in readers})
 
 
+def test_safety_job_is_separate_from_the_selected_readers(capsys):
+    plan = selection.select({"app": set()}, [], set(), {"docs/note.md"})
+    selection.report(plan, [])
+    text = capsys.readouterr().out
+    assert "The hosted safety job requires publication safeguards on both routes." in text
+    assert "(boundary-scans)" not in text
+    assert plan.checks == () and not plan.units
+
+
+def test_native_client_is_available_even_when_this_change_does_not_select_it(capsys):
+    source = "product/app/services/solve.json"
+    client = replace(check("native-client", "product/app/services/**"), output="product/app/generated/client")
+    missing = "(capability-client)"
+    for path, expected in [(source, (client,)), ("docs/note.md", ())]:
+        plan = selection.select({"app": set()}, [client], {source}, {path})
+        selection.report(plan, [client])
+        assert plan.checks == expected
+        assert missing not in capsys.readouterr().out
+    unselected = selection.Plan(set(), (), False, ())
+    for other in [[], [replace(client, output=None)], [replace(client, id="native-client-test")],
+                  [replace(client, id="native-client.controls")], [replace(client, id="model-types")]]:
+        selection.report(unselected, other)
+        assert missing in capsys.readouterr().out
+    for name in ("capability-client", "capability-client.assistant"):
+        selection.report(unselected, [replace(client, id=name)])
+        assert missing not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("path", ["unknown", "product/reference/unknown", "product/other", "product/reference/a/b/tables/x"])
 def test_unclassified_changes_do_not_drop_tests(path):
     reader = check("reference", "product/reference/*/tables/**")
