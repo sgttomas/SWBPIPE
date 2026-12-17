@@ -1,6 +1,8 @@
 """Check the change on two fresh product builds. Keep unmet engineering results visible."""
 import argparse
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
+from decimal import Decimal
+from fractions import Fraction
 import json
 import multiprocessing
 import os
@@ -8,7 +10,7 @@ from pathlib import Path
 import tempfile
 
 from product.checks import changeset, structure
-from product.reference.archive import identity
+from product.reference.archive import encode, identity
 from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
 from .expected import annular, generate, live, supplemental
@@ -157,12 +159,28 @@ def worker_build(root, revision):
     return not parts["MOD-18"].planned
 
 
+def report_value(value):
+    """Preserve exact arithmetic and distinguish it from strings, floats and ordinary sequences."""
+    if isinstance(value, Fraction):
+        return ["fraction", value.numerator, value.denominator]
+    if isinstance(value, Decimal):
+        require(value.is_finite(), "nonfinite decimal in observation")
+        return ["decimal", str(value)]
+    if isinstance(value, dict):
+        return {encode(report_value(key)).decode(): report_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [type(value).__name__, [report_value(item) for item in value]]
+    if value is None or type(value) in (str, int, bool, float):
+        return value
+    raise TypeError(f"Unknown observation type {type(value).__name__}")
+
+
 def fingerprint(old, new, side, result, census):
     """Bind all reported values and the recorded population to this side of this comparison."""
     report, recorded = result
     observation(report, census)
     require(recorded and recorded["cases"] > 0, "missing recorded replay")
-    return identity([old, new, side, report, recorded])
+    return identity([old, new, side, report_value(report), recorded])
 
 
 def application(root, folder, old, new, side, census):
