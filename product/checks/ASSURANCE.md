@@ -147,7 +147,7 @@ the npm and TypeScript graphs. It runs the unmodified tests first, then
 compares the same test counts with source probes in a disposable build.
 Cargo uses the locked workspace. Every Cargo command of the checks
 compiles with debug assertions, overflow checks and no debug information,
-and a test command at optimisation level 2 unless the package sets
+and the full test plan at optimisation level 2 unless the package sets
 `test-optimised = false` under `[package.metadata.swbpipe]`, which pins
 Cargo's ordinary level 0. These are passed as compiler flags after every
 manifest, package and configured profile setting, so none of those can
@@ -155,7 +155,7 @@ change them. Other profile settings are not overridden. Compiler flags,
 compiler and wrapper selections and profile settings inherited from the
 environment, and compiler flags and wrappers from Cargo configuration,
 are discarded, and Cargo keeps no incremental caches. The unmodified,
-probe, control and mutant runs use the same commands. The workspace job
+probe, control and mutant runs retain the same full commands. The workspace job
 uses the same settings for the default and required-feature commands;
 only assurance adds an all-features command. Each Cargo command is built
 with `--no-run` before it runs. Node runs the emitted JavaScript through
@@ -239,13 +239,32 @@ It tests each occurrence individually, starting from the original bytes.
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
-- For a Rust mutant the first targets are the quickest whole targets in
-  its unit and that unit's direct and indirect Cargo consumers, up to
-  20 seconds of unmodified test time per unit. Within
-  this set Cargo first builds and runs the integration tests whose
-  target files changed. Then it tries the other quick targets. Each
-  group starts with the mutated unit. This avoids linking dozens of
-  executables before running a new regression test.
+- For a Rust mutant the first targets are whole targets in its unit
+  and that unit's direct and indirect Cargo consumers, up to 20 seconds
+  of unmodified test time per unit. Cargo runs the changed integration
+  targets in this group first, then all other quick targets.
+  A package normally built at level 2 can also declare default integration
+  tests it supports at level 0. For example, the results package sets
+  `ordinary-rebuild = ["reading"]` under `[package.metadata.swbpipe]`.
+  A test that depends on optimisation for its stack or running time should
+  keep the original profile. Unless every changed target in the quick
+  group is named, the checker uses only its configured commands.
+
+  For a declared group the checker first builds and runs the exact level 0
+  command on unmodified source. It must pass with the same target names,
+  passing counts and inherited exclusions for those targets. A passing
+  run longer than 20 seconds or half the mutant time limit leaves the
+  original order alone. Otherwise each mutation can try that group
+  at level 0 before paying for optimisation. A pass continues to the
+  original level 2 group. A reported test failure detects that mutation.
+  A failed control, failed build, timeout or invalid report at either
+  level fails the check. The remaining quick targets follow. After
+  these it can try one extra integration target per unit before the
+  full plan. Among changed targets outside the quick group that passed
+  tests within 20 seconds in the clean default build, it tries the last
+  to detect a fault in the same source file during this comparison.
+  Each group starts with the mutated unit. A previous
+  failure can change the order but never supplies a verdict.
   Those targets run with default features. Next the full plan starts
   with the mutated unit's all-features command when it has one. It retains
   every selected command, including tests that read another unit's source

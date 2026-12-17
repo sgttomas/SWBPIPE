@@ -129,8 +129,7 @@
     await pause();
   }
 
-  function read(label) {
-    if (label.list) return inventory(label.list);
+  function readingTarget(label) {
     const targets = fields(label);
     const terms = elements("[id]").filter(e => !e.children.length && !buttons.has(role(e)) && text(e) === label);
     if (terms.length || !targets.length) {
@@ -138,7 +137,13 @@
       targets.push(...elements("[aria-labelledby]").filter(e => !e.matches("input,select,textarea,button")
         && !buttons.has(role(e)) && e.getAttribute("aria-labelledby").split(/\s+/).includes(term.id)));
     }
-    const target = single([...new Set(targets)], `value labelled "${label}"`);
+    return single([...new Set(targets)], `value labelled "${label}"`);
+  }
+
+  function read(label, scrolled) {
+    if (label.list) return inventory(label.list);
+    const target = readingTarget(label);
+    if (scrolled && target !== scrolled) throw new Error(`value labelled "${label}" changed while scrolling`);
     exposed(target, `value labelled "${label}"`);
     if (target.matches("select")) return { label, value: single([...target.selectedOptions], "selected option").label };
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
@@ -149,9 +154,19 @@
     try {
       if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
+      if (step.choice) {
+        if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
+        await call("native_smoke_choose", {path: step.choice.path});
+      }
       if (step.click !== undefined) await click(step.click);
       if (step.enter !== undefined) await change(step.enter, false);
       if (step.select !== undefined) await change(step.select, true);
+      let scrolled;
+      if (step.scroll !== undefined) {
+        scrolled = readingTarget(step.scroll);
+        scrolled.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" });
+        await pause();
+      }
       if (step.call) await pause();
       if (step.solve) {
         const native = await session.solution(before);
@@ -164,7 +179,12 @@
           progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };
       }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");
-      if (step.read !== undefined) outcome.observed.push(read(step.read));
+      if (step.choice) {
+        const remaining = await call("native_smoke_clear_choices");
+        if (remaining !== 0) throw Error("The product did not use the file choice");
+        outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
+      }
+      if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled));
     } catch (error) {
       outcome.error = String(error?.message ?? error);
     }
@@ -184,6 +204,8 @@
         session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
+        // Why: WebKit can throttle consecutive timers while the product window is covered.
+        if (plan.window === "product") await call("native_smoke_log", { line: "Step " + JSON.stringify(step.id) });
         const outcome = await perform(step, session);
         report.steps.push(outcome);
         if (outcome.error) break;

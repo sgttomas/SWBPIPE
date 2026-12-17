@@ -83,6 +83,8 @@ async function fieldTrials(work, app, head) {
     ["hidden-id", "Hidden name", "hidden name", {}, "one label"],
     ["ambiguous", "Repeated", "A", {}, "found 2"],
     ["covered", "Behind", "Covered", {}, "covered"],
+    ["still-covered", "Behind", "Covered", { scroll: "Behind" }, "covered"],
+    ["not-scrolled", "Last value", "End", {}, "off screen"],
     ["read-only", "Locked", "Fixed", { enter: { label: "Locked", text: "Fixed" } }, "editable field"],
     ["number", "Count limit", "", { enter: { label: "Count limit", text: "invalid" } }, "refused the entry"],
     ["multiple", "Several", "One", { select: { label: "Several", text: "One" } }, "single choice"],

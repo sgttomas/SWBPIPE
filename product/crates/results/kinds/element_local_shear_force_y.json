@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_shear_force_y",
+  "label": "Local shear force Y",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "force"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "not_applicable",
+  "sign": "Positive force along local Y on the member. Use the named end vector at i or j and the stated cut face at an interior station. Local X points toward j.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_shear_force_y",
+    "unit": "N",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

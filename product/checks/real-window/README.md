@@ -78,6 +78,11 @@ the separate worker process. It rejects repeated launch process IDs.
 Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
+Before each product step, the driver waits for the native hook to log
+the step identifier. This keeps long sequences of timers moving when
+the window is covered. The log marks the start of an attempt. Only the
+checked observations count toward coverage.
+
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup
 action earns coverage. A product step can make a `call` through the
@@ -86,6 +91,26 @@ the application hook to start and end a named assistant request. The
 runner checks the actual author, request and changed model revision.
 It currently supports individual model edits. The real tool endpoint
 is a later trial.
+
+A product `click` can supply one file choice. A step with
+`"choose": {"fixture": "inputs.json"}` opens a copy of that named file
+from `product/app/tests/fixtures/`. Use `{"save": "Study 2.json"}` to
+choose a fresh destination and `{"reopen": "Study 2.json"}` to select
+that saved file later in the same scenario, including after restart.
+Names are single JSON file names starting with a letter or digit.
+Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
+
+The runner checks each choice path inside the scenario's private Downloads
+folder before its launch. It requires the exact name on disk, including
+capitalization, and rejects stale queue entries, unconsumed answers, links,
+empty files and missing output. The independent reader checks the fixture
+name and bytes, refuses the empty digest and compares each reopen with
+the recorded save.
+
+The parent hashes selected files after the launch. A save and reopen
+in one launch therefore attest the same final bytes. The visible reading
+must show the effect of opening the file. Use a restart to compare its
+bytes across launches.
 
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
@@ -134,6 +159,11 @@ holds a `steps` list:
   cannot. A referenced label must be drawn. The driver excludes nested
   controls when reading a wrapping label. Ambiguity, an off-screen or
   covered centre and an output with no drawn box fail.
+- To reach a value further down a form, give the step
+  `"scroll": "Last value", "read": "Last value"`. Scrolling is the only
+  action in that step. The driver locates the labelled value again after
+  scrolling and settling. It must be the same element with its centre
+  exposed. A plain reading still checks the value in place.
 - `"read": {"list": "controls"}` compares the drawn buttons, menu items
   and tabs in document order with an array such as
   `"expect": [["button","Add one"],["tab","Details"]]`. Use `regions`

@@ -32,6 +32,47 @@ fn catalogue() -> (PathBuf, Capabilities) {
     (operations, list)
 }
 
+fn geometry_matches(model: &Model, geometry: &Value) {
+    use swbpipe_model_records::model::definition::Form;
+    use swbpipe_units::{Dimension, UnitId, convert, unit_by_symbol};
+    let mut connections = Vec::new();
+    let mut points = Vec::new();
+    let mut ends = Vec::new();
+    for row in &model.records().records {
+        let mut links = json!({});
+        for (field, domain) in &MODEL.records[&row.kind].fields {
+            let types = &MODEL.types[domain];
+            if types.form == Form::Reference && types.of == ["node"] {
+                if let Some(id) = row.text(field) {
+                    links[field] = json!(id);
+                }
+            }
+        }
+        if links != json!({}) {
+            connections.push(json!({"id":row.id,"kind":row.kind,"nodes":links}));
+        }
+        if matches!(row.kind.as_str(), "node" | "end") {
+            let coordinates = ["x", "y", "z"].map(|key| {
+                row.quantity(key).and_then(|q| {
+                    let unit = unit_by_symbol(&q.unit, Dimension::Length).unwrap();
+                    convert(q.value, unit, UnitId::Meter)
+                        .ok()
+                        .filter(|n| n.is_finite())
+                })
+            });
+            let destination = if row.kind == "node" {
+                &mut points
+            } else {
+                &mut ends
+            };
+            destination.push(json!({"id":row.id,"metres":coordinates}));
+        }
+    }
+    assert_eq!(geometry["connections"], json!(connections));
+    assert_eq!(geometry["points"], json!(points));
+    assert_eq!(geometry["ends"], json!(ends));
+}
+
 fn representative() -> Model {
     let mut draft = example_model::example_document().records().clone();
     let mut kinds = std::collections::BTreeSet::new();
@@ -232,6 +273,7 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
             assert_eq!(view["view"]["document"], json!(reopened.records()));
             assert_eq!(view["view"]["revision"], revision);
             assert_eq!(view["view"]["geometry"]["revision"], revision);
+            geometry_matches(&reopened, &view["view"]["geometry"]);
             assert_eq!(view["view"]["state"], reopened.state_id());
             assert!(events.try_recv().is_err());
             for (action, at, restored) in [("undo", 3, &prior.1), ("redo", 4, &reopened)] {

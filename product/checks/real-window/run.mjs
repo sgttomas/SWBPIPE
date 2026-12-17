@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { callTool } from "./client.mjs";
+import { choices, validateChoice } from "./choices.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
 import { newNonce } from "./launch-outcome.mjs";
@@ -18,7 +19,7 @@ export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
-const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select"]);
+const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
 /** Every step file under `stepsDir`, found by walking it: one folder per piece, named for that piece. */
@@ -46,6 +47,7 @@ export function discover(stepsDir) {
 
 function validSteps(file, document) {
   const steps = document?.steps;
+  const saved = new Map();
   if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
   const ids = new Set();
   let afterRestart = false;
@@ -62,7 +64,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && key === "solve")) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -78,9 +80,13 @@ function validSteps(file, document) {
       !["revision", "job", "progress", "outcome"].every(key => nonempty(step.solve?.[key])))) {
       throw Error(`${file} ${step.id}: a solve observation needs its control and labels`);
     }
-    const actions = ["click", "enter", "select"].filter(key => Object.hasOwn(step, key));
+    const actions = ["click", "enter", "select", "scroll"].filter(key => Object.hasOwn(step, key));
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
     const action = actions[0];
+    if (Object.hasOwn(step, "choose")) validateChoice(step, saved);
+    if (action === "scroll" && (!nonempty(step.scroll) || step.scroll !== step.read)) {
+      throw new Error(`${file} ${step.id}: scroll must name the label being read`);
+    }
     if (action === "click" && !nonempty(step.click)) throw new Error(`${file} ${step.id}: missing button name`);
     if (action === "enter" || action === "select") {
       const target = step[action];
@@ -130,8 +136,8 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, read, call, solve }) {
-  return { id, click, enter, select, read, call, solve };
+export function actionOf({ id, click, enter, select, scroll, read, call, solve }) {
+  return { id, click, enter, select, scroll, read, call, solve };
 }
 
 export function judgeRead(step, done, pid, failures) {
@@ -223,6 +229,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
     for (const { piece, file, setup, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
       try {
+        const chooser = choices(home, path.join(ROOT, "product/app/tests/fixtures"), steps);
         for (const [index, planned] of launches(steps).entries()) {
           let pid = null;
           let failures = [];
@@ -231,7 +238,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
               ...(build && { discard: true, setup: index ? undefined : setup }),
-              steps: planned.steps.map(actionOf) };
+              steps: planned.steps.map(step => ({...actionOf(step), choice: chooser.action(step.id)})) };
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
@@ -243,7 +250,9 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
-                actions: report?.steps?.map(({ id, tool, solve }) => ({id, tool, solve})) }) });
+                actions: report?.steps?.map(({ id, tool, solve, choice }) => ({
+                  id, tool, solve, choice: failures.length ? undefined : chooser.receipt(id, choice),
+                })) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }
           for (const step of planned.steps) {

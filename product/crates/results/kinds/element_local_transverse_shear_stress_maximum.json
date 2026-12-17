@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_transverse_shear_stress_maximum",
+  "label": "Local transverse shear stress maximum",
+  "units": {
+    "MPa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Nonnegative maximum transverse shear on the named section at the reported station.",
+  "combine": "recover_at_station",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_transverse_shear_stress_maximum",
+    "unit": "MPa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "element_local_normal_stress_extreme",
+  "label": "Local normal stress extreme",
+  "units": {
+    "MPa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Positive normal stress is tension on the stated section at the named member end or station.",
+  "combine": "recover_at_station",
+  "example": {
+    "id": "reading-1",
+    "kind": "element_local_normal_stress_extreme",
+    "unit": "MPa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

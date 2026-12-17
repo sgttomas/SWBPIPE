@@ -1,0 +1,26 @@
+{
+  "kind": "pipe_toroidal_radial_surface_stress_v1",
+  "label": "Pipe toroidal radial surface stress",
+  "units": {
+    "Pa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Tension is positive. Internal pressure acts in compression at the bore of the named section.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "pipe_toroidal_radial_surface_stress_v1",
+    "unit": "Pa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}
