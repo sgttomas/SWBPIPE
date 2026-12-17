@@ -5,6 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from fractions import Fraction
 from hashlib import sha256
+from io import StringIO
 from threading import Event
 from unittest.mock import Mock, patch
 
@@ -29,6 +30,30 @@ def reading(request, value):
 
 
 class CurrentTests(unittest.TestCase):
+    def test_each_complete_population_checks_the_reader_probe_through_the_suite(self):
+        from . import loads
+        from .__main__ import run
+
+        families = ("components", "loads", "hanger", "fittings")
+        inputs = dict(requests=[], direct=[], affiliations=[], locations=[], obligations={}, criteria={})
+        tool = Mock(earlier=False)
+        tool.invoke.side_effect = AssertionError("bypassed the reader pool")
+        pool = Mock()
+        failed = Future()
+        failed.set_exception(ValueError("reader probe failed"))
+        pool.submit.return_value = failed
+        with (
+            patch.multiple(live, builds=[], roots=[], bins=[], observed={}, reader_pool=None,
+                           work=None, report=None, create=True),
+            patch.object(loads, "initialize"),
+            patch("sys.stderr", new=StringIO()),
+        ):
+            report = run(inputs, (tool,), families, reader_pool=pool)
+        failures = [gap["source"] for gap in report["coverage_gaps"] if gap["reason"] == "reader probe failed"]
+        self.assertEqual(failures, list(families))
+        self.assertEqual(pool.submit.call_count, len(families))
+        self.assertFalse(report["passed"])
+
     def test_reader_checks_complete_sets_in_order_without_reading_past_a_single_sample(self):
         requests = [{"model": {"project": {"id": name}}} for name in ("one", "two", "three")]
         items = [dict(id=identity(r), request=r, group="G1", packages=["example"]) for r in requests]
