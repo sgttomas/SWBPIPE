@@ -95,7 +95,15 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
             # Why: The full regression suite and the ordered readers otherwise consume the hosted budget in series.
             with ThreadPoolExecutor(max_workers=1) as worker:
                 regressions = worker.submit(verdict.run, command, root, "pytest")
-                declared(root, checks, regressions)
+                try:
+                    declared(root, checks, regressions)
+                except Exception as error:
+                    if not regressions.done():
+                        print(f"Reader failed. Waiting for repository regressions.\n{error}", file=sys.stderr, flush=True)
+                    other = regressions.exception()
+                    if other is not None and other is not error:
+                        raise ValueError(f"{error}\n{other}") from error
+                    raise
                 regressions.result()
             checks = ()
         else:
