@@ -239,13 +239,16 @@ It tests each occurrence individually, starting from the original bytes.
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
   compilation failures cannot earn detection credit.
-- For a Rust mutant the first targets are the quickest whole targets in
-  its unit and that unit's direct and indirect Cargo consumers, up to
-  20 seconds of unmodified test time per unit. Within
-  this set Cargo first builds and runs the integration tests whose
-  target files changed. Then it tries the other quick targets. Each
-  group starts with the mutated unit. This avoids linking dozens of
-  executables before running a new regression test.
+- For a Rust mutant the first targets are whole targets in its unit
+  and that unit's direct and indirect Cargo consumers, up to 20 seconds
+  of unmodified test time per unit. Cargo runs the changed integration
+  targets in this group first, then all other quick targets. After
+  these it can try one extra integration target per unit before the
+  full plan. Among changed targets outside the quick group that passed
+  tests within 20 seconds in the clean default build, it tries the last
+  to detect a fault in the same source file during this comparison.
+  Each group starts with the mutated unit. A previous
+  failure can change the order but never supplies a verdict.
   Those targets run with default features. Next the full plan starts
   with the mutated unit's all-features command when it has one. It retains
   every selected command, including tests that read another unit's source

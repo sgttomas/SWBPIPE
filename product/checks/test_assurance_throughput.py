@@ -373,6 +373,125 @@ def test_changed_targets_share_the_clean_time_bound_and_use_the_exact_cargo_sour
         ["--lib", "--test", "quick"]]
 
 
+@pytest.mark.parametrize("changed_quick", [True, False])
+def test_a_remembered_target_cannot_displace_a_quicker_test(product, monkeypatch, changed_quick):
+    write(product, {"crates/a/tests/slow.rs": SLOW + "while a::value() == 0 {} assert_eq!(a::value(), 1); }\n"})
+    commands = Recorder(mutant=5)
+    changed = {"product/crates/a/tests/slow.rs"}
+    if changed_quick:
+        changed.add("product/crates/a/tests/quick.rs")
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    suite.run("clean")
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (1.5, 1)
+    source = "product/crates/a/src/lib.rs"
+    library = product / "crates/a/src/lib.rs"
+    library.write_text(LIB.replace("1 }", "2 }"))
+    assert suite.run("mutant", origin=source) is True
+    assert suite.detectors[source, "a"] == "tests/slow.rs"
+    commands.calls.clear()
+    library.write_text(LIB.replace("1 }", "0 }"))
+    assert suite.run("mutant", origin=source) is True
+    quick = [*suite.defaults["crates/a"], "--test", "quick"]
+    assert cargo_runs(commands) == [[*quick, "--no-run"], quick]
+    assert suite.detectors[source, "a"] == "tests/slow.rs"
+
+
+def test_a_regression_outside_the_quick_group_can_precede_the_full_plan(product, monkeypatch):
+    changed = {"product/crates/a/tests/slow.rs"}
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    suite.run("clean")
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (1.5, 1)
+    source = "product/crates/a/src/lib.rs"
+    initial = [argv for _, argv in suite.stops(source)]
+    assert initial[0][-2:] == ["--test", "quick"]
+    assert all("slow" not in argv for argv in initial)
+    library = product / "crates/a/src/lib.rs"
+    library.write_text(LIB.replace("1 }", "2 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=source) is True
+    assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [*initial, suite.tests[0][1]]
+
+    library.write_text(LIB.replace("1 }", "3 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=source) is True
+    only = [*suite.defaults["crates/a"], "--test", "slow"]
+    assert cargo_runs(commands) == [cmd for target in [*initial, only] for cmd in [[*target, "--no-run"], target]]
+    assert [argv for _, argv in suite.stops(source)] == [*initial, only]
+    assert [argv for _, argv in suite.stops("product/crates/a/src/other.rs")] == initial
+    # Why: A prior failure can reorder work but can never be evidence for the current edit.
+    library.write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=source) is False
+    actual = [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"]
+    assert actual == [*initial, only, *(cmd for _, cmd in suite.tests)]
+    for timing in [(2.1, 1), (1., 0)]:
+        suite.timings["a", "tests/slow.rs"] = timing
+        assert [argv for _, argv in suite.stops(source)] == initial
+
+
+def test_only_a_valid_cargo_failure_can_identify_the_next_harness():
+    out = (b"running 1 test\ntest first ... ok\n"
+           b"test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n"
+           b"running 1 test\ntest second ... FAILED\n"
+           b"test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    err = b"     Running tests/first.rs (one)\n"
+    previous = []
+
+    def detect(output, final):
+        result = subprocess.CompletedProcess([], 101, output, err + final)
+        return assurance_run.killed(result, "cargo", on_failure=previous.append)
+
+    with pytest.raises(ValueError, match="no valid test outcome"):
+        detect(out.replace(b"1 failed", b"2 failed"), b"     Running tests/second.rs (two)\n")
+    assert detect(out, b"   Doc-tests example\n")
+    assert previous == []
+    assert detect(out, b"     Running tests/second.rs (two)\n")
+    assert previous == ["tests/second.rs"]
+
+
+def test_an_unchanged_detector_cannot_replace_a_prior_changed_regression(product, monkeypatch):
+    write(product, {"crates/a/tests/slow.rs": "#[test] fn exact() { assert_ne!(a::value(), 2); }\n"})
+    commands = Recorder()
+    source = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/slow.rs"})
+    suite.run("clean")
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (1.5, 1)
+    initial = [argv for _, argv in suite.stops(source)]
+    for value in ["2", "-1", "2"]:
+        (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", value + " }"))
+        commands.calls.clear()
+        assert suite.run("mutant", origin=source) is True
+        assert suite.detectors[source, "a"] == "tests/slow.rs"
+    only = [*suite.defaults["crates/a"], "--test", "slow"]
+    assert cargo_runs(commands) == [cmd for target in [*initial, only] for cmd in [[*target, "--no-run"], target]]
+    suite.timings["a", "tests/quick.rs"] = (0.5, 1)
+    starts = [cmd for _, cmd in suite.stops(source)]
+    assert starts[0] == only
+    assert sum(cmd.count("slow") for cmd in starts) == 1
+
+
+def test_detector_does_not_displace_regressions_in_another_package_or_ordinary_target(product, monkeypatch):
+    changed = {"product/crates/a/tests/quick.rs"}
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths=changed)
+    suite.timings = {("a", "tests/quick.rs"): (1., 1), ("a", "tests/slow.rs"): (1.5, 1),
+                     ("b", "tests/next.rs"): (1., 1)}
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 2.)
+    source = "product/crates/a/src/lib.rs"
+    initial = list(suite.stops(source))
+    assert [argv[-1] for _, argv in initial] == ["quick", "next"]
+    for candidate in ["tests/slow.rs", "tests/next.rs", "src/lib.rs", "missing"]:
+        suite.detectors[source, "a"] = candidate
+        assert list(suite.stops(source)) == initial
+
+
 def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_detect(product):
     manifest = product / "crates/b/Cargo.toml"
     write(product, {
