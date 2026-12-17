@@ -4,7 +4,7 @@ from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from contextlib import ExitStack
 
 from product.reference.archive import encode
@@ -20,19 +20,25 @@ class NativeComparison(unittest.TestCase):
                    for role in ("base", "head", "reader")}
         population = {"requests": 3, "cases": 5, "values": 7}
         root, temp = Path("root"), Path("scratch")
-        for change in ("none", "not selected", "missing reader", "different population", "changed publication"):
+        for change in ("none", "not selected", "both workers", "missing reader", "different population",
+                       "changed publication", "changed transfer"):
             selected = change != "not selected"
+            transfer = change != "both workers"
             events = []
 
             def submit(task, tool, other):
                 phase = tool.root.name
                 events.append(("start", phase))
-                self.assertIs(task, {"base": numerical.observe, "head": worker.observe,
+                self.assertIs(task, {"base": numerical.observe if transfer else worker.observe, "head": worker.observe,
                                      "reader": numerical.observe_reader}[phase])
                 self.assertEqual(tool.bin, temp / (phase + "-build"))
+                if task is worker.observe:
+                    self.assertEqual(other, temp / (phase + "-app"))
 
                 def result():
                     events.append(("join", phase))
+                    if change == "changed transfer" and phase == "base":
+                        return {**reports[phase], "response_digest": "different"}, None
                     if phase != "reader":
                         return reports[phase], population if phase == "head" else None
                     if change == "missing reader":
@@ -55,21 +61,21 @@ class NativeComparison(unittest.TestCase):
                 stub(numerical.numbers, "introduced", return_value=False)
                 export = stub(numerical.prepare, "export")
                 stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
-                desktop = stub(worker, "compile_app", return_value="desktop")
+                desktop = stub(worker, "compile_app", side_effect=lambda _, directory: directory)
                 instrument = stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
                 distinct = stub(numerical, "separate")
                 assess = stub(numerical, "assess", return_value={})
                 annular = stub(numerical.annular, "reconcile")
                 supplemental = stub(numerical.supplemental, "reconcile")
                 stub(numerical.straight, "run")
-                stub(numerical.replay, "raw_refusals")
-                stub(numerical.recovery, "compare")
+                refusals = stub(numerical.replay, "raw_refusals")
+                recovery = stub(numerical.recovery, "compare")
                 def run():
                     return numerical.verify(root, temp, "old", "new", False, "fixed",
-                                            through_worker=(False, True), read_results=selected)
-                if change not in ("none", "not selected"):
+                                            through_worker=(not transfer, True), read_results=selected)
+                if change not in ("none", "not selected", "both workers"):
                     error = {"missing reader": "missing reader", "different population": "reader population",
-                             "changed publication": "solve response"}[change]
+                             "changed publication": "solve response", "changed transfer": "solve response"}[change]
                     with self.assertRaisesRegex(ValueError, error):
                         run()
                     if change == "missing reader":
@@ -82,7 +88,16 @@ class NativeComparison(unittest.TestCase):
                 self.assertEqual(pool.call_args.kwargs["max_workers"], len(roles))
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
-                desktop.assert_called_once_with(temp/"head", temp/"head-app")
+                programs = ["head"] if transfer else ["base", "head"]
+                self.assertEqual(desktop.call_args_list,
+                                 [call(temp/role, temp/(role + "-app")) for role in programs])
+                self.assertEqual(assess.call_args_list[0], call(reports["base"], reports["head"], "fixed", transfer=transfer))
+                for check in [refusals, recovery]:
+                    if transfer:
+                        check.assert_called_once()
+                        self.assertEqual([tool.root for tool in check.call_args.args[0]], [temp/"base", temp/"head"])
+                    else:
+                        check.assert_not_called()
                 self.assertEqual([call.args for call in export.call_args_list],
                                  [(root, "old" if role == "base" else "new", temp/role) for role in roles])
                 self.assertEqual([tuple(tool.root.name for tool in call.args) for call in distinct.call_args_list],

@@ -78,6 +78,11 @@ the separate worker process. It rejects repeated launch process IDs.
 Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
+Before each product step, the driver waits for the native hook to log
+the step identifier. This keeps long sequences of timers moving when
+the window is covered. The log marks the start of an attempt. Only the
+checked observations count toward coverage.
+
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup
 action earns coverage. A product step can make a `call` through the

@@ -58,11 +58,42 @@ function drive(plan, { document }, reply = () => null) {
         return reply(command, args);
       },
     };
-    vm.runInNewContext(DRIVER, { window: { __TAURI_INTERNALS__: ipc }, document, setTimeout, Date, Promise, Error, String, JSON });
+    vm.runInNewContext(DRIVER, { window: { __TAURI_INTERNALS__: ipc }, document, setTimeout, Date, Promise,
+      Error, String, JSON, TextEncoder, productSession:async()=>({}) });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("each product action waits for its own native progress message before touching the window", async () => {
+  const script = {window:"product", ...plan([
+    {id:"first",click:"Add one",read:"Count"},
+    {id:"second\nline",click:"Add one",read:"Count"},
+  ])};
+  const trial = page();
+  const events = [];
+  trial.add.onclick=()=>events.push("click");
+  const reply = async (name, args) => {
+    if (name === "read_capabilities") return {read_model:{}};
+    if (name === "native_smoke_log") {
+      await new Promise(resolve=>setTimeout(resolve,5));
+      events.push(args.line);
+    }
+  };
+  const {report} = await drive(script,trial,reply);
+  assert.equal(report.completed,true);
+  assert.deepEqual(events,['Step "first"',"click",'Step "second\\nline"',"click"]);
+  const refused = await drive(script,trial,(name,args)=>{
+    if (name==="native_smoke_log") throw Error("No driver connection");
+    return reply(name,args);
+  });
+  assert.equal(refused.report.completed,false);
+  assert.equal(refused.report.error,"No driver connection");
+  assert.deepEqual(refused.report.steps,[]);
+  assert.equal(events.length,4);
+  const ordinary = await drive(plan(script.steps),page());
+  assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log"));
+});
 
 test("check the queue before the click and after its asynchronous file work settles", async () => {
   const choice = { kind: "save", name: "Beam.json", path: "/home/Downloads/Beam.json" };

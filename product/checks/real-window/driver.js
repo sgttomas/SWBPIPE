@@ -193,6 +193,8 @@
         session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
+        // Why: WebKit can throttle consecutive timers while the product window is covered.
+        if (plan.window === "product") await call("native_smoke_log", { line: "Step " + JSON.stringify(step.id) });
         const outcome = await perform(step, session);
         report.steps.push(outcome);
         if (outcome.error) break;
