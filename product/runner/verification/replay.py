@@ -246,6 +246,8 @@ def bound_models(build):
 
 def recorded(build, metadata, jobs):
     """Exercise the current public runner for all recorded cases, without an earlier executable."""
+    if type(jobs) is not int or jobs < 1:
+        raise ValueError("recorded replay needs a positive integer worker limit")
     requests = bound_models(build)
     # Why: Verify the whole census before solving without retaining a million decoded readings per observer.
     index = {key: tuple(map(identity, cases.values())) for key, cases in checked_groups(build.root, requests)}
