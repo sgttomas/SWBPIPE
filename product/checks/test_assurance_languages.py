@@ -538,3 +538,47 @@ test("defaults",()=>{
         "product/window/tables/index.ts:1:71",
         next(entry["site"] for entry in report["results"] if ":3:" in entry["site"] and entry["change"] == "?? to ||"),
     }
+
+
+def test_an_import_only_change_must_exercise_the_named_bindings(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    for name in ("first", "replacement"):
+        (unit / f"{name}.ts").write_text("""export type Detail = { id: string };
+export function size(): number { return 17; }
+export function remember(values: string[]): void { values.push("saved"); }
+export function rows(): string[] { return ["north"]; }
+export function inspect(): Detail { return {id:"valve"}; }
+""")
+    source = unit / "index.ts"
+    original = """import {size as untouched} from "./first.js";
+import {
+  size as measure, remember, rows, inspect, type Detail
+} from "./first.js";
+export function view() {
+  const seen: string[] = [];
+  remember(seen);
+  const part: Detail = inspect();
+  return [untouched(), measure(), seen, rows(), part.id];
+}
+"""
+    source.write_text(original)
+    trial = unit / "bindings.test.ts"
+    trial.write_text("""import {test} from "node:test";
+import {deepStrictEqual} from "node:assert";
+import {view} from "./index.js";
+test("values",()=>deepStrictEqual(view(), [17,17,["saved"],["north"],"valve"]));
+""")
+    base = commit(tmp_path)
+    source.write_text(original.replace('} from "./first.js";\nexport', '} from "./replacement.js";\nexport'))
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["mutants"] == report["killed"] == 3
+    assert report["interruptions"] == report["interrupted"] == 1
+    assert len({row["site"] for row in report["results"]}) == 4
+    trial.write_text("""import {test} from "node:test";
+import {view} from "./index.js";
+test("nothing checked",()=>{ try { view(); } catch {} });
+""")
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["killed"] == weak["interrupted"] == 0
+    assert sorted(issue.kind for issue in issues) == ["interruption-survivor", "survivor", "survivor", "survivor"]
