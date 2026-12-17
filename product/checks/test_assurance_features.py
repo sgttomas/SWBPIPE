@@ -1,7 +1,10 @@
 """Check whole Cargo targets that detect a fault only with all features enabled."""
+import json
+from types import SimpleNamespace
+
 import pytest
 
-from product.checks import assurance_run
+from product.checks import inherited
 from product.checks.assurance_run import Suite
 from product.checks.test_assurance_throughput import Recorder, cargo_runs, product, write
 
@@ -81,3 +84,81 @@ def test_feature_target_must_match_the_enabled_population_before_mutation(produc
     write(product, {"crates/b/tests/next.rs": "#[test] fn positive() { assert!(b::value() > 0); }\n"})
     with pytest.raises(ValueError, match="changed test population"):
         suite.prepare_mutations()
+
+
+def test_feature_controls_check_the_target_and_its_ignored_tests(product):
+    registry = [{"package": "b", "target": "tests/next.rs", "test": "manual", "reason": "by request",
+                 "file": ENTRY, "from": "core/b/tests/next.rs"}]
+    suite = feature_suite(product)
+    target = product.parent / ENTRY
+    write(product, {inherited.REGISTRY: json.dumps(registry)})
+    with target.open("a") as tests:
+        tests.write('#[test] #[ignore = "by request"] fn manual() {}\n')
+    assert suite.run("clean") == [1, 3]
+    suite.prepare_mutations()
+    assert suite.excluded == {("b", "tests/next.rs", "manual")}
+    target.write_text(target.read_text().replace("by request", "renamed"))
+    with pytest.raises(ValueError, match="unsuccessful Cargo test"):
+        suite.prepare_mutations()
+
+
+def test_a_feature_only_detector_cannot_hide_a_build_failure_or_host_pressure(product):
+    suite = feature_suite(product)
+    suite.prepare_mutations()
+    lib = product.parent / ORIGIN
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 3 }"))
+    assert suite.run("mutant", origin=ORIGIN)
+    assert ORIGIN in suite.feature_detectors
+    lib.write_text(SOURCE.replace("assert_ne!(value(), 3)", 'panic!("Memory unavailable: PressureElevated")'))
+    with pytest.raises(ValueError, match="memory pressure"):
+        suite.run("mutant", origin=ORIGIN)
+    assert not suite.feature_detectors
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 3 }"))
+    assert suite.run("mutant", origin=ORIGIN)
+    lib.write_text(SOURCE.replace("assert_ne!(value(), 3)", "missing_function()"))
+    with pytest.raises(ValueError, match="Rust mutant build failed"):
+        suite.run("mutant", origin=ORIGIN)
+    assert not suite.feature_detectors
+
+
+@pytest.mark.parametrize("limit,elapsed,expected", [
+    (60, 20.00, True), (60, 20.01, False), (12, 6.00, True), (12, 6.01, False),
+])
+def test_feature_controls_keep_their_own_time_bound(product, monkeypatch, limit, elapsed, expected):
+    suite = Suite(product, Recorder(mutant=limit), True, {"crates/b"}, set(), changed_paths={ORIGIN, ENTRY})
+    suite.feature_runs["b"] = [("src/lib.rs", 0.1, 1)]
+    calls = []
+
+    def control(cwd, cmd, mode, *, complete):
+        calls.append((cwd, cmd, mode, complete))
+        return SimpleNamespace(harnesses=[("src/lib.rs", 0.1, 1)]), elapsed
+
+    monkeypatch.setattr(suite, "execute", control)
+    suite.prepare_feature_targets()
+    command = [*suite.defaults["crates/b"], "--all-features", "--lib"]
+    assert calls == [(product, command, "feature control", False)]
+    assert suite.feature_targets == ({("b", "src/lib.rs"): command} if expected else {})
+
+
+@pytest.mark.parametrize("limit,first,second,targets", [
+    (60, 6, 14, ["next", "--lib"]), (60, 6, 14.01, ["next"]), (60, 21, 22, []),
+    (12, 6, 7, ["next"]), (12, 6.01, 7, []),
+])
+def test_only_quick_proven_library_and_changed_integration_targets_qualify(
+        product, monkeypatch, limit, first, second, targets):
+    paths = {ENTRY, "product/crates/b/tests/binary.rs"}
+    suite = Suite(product, Recorder(mutant=limit), True, {"crates/b"}, set(), changed_paths=paths)
+    suite.feature_runs["b"] = [("src/lib.rs", second, 3), ("tests/next.rs", first, 1),
+                               ("missing", 0, 1), ("tests/binary.rs", 0, 1), ("tests/empty.rs", 0, 0)]
+    suite.targets["b", "tests/binary.rs"] = ["--bin", "other"]
+    suite.targets["b", "tests/empty.rs"] = ["--lib"]
+    checked = []
+
+    def control(cwd, cmd, mode, *, complete):
+        checked.append(cmd[-1])
+        row = ("src/lib.rs", second, 3) if cmd[-1] == "--lib" else ("tests/next.rs", first, 1)
+        return SimpleNamespace(harnesses=[row]), 0.01
+
+    monkeypatch.setattr(suite, "execute", control)
+    suite.prepare_feature_targets()
+    assert checked == targets

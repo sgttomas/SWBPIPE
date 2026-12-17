@@ -293,7 +293,21 @@ It tests each occurrence individually, starting from the original bytes.
   a refused job, its explanatory message alone is no evidence of host
   pressure. Check each failure separately. A job state or a wait timeout
   alone cannot identify the cause.
-- For a Rust mutant the first targets are whole targets in its unit
+- A Rust file can contain code enabled only by a feature. When an
+  all-features test detects a mutation, the next mutation of the same
+  file can start with that target in the same package and profile.
+  A pass discards the hint and continues with the usual search. The
+  earlier detection supplies no verdict for the new mutation.
+
+  The candidates are the package's library tests and changed integration
+  tests that ran in its clean all-features command. The checker takes
+  the quickest whole targets with passing tests, up to 20 seconds in
+  total per changed package. Before mutating anything it runs each
+  separately on unchanged code with all features. The target name,
+  passing count and registered exclusions must match. A target taking
+  over 20 seconds or half the mutation ceiling in either measurement
+  cannot be tried first. A clean command failure stops the check.
+- The usual Rust search starts with whole targets in the mutated unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration
   targets in this group first, then all other quick targets.

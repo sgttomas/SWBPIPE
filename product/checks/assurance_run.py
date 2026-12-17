@@ -250,12 +250,16 @@ class Suite:
         if missing := changed - graph.keys():
             raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
         self.graph = graph
+        self.changed = frozenset(changed)
         self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
         self.tests = []
         self.defaults = {}
         self.timings = {}
         self.detectors = {}
         self.rebuilds = {}
+        self.feature_runs = {}
+        self.feature_targets = {}
+        self.feature_detectors = {}
         self.window_sources = {}
         self.window_counts = {}
         self.window_stops = {}
@@ -363,12 +367,39 @@ class Suite:
             if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
                 self.window_stops[origin] = cwd, command
 
+    def prepare_feature_targets(self):
+        """Check individual targets against the clean all-features run before any fault is inserted."""
+        self.feature_targets.clear()
+        self.feature_detectors.clear()
+        for unit in sorted(self.changed):
+            default = self.defaults[unit]
+            package = inherited.package(default)
+            harnesses = self.feature_runs.get(package, ())
+            spent = 0.0
+            for name, seconds, ran in sorted(harnesses, key=lambda item: item[1]):
+                flags = self.targets.get((package, name))
+                if not ran or not flags:
+                    continue
+                changed_test = flags[0] == "--test" and f"product/{unit}/{name}" in self.changed_paths
+                if flags != ["--lib"] and not changed_test:
+                    continue
+                if spent + seconds > FIRST_STOP or 2 * seconds > self.commands.mutant:
+                    break
+                spent += seconds
+                command = [*default, "--all-features", *flags]
+                report, elapsed = self.execute(self.product, command, "feature control", complete=False)
+                if [(target, count) for target, _, count in report.harnesses] != [(name, ran)]:
+                    raise ValueError(f"{unit}: changed test population for all-features target {name}")
+                if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
+                    self.feature_targets[package, name] = command
+
     def prepare_mutations(self):
         """Check the time margin and any additional commands against the unmodified program."""
         self.require_margin()
         if not self.native:
             self.prepare_window_stops()
             return
+        self.prepare_feature_targets()
         self.rebuilds.clear()
         for unit in self.units:
             default = self.defaults[unit]
@@ -444,6 +475,11 @@ class Suite:
         if mode == "mutant":
             def remember(harness):
                 package = inherited.package(test)
+                if "--all-features" in test:
+                    target = self.feature_targets.get((package, harness))
+                    owners = (inherited.package(self.defaults[unit]) for unit in self.owners(origin))
+                    if target and package in owners:
+                        self.feature_detectors[origin] = target
                 for unit in self.units:
                     if inherited.package(self.defaults[unit]) == package and self.regression(unit, harness):
                         self.detectors[origin, package] = harness
@@ -457,7 +493,7 @@ class Suite:
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
             raise ValueError(f"{self.kind}: no tests passed for {unit}")
-        if mode == "rebuild":
+        if mode in ("rebuild", "feature control"):
             return outcome(result, admitted, complete=complete), time.monotonic() - started
         if mode == "clean" and self.native:
             report = outcome(result, admitted)
@@ -465,6 +501,8 @@ class Suite:
             if test in self.defaults.values():
                 for harness, seconds, ran in report.harnesses:
                     self.timings[inherited.package(test), harness] = seconds, ran
+            elif test[-2:] == ["--all-features", "--all-targets"]:
+                self.feature_runs[inherited.package(test)] = report.harnesses
         return passed
 
     def require_margin(self):
@@ -485,6 +523,10 @@ class Suite:
                 if self.execute(cwd, command, mode):
                     return True
             if self.native and origin:
+                # Why: The default build can omit the code that the previous mutation exercised.
+                previous = self.feature_detectors.pop(origin, None)
+                if previous and self.execute(self.product, previous, mode, complete=False, origin=origin):
+                    return True
                 for cwd, test in self.stops(origin):
                     if test in self.rebuilds.values():
                         detected = self.rebuild(test, mode, origin)
