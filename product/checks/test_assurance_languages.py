@@ -544,11 +544,11 @@ def test_an_import_only_change_must_exercise_the_named_bindings(tmp_path):
     seed(Path(__file__).resolve().parents[2], tmp_path)
     unit = tmp_path / "product/window/tables"
     for name in ("first", "replacement"):
-        (unit / f"{name}.ts").write_text("""export type Detail = { id: string };
+        (unit / f"{name}.ts").write_text("""export type Detail = { id: string; render(): string };
 export function size(): number { return 17; }
 export function remember(values: string[]): void { values.push("saved"); }
 export function rows(): string[] { return ["north"]; }
-export function inspect(): Detail { return {id:"valve"}; }
+export function inspect(): Detail { return {id:"valve", render:()=>"valve"}; }
 """)
     source = unit / "index.ts"
     original = """import {size as untouched} from "./first.js";

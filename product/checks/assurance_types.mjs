@@ -55,7 +55,34 @@ function inspect(source, checker, bytes) {
   const start = node => offset(node.getStart(source));
   const end = node => offset(node.end);
   const value = node => node.getText(source);
-  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}};
+  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}, imports: []};
+  function importedFunctions(node) {
+    const clause = node.importClause;
+    const refs = clause?.namedBindings;
+    if (clause?.isTypeOnly || !refs || !ts.isNamedImports(refs)) return;
+    for (const item of refs.elements) {
+      if (item.isTypeOnly) continue;
+      const type = checker.getTypeAtLocation(item.name);
+      const signatures = type.getCallSignatures();
+      if (signatures.length !== 1 || type.getConstructSignatures().length || type.getProperties().length) continue;
+      const [signature] = signatures;
+      if (signature.typeParameters?.length || checker.getTypePredicateOfSignature(signature)) continue;
+      const result = checker.getReturnTypeOfSignature(signature);
+      const substitute = result.flags & flags.Void ? "void 0" : freshValue(result);
+      const name = value(item.name);
+      const pos = start(item.name);
+      let alias = "__swbpipeImported" + pos;
+      while (source.text.includes(alias)) alias += "_";
+      // Why: Keep the real provider and its type, changing just this consumer's binding.
+      const renamed = item.propertyName ? alias : name + " as " + alias;
+      const suffix = bytes.subarray(end(item.name), end(node)).toString("utf8");
+      const annotation = /\.[cm]?tsx?$/.test(source.fileName) ? ": typeof " + alias : "";
+      const body = substitute ?? '{throw new Error("interrupted");}';
+      const replacement = renamed + suffix + ";const " + name + annotation + " = () => " + body + ";";
+      info.imports.push([start(node), start(item), pos, end(item), start(node.moduleSpecifier), end(node),
+                         replacement, substitute === null]);
+    }
+  }
   function replace(site, node, replacement, label) {
     info.edits[start(site)] = [start(node), end(node), replacement, label];
   }
@@ -172,6 +199,7 @@ function inspect(source, checker, bytes) {
     return false;
   }
   function visit(node) {
+    if (ts.isImportDeclaration(node)) importedFunctions(node);
     if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) recordTag(node);
     if (ts.isFunctionLike(node) && node.body) {
       const signature = checker.getSignatureFromDeclaration(node);
