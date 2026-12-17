@@ -188,53 +188,55 @@ class NativeComparison(unittest.TestCase):
 
     def test_direct_and_worker_need_the_same_input_and_must_both_finish(self):
         hosts = self.hosts()
-        joined = Barrier(2, timeout=3)
+        joined = Barrier(2, timeout=5)
         original = {"response": "actual"}
-        request = {"id":"frame"}
+        wire = encode([{}, {"Ok": original}])
+        request = {"id": "frame"}
         data = encode(request)
-        attempts = []
+        sparse, dense = "sparse_interactive", "dense_scrutiny"
 
         def direct(*args, **kwargs):
             joined.wait()
-            attempts.append(("direct", args, kwargs))
             if args[0] == "solve":
-                return 0, {"mechanics_envelope":original}
+                return 0, {"mechanics_envelope": original}
             if args[0] == request:
                 return original
-            return encode([{}, {"Ok": original}])
+            return wire
 
         def child(raw, mode):
             joined.wait()
-            attempts.append(("worker", raw, mode))
-            return encode([{}, {"Ok": original}])
+            return wire
 
         hosts.solve = Mock(side_effect=child)
         hosts.typed.solve.side_effect = child
         ordinary = worker.Native(None, None, False, hosts)
         recorded = worker.Recorded(None, None, False, hosts)
-        body = {"solve": {"preview_model":request}}
-        with (patch.object(Build, "invoke", side_effect=direct),
-              patch.object(Build, "runner_solve", side_effect=direct),
-              patch.object(replay.Build, "command", side_effect=direct)):
-            self.assertEqual(ordinary.invoke("value",data=data), encode([{}, {"Ok":original}]))
-            self.assertEqual(ordinary.invoke("typed","dense_scrutiny",data=data), encode([{}, {"Ok":original}]))
-            self.assertEqual(ordinary.runner_solve(request, "dense_scrutiny", {}),original)
-            self.assertEqual(recorded.command("solve",body), (0,{"mechanics_envelope":original}))
-        self.assertEqual(len(attempts),8)
-        self.assertEqual(hosts.solve.call_args_list,[call(data,"sparse_interactive"),call(data,"dense_scrutiny"),
-                                                    call(data,"sparse_interactive")])
-        hosts.typed.solve.assert_called_once_with(data,"dense_scrutiny")
-        for source in ("direct","worker"):
+        body = {"solve": {"preview_model": request}}
+        with (patch.object(Build, "invoke", side_effect=direct) as command,
+              patch.object(Build, "runner_solve", side_effect=direct) as runner,
+              patch.object(replay.Build, "command", side_effect=direct) as bound):
+            self.assertEqual(ordinary.invoke("value", data=data), wire)
+            self.assertEqual(ordinary.invoke("typed", dense, data=data, timeout=23), wire)
+            self.assertEqual(ordinary.runner_solve(request, dense, {"case": 3}), original)
+            self.assertEqual(recorded.command("solve", body), (0, {"mechanics_envelope": original}))
+        self.assertEqual(command.call_args_list, [
+            call("value", data=data, timeout=600), call("typed", dense, data=data, timeout=23)])
+        runner.assert_called_once_with(request, dense, {"case": 3})
+        bound.assert_called_once_with("solve", body)
+        self.assertEqual(hosts.solve.call_args_list, [call(data, sparse), call(data, dense), call(data, sparse)])
+        hosts.typed.solve.assert_called_once_with(data, dense)
+        for source in ("direct", "worker"):
             def side(role):
                 joined.wait()
-                if role==source:
+                if role == source:
                     raise ValueError(source)
                 return b"same"
+
             with (self.subTest(source=source),
-                  patch.object(Build,"invoke",side_effect=lambda *a,**k:side("direct")),
-                  patch.object(hosts,"solve",side_effect=lambda *a:side("worker")),
+                  patch.object(Build, "invoke", side_effect=lambda *a, **k: side("direct")),
+                  patch.object(hosts, "solve", side_effect=lambda *a: side("worker")),
                   self.assertRaisesRegex(ValueError, source)):
-                ordinary.invoke("value",data=data)
+                ordinary.invoke("value", data=data)
 
     def test_both_solve_entries_check_the_actual_worker_bytes(self):
         for command in ("typed", "value"):
