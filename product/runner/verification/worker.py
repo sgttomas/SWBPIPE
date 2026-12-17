@@ -25,6 +25,18 @@ class Executables:
     typed: Path
 
 
+def check_programs(programs, target, used):
+    """The desktop and its two test binaries must belong to this release build alone."""
+    release = target.resolve() / "release"
+    for path in (programs.desktop, programs.host, programs.typed):
+        require(path.is_file(), f"missing worker executable {path}")
+        require(path.resolve().is_relative_to(release), f"worker executable outside {release}: {path}")
+        info = path.stat()
+        identity = info.st_dev, info.st_ino
+        require(identity not in used, f"shared worker executable {path}")
+        used.add(identity)
+
+
 def compile_app(root, target):
     """Keep the runner's release libraries separate from the desktop and its test binaries."""
     target.mkdir()

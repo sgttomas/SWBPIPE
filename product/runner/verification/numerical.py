@@ -1,6 +1,6 @@
 """Check the change on two fresh product builds. Keep unmet engineering results visible."""
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
 import json
 import multiprocessing
 import os
@@ -17,6 +17,7 @@ from .preservation import assess
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
+BUILD_SLOTS = 2
 
 
 def comparison(root, event, base, head):
@@ -98,6 +99,40 @@ def compile_pair(compiler, root, folder, old, new):
     return tools
 
 
+def completed_builds(compiler, jobs):
+    """Only reuse a build slot after checking the completed jobs for failure."""
+    pending = {}
+    while jobs or pending:
+        while jobs and len(pending) < BUILD_SLOTS and not any(job.done() for job in pending):
+            role, build, *args = jobs.pop(0)
+            pending[compiler.submit(build, *args)] = role
+        finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+        # Why: A sibling may already have failed when we see the first successful result.
+        ready = [(pending.pop(job), job.result()) for job in finished]
+        yield from ready
+
+
+def start_checks(compiler, pool, root, folder, revision, tools, prepared, *,
+                 through_worker, read_results, records_move):
+    jobs, checks, used = [], {}, set()
+    for tool, needed in zip(tools, through_worker, strict=True):
+        role = tool.root.name
+        if needed:
+            jobs.append((role, worker.compile_app, tool.root, folder / (role + "-app")))
+        else:
+            checks[role] = pool.submit(observe, tool, role == "head" and not records_move, prepared)
+    if read_results:
+        jobs.append(("reader", compile_reader, root, folder, revision, tools[1]))
+    runners = {tool.root.name: tool for tool in tools}
+    for role, result in completed_builds(compiler, jobs):
+        if role == "reader":
+            checks[role] = pool.submit(observe_reader, *result, prepared)
+        else:
+            worker.check_programs(result, folder / (role + "-app"), used)
+            checks[role] = pool.submit(worker.observe, runners[role], result, prepared)
+    return checks
+
+
 def verify_reader(result, after, recorded, census):
     observed, bound, counts = result
     require(all(bound[k] == recorded[k] for k in ("requests", "cases", "values")), "reader population differs")
@@ -121,34 +156,22 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     transfer = first_move or records_move or through_worker == (False, True)
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)
-    with ThreadPoolExecutor(max_workers=2) as compiler:
+    with ThreadPoolExecutor(max_workers=BUILD_SLOTS) as compiler:
         # Why: The generator reads only the fixed reference, independently of both release builds.
         with ThreadPoolExecutor(max_workers=1) as inputs:
             models = inputs.submit(generate.generate, folder / "inputs")
             tools = compile_pair(compiler, root, folder, old, new)
-            programs = [
-                compiler.submit(worker.compile_app, tool.root, folder / (tool.root.name + "-app")) if needed else None
-                for tool, needed in zip(tools, through_worker, strict=True)
-            ]
-            reader = compiler.submit(compile_reader, root, folder, new, tools[1]) if read_results else None
             prepared = models.result()
         builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         ctx = multiprocessing.get_context("spawn")
         with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
-            checks = []
-            for index, tool in enumerate(tools):
-                program = programs[index]
-                if program is None:
-                    checks.append(pool.submit(observe, tool, index == 1 and not records_move, prepared))
-                else:
-                    checks.append(pool.submit(worker.observe, tool, program.result(), prepared))
-            if reader is not None:
-                readings = pool.submit(observe_reader, *reader.result(), prepared)
+            checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
+                                  through_worker=through_worker, read_results=read_results, records_move=records_move)
             comparison = extraction.compare(builds) if records_move else None
-            before, _ = checks[0].result()
-            after, recorded = checks[1].result()
-            if reader is not None:
-                observed = readings.result()
+            before, _ = checks["base"].result()
+            after, recorded = checks["head"].result()
+            if read_results:
+                observed = checks["reader"].result()
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")

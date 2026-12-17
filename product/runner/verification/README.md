@@ -56,11 +56,16 @@ When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer or the numerical comparison driver changes,
 a third export repeats both comparisons. At most two release builds run
 at once. The base and head runners use separate exports and targets.
-Once both are verified, each required application builds in its own
-target. The isolated reader can build as soon as a slot is free.
-The comparison binds the binaries by revision, regardless of completion
-order. Every observation uses a fresh interpreter and waits for its own
-binaries and the newly generated inputs.
+Once both runners and the generated inputs are verified, each required
+application builds in its own target. A completed build must succeed
+before its slot can pass to the isolated reader. A failed build stops
+the schedule. Work already running is joined before cleanup.
+
+Each observation starts in a fresh interpreter when its own binaries
+are ready. The comparison binds the binaries by revision, regardless
+of completion order. Each worker executable must be inside its own
+release directory. The base and head cannot share an application
+or a comparison binary.
 The parent waits for every required report and compares the
 reader's report against the clean head. Only this
 disposable build observes the final typed publication of each solve. It
