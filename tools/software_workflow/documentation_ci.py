@@ -18,7 +18,6 @@ import subprocess
 import sys
 
 from hosted_ci import CANDIDATE_EVENTS, changes, git, text_at
-from numerical_outputs import matched
 
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY = "tools/validation/execution_boundary.py"
@@ -197,6 +196,8 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
+        from numerical_outputs import matched
+
         try:
             results = json.loads(os.environ["RESULTS"], object_pairs_hook=_unique)
         except (KeyError, ValueError):

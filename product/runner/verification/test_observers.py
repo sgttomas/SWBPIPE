@@ -18,6 +18,58 @@ def result(side):
 
 
 class HostedObservers(unittest.TestCase):
+    def test_comparison_uses_the_worker_route_for_transfer_and_matches_the_clean_results_by_side(self):
+        for route in [(False, False), (False, True), (True, True)]:
+            for move in (False, True):
+                with self.subTest(route=route, move=move), ExitStack() as stack:
+                    root, folder = Path("repo"), Path("work")
+                    clean = {}
+                    checks = {side: Mock() for side in ("base", "head", "reader")}
+                    for side in ("base", "head"):
+                        checks[side].result.return_value = result(side)
+                    checks["reader"].result.return_value = "instrumented"
+                    tools = [numerical.Build(folder / side, folder / (side + "-build"), False)
+                             for side in ("base", "head")]
+
+                    def stub(owner, name, value=None):
+                        return stack.enter_context(patch.object(owner, name, return_value=value))
+
+                    stub(numerical.extraction, "closing", move)
+                    stub(numerical.numbers, "introduced", False)
+                    stub(numerical.record_move, "audit")
+                    stub(numerical.generate, "generate", "verified")
+                    stub(numerical, "compile_pair", tools)
+                    start = stub(numerical, "start_checks", checks)
+                    extracted = {"cases": 7, "requests": 4, "values": 8}
+                    compare = stub(numerical.extraction, "compare", extracted)
+                    stub(numerical, "observation")
+                    assess = stub(numerical, "assess", {})
+                    publications = stub(numerical, "check_publications")
+                    refusals = stub(numerical.replay, "raw_refusals")
+                    recovery = stub(numerical.recovery, "compare")
+                    annular = stub(numerical.annular, "reconcile")
+                    extra = stub(numerical.supplemental, "reconcile")
+                    straight = stub(numerical.straight, "run")
+                    reader = stub(numerical, "verify_reader")
+                    outcome = numerical.verify(root, folder, "a", "b", False, "census", through_worker=route,
+                                               read_results=True, clean_reports=clean)
+                    self.assertTrue(start.call_args.kwargs["clean_only"])
+                    self.assertEqual(start.call_args.kwargs["through_worker"], route)
+                    transfer = move or route == (False, True)
+                    base, head = result("base")[0], result("head")[0]
+                    assess.assert_called_once_with(base, head, "census", transfer=transfer)
+                    for check in (publications, refusals, recovery):
+                        self.assertEqual(check.call_count, int(transfer))
+                    self.assertEqual(compare.call_count, int(move))
+                    for check in (annular, extra):
+                        check.assert_called_once_with({}, {}, transfer)
+                    straight.assert_called_once()
+                    reader.assert_called_once_with("instrumented", head, outcome["recorded"], "census")
+                    self.assertEqual(outcome["recorded"], extracted if move else result("head")[1])
+                    for side, required in zip(("base", "head"), route, strict=True):
+                        digest = numerical.fingerprint("a", "b", side, result(side), "census")
+                        self.assertEqual(clean[side], digest if required else numerical_outputs.NO_WORKER)
+
     def test_every_input_to_the_comparison_matters_to_the_match(self):
         def digest(reading, base="a", head="b", side="base"):
             return numerical.fingerprint(base, head, side, reading, "census")

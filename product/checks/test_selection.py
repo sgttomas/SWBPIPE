@@ -474,6 +474,19 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         readers, _ = execute("readers", *args)
         both, _ = execute("all", *args)
         assert both == numeric + readers
+        for part in ("comparison", "base", "head"):
+            witness = tmp_path.parent / (tmp_path.name + "-" + part)
+            witness.write_text("")
+            monkeypatch.setenv("GITHUB_OUTPUT", str(witness))
+            hosted, _ = execute("numerical", *args, "--numerical-part", part)
+            if numeric:
+                assert hosted == [[*numeric[0], "--part", part]]
+                assert witness.read_text() == ""
+            else:
+                assert not hosted
+                expected = (("clean", "base"), ("clean", "head")) if part == "comparison" else (("worker", part),)
+                assert witness.read_text().splitlines() == [
+                    f"{source}_{side}={side}:{base}:{head}:not-selected" for source, side in expected]
         if path.startswith("docs/"):
             assert not both and "No numerical comparison selected for this change" in output
         else:
