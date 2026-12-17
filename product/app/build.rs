@@ -2,13 +2,16 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 const CARGO_OUTPUT: &str = "OUT_DIR";
 const ASSETS: [(&str, &str); 2] = [
-    ("../crates/operations/declarations", "operations.json"),
-    ("../crates/results/kinds", "kinds.json"),
+    ("operations/declarations", "operations.json"),
+    ("results/kinds", "kinds.json"),
 ];
 
 fn main() {
     let output = PathBuf::from(env::var_os(CARGO_OUTPUT).unwrap());
-    for (directory, asset) in ASSETS {
+    let crates = PathBuf::from("../crates");
+    for (folder, asset) in ASSETS {
+        let directory = crates.join(folder);
+        let directory = directory.to_str().unwrap();
         // Why: Cargo must notice additions and removals as well as changes to the existing files.
         println!("cargo:rerun-if-changed={directory}");
         let mut texts = BTreeMap::new();

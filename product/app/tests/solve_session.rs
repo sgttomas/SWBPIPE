@@ -356,6 +356,7 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
             );
             assert_eq!(event["current"], true);
             let raw = session.solved(id, revision).unwrap();
+            assert_eq!(report["result_bytes"], raw.bytes(), "{mode} assistant={automatic}");
             assert!(raw.reserved() >= raw.bytes() as u64);
             let direct =
                 solve_straight_model(&model, PreviewSolverMode::from_wire(mode).unwrap()).unwrap();
