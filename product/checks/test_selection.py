@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from threading import Barrier, Event
 
 import pytest
 
@@ -31,6 +32,70 @@ def commit(root):
 
 def check(name, *inputs):
     return selection.Check(name, DECL, ("python3", "test.py"), inputs)
+
+
+@pytest.mark.parametrize("failure", [None, "regressions", "controls", "reader", "generator"])
+def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(monkeypatch, failure):
+    meeting = Barrier(2, timeout=5)
+    tests, checks = [], []
+    generator_finished = Event()
+    plan = selection.Plan(set(), (check("first"), replace(check("next"), output=OUTPUT)), True, ())
+
+    def finish(name):
+        if failure == name:
+            raise ValueError(name + " failed")
+
+    def command(argv, root, kind):
+        assert root == ROOT
+        if kind == "pytest":
+            assert argv == [sys.executable, "tools/ci/repository_checks.py", "--regressions"]
+            tests.append("regressions")
+            meeting.wait()
+            if failure == "regressions":
+                assert generator_finished.wait(5)
+            finish("regressions")
+        else:
+            assert kind == "external" and argv == list(plan.checks[0].argv)
+            checks.append("reader")
+            meeting.wait()
+            finish("reader")
+
+    def controls(root):
+        assert root == ROOT
+        tests.append("controls")
+        if failure == "controls":
+            assert generator_finished.wait(5)
+        finish("controls")
+
+    def compare(root, argv, output):
+        assert (root, argv, output) == (ROOT, plan.checks[1].argv, OUTPUT)
+        checks.append("generator")
+        generator_finished.set()
+        finish("generator")
+
+    monkeypatch.setattr(change.verdict, "run", command)
+    monkeypatch.setattr(change.gate_trials, "controls", controls)
+    monkeypatch.setattr(change.generation, "compare", compare)
+    if failure:
+        with pytest.raises(ValueError, match=failure + " failed"):
+            change.external(ROOT, plan, trials=True)
+    else:
+        change.external(ROOT, plan, trials=True)
+    assert checks == (["reader"] if failure == "reader" else ["reader", "generator"])
+    if failure not in ("reader", "generator"):
+        assert tests == (["regressions"] if failure == "regressions" else ["regressions", "controls"])
+
+
+def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
+    calls = []
+    def command(argv, root, kind):
+        calls.append(kind)
+
+    monkeypatch.setattr(change.verdict, "run", command)
+    monkeypatch.setattr(change.gate_trials, "controls", lambda root: calls.append("controls"))
+    plan = selection.Plan(set(), (check("first"), check(selection.NUMERICAL)), True, ())
+    change.external(ROOT, plan, trials=True)
+    assert calls == ["pytest", "controls", "external", "external"]
 
 
 def test_supplier_closure_including_both_surfaces_of_app():
