@@ -106,9 +106,9 @@ fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
 /// deleted `tests/retained_precision_admission.rs`, where it said they "cannot acquire retained
 /// admission"). From the value entry through its finalization check (`source_finalization_failed`),
 /// the captured solve runs once and no admission hook appears; the typed
-/// entry passes no capture; the desktop's native facade calls the value entry with the requested
-/// mode, and its capped worker (DEL-04-07) calls that facade with its mode. The typed milestone
-/// solve publishes no `retained_precision` member.
+/// entry passes no capture. The comparison worker keeps the original wire facade. The desktop
+/// worker passes its requested mode directly to the same value entry and publishes the typed
+/// result within its grant. The typed milestone solve publishes no `retained_precision` member.
 #[test]
 fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     let pp = include_str!("../src/lib.rs");
@@ -121,11 +121,23 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     assert!(typed.contains("run_linear_static_preview_captured(request, solver_mode, None,"));
     let native = include_str!("../../solve-process/src/mechanics.rs");
     let worker = include_str!("../../solve-process/src/solve_worker.rs");
+    let comparison = include_str!("../../solve-process/src/solve_worker/tests.rs");
     let command = include_str!("../../../app/src/solve_command.rs");
+    let app = include_str!("../../../app/src/lib.rs");
+    let publication = include_str!("../../../app/src/publication.rs");
     assert!(native.contains("run_linear_static_preview_value_with_mode(request, solver_mode)"));
-    assert!(worker.contains("crate::mechanics::solve_preview_mechanics_with_mode(request, mode)"));
-    assert!(command.contains(".start(&raw, revision, mode)"));
-    for source in [native, worker, command] {
+    let original = section(comparison, "if workload == \"original\"", "if workload == \"typed\"");
+    assert!(original.contains("crate::mechanics::solve_preview_mechanics_with_mode(request, mode)"));
+    let child = section(worker, "pub fn run_solve_worker(", "fn send_result(");
+    assert!(child.contains("workload(raw, request.task, publish, request.max_grant as usize)"));
+    let solve = section(worker, "fn workload(", "pub trait WorkerLauncher");
+    assert_eq!(solve.matches("run_linear_static_preview_value_with_mode(").count(), 1);
+    assert!(solve.contains("let result = swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode)?;"));
+    assert!(solve.contains("publish(result, limit)"));
+    assert!(app.contains("swbpipe_solve_process::run_solve_worker(publication::encode)"));
+    assert!(publication.contains("Builder::with_context(results.len(), limit, labels)?"));
+    assert!(command.contains(".start(&raw, revision, source_state, mode)"));
+    for source in [native, original, worker, command, publication] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
     }
     let typed: LinearStaticPreviewRequest = serde_json::from_str(REQUEST).unwrap();
