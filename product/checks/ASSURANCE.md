@@ -319,8 +319,26 @@ It tests each occurrence individually, starting from the original bytes.
   to detect a fault in the same source file during this comparison.
   Each group starts with the mutated unit. A previous
   failure can change the order but never supplies a verdict.
-  Those targets run with default features. Next the full plan starts
-  with the mutated unit's all-features command when it has one. It retains
+  Those targets run with default features.
+
+  A Rust file can contain code enabled only by a feature. When an
+  all-features target detects a mutation, the next mutation of the same
+  file can try that target in the same package and profile after the
+  default shortcuts. The default tests keep priority because they may
+  catch a fault that hangs the feature test. A pass discards the hint
+  and continues to the full plan.
+
+  The candidates are the package's library tests and changed integration
+  tests that ran in its clean all-features command. The checker takes
+  the quickest whole targets with passing tests, up to 20 seconds in
+  total per changed package. Before mutating anything it runs each
+  separately on unchanged code with all features. The target name,
+  passing count and registered exclusions must match. A target taking
+  over 20 seconds or half the mutation ceiling in either measurement
+  is ineligible. A clean command failure stops the check.
+
+  The full plan starts with the mutated unit's all-features command
+  when it has one. It retains
   every selected command, including tests that read another unit's source
   as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
