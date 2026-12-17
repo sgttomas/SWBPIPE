@@ -651,3 +651,37 @@ def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchan
     with pytest.raises(ValueError, match="unsuccessful Cargo test"):
         suite.prepare_mutations()
     assert not suite.rebuilds
+
+@pytest.mark.parametrize("failure", ["control", "mutation", "slow"])
+def test_an_optimised_target_does_not_implicitly_support_an_ordinary_rebuild(product, failure):
+    """A level-2 test can overflow its stack, abort or run too slowly at level 0."""
+    probe = {
+        "control": "assert_eq!(depth(10_000_000, 0), 10_000_000);",
+        "mutation": "let n = if a::value() < 0 { 10_000_000 } else { 10 }; assert_eq!(depth(n, 0), n);",
+        "slow": "let total = (0..500_000_000u64).fold(0u64, u64::wrapping_add); assert_eq!(total, 124999999750000000);",
+    }[failure]
+    write(product, {
+        "crates/a/tests/quick.rs": """
+fn depth(n: u32, count: u32) -> u32 {
+    if n == 0 { count } else { depth(n - 1, count + 1) }
+}
+#[test] fn sign() {
+    """ + probe + """
+    assert!(a::value() > 0);
+}
+""",
+        "crates/a/tests/slow.rs": "#[test] fn additional() { assert_eq!(a::value(), 1); }\n",
+    })
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = [argv for _, argv in suite.stops(origin)]
+    commands.calls.clear()
+    if failure == "slow":
+        commands.test = 1
+    suite.prepare_mutations()
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "-1 }"))
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*original[0], "--no-run"], original[0]]
+    assert not suite.rebuilds
