@@ -92,8 +92,9 @@ class Reader(unittest.TestCase):
 unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
 """]
     notice = "    Blocking waiting for file lock on package cache"
-    query = [sys.executable, "-c", "import sys\nprint(sys.argv[1])\nsys.stderr.write(sys.argv[2])", '{"packages": []}']
-    for message in (notice, notice + "\n"):
+    query = [sys.executable, "-c",
+             "import sys\nprint(sys.argv[1])\nsys.stderr.buffer.write(sys.argv[2].encode())", '{"packages": []}']
+    for message in (notice, notice + "\n", notice + "\r\n"):
         command = [*reader, "1", *query, message]
         report = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
         assert report.stderr.splitlines()[:3] == [".", notice, "."]
@@ -101,7 +102,7 @@ unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
         run([*reader, "0", *query, message], root, "external")
     with pytest.raises(ValueError, match="unexpected additional test result"):
         run([*reader, "1", *query, "FAILED (errors=1)"], root, "external")
-    with pytest.raises(ValueError, match="metadata failed"):
+    with pytest.raises(ValueError, match=r"(?m)^metadata failed\r?$"):
         run([*reader, "1", *emit('{"packages": []}', "metadata failed", 1)], root, "external")
 
 
@@ -109,7 +110,7 @@ unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
 def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
     command = [sys.executable, "-c", """
 import sys
-sys.stderr.buffer.write(b"first\\nsecond \\xff")
+sys.stderr.buffer.write(b"first\\r\\nsecond \\xff")
 print("{}")
 sys.exit(int(sys.argv[1]))
 """, str(code)]
@@ -120,7 +121,7 @@ sys.exit(int(sys.argv[1]))
         assert failure.value.output.strip() == b"{}"
     else:
         assert workspace.query(tmp_path, *command) == {}
-    assert capfdbinary.readouterr().err == b"\nfirst\nsecond \xff\n"
+    assert capfdbinary.readouterr().err == b"\nfirst\r\nsecond \xff\n"
 
 
 def test_pytest(tmp_path):
