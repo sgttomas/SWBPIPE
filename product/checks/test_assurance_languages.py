@@ -606,3 +606,88 @@ test("choices",()=>{
     assert choices == {1: "always use fallback", 2: "always use fallback", 3: "always use fallback",
                        4: "always use fallback", 5: "?? to ||"}
     assert report["killed"] == report["mutants"] >= 5
+
+
+def test_fallback_keeps_context_for_literals_discriminants_and_callback_parameters(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export type Box = {kind:"a"} | {kind:"b"};
+export function pick(ok:boolean):"full"|"partial" {
+  return (ok ? "full" : undefined) ?? "partial";
+}
+export function box(ok:boolean, other:Box):Box {
+  return (ok ? {kind:"a"} : undefined) ?? other;
+}
+export function fn(ok:boolean):(x:number)=>number {
+  return (ok ? (x)=>x+1 : undefined) ?? ((x)=>x);
+}
+export function read(get:()=>Box | undefined, other:Box):Box {
+  return get() ?? other;
+}
+""")
+    checks = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {pick,box,fn,read} from "./index.js";
+test("choice",()=>{
+  eq(pick(true),"full"); eq(pick(false),"partial");
+  eq(box(true,{kind:"b"}).kind,"a"); eq(box(false,{kind:"b"}).kind,"b");
+  eq(fn(true)(2),3); eq(fn(false)(2),2);
+  let calls=0;
+  eq(read(()=>{calls++;return {kind:"a"};},{kind:"b"}).kind,"a");
+  eq(read(()=>undefined,{kind:"b"}).kind,"b");
+  eq(calls,1);
+});"""
+    test = unit / "context.test.ts"
+    test.write_text(checks)
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert sum(row["change"] == "always use fallback" for row in report["results"]) == 4
+    test.write_text(checks.replace('eq(read(()=>{calls++;return {kind:"a"};},{kind:"b"}).kind,"a");',
+                                   'read(()=>{calls++;return {kind:"a"};},{kind:"b"});'))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert [(i.kind, i.site) for i in issues] == [("survivor", "product/window/tables/index.ts:12:16")]
+    assert weak["mutants"] == report["mutants"] == weak["killed"] + 1
+
+
+def test_interrupting_null_does_not_narrow_the_callers_variable_to_never(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export const empty = () => null;
+export function use() {
+  let current = empty();
+  current = null;
+  return current;
+}
+""")
+    (unit / "empty.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {use} from "./index.js";
+test("empty",()=>strictEqual(use(),null));
+""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] >= 1
+
+
+def test_falsy_free_objects_and_literal_defaults_exercise_the_fallback(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""type Tagged = {a:number} & {b:string};
+export function obj(a?:object,b?:object) { return a ?? b ?? {}; }
+export function pair(a?:Tagged,b?:Tagged) { return a ?? b ?? {a:0,b:""}; }
+export function enabled(x?:boolean) { return x ?? false; }
+export function name(input?:string) { return input ?? (""); }
+export function code(x?:`id-${string}`) { return x ?? "missing"; }
+""")
+    (unit / "object.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq, deepStrictEqual} from "node:assert";
+import {obj,pair,enabled,name,code} from "./index.js";
+test("defaults",()=>{
+  const a={a:1,b:"x"}, b={a:2,b:"y"};
+  eq(obj(a,b),a); eq(obj(undefined,b),b); deepStrictEqual(obj(),{});
+  eq(pair(a,b),a); eq(pair(undefined,b),b); deepStrictEqual(pair(),{a:0,b:""});
+  eq(enabled(),false); eq(enabled(true),true); eq(enabled(false),false);
+  eq(name(),""); eq(name("abc"),"abc");
+  eq(code(),"missing"); eq(code("id-7"),"id-7");
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert sum(row["change"] == "always use fallback" for row in report["results"]) == 7
+    assert report["mutants"] == report["killed"]
