@@ -539,3 +539,219 @@ def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_
     assert [argv for argv in cargo_runs(commands) if argv[-1] != "--no-run"] == [
         *starts, featured, *(test for test in plan if test != featured)]
     assert suite.tests == [(product, argv) for argv in plan]
+
+def support_rebuild(product, name="quick"):
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write('[package.metadata.swbpipe]\nordinary-rebuild = ' + json.dumps([name]) + '\n')
+
+
+def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(product):
+    support_rebuild(product)
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = [argv for _, argv in suite.stops(origin)]
+    assert original[0] == [*suite.defaults["crates/a"], "--test", "quick"]
+    ordinary = ["cargo", "test", "--locked", "-p", "a", *workspace.CHECKED, *workspace.ORDINARY, "--test", "quick"]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert cargo_runs(commands) == [[*ordinary, "--no-run"], ordinary]
+    assert [argv for _, argv in suite.stops(origin)] == [ordinary, *original]
+    assert suite.run("instrumented") == [2, 1]
+
+    lib = product / "crates/a/src/lib.rs"
+    lib.write_text(LIB.replace("1 }", "-1 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*ordinary, "--no-run"], ordinary]
+    assert commands.calls[-2][1] == commands.build and commands.calls[-1][1] == commands.mutant
+
+    lib.write_text(LIB.replace("1 }", "1 + 0 }"))
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert [argv for argv in cargo_runs(commands) if "--no-run" not in argv] == [
+        ordinary, *original, *(argv for _, argv in suite.tests)]
+    assert [argv for _, argv in suite.stops("product/crates/b/src/lib.rs")] == [original[1]]
+
+
+def test_a_changed_target_must_pass_its_own_control_with_the_same_population(product):
+    support_rebuild(product)
+    quick = product / "crates/a/tests/quick.rs"
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = list(suite.stops(origin))
+    before = quick.read_text()
+    quick.write_text(before.replace("> 0", "> 1"))
+    with pytest.raises(ValueError, match="test failed"):
+        suite.prepare_mutations()
+    assert list(suite.stops(origin)) == original
+    quick.write_text(before + "#[test] fn more() {}\n")
+    with pytest.raises(ValueError, match="population"):
+        suite.prepare_mutations()
+    assert list(suite.stops(origin)) == original
+
+
+def test_a_slow_ordinary_control_does_not_change_the_quick_plan(product, monkeypatch):
+    support_rebuild(product, "slow")
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 1)
+    suite.timings["a", "tests/slow.rs"] = (.01, 1)
+    origin = "product/crates/a/src/lib.rs"
+    original = list(suite.stops(origin))
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert len(cargo_runs(commands)) == 2
+    assert list(suite.stops(origin)) == original
+
+def test_assessment_only_adds_the_checked_rebuild_for_mutation(product, tmp_path):
+    support_rebuild(product)
+    from product.checks.assurance import evaluate
+    from product.checks.assurance_source import Source
+
+    origin = "product/crates/a/src/lib.rs"
+    trial = ["cargo", "test", "--locked", "-p", "a", *workspace.CHECKED, *workspace.ORDINARY, "--test", "quick"]
+    for enabled in (False, True):
+        source = Source(origin, LIB.encode(), frozenset([1]), tmp_path / str(enabled), head="candidate")
+        commands = Recorder()
+        suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+        results = []
+        assert evaluate(suite, [source], enabled, results) == []
+        assert (product / "crates/a/src/lib.rs").read_text() == LIB
+        runs = [argv for argv in cargo_runs(commands) if "--no-run" not in argv]
+        plan = [argv for _, argv in suite.tests]
+        if enabled:
+            assert runs == [*plan, trial, *plan, trial]
+            assert [r["outcome"] for r in results] == ["killed"]
+        else:
+            assert runs == [*plan, *plan] and not results
+
+
+def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchanged_test(product):
+    support_rebuild(product)
+    target = "tests/quick.rs"
+    original = "product/crates/a/" + target
+    registry = [{"package": "a", "target": target, "test": "manual", "reason": "on request",
+                 "file": original, "from": "core/a/" + target},
+                {"package": "a", "target": "tests/slow.rs", "test": "other", "reason": "separate",
+                 "file": "product/crates/a/tests/slow.rs", "from": "core/a/tests/slow.rs"}]
+    write(product, {inherited.REGISTRY: json.dumps(registry)})
+    for row in registry:
+        with (product.parent / row["file"]).open("a") as stream:
+            stream.write(f'#[test] #[ignore = "{row["reason"]}"] fn {row["test"]}() {{}}\n')
+    commands = Recorder()
+    source = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={original, source})
+    assert suite.run("clean") == [2, 1]
+    assert suite.excluded == {("a", target, "manual"), ("a", "tests/slow.rs", "other")}
+    commands.calls.clear()
+    suite.prepare_mutations()
+    tested, = [argv for argv in cargo_runs(commands) if "--no-run" not in argv]
+    assert tested[-2:] == ["--test", "quick"] and "slow" not in tested
+    assert next(suite.stops(source))[1] == tested
+    quick = product.parent / original
+    quick.write_text(quick.read_text().replace("on request", "other reason"))
+    with pytest.raises(ValueError, match="unsuccessful Cargo test"):
+        suite.prepare_mutations()
+    assert not suite.rebuilds
+
+@pytest.mark.parametrize("failure", ["control", "mutation", "slow"])
+def test_an_optimised_target_does_not_implicitly_support_an_ordinary_rebuild(product, failure):
+    """A level-2 test can overflow its stack, abort or run too slowly at level 0."""
+    probe = {
+        "control": "assert_eq!(depth(10_000_000, 0), 10_000_000);",
+        "mutation": "let n = if a::value() < 0 { 10_000_000 } else { 10 }; assert_eq!(depth(n, 0), n);",
+        "slow": "let total = (0..500_000_000u64).fold(0u64, u64::wrapping_add); assert_eq!(total, 124999999750000000);",
+    }[failure]
+    write(product, {
+        "crates/a/tests/quick.rs": """
+fn depth(n: u32, count: u32) -> u32 {
+    if n == 0 { count } else { depth(n - 1, count + 1) }
+}
+#[test] fn sign() {
+    """ + probe + """
+    assert!(a::value() > 0);
+}
+""",
+        "crates/a/tests/slow.rs": "#[test] fn additional() { assert_eq!(a::value(), 1); }\n",
+    })
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = [argv for _, argv in suite.stops(origin)]
+    commands.calls.clear()
+    if failure == "slow":
+        commands.test = 1
+    suite.prepare_mutations()
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "-1 }"))
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*original[0], "--no-run"], original[0]]
+    assert not suite.rebuilds
+
+@pytest.mark.parametrize("setting", ['"quick"', '[]', '[""]', '[1]', '["quick", "quick"]',
+                                     '["quick"]\ntest-optimised = false'])
+def test_an_ordinary_rebuild_is_a_distinct_list_for_an_optimised_package(product, setting):
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write("[package.metadata.swbpipe]\nordinary-rebuild = " + setting + "\n")
+    with pytest.raises(ValueError, match="invalid ordinary-rebuild"):
+        workspace.cargo_tests(product, "crates/a", all_features=True)
+
+
+@pytest.mark.parametrize("name", ["absent", "a", "gated", "disabled"])
+def test_only_default_integration_tests_can_be_named_for_the_extra_profile(product, name):
+    support_rebuild(product, name)
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write('[features]\nextra = []\n[[test]]\nname = "gated"\nrequired-features = ["extra"]\n'
+                       '[[test]]\nname = "disabled"\ntest = false\n')
+    write(product, {"crates/a/tests/gated.rs": "#[test] fn gated() {}\n",
+                    "crates/a/tests/disabled.rs": "#[test] fn disabled() {}\n"})
+    with pytest.raises(ValueError, match="ordinary-rebuild needs default integration tests"):
+        workspace.native_graph(product)
+
+
+def test_an_undeclared_neighbour_keeps_the_whole_changed_group_on_its_original_profile(product):
+    support_rebuild(product)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs", "product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert not commands.calls
+    first = next(suite.stops("product/crates/a/src/lib.rs"))[1]
+    assert first == [*suite.defaults["crates/a"], "--test", "quick", "--test", "slow"]
+
+
+def test_a_timeout_in_a_declared_extra_command_fails_and_identifies_the_profile(product):
+    support_rebuild(product, "slow")
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    commands.test = .5
+    with pytest.raises(ValueError, match="level 0.*timed out"):
+        suite.prepare_mutations()
+    assert not suite.rebuilds
+
+def test_an_unreported_mutation_in_a_declared_group_fails_at_the_named_profile(product):
+    support_rebuild(product)
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    suite.prepare_mutations()
+    assert len(suite.rebuilds) == 1
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "std::process::exit(13) }"))
+    commands.calls.clear()
+    with pytest.raises(ValueError, match="a level 0 rebuild: cargo mutation produced no valid test outcome"):
+        suite.run("mutant", origin=origin)
+    runs = cargo_runs(commands)
+    assert len(runs) == 2 and runs[-1] == next(iter(suite.rebuilds.values()))
+    assert not suite.detectors

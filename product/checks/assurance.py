@@ -88,7 +88,7 @@ def evaluate(suite, sources, mutation, results):
     clean = suite.run("clean")
     issues = []
     if mutation:
-        suite.require_margin()
+        suite.prepare_mutations()
         for source in sources:
             file = suite.product.parent / source.path
             for control in source.controls:
