@@ -22,7 +22,7 @@ function constant(type) {
   if (type.isUnion()) {
     for (const t of parts) {
       if (t.isLiteral() && typeof t.value !== "object") return JSON.stringify(t.value);
-      if (t.flags & flags.BooleanLiteral) return "false";
+      if (t.flags & flags.BooleanLiteral) return t.intrinsicName;
     }
   }
   return null;
