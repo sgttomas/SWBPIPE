@@ -1,13 +1,14 @@
 """Compare six families at the original and moved entries, retaining every invocation identity."""
 
 from collections import Counter, defaultdict
+from contextlib import closing
 from copy import copy
 from hashlib import sha256
 
 from product.reference.archive import identity, inventory
 
 from .. import live
-from ..live import pairs
+from ..live import all_pairs
 from .common import FAMILIES, ROOT, input_rows, require
 from .effort import bind_ce, ce_controls
 from .fitting import additional, bind
@@ -28,7 +29,7 @@ def digest(package):
         )
 
 
-def check_inputs(pkg, source=None):
+def check_inputs(pkg, source):
     expected = {r["id"]: r for r in inventory() if pkg in r["packages"] and r.get("group")}
     require(
         (len(expected), sum(len(i["request"]["model"]["load_cases"]) for i in expected.values()))
@@ -37,7 +38,7 @@ def check_inputs(pkg, source=None):
         "membership",
     )
     seen = set()
-    for item, *envs in pairs({pkg}) if source is None else source:
+    for item, *envs in source:
         id = item["id"]
         require(id not in seen and expected.get(id) == item and identity(item["request"]) == id, pkg, id)
         seen.add(id)
@@ -100,7 +101,8 @@ def rejected(check, reason):
 
 def run(pkg, tests, detail=False):
     digest(pkg)
-    inputs = list(check_inputs(pkg))
+    with closing(all_pairs({pkg})) as responses:
+        inputs = list(check_inputs(pkg, responses))
     jobs = list(physical_checks(pkg, inputs, tests))
     population(pkg, jobs)
     rejected(lambda: population(pkg, jobs[:-1]), "comparison population")

@@ -246,6 +246,13 @@ def test_numerical_reader_runs_once_on_the_same_revision_pair():
     assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
     assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
     assert change.partition(ordinary, "numerical", *revisions).checks == ()
+    for part in ("comparison", "base", "head"):
+        hosted = change.partition(initial, "numerical", *revisions, part=part)
+        assert len(hosted.checks) == 1
+        assert hosted.checks[0].argv == parallel.checks[0].argv + ("--part", part)
+        for group in ("all", "readers"):
+            with pytest.raises(ValueError, match="requires the numerical group"):
+                change.partition(initial, group, *revisions, part=part)
     for base, head in (("", "exact"), ("base", "")):
         with pytest.raises(ValueError, match="both revisions"):
             change.partition(initial, "numerical", "local", base, head)
@@ -283,6 +290,8 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
         assert reader.matches(name)
     assert not reader.matches("product/window/shell/src/view.ts")
     controls = by_id["numerical-comparison.controls"]
+    for command in (reader, controls):
+        assert command.matches("tools/software_workflow/numerical_outputs.py")
     runner = ROOT / "product/runner"
     for path in (runner / "Cargo.toml", runner / "tests/preview_physics_admission.rs", *(runner / "src").rglob("*.rs")):
         assert controls.matches(path.relative_to(ROOT).as_posix())
@@ -352,7 +361,7 @@ def numerical_project():
         "numerical-comparison", "product/runner/swbpipe-checks.json",
         ("python3", "-B", "-m", "product.runner.verification.numerical"),
         ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
-         "fixtures/**", classification,
+         "fixtures/**", classification, "tools/software_workflow/numerical_outputs.py",
          *(f"product/{live[name].path}/**" for name in sorted(expected))))
     return live, locations, reader, census
 
@@ -467,6 +476,19 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         readers, _ = execute("readers", *args)
         both, _ = execute("all", *args)
         assert both == numeric + readers
+        for part in ("comparison", "base", "head"):
+            witness = tmp_path.parent / (tmp_path.name + "-" + part)
+            witness.write_text("")
+            monkeypatch.setenv("GITHUB_OUTPUT", str(witness))
+            hosted, _ = execute("numerical", *args, "--numerical-part", part)
+            if numeric:
+                assert hosted == [[*numeric[0], "--part", part]]
+                assert witness.read_text() == ""
+            else:
+                assert not hosted
+                expected = (("clean", "base"), ("clean", "head")) if part == "comparison" else (("worker", part),)
+                assert witness.read_text().splitlines() == [
+                    f"{source}_{side}={side}:{base}:{head}:not-selected" for source, side in expected]
         if path.startswith("docs/"):
             assert not both and "No numerical comparison selected for this change" in output
         else:
