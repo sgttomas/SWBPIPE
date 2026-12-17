@@ -9,7 +9,7 @@ from contextlib import ExitStack
 
 from product.reference.archive import encode
 from . import numerical, replay, worker
-from .expected import alternate
+from .expected import alternate, generate
 from .expected.runtime import Build
 
 
@@ -26,7 +26,8 @@ class NativeComparison(unittest.TestCase):
             transfer = change != "both workers"
             events = []
 
-            def submit(task, tool, other):
+            def submit(task, tool, other, models=None):
+                self.assertEqual(models, temp / "inputs" / "large")
                 phase = tool.root.name
                 events.append(("start", phase))
                 self.assertIs(task, {"base": numerical.observe if transfer else worker.observe, "head": worker.observe,
@@ -55,6 +56,7 @@ class NativeComparison(unittest.TestCase):
             with self.subTest(change=change), ExitStack() as stack:
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
+                generated = stub(generate, "generate", return_value=temp / "inputs" / "large")
                 pool = stub(numerical, "ProcessPoolExecutor")
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
                 stub(numerical.extraction, "closing", return_value=False)
@@ -86,6 +88,7 @@ class NativeComparison(unittest.TestCase):
                 self.assertEqual(events[:len(roles)], [("start", role) for role in roles])
                 self.assertCountEqual(events[len(roles):], [("join", role) for role in roles])
                 self.assertEqual(pool.call_args.kwargs["max_workers"], len(roles))
+                generated.assert_called_once_with(temp / "inputs")
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
                 programs = ["head"] if transfer else ["base", "head"]

@@ -1,6 +1,7 @@
 """Exercise adverse cases at the solver and report boundaries."""
 from contextlib import ExitStack
 from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +13,7 @@ from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
 from . import recovery, result_reader
+from .expected import generate
 from .prepare import features
 from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
 
@@ -29,7 +31,8 @@ class ResultReaderTests(unittest.TestCase):
         for change in ("none", "missing reader", "different population", "changed publication"):
             events = []
 
-            def submit(task, tool, other):
+            def submit(task, tool, other, models=None):
+                self.assertEqual(models, temp / "inputs" / "large")
                 phase = tool.root.name
                 events.append(("start", phase))
                 self.assertIs(task, {"base": numerical.observe, "head": numerical.observe,
@@ -54,6 +57,7 @@ class ResultReaderTests(unittest.TestCase):
             with self.subTest(change=change), ExitStack() as stack:
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
+                generated = stub(generate, "generate", return_value=temp / "inputs" / "large")
                 pool = stub(numerical, "ProcessPoolExecutor")
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
                 stub(numerical.extraction, "closing", return_value=False)
@@ -78,6 +82,7 @@ class ResultReaderTests(unittest.TestCase):
                 self.assertEqual(events[:3], [("start", role) for role in ("base", "head", "reader")])
                 self.assertCountEqual(events[3:], [("join", role) for role in ("base", "head", "reader")])
                 self.assertEqual(pool.call_args.kwargs["max_workers"], 3)
+                generated.assert_called_once_with(temp / "inputs")
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
                 self.assertEqual(distinct.call_count, 2)
@@ -85,6 +90,43 @@ class ResultReaderTests(unittest.TestCase):
                                  [("base", "head"), ("head", "reader")])
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, 2)
+
+    def test_each_observer_rechecks_a_private_copy_of_the_entire_generated_population(self):
+        with TemporaryDirectory() as tmp, patch.object(generate, "REF", Path(tmp) / "frozen"):
+            root = Path(tmp)
+            reference = generate.REF / generate.RELPATH
+            reference.mkdir(parents=True)
+            fresh = root / "inputs" / "large"
+            fresh.mkdir(parents=True)
+            hashes, rows = [], []
+            for i in range(12):
+                body = encode(dict(span=i))
+                (fresh / f"{i}.json").write_bytes(body)
+                digest = sha256(body).hexdigest()
+                hashes.append(f"{digest} source-{i} {i}")
+                rows.append(encode(dict(model=None, id=str(i), model_sha256=digest, k4src_sha256=f"source-{i}")))
+            (reference / "large_models.sha256").write_text("\n".join(hashes))
+            (reference / "rf_large.jsonl").write_bytes(b"\n".join(rows))
+            cases = fresh.parent / "regen" / generate.RELPATH
+            cases.mkdir(parents=True)
+            for file in reference.iterdir():
+                (cases / file.name).write_bytes(file.read_bytes())
+            copies = [generate.private_models(root / role, fresh) for role in ("base", "head", "reader")]
+            for folder in copies:
+                self.assertEqual(len(list(folder.iterdir())), 12)
+            (copies[0] / "0.json").write_bytes(b"changed")
+            for folder in [fresh, *copies[1:]]:
+                self.assertEqual((folder / "0.json").read_bytes(), encode(dict(span=0)))
+            for index, (file, message) in enumerate(((fresh / "1.json", "wrong generated model"),
+                                                    (cases / "rf_large.jsonl", "changed generated data"))):
+                original = file.read_bytes()
+                file.write_bytes(b"altered")
+                with self.assertRaisesRegex(ValueError, message):
+                    generate.private_models(root / f"change-{index}", fresh)
+                file.write_bytes(original)
+            (fresh / "2.json").unlink()
+            with self.assertRaisesRegex(ValueError, "wrong generated population"):
+                generate.private_models(root / "omitted", fresh)
 
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
         for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
