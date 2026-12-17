@@ -579,3 +579,30 @@ test("invoke",()=>{
     report = assurance.run(tmp_path, "local", base, commit(tmp_path))
     assert report["interruptions"] == report["interrupted"] == 4
     assert report["mutants"] == 0
+
+
+def test_coalescing_checks_present_literals_and_keeps_the_zero_bigint_distinction(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function label(x?: string) { return x ?? ``; }
+export function digits(x?: 1|2) { return x ?? 3; }
+export function enabled(x?: true) { return x ?? false; }
+export function positive(other: bigint, x?: 1n|2n) { return x ?? other; }
+export function includeZero(other: bigint, x?: 0n|1n) { return x ?? other; }
+""")
+    (unit / "present.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {label,digits,enabled,positive,includeZero} from "./index.js";
+test("choices",()=>{
+  eq(label(),""); eq(label("one"),"one");
+  eq(digits(),3); eq(digits(1),1);
+  eq(enabled(),false); eq(enabled(true),true);
+  eq(positive(3n),3n); eq(positive(3n,2n),2n);
+  eq(includeZero(3n),3n); eq(includeZero(3n,0n),0n);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    choices = {int(row["site"].split(":")[-2]): row["change"] for row in report["results"]
+               if row["change"] in ("always use fallback", "?? to ||")}
+    assert choices == {1: "always use fallback", 2: "always use fallback", 3: "always use fallback",
+                       4: "always use fallback", 5: "?? to ||"}
+    assert report["killed"] == report["mutants"] >= 5
