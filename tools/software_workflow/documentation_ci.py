@@ -206,7 +206,8 @@ def main() -> int:
         if not require_results(results):
             print("Selected verification did not succeed.", file=sys.stderr)
             return 1
-        if not matched(results["numerical"], os.environ.get("HEAD_SHA")):
+        full = os.environ.get("GITHUB_EVENT_NAME") not in CANDIDATE_EVENTS
+        if not matched(results["numerical"], os.environ.get("HEAD_SHA"), full=full):
             print("Missing or mismatched numerical observations.", file=sys.stderr)
             return 1
         return 0

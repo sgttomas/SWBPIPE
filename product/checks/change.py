@@ -38,7 +38,8 @@ def require_numerical_reader(parts, checks, *, populated, separate=()):
         raise ValueError("invalid numerical comparison command")
     if "execution/_Decomposition/ReferenceClassification.csv" not in reader.inputs:
         raise ValueError("missing numerical comparison inputs for the reference classification")
-    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**"}
+    required = {"product/runner/**", "product/reference/**", "product/Cargo.toml", "product/Cargo.lock", "fixtures/**",
+                "tools/software_workflow/numerical_outputs.py"}
     required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS
                     if name in populated or not parts[name].planned)
     required.update(f"{path}/**" for path in separate)

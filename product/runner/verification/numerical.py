@@ -179,14 +179,17 @@ def fingerprint(old, new, side, result, census):
     """Bind all reported values and the recorded population to this side of this comparison."""
     report, recorded = result
     observation(report, census)
-    require(recorded and recorded["cases"] > 0, "missing recorded replay")
+    require(recorded and all(type(recorded.get(k)) is int and recorded[k] > 0
+                             for k in ("requests", "cases", "values")), "missing recorded replay")
     return identity([old, new, side, report_value(report), recorded])
 
 
 def application(root, folder, old, new, side, census):
     """Repeat one clean runner with the same revision's application on its own machine."""
-    revision = {"base": old, "head": new}[side]
-    if not worker_build(root, revision):
+    base_app, head_app = worker_build(root, old), worker_build(root, new)
+    require(not base_app or head_app, "solve process lost at head")
+    revision, needed = {"base": (old, base_app), "head": (new, head_app)}[side]
+    if not needed:
         return numerical_outputs.NO_WORKER
     source = folder / side
     jobs = None
@@ -266,15 +269,15 @@ def main():
         parser.error("Python assertions must be enabled")
     base = args.base or ("HEAD^1" if args.event == "local" else "")
     old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
-    read_results = result_reader.selected(prepare.ROOT, old, new)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
-        route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
         if args.part in numerical_outputs.SIDES:
             value = application(prepare.ROOT, Path(tmp).resolve(), old, new, args.part, CENSUS)
             numerical_outputs.publish(args.part, old, new, {args.part: value})
             print("Application comparison", args.part, old, new, value)
             print(json.dumps(dict(passed=1, failed=0, skipped=0)))
             return
+        read_results = result_reader.selected(prepare.ROOT, old, new)
+        route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
         clean = {} if args.part == "comparison" else None
         result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,
                         repeat_extraction=args.extraction, through_worker=route, read_results=read_results,
