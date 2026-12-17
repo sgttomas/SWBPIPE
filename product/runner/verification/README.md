@@ -54,9 +54,13 @@ bytes or complete response envelope before returning a worker answer.
 
 When the result reader, its kind declarations, its library entry, its
 crate manifest, the observer or the numerical comparison driver changes,
-a third export repeats both comparisons. Cargo builds one target
-directory at a time. The base and head observations can run while
-Cargo builds the reader. Each observation uses a fresh interpreter.
+a third export repeats both comparisons. At most two release builds run
+at once. The base and head runners use separate exports and targets.
+Once both are verified, each required application builds in its own
+target. The isolated reader can build as soon as a slot is free.
+The comparison binds the binaries by revision, regardless of completion
+order. Every observation uses a fresh interpreter and waits for its own
+binaries and the newly generated inputs.
 The parent waits for every required report and compares the
 reader's report against the clean head. Only this
 disposable build observes the final typed publication of each solve. It

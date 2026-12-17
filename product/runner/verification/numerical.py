@@ -75,14 +75,27 @@ def observe_reader(tool, trace, prepared=None):
     return references, bound, dict(recorded=recorded, independent=independent)
 
 
-def start_reader(root, folder, revision, clean, pool, prepared):
+def compile_reader(root, folder, revision, clean):
     source = folder / "reader"
     prepare.export(root, revision, source)
     trace = result_reader.instrument(source)
     profile = prepare.compile_runner(source, folder / "reader-build")
     tool = Build(source, profile, False)
     separate(clean, tool)
-    return pool.submit(observe_reader, tool, trace, prepared)
+    return tool, trace
+
+
+def compile_pair(compiler, root, folder, old, new):
+    """Keep each runner bound to its own revision even when the head finishes first."""
+    runners = []
+    for label, revision in (("base", old), ("head", new)):
+        source = folder / label
+        prepare.export(root, revision, source)
+        profile = compiler.submit(prepare.compile_runner, source, folder / (label + "-build"))
+        runners.append((source, profile))
+    tools = [Build(source, profile.result(), False) for source, profile in runners]
+    separate(*tools)
+    return tools
 
 
 def verify_reader(result, after, recorded, census):
@@ -108,34 +121,34 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     transfer = first_move or records_move or through_worker == (False, True)
     if records_move:
         print("Record ownership", record_move.audit(root, new), flush=True)
-    # Why: The independent generator reads only the fixed reference, so it can run during compilation.
-    with ThreadPoolExecutor(max_workers=1) as inputs:
-        models = inputs.submit(generate.generate, folder / "inputs")
-        tools = []
-        for label, revision in (("base", old), ("head", new)):
-            source = folder / label
-            prepare.export(root, revision, source)
-            profile = prepare.compile_runner(source, folder / (label + "-build"))
-            tools.append(Build(source, profile, False))
-        separate(*tools)
-        prepared = models.result()
-    builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
-    ctx = multiprocessing.get_context("spawn")
-    # Why: Base and head observations can proceed while Cargo builds the isolated reader.
-    with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
-        checks = []
-        for index, tool in enumerate(tools):
-            if through_worker[index]:
-                program = worker.compile_app(tool.root, folder / (tool.root.name + "-app"))
-                checks.append(pool.submit(worker.observe, tool, program, prepared))
-            else:
-                checks.append(pool.submit(observe, tool, index == 1 and not records_move, prepared))
-        reader = start_reader(root, folder, new, tools[1], pool, prepared) if read_results else None
-        comparison = extraction.compare(builds) if records_move else None
-        before, _ = checks[0].result()
-        after, recorded = checks[1].result()
-        if read_results:
-            observed = reader.result()
+    with ThreadPoolExecutor(max_workers=2) as compiler:
+        # Why: The generator reads only the fixed reference, independently of both release builds.
+        with ThreadPoolExecutor(max_workers=1) as inputs:
+            models = inputs.submit(generate.generate, folder / "inputs")
+            tools = compile_pair(compiler, root, folder, old, new)
+            programs = [
+                compiler.submit(worker.compile_app, tool.root, folder / (tool.root.name + "-app")) if needed else None
+                for tool, needed in zip(tools, through_worker, strict=True)
+            ]
+            reader = compiler.submit(compile_reader, root, folder, new, tools[1]) if read_results else None
+            prepared = models.result()
+        builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
+            checks = []
+            for index, tool in enumerate(tools):
+                program = programs[index]
+                if program is None:
+                    checks.append(pool.submit(observe, tool, index == 1 and not records_move, prepared))
+                else:
+                    checks.append(pool.submit(worker.observe, tool, program.result(), prepared))
+            if reader is not None:
+                readings = pool.submit(observe_reader, *reader.result(), prepared)
+            comparison = extraction.compare(builds) if records_move else None
+            before, _ = checks[0].result()
+            after, recorded = checks[1].result()
+            if reader is not None:
+                observed = readings.result()
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
