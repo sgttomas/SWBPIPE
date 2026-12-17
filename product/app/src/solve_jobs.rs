@@ -352,7 +352,12 @@ impl SolveJobRegistry {
             .map_err(|error| error.message())?;
         let id = receipt.job_id;
         self.complete(id.clone(), revision, Ok(WorkerOutcome::Completed { revision, result, lease }));
-        let report = self.status(&id).map_err(|error| error.message())?;
+        self.supplied_report(&id)
+    }
+
+    #[cfg(feature = "native-smoke")]
+    fn supplied_report(&self, id: &str) -> Result<SolveJobStatusReport, String> {
+        let report = self.status(id).map_err(|error| error.message())?;
         if !report.result_available {
             return Err("The supplied result could not be published".into());
         }

@@ -52,13 +52,17 @@ fn slot() -> &'static OnceLock<Capabilities> {
 fn only_the_named_window_trial_can_install_the_fixed_table() {
     const RUN: &str = "SWBPIPE_TEST_SUPPLIED_CASE";
     if let Ok(choice) = std::env::var(RUN) {
-        let session = desktop(
+        let startup = desktop(
             slot(),
             Capabilities::installed(),
             SolveJobRegistry::native(),
             Bindings::new(),
-        )
-        .unwrap();
+        );
+        if choice == "other" {
+            assert_eq!(startup.err().unwrap(), "Unknown supplied result");
+            return;
+        }
+        let session = startup.unwrap();
         let app = mock_builder().build(mock_context(noop_assets())).unwrap();
         app.manage(session.clone());
         let result = native_smoke::native_smoke_supplied(app.state::<Desktop>());
@@ -69,22 +73,30 @@ fn only_the_named_window_trial_can_install_the_fixed_table() {
             assert!(native_smoke::native_smoke_supplied(app.state::<Desktop>()).is_err());
         } else {
             assert_eq!(session.current().1.state_id(), blank().state_id());
-            assert_eq!(
-                result.unwrap_err(),
+            let reason = if choice == "unset" {
+                "SWBPIPE_NATIVE_SMOKE_PLAN unset"
+            } else {
                 "The window plan did not request supplied results"
-            );
+            };
+            assert_eq!(result.unwrap_err(), reason);
             assert!(session.supply_cantilever().is_err());
         }
         return;
     }
-    for name in ["cantilever", "other"] {
-        let run = std::process::Command::new(std::env::current_exe().unwrap())
+    for name in ["cantilever", "other", "empty", "unset"] {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child.env_remove("SWBPIPE_NATIVE_SMOKE_PLAN");
+        if name != "unset" {
+            let plan = if name == "empty" {
+                json!({})
+            } else {
+                json!({"supplied":name})
+            };
+            child.env("SWBPIPE_NATIVE_SMOKE_PLAN", plan.to_string());
+        }
+        let run = child
             .arg("only_the_named_window_trial_can_install_the_fixed_table")
             .env(RUN, name)
-            .env(
-                "SWBPIPE_NATIVE_SMOKE_PLAN",
-                json!({"supplied":name}).to_string(),
-            )
             .output()
             .unwrap();
         assert!(

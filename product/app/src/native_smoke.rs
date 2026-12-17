@@ -409,12 +409,23 @@ pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Resul
 
 const CANTILEVER: &str = include_str!("../tests/fixtures/supplied-model.json");
 
+fn cantilever(text: &str) -> Result<crate::Model, String> {
+    crate::Model::open(text).map_err(|_| "Invalid supplied cantilever".into())
+}
+
 pub(crate) fn opening_model() -> Result<crate::Model, String> {
-    if native_smoke_plan().is_ok_and(|plan| plan["supplied"] == "cantilever") {
-        crate::Model::open(CANTILEVER)
-            .map_err(|_| "Invalid supplied cantilever".into())
-    } else {
-        Ok(crate::blank())
+    let plan = native_smoke_plan().unwrap_or(Value::Null);
+    match plan.get("supplied") {
+        None => Ok(crate::blank()),
+        Some(value) if value == "cantilever" => cantilever(CANTILEVER),
+        Some(_) => Err("Unknown supplied result".into()),
+    }
+}
+
+#[test]
+fn damaged_supplied_inputs_never_open_a_different_model() {
+    for text in ["{", "null", "{}"] {
+        assert_eq!(cantilever(text).err().unwrap(), "Invalid supplied cantilever");
     }
 }
 
