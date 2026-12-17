@@ -228,8 +228,8 @@ class NativeComparison(unittest.TestCase):
 
     def test_a_missing_result_or_a_changed_support_state_fails_in_both_modes(self):
         hosts = self.hosts()
-        host = Mock()
-        hosts.solve = host.solve
+        self.assertIs(hosts.available.get_nowait(), hosts.regular[0])
+        host = hosts.regular[1]
         original = {"support": "lifted", "uy": 1.2}
         entry = worker.Recorded(None, None, False, hosts)
         native = worker.Native(None, None, False, hosts)
