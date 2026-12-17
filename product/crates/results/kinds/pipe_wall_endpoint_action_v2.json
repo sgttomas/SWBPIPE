@@ -1,0 +1,26 @@
+{
+  "kind": "pipe_wall_endpoint_action_v2",
+  "label": "Pipe wall endpoint action",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "force"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "not_applicable",
+  "sign": "The node acts on the member wall at end i or j. Positive follows local X toward j.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "pipe_wall_endpoint_action_v2",
+    "unit": "N",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

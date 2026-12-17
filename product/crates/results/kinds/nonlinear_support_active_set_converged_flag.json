@@ -1,0 +1,26 @@
+{
+  "kind": "nonlinear_support_active_set_converged_flag",
+  "label": "Nonlinear support active set converged flag",
+  "units": {
+    "boolean": {
+      "dimension": "dimensionless",
+      "family": "other"
+    }
+  },
+  "axes": "scalar",
+  "place": "case",
+  "section": "not_applicable",
+  "sign": "One means the active set met the solve tolerance. Zero means it did not.",
+  "combine": "separate",
+  "example": {
+    "id": "reading-1",
+    "kind": "nonlinear_support_active_set_converged_flag",
+    "unit": "boolean",
+    "entity_ref": "case-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

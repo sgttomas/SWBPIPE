@@ -61,7 +61,12 @@ with their author and request, the resulting views, solve progress and
 the outcome. Delivery preserves order while allowing a callback to read
 the session. Selection details require the revision from the view. The
 native geometry uses metres, including coordinates entered in other
-units. Missing coordinates stay missing.
+units. Missing coordinates stay missing. The `points` array identifies
+nodes. The separate `ends` array holds end coordinates so an equipment
+end never becomes a selectable node. Each connection gives the record
+identity and kind, with every entered node reference under its field
+name in the model definition. A bend can refer to a centre and tangent
+even while its other connections are still being entered.
 
 Keep the job identifier and revision from a solve. Read progress by job
 identifier. To read a result, provide both identifiers. A retained result
@@ -94,6 +99,12 @@ an obsolete prompt cannot discard a later edit.
 ## Add and check a capability
 
 Model operations come from the [editor declarations](../crates/operations/declarations/).
+The application build watches that folder and packages the original JSON
+texts by file name in its own Cargo output directory. The executable
+embeds that asset and the editor reads the declarations. The installation
+check compares every packaged text with its source and checks the
+compiler's input list on clean and incremental builds.
+
 Other services each have a file under [services](services/). Declare
 their permitted layers, handler and argument types there. File acts
 and provider or key setup belong to the person. Generate the client

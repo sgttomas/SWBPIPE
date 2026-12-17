@@ -1,0 +1,26 @@
+{
+  "kind": "global_nodal_displacement_y",
+  "label": "Nodal displacement Y",
+  "units": {
+    "mm": {
+      "dimension": "length",
+      "family": "displacement"
+    }
+  },
+  "axes": "model",
+  "place": "node",
+  "section": "not_applicable",
+  "sign": "Positive along model Y.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "global_nodal_displacement_y",
+    "unit": "mm",
+    "entity_ref": "node-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,21 +1,142 @@
 """Exercise adverse cases at the solver and report boundaries."""
+from contextlib import ExitStack
 from copy import deepcopy
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
-from . import recovery
+from . import recovery, result_reader
 from .prepare import features
 from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
     return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class ResultReaderTests(unittest.TestCase):
+    def test_independent_reader_starts_before_join_and_every_report_is_required(self):
+        from . import numerical
+        reports = ({"details": {"annular": {}, "supplemental": {}, "suites": {"probe_digest": "same"}},
+                    "response_digest": "same"}, {"requests": 3, "cases": 5, "values": 7})
+        root, temp = Path("root"), Path("scratch")
+        for change in ("none", "missing reader", "different population", "changed publication"):
+            events = []
+
+            def submit(task, tool, other):
+                phase = tool.root.name
+                events.append(("start", phase))
+                self.assertIs(task, {"base": numerical.observe, "head": numerical.observe,
+                                     "reader": numerical.observe_reader}[phase])
+                self.assertEqual(tool.bin, temp / (phase + "-build"))
+
+                def result():
+                    events.append(("join", phase))
+                    if phase != "reader":
+                        return reports
+                    if change == "missing reader":
+                        raise ValueError(change)
+                    seen, count = reports
+                    if change == "different population":
+                        count = {**count, "values": 6}
+                    if change == "changed publication":
+                        seen = {**seen, "response_digest": "other"}
+                    return seen, count, {"recorded": 3}
+
+                return SimpleNamespace(result=result)
+
+            with self.subTest(change=change), ExitStack() as stack:
+                def stub(obj, name, **kwargs):
+                    return stack.enter_context(patch.object(obj, name, **kwargs))
+                pool = stub(numerical, "ProcessPoolExecutor")
+                pool.return_value.__enter__.return_value.submit.side_effect = submit
+                stub(numerical.extraction, "closing", return_value=False)
+                stub(numerical.numbers, "introduced", return_value=False)
+                stub(numerical.prepare, "export")
+                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
+                stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
+                distinct = stub(numerical, "separate")
+                assess = stub(numerical, "assess", return_value={})
+                annular = stub(numerical.annular, "reconcile")
+                supplemental = stub(numerical.supplemental, "reconcile")
+                stub(numerical.straight, "run")
+                stub(numerical.replay, "raw_refusals")
+                stub(numerical.recovery, "compare")
+                if change != "none":
+                    error = {"missing reader": "missing reader", "different population": "reader population",
+                             "changed publication": "solve response"}[change]
+                    stack.enter_context(self.assertRaisesRegex(ValueError, error))
+                answer = numerical.verify(root, temp, "base", "head", False, "fixed",
+                                          read_results=True)
+                self.assertEqual(answer["result_reader"], {"recorded": 3})
+                self.assertEqual(events[:3], [("start", role) for role in ("base", "head", "reader")])
+                self.assertCountEqual(events[3:], [("join", role) for role in ("base", "head", "reader")])
+                self.assertEqual(pool.call_args.kwargs["max_workers"], 3)
+                self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
+                self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
+                self.assertEqual(distinct.call_count, 2)
+                self.assertEqual([tuple(tool.root.name for tool in call.args) for call in distinct.call_args_list],
+                                 [("base", "head"), ("head", "reader")])
+                for check in [annular, supplemental, assess]:
+                    self.assertEqual(check.call_count, 2)
+
+    def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
+        for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
+            with self.subTest(path=path), patch.object(result_reader.changeset, "git",
+                    side_effect=lambda *args: path.encode() if path in args else b""):
+                self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))
+
+    def test_independent_requests_cannot_be_covered_by_a_single_observation(self):
+        from . import numerical
+        with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
+              patch.object(numerical.replay,"recorded",return_value={"requests":1}),
+              patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
+              patch.object(numerical,"run") as run):
+            trace = Path(folder) / "reads"
+            def exercise(*args):
+                trace.write_text("4 2 4\n")
+                return {"observed_requests": 2}
+            run.side_effect = exercise
+            trace.write_text("9 3 9\n")
+            with self.assertRaisesRegex(ValueError, "missing solver observations"):
+                numerical.observe_reader(Mock(),trace)
+
+    def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            library = root / "product/crates/case-solving/src/lib.rs"
+            library.parent.mkdir(parents=True)
+            signature = "fn run_linear_static_preview_captured() -> MechanicsEnvelope { attempt() }\n"
+            for bad in ("", signature * 2):
+                library.write_text(bad)
+                with self.assertRaises(ValueError):
+                    result_reader.instrument(root)
+                self.assertEqual(library.read_text(), bad)
+            library.write_text(signature)
+            trace = result_reader.instrument(root)
+            self.assertFalse(trace.exists())
+            self.assertIn("result_reader::read(produce_for_reader(", library.read_text())
+            self.assertIn(json.dumps(str(library.resolve().parents[1])), library.read_text())
+            self.assertEqual(library.read_text().count("attempt()"), 1)
+            with self.assertRaisesRegex(ValueError, "fresh export"):
+                result_reader.instrument(root)
+
+    def test_a_missing_observation_or_an_impossible_array_cannot_pass(self):
+        with TemporaryDirectory() as folder:
+            trace = Path(folder) / "reads"
+            for bad in ("", "4 2 4\n", "0 0 0\n0 0 0\n", "4 2 4\n4 0 1\n",
+                        "4 2 4\n4 2 1\n", "4 2 4\n4 1 5\n", "4 2 4\n4 -1 3\n", "4 2 4\n1 1"):
+                trace.write_text(bad)
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    result_reader.readings(trace, 2)
+            trace.write_text("4 2 4\n3 1 2\n0 0 0\n")
+            self.assertEqual(result_reader.readings(trace, 3), dict(solves=3, rows=7, arrays=3, indexed=6))
 
 
 class ProfileTests(unittest.TestCase):

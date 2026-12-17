@@ -6,8 +6,7 @@
   "build": {
     "frontendDist": [
       "bootstrap",
-      "services",
-      "../crates/operations/declarations"
+      "services"
     ]
   },
   "app": {
