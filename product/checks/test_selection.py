@@ -35,7 +35,7 @@ def check(name, *inputs):
     return selection.Check(name, DECL, ("python3", "test.py"), inputs)
 
 
-@pytest.mark.parametrize("failure", [None, "regressions", "controls", "reader", "generator"])
+@pytest.mark.parametrize("failure", [None, "regressions", "controls", "reader", "generator", "both"])
 def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(monkeypatch, failure):
     meeting = Barrier(2, timeout=5)
     tests, checks = [], []
@@ -44,7 +44,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     plan = selection.Plan(set(), (check("first"), generation), True, ())
 
     def finish(name):
-        if failure == name:
+        if failure == name or (failure == "both" and name in ("regressions", "generator")):
             raise ValueError(name + " failed")
 
     def command(argv, root, kind):
@@ -53,7 +53,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
             assert argv == [sys.executable, "tools/ci/repository_checks.py", "--regressions"]
             tests.append("regressions")
             meeting.wait()
-            if failure == "regressions":
+            if failure in ("regressions", "both"):
                 assert generator_finished.wait(5)
             finish("regressions")
         else:
@@ -78,14 +78,19 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     monkeypatch.setattr(change.verdict, "run", command)
     monkeypatch.setattr(change.gate_trials, "controls", controls)
     monkeypatch.setattr(change.generation, "compare", compare)
-    if failure:
+    if failure == "both":
+        with pytest.raises(ValueError) as exc:
+            change.external(ROOT, plan, trials=True)
+        assert "regressions failed" in str(exc.value)
+        assert "generator failed" in str(exc.value)
+    elif failure:
         with pytest.raises(ValueError, match=failure + " failed"):
             change.external(ROOT, plan, trials=True)
     else:
         change.external(ROOT, plan, trials=True)
     assert checks == (["reader"] if failure == "reader" else ["reader", "generator"])
     if failure not in ("reader", "generator"):
-        assert tests == (["regressions"] if failure == "regressions" else ["regressions", "controls"])
+        assert tests == (["regressions"] if failure in ("regressions", "both") else ["regressions", "controls"])
 
 
 def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
@@ -99,6 +104,30 @@ def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch)
     plan = selection.Plan(set(), (check("first"), check(selection.NUMERICAL)), True, ())
     change.external(ROOT, plan, trials=True)
     assert calls == ["pytest", "controls", "external", "external"]
+
+
+def test_carried_benchmark_reader_is_selected_for_each_imported_check_helper():
+    checks, tracked = selection.inventory(ROOT, None, None)
+    reader, = (entry for entry in checks if entry.id == "reference-values.carriage")
+    # Why: The pytest process already has many unrelated check modules loaded.
+    modules = subprocess.check_output([sys.executable, "-B", "-c", """
+import importlib
+import sys
+for name in sys.argv[1:]:
+    importlib.import_module("product.reference." + name)
+for module in sys.modules:
+    if module.startswith("product.checks."):
+        print(module.replace(".", "/") + ".py")
+""", *reader.argv[4:]], cwd=ROOT, text=True).splitlines()
+    assert {"product/checks/workspace.py", "product/checks/selection.py"} <= set(modules)
+    missing = []
+    for path in modules:
+        plan = selection.select({}, checks, tracked, {path}, locations=set())
+        assert not plan.fallback, path
+        if reader not in plan.checks:
+            missing.append(path)
+    assert not missing
+    assert reader not in selection.select({}, checks, tracked, {"product/checks/test_verdict.py"}, locations=set()).checks
 
 
 @pytest.mark.parametrize("stage", ["reader", "install"])
