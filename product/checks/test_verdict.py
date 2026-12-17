@@ -1,4 +1,5 @@
 """Exercise each reporting contract with real child processes."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import sys
@@ -122,6 +123,32 @@ sys.exit(int(sys.argv[1]))
     else:
         assert workspace.query(tmp_path, *command) == {}
     assert capfdbinary.readouterr().err == b"\nfirst\r\nsecond \xff\n"
+
+
+def test_query_reports_a_wait_before_the_child_can_finish():
+    root = Path(__file__).resolve().parents[2]
+    child = """
+import sys
+sys.stderr.buffer.write(b"waiting\\n")
+sys.stderr.flush()
+sys.stdin.read()
+print("{}")
+"""
+    reader = """
+from pathlib import Path
+import sys
+from product.checks import workspace
+workspace.query(Path("product"), sys.executable, "-c", sys.argv[1])
+"""
+    with (ThreadPoolExecutor(max_workers=1) as pool,
+          subprocess.Popen([sys.executable, "-c", reader, child], cwd=root,
+                           stdin=subprocess.PIPE, stderr=subprocess.PIPE) as process):
+        try:
+            notice = b"\nwaiting\n"
+            assert pool.submit(process.stderr.read, len(notice)).result(timeout=10) == notice
+        finally:
+            process.stdin.close()
+        assert process.wait(timeout=10) == 0
 
 
 def test_pytest(tmp_path):
