@@ -17,11 +17,11 @@ python3 -B -m product.checks.change --external --group numerical \
 ```
 
 The selector uses the same comparison and dependency graph as the other
-external readers. The numerical job runs on both hosted routes and must
+external readers. The numerical comparison runs on both hosted routes and must
 succeed. A change outside its inputs can select no numerical reader. A
 missing declaration, a failed build or a partial comparison is an error.
 
-The job resolves the merge base for a pull
+The comparison resolves the merge base for a pull
 request or merge group, the preceding push revision on main and the first
 parent for a scheduled or dispatched run. It uses separate exports,
 release targets and reader processes. Both builds run against the same
@@ -38,9 +38,30 @@ The candidate also runs every bound case through the public runner
 and the recorded comparison. The mechanics benchmark's user-loads
 helper is tested by package outside Cargo workspace membership.
 
+Hosted checks split the work between three Apple silicon runners. The
+comparison job builds both clean revisions, performs the comparisons
+including transfer checks, and runs the isolated reader when selected.
+Each application job builds a fresh public runner and application for
+one of those revisions. It compares every worker reply with the local
+direct call and repeats the recorded and independent checks. This keeps
+the two desktop builds and their live worker processes off the machine
+running the clean comparison. A local invocation runs all selected
+observations together.
+
+The hosted verdict requires four matching outputs in two pairs. Each
+pair binds the side, base and head revisions and a SHA-256 digest of
+that side's complete independent report and recorded counts. The clean
+comparison provides both expected digests. A revision before application
+transfer must be identified as such by both jobs for that side. When both
+sides have an application, their side-specific digests must be distinct.
+Only a pull request or merge group may report an unselected comparison.
+All three jobs must say so for the same revisions. Full runs require it.
+Missing outputs, mismatches and any failed job block both hosted verdicts.
+Only those short outputs travel between jobs.
+
 The maintained robustness generator reads the same frozen inputs for
-every observer. Run it once in a fresh directory during the two runner
-builds. Check its complete output before starting the observations.
+every observer. Run it once per job in a fresh directory while building
+the runners. Check its complete output before starting the observations.
 Each observer takes a private copy and checks every generated file and
 both hashes for each of the twelve large models again. It then runs
 its own kernel probes, cases, controls and comparisons. No result or
@@ -59,8 +80,17 @@ detail to leave room for the native error in the job's log tail.
 After a broken pipe, timeout or premature end of output, no further
 request advances that host's revision. Cleanup waits for its exit status.
 
+For each observer's recorded replay, check every request and case before
+starting the first solve. Keep the ordered request IDs and a digest of
+each complete case in order. On the second read check each group
+against that index before submitting it. At most one group per worker is
+in flight. A split group, changed case, changed order or missing input
+fails the comparison. Both reads use the same observer's fresh export.
+Each request is still solved once per entry. The historical comparisons
+retain their lookup by request ID because they follow the wire order.
+
 When the result reader, its kind declarations, its library entry, its
-crate manifest, the observer, the numerical comparison driver or the
+crate manifest, the observer, the numerical replay or comparison driver or the
 reference suite's dispatch or probe scheduling code changes,
 a third export repeats both comparisons. At most two release builds run
 at once. The base and head runners use separate exports and targets.

@@ -4,6 +4,7 @@
       "id": "numerical-comparison",
       "argv": ["python3", "-B", "-m", "product.runner.verification.numerical"],
       "inputs": [
+        "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/reference/**",
         "product/Cargo.toml",
@@ -35,6 +36,7 @@
       "argv": [
         "python3", "-B", "-m", "unittest",
         "product.runner.verification.test_replay",
+        "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
         "product.runner.verification.test_straight",
@@ -51,6 +53,7 @@
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
+        "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/Cargo.toml",
         "product/reference/**",
