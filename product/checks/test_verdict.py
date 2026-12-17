@@ -1,4 +1,5 @@
 """Exercise each reporting contract with real child processes."""
+from pathlib import Path
 import subprocess
 import sys
 
@@ -70,6 +71,36 @@ def test_external(tmp_path):
         file.write("    @unittest.skip('not run')\n    def test_skip(self): pass\n")
     with pytest.raises(ValueError):
         run(command, tmp_path, "external")
+
+
+def test_nested_metadata_keeps_diagnostics_separate_from_unittest_progress():
+    root = Path(__file__).resolve().parents[2]
+    reader = [sys.executable, "-c", """
+from pathlib import Path
+import sys
+import unittest
+from product.checks import workspace
+
+class Reader(unittest.TestCase):
+    def test_first(self):
+        self.assertTrue(Path("product").is_dir())
+
+    def test_metadata(self):
+        self.assertEqual(workspace.query(Path("product"), *sys.argv[1:]), {"packages": []})
+
+unittest.main(argv=["reader"])
+"""]
+    notice = "    Blocking waiting for file lock on package cache"
+    query = [sys.executable, "-c", "import sys\nprint(sys.argv[1])\nsys.stderr.write(sys.argv[2])", '{"packages": []}']
+    for message in (notice, notice + "\n"):
+        command = [*reader, *query, message]
+        report = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
+        assert report.stderr.splitlines()[:3] == [".", notice, "."]
+        run(command, root, "external")
+    with pytest.raises(ValueError, match="unexpected additional test result"):
+        run([*reader, *query, "FAILED (errors=1)"], root, "external")
+    with pytest.raises(ValueError, match="metadata failed"):
+        run([*reader, *emit('{"packages": []}', "metadata failed", 1)], root, "external")
 
 
 def test_pytest(tmp_path):
