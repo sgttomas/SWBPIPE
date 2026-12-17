@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 from hosted_ci import CANDIDATE_EVENTS, changes, git, text_at
+from numerical_outputs import matched
 
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY = "tools/validation/execution_boundary.py"
@@ -203,6 +204,9 @@ def main() -> int:
             return 1
         if not require_results(results):
             print("Selected verification did not succeed.", file=sys.stderr)
+            return 1
+        if not matched(results["numerical"], os.environ.get("HEAD_SHA")):
+            print("Missing or mismatched numerical observations.", file=sys.stderr)
             return 1
         return 0
     if args.command == "verify":

@@ -246,6 +246,13 @@ def test_numerical_reader_runs_once_on_the_same_revision_pair():
     assert not parallel.regressions and not parallel.workspace_target and not parallel.fallback
     assert parallel.checks[0].argv == (*numerical.argv, "--event", "merge_group", "--base", "base", "--head", "exact")
     assert change.partition(ordinary, "numerical", *revisions).checks == ()
+    for part in ("comparison", "base", "head"):
+        hosted = change.partition(initial, "numerical", *revisions, part=part)
+        assert len(hosted.checks) == 1
+        assert hosted.checks[0].argv == parallel.checks[0].argv + ("--part", part)
+        for group in ("all", "readers"):
+            with pytest.raises(ValueError, match="requires the numerical group"):
+                change.partition(initial, group, *revisions, part=part)
     for base, head in (("", "exact"), ("base", "")):
         with pytest.raises(ValueError, match="both revisions"):
             change.partition(initial, "numerical", "local", base, head)

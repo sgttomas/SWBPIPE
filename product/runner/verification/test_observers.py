@@ -1,0 +1,135 @@
+"""Check revision binding, comparison coverage and application failures across hosted jobs."""
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import ExitStack
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from tools.software_workflow import numerical_outputs
+from . import numerical, worker
+
+
+def result(side):
+    return ({"response_digest": side, "cases": [{"value": -3.5, "unit": "mm"}],
+             "details": {"annular": {}, "supplemental": {}, "suites": {"probe_digest": "original"}}},
+            {"requests": 3, "cases": 5, "values": 7})
+
+
+class HostedObservers(unittest.TestCase):
+    def test_every_input_to_the_comparison_matters_to_the_match(self):
+        def digest(reading, base="a", head="b", side="base"):
+            return numerical.fingerprint(base, head, side, reading, "census")
+
+        reading = result("base")
+        with patch.object(numerical, "observation") as check:
+            original = digest(reading)
+            check.assert_called_once_with(reading[0], "census")
+            self.assertEqual(original, digest(deepcopy(reading)))
+            for key in ("base", "head", "side"):
+                self.assertNotEqual(original, digest(reading, **{key:"different"}))
+            for path, value in [
+                ((0,"cases",0,"value"), -3.5000000000000004),
+                ((0,"cases",0,"unit"), "m"),
+                ((0,"details","suites","probe_digest"), "other"),
+                ((0,"response_digest"), "other"),
+                ((1,"requests"), 2), ((1,"cases"), 4), ((1,"values"), 6),
+            ]:
+                edited = deepcopy(reading)
+                item = edited
+                for key in path[:-1]:
+                    item = item[key]
+                item[path[-1]] = value
+                self.assertNotEqual(original, digest(edited), path)
+            with self.assertRaisesRegex(ValueError, "missing recorded"):
+                digest((reading[0], None))
+            check.side_effect = ValueError("incomplete reference")
+            with self.assertRaisesRegex(ValueError, "incomplete reference"):
+                digest(reading)
+
+    def test_the_clean_job_retains_its_reader_and_repeats_the_same_recorded_groups(self):
+        for route in [(False, False), (False, True), (True, True)]:
+            for move in (False, True):
+                with self.subTest(route=route, move=move), ExitStack() as stack:
+                    root, folder = Path("repo"), Path("work")
+                    tools = [numerical.Build(folder / key, folder / (key + "-build"), False)
+                             for key in ("base","head")]
+                    submitted = []
+
+                    def submit(task, tool, parameter, inputs):
+                        submitted.append((task, tool, parameter, inputs))
+                        return Future()
+
+                    compiler = stack.enter_context(ThreadPoolExecutor(max_workers=2))
+                    pool = Mock(submit=submit)
+                    reader = numerical.Build(folder / "reader", folder / "reader-build", False)
+                    trace = folder / "trace"
+                    compile_reader = stack.enter_context(patch.object(numerical, "compile_reader", return_value=(reader, trace)))
+                    app = stack.enter_context(patch.object(worker, "compile_app"))
+                    checks = numerical.start_checks(compiler, pool, root, folder, "b", tools, "verified",
+                        through_worker=route, read_results=True, records_move=move, clean_only=True)
+                    app.assert_not_called()
+                    compile_reader.assert_called_once_with(root, folder, "b", tools[1])
+                    self.assertEqual(set(checks), {"base","head","reader"})
+                    self.assertEqual(submitted, [(numerical.observe, tools[0], route[0], "verified"),
+                        (numerical.observe, tools[1], route[1] or not move, "verified"),
+                        (numerical.observe_reader, reader, trace, "verified")])
+
+    def test_the_application_job_uses_its_own_release_and_propagates_every_failure(self):
+        root = Path("repository")
+        for side, revision in [("base","a"),("head","b")]:
+            for fault in ("none", "inputs", "runner", "application", "binding", "observe", "planned"):
+                with self.subTest(side=side, fault=fault), ExitStack() as stack:
+                    folder = Path(stack.enter_context(TemporaryDirectory()))
+                    source, target = folder / side, folder / (side + "-app")
+                    profile = folder / (side + "-build") / "release"
+                    programs = worker.Executables(*(target / "release" / name for name in ("app","host","typed")))
+                    operations = []
+
+                    def stub(owner, name, step, value):
+                        def execute(*args, **kwargs):
+                            operations.append(step)
+                            if fault == step:
+                                raise ValueError("broken " + step)
+                            return value
+                        return stack.enter_context(patch.object(owner, name, side_effect=execute))
+
+                    planned = stub(numerical, "worker_build", "route", fault != "planned")
+                    exported = stub(numerical.prepare, "export", "export", None)
+                    built = stub(numerical.prepare, "compile_runner", "runner", profile)
+                    stub(numerical.generate, "generate", "inputs", folder / "large")
+                    app = stub(worker, "compile_app", "application", programs)
+                    binding = stub(worker, "check_programs", "binding", None)
+                    stub(numerical, "observation", "validate", None)
+                    pool = stack.enter_context(patch.object(numerical, "ProcessPoolExecutor"))
+                    submit = pool.return_value.__enter__.return_value.submit
+                    response = result(side)
+                    stub(submit.return_value, "result", "observe", response)
+
+                    def run():
+                        return numerical.application(root, folder, "a", "b", side, "census")
+
+                    if fault == "planned":
+                        self.assertEqual(run(), numerical_outputs.NO_WORKER)
+                        self.assertEqual(operations, ["route"])
+                        continue
+                    if fault != "none":
+                        with self.assertRaisesRegex(ValueError, "broken " + fault):
+                            run()
+                        self.assertNotIn("validate", operations)
+                        if fault in ("runner","inputs"):
+                            app.assert_not_called()
+                        if fault != "observe":
+                            submit.assert_not_called()
+                        continue
+                    self.assertEqual(run(), numerical.fingerprint("a", "b", side, response, "census"))
+                    planned.assert_called_once_with(root, revision)
+                    exported.assert_called_once_with(root, revision, source)
+                    self.assertEqual(built.call_args.args, (source, folder / (side + "-build")))
+                    app.assert_called_once_with(source, target)
+                    binding.assert_called_once_with(programs, target, set())
+                    self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
+                    self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
+                    submit.assert_called_once_with(worker.observe, numerical.Build(source, profile, False),
+                                                   programs, folder / "large")

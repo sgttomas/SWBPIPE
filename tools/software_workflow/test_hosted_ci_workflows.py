@@ -11,6 +11,7 @@ import yaml
 
 import documentation_ci
 import nightly_report
+import numerical_outputs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
@@ -84,7 +85,7 @@ CHECK_NAMES = {
         "changes": "Route and document checks",
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
-        "numerical": "Numerical change and independent references",
+        "numerical": "Numerical change and independent references (${{ matrix.part }})",
         "readers": "External readers, generators and check regressions",
         "assurance": "Changed-code assurance",
         "harness": "harness",
@@ -92,7 +93,7 @@ CHECK_NAMES = {
     NIGHTLY: {
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
-        "numerical": "Numerical change and independent references",
+        "numerical": "Numerical change and independent references (${{ matrix.part }})",
         "repository-regressions": "Repository regressions",
         "assurance": "Changed-code assurance",
         "verdict": "Full run verdict",
@@ -248,12 +249,13 @@ def test_harness_requires_every_job_it_waits_on(mode):
         assert jobs[name]["if"] == "needs.changes.outputs.mode == 'product'"
 
     def green(results):
-        env = {**os.environ, "RESULTS": json.dumps(results)}
+        env = {**os.environ, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40}
         return subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env).returncode == 0
 
     expected = {name: {"result": "skipped" if name in PRODUCT_JOBS and mode == "documentation" else "success"}
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
+    expected["numerical"]["outputs"] = fingerprints()
     assert green(expected)
     dropped = deepcopy(jobs)
     dropped["harness"]["needs"].remove("safety")
@@ -377,8 +379,68 @@ def test_safety_and_assurance_environment(name, reader, route):
             require_removal_detected(step, weakened, action)
 
 
+def fingerprints():
+    base, head = "a" * 40, "b" * 40
+    return {kind + "_" + side: f"{side}:{base}:{head}:" + value
+            for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))}
+
+
+@pytest.mark.parametrize("workflow_name, verdict", [(HARNESS, "harness"), (NIGHTLY, "verdict")])
+def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_name, verdict):
+    jobs = workflow(workflow_name)["jobs"]
+    command = aggregate_command(jobs, verdict)
+    results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    if workflow_name == HARNESS:
+        results["changes"]["outputs"] = {"mode": "product"}
+
+    def check(outputs, expected):
+        results["numerical"]["outputs"] = outputs
+        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
+        completed = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
+        assert completed.returncode == expected, (outputs, completed.stderr)
+
+    valid = fingerprints()
+    check(valid, 0)
+    for key in valid:
+        check({k: v for k, v in valid.items() if k != key}, 1)
+        check({**valid, key: valid[key][:-1] + "f"}, 1)
+    for old, new in [("b" * 40, "e" * 40), ("a" * 40, "b" * 40), ("d" * 64, "invalid"),
+                     ("base:", "head:"), ("d" * 64, "not-selected"), ("d" * 64, "no-worker")]:
+        check({key: value.replace(old, new) for key, value in valid.items()}, 1)
+    check({key: value.replace("a" * 40, "e" * 40) if key.endswith("head") else value
+           for key, value in valid.items()}, 1)
+    check(None, 1)
+
+
+def test_three_jobs_publish_distinct_keys_even_without_a_worker(tmp_path, monkeypatch):
+    base, head = "a" * 40, "b" * 40
+    for states in [("not-selected", "not-selected"), ("no-worker", "no-worker"),
+                   ("no-worker", "d" * 64), ("c" * 64, "d" * 64)]:
+        reports = dict(zip(("base", "head"), states, strict=True))
+        outputs = {}
+        for part in ("head", "comparison", "base"):
+            file = tmp_path / part
+            file.write_text("")
+            monkeypatch.setenv("GITHUB_OUTPUT", str(file))
+            numerical_outputs.publish(part, base, head, reports if part == "comparison" else {part: reports[part]})
+            produced = dict(line.split("=", 1) for line in file.read_text().splitlines())
+            assert not outputs.keys() & produced.keys()
+            outputs.update(produced)
+        assert outputs.keys() == fingerprints().keys()
+        assert numerical_outputs.matched({"outputs": outputs}, head)
+        if states == ("c" * 64, "d" * 64):
+            assert outputs == fingerprints()
+    for part, reports in [("comparison", {"base": "c" * 64}), ("base", {"head": "d" * 64}),
+                          ("unknown", {}), ("head", {"head": "d" * 64 + "\nunexpected=pass"})]:
+        with pytest.raises(ValueError):
+            numerical_outputs.publish(part, base, head, reports)
+
+
 def verify_numerical_job(job, workflow):
     assert job["runs-on"] == "macos-26" and "if" not in job
+    assert job["timeout-minutes"] == "45"
+    assert job["strategy"] == {"fail-fast": "false", "matrix": {"part": ["comparison", "base", "head"]}}
+    assert job["outputs"] == {name: "${{ steps.verify.outputs." + name + " }}" for name in fingerprints()}
     assert job.get("needs") == ("changes" if workflow == HARNESS else None)
     steps = job["steps"]
     assert len(steps) == 9
@@ -393,9 +455,10 @@ def verify_numerical_job(job, workflow):
         "run": "python3 -m pip install --only-binary=:all: -r "
                "product/reference/validation/references/annular_bend_elasticity/requirements.txt",
     }
-    assert steps[-1] == {"name": "Verify the numerical change", "run": (
+    assert steps[-1] == {"name": "Verify the numerical change", "id": "verify",
+                         "env": {"NUMERICAL_PART": "${{ matrix.part }}"}, "run": (
         'python3 -m product.checks.change --external --group numerical --event "$GITHUB_EVENT_NAME" '
-        '--base "$BASE_SHA" --head "$HEAD_SHA"')}
+        '--base "$BASE_SHA" --head "$HEAD_SHA" --numerical-part "$NUMERICAL_PART"')}
 
 
 def require_protections(config, action, name, reader, route):
