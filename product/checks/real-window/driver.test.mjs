@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document }) {
+function drive(plan, { document }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -55,14 +55,80 @@ function drive(plan, { document }) {
         calls.push([command, args]);
         if (command === "native_smoke_plan") return plan;
         if (command === "native_smoke_finish") resolve({ report: JSON.parse(JSON.stringify(args.report)), hold: args.hold, calls });
-        return null;
+        return reply(command, args);
       },
     };
-    vm.runInNewContext(DRIVER, { window: { __TAURI_INTERNALS__: ipc }, document, setTimeout, Date, Promise, Error, String, JSON });
+    vm.runInNewContext(DRIVER, { window: { __TAURI_INTERNALS__: ipc }, document, setTimeout, Date, Promise,
+      Error, String, JSON, TextEncoder, productSession:async()=>({}) });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("each product action waits for its own native progress message before touching the window", async () => {
+  const script = {window:"product", ...plan([
+    {id:"first",click:"Add one",read:"Count"},
+    {id:"second\nline",click:"Add one",read:"Count"},
+  ])};
+  const trial = page();
+  const events = [];
+  trial.add.onclick=()=>events.push("click");
+  const reply = async (name, args) => {
+    if (name === "read_capabilities") return {read_model:{}};
+    if (name === "native_smoke_log") {
+      await new Promise(resolve=>setTimeout(resolve,5));
+      events.push(args.line);
+    }
+  };
+  const {report} = await drive(script,trial,reply);
+  assert.equal(report.completed,true);
+  assert.deepEqual(events,['Step "first"',"click",'Step "second\\nline"',"click"]);
+  const refused = await drive(script,trial,(name,args)=>{
+    if (name==="native_smoke_log") throw Error("No driver connection");
+    return reply(name,args);
+  });
+  assert.equal(refused.report.completed,false);
+  assert.equal(refused.report.error,"No driver connection");
+  assert.deepEqual(refused.report.steps,[]);
+  assert.equal(events.length,4);
+  const ordinary = await drive(plan(script.steps),page());
+  assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log"));
+});
+
+test("check the queue before the click and after its asynchronous file work settles", async () => {
+  const choice = { kind: "save", name: "Beam.json", path: "/home/Downloads/Beam.json" };
+  for (const mode of ["consumed", "stale", "unused"]) {
+    const trial = page();
+    const events = [];
+    let queued = mode === "stale", busy = false;
+    trial.document.querySelector = selector => selector === '[aria-busy="true"]' && busy;
+    trial.add.onclick = () => {
+      events.push("click");
+      busy = true;
+      setTimeout(() => {
+        events.push("settled");
+        busy = false;
+        if (mode === "consumed") queued = false;
+      }, 70);
+    };
+    const {report} = await drive(plan([{id:"save", click:"Add one", choice, read:"Count"}]), trial, (command, args) => {
+      if (command === "native_smoke_choose") {
+        events.push(args.path);
+        queued = true;
+      }
+      if (command === "native_smoke_clear_choices") {
+        events.push("check");
+        const remaining = Number(queued);
+        queued = false;
+        return remaining;
+      }
+    });
+    assert.equal(report.completed, mode === "consumed");
+    assert.deepEqual(events, mode === "stale" ? ["check"] : ["check", choice.path, "click", "settled", "check"]);
+    if (mode === "consumed") assert.deepEqual(report.steps[0].choice, {kind:choice.kind, name:choice.name, remaining:0});
+    else assert.match(report.steps[0].error, mode === "stale" ? /previous file choice/ : /did not use/);
+  }
+});
 
 test("the driver clicks by the button's name and reads each value by its label", async () => {
   const { report, hold } = await drive(plan([{ id: "before", read: "Count" }, { id: "add", click: "Add one", read: "Count" },

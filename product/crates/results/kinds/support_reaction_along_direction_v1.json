@@ -1,0 +1,26 @@
+{
+  "kind": "support_reaction_along_direction_v1",
+  "label": "Support reaction along direction",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "reaction"
+    }
+  },
+  "axes": "support",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "The support acts on the pipe. Positive is along the authored restraint direction.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "support_reaction_along_direction_v1",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

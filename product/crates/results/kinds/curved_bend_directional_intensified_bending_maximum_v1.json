@@ -1,0 +1,26 @@
+{
+  "kind": "curved_bend_directional_intensified_bending_maximum_v1",
+  "label": "Curved bend directional intensified bending maximum",
+  "units": {
+    "Pa": {
+      "dimension": "stress",
+      "family": "stress"
+    }
+  },
+  "axes": "member",
+  "place": "member",
+  "section": "published_basis",
+  "sign": "Nonnegative bending stress magnitude at the stated end or governing station, with the published intensification factors.",
+  "combine": "recover_at_station",
+  "example": {
+    "id": "reading-1",
+    "kind": "curved_bend_directional_intensified_bending_maximum_v1",
+    "unit": "Pa",
+    "entity_ref": "member-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "constant_effort_support_applied_load",
+  "label": "Constant effort support applied load",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "other"
+    }
+  },
+  "axes": "model",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Positive force acts on the pipe along the support's named translational axis.",
+  "combine": "signed_component",
+  "example": {
+    "id": "reading-1",
+    "kind": "constant_effort_support_applied_load",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

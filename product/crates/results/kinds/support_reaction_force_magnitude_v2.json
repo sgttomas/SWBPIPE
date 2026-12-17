@@ -1,0 +1,26 @@
+{
+  "kind": "support_reaction_force_magnitude_v2",
+  "label": "Support reaction force magnitude",
+  "units": {
+    "N": {
+      "dimension": "force",
+      "family": "reaction"
+    }
+  },
+  "axes": "model",
+  "place": "support",
+  "section": "not_applicable",
+  "sign": "Unsigned magnitude of the support action on the pipe at its attachment. Forces and couples have separate magnitudes.",
+  "combine": "magnitude",
+  "example": {
+    "id": "reading-1",
+    "kind": "support_reaction_force_magnitude_v2",
+    "unit": "N",
+    "entity_ref": "support-1",
+    "value": 1.0,
+    "basis_ref": {
+      "ref_type": "load_case",
+      "ref_id": "Example"
+    }
+  }
+}

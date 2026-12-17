@@ -4,6 +4,8 @@ code_paths:
   - product/crates/results/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-07-01/**
+  - product/runner/verification/result_reader.py
+  - product/runner/verification/result_reader.rs
   - product/app/**
 needs:
   - from: DEL-03-01
