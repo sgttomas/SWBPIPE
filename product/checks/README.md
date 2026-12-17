@@ -128,6 +128,13 @@ requirements file. Changes to the decomposition, objectives, earlier-version
 account, scope ledger, scopes or needs select the matching register checks unless the
 full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
+When the full repository regression suite and ordinary readers are both
+selected, the regression command runs alongside the readers. The readers
+and generators still run one at a time in declaration order. Both must
+succeed before the coverage and mutation controls run. A local command
+that also includes the numerical comparison keeps the original serial
+order.
+
 ## Before publishing commits
 
 From a clean checkout with complete history, run the publication check

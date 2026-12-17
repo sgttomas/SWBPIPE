@@ -1,10 +1,12 @@
 """Use real Git changes and the production reader and generator entry points."""
 from argparse import Namespace
+from concurrent.futures import Future
 from dataclasses import replace
 import json
 from pathlib import Path
 import subprocess
 import sys
+from threading import Barrier, Event
 
 import pytest
 
@@ -31,6 +33,128 @@ def commit(root):
 
 def check(name, *inputs):
     return selection.Check(name, DECL, ("python3", "test.py"), inputs)
+
+
+@pytest.mark.parametrize("failure", [None, "regressions", "controls", "reader", "generator", "both"])
+def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(monkeypatch, failure):
+    meeting = Barrier(2, timeout=5)
+    tests, checks = [], []
+    regressions_finished = Event()
+    generator_finished = Event()
+    generation = replace(check("next"), argv=("python3", "write.py", "{output}"), output=OUTPUT)
+    plan = selection.Plan(set(), (check("first"), generation), True, ())
+
+    def finish(name):
+        if failure == name or (failure == "both" and name in ("regressions", "generator")):
+            raise ValueError(name + " failed")
+
+    def command(argv, root, kind):
+        assert root == ROOT
+        if kind == "pytest":
+            assert argv == [sys.executable, "tools/ci/repository_checks.py", "--regressions"]
+            tests.append("regressions")
+            meeting.wait()
+            if failure in ("regressions", "both"):
+                assert generator_finished.wait(5)
+            finish("regressions")
+            regressions_finished.set()
+        else:
+            assert kind == "external" and argv == list(plan.checks[0].argv)
+            checks.append("reader")
+            meeting.wait()
+            finish("reader")
+
+    def controls(root):
+        assert root == ROOT
+        tests.append("controls")
+        assert regressions_finished.is_set() and generator_finished.is_set()
+        finish("controls")
+
+    def compare(root, argv, output):
+        assert (root, argv, output) == (ROOT, plan.checks[1].argv, OUTPUT)
+        checks.append("generator")
+        generator_finished.set()
+        finish("generator")
+
+    monkeypatch.setattr(change.verdict, "run", command)
+    monkeypatch.setattr(change.gate_trials, "controls", controls)
+    monkeypatch.setattr(change.generation, "compare", compare)
+    if failure == "both":
+        with pytest.raises(ValueError) as exc:
+            change.external(ROOT, plan, trials=True)
+        assert "regressions failed" in str(exc.value)
+        assert "generator failed" in str(exc.value)
+    elif failure:
+        with pytest.raises(ValueError, match=failure + " failed"):
+            change.external(ROOT, plan, trials=True)
+    else:
+        change.external(ROOT, plan, trials=True)
+    assert checks == (["reader"] if failure == "reader" else ["reader", "generator"])
+    assert tests == (["regressions", "controls"] if failure in (None, "controls") else ["regressions"])
+
+
+def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
+    calls = []
+
+    def command(argv, root, kind):
+        calls.append(kind)
+
+    monkeypatch.setattr(change.verdict, "run", command)
+    monkeypatch.setattr(change.gate_trials, "controls", lambda root: calls.append("controls"))
+    plan = selection.Plan(set(), (check("first"), check(selection.NUMERICAL)), True, ())
+    change.external(ROOT, plan, trials=True)
+    assert calls == ["pytest", "controls", "external", "external"]
+
+
+def test_carried_benchmark_reader_is_selected_for_each_imported_helper():
+    checks, tracked = selection.inventory(ROOT, None, None)
+    reader, = (entry for entry in checks if entry.id == "reference-values.carriage")
+    # Why: The pytest process already has many unrelated check modules loaded.
+    modules = subprocess.check_output([sys.executable, "-B", "-c", """
+import importlib
+from pathlib import Path
+import sys
+importlib.import_module(sys.argv[1])
+for name in sys.argv[2:]:
+    importlib.import_module("product.reference." + name)
+for name, module in sys.modules.items():
+    if name.startswith(("product.", "tools.")) and getattr(module, "__file__", None):
+        print(Path(module.__file__).relative_to(Path.cwd()).as_posix())
+""", *reader.argv[3:]], cwd=ROOT, text=True).splitlines()
+    assert {"product/reference/carriage/test_support.py", "product/checks/workspace.py",
+            "product/checks/selection.py"} <= set(modules)
+    missing = []
+    for path in modules:
+        plan = selection.select({}, checks, tracked, {path}, locations=set())
+        assert not plan.fallback, path
+        if reader not in plan.checks:
+            missing.append(path)
+    assert not missing
+    assert reader not in selection.select({}, checks, tracked, {"product/checks/test_verdict.py"}, locations=set()).checks
+
+
+@pytest.mark.parametrize("stage", ["reader", "install"])
+def test_known_regression_failure_stops_further_declarations(tmp_path, monkeypatch, stage):
+    pending = Future()
+    reader = check("first")
+    generator = replace(check("next"), requirements="requirements.txt", output=OUTPUT)
+    calls = []
+
+    def started(name):
+        calls.append(name)
+        if name == stage:
+            pending.set_exception(ValueError("repository regression failed"))
+
+    def install(*args):
+        started("install")
+        return sys.executable
+
+    monkeypatch.setattr(change.verdict, "run", lambda *args: started("reader"))
+    monkeypatch.setattr(change, "interpreter", install)
+    monkeypatch.setattr(change.generation, "compare", lambda *args: pytest.fail("started generator after failure"))
+    with pytest.raises(ValueError, match="repository regression failed"):
+        change.declared(tmp_path, (reader, generator), pending)
+    assert calls == (["reader"] if stage == "reader" else ["reader", "install"])
 
 
 def test_supplier_closure_including_both_surfaces_of_app():

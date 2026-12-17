@@ -1,8 +1,9 @@
 """P-14b stays outside product parts, even when the mechanics benchmarks run."""
 import json
 from pathlib import Path
-import subprocess
 import unittest
+
+from product.checks import workspace
 
 
 def check_graph(cargo, packages, support):
@@ -39,8 +40,7 @@ class SupportTests(unittest.TestCase):
         product = Path(__file__).resolve().parents[2]
         support = product / "reference/core/loads/user_loads"
         self.assertTrue((support / "Cargo.toml").is_file())
-        cargo = json.loads(subprocess.check_output(
-            ["cargo", "metadata", "--locked", "--format-version=1"], cwd=product))
+        cargo = workspace.query(product, "cargo", "metadata", "--locked", "--format-version=1")
         packages = [product / "app/package.json", *product.glob("window/*/package.json")]
         check_graph(cargo, packages, support)
         cargo["packages"].append({"id": "support", "name": "test", "manifest_path": str(support / "Cargo.toml")})

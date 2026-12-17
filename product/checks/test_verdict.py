@@ -107,6 +107,33 @@ unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
         run([*reader, "1", *emit('{"packages": []}', "metadata failed", 1)], root, "external")
 
 
+def test_carried_benchmark_graph_keeps_a_package_cache_wait_between_progress_dots():
+    root = Path(__file__).resolve().parents[2]
+    reader = [sys.executable, "-c", """
+import json
+import subprocess
+import sys
+import unittest
+from product.reference.carriage.test_support import SupportTests
+
+start = subprocess.Popen
+def waiting(command, **kwargs):
+    assert list(command) == ["cargo", "metadata", "--locked", "--format-version=1"]
+    package = dict(id="app", name="app", manifest_path=str(kwargs["cwd"] / "app/Cargo.toml"))
+    graph = dict(packages=[package], workspace_members=["app"], resolve=dict(nodes=[dict(id="app", dependencies=[])]))
+    return start([sys.executable, "-c", "import sys;print(sys.argv[1]);print(sys.argv[2],file=sys.stderr)",
+                  json.dumps(graph), "    Blocking waiting for file lock on package cache"], **kwargs)
+
+subprocess.Popen = waiting
+suite = unittest.TestSuite([unittest.FunctionTestCase(lambda: None),
+                            unittest.defaultTestLoader.loadTestsFromTestCase(SupportTests)])
+unittest.TextTestRunner().run(suite)
+"""]
+    report = subprocess.run(reader, cwd=root, capture_output=True, text=True, check=True)
+    assert report.stderr.splitlines()[:3] == [".", "    Blocking waiting for file lock on package cache", "."]
+    run(reader, root, "external")
+
+
 @pytest.mark.parametrize("code", [0, 101])
 def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
     command = [sys.executable, "-c", """
