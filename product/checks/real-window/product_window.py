@@ -181,6 +181,7 @@ def verify(result, built, steps: Path) -> int:
         file = launch["file"]
         if file in supplied_files:
             supplied.verify(launch.get("supplied"), files[file], steps.resolve().parents[2])
+            supplied.challenge(launch["supplied"], files[file], steps.resolve().parents[2])
         elif "supplied" in launch:
             raise ValueError("This trial requires a session without supplied results")
         check_actions(launch, expected, file in setups and not observed_files[file],
