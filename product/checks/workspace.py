@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tomllib
 
 from . import departures, model_projections, order, rust_inputs, structure, verdict
@@ -20,7 +21,12 @@ def npm() -> str:
 
 def query(product: Path, *command: str):
     env = verdict.isolate_cargo(dict(os.environ), list(command)) if command[0] == "cargo" else None
-    return json.loads(subprocess.check_output(command, cwd=product, env=env))
+    result = subprocess.run(command, cwd=product, env=env, capture_output=True)
+    if result.stderr:
+        # Why: A child diagnostic can split the line of dots counted by the external test reader.
+        print("\n" + result.stderr.decode().removesuffix("\n"), file=sys.stderr, flush=True)
+    result.check_returncode()
+    return json.loads(result.stdout)
 
 
 def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[str, set[str]]:
