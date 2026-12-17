@@ -275,3 +275,30 @@ test("keys",()=>deepStrictEqual(read(),[4,true,8]));
     assert result["interruptions"] == result["interrupted"] == 2
     assert [(row["site"].split(":")[-1], row["outcome"]) for row in result["results"]] == [
         ("9", "interrupted"), ("16", "interrupted"), ("22", "killed")]
+
+
+def test_boolean_union_replacements_must_belong_to_the_declared_type(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    for name in ("original", "next"):
+        (unit / f"{name}.ts").write_text("""export function check():true | {x:number} {return {x:7};}
+export function status():true | "ok" {return "ok";}
+export function nested():{a:true | {x:number}; n:number} {return {a:{x:3},n:9};}
+export function other():false | {x:number} {return {x:12};}
+export function tagged():Record<typeof Symbol.toStringTag,string> {return {[Symbol.toStringTag]:"box"};}
+""")
+    source = unit / "index.ts"
+    code = """import {check,status,nested,other,tagged} from "./original.js";
+export function read() {return [check(),status(),nested(),other(),tagged()[Symbol.toStringTag]];}
+"""
+    source.write_text(code)
+    (unit / "union.test.ts").write_text("""import {test} from "node:test";
+import {deepStrictEqual} from "node:assert";
+import {read} from "./index.js";
+test("union",()=>deepStrictEqual(read(),[{x:7},"ok",{a:{x:3},n:9},{x:12},"box"]));
+""")
+    base = commit(tmp_path)
+    source.write_text(code.replace("original.js", "next.js"))
+    result = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert result["killed"] == result["mutants"] == 4
+    assert result["interrupted"] == result["interruptions"] == 1
