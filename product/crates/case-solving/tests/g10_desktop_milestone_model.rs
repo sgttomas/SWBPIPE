@@ -102,13 +102,7 @@ fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
     let suffix = &s[s.find(start).unwrap()..];
     &suffix[..suffix.find(end).unwrap()]
 }
-/// The legacy native and typed call graphs stay on the ordinary entry (kept by R-1 from the
-/// deleted `tests/retained_precision_admission.rs`, where it said they "cannot acquire retained
-/// admission"). From the value entry through its finalization check (`source_finalization_failed`),
-/// the captured solve runs once and no admission hook appears; the typed
-/// entry passes no capture. The comparison worker keeps the original wire facade. The desktop
-/// worker passes its requested mode directly to the same value entry and publishes the typed
-/// result within its grant. The typed milestone solve publishes no `retained_precision` member.
+// Why: The desktop and comparison workers publish differently but must use the same ordinary solver entry.
 #[test]
 fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     let pp = include_str!("../src/lib.rs");
