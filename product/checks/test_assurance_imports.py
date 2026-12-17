@@ -245,3 +245,33 @@ test("return types",()=>deepStrictEqual(collect(),[3,4,6,8,"slow"]));
     report = assurance.run(tmp_path, "local", base, commit(tmp_path))
     assert report["interruptions"] == report["interrupted"] == 5
     assert report["mutants"] == 0
+
+
+def test_a_mapped_symbol_is_not_a_literal_key_and_a_fixed_record_has_no_other_value(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "keys.ts").write_text('export const SYM = Symbol("id");\n')
+    for name in ("original", "next"):
+        (unit / f"{name}.ts").write_text("""import {SYM} from "./keys.js";
+export function mapped(): Record<typeof SYM,number> { return {[SYM]:4}; }
+export function fixed(): {ok:true} { return {ok:true}; }
+export function literal(): Record<"__@label"|"__#17",number> {return {"__@label":8,"__#17":6};}
+""")
+    source = unit / "index.ts"
+    code = """import {SYM} from "./keys.js";
+import {mapped,fixed,literal} from "./original.js";
+export function read() {return [mapped()[SYM], fixed().ok, literal()["__@label"]];}
+"""
+    source.write_text(code)
+    (unit / "keys.test.ts").write_text("""import {test} from "node:test";
+import {deepStrictEqual} from "node:assert";
+import {read} from "./index.js";
+test("keys",()=>deepStrictEqual(read(),[4,true,8]));
+""")
+    base = commit(tmp_path)
+    source.write_text(code.replace("original.js", "next.js"))
+    result = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert result["mutants"] == result["killed"] == 1
+    assert result["interruptions"] == result["interrupted"] == 2
+    assert [(row["site"].split(":")[-1], row["outcome"]) for row in result["results"]] == [
+        ("9", "interrupted"), ("16", "interrupted"), ("22", "killed")]
