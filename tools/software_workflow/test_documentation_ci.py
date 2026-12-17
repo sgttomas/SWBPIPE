@@ -288,10 +288,16 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
                "assurance": {"result": "success"}, "numerical": {"result": "success"}}
+    base, head = "a" * 40, "b" * 40
+    results["numerical"]["outputs"] = {
+        f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
+        for source in ("clean", "worker") for side in ("base", "head")
+    }
     for extra in ("failure", "skipped", "cancelled", None, "success"):
         results["extra"] = {"result": extra}
         result = subprocess.run([sys.executable, docs.__file__, "aggregate"],
-                                env={**os.environ, "RESULTS": json.dumps(results)}, capture_output=True)
+                                env={**os.environ, "HEAD_SHA": head, "GITHUB_EVENT_NAME": "pull_request",
+                                     "RESULTS": json.dumps(results)}, capture_output=True)
         assert result.returncode == (0 if extra == "success" else 1)
         assert b"Traceback" not in result.stderr
     for malformed in (None, {"outputs": {}}, "success"):

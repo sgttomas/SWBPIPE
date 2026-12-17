@@ -68,6 +68,16 @@ def controls(exp, *observations):
     )
 
 
+def check_missing_hydrostatic_model():
+    sample = next(pairs({"hydrostatic_test"}))
+    try:
+        list(validate_population({"hydrostatic_test"}, [sample]))
+    except ValueError as e:
+        require("missing requests" in str(e), str(e))
+    else:
+        raise ValueError("accepted missing model")
+
+
 def check(*, reporter=None, negatives=True):
 
     tables = rs.tables()
@@ -161,13 +171,7 @@ def check(*, reporter=None, negatives=True):
         )
     if negatives:
         require(len(audited) == 7, audited)
-        sample = next(pairs({"hydrostatic_test"}))
-        try:
-            list(validate_population({"hydrostatic_test"}, [sample]))
-        except ValueError as e:
-            require("missing requests" in str(e), str(e))
-        else:
-            raise ValueError("accepted missing model")
+        check_missing_hydrostatic_model()
     return dict(
         counts=dict(counters),
         packages=dict(by_name),

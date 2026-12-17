@@ -196,6 +196,8 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
+        from numerical_outputs import matched
+
         try:
             results = json.loads(os.environ["RESULTS"], object_pairs_hook=_unique)
         except (KeyError, ValueError):
@@ -203,6 +205,10 @@ def main() -> int:
             return 1
         if not require_results(results):
             print("Selected verification did not succeed.", file=sys.stderr)
+            return 1
+        full = os.environ.get("GITHUB_EVENT_NAME") not in CANDIDATE_EVENTS
+        if not matched(results["numerical"], os.environ.get("HEAD_SHA"), full=full):
+            print("Missing or mismatched numerical observations.", file=sys.stderr)
             return 1
         return 0
     if args.command == "verify":
