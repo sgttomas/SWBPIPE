@@ -515,3 +515,98 @@ fn a_condition_column_requires_both_the_new_element_and_the_chosen_condition() {
         }
     }
 }
+
+#[test]
+fn history_keeps_the_sources_of_columns_carried_into_new_rows() {
+    use open_pipe_stress_operation_applier::editor::{History, RequestScope, Travel};
+    use Author::{Assistant, Person};
+
+    let list = catalogue();
+    let mut data = starting();
+    let pipe = data["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "pipe")
+        .unwrap();
+    for (key, value) in [("local_y_x", 0), ("local_y_y", 1), ("local_y_z", 0)] {
+        pipe["fields"][key] = field(json!({"value": value, "unit":"1"}));
+    }
+    let start = Editor::new(&list, model(&data), ()).unwrap();
+    let request = RequestScope {
+        session: "designer".into(),
+        sequence: 1,
+    };
+    let rename = json!({"id":"name","operation":"rename_node",
+        "arguments":{"target":"origin","values":{"name":"Inlet"}}})
+    .to_string();
+    // The pipe starts at -0.0 degC. Undo may not replace a carried +0.0 with that value.
+    let change = json!({"id":"temperature","operation":"set_field","arguments":{
+        "record":"pipe","target":"pipe","values":{"installation_temperature":{"value":0.0,"unit":"degC"}}}});
+    let pressure = json!({"id":"pressure","operation":"update_condition_set","arguments":{
+        "record":"operating_values","target":"hot-source","values":{"pressure":{"value":210,"unit":"kPa"}}}});
+    let rows = json!([branch("end"), condition("cold"), condition("hot")]).to_string();
+    for (edit, dependent, expected) in [(change, "new", 0.0_f64), (pressure, "hot-next", -0.0_f64)]
+    {
+        let setup = edit.to_string();
+        for actor in AUTHORS {
+            let mut history = History::new(start.clone());
+            history
+                .apply_assistant(request.clone(), "initial", &setup)
+                .unwrap();
+            history.apply(Person, "name", &rename).unwrap();
+            let receipts = history.apply(actor, "rows", &rows).unwrap();
+            let carried = history
+                .model()
+                .get("new")
+                .unwrap()
+                .quantity("installation_temperature")
+                .unwrap();
+            assert_eq!(carried.value.to_bits(), expected.to_bits());
+            let assembled = history.model().stored().to_owned();
+            let steps = json!(history.steps().collect::<Vec<_>>());
+            let error = history
+                .travel(Person, "remove source", Travel::UndoRequest(1))
+                .unwrap_err();
+            assert!(
+                error.contains(&format!("edit to {dependent} depends on")),
+                "{error}"
+            );
+            assert_eq!(history.model().stored(), assembled);
+            assert_eq!(json!(history.steps().collect::<Vec<_>>()), steps);
+
+            history
+                .travel(Assistant, "undo name", Travel::UndoStep(2))
+                .unwrap();
+            let mut independent = start.clone();
+            independent.apply(Assistant, "initial", &setup).unwrap();
+            independent.apply(actor, "rows", &rows).unwrap();
+            assert_eq!(history.model().stored(), independent.model().stored());
+            history
+                .travel(Person, "restore name", Travel::Redo)
+                .unwrap();
+            assert_eq!(history.model().stored(), assembled);
+
+            let undo = history.travel(Person, "remove rows", Travel::Undo).unwrap();
+            assert_eq!(undo.changes, receipts);
+            history
+                .travel(Person, "remove source", Travel::UndoRequest(1))
+                .unwrap();
+            let mut named = start.clone();
+            named.apply(Person, "name", &rename).unwrap();
+            assert_eq!(history.model().stored(), named.model().stored());
+            assert!(history
+                .travel(Assistant, "restore rows", Travel::RedoStep(3))
+                .is_err());
+            assert_eq!(history.model().stored(), named.model().stored());
+            history
+                .travel(Assistant, "restore source", Travel::Redo)
+                .unwrap();
+            history
+                .travel(Assistant, "restore rows", Travel::Redo)
+                .unwrap();
+            assert_eq!(history.model().stored(), assembled);
+            assert_eq!(json!(history.steps().collect::<Vec<_>>()), steps);
+        }
+    }
+}
