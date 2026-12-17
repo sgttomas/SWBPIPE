@@ -1,9 +1,11 @@
 """Prove each comparison reads the native result and checks the response's revision."""
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stderr
-from io import BytesIO, StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Barrier, Event
 from types import SimpleNamespace
@@ -372,6 +374,48 @@ class NativeComparison(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "extra native"):
                 host.close()
 
+    def test_native_cleanup_preserves_the_first_failure_and_child_diagnostics(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        children = []
+        spawn = subprocess.Popen
+
+        def launch(argv, **kwargs):
+            program = """
+import sys
+command = sys.stdin.buffer.readline()
+if command:
+    sys.stderr.buffer.write(b"input rejected: "+bytes([255])+b"\\n")
+    sys.exit(101)
+sys.exit(2)
+"""
+            child = spawn([sys.executable, "-B", "-c", program], **kwargs)
+            children.append(child)
+            return child
+
+        with (patch.object(worker.subprocess, "Popen", side_effect=launch),
+              TextIOWrapper(BytesIO()) as diagnostics, redirect_stderr(diagnostics)):
+            with self.assertRaisesRegex(ValueError, "no worker answer for revision 1") as caught:
+                with ExitStack() as stack:
+                    workers = worker.Workers(programs, stack)
+                    workers.solve(b"{}", "sparse_interactive")
+            notes = "\n".join(caught.exception.__notes__)
+            self.assertIn("input rejected:", notes)
+            self.assertIn("exit status 101", notes)
+            self.assertIn("typed", notes)
+            self.assertIn("ordinary 2", notes)
+            self.assertEqual(diagnostics.buffer.getvalue(), b"input rejected: \xff\n")
+        self.assertEqual([child.returncode for child in children], [101, 2, 2])
+
+    def test_a_cleanup_failure_still_fails_an_otherwise_successful_observation(self):
+        hosts = [Mock(), Mock(), Mock()]
+        hosts[2].close.side_effect = ValueError("extra reply")
+        with patch.object(worker, "Host", side_effect=hosts):
+            with self.assertRaisesRegex(ValueError, "typed.*extra reply"):
+                with ExitStack() as stack:
+                    worker.Workers(None, stack)
+        for host in hosts:
+            host.close.assert_called_once_with()
+
     def hosts(self):
         stack = self.enterContext(ExitStack())
         with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):
@@ -391,6 +435,13 @@ class NativeComparison(unittest.TestCase):
                 submit.return_value.result.assert_called_once_with()
                 self.assertEqual(hosts.available.qsize(), len(hosts.regular))
                 self.assertCountEqual([hosts.available.get_nowait() for _ in hosts.regular], hosts.regular)
+
+    def test_a_failed_direct_call_does_not_hide_a_native_failure(self):
+        hosts = self.hosts()
+        hosts.regular[0].solve.side_effect = ValueError("native refusal")
+        with self.assertRaisesRegex(ValueError, "native refusal") as caught:
+            hosts.pair(b"{}", "sparse_interactive", Mock(side_effect=ValueError("direct refusal")))
+        self.assertIn("direct refusal", "\n".join(caught.exception.__notes__))
 
     def test_both_regular_slots_can_compare_different_inputs_at_once(self):
         hosts = self.hosts()
