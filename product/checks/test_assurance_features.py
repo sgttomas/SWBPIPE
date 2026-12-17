@@ -55,12 +55,12 @@ def test_a_feature_failure_changes_only_the_next_search_in_the_same_source(produ
 
     change("2", [default, full])
     change("2", [default, full], origin="product/crates/b/src/other.rs")
-    change("2", [launch])
-    change("3", [launch, default, full])
-    change("3", [unit])
-    change("-1", [unit, default])
+    change("2", [default, launch])
+    change("3", [default, launch, full])
+    change("3", [default, unit])
+    change("-1", [default])
     change("2", [default, full])
-    change("1 + 0", [launch, default, full, ordinary], detected=False)
+    change("1 + 0", [default, launch, full, ordinary], detected=False)
     change("1 + 0", [default, full, ordinary], detected=False)
     assert [cmd for _, cmd in suite.tests] == [ordinary, full]
 

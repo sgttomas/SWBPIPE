@@ -523,10 +523,7 @@ class Suite:
                 if self.execute(cwd, command, mode):
                     return True
             if self.native and origin:
-                # Why: The default build can omit the code that the previous mutation exercised.
                 previous = self.feature_detectors.pop(origin, None)
-                if previous and self.execute(self.product, previous, mode, complete=False, origin=origin):
-                    return True
                 for cwd, test in self.stops(origin):
                     if test in self.rebuilds.values():
                         detected = self.rebuild(test, mode, origin)
@@ -534,6 +531,9 @@ class Suite:
                         detected = self.execute(cwd, test, mode, complete=False, origin=origin)
                     if detected:
                         return True
+                # Why: A default test can detect a change on which the remembered feature target would hang.
+                if previous and self.execute(self.product, previous, mode, complete=False, origin=origin):
+                    return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
                 plan = sorted(plan, key=lambda row: not (
