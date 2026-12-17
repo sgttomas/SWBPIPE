@@ -6,16 +6,8 @@ edition = "2021"
 description = "Original-document authenticated self-weight operation draft adapter"
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[features]
-default = []
-wasm = ["dep:wasm-bindgen"]
-
 [dependencies]
 open_pipe_stress_product_physics = { path = "../case-solving" }
 open_pipe_stress_canonical_json = { path = "../model-records" }
 serde_json = "1"
 sha2 = "0.10"
-wasm-bindgen = { version = "=0.2.123", optional = true }

@@ -1,6 +1,5 @@
-//! The engine's number display, exported to the desktop (`display_number_text`, native and
-//! wasm) so delete before values take the engine's own text instead of a mirror of it. Pinned
-//! by bit pattern on the cases where a mirror diverges or might:
+//! The desktop asks the native editor for number text before a deletion.
+//! These cases pin the answer by bit pattern.
 //! - an exact tie between two shortest round-trip strings (1e15 + 0.25: Rust prints `.3`,
 //!   JavaScript `.2`);
 //! - the integral range edge (1e15, just below it, 20);

@@ -179,7 +179,6 @@ fn refresh_plan(model: &Value, typed: &PreviewModel, request: &Value, hash: &str
     }
 }
 /// JSON transport shared by native tests and the feature-gated Wasm export.
-#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
 pub fn generate_self_weight_plan_json(model_json: &str, request_json: &str) -> String {
     let parsed: Result<(Value, Value), _> = serde_json::from_str(model_json)
         .and_then(|model| serde_json::from_str(request_json).map(|request| (model, request)));
