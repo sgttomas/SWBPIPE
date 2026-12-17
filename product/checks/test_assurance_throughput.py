@@ -739,3 +739,19 @@ def test_a_timeout_in_a_declared_extra_command_fails_and_identifies_the_profile(
     with pytest.raises(ValueError, match="level 0.*timed out"):
         suite.prepare_mutations()
     assert not suite.rebuilds
+
+def test_an_unreported_mutation_in_a_declared_group_fails_at_the_named_profile(product):
+    support_rebuild(product)
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    suite.prepare_mutations()
+    assert len(suite.rebuilds) == 1
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "std::process::exit(13) }"))
+    commands.calls.clear()
+    with pytest.raises(ValueError, match="a level 0 rebuild: cargo mutation produced no valid test outcome"):
+        suite.run("mutant", origin=origin)
+    runs = cargo_runs(commands)
+    assert len(runs) == 2 and runs[-1] == next(iter(suite.rebuilds.values()))
+    assert not suite.detectors
