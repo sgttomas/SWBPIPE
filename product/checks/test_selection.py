@@ -1,5 +1,6 @@
 """Use real Git changes and the production reader and generator entry points."""
 from argparse import Namespace
+from concurrent.futures import Future
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -39,7 +40,8 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     meeting = Barrier(2, timeout=5)
     tests, checks = [], []
     generator_finished = Event()
-    plan = selection.Plan(set(), (check("first"), replace(check("next"), output=OUTPUT)), True, ())
+    generation = replace(check("next"), argv=("python3", "write.py", "{output}"), output=OUTPUT)
+    plan = selection.Plan(set(), (check("first"), generation), True, ())
 
     def finish(name):
         if failure == name:
@@ -88,6 +90,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
 
 def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
     calls = []
+
     def command(argv, root, kind):
         calls.append(kind)
 
@@ -96,6 +99,30 @@ def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch)
     plan = selection.Plan(set(), (check("first"), check(selection.NUMERICAL)), True, ())
     change.external(ROOT, plan, trials=True)
     assert calls == ["pytest", "controls", "external", "external"]
+
+
+@pytest.mark.parametrize("stage", ["reader", "install"])
+def test_known_regression_failure_stops_further_declarations(tmp_path, monkeypatch, stage):
+    pending = Future()
+    reader = check("first")
+    generator = replace(check("next"), requirements="requirements.txt", output=OUTPUT)
+    calls = []
+
+    def started(name):
+        calls.append(name)
+        if name == stage:
+            pending.set_exception(ValueError("repository regression failed"))
+
+    def install(*args):
+        started("install")
+        return sys.executable
+
+    monkeypatch.setattr(change.verdict, "run", lambda *args: started("reader"))
+    monkeypatch.setattr(change, "interpreter", install)
+    monkeypatch.setattr(change.generation, "compare", lambda *args: pytest.fail("started generator after failure"))
+    with pytest.raises(ValueError, match="repository regression failed"):
+        change.declared(tmp_path, (reader, generator), pending)
+    assert calls == (["reader"] if stage == "reader" else ["reader", "install"])
 
 
 def test_supplier_closure_including_both_surfaces_of_app():
