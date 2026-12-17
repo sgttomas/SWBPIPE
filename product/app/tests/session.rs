@@ -1184,7 +1184,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
             assert_eq!(answer["state"], model.state_id());
             assert_eq!(answer["revision"], 2);
         }
-        assert_eq!(s.solved(job, 2).unwrap().text, result.text);
+        assert!(Arc::ptr_eq(&s.solved(job, 2).unwrap(), &result));
     };
     check(true);
     let previous = |revision: u64, args: Value| {
