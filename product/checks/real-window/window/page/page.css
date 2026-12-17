@@ -6,3 +6,4 @@ input { width: 8rem; }
 input[type] { width: auto; }
 #more { font-size: 12px; }
 .covered { pointer-events: none; }
+.below { margin-top: 150vh; }

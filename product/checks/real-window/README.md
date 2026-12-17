@@ -159,6 +159,11 @@ holds a `steps` list:
   cannot. A referenced label must be drawn. The driver excludes nested
   controls when reading a wrapping label. Ambiguity, an off-screen or
   covered centre and an output with no drawn box fail.
+- To reach a value further down a form, give the step
+  `"scroll": "Last value", "read": "Last value"`. Scrolling is the only
+  action in that step. The driver locates the labelled value again after
+  scrolling and settling. It must be the same element with its centre
+  exposed. A plain reading still checks the value in place.
 - `"read": {"list": "controls"}` compares the drawn buttons, menu items
   and tabs in document order with an array such as
   `"expect": [["button","Add one"],["tab","Details"]]`. Use `regions`

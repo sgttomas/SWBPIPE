@@ -41,6 +41,12 @@ test("a step has at most one action with a named target, and each window list ha
     read("x", "Count", "0", { enter: field, click: "Add" }),
     { id: "x", requirements: [], items: [], call: { tool: "echo" }, enter: field, expect: {} },
     read("x", "Count", "0", { click: "  " }),
+    read("x", "Count", "0", { scroll: "Other" }),
+    read("x", "Count", "0", { scroll: true }),
+    read("x", "Count", "0", { scroll: "Count", click: "Add" }),
+    read("x", "Count", "0", { scroll: "Count", select: field }),
+    read("x", "Count", "0", { scroll: "Count", enter: field }),
+    read("x", { list: "regions" }, [], { scroll: { list: "regions" } }),
     read("x", "Count", "0", { entr: field }),
     read("x", "Count", "0", { enter: { label: "Member" } }),
     read("x", "Count", "0", { enter: { ...field, expect: "Count" } }),
@@ -53,6 +59,14 @@ test("a step has at most one action with a named target, and each window list ha
   ];
   for (const step of invalid) {
     assert.throws(() => discover(steps(t, { "DEL-01-04/a.json": { steps: [step, read("last", "Count", "1")] } })), /a.json/);
+  }
+});
+
+test("a scroll names a single reading and passes no expected text to the window", t => {
+  for (const window of ["purpose-built", "product"]) {
+    const action = read("go", "Last value", "End", { scroll: "Last value" });
+    const [file] = discover(steps(t, { "DEL-10-02/a.json": { window, steps: [action] } }));
+    assert.deepEqual(JSON.parse(JSON.stringify(actionOf(file.steps[0]))), { id: "go", scroll: "Last value", read: "Last value" });
   }
 });
 
