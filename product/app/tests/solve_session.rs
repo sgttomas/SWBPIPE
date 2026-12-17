@@ -981,7 +981,8 @@ fn each_history_action_alone_invalidates_a_fresh_solve_for_both_readers() {
             assert_eq!(report["report"]["job_id"], id);
             assert_eq!(report["current"], true);
             let bytes = session.solved(id, at).unwrap();
-            signed(&serde_json::from_str(&bytes.text).unwrap(), sign);
+            let publication = read(&bytes);
+            signed(&publication, sign);
             let check = |current, revision| {
                 for who in [None, Some(&host)] {
                     for (name, args) in [
@@ -1013,7 +1014,9 @@ fn each_history_action_alone_invalidates_a_fresh_solve_for_both_readers() {
             assert_eq!(moved["movement"]["changes"], forward["changes"]);
             assert_eq!(session.current().1.stored(), after.stored());
             check(false, at + 1);
-            assert_eq!(session.solved(id, at).unwrap().text, bytes.text);
+            let retained = session.solved(id, at).unwrap();
+            assert!(Arc::ptr_eq(&retained, &bytes));
+            assert_eq!(read(&retained), publication);
             assert!(session.solved(id, at + 1).is_err());
             drop(bytes);
             let discarded = command(
