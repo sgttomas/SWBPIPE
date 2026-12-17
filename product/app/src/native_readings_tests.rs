@@ -44,6 +44,30 @@ fn reading_fields_and_checking_the_entire_document_have_distinct_meanings() {
             run("check_document", json!({"text":text,"scope":scope})).unwrap()
         };
         assert_eq!(check(&correct, "model")["report"]["blocking"], false);
+        let duplicate = correct.replacen('{', r#"{"schema_version":"9.9.9","#, 1);
+        assert_eq!(check(&duplicate, "model")["report"]["blocking"], true);
+        let earlier = json!({"schema_version":"0.9.0","nodes":[{"id":" node:untrimmed "}]});
+        let findings =
+            swbpipe_model_records::document_validator::validate_historical_slots(&earlier);
+        assert!(
+            findings
+                .iter()
+                .any(|d| d.code == "MODEL-ID-SURROUNDING-WHITESPACE")
+        );
+        let report = check(&earlier.to_string(), "earlier_fields");
+        assert_eq!(report["report"]["blocking"], true);
+        assert_eq!(report["report"]["diagnostics"], json!(findings));
+        for bad in [
+            "{",
+            r#"{"schema_version":"0.9.0","value":1e999}"#,
+            r#"{"schema_version":5,"#,
+            r#"{"schema_version":"1.0.0","schema_version":"0.9.0","#,
+            r#"{"schema_version":{},"more":?}"#,
+        ] {
+            for scope in ["model", "earlier_fields"] {
+                assert!(run("check_document", json!({"text":bad,"scope":scope})).is_err());
+            }
+        }
         for token in ["255.00000000000000001", "256", "-0.1", "1e80"] {
             let wrong = correct.replace("[255]", &format!("[{token}]"));
             let answer = check(&wrong, "model");

@@ -588,6 +588,11 @@ fn both_callers_generate_the_native_weight_plan_from_entered_properties_only() {
     let no_density = command(&incomplete, None, plan, &request(args.clone(), 2)).unwrap();
     assert_eq!(no_density["status"], "blocked");
     assert!(no_density["plan"].is_null());
+    // Why: The two command paths share the same generator. Preserve its complete answers from before the browser removal.
+    assert_eq!(
+        sha256_hex(&canonical_json(&no_density)),
+        "8c6a5e0508a93ac91b4e2b6ee5c8a84e500d99f1bde37b5f55a73eb19dc4769e"
+    );
     assert!(
         command(
             &incomplete,
@@ -612,6 +617,14 @@ fn both_callers_generate_the_native_weight_plan_from_entered_properties_only() {
         let events = session.subscribe();
         for actor in [None, Some(&client)] {
             let answer = command(&session, actor, plan, &request(args.clone(), revision)).unwrap();
+            assert_eq!(
+                sha256_hex(&canonical_json(&answer)),
+                if insulated {
+                    "56cd5e341160feaded49d32ab6d0422e058f2f3b99a56a0a94fe216bdb0a212f"
+                } else {
+                    "e3b8aeac198096f3edd8a442978554c6e79865d6d45485eeac4f12cf744fd099"
+                }
+            );
             assert_eq!(
                 answer,
                 json!({"plan":expected["plan"],"status":"ready","diagnostics":[]})
