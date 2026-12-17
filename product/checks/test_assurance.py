@@ -586,6 +586,16 @@ def test_host_pressure_is_not_a_mutation_detection(tmp_path):
     b'"resource_refusal":{"kind":"pressure_elevated","level":"warning"}',
     b'"resource_refusal": Object {"kind": String("pressure_elevated"), "level": String("critical")}',
     br'\"resource_refusal\":{\"kind\":\"pressure_elevated\",\"level\":\"critical\"}',
+    b'resource_refusal: Some(WorkerGrowthRefused { granted_bytes: 4, requested_bytes: 6, '
+    b'cause: PressureElevated { level: Warning } })',
+    b'"resource_refusal":{"cause":{"kind":"pressure_elevated","level":"critical"},'
+    b'"granted_bytes":4,"kind":"worker_growth_refused","requested_bytes":6}',
+    b'"resource_refusal": Object {"cause": Object {"kind": String("pressure_elevated"), '
+    b'"level": String("warning")}, "kind": String("worker_growth_refused")}',
+    b'ResourceUnavailable { refusal: PressureElevated { level: Critical }, pool: PoolStatus { ... } }',
+    b'"refusal":{"kind":"pressure_elevated","level":"warning"}',
+    b'queue_reason: Some(PressureElevated { level: Warning })',
+    b'"queue_reason":{"kind":"pressure_elevated","level":"warning"}',
 ])
 def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
     report = (b"running 1 test\ntest solve ... FAILED\n\nfailures:\n"
