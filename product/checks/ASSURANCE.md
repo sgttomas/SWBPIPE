@@ -261,8 +261,9 @@ It tests each occurrence individually, starting from the original bytes.
   A failed control earns no detection.
 
   The mutation returns a simple replacement value or omits the action
-  for a void call. A single literal return type, null, undefined or a
-  type with no supported replacement gets an interruption only. This
+  for a void call. Single literal returns, null, undefined, records
+  with only required single-valued fields and types with no supported
+  replacement get an interruption only. This
   requires one call signature without type parameters, an explicit
   receiver, a type predicate, constructors, index signatures or extra
   properties. A simple type or namespace sharing the function name

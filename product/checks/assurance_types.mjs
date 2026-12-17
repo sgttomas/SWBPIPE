@@ -63,18 +63,25 @@ function inspect(source, checker, bytes) {
   const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}, imports: []};
   function importSubstitute(result) {
     if (result.flags & flags.Void) return "void 0";
-    if (result.flags & (flags.Literal | flags.Null | flags.Undefined) || contains(result, flags.EnumLike)) return null;
+    const fixed = flags.Literal | flags.Null | flags.Undefined;
+    if (result.flags & fixed || contains(result, flags.EnumLike)) return null;
     if (checker.isArrayType(result)) return "[]";
     if (result.flags & flags.Object) {
       if (result.target?.isClassOrInterface() || result.getConstructSignatures().length ||
           checker.getIndexInfosOfType(result).length) return null;
+      let variable = false;
       for (const field of checker.getPropertiesOfType(result)) {
-        if (field.name === "__proto__" || contains(checker.getTypeOfSymbolAtLocation(field, source), flags.EnumLike)) return null;
+        // Why: A mapped symbol key can have no declaration and its internal name is not a string key.
+        if (field.escapedName !== ts.escapeLeadingUnderscores(field.name) || field.name === "__proto__") return null;
+        const type = checker.getTypeOfSymbolAtLocation(field, source);
+        if (contains(type, flags.EnumLike)) return null;
+        if (field.flags & ts.SymbolFlags.Optional || !(type.flags & fixed)) variable = true;
         for (const member of field.declarations ?? []) {
           if (ts.getCombinedModifierFlags(member) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return null;
           if (member.name && (ts.isPrivateIdentifier(member.name) || ts.isComputedPropertyName(member.name))) return null;
         }
       }
+      if (!variable) return null;
     }
     return freshValue(result);
   }
