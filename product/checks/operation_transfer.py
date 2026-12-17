@@ -90,10 +90,25 @@ def name_sites(root, head, names):
     return {item.decode().split(":", 1)[1] for item in paths.split(b"\0") if item}
 
 
-# Why: Recognize reviewed test matrices and draft writers only at the same path, blob and operation population.
+PLAN_SOURCE = "product/crates/self-weight-plan/src/lib.rs"
+
+
+def native_plan(source):
+    """Remove only the old binding and its description from the original draft writer."""
+    export = (b'/// JSON transport shared by native tests and the feature-gated Wasm export.\n'
+              b'#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]\n')
+    if source.count(export) != 1:
+        raise ValueError("Missing or repeated self-weight export at the earlier entry")
+    return source.replace(export, b'/// JSON transport for native callers.\n')
+
+
+def reviewed_plan(path, entry, data, prior, source):
+    return path == PLAN_SOURCE and entry[:2] == prior[:2] and data == native_plan(source)
+
+
+# Why: Only the original test matrices and draft writers at their reviewed paths may name the earlier operations.
 REVIEWED_CALLERS = {
     "product/crates/case-solving/src/self_weight.rs",
-    "product/crates/self-weight-plan/src/lib.rs",
     "product/crates/case-solving/tests/exact_route_limitations.rs",
     "product/crates/case-solving/tests/rt_a3_reducer_2b_reference_system.rs",
     "product/crates/self-weight-plan/tests/applied_self_weight.rs",
@@ -394,11 +409,13 @@ class Transfer(unittest.TestCase):
         prior = tree(self.root, EARLIER_ENTRY)
         earlier_names = {json.loads(blob(self.root, EARLIER_ENTRY, path))["name"] for path in prior
                          if path.startswith(OPERATIONS + "declarations/")}
+        original_plan = blob(self.root, EARLIER_ENTRY, PLAN_SOURCE)
         for path, key in files.items():
             if path in fragments:
                 self.assertEqual(data[key], fragments[path], path)
                 continue
             unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
+            unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
             other_declarations(path, data[key], names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
@@ -459,12 +476,25 @@ class Transfer(unittest.TestCase):
                 ("caller.json", '{"id":"q","operation":"KIND","arguments":{"target":"n1"}}'),
             ]:
                 other_declarations("product/" + path, request.replace("KIND", name).encode(), names)
-        for path in REVIEWED_CALLERS:
+        for path in REVIEWED_CALLERS | {PLAN_SOURCE}:
             if path in self.present:
                 source = blob(self.root, self.head, path)
                 extra = b'\nconst DISPATCH: &[(&str, fn())] = &[("' + min(names).encode() + b'", handler)];'
                 with self.subTest(changed_caller=path), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations(path, source + extra, names)
+
+    def test_only_the_exact_native_draft_writer_retains_its_reviewed_calls(self):
+        original = blob(self.root, EARLIER_ENTRY, PLAN_SOURCE)
+        previous = tree(self.root, EARLIER_ENTRY)[PLAN_SOURCE]
+        native = native_plan(original)
+        self.assertTrue(reviewed_plan(PLAN_SOURCE, previous, native, previous, original))
+        for source in (original, native + b"\n", native.replace(b"Load", b"Node")):
+            self.assertFalse(reviewed_plan(PLAN_SOURCE, previous, source, previous, original))
+        self.assertFalse(reviewed_plan(PLAN_SOURCE + ".rs", previous, native, previous, original))
+        self.assertFalse(reviewed_plan(PLAN_SOURCE, ["100755", "blob"], native, previous, original))
+        for source in [native, original + original]:
+            with self.assertRaisesRegex(ValueError, "Missing or repeated"):
+                native_plan(source)
 
     def test_only_the_held_editor_can_check_or_apply_a_change(self):
         files = {path: obj[2] for path, obj in self.present.items()
