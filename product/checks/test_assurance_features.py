@@ -79,6 +79,29 @@ def test_no_unchecked_target_runs_first(product):
             [*ordinary, "--test", "next"], full]
 
 
+def test_a_reader_outside_the_mutated_package_cannot_supply_a_feature_shortcut(product):
+    manifest = product / "crates/b/Cargo.toml"
+    write(product, {
+        "crates/b/Cargo.toml": manifest.read_text() + '\n[features]\ndesktop = []\n',
+        "crates/a/tests/slow.rs": "#[test] fn basic() { assert_ne!(a::value(), 0); }\n",
+        "crates/b/tests/next.rs": """
+#[test] fn positive() { assert!(a::value() > 0); }
+#[test] #[cfg(feature="desktop")]
+fn consumer() { assert_ne!(a::value(), 2); }
+""",
+    })
+    origin = "product/crates/a/src/lib.rs"
+    for changed in ({"crates/a"}, {"crates/a", "crates/b"}):
+        write(product, {"crates/a/src/lib.rs": "pub fn value() -> i32 { 1 }\n"})
+        suite = Suite(product, Recorder(), True, changed, set(), changed_paths={origin, ENTRY})
+        assert suite.run("clean") == [2, 1, 2]
+        suite.prepare_mutations()
+        assert bool(suite.feature_targets) == ("crates/b" in changed)
+        write(product, {"crates/a/src/lib.rs": "pub fn value() -> i32 { 2 }\n"})
+        assert suite.run("mutant", origin=origin)
+        assert not suite.feature_detectors
+
+
 def test_feature_target_must_match_the_enabled_population_before_mutation(product):
     suite = feature_suite(product)
     write(product, {"crates/b/tests/next.rs": "#[test] fn positive() { assert!(b::value() > 0); }\n"})
