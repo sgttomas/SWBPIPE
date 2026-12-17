@@ -37,9 +37,21 @@ class Product(unittest.TestCase):
     def test_file_choice_requires_a_single_named_click(self):
         plan = dict(click="Save", choose={"save": "Beam.json"})
         receipt = dict(kind="save", name="Beam.json", remaining=0, sha256="a"*64)
-        for extra in (dict(click=True), dict(click=" "), dict(call=None), dict(enter={}), dict(select={}), dict(solve={})):
+        for extra in (dict(click=True), dict(click=" "), dict(call=None), dict(enter={}), dict(select={}),
+                      dict(solve={}), dict(scroll="Result")):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 reader.check_choice({**plan, **extra}, dict(choice=receipt), Path(), {})
+
+    def test_scroll_reads_only_the_value_it_brings_into_view(self):
+        launch = dict(file="example", actions=[dict(id="move")])
+        def examine(**extra):
+            step = dict(id="move", read="Amount", scroll="Amount")
+            reader.check_actions(launch, {("example", "move"): {**step, **extra}}, False, Path(), {})
+        examine()
+        for change in (dict(read="Wrong"), dict(scroll=False), dict(read=" ", scroll=" "),
+                       dict(click="Click"), dict(enter={}), dict(select={})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                examine(**change)
 
     def test_chooser_evidence_binds_fixtures_and_subsequent_reopens(self):
         from hashlib import sha256

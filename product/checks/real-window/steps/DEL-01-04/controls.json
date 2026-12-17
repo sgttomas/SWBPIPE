@@ -12,6 +12,7 @@
      "expect":[["region","Counter"],["region","Entry"],["tabpanel","Details"]]},
     {"id":"commands", "requirements":[], "items":[], "read":{"list":"controls"},
      "expect":[["button","Add one"],["tab","Details"],["menuitem","Clear"]]},
-    {"id":"clear", "requirements":[], "items":[], "click":"Clear", "read":"Selection", "expect":"Cleared"}
+    {"id":"clear", "requirements":[], "items":[], "click":"Clear", "read":"Selection", "expect":"Cleared"},
+    {"id":"below", "requirements":[], "items":[], "scroll":"Last value", "read":"Last value", "expect":"End"}
   ]
 }
