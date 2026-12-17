@@ -29,6 +29,11 @@ def reading(request, value):
     )
 
 
+class ControlledReply(Future):
+    def result(self):
+        return super().result(timeout=0)
+
+
 class CurrentTests(unittest.TestCase):
     def test_each_complete_population_checks_the_reader_probe_through_the_suite(self):
         from . import loads
@@ -181,7 +186,7 @@ class CurrentTests(unittest.TestCase):
     def test_bad_next_request_does_not_hide_an_earlier_result(self):
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
         reply = encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}])
-        first = Future()
+        first = ControlledReply()
         pool = Mock()
         pool.submit.return_value = first
 
@@ -207,10 +212,6 @@ class CurrentTests(unittest.TestCase):
             pool.submit.assert_called_once()
 
     def test_reader_stops_submitting_on_a_known_failure_and_joins_an_unfinished_sibling(self):
-        class ControlledReply(Future):
-            def result(self):
-                return super().result(timeout=0)
-
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
         for case in ("known", "sibling running", "second failed first"):
             first, pending = ControlledReply(), ControlledReply()
