@@ -39,6 +39,7 @@ def check(name, *inputs):
 def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(monkeypatch, failure):
     meeting = Barrier(2, timeout=5)
     tests, checks = [], []
+    regressions_finished = Event()
     generator_finished = Event()
     generation = replace(check("next"), argv=("python3", "write.py", "{output}"), output=OUTPUT)
     plan = selection.Plan(set(), (check("first"), generation), True, ())
@@ -56,6 +57,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
             if failure in ("regressions", "both"):
                 assert generator_finished.wait(5)
             finish("regressions")
+            regressions_finished.set()
         else:
             assert kind == "external" and argv == list(plan.checks[0].argv)
             checks.append("reader")
@@ -65,8 +67,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     def controls(root):
         assert root == ROOT
         tests.append("controls")
-        if failure == "controls":
-            assert generator_finished.wait(5)
+        assert regressions_finished.is_set() and generator_finished.is_set()
         finish("controls")
 
     def compare(root, argv, output):
@@ -89,8 +90,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     else:
         change.external(ROOT, plan, trials=True)
     assert checks == (["reader"] if failure == "reader" else ["reader", "generator"])
-    if failure not in ("reader", "generator"):
-        assert tests == (["regressions"] if failure in ("regressions", "both") else ["regressions", "controls"])
+    assert tests == (["regressions", "controls"] if failure in (None, "controls") else ["regressions"])
 
 
 def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
@@ -106,20 +106,23 @@ def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch)
     assert calls == ["pytest", "controls", "external", "external"]
 
 
-def test_carried_benchmark_reader_is_selected_for_each_imported_check_helper():
+def test_carried_benchmark_reader_is_selected_for_each_imported_helper():
     checks, tracked = selection.inventory(ROOT, None, None)
     reader, = (entry for entry in checks if entry.id == "reference-values.carriage")
     # Why: The pytest process already has many unrelated check modules loaded.
     modules = subprocess.check_output([sys.executable, "-B", "-c", """
 import importlib
+from pathlib import Path
 import sys
-for name in sys.argv[1:]:
+importlib.import_module(sys.argv[1])
+for name in sys.argv[2:]:
     importlib.import_module("product.reference." + name)
-for module in sys.modules:
-    if module.startswith("product.checks."):
-        print(module.replace(".", "/") + ".py")
-""", *reader.argv[4:]], cwd=ROOT, text=True).splitlines()
-    assert {"product/checks/workspace.py", "product/checks/selection.py"} <= set(modules)
+for name, module in sys.modules.items():
+    if name.startswith(("product.", "tools.")) and getattr(module, "__file__", None):
+        print(Path(module.__file__).relative_to(Path.cwd()).as_posix())
+""", *reader.argv[3:]], cwd=ROOT, text=True).splitlines()
+    assert {"product/reference/carriage/test_support.py", "product/checks/workspace.py",
+            "product/checks/selection.py"} <= set(modules)
     missing = []
     for path in modules:
         plan = selection.select({}, checks, tracked, {path}, locations=set())
