@@ -7,7 +7,7 @@ from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from tools.software_workflow import numerical_outputs
 from . import numerical, worker
@@ -119,6 +119,10 @@ class HostedObservers(unittest.TestCase):
                 self.assertNotEqual(original, digest(edited), path)
             with self.assertRaisesRegex(ValueError, "missing recorded"):
                 digest((reading[0], None))
+            for category in ("requests", "cases", "values"):
+                for invalid in (None, True, 0, -1, 1.5):
+                    with self.assertRaisesRegex(ValueError, "missing recorded"):
+                        digest((reading[0], {**reading[1], category:invalid}))
             check.side_effect = ValueError("incomplete reference")
             with self.assertRaisesRegex(ValueError, "incomplete reference"):
                 digest(reading)
@@ -150,6 +154,16 @@ class HostedObservers(unittest.TestCase):
                     self.assertEqual(submitted, [(numerical.observe, tools[0], route[0], "verified"),
                         (numerical.observe, tools[1], route[1] or not move, "verified"),
                         (numerical.observe_reader, reader, trace, "verified")])
+
+    def test_neither_application_job_starts_if_the_worker_was_removed(self):
+        for side in ("base", "head"):
+            with (self.subTest(side=side), patch.object(numerical, "worker_build", side_effect=[True, False]),
+                  patch.object(numerical.generate, "generate") as generate,
+                  patch.object(numerical.prepare, "export", side_effect=AssertionError("unexpected export")) as export):
+                with self.assertRaisesRegex(ValueError, "solve process lost at head"):
+                    numerical.application(Path("root"), Path("work"), "a", "b", side, "census")
+                export.assert_not_called()
+                generate.assert_not_called()
 
     def test_the_application_job_uses_its_own_release_and_propagates_every_failure(self):
         root = Path("repository")
@@ -187,7 +201,7 @@ class HostedObservers(unittest.TestCase):
 
                     if fault == "planned":
                         self.assertEqual(run(), numerical_outputs.NO_WORKER)
-                        self.assertEqual(operations, ["route"])
+                        self.assertEqual(operations, ["route", "route"])
                         continue
                     if fault != "none":
                         with self.assertRaisesRegex(ValueError, "broken " + fault):
@@ -199,7 +213,7 @@ class HostedObservers(unittest.TestCase):
                             submit.assert_not_called()
                         continue
                     self.assertEqual(run(), numerical.fingerprint("a", "b", side, response, "census"))
-                    planned.assert_called_once_with(root, revision)
+                    self.assertEqual(planned.call_args_list, [call(root,"a"), call(root,"b")])
                     exported.assert_called_once_with(root, revision, source)
                     self.assertEqual(built.call_args.args, (source, folder / (side + "-build")))
                     app.assert_called_once_with(source, target)

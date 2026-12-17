@@ -290,6 +290,8 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
         assert reader.matches(name)
     assert not reader.matches("product/window/shell/src/view.ts")
     controls = by_id["numerical-comparison.controls"]
+    for command in (reader, controls):
+        assert command.matches("tools/software_workflow/numerical_outputs.py")
     runner = ROOT / "product/runner"
     for path in (runner / "Cargo.toml", runner / "tests/preview_physics_admission.rs", *(runner / "src").rglob("*.rs")):
         assert controls.matches(path.relative_to(ROOT).as_posix())
@@ -359,7 +361,7 @@ def numerical_project():
         "numerical-comparison", "product/runner/swbpipe-checks.json",
         ("python3", "-B", "-m", "product.runner.verification.numerical"),
         ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
-         "fixtures/**", classification,
+         "fixtures/**", classification, "tools/software_workflow/numerical_outputs.py",
          *(f"product/{live[name].path}/**" for name in sorted(expected))))
     return live, locations, reader, census
 

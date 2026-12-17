@@ -393,14 +393,20 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
     if workflow_name == HARNESS:
         results["changes"]["outputs"] = {"mode": "product"}
 
-    def check(outputs, expected):
+    def check(outputs, expected, event="pull_request"):
         results["numerical"]["outputs"] = outputs
-        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
+        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
         completed = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
         assert completed.returncode == expected, (outputs, completed.stderr)
 
     valid = fingerprints()
     check(valid, 0)
+    unselected = {key: value.rsplit(":", 1)[0] + ":not-selected" for key, value in valid.items()}
+    for event in ("pull_request", "merge_group", "push", "workflow_dispatch", "schedule"):
+        check(valid, 0, event)
+        allowed = workflow_name == HARNESS and event in ("pull_request", "merge_group")
+        check(unselected, 0 if allowed else 1, event)
+    check({key: value.replace("d" * 64, "c" * 64) for key, value in valid.items()}, 1)
     for key in valid:
         check({k: v for k, v in valid.items() if k != key}, 1)
         check({**valid, key: valid[key][:-1] + "f"}, 1)
@@ -427,13 +433,18 @@ def test_three_jobs_publish_distinct_keys_even_without_a_worker(tmp_path, monkey
             assert not outputs.keys() & produced.keys()
             outputs.update(produced)
         assert outputs.keys() == fingerprints().keys()
-        assert numerical_outputs.matched({"outputs": outputs}, head)
+        assert numerical_outputs.matched({"outputs": outputs}, head, full=False)
+        assert numerical_outputs.matched({"outputs": outputs}, head, full=True) == ("not-selected" not in states)
         if states == ("c" * 64, "d" * 64):
             assert outputs == fingerprints()
     for part, reports in [("comparison", {"base": "c" * 64}), ("base", {"head": "d" * 64}),
-                          ("unknown", {}), ("head", {"head": "d" * 64 + "\nunexpected=pass"})]:
+                          ("unknown", {}), ("head", {"head": None}), ("head", {"head": 1}),
+                          ("head", {"head": "d" * 64 + "\nunexpected=pass"})]:
         with pytest.raises(ValueError):
             numerical_outputs.publish(part, base, head, reports)
+    for pair in [(None, head), (base, False), (base, base)]:
+        with pytest.raises(ValueError):
+            numerical_outputs.publish("head", *pair, {"head": "c" * 64})
 
 
 def verify_numerical_job(job, workflow):
