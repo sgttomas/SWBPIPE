@@ -1,7 +1,7 @@
 """Prove each comparison reads the native result and checks the response's revision."""
 from io import BytesIO
 from pathlib import Path
-from queue import Queue
+from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
@@ -155,10 +155,66 @@ class NativeComparison(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "extra native"):
                 host.close()
 
+    def hosts(self):
+        stack = self.enterContext(ExitStack())
+        with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):
+            return worker.Workers(None, stack)
+
+    def test_direct_and_worker_need_the_same_input_and_must_both_finish(self):
+        hosts = self.hosts()
+        joined = Barrier(2, timeout=3)
+        original = {"response": "actual"}
+        request = {"id":"frame"}
+        data = encode(request)
+        attempts = []
+
+        def direct(*args, **kwargs):
+            joined.wait()
+            attempts.append(("direct", args, kwargs))
+            if args[0] == "solve":
+                return 0, {"mechanics_envelope":original}
+            if args[0] == request:
+                return original
+            return encode([{}, {"Ok": original}])
+
+        def child(raw, mode):
+            joined.wait()
+            attempts.append(("worker", raw, mode))
+            return encode([{}, {"Ok": original}])
+
+        hosts.solve = Mock(side_effect=child)
+        hosts.typed.solve.side_effect = child
+        ordinary = worker.Native(None, None, False, hosts)
+        recorded = worker.Recorded(None, None, False, hosts)
+        body = {"solve": {"preview_model":request}}
+        with (patch.object(Build, "invoke", side_effect=direct),
+              patch.object(Build, "runner_solve", side_effect=direct),
+              patch.object(replay.Build, "command", side_effect=direct)):
+            self.assertEqual(ordinary.invoke("value",data=data), encode([{}, {"Ok":original}]))
+            self.assertEqual(ordinary.invoke("typed","dense_scrutiny",data=data), encode([{}, {"Ok":original}]))
+            self.assertEqual(ordinary.runner_solve(request, "dense_scrutiny", {}),original)
+            self.assertEqual(recorded.command("solve",body), (0,{"mechanics_envelope":original}))
+        self.assertEqual(len(attempts),8)
+        self.assertEqual(hosts.solve.call_args_list,[call(data,"sparse_interactive"),call(data,"dense_scrutiny"),
+                                                    call(data,"sparse_interactive")])
+        hosts.typed.solve.assert_called_once_with(data,"dense_scrutiny")
+        for source in ("direct","worker"):
+            def side(role):
+                joined.wait()
+                if role==source:
+                    raise ValueError(source)
+                return b"same"
+            with (self.subTest(source=source),
+                  patch.object(Build,"invoke",side_effect=lambda *a,**k:side("direct")),
+                  patch.object(hosts,"solve",side_effect=lambda *a:side("worker")),
+                  self.assertRaisesRegex(ValueError, source)):
+                ordinary.invoke("value",data=data)
+
     def test_both_solve_entries_check_the_actual_worker_bytes(self):
         for command in ("typed", "value"):
             with self.subTest(command=command), patch.object(Build, "invoke", return_value=b"direct"):
-                hosts = Mock()
+                hosts = self.hosts()
+                hosts.solve = Mock()
                 target = hosts.typed if command == "typed" else hosts
                 entry = worker.Native(None, None, False, hosts)
                 target.solve.return_value = b"other"
@@ -171,10 +227,9 @@ class NativeComparison(unittest.TestCase):
                 self.assertEqual(target.solve.call_count, 2)
 
     def test_a_missing_result_or_a_changed_support_state_fails_in_both_modes(self):
-        hosts = object.__new__(worker.Workers)
-        hosts.available = Queue()
+        hosts = self.hosts()
         host = Mock()
-        hosts.available.put(host)
+        hosts.solve = host.solve
         original = {"support": "lifted", "uy": 1.2}
         entry = worker.Recorded(None, None, False, hosts)
         native = worker.Native(None, None, False, hosts)
