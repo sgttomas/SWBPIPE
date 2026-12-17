@@ -79,6 +79,35 @@ def test_no_unchecked_target_runs_first(product):
             [*ordinary, "--test", "next"], full]
 
 
+def test_default_detection_precedes_a_feature_target_that_would_hang(product):
+    manifest = product / "crates/b/Cargo.toml"
+    # Why: The feature target detects the first change but cannot finish on the second one.
+    lib = """pub fn value() -> i32 { 1 }
+#[test] #[cfg(feature="desktop")]
+fn reader() {
+    assert_ne!(value(), 3);
+    if value() == 2 { std::thread::sleep(std::time::Duration::from_secs(30)); }
+}
+"""
+    write(product, {
+        "crates/b/Cargo.toml": manifest.read_text() + '\n[features]\ndesktop = []\n',
+        "crates/b/src/lib.rs": lib,
+        "crates/b/tests/next.rs": "#[test] fn catches_second() { assert_ne!(b::value(), 2); }\n",
+    })
+    suite = Suite(product, Recorder(mutant=12), True, {"crates/b"}, set(), changed_paths={ORIGIN, ENTRY})
+    assert suite.run("clean") == [1, 2]
+    suite.prepare_mutations()
+    write(product, {"crates/b/src/lib.rs": lib.replace("{ 1 }", "{ 3 }")})
+    assert suite.run("mutant", origin=ORIGIN)
+    assert suite.feature_detectors[ORIGIN][-2:] == ["--all-features", "--lib"]
+    write(product, {"crates/b/src/lib.rs": lib.replace("{ 1 }", "{ 2 }")})
+    suite.commands.calls.clear()
+    assert suite.run("mutant", origin=ORIGIN)
+    assert not suite.feature_detectors
+    default = [*suite.defaults["crates/b"], "--test", "next"]
+    assert cargo_runs(suite.commands) == [[*default, "--no-run"], default]
+
+
 def test_a_reader_outside_the_mutated_package_cannot_supply_a_feature_shortcut(product):
     manifest = product / "crates/b/Cargo.toml"
     write(product, {
