@@ -3,6 +3,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
+import gc
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from weakref import WeakValueDictionary
 
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
@@ -59,21 +61,30 @@ class RecordedReplayTests(unittest.TestCase):
         rows = [dict(id=k, group="G1") for k in keys]
         submitted, finished, passes = [], set(), []
         together = Barrier(2, timeout=5)
+        retained = WeakValueDictionary()
+
+        class Case(dict):
+            pass
 
         class Pool(ThreadPoolExecutor):
             def submit(pool, task, *args, **kwargs):
                 self.assertLess(len(submitted)-len(finished),2)
-                submitted.append(args)
+                submitted.append(args[1])
                 return super().submit(task, *args, **kwargs)
 
         def reference(*, data):
             self.assertEqual(data, self.build.root / "product/reference/baseline")
             passes.append([])
             for key in keys:
+                if key == keys[-1]:
+                    gc.collect()
+                    self.assertLessEqual(len(retained), 5)
                 if len(passes) == 2:
                     self.assertLessEqual(len(passes[-1])-len(finished), 3)
                 passes[-1].append(key)
-                yield dict(self.records[1], request=key)
+                case = Case(self.records[1], request=key)
+                retained[len(passes),key] = case
+                yield case
 
         def check(build, key, model, metadata, cases):
             self.assertEqual(passes[0], keys)
@@ -91,7 +102,21 @@ class RecordedReplayTests(unittest.TestCase):
                 replay.recorded(self.build,"meta",2)
         control.assert_called_once_with(dict(self.records[1],request="0"))
         self.assertEqual(passes, [keys,keys])
-        self.assertEqual((len(submitted),finished),(len(keys),set(keys)))
+        self.assertEqual((submitted,finished),(keys,set(keys)))
+
+    def test_a_failed_recorded_comparison_always_reaches_the_caller(self):
+        for failing in ("a", "b", "c"):
+            def check(build, key, model, metadata, cases):
+                if key == failing:
+                    raise ValueError("failed recorded case " + key)
+                return Counter(cases=len(cases), values=1)
+
+            with (self.subTest(failing=failing), patch.object(replay,"population",return_value=self.rows),
+                  patch.object(replay,"models",return_value=self.models), patch.object(replay,"negative_controls"),
+                  patch.object(replay,"recorded_cases",side_effect=lambda **kwargs: iter(self.records)),
+                  patch.object(replay,"check_bound", check)):
+                with self.assertRaisesRegex(ValueError, "failed recorded case " + failing):
+                    replay.recorded(self.build, "meta", 2)
 
     def test_the_cases_used_for_comparison_must_match_the_complete_first_read(self):
         a,b,c,d = self.records
