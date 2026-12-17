@@ -59,8 +59,17 @@ detail to leave room for the native error in the job's log tail.
 After a broken pipe, timeout or premature end of output, no further
 request advances that host's revision. Cleanup waits for its exit status.
 
+For each observer's recorded replay, check every request and case before
+starting the first solve. Keep the ordered request IDs and a digest of
+each request's complete case list. On the second read check each group
+against that index before submitting it. At most one group per worker is
+in flight. A split group, changed case, changed order or missing input
+fails the comparison. Both reads use the same observer's fresh export.
+Each request is still solved once per entry. The historical comparisons
+retain their lookup by request ID because they follow the wire order.
+
 When the result reader, its kind declarations, its library entry, its
-crate manifest, the observer, the numerical comparison driver or the
+crate manifest, the observer, the numerical replay or comparison driver or the
 reference suite's dispatch or probe scheduling code changes,
 a third export repeats both comparisons. At most two release builds run
 at once. The base and head runners use separate exports and targets.
