@@ -139,7 +139,9 @@ class ResultReaderTests(unittest.TestCase):
                 generate.private_models(root / "omitted", fresh)
 
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
-        for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
+        selected = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+                    "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
+        for path in selected:
             with self.subTest(path=path), patch.object(result_reader.changeset, "git",
                     side_effect=lambda *args: path.encode() if path in args else b""):
                 self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))

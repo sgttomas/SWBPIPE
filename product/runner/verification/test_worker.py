@@ -428,11 +428,13 @@ class NativeComparison(unittest.TestCase):
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
                       patch.object(worker, "Host"), patch.object(replay, "recorded"),
                       patch.object(observer, "freeze", return_value={"direct": []}),
-                      patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start"),
+                      patch.object(observer, "FAMILIES", ("robustness",)), patch.object(live, "start") as start,
                       patch.object(robustness, "build"),
                       patch.object(robustness, "private_models", side_effect=AtCopy) as copy,
                       self.assertRaises(AtCopy)):
                     observer.observe(Build(Path("head"), Path("bin"), False), entry, models)
+                start.assert_called_once()
+                self.assertIsNone(start.call_args.kwargs.get("probes"))
                 self.assertEqual(progress.getvalue().splitlines(), ["checking robustness"])
                 copy.assert_called_once()
                 self.assertEqual(copy.call_args.args[1], models)

@@ -55,10 +55,12 @@ class CurrentTests(unittest.TestCase):
         self.assertFalse(report["passed"])
 
     def test_reader_checks_complete_sets_in_order_without_reading_past_a_single_sample(self):
+        from .systems import check as systems
+
         requests = [{"model": {"project": {"id": name}}} for name in ("one", "two", "three")]
-        items = [dict(id=identity(r), request=r, group="G1", packages=["example"]) for r in requests]
+        items = [dict(id=identity(r), request=r, group="G1", packages=["hydrostatic_test"]) for r in requests]
         inventory = [dict(items[0], group=None), items[0], dict(items[1], packages=["other"]), *items[1:]]
-        replies = [encode([{}, {"Ok": {"key": r["id"], "status": {"mechanics": "MECHANICS_SOLVED"}}}])
+        replies = [encode([{}, {"Ok": {"key": r["id"], "status": {"mechanics": "MECHANICS_SOLVED"}}}]) + b"\n"
                    for r in items]
         release = Event()
         completed = []
@@ -71,7 +73,7 @@ class CurrentTests(unittest.TestCase):
 
         def invoke(command, *, data):
             self.assertEqual(command, "value")
-            index = [encode(request) for request in requests].index(data)
+            index = [encode({"translated": request}) for request in requests].index(data)
             if index == 0:
                 self.assertTrue(release.wait(5))
             completed.append(index)
@@ -83,13 +85,13 @@ class CurrentTests(unittest.TestCase):
         tool.invoke.side_effect = invoke
         with (
             patch.object(live, "inventory", return_value=inventory),
-            patch.object(live, "translate", side_effect=lambda raw: raw),
+            patch.object(live, "translate", side_effect=lambda raw: {"translated": raw}),
             patch.object(live, "builds", [tool]),
             patch.object(live, "observed", {}),
             Probes(max_workers=2) as pool,
             patch.object(live, "reader_pool", pool),
         ):
-            values = list(live.all_pairs({"example"}))
+            values = list(live.all_pairs({"hydrostatic_test"}))
             self.assertEqual(completed, [1, 0, 2])
             self.assertEqual(submissions[:2], [0, 0])
             self.assertGreaterEqual(submissions[2], 1)
@@ -99,23 +101,57 @@ class CurrentTests(unittest.TestCase):
             self.assertEqual(live.observed, {item["id"]: sha256(reply).hexdigest()
                                              for item, reply in zip(items, replies, strict=True)})
             completed.clear()
-            sample, reading = next(live.pairs({"example"}))
-            self.assertEqual((sample, reading["key"]), (items[0], items[0]["id"]))
+            with patch.object(systems, "validate_population", side_effect=ValueError("missing requests")) as check:
+                systems.check_missing_hydrostatic_model()
+            check.assert_called_once_with({"hydrostatic_test"}, [values[0]])
         self.assertEqual(completed, [0])
         self.assertEqual(len(submissions), 3)
 
     def test_application_and_two_build_runs_keep_their_ordinary_lookups(self):
         item = dict(id="chosen", group="G2", packages=["example"])
+        response = encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}])
+        tools = [Mock(), Mock()]
+        tools[0].invoke.return_value = response
+        tools[1].invoke.return_value = response + b"\n"
         with (
             patch.object(live, "inventory", return_value=[item]),
-            patch.object(live, "lookup", return_value=["base", "head"]) as lookup,
+            patch.object(live, "regenerate", side_effect=lambda item, side: side),
             patch.object(live, "reader_pool", None),
-            patch.object(live, "builds", []),
+            patch.object(live, "report", Report(), create=True),
+            patch.object(live, "observed", {}),
+            patch.object(live, "builds", tools),
         ):
-            self.assertEqual(list(live.all_pairs({"example"})), [(item, "base", "head")])
-            lookup.assert_called_once_with(item)
+            (chosen, base, head), = live.all_pairs({"example"})
+            self.assertIs(chosen, item)
+            self.assertEqual(base, head)
+            for side, tool in enumerate(tools):
+                tool.invoke.assert_called_once_with("value", data=encode(side))
+            self.assertEqual(live.report.issues, [dict(request="chosen", reason="changed public response")])
+            self.assertEqual(live.observed, {"chosen": sha256(response + b"\n").hexdigest()})
+        with patch.object(live, "builds", []):
             with self.assertRaisesRegex(ValueError, "single reader build"):
                 live.start((Mock(), Mock()), Mock(), None, probes=Mock())
+
+    def test_each_streaming_check_closes_the_reader_on_an_interrupted_comparison(self):
+        from . import components, loads
+        from .fittings import check as fittings
+
+        class Interrupted:
+            closed = False
+
+            def __iter__(self):
+                raise ValueError("interrupted population")
+
+            def close(self):
+                self.closed = True
+
+        for family in (components, loads, fittings):
+            stream = Interrupted()
+            with (self.subTest(family=family.__name__), patch.object(family, "all_pairs", return_value=stream),
+                  patch.object(loads, "initialize")):
+                with self.assertRaisesRegex(ValueError, "interrupted population"):
+                    family.check_all()
+                self.assertTrue(stream.closed)
 
     def test_reader_cannot_skip_a_failed_or_unsolved_probe(self):
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
@@ -148,36 +184,41 @@ class CurrentTests(unittest.TestCase):
                 return super().result(timeout=0)
 
         items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
-        for sibling in (False, True):
+        for case in ("known", "sibling running", "second failed first"):
             first, pending = ControlledReply(), ControlledReply()
-            if not sibling:
-                first.set_exception(ValueError("first failed"))
+            if case == "known":
+                first.set_exception(ValueError(case))
             submitted = []
 
             def submit(*args, data):
                 submitted.append(data)
                 if len(submitted) == 1:
                     return first
-                first.set_exception(ValueError("first failed"))
+                if case == "second failed first":
+                    pending.set_exception(ValueError(case))
+                    first.set_result(encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}]))
+                else:
+                    first.set_exception(ValueError(case))
                 return pending
 
             def finish(jobs):
-                self.assertEqual(jobs, [pending] if sibling else [])
+                self.assertEqual(jobs, [pending] if case == "sibling running" else [])
                 for job in jobs:
                     job.set_result(b"unused")
 
             with (
-                self.subTest(sibling=sibling),
+                self.subTest(case=case),
                 patch.object(live, "inventory", return_value=items),
                 patch.object(live, "regenerate", side_effect=lambda item, side: item["id"]),
+                patch.object(live, "observed", {}),
                 patch.object(live, "builds", [Mock()]),
                 patch.object(live, "reader_pool", Mock(submit=submit)),
                 patch.object(live, "wait", side_effect=finish),
             ):
-                with self.assertRaisesRegex(ValueError, "first failed"):
+                with self.assertRaisesRegex(ValueError, case):
                     list(live.all_pairs({"example"}))
-                self.assertEqual(submitted, [encode("0"), encode("1")] if sibling else [encode("0")])
-                self.assertEqual(pending.done(), sibling)
+                self.assertEqual(submitted, [encode("0")] if case == "known" else [encode("0"), encode("1")])
+                self.assertEqual(pending.done(), case != "known")
 
     def test_no_history_or_decisions(self):
         expected = reading("id", 10)
