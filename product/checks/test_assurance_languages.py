@@ -651,20 +651,29 @@ test("choice",()=>{
 def test_interrupting_null_does_not_narrow_the_callers_variable_to_never(tmp_path):
     base = seed(Path(__file__).resolve().parents[2], tmp_path)
     unit = tmp_path / "product/window/tables"
-    (unit / "index.ts").write_text("""export const empty = () => null;
+    source = unit / "index.ts"
+    example = """export const empty = () => null;
 export function use() {
   let current = empty();
   current = null;
   return current;
 }
-""")
+"""
+    source.write_text(example.replace("() => null", "(): null => null"))
     (unit / "empty.test.ts").write_text("""import {test} from "node:test";
 import {strictEqual} from "node:assert";
 import {use} from "./index.js";
 test("empty",()=>strictEqual(use(),null));
 """)
-    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
-    assert report["interruptions"] == report["interrupted"] >= 1
+    caller = commit(tmp_path)
+    source.write_text(example)
+    head = commit(tmp_path)
+    report = assurance.run(tmp_path, "local", caller, head)
+    assert report["interruptions"] == report["interrupted"] == 1
+    # Why: Assigning null twice leaves a surviving ordinary edit when the caller also changes.
+    both, issues = assurance.assess(tmp_path, "local", base, head)
+    assert both["interruptions"] == both["interrupted"] >= 1
+    assert [(i.kind, i.site) for i in issues] == [("survivor", "product/window/tables/index.ts:4:11")]
 
 
 def test_falsy_free_objects_and_literal_defaults_exercise_the_fallback(tmp_path):

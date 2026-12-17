@@ -212,12 +212,14 @@ It tests each occurrence individually, starting from the original bytes.
 - A TypeScript nullish choice normally tries logical OR, grouped to
   keep a surrounding chain legal. When OR would keep the same present
   values, the trial evaluates the left operand once but supplies
-  `undefined` to the choice, forcing its fallback. This applies to
-  object and literal types that admit no falsy primitive, and to
-  strings falling back to empty text written with quotes or backticks.
-  The compiler checks whether
-  a type accepts zero, empty text, false or zero BigInt. In particular
-  `{}` can accept all four. A trial still has to compile and fail a test.
+  `undefined` to the choice, forcing its fallback. A generic argument
+  preserves the context for literal tags and callback parameters. The
+  compiler checks each object type, intersection of object types, literal
+  or template literal for whether it admits zero, empty text, false or
+  zero BigInt. For example, `{}` can accept all four but `object` does
+  not. The trial also forces the fallback for booleans defaulting to
+  false and strings defaulting to empty text. A trial still has to
+  compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
   by a required property with distinct string tags. The same rule covers
   `typeof` on a simple identifier whose type is exactly `string | number`.

@@ -212,6 +212,11 @@ def line(node):
     return node.start_point.row + 1
 
 
+def interrupt_expression(original):
+    # Why: Replacing the whole expression with a throw would infer never at its callers.
+    return b'([true][0]?(()=>{throw new Error("interrupted")})():(' + original + b'))'
+
+
 class Source:
     def __init__(self, path: str, data: bytes, added: frozenset[int], folder: Path, *, head: str):
         self.path = path
@@ -324,8 +329,8 @@ class Source:
                     else:
                         value = None
                 if not value or value == original:
-                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte,
-                                               b'panic!("interrupted")' if self.rust else b'(()=>{throw Error()})()',
+                    changed = b'panic!("interrupted")' if self.rust else interrupt_expression(original)
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte, changed,
                                                line(expr), expr.start_point.column + 1, True))
                 else:
                     self.mutants.append(Mutant(expr.start_byte, expr.end_byte, value,
@@ -664,9 +669,7 @@ class Source:
                 replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
                                + self.data[start:end] + b"}")
             else:
-                # Why: Replacing the whole expression with a throw would infer never at its callers.
-                replacement = (b'([true][0]?(()=>{throw new Error("interrupted")})():('
-                               + self.data[start:end] + b'))')
+                replacement = interrupt_expression(self.data[start:end])
         self.fallback[owner] = Mutant(start, end, replacement, line(node), node.start_point.column + 1, True)
 
     def counter_step(self, node):
