@@ -34,11 +34,16 @@ export function discover(stepsDir) {
       const target = document.window ?? "purpose-built";
       if (!["purpose-built", "product"].includes(target)) throw Error(`${file}: unknown window`);
       if (target === "product" && piece.name === "DEL-01-04") throw Error(`${file}: a runner test cannot demonstrate the product`);
-      const { setup } = document;
+      const { setup, supplied } = document;
       if (setup !== undefined && (target !== "product" || !Array.isArray(setup) || !setup.length)) {
         throw Error(`${file}: setup requires a list of product changes`);
       }
-      files.push({ piece: piece.name, file, target, setup, steps: validSteps(file, document) });
+      const steps = validSteps(file, document);
+      if (supplied !== undefined && (target !== "product" || supplied !== "cantilever" || setup !== undefined ||
+        steps.some(step => step.solve || step.call || step.choose || step.restart || step.click === "Solve"))) {
+        throw Error(`${file}: supplied results require a separate reader trial`);
+      }
+      files.push({ piece: piece.name, file, target, setup, supplied, steps });
     }
   }
   if (!files.length) throw new Error("no step files");
@@ -226,7 +231,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
     if (withStub) stub = await serveStub();
     let number = 0;
     const seen = new Set();
-    for (const { piece, file, setup, steps } of files) {
+    for (const { piece, file, setup, supplied, steps } of files) {
       const { home, tmpdir } = createThrowawayHome(homeRoot);
       try {
         const chooser = choices(home, path.join(ROOT, "product/app/tests/fixtures"), steps);
@@ -237,7 +242,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
           if (planned.steps.length) {
             number += 1;
             const plan = { nonce: newNonce(), head, launch: number, ending: planned.ending, window,
-              ...(build && { discard: true, setup: index ? undefined : setup }),
+              ...(build && { discard: true, setup: index ? undefined : setup, supplied }),
               steps: planned.steps.map(step => ({...actionOf(step), choice: chooser.action(step.id)})) };
             const outcome = await launch({ app: copy, home, tmpdir, driver, plan,
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
@@ -250,6 +255,7 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
+                supplied: report?.supplied,
                 actions: report?.steps?.map(({ id, tool, solve, choice }) => ({
                   id, tool, solve, choice: failures.length ? undefined : chooser.receipt(id, choice),
                 })) }) });
