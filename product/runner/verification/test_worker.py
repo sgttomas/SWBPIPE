@@ -234,7 +234,7 @@ class NativeComparison(unittest.TestCase):
         models = Path("inputs") / "large"
         for observer, entry in ((worker, None), (numerical, False)):
             with self.subTest(observer=observer.__name__):
-                # Keep the nested reader's progress separate from unittest's test count.
+                # Why: A reader diagnostic on the line of unittest dots invalidates the external test count.
                 with (redirect_stderr(StringIO()) as progress, patch.object(observer.os, "chdir"),
                       patch.object(worker, "Host"), patch.object(replay, "recorded"),
                       patch.object(observer, "freeze", return_value={"direct": []}),
