@@ -49,6 +49,7 @@ class ExtractionTests(unittest.TestCase):
                   patch.object(numerical.record_move, "audit", return_value={}) as ownership,
                   patch.object(numerical.straight, "run", return_value={"solves": 12}) as straight,
                   patch.object(numerical.prepare, "export"),
+                  patch.object(numerical.generate, "generate", return_value=Path("tmp/inputs/large")) as generated,
                   patch.object(numerical.prepare, "compile_runner", side_effect=[Path("one"), Path("two")]),
                   patch.object(numerical, "separate"),
                   patch.object(numerical, "ProcessPoolExecutor") as workers,
@@ -78,7 +79,9 @@ class ExtractionTests(unittest.TestCase):
                 recovery.assert_called_once_with(builds)
                 annular.assert_called_once_with({}, {}, True)
                 extra.assert_called_once_with({}, {}, True)
-                self.assertEqual([c.args[-1] for c in pool.submit.call_args_list], [False, False])
+                generated.assert_called_once_with(Path("tmp/inputs"))
+                self.assertEqual([c.args[2:] for c in pool.submit.call_args_list],
+                                 [(False, Path("tmp/inputs/large"))] * 2)
         run(report(), report())
         run(report(), report(), repeat=True, closing=False)
         with self.assertRaisesRegex(ValueError, "changed publication"):
