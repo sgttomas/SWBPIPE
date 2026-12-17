@@ -1,10 +1,13 @@
 """Exercise adverse cases at the solver and report boundaries."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -12,7 +15,7 @@ from unittest.mock import Mock, patch
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
-from . import recovery, result_reader
+from . import recovery, replay, result_reader
 from .expected import generate
 from .prepare import features
 from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
@@ -20,6 +23,88 @@ from .replay import STANDING, check_case, conversions, document, negative_contro
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
     return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class RecordedReplayTests(unittest.TestCase):
+    def setUp(self):
+        self.build = SimpleNamespace(root=Path("export"))
+        self.rows = [dict(id=key, group=group) for key, group in zip("abcd", ("G1","G2","G3",None))]
+        self.models = {key: {"model": key} for key in "abcd"}
+        self.records = [dict(request=key, case=index, values=[dict(required=True, value=0.5)], rcond=index+0.1)
+                        for index,key in enumerate("aabc")]
+
+    def test_all_inputs_and_the_perturbation_are_checked_before_solving(self):
+        a,b,c,d = self.records
+        for name, records in [
+            ("missing", [a,b,c]), ("unexpected", [a,b,c,d,dict(d, request="extra")]),
+            ("duplicate", [a,b,c,d,d]), ("split", [a,c,b,d]), ("combination", [a,b,c,dict(d,combination=True)]),
+            ("no control", [dict(r,rcond=0.1) for r in self.records]),
+        ]:
+            with (self.subTest(name=name), patch.object(replay, "population", return_value=self.rows),
+                  patch.object(replay, "models", return_value=self.models),
+                  patch.object(replay, "recorded_cases", return_value=iter(records)),
+                  patch.object(replay, "negative_controls"), patch.object(replay, "check_bound") as solve):
+                with self.assertRaises(ValueError):
+                    replay.recorded(self.build, {}, jobs=2)
+                solve.assert_not_called()
+        with (patch.object(replay,"recorded_cases",return_value=iter(self.records)),
+              patch.object(replay,"negative_controls") as control):
+            found = replay.bound_records(self.build.root,self.rows)
+            self.assertEqual(found, {"a":{0:a,1:b}, "b":{2:c}, "c":{3:d}})
+            control.assert_called_once_with(b)
+
+    def test_two_solves_can_overlap_without_queueing_the_whole_reference(self):
+        keys = [str(i) for i in range(12)]
+        models = {key: object() for key in keys}
+        rows = [dict(id=k, group="G1") for k in keys]
+        submitted, finished, passes = [], set(), []
+        together = Barrier(2, timeout=5)
+
+        class Pool(ThreadPoolExecutor):
+            def submit(pool, task, *args, **kwargs):
+                self.assertLess(len(submitted)-len(finished),2)
+                submitted.append(args)
+                return super().submit(task, *args, **kwargs)
+
+        def reference(*, data):
+            self.assertEqual(data, self.build.root / "product/reference/baseline")
+            passes.append([])
+            for key in keys:
+                if len(passes) == 2:
+                    self.assertLessEqual(len(passes[-1])-len(finished), 3)
+                passes[-1].append(key)
+                yield dict(self.records[1], request=key)
+
+        def check(build, key, model, metadata, cases):
+            self.assertEqual(passes[0], keys)
+            self.assertEqual((build,model,metadata), (self.build,models[key],"meta"))
+            self.assertEqual(cases, {1:dict(self.records[1], request=key)})
+            if key in ("0","1"):
+                together.wait()
+            finished.add(key)
+            return Counter(cases=1, values=1)
+
+        with (patch.object(replay,"population",return_value=rows), patch.object(replay,"models",return_value=models),
+              patch.object(replay,"recorded_cases",side_effect=reference), patch.object(replay,"ThreadPoolExecutor",Pool),
+              patch.object(replay,"negative_controls") as control, patch.object(replay,"check_bound",check)):
+            with self.assertRaisesRegex(ValueError, "bound population changed"):
+                replay.recorded(self.build,"meta",2)
+        control.assert_called_once_with(dict(self.records[1],request="0"))
+        self.assertEqual(passes, [keys,keys])
+        self.assertEqual((len(submitted),finished),(len(keys),set(keys)))
+
+    def test_the_cases_used_for_comparison_must_match_the_complete_first_read(self):
+        a,b,c,d = self.records
+        for changed in ([a,b,c], [a,b,c,d,d], [c,a,b,d], [a,b,c,dict(d,rcond=0.2)],
+                        [a,dict(b,values=[dict(required=True,value=-0.5)]),c,d]):
+            with (self.subTest(changed=changed), patch.object(replay,"population",return_value=self.rows),
+                  patch.object(replay,"models",return_value=self.models), patch.object(replay,"negative_controls"),
+                  patch.object(replay,"recorded_cases",side_effect=[iter(self.records),iter(changed)]),
+                  patch.object(replay,"check_bound",return_value=Counter()) as solve):
+                with self.assertRaises(ValueError) as failure:
+                    replay.recorded(self.build,"meta",1)
+                self.assertNotIn("bound population",str(failure.exception))
+                self.assertLess(solve.call_count,3)
 
 
 class ResultReaderTests(unittest.TestCase):
@@ -140,6 +225,7 @@ class ResultReaderTests(unittest.TestCase):
 
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
         selected = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+                    "product/runner/verification/replay.py",
                     "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
         for path in selected:
             with self.subTest(path=path), patch.object(result_reader.changeset, "git",
