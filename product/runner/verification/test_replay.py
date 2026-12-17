@@ -1,23 +1,200 @@
 """Exercise adverse cases at the solver and report boundaries."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
+import gc
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from weakref import WeakValueDictionary
 
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
-from . import recovery, result_reader
+from . import recovery, replay, result_reader
+from .expected import generate
 from .prepare import features
 from .replay import STANDING, check_case, conversions, document, negative_controls, publications, raw_refusals
 
 
 def publication(*, request="A", source="solve-A", reason=None, result="doc-A"):
     return encode([request, "MECHANICS_SOLVED", reason, source, result])
+
+
+class RecordedReplayTests(unittest.TestCase):
+    def setUp(self):
+        self.build = SimpleNamespace(root=Path("export"))
+        groups = ("G1", "G2", "G3", "G4", "none", None)
+        self.rows = [dict(id=key, group=group) for key, group in zip("abcdef", groups, strict=True)]
+        self.models = {row["id"]: {"model": row["id"]} for row in self.rows}
+        self.records = [dict(request=key, case=index, values=[dict(required=index != 0, value=0.5)], rcond=1.0)
+                        for index, key in enumerate("aabc")]
+
+    def test_replay_needs_an_explicit_positive_worker_limit(self):
+        for limit in (None, 0, -1, 1.5, True):
+            with self.subTest(limit=limit), patch.object(replay, "bound_models") as read:
+                with self.assertRaisesRegex(ValueError, "worker limit"):
+                    replay.recorded(self.build, {}, jobs=limit)
+                read.assert_not_called()
+
+    def test_all_inputs_and_the_perturbation_are_checked_before_solving(self):
+        a,b,c,d = self.records
+        for name, records, reason in [
+            ("missing", [a,b,c], "bound requests changed"),
+            ("unexpected", [a,b,c,d,dict(d, request="extra")], "unexpected or repeated"),
+            ("duplicate", [a,b,c,d,d], "duplicate or non-case"),
+            ("split", [a,c,b,d], "unexpected or repeated"),
+            ("combination", [a,b,c,dict(d,combination=True)], "duplicate or non-case"),
+            ("no control", [dict(r,rcond=0.1) for r in self.records], "no recorded value"),
+            ("no required value", [dict(r, values=a["values"]) for r in self.records], "no recorded value"),
+            ("perturbation", self.records, "perturbed result went undetected"),
+        ]:
+            with (self.subTest(name=name), patch.object(replay, "population", return_value=self.rows),
+                  patch.object(replay, "models", return_value=self.models),
+                  patch.object(replay, "recorded_cases", side_effect=lambda **kw: iter(records)) as read,
+                  patch.object(replay, "negative_controls", side_effect=ValueError("perturbed result went undetected")),
+                  patch.object(replay, "check_bound") as solve):
+                with self.assertRaisesRegex(ValueError, reason):
+                    replay.recorded(self.build, {}, jobs=2)
+                read.assert_called_once()
+                solve.assert_not_called()
+        with (patch.object(replay,"recorded_cases",return_value=iter(self.records)),
+              patch.object(replay,"negative_controls") as control):
+            found = replay.bound_records(self.build.root,self.rows)
+            self.assertEqual(found, {"a":{0:a,1:b}, "b":{2:c}, "c":{3:d}})
+            control.assert_called_once_with(b)
+
+    def test_two_solves_can_overlap_without_queueing_the_whole_reference(self):
+        keys = [str(i) for i in range(12)]
+        models = WeakValueDictionary()
+        rows = [dict(id=k, group="G1") for k in keys]
+        submitted, finished, passes = [], set(), []
+        together = Barrier(2, timeout=5)
+        retained = WeakValueDictionary()
+
+        class Record(dict):
+            pass
+
+        def translated(*args):
+            result = {key: Record(id=key) for key in [*keys, "unbound"]}
+            models.update(result)
+            return result
+
+        class Pool(ThreadPoolExecutor):
+            def submit(pool, task, *args, **kwargs):
+                self.assertLess(len(submitted)-len(finished),2)
+                submitted.append(args[1])
+                return super().submit(task, *args, **kwargs)
+
+        def reference(*, data):
+            self.assertEqual(data, self.build.root / "product/reference/baseline")
+            self.assertNotIn("unbound", models)
+            passes.append([])
+            for key in keys:
+                if key == keys[-1]:
+                    gc.collect()
+                    self.assertLessEqual(len(retained), 5)
+                    if len(passes) == 2:
+                        self.assertLessEqual(len(models), 5)
+                if len(passes) == 2:
+                    self.assertLessEqual(len(passes[-1])-len(finished), 3)
+                passes[-1].append(key)
+                case = Record(self.records[1], request=key)
+                retained[len(passes),key] = case
+                yield case
+
+        def check(build, key, model, metadata, cases):
+            self.assertEqual(passes[0], keys)
+            self.assertEqual((build,model,metadata), (self.build,models[key],"meta"))
+            self.assertEqual(cases, {1:dict(self.records[1], request=key)})
+            if key in ("0","1"):
+                together.wait()
+            finished.add(key)
+            return Counter(cases=1, values=1)
+
+        with (patch.object(replay,"population",return_value=rows), patch.object(replay,"models",translated),
+              patch.object(replay,"recorded_cases",side_effect=reference), patch.object(replay,"ThreadPoolExecutor",Pool),
+              patch.object(replay,"negative_controls") as control, patch.object(replay,"check_bound",check)):
+            with self.assertRaisesRegex(ValueError, "bound population changed"):
+                replay.recorded(self.build,"meta",2)
+        control.assert_called_once_with(dict(self.records[1],request="0"))
+        self.assertEqual(passes, [keys,keys])
+        self.assertEqual((submitted,finished),(keys,set(keys)))
+
+    def test_finished_failure_stops_submission_when_the_older_request_completes(self):
+        first, failed = Mock(), Mock()
+        first.done.return_value = False
+        first.result.return_value = Counter(cases=2, values=2)
+        failed.done.return_value = True
+        failed.result.side_effect = ValueError("second comparison failed")
+        with (patch.object(replay, "bound_models", return_value={k: self.models[k] for k in "abc"}),
+              patch.object(replay, "recorded_cases", side_effect=lambda **kw: iter(self.records)),
+              patch.object(replay, "negative_controls"), patch.object(replay, "ThreadPoolExecutor") as pool):
+            submit = pool.return_value.__enter__.return_value.submit
+            submit.side_effect = [first, failed, Mock()]
+            with self.assertRaisesRegex(ValueError, "second comparison failed"):
+                replay.recorded(self.build, {}, jobs=2)
+            self.assertEqual(submit.call_count, 2)
+
+    def test_a_failed_recorded_comparison_always_reaches_the_caller(self):
+        for failing in ("a", "b", "c"):
+            def check(build, key, model, metadata, cases):
+                if key == failing:
+                    raise ValueError("failed recorded case " + key)
+                return Counter(cases=len(cases), values=1)
+
+            with (self.subTest(failing=failing), patch.object(replay,"population",return_value=self.rows),
+                  patch.object(replay,"models",return_value=self.models), patch.object(replay,"negative_controls"),
+                  patch.object(replay,"recorded_cases",side_effect=lambda **kwargs: iter(self.records)),
+                  patch.object(replay,"check_bound", check)):
+                with self.assertRaisesRegex(ValueError, "failed recorded case " + failing):
+                    replay.recorded(self.build, "meta", 2)
+
+    def test_the_last_unfinished_comparison_must_be_joined(self):
+        late = Mock()
+        late.done.return_value = False
+        late.result.side_effect = ValueError("late comparison failed")
+        with (patch.object(replay,"population",return_value=self.rows), patch.object(replay,"models",return_value=self.models),
+              patch.object(replay,"recorded_cases",side_effect=lambda **kwargs: iter(self.records)),
+              patch.object(replay,"negative_controls"), patch.object(replay,"ThreadPoolExecutor") as pool):
+            ready = Mock()
+            ready.done.return_value = True
+            ready.result.return_value = Counter(cases=1, values=1)
+            pool.return_value.__enter__.return_value.submit.side_effect = [ready, ready, late]
+            with self.assertRaisesRegex(ValueError, "late comparison failed"):
+                replay.recorded(self.build,"meta",2)
+            late.result.assert_called_once_with()
+
+    def test_the_cases_used_for_comparison_must_match_the_complete_first_read(self):
+        a,b,c,d = self.records
+        for changed in ([a,b,c], [a,b,c,d,d], [c,a,b,d], [b,a,c,d], [a,b,c,dict(d,rcond=0.2)],
+                        [a,dict(b,values=[dict(required=True,value=-0.5)]),c,d]):
+            with (self.subTest(changed=changed), patch.object(replay,"population",return_value=self.rows),
+                  patch.object(replay,"models",return_value=self.models), patch.object(replay,"negative_controls"),
+                  patch.object(replay,"recorded_cases",side_effect=[iter(self.records),iter(changed)]),
+                  patch.object(replay,"check_bound",return_value=Counter()) as solve):
+                with self.assertRaises(ValueError) as failure:
+                    replay.recorded(self.build,"meta",1)
+                self.assertNotIn("bound population",str(failure.exception))
+                self.assertLess(solve.call_count,3)
+
+    def test_a_trailing_group_cannot_be_ignored_after_every_expected_request(self):
+        for key in ("extra", "a"):
+            longer = [*self.records, dict(self.records[0], request=key, case=4)]
+            with (self.subTest(request=key), patch.object(replay, "population", return_value=self.rows),
+                  patch.object(replay, "models", return_value=self.models), patch.object(replay, "negative_controls"),
+                  patch.object(replay, "recorded_cases", side_effect=[iter(self.records), iter(longer)]),
+                  patch.object(replay, "check_bound", return_value=Counter()) as solve):
+                with self.assertRaises(ValueError) as failure:
+                    replay.recorded(self.build, {}, jobs=1)
+                self.assertNotIn("bound population", str(failure.exception))
+                self.assertEqual(solve.call_count, 3)
 
 
 class ResultReaderTests(unittest.TestCase):
@@ -29,12 +206,17 @@ class ResultReaderTests(unittest.TestCase):
         for change in ("none", "missing reader", "different population", "changed publication"):
             events = []
 
-            def submit(task, tool, other):
+            def submit(task, tool, other, models=None):
+                self.assertEqual(models, temp / "inputs" / "large")
                 phase = tool.root.name
                 events.append(("start", phase))
                 self.assertIs(task, {"base": numerical.observe, "head": numerical.observe,
                                      "reader": numerical.observe_reader}[phase])
                 self.assertEqual(tool.bin, temp / (phase + "-build"))
+                if phase == "reader":
+                    self.assertEqual(other, temp / "reader" / "trace")
+                else:
+                    self.assertIs(other, phase == "head")
 
                 def result():
                     events.append(("join", phase))
@@ -54,12 +236,13 @@ class ResultReaderTests(unittest.TestCase):
             with self.subTest(change=change), ExitStack() as stack:
                 def stub(obj, name, **kwargs):
                     return stack.enter_context(patch.object(obj, name, **kwargs))
+                generated = stub(generate, "generate", return_value=temp / "inputs" / "large")
                 pool = stub(numerical, "ProcessPoolExecutor")
                 pool.return_value.__enter__.return_value.submit.side_effect = submit
                 stub(numerical.extraction, "closing", return_value=False)
                 stub(numerical.numbers, "introduced", return_value=False)
                 stub(numerical.prepare, "export")
-                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
+                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output, *, jobs=None: output)
                 stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
                 distinct = stub(numerical, "separate")
                 assess = stub(numerical, "assess", return_value={})
@@ -78,6 +261,7 @@ class ResultReaderTests(unittest.TestCase):
                 self.assertEqual(events[:3], [("start", role) for role in ("base", "head", "reader")])
                 self.assertCountEqual(events[3:], [("join", role) for role in ("base", "head", "reader")])
                 self.assertEqual(pool.call_args.kwargs["max_workers"], 3)
+                generated.assert_called_once_with(temp / "inputs")
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
                 self.assertEqual(distinct.call_count, 2)
@@ -86,8 +270,54 @@ class ResultReaderTests(unittest.TestCase):
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, 2)
 
+    def test_standalone_robustness_uses_the_generator_in_its_own_directory(self):
+        with patch.object(generate, "generate") as fresh:
+            dest = Path("independent")
+            self.assertIs(generate.private_models(dest, None), fresh.return_value)
+            fresh.assert_called_once_with(dest)
+
+    def test_each_observer_rechecks_a_private_copy_of_the_entire_generated_population(self):
+        with TemporaryDirectory() as tmp, patch.object(generate, "REF", Path(tmp) / "frozen"):
+            root = Path(tmp)
+            reference = generate.REF / generate.RELPATH
+            reference.mkdir(parents=True)
+            fresh = root / "inputs" / "large"
+            fresh.mkdir(parents=True)
+            hashes, rows = [], []
+            for i in range(12):
+                body = encode(dict(span=i))
+                (fresh / f"{i}.json").write_bytes(body)
+                digest = sha256(body).hexdigest()
+                hashes.append(f"{digest} source-{i} {i}")
+                rows.append(encode(dict(model=None, id=str(i), model_sha256=digest, k4src_sha256=f"source-{i}")))
+            (reference / "large_models.sha256").write_text("\n".join(hashes))
+            (reference / "rf_large.jsonl").write_bytes(b"\n".join(rows))
+            cases = fresh.parent / "regen" / generate.RELPATH
+            cases.mkdir(parents=True)
+            for file in reference.iterdir():
+                (cases / file.name).write_bytes(file.read_bytes())
+            copies = [generate.private_models(root / role, fresh) for role in ("base", "head", "reader")]
+            for folder in copies:
+                self.assertEqual(len(list(folder.iterdir())), 12)
+            (copies[0] / "0.json").write_bytes(b"changed")
+            for folder in [fresh, *copies[1:]]:
+                self.assertEqual((folder / "0.json").read_bytes(), encode(dict(span=0)))
+            for index, (file, message) in enumerate(((fresh / "1.json", "wrong generated model"),
+                                                    (cases / "rf_large.jsonl", "changed generated data"))):
+                original = file.read_bytes()
+                file.write_bytes(b"altered")
+                with self.assertRaisesRegex(ValueError, message):
+                    generate.private_models(root / f"change-{index}", fresh)
+                file.write_bytes(original)
+            (fresh / "2.json").unlink()
+            with self.assertRaisesRegex(ValueError, "wrong generated population"):
+                generate.private_models(root / "omitted", fresh)
+
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
-        for path in ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py"):
+        selected = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+                    "product/runner/verification/replay.py",
+                    "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
+        for path in selected:
             with self.subTest(path=path), patch.object(result_reader.changeset, "git",
                     side_effect=lambda *args: path.encode() if path in args else b""):
                 self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))
@@ -97,15 +327,19 @@ class ResultReaderTests(unittest.TestCase):
         with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
               patch.object(numerical.replay,"recorded",return_value={"requests":1}),
               patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
+              patch.object(numerical,"ThreadPoolExecutor") as pool,
               patch.object(numerical,"run") as run):
             trace = Path(folder) / "reads"
-            def exercise(*args):
+            def exercise(*args, prepared, reader_pool):
+                pool.assert_called_once_with(max_workers=2)
+                self.assertIs(reader_pool, pool.return_value.__enter__.return_value)
+                self.assertEqual(prepared, Path(folder) / "inputs" / "large")
                 trace.write_text("4 2 4\n")
                 return {"observed_requests": 2}
             run.side_effect = exercise
             trace.write_text("9 3 9\n")
             with self.assertRaisesRegex(ValueError, "missing solver observations"):
-                numerical.observe_reader(Mock(),trace)
+                numerical.observe_reader(Mock(), trace, Path(folder) / "inputs" / "large")
 
     def test_an_observer_must_find_exactly_one_publication_site_in_a_fresh_export(self):
         with TemporaryDirectory() as folder:

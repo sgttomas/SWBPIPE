@@ -393,11 +393,18 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
 
 
 def verdict() -> int:
+    if __package__:
+        from .numerical_outputs import matched
+    else:
+        from numerical_outputs import matched
+
     try:
         needs = json.loads(os.environ.get("RESULTS", ""))
     except ValueError:
         needs = None
     failed, summary = outcome(needs)
+    if not failed and not matched(needs["numerical"], os.environ.get("HEAD_SHA"), full=True):
+        failed, summary = True, "missing or mismatched numerical observations"
     print(("The full run did not pass: " if failed else "The full run passed: ") + summary + ".")
     return 1 if failed else 0
 
