@@ -178,6 +178,34 @@ class CurrentTests(unittest.TestCase):
                     list(live.all_pairs({"example"}))
                 self.assertEqual(list(live.observed), ["0"])
 
+    def test_bad_next_request_does_not_hide_an_earlier_result(self):
+        items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
+        reply = encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}])
+        first = Future()
+        pool = Mock()
+        pool.submit.return_value = first
+
+        def prepare(item, side):
+            if item is items[0]:
+                return item["id"]
+            first.set_result(reply)
+            raise ValueError("cannot reconstruct second input")
+
+        with (
+            patch.object(live, "inventory", return_value=items),
+            patch.object(live, "regenerate", side_effect=prepare),
+            patch.object(live, "builds", [Mock()]),
+            patch.object(live, "observed", {}),
+            patch.object(live, "reader_pool", pool),
+        ):
+            seen = []
+            with self.assertRaisesRegex(ValueError, "cannot reconstruct second input"):
+                for item, response in live.all_pairs({"example"}):
+                    seen.append((item, response["status"]["mechanics"]))
+            self.assertEqual(seen, [(items[0], "MECHANICS_SOLVED")])
+            self.assertEqual(live.observed, {"0": sha256(reply).hexdigest()})
+            pool.submit.assert_called_once()
+
     def test_reader_stops_submitting_on_a_known_failure_and_joins_an_unfinished_sibling(self):
         class ControlledReply(Future):
             def result(self):
