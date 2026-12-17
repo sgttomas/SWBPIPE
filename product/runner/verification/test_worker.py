@@ -2,6 +2,7 @@
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stderr
 from io import BytesIO, StringIO
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier, Event
@@ -80,7 +81,7 @@ class NativeComparison(unittest.TestCase):
 
                 head_ready = Event()
 
-                def runner(source, target):
+                def runner(source, target, *, jobs=None):
                     if source == temp / "base":
                         self.assertTrue(head_ready.wait(5))
                     if source == temp / "head":
@@ -234,7 +235,7 @@ class NativeComparison(unittest.TestCase):
                         result.add_done_callback(lambda f: failed.set() if f.exception() else None)
                         return result
 
-                def build(source, destination):
+                def build(source, destination, *, jobs=None):
                     application = destination.name.endswith("-app")
                     if application or (transfer and source.name == "reader"):
                         applications.wait()
@@ -273,6 +274,35 @@ class NativeComparison(unittest.TestCase):
                 if transfer:
                     self.assertEqual([c.args[1].root.name for c in submit.call_args_list], ["base"])
 
+    def test_the_two_runner_builds_leave_a_processor_for_the_input_generator(self):
+        prepare = numerical.prepare
+        with (TemporaryDirectory() as scratch,
+              patch.object(prepare, "export"), patch.object(prepare, "check_bindings"),
+              patch.object(prepare, "probes"), patch.object(numerical, "separate"),
+              patch.object(prepare.subprocess, "run") as cargo,
+              ThreadPoolExecutor(max_workers=2) as compiler):
+            for index, (cpus, setting, jobs) in enumerate([
+                (None, None, 1), (1, None, 1), (3, None, 1), (4, None, 1),
+                (5, None, 2), (8, None, 3), (8, "2", None),
+            ]):
+                folder = Path(scratch) / str(index)
+                folder.mkdir()
+                cargo.reset_mock()
+                with (self.subTest(cpus=cpus, setting=setting), patch.dict(os.environ),
+                      patch.object(os, "process_cpu_count", return_value=cpus)):
+                    os.environ.pop("CARGO_BUILD_JOBS", None)
+                    if setting:
+                        os.environ["CARGO_BUILD_JOBS"] = setting
+                    numerical.compile_pair(compiler, Path("root"), folder, "old", "new")
+                    expected = []
+                    for role in ("base", "head"):
+                        args = ["cargo", "build", "--locked", "--release", "--manifest-path",
+                                folder / role / "product/runner/Cargo.toml", "--target-dir", folder / (role + "-build")]
+                        if jobs is not None:
+                            args.extend(["--jobs", str(jobs)])
+                        expected.append(call(args, cwd=folder / role, check=True))
+                    self.assertCountEqual(cargo.call_args_list, expected)
+
     def test_generation_overlaps_builds_and_its_failure_stops_the_comparison(self):
         barrier = Barrier(2, timeout=5)
 
@@ -280,7 +310,7 @@ class NativeComparison(unittest.TestCase):
             barrier.wait()
             raise ValueError("incomplete generated inputs")
 
-        def build(source, destination):
+        def build(source, destination, *, jobs=None):
             if source.name == "base":
                 barrier.wait()
             return destination

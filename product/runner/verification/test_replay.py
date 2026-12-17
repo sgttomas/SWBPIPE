@@ -67,7 +67,7 @@ class ResultReaderTests(unittest.TestCase):
                 stub(numerical.extraction, "closing", return_value=False)
                 stub(numerical.numbers, "introduced", return_value=False)
                 stub(numerical.prepare, "export")
-                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output: output)
+                stub(numerical.prepare, "compile_runner", side_effect=lambda _, output, *, jobs=None: output)
                 stub(numerical.result_reader, "instrument", return_value=temp/"reader"/"trace")
                 distinct = stub(numerical, "separate")
                 assess = stub(numerical, "assess", return_value={})

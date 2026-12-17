@@ -51,7 +51,7 @@ class ExtractionTests(unittest.TestCase):
                   patch.object(numerical.prepare, "export"),
                   patch.object(numerical.generate, "generate", return_value=Path("tmp/inputs/large")) as generated,
                   patch.object(numerical.prepare, "compile_runner",
-                               side_effect=lambda source, _: {"base": Path("one"), "head": Path("two")}[source.name]),
+                               side_effect=lambda source, _, *, jobs=None: {"base": Path("one"), "head": Path("two")}[source.name]),
                   patch.object(numerical, "separate"),
                   patch.object(numerical, "ProcessPoolExecutor") as workers,
                   patch.object(extraction, "compare", return_value={"cases": 2155}) as compare,
