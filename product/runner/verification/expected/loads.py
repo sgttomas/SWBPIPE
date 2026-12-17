@@ -6,6 +6,7 @@ import math
 import struct
 import subprocess
 from collections import Counter, defaultdict
+from contextlib import closing
 from copy import deepcopy
 from fractions import Fraction
 from functools import lru_cache
@@ -1278,7 +1279,8 @@ def details():
 
 def check_all():
     initialize()
-    compare_all(all_pairs(set(PACKAGES)))
+    with closing(all_pairs(set(PACKAGES))) as responses:
+        compare_all(responses)
     generators()
     superpose()
     summary()

@@ -53,7 +53,8 @@ request and mode, including when the worker fails. Compare the original
 bytes or complete response envelope before returning a worker answer.
 
 When the result reader, its kind declarations, its library entry, its
-crate manifest, the observer or the numerical comparison driver changes,
+crate manifest, the observer, the numerical comparison driver or the
+reference suite's dispatch or probe scheduling code changes,
 a third export repeats both comparisons. At most two release builds run
 at once. The base and head runners use separate exports and targets.
 While the generator runs, each runner build uses half the remaining
@@ -74,7 +75,9 @@ or a comparison binary.
 In the isolated result reader, the complete component, load, hanger
 and fitting populations can have two value commands in flight. Each
 command still starts a new process. Responses are checked and recorded
-in input order. A caller requesting one sample runs only that sample.
+in input order. If a comparison stops early, it waits for any outstanding
+command before leaving that population. A caller requesting one sample
+runs only that sample.
 The application observations and historical two-build comparisons
 keep their original request order.
 

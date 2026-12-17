@@ -9,6 +9,7 @@ select the wrong reference. The details include every other consumer.
 import json
 import struct
 from collections import Counter, defaultdict
+from contextlib import closing
 from copy import deepcopy
 from fractions import Fraction
 from functools import lru_cache
@@ -1752,5 +1753,6 @@ def check_all():
     for p in [*CHECKS, "t4_i12_preload"]:
         sums(p)
     for p in CHECKS:
-        check(p, items, all_pairs({p}), details=details)
+        with closing(all_pairs({p})) as responses:
+            check(p, items, responses, details=details)
     return details
