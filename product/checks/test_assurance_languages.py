@@ -764,3 +764,58 @@ test("reading",()=>strictEqual(value(),1));
         source.write_text(f'import {{get}} from "./two.js"; {other}\nexport function value() {{ return get(); }}\n')
         with pytest.raises(ValueError, match="index.ts: no applicable mutation evidence"):
             assurance.run(tmp_path, "local", base, commit(tmp_path))
+
+
+def test_an_early_read_does_not_earn_detection_by_failing_module_initialization(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    for name in ("original", "next"):
+        (unit / f"{name}.ts").write_text("export function get(): number { return 1; }\n")
+    source = unit / "index.ts"
+    original = """function early() { return get(); }
+export const loaded = early() >= 0;
+export const actual = early();
+import {get} from "./original.js";
+"""
+    source.write_text(original)
+    test = unit / "early.test.ts"
+    test.write_text("""import {test} from "node:test";
+test("loads only",async()=>{await import("./index.js");});
+""")
+    base = commit(tmp_path)
+    source.write_text(original.replace("original.js", "next.js"))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["mutants"] == 1 and weak["killed"] == weak["interruptions"] == 0
+    assert [(i.kind, i.site) for i in issues] == [("survivor", "product/window/tables/index.ts:4:9")]
+    test.write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+test("checked value",async()=>strictEqual((await import("./index.js")).actual,1));
+""")
+    strong = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert strong["killed"] == strong["mutants"] == 1
+
+
+def test_imported_singleton_returns_are_execution_evidence_only(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    for name in ("original", "next"):
+        (unit / f"{name}.ts").write_text("""export function part(): "valve" { return "valve"; }
+export function enabled(): true { return true; }
+export function absent(): null { return null; }
+export function missing(): undefined { return undefined; }
+""")
+    source = unit / "index.ts"
+    original = """import {part, enabled, absent, missing} from "./original.js";
+export function details() { return [part(), enabled(), absent(), missing()]; }
+"""
+    source.write_text(original)
+    (unit / "fixed.test.ts").write_text("""import {test} from "node:test";
+import {deepStrictEqual} from "node:assert";
+import {details} from "./index.js";
+test("fixed",()=>deepStrictEqual(details(),["valve",true,null,undefined]));
+""")
+    base = commit(tmp_path)
+    source.write_text(original.replace("original.js", "next.js"))
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 4
+    assert report["mutants"] == 0
