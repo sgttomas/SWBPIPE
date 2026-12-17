@@ -145,6 +145,8 @@
         "product/app/package.json",
         "product/checks/selection.py",
         "product/checks/structure.py",
+        "product/checks/verdict.py",
+        "product/checks/workspace.py",
         "product/crates/*/Cargo.toml",
         "product/reference/__init__.py",
         "product/reference/carriage/**",
