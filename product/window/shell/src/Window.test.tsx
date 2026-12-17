@@ -1,0 +1,243 @@
+import "./test/dom.js";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { openSession, panels, Window, type Panel, type Surface } from "../index.js";
+import { service, trial, view } from "./test/session.js";
+import { start } from "./start.js";
+
+function windowTest(name: string, exercise: () => Promise<void>) {
+  test(name, async () => {
+    try {
+      await exercise();
+    } finally {
+      cleanup();
+    }
+  });
+}
+
+const panel: Panel = {
+  id: "inspector", title: "Inspection", example: "Inspect the last node",
+  content: ({ close }) => <button onClick={close}>End inspection</button>,
+};
+
+windowTest("only named registrations appear and each owns its example and identity", async () => {
+  const { session } = await trial();
+  const other = {...panel, id: "review", title: "Review", content: () => <p>Another surface</p>};
+  assert.deepEqual([...panels([other, panel]).values()], [other, panel]);
+  assert.throws(() => panels([panel, { ...panel, title: "New" }]), {message: "Duplicate panel inspector"});
+  for (const field of ["id", "title", "example"]) assert.throws(() => panels([{ ...panel, [field]: " " }]), /needs/);
+  render(<Window additions={[panel, other]} session={session} />);
+  assert.deepEqual(screen.getAllByRole("region").map(group => group.getAttribute("aria-label")), ["3D view", "Layout table"]);
+  const toggle = screen.getByRole("button", { name: "Panels" });
+  const open = () => {
+    fireEvent.click(toggle);
+    return screen.getByRole("button", { name: "Inspection" });
+  };
+  const choice = open();
+  assert.equal(choice.getAttribute("aria-pressed"), "false");
+  assert.equal(choice.getAttribute("title"), panel.example);
+  fireEvent.click(choice);
+  assert.equal(open().getAttribute("aria-pressed"), "true");
+  fireEvent.keyDown(toggle, {key: "Escape"});
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.ok(screen.getByRole("complementary", { name: "Inspection" }));
+  fireEvent.click(screen.getByText("End inspection"));
+  assert.equal(open().getAttribute("aria-pressed"), "false");
+  fireEvent.click(toggle);
+  assert.ok(screen.queryByRole("complementary") === null);
+  fireEvent.click(open());
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  assert.ok(screen.getByText("Another surface"));
+  assert.ok(screen.queryByText("End inspection") === null);
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  assert.ok(screen.queryByRole("complementary") === null);
+});
+
+windowTest("a window without a view or solve can still offer an added read and omits assistant commands", async () => {
+  const calls: string[] = [];
+  const session = await openSession(async name => {
+    calls.push(name);
+    return {sample_read: {description: "Look up", layers: ["window"]}, private_read: { description: "Private", layers: ["assistant"] }};
+  }, async () => () => {});
+  render(<Window additions={[]} session={session} />);
+  assert.ok(screen.getByText("Unavailable"));
+  assert.ok(screen.getByText("0 nodes"));
+  assert.ok(screen.queryByText("Solve") === null);
+  fireEvent.click(screen.getByRole("button", {name: "Commands"}));
+  assert.equal(screen.getAllByRole("menuitem").length, 1);
+  fireEvent.click(screen.getByText("Sample read"));
+  await screen.findByText("Sample read requested");
+  assert.deepEqual(calls, ["read_capabilities", "sample_read"]);
+});
+
+windowTest("Solve is available before any panel opens and targets the latest revision", async () => {
+  const { calls, session, emit } = await trial({ solve: service("Solve", {mode: "text"}) });
+  render(<Window additions={[panel]} session={session} />);
+  act(() => emit({event: "view", view: view(9)}));
+  assert.ok(screen.getByText("9"));
+  assert.ok(screen.queryByRole("complementary") === null);
+  fireEvent.click(screen.getByRole("button", {name: "Solve"}));
+  await screen.findByText("Solve requested");
+  assert.equal(calls.at(-1)?.name, "solve");
+  assert.deepEqual(JSON.parse(calls.at(-1)!.source), { id: "window-3", request: "window",
+    expected: {model: 9, pack: 6}, arguments: {mode: "sparse_interactive"} });
+  assert.ok(screen.queryByRole("complementary") === null);
+});
+
+windowTest("a command keeps the revision at which entry began and a refused entry can be corrected", async () => {
+  const { calls, session, emit } = await trial({
+    edit_node: {...service("Move"), operation: {}}, locate: service("Find", {id: "text"}),
+  }, name => { if (name === "locate") throw Error("Missing node"); });
+  render(<Window additions={[panel]} session={session} />);
+  const open = () => fireEvent.click(screen.getByRole("button", {name: "Commands"}));
+  const button = screen.getByRole("button", { name: "Commands" });
+  fireEvent.keyDown(button, { key: "Escape" });
+  fireEvent.keyDown(button, { key: "Tab" });
+  open();
+  open();
+  assert.ok(screen.queryByRole("menu") === null);
+  open();
+  const search = screen.getByRole("searchbox");
+  fireEvent.keyDown(search, {key: "ArrowDown"});
+  fireEvent.change(search, { target: {value: "bad name"} });
+  assert.ok(screen.getByText("No matching commands."));
+  fireEvent.change(search, {target: {value: "  MoVe "}});
+  assert.equal(screen.getAllByRole("menuitem").length, 1);
+  fireEvent.change(search, {target: {value: "Move!"}});
+  assert.ok(screen.getByText("No matching commands."));
+  fireEvent.change(search, {target: {value: "Edit node Move"}});
+  assert.equal(screen.getAllByRole("menuitem").length, 1);
+  fireEvent.click(screen.getByText("Edit node"));
+  act(() => emit({event: "view", view: view(2)}));
+  const area = screen.getByRole("textbox");
+  assert.equal(area.getAttribute("rows"), "6");
+  const raw = '{"x": 1.0000000000000000000003}';
+  fireEvent.change(area, {target: {value: raw}});
+  fireEvent.click(screen.getByText("Run"));
+  await screen.findByText("Edit node requested");
+  assert.ok(calls.at(-1)!.source.endsWith(raw + "}"));
+  assert.equal(JSON.parse(calls.at(-1)!.source).expected.model, 1);
+  open();
+  fireEvent.click(screen.getByText("Locate"));
+  fireEvent.click(screen.getByText("Run"));
+  assert.match((await screen.findByRole("alert")).textContent!, /Missing node/);
+  fireEvent.click(screen.getByText("Dismiss"));
+  assert.ok(screen.queryByRole("alert") === null);
+  fireEvent.click(screen.getByText("Cancel"));
+  open();
+  fireEvent.keyDown(screen.getByRole("searchbox"), {key: "Escape"});
+  assert.ok(screen.queryByRole("menu") === null);
+});
+
+windowTest("surfaces get separate selection keys and supply their own menu actions", async () => {
+  const { session, emit } = await trial();
+  const called: unknown[] = [];
+  const surface = (id: string): Surface => ({
+    selected: {kind: "node", id},
+    select: key => called.push(key),
+    content: ({geometry, selected, select, menu}) =>
+      <button onClick={event => {
+        const key = {kind: "support", id};
+        select(key);
+        menu({key, request: {returnFocus: event.currentTarget, anchor: {x: 10, y: 20}},
+          entries: [{kind: "command", id, label: "Inspect " + id, run: () => called.push(id)}]});
+      }}>{selected!.id} at {geometry!.revision}</button>,
+  });
+  render(<Window additions={[]} session={session} surfaces={{viewport: surface("A"), table: surface("B")}} />);
+  fireEvent.click(screen.getByText("A at 1"));
+  fireEvent.click(screen.getByText("Inspect A"));
+  fireEvent.click(screen.getByText("B at 1"));
+  assert.ok(screen.getByText("Inspect B"));
+  act(() => emit({ event: "view", view: view(2) }));
+  assert.ok(screen.getByText("A at 2"));
+  assert.ok(screen.getByText("B at 2"));
+  assert.ok(screen.queryByRole("menu") === null);
+  assert.deepEqual(called, [{kind: "support", id: "A"}, "A", {kind: "support", id: "B"}]);
+});
+
+windowTest("start subscribes before readiness, detaches on close and reports a refused connection", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  let closed = 0;
+  const listen = async () => () => { closed++; };
+  await act(async () => start(host, [panel], async () => ({}), listen));
+  assert.ok(host.querySelector("main"));
+  assert.equal(document.body.dataset.ready, "true");
+  assert.equal(closed, 0);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(closed, 1);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(closed, 1);
+  host.remove();
+  delete document.body.dataset.ready;
+  const failed = document.createElement("div");
+  document.body.append(failed);
+  await act(async () => start(failed, [panel], async () => { throw Error("Offline"); }, listen));
+  await waitFor(() => assert.match(failed.textContent!, /Offline/));
+  assert.equal(document.body.dataset.ready, undefined);
+  failed.remove();
+});
+
+windowTest("command feedback is empty at opening, clears between requests and follows the active call", async () => {
+  let settle!: (response: unknown) => void;
+  let refuse!: (reason: Error) => void;
+  const { session, calls } = await trial({solve: service("Solve")}, () =>
+    new Promise((resolve, reject) => { settle = resolve; refuse = reject; }));
+  render(<Window session={session} additions={[]} />);
+  const solve = screen.getByRole("button", {name: "Solve"});
+  const menu = screen.getByRole("button", {name: "Commands"});
+  const empty = () => {
+    assert.equal(screen.getByRole("status").textContent, "");
+    assert.ok(screen.queryByRole("alert") === null);
+  };
+  empty();
+  fireEvent.click(menu);
+  assert.deepEqual(screen.getAllByRole("menuitem").map(item => item.getAttribute("aria-label")), ["Read model", "Read pack"]);
+  fireEvent.click(menu);
+  fireEvent.click(solve);
+  assert.ok(solve.hasAttribute("disabled") && menu.hasAttribute("disabled"));
+  assert.equal(solve.closest("[aria-busy]")?.getAttribute("aria-busy"), "true");
+  fireEvent.click(solve);
+  assert.deepEqual(calls.filter(call => call.name === "solve").length, 1);
+  await act(async () => { settle({}); });
+  assert.equal(screen.getByRole("status").textContent, "Solve requested");
+  assert.ok(!solve.hasAttribute("disabled") && !menu.hasAttribute("disabled"));
+  assert.ok(screen.queryByRole("alert") === null);
+  fireEvent.click(solve);
+  empty();
+  await act(async () => { refuse(Error("Invalid load")); });
+  assert.match(screen.getByRole("alert").textContent!, /Invalid load/);
+  assert.equal(screen.getByRole("status").textContent, "");
+  fireEvent.click(solve);
+  empty();
+  await act(async () => { settle({}); });
+  assert.equal(screen.getByRole("status").textContent, "Solve requested");
+  assert.ok(screen.queryByRole("alert") === null);
+});
+
+windowTest("each reveal compares the latest two views and keeps an open panel when a command consumes Escape", async () => {
+  const { session, emit } = await trial();
+  const revisions: [number,number][] = [];
+  const feature: Panel = {...panel, reveal(before, after) {
+    revisions.push([before.view!.revision, after.view!.revision]);
+    return before.view!.revision === 2 && after.view!.revision === 3;
+  }};
+  render(<Window session={session} additions={[feature]} />);
+  act(() => emit({event: "view", view: view(2)}));
+  assert.ok(screen.queryByRole("complementary") === null);
+  const latest = view(3);
+  act(() => emit({event: "view", view: {...latest, geometry: {...latest.geometry, points: [
+    {id: "n", metres: [0,0,0]}, {id: "m", metres: [1,0,0]},
+  ]}}}));
+  assert.ok(screen.getByText("2 nodes"));
+  assert.deepEqual(revisions, [[1,2],[2,3]]);
+  assert.ok(screen.getByRole("complementary"));
+  fireEvent.click(screen.getByRole("button", { name: "Commands" }));
+  fireEvent.keyDown(screen.getByRole("searchbox"), {key: "Escape"});
+  assert.ok(screen.getByRole("complementary"));
+  fireEvent.keyDown(screen.getByRole("complementary"), {key: "Escape"});
+  assert.ok(screen.queryByRole("complementary") === null);
+});

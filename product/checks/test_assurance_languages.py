@@ -462,3 +462,241 @@ test("typed",()=>{
     assert {i.site for i in issues if i.kind == "survivor"} == {
         f"product/window/tables/index.ts:2:{line.index(token)+1}" for token in ("===", '"string"')
     }
+
+def test_interruptions_preserve_guarded_uses_and_inferred_record_types(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function deliver(target?: {send():void}) {
+  if (target) target.send();
+}
+export const wrap = (point: {x:number}) => ({point});
+export function use(point: {x:number}) { return wrap(point).point.x; }
+""")
+    trial = unit / "interrupt.test.ts"
+    trial.write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {deliver,use} from "./index.js";
+test("submit",()=>{
+  let calls=0;
+  deliver();
+  deliver({send:()=>{calls++;}});
+  eq(calls,1);
+  eq(use({x:3}),3);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 2
+    assert report["mutants"] == report["killed"] == 1
+    trial.write_text("""import {test} from "node:test";
+import {deliver,use} from "./index.js";
+test("exercise without checking",()=>{
+  for (const target of [undefined,{send(){}}]) {
+    try { deliver(target); } catch {}
+  }
+  try { use({x:3}); } catch {}
+});""")
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["interruptions"] == 2 and weak["interrupted"] == 0
+    assert sum(i.kind == "interruption-survivor" for i in issues) == 2
+    assert weak["mutants"] == 1 and weak["killed"] == 0
+
+def test_nullish_trials_detect_lost_objects_and_still_distinguish_zero_and_false(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function rows(first?:string[],second?:string[]) { return first ?? second ?? []; }
+export function name(input?:string) { return input ?? ""; }
+export function count(input?:number) { return input ?? 3; }
+export function state(input?:boolean) { return input ?? true; }
+export function tag(input?:"full"|"partial") { return input ?? "partial"; }
+export function anyPresent(input?:{}) { return input ?? "missing"; }
+export function preference(a?:number, b?:number) { return a ?? b ?? 2; }
+""")
+    trial = unit / "nullish.test.ts"
+    checks = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {rows,name,count,state,tag,anyPresent,preference} from "./index.js";
+test("defaults",()=>{
+  const a=["data"], b=["other"];
+  eq(rows().length,0); eq(rows(undefined,b),b); eq(rows(a,b),a);
+  eq(name("pipe"),"pipe"); eq(name(),"");
+  eq(count(),3); eq(count(0),0);
+  eq(state(),true); eq(state(false),false);
+  eq(tag("full"),"full"); eq(tag(),"partial");
+  eq(anyPresent(),"missing"); eq(anyPresent(0),0); eq(anyPresent(false),false); eq(anyPresent(""),"");
+  eq(preference(),2); eq(preference(0,4),0); eq(preference(undefined,0),0);
+});"""
+    trial.write_text(checks)
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    selected = {(entry["site"].split(":")[-2], entry["change"]) for entry in report["results"]}
+    assert {("3", "?? to ||"), ("4", "?? to ||"), ("6", "?? to ||")} <= selected
+    assert sum(entry["change"] == "?? to ||" and ":7:" in entry["site"] for entry in report["results"]) == 2
+    targets = [entry["site"] for entry in report["results"] if entry["change"] == "always use fallback"]
+    assert len(targets) == 4 and report["mutants"] == report["killed"]
+    trial.write_text(checks.replace('eq(rows(a,b),a);', 'rows(a,b);').replace('eq(count(0),0);','count(0);'))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert weak["mutants"] == report["mutants"]
+    assert {i.site for i in issues if i.kind == "survivor"} == {
+        "product/window/tables/index.ts:1:71",
+        next(entry["site"] for entry in report["results"] if ":3:" in entry["site"] and entry["change"] == "?? to ||"),
+    }
+
+
+def test_interruptions_keep_single_statement_bodies_valid_with_or_without_a_semicolon(tmp_path):
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    path = unit / "index.ts"
+    original = """type Destination = {send():void; other():void};
+export function deliver(t?:Destination) {
+  if(t)
+    t.other();
+}
+export function repeat(items: Destination[]) {
+  for(const t of items)
+    t.other();
+}
+export function alternative(active:boolean,t:Destination) {
+  if(active) return;
+  else
+    return t.other();
+}
+export function automatic(t:Destination,active:boolean) {
+  if(active)
+    t.other()
+}
+"""
+    path.write_text(original)
+    (unit / "single.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {deliver,repeat,alternative,automatic} from "./index.js";
+test("invoke",()=>{
+  let sent=0;
+  const t={send(){sent++},other(){}};
+  deliver(); deliver(t); repeat([]); repeat([t]);
+  alternative(true,t); alternative(false,t); automatic(t,true); automatic(t,false);
+  strictEqual(sent,4);
+});""")
+    base = commit(tmp_path)
+    path.write_text(original.replace("t.other()", "t.send()"))
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert report["interruptions"] == report["interrupted"] == 4
+    assert report["mutants"] == 0
+
+
+def test_coalescing_checks_present_literals_and_keeps_the_zero_bigint_distinction(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export function label(x?: string) { return x ?? ``; }
+export function digits(x?: 1|2) { return x ?? 3; }
+export function enabled(x?: true) { return x ?? false; }
+export function positive(other: bigint, x?: 1n|2n) { return x ?? other; }
+export function includeZero(other: bigint, x?: 0n|1n) { return x ?? other; }
+""")
+    (unit / "present.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {label,digits,enabled,positive,includeZero} from "./index.js";
+test("choices",()=>{
+  eq(label(),""); eq(label("one"),"one");
+  eq(digits(),3); eq(digits(1),1);
+  eq(enabled(),false); eq(enabled(true),true);
+  eq(positive(3n),3n); eq(positive(3n,2n),2n);
+  eq(includeZero(3n),3n); eq(includeZero(3n,0n),0n);
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    choices = {int(row["site"].split(":")[-2]): row["change"] for row in report["results"]
+               if row["change"] in ("always use fallback", "?? to ||")}
+    assert choices == {1: "always use fallback", 2: "always use fallback", 3: "always use fallback",
+                       4: "always use fallback", 5: "?? to ||"}
+    assert report["killed"] == report["mutants"] >= 5
+
+
+def test_fallback_keeps_context_for_literals_discriminants_and_callback_parameters(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""export type Box = {kind:"a"} | {kind:"b"};
+export function pick(ok:boolean):"full"|"partial" {
+  return (ok ? "full" : undefined) ?? "partial";
+}
+export function box(ok:boolean, other:Box):Box {
+  return (ok ? {kind:"a"} : undefined) ?? other;
+}
+export function fn(ok:boolean):(x:number)=>number {
+  return (ok ? (x)=>x+1 : undefined) ?? ((x)=>x);
+}
+export function read(get:()=>Box | undefined, other:Box):Box {
+  return get() ?? other;
+}
+""")
+    checks = """import {test} from "node:test";
+import {strictEqual as eq} from "node:assert";
+import {pick,box,fn,read} from "./index.js";
+test("choice",()=>{
+  eq(pick(true),"full"); eq(pick(false),"partial");
+  eq(box(true,{kind:"b"}).kind,"a"); eq(box(false,{kind:"b"}).kind,"b");
+  eq(fn(true)(2),3); eq(fn(false)(2),2);
+  let calls=0;
+  eq(read(()=>{calls++;return {kind:"a"};},{kind:"b"}).kind,"a");
+  eq(read(()=>undefined,{kind:"b"}).kind,"b");
+  eq(calls,1);
+});"""
+    test = unit / "context.test.ts"
+    test.write_text(checks)
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert sum(row["change"] == "always use fallback" for row in report["results"]) == 4
+    test.write_text(checks.replace('eq(read(()=>{calls++;return {kind:"a"};},{kind:"b"}).kind,"a");',
+                                   'read(()=>{calls++;return {kind:"a"};},{kind:"b"});'))
+    weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
+    assert [(i.kind, i.site) for i in issues] == [("survivor", "product/window/tables/index.ts:12:16")]
+    assert weak["mutants"] == report["mutants"] == weak["killed"] + 1
+
+
+def test_interrupting_null_does_not_narrow_the_callers_variable_to_never(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    source = unit / "index.ts"
+    example = """export const empty = () => null;
+export function use() {
+  let current = empty();
+  current = null;
+  return current;
+}
+"""
+    source.write_text(example.replace("() => null", "(): null => null"))
+    (unit / "empty.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {use} from "./index.js";
+test("empty",()=>strictEqual(use(),null));
+""")
+    caller = commit(tmp_path)
+    source.write_text(example)
+    head = commit(tmp_path)
+    report = assurance.run(tmp_path, "local", caller, head)
+    assert report["interruptions"] == report["interrupted"] == 1
+    # Why: Assigning null twice leaves a surviving ordinary edit when the caller also changes.
+    both, issues = assurance.assess(tmp_path, "local", base, head)
+    assert both["interruptions"] == both["interrupted"] >= 1
+    assert [(i.kind, i.site) for i in issues] == [("survivor", "product/window/tables/index.ts:4:11")]
+
+
+def test_falsy_free_objects_and_literal_defaults_exercise_the_fallback(tmp_path):
+    base = seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    (unit / "index.ts").write_text("""type Tagged = {a:number} & {b:string};
+export function obj(a?:object,b?:object) { return a ?? b ?? {}; }
+export function pair(a?:Tagged,b?:Tagged) { return a ?? b ?? {a:0,b:""}; }
+export function enabled(x?:boolean) { return x ?? false; }
+export function name(input?:string) { return input ?? (""); }
+export function code(x?:`id-${string}`) { return x ?? "missing"; }
+""")
+    (unit / "object.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual as eq, deepStrictEqual} from "node:assert";
+import {obj,pair,enabled,name,code} from "./index.js";
+test("defaults",()=>{
+  const a={a:1,b:"x"}, b={a:2,b:"y"};
+  eq(obj(a,b),a); eq(obj(undefined,b),b); deepStrictEqual(obj(),{});
+  eq(pair(a,b),a); eq(pair(undefined,b),b); deepStrictEqual(pair(),{a:0,b:""});
+  eq(enabled(),false); eq(enabled(true),true); eq(enabled(false),false);
+  eq(name(),""); eq(name("abc"),"abc");
+  eq(code(),"missing"); eq(code("id-7"),"id-7");
+});""")
+    report = assurance.run(tmp_path, "local", base, commit(tmp_path))
+    assert sum(row["change"] == "always use fallback" for row in report["results"]) == 7
+    assert report["mutants"] == report["killed"]

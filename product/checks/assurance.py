@@ -98,7 +98,7 @@ def evaluate(suite, sources, mutation, results):
                     original = control.apply(source.data)
                     file.write_bytes(original)
                     if suite.run("control") != clean or file.read_bytes() != original:
-                        raise ValueError(f"{source.path}:{control.line} changed narrowing control")
+                        raise ValueError(f"{source.path}:{control.line} changed {control.label or 'narrowing'} control")
                 finally:
                     file.write_bytes(source.data)
     originals = {}

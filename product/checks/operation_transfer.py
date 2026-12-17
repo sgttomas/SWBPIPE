@@ -158,10 +158,43 @@ def request_field(root, offset):
     return key == b"operation" and sorted(keys) == [b"arguments", b"id", b"operation"]
 
 
+def scripted_calls(path, document):
+    """Recognize only actual calls in the product runner's step documents."""
+    if not re.fullmatch(r"product/checks/real-window/steps/DEL-[0-9]{2}-[0-9]{2}/[^/]+\.json", path):
+        return
+    if not isinstance(document, dict) or document.get("window") != "product":
+        return
+    if document.keys() - {"window", "steps", "setup"} or not isinstance(document.get("steps"), list):
+        return
+    for step in document["steps"]:
+        if not isinstance(step, dict) or step.keys() != {"id", "call", "read", "expect", "requirements", "items"}:
+            continue
+        call = step["call"]
+        if not isinstance(call, dict) or call.keys() != {"tool", "arguments"}:
+            continue
+        request = call["arguments"]
+        if not isinstance(request, dict) or request.keys() != {"id", "request", "expected", "arguments"}:
+            continue
+        texts = (step["id"], call["tool"], request["id"], request["request"])
+        expected = request["expected"]
+        if (all(isinstance(text, str) and text.strip() for text in texts)
+                and isinstance(step["requirements"], list) and isinstance(step["items"], list)
+                and isinstance(step["read"], (str, dict)) and step["read"]
+                and isinstance(request["arguments"], dict) and isinstance(expected, dict)
+                and expected.keys() == {"model"} and type(expected["model"]) is int and expected["model"] > 0):
+            yield id(call)
+
+
 def other_declarations(path, data, names):
     """Fail on an unrecognized reference, including bare names and uncompiled dispatch tables."""
     def refuse(name):
         raise ValueError(f"{path}: second declaration of {name}")
+
+    def unambiguous(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise json.JSONDecodeError("Repeated object key", text, 0)
+        return result
 
     def resource(value):
         if isinstance(value, list):
@@ -173,8 +206,9 @@ def other_declarations(path, data, names):
             for key, item in value.items():
                 if key in names:
                     refuse(key)
-                if not (call and key == "operation"):
-                    resource(item)
+                if (call and key == "operation") or (key == "tool" and id(value) in tools):
+                    continue
+                resource(item)
         elif isinstance(value, str) and value in names:
             refuse(value)
 
@@ -183,10 +217,11 @@ def other_declarations(path, data, names):
     text = data.decode()
     if text.lstrip().startswith(("{", "[")):
         try:
-            decoded = json.loads(text)
+            decoded = json.loads(text, object_pairs_hook=unambiguous)
         except json.JSONDecodeError:
             pass
         else:
+            tools = set(scripted_calls(path, decoded))
             resource(decoded)
             return
     suffix = Path(path).suffix
@@ -435,6 +470,32 @@ class Transfer(unittest.TestCase):
                 with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations("product/unused/" + suffix, duplicate, names)
             other_declarations("product/caller.rs", f'fn client() {{ list.operation("{name}"); }}'.encode(), names)
+
+    def test_only_a_scripted_product_call_can_name_an_operation_as_its_tool(self):
+        path = "product/checks/real-window/steps/DEL-20-01/entry.json"
+        name = "trial_edit"
+        payload = dict(id="q", request="turn", expected={"model": 2}, arguments={"target": "n1"})
+        call = dict(tool=name, arguments=payload)
+        step = dict(id="one", read="Status", expect="Ready", requirements=[], items=[], call=call)
+        document = dict(window="product", steps=[step])
+        other_declarations(path, json.dumps(document).encode(), {name})
+        duplicate = json.dumps(document).replace('"tool":', '"tool": "trial_edit", "tool":')
+        with self.assertRaisesRegex(ValueError, "second declaration"):
+            other_declarations(path, duplicate.encode(), {name})
+        for source, data in [
+            ("product/commands.json", document), (path, call),
+            (path, dict(document, window="purpose-built")),
+            (path, dict(document, extra=[call])),
+            (path, dict(document, steps=[dict(step, run=name)])),
+            (path, dict(document, steps=[dict(step, call=dict(call, handler="edit"))])),
+            (path, dict(document, steps=[dict(step, call=dict(call, arguments={}))])),
+            (path, dict(document, steps=[dict(step, call=dict(call, arguments=dict(payload, handler=name)))])),
+            (path, dict(document, steps=[dict(step, call=dict(call, arguments=dict(payload, arguments={name: 2})))])),
+            (path, dict(document, steps=[dict(step, call=dict(call, arguments=dict(payload, expected={"model": True})))])),
+            (path, dict(document, steps=[step, {"call": call}])),
+        ]:
+            with self.subTest(source=source, data=data), self.assertRaisesRegex(ValueError, "second declaration"):
+                other_declarations(source, json.dumps(data).encode(), {name})
 
     def test_dispatchers_cannot_look_like_requests_or_test_inputs(self):
         names = {json.loads(blob(self.root, self.head, p))["name"] for p in self.present

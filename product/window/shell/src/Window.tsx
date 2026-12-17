@@ -1,0 +1,113 @@
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { Commands } from "./Commands.js";
+import { panels, type Panel } from "./panels.js";
+import type { Geometry, Session } from "./session.js";
+import { EntityContextMenu, type RecordKey } from "./features/workspace/contextMenu/EntityContextMenu.js";
+import { type ContextMenuEntry, type ContextMenuRequest } from "./features/workspace/contextMenu/ContextMenu.js";
+
+type Menu = Readonly<{ key: RecordKey; request: ContextMenuRequest; entries: readonly ContextMenuEntry[] }>;
+type SurfaceProps = Readonly<{
+  geometry?: Geometry;
+  selected?: RecordKey;
+  select: (record: RecordKey) => void;
+  menu: (request: Menu) => void;
+}>;
+export type Surface = Readonly<{
+  content: ComponentType<SurfaceProps>;
+  select: SurfaceProps["select"];
+  selected?: RecordKey;
+}>;
+
+export type Surfaces = Readonly<{ viewport: Surface; table: Surface }>;
+
+function View({ geometry }: Pick<SurfaceProps, "geometry">) {
+  return <div className="empty-view">
+    <strong>{geometry ? geometry.points.length : 0} nodes</strong>
+    <span>3D view pending</span>
+  </div>;
+}
+
+function Table() {
+  return <div className="empty-table">Layout entry pending</div>;
+}
+
+export function Window({ session, additions, surfaces }: {
+  session: Session; additions: readonly Panel[]; surfaces?: Surfaces;
+}) {
+  const registry = useMemo<ReadonlyMap<string, Panel>>(() => panels(additions), [additions]);
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
+  const [active, setActive] = useState<Panel>();
+  const [choosing, setChoosing] = useState(false);
+  const [menu, setMenu] = useState<Menu>();
+  const close = () => {
+    setChoosing(false);
+    setActive(undefined);
+  };
+  useLayoutEffect(() => {
+    let before = session.snapshot();
+    return session.subscribe(() => {
+      const after = session.snapshot();
+      for (const candidate of registry.values()) {
+        if (candidate.reveal?.(before, after)) setActive(candidate);
+      }
+      if (before.view !== after.view) setMenu(undefined);
+      before = after;
+    });
+  }, [registry, session]);
+  const viewport = surfaces?.viewport;
+  const table = surfaces?.table;
+  const props = { geometry: snapshot.view?.geometry, menu: setMenu };
+  return <main className="app-shell" aria-label="Workspace" onKeyDown={event => {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+      if (choosing) setChoosing(false);
+      else close();
+    }
+  }}>
+    <header className="toolbar" aria-label="Workspace toolbar">
+      <h1><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
+        <path d="M3 19H10Q14 19 14 15V12Q14 8 18 8H25M3 15V23M25 4V12"
+          fill="none" stroke="currentColor" strokeWidth="3" /></svg>SWBPIPE</h1>
+      <nav aria-label="Panels">
+        <button type="button" aria-label="Panels" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+          Panels <span aria-hidden="true">⌄</span>
+        </button>
+        {choosing && <div className="panel-picker">
+          {[...registry.values()].map(panel => <button type="button" key={panel.id} aria-pressed={panel.id === active?.id}
+            title={panel.example} onClick={() => {
+              setActive(panel === active ? undefined : panel);
+              setChoosing(false);
+            }}>{panel.title}</button>)}
+        </div>}
+      </nav>
+      <Commands session={session} />
+    </header>
+    <div className="work">
+      <div className="surfaces">
+        <section className="viewport" aria-label="3D view">
+          <h2>3D view</h2>
+          {viewport ? <viewport.content {...props} selected={viewport.selected} select={viewport.select} /> :
+            <View geometry={props.geometry} />}
+        </section>
+        <section className="layout" aria-label="Layout table">
+          <h2>Layout table</h2>
+          {table ? <table.content {...props} selected={table.selected} select={table.select} /> : <Table />}
+        </section>
+      </div>
+      {active && <aside aria-label={active.title}>
+        <div className="panel-heading"><h2>{active.title}</h2>
+          <button type="button" className="close" aria-label="Close panel" onClick={close}>×</button>
+        </div>
+        <div className="panel-body">
+          <active.content key={active.id} snapshot={snapshot} session={session} close={close} />
+        </div>
+      </aside>}
+    </div>
+    <footer className="status" aria-label="Session status">
+      <span className="session-indicator" />Native session
+      <span id="revision-label">Revision</span>
+      <strong aria-labelledby="revision-label">{snapshot.view ? snapshot.view.revision : "Unavailable"}</strong>
+    </footer>
+    {menu && <EntityContextMenu target={menu.key} env={{ entries: () => menu.entries }} request={menu.request}
+      onClose={() => setMenu(undefined)} />}
+  </main>;
+}

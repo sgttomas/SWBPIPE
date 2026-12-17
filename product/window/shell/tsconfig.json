@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.json",
   "include": [
     "**/*.ts",
-    "**/*.tsx"
+    "**/*.tsx",
+    "src/**/panel.json"
   ],
   "exclude": [
     "dist",
@@ -18,5 +19,9 @@
     {
       "path": "../tables"
     }
-  ]
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
+  }
 }

@@ -1,0 +1,6 @@
+{
+  "id": "solve-activity",
+  "title": "Solve activity",
+  "example": "Run Solve with an open model to inspect its revision, progress and outcome.",
+  "entry": "SolvePanel.tsx"
+}

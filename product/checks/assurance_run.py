@@ -129,6 +129,31 @@ def outcome(result, admitted=None, *, complete=True, failure=False):
                                  complete=complete, failure=failure)
 
 
+def window_files(cwd, result):
+    """Separate the file counts from the normal verdict of the same successful Node run."""
+    first, _, verdict_text = result.stdout.partition(b"\n")
+    if not verdict_text:
+        # Why: A rejected run writes just the verdict. The standard reader must diagnose that line.
+        return {}
+    try:
+        rows = json.loads(first)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("invalid Node file population") from error
+    if not isinstance(rows, list):
+        raise ValueError("invalid Node file population")
+    files = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str) or not Path(row[0]).is_absolute():
+            raise ValueError("invalid Node file population")
+        name, tests = row
+        path = Path(name).resolve().relative_to(cwd.resolve()).as_posix()
+        if path in files or type(tests) is not int or tests < 0:
+            raise ValueError("invalid Node file population")
+        files[path] = tests
+    result.stdout = verdict_text
+    return files
+
+
 def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
@@ -195,6 +220,9 @@ class Suite:
         self.timings = {}
         self.detectors = {}
         self.rebuilds = {}
+        self.window_sources = {}
+        self.window_counts = {}
+        self.window_stops = {}
         self.excluded = set()
         self.durations = {}
         if native:
@@ -225,8 +253,10 @@ class Suite:
         results = json.loads(self.commands.require(self.product, ["node", helper, path]))
         if set(results) != {file for files in request.values() for file in files}:
             raise ValueError("incomplete TypeScript analysis")
-        for _, source in entries:
+        for unit, source in entries:
             source.refine(results[source.path.removeprefix("product/")])
+            if source.mutants:
+                self.window_sources[source.path] = unit
 
     def build(self, mode):
         extra = ["--noCheck"] if mode == "instrumented" else []
@@ -269,10 +299,39 @@ class Suite:
                 others.extend(flags)
         return expected, changed, others
 
+    def prepare_window_stops(self):
+        """Only try sibling tests that passed both in the full run and as this exact file group."""
+        self.window_stops.clear()
+        commands = dict(self.tests)
+        for origin, unit in self.window_sources.items():
+            cwd = self.product / unit
+            counts = self.window_counts[cwd]
+            source = Path(origin).relative_to(Path("product") / unit)
+            folder = Path("dist") / source.parent
+            expected = {}
+            for file, ran in counts.items():
+                target = Path(file)
+                if (ran and target.parent == folder and re.fullmatch(r"[a-zA-Z0-9_./-]+", file)
+                        and target.name.startswith(source.stem + ".")
+                        and target.name.endswith((".test.js", ".test.mjs", ".test.cjs"))):
+                    expected[file] = ran
+            if not expected or sum(expected.values()) == sum(counts.values()):
+                continue
+            command = [*commands[cwd], *sorted(expected)]
+            confirmed = {}
+            start = time.monotonic()
+            self.execute(cwd, command, "window control", inventory=confirmed)
+            elapsed = time.monotonic() - start
+            if confirmed != expected:
+                raise ValueError(f"{origin}: changed Node test population in the separate control")
+            if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
+                self.window_stops[origin] = cwd, command
+
     def prepare_mutations(self):
-        """Qualify a cheaper rebuild of the same changed integration tests on unmodified source."""
+        """Check the time margin and any additional commands against the unmodified program."""
         self.require_margin()
         if not self.native:
+            self.prepare_window_stops()
             return
         self.rebuilds.clear()
         for unit in self.units:
@@ -321,7 +380,7 @@ class Suite:
         yield from remaining
         yield from remembered
 
-    def execute(self, cwd, test, mode, *, complete=True, origin=None):
+    def execute(self, cwd, test, mode, *, complete=True, origin=None, inventory=None):
         argv = test
         if self.native:
             # Why: A cold build of many test targets must not consume the limit for running them.
@@ -334,7 +393,10 @@ class Suite:
                 rust_inputs.feature_inputs(cwd, self.target, self.detached)
         else:
             reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
-            argv = [*test, "--test-reporter=" + reporter]
+            if inventory is not None:
+                reporter += "?files"
+            first = test.index("--test") + 1
+            argv = [*test[:first], "--test-reporter=" + reporter, *test[first:]]
         started = time.monotonic()
         result = self.commands.run(cwd, argv, limit=self.commands.mutant if mode == "mutant" else self.commands.test)
         if mode == "clean":
@@ -351,7 +413,11 @@ class Suite:
                         self.detectors[origin, package] = harness
                         break
             return killed(result, self.kind, admitted, complete=complete, on_failure=remember if origin else None)
+        if inventory is not None and not result.returncode:
+            inventory.update(window_files(cwd, result))
         passed = count(result, self.kind, mode, admitted, complete=complete)
+        if inventory is not None and sum(inventory.values()) != passed:
+            raise ValueError("incomplete Node test population")
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
             raise ValueError(f"{self.kind}: no tests passed for {unit}")
@@ -378,6 +444,10 @@ class Suite:
             self.build(mode)
         if mode == "mutant":
             plan = self.tests
+            if not self.native and origin in self.window_stops:
+                cwd, command = self.window_stops[origin]
+                if self.execute(cwd, command, mode):
+                    return True
             if self.native and origin:
                 for cwd, test in self.stops(origin):
                     if test in self.rebuilds.values():
@@ -391,7 +461,12 @@ class Suite:
                 plan = sorted(plan, key=lambda row: not (
                     "--all-features" in row[1] and inherited.package(row[1]) in owners))
             return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
-        counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
+        counts = []
+        for cwd, test in self.tests:
+            inventory = None
+            if self.window_sources and mode == "clean":
+                self.window_counts[cwd] = inventory = {}
+            counts.append(self.execute(cwd, test, mode, inventory=inventory))
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")
         return counts

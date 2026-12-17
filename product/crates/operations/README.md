@@ -615,7 +615,12 @@ and assistant tools use the same operation declarations.
   retained kinds and omit the nine belonging to excluded records.
   Every product change selects the search for additional declarations.
   The search recognizes calls by their fields and examines both quoted
-  names and bare identifiers. The earlier test matrices and load plans
+  names and bare identifiers. In a product-window step file a scripted
+  edit can name an operation in the tool field of a call with its request,
+  expected model revision, arguments and window observation. The search
+  still examines the rest of the step, including the arguments. Ambiguous
+  objects with repeated keys receive no such treatment.
+  The earlier test matrices and load plans
   have been read as callers. That finding applies only to the original
   names in the exact files at their reviewed paths. A change to a file
   or a new name brings the relevant references back into the search.
