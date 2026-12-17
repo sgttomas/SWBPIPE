@@ -240,7 +240,7 @@ class Source:
         self.return_sites = defaultdict(list)
         self.fallback = {}
         self.ordinary = set()
-        self.imports_only = True
+        self.changed_imports = set()
         self.data.decode("utf-8")
         root, self.templates = expression_tree(self.path, self.data, self.added)
         self.visit(root, None)
@@ -276,7 +276,7 @@ class Source:
                                            start - self.data.rfind(b"\n", 0, start), label=label))
         self.alternatives = info.get("alternatives", {})
         self.finish(info["returns"])
-        if self.imports_only and not self.mutants:
+        if self.changed_imports and len(self.changed_imports) == len(self.sites) and not self.mutants:
             self.import_trials(info.get("imports", []))
 
     def import_trials(self, bindings):
@@ -284,18 +284,18 @@ class Source:
         def row(pos):
             return self.data.count(b"\n", 0, pos) + 1
 
-        covered = set()
+        providers = set()
         trials = []
         for declaration, specifier, name, last, module, end, replacement, interruption in bindings:
             if not 0 <= declaration <= specifier <= name < last <= module < end <= len(self.data):
                 raise ValueError(f"{self.path}: invalid import span")
             if self.lines.isdisjoint(range(row(specifier), row(last - 1) + 1)) and row(module) not in self.lines:
                 continue
-            covered.update(range(row(declaration), row(end - 1) + 1))
+            providers.add(declaration)
             trials.append(Mutant(name, end, replacement.encode(), row(name),
                                  name - self.data.rfind(b"\n", 0, name), interruption,
                                  "interrupt imported function" if interruption else "replace imported function"))
-        if self.lines <= covered:
+        if providers == self.changed_imports:
             self.mutants.extend(trials)
 
     def finish(self, inferred=None):
@@ -649,8 +649,8 @@ class Source:
         row = min(rows)
         self.lines.update(rows)
         mode, target = site
-        if target.type != "import_statement":
-            self.imports_only = False
+        if target.type == "import_statement":
+            self.changed_imports.add(target.start_byte)
         key = (mode, target.id)
         if key not in self.sites:
             code = self.hit("line", row, mode)

@@ -248,6 +248,18 @@ It tests each occurrence individually, starting from the original bytes.
   even though the interruption always throws first. Calls that catch the
   exception and still pass cannot establish detection. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
+- When all changed executable sites in a TypeScript file are imports
+  and no other mutation applies, exercise each changed named function
+  binding. Changing the module path selects all such bindings in the
+  declaration. The trial keeps the real import under a fresh local name
+  and supplies a function with the original type at the consumer. It
+  returns a simple replacement value or omits the action for a void
+  call. When no such value is available, the trial throws on use and
+  counts as an interruption only. This requires a single call signature
+  without type parameters, predicates, constructors or extra properties.
+  If a changed import has no suitable binding the file still lacks
+  mutation evidence and the run fails. The normal compile and test
+  verdicts apply to every trial.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after
   selection is a check failure. A failing child test with its reported

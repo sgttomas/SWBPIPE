@@ -650,3 +650,23 @@ test("nothing checked",()=>{ try { view(); } catch {} });
     weak, issues = assurance.assess(tmp_path, "local", base, commit(tmp_path))
     assert weak["killed"] == weak["interrupted"] == 0
     assert sorted(issue.kind for issue in issues) == ["interruption-survivor", "survivor", "survivor", "survivor"]
+
+
+def test_a_different_import_cannot_supply_evidence_for_an_unhandled_site(tmp_path):
+    import pytest
+    seed(Path(__file__).resolve().parents[2], tmp_path)
+    unit = tmp_path / "product/window/tables"
+    for name in ("one", "two"):
+        (unit / f"{name}.ts").write_text("export function get():number { return 1; }\n")
+    source = unit / "index.ts"
+    source.write_text('import {get} from "./one.js";\nexport function value() { return get(); }\n')
+    (unit / "binding.test.ts").write_text("""import {test} from "node:test";
+import {strictEqual} from "node:assert";
+import {value} from "./index.js";
+test("reading",()=>strictEqual(value(),1));
+""")
+    base = commit(tmp_path)
+    for other in ('import "./one.js";', 'get();'):
+        source.write_text(f'import {{get}} from "./two.js"; {other}\nexport function value() {{ return get(); }}\n')
+        with pytest.raises(ValueError, match="index.ts: no applicable mutation evidence"):
+            assurance.run(tmp_path, "local", base, commit(tmp_path))
