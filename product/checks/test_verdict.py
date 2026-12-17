@@ -5,6 +5,7 @@ import sys
 
 import pytest
 
+from product.checks import workspace
 from product.checks.verdict import run
 
 
@@ -86,21 +87,40 @@ class Reader(unittest.TestCase):
         self.assertTrue(Path("product").is_dir())
 
     def test_metadata(self):
-        self.assertEqual(workspace.query(Path("product"), *sys.argv[1:]), {"packages": []})
+        self.assertEqual(workspace.query(Path("product"), *sys.argv[2:]), {"packages": []})
 
-unittest.main(argv=["reader"])
+unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
 """]
     notice = "    Blocking waiting for file lock on package cache"
     query = [sys.executable, "-c", "import sys\nprint(sys.argv[1])\nsys.stderr.write(sys.argv[2])", '{"packages": []}']
     for message in (notice, notice + "\n"):
-        command = [*reader, *query, message]
+        command = [*reader, "1", *query, message]
         report = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
         assert report.stderr.splitlines()[:3] == [".", notice, "."]
         run(command, root, "external")
+        run([*reader, "0", *query, message], root, "external")
     with pytest.raises(ValueError, match="unexpected additional test result"):
-        run([*reader, *query, "FAILED (errors=1)"], root, "external")
+        run([*reader, "1", *query, "FAILED (errors=1)"], root, "external")
     with pytest.raises(ValueError, match="metadata failed"):
-        run([*reader, *emit('{"packages": []}', "metadata failed", 1)], root, "external")
+        run([*reader, "1", *emit('{"packages": []}', "metadata failed", 1)], root, "external")
+
+
+@pytest.mark.parametrize("code", [0, 101])
+def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
+    command = [sys.executable, "-c", """
+import sys
+sys.stderr.buffer.write(b"first\\nsecond \\xff")
+print("{}")
+sys.exit(int(sys.argv[1]))
+""", str(code)]
+    if code:
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            workspace.query(tmp_path, *command)
+        assert failure.value.returncode == code
+        assert failure.value.output.strip() == b"{}"
+    else:
+        assert workspace.query(tmp_path, *command) == {}
+    assert capfdbinary.readouterr().err == b"\nfirst\nsecond \xff\n"
 
 
 def test_pytest(tmp_path):
