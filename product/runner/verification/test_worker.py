@@ -1,4 +1,5 @@
 """Prove each comparison reads the native result and checks the response's revision."""
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from threading import Barrier
@@ -9,7 +10,7 @@ from contextlib import ExitStack
 
 from product.reference.archive import encode
 from . import numerical, replay, worker
-from .expected import alternate, generate
+from .expected import alternate, generate, live, robustness
 from .expected.runtime import Build
 
 
@@ -185,6 +186,55 @@ class NativeComparison(unittest.TestCase):
         stack = self.enterContext(ExitStack())
         with patch.object(worker, "Host", side_effect=[Mock(), Mock(), Mock()]):
             return worker.Workers(None, stack)
+
+    def test_a_failed_worker_still_joins_its_direct_call(self):
+        hosts = self.hosts()
+        direct = Mock()
+        with (patch.object(hosts.direct, "submit") as submit,
+              patch.object(hosts, "solve", side_effect=ValueError("worker failed")),
+              self.assertRaisesRegex(ValueError, "worker failed")):
+            hosts.pair(b"{}", "sparse_interactive", direct)
+        submit.assert_called_once_with(direct)
+        submit.return_value.result.assert_called_once_with()
+
+    def test_both_regular_slots_can_compare_different_inputs_at_once(self):
+        hosts = self.hosts()
+        direct = Barrier(2, timeout=5)
+        native = Barrier(2, timeout=5)
+
+        def run(raw):
+            def read():
+                direct.wait()
+                return raw
+            return hosts.pair(raw, "sparse_interactive", read)
+
+        def respond(raw, mode):
+            native.wait()
+            return raw
+
+        for host in hosts.regular:
+            host.solve.side_effect = respond
+        inputs = [b'{"case":1}', b'{"case":2}']
+        with ThreadPoolExecutor(max_workers=2) as calls:
+            self.assertEqual(list(calls.map(run, inputs)), [(raw, raw) for raw in inputs])
+        self.assertEqual(hosts.available.qsize(), 2)
+        for host in hosts.regular:
+            host.solve.assert_called_once()
+        hosts.typed.solve.assert_not_called()
+
+    def test_worker_forwards_the_prepared_inputs_all_the_way_to_the_kernel_reader(self):
+        class AtCopy(Exception):
+            pass
+
+        models = Path("inputs") / "large"
+        with (patch.object(worker.os, "chdir"), patch.object(worker, "Host"),
+              patch.object(worker.replay, "recorded"), patch.object(worker, "freeze", return_value={"direct": []}),
+              patch.object(worker, "FAMILIES", ("robustness",)), patch.object(live, "start"),
+              patch.object(robustness, "build"), patch.object(robustness, "private_models", side_effect=AtCopy) as copy,
+              self.assertRaises(AtCopy)):
+            worker.observe(Build(Path("head"), Path("bin"), False), None, models)
+        copy.assert_called_once()
+        self.assertEqual(copy.call_args.args[1], models)
 
     def test_direct_and_worker_need_the_same_input_and_must_both_finish(self):
         hosts = self.hosts()

@@ -91,6 +91,12 @@ class ResultReaderTests(unittest.TestCase):
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, 2)
 
+    def test_standalone_robustness_uses_the_generator_in_its_own_directory(self):
+        with patch.object(generate, "generate") as fresh:
+            dest = Path("independent")
+            self.assertIs(generate.private_models(dest, None), fresh.return_value)
+            fresh.assert_called_once_with(dest)
+
     def test_each_observer_rechecks_a_private_copy_of_the_entire_generated_population(self):
         with TemporaryDirectory() as tmp, patch.object(generate, "REF", Path(tmp) / "frozen"):
             root = Path(tmp)
