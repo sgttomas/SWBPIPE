@@ -71,9 +71,10 @@ function inspect(source, checker, bytes) {
       const signatures = type.getCallSignatures();
       if (signatures.length !== 1 || type.getConstructSignatures().length || type.getProperties().length) continue;
       const [signature] = signatures;
-      if (signature.typeParameters?.length || checker.getTypePredicateOfSignature(signature)) continue;
+      if (signature.typeParameters?.length || signature.thisParameter || checker.getTypePredicateOfSignature(signature)) continue;
       const result = checker.getReturnTypeOfSignature(signature);
-      const substitute = result.flags & flags.Void ? "void 0" : freshValue(result);
+      const fixed = result.flags & (flags.Literal | flags.Null | flags.Undefined);
+      const substitute = result.flags & flags.Void ? "void 0" : fixed ? null : freshValue(result);
       const name = value(item.name);
       const pos = start(item.name);
       let alias = "__swbpipeImported" + pos;
@@ -81,11 +82,16 @@ function inspect(source, checker, bytes) {
       // Why: Keep the real provider and its type, changing just this consumer's binding.
       const renamed = item.propertyName ? alias : name + " as " + alias;
       const suffix = bytes.subarray(end(item.name), end(node)).toString("utf8");
-      const annotation = /\.[cm]?tsx?$/.test(source.fileName) ? ": typeof " + alias : "";
-      const body = substitute ?? '{throw new Error("interrupted");}';
-      const replacement = renamed + suffix + ";const " + name + annotation + " = () => " + body + ";";
+      // Why: Imported functions can be called during module initialization before their declaration in the file.
+      const typed = /\.[cm]?tsx?$/.test(source.fileName);
+      const params = typed ? ": Parameters<typeof " + alias + ">" : "";
+      const output = typed ? ": ReturnType<typeof " + alias + ">" : "";
+      const declaration = renamed + suffix + (suffix.endsWith(";") ? "" : ";") +
+        "function " + name + "(..._args" + params + ")" + output + "{";
+      const forwarded = declaration + "return " + alias + "(..._args);}";
+      const body = substitute === null ? 'throw new Error("interrupted");' : "return " + substitute + ";";
       info.imports.push([start(node), start(item), pos, end(item), start(node.moduleSpecifier), end(node),
-                         replacement, substitute === null]);
+                         forwarded, declaration + body + "}", substitute === null]);
     }
   }
   function replace(site, node, replacement, label) {

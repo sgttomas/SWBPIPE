@@ -254,11 +254,17 @@ It tests each occurrence individually, starting from the original bytes.
   and no other mutation applies, exercise each changed named function
   binding. Changing the module path selects all such bindings in the
   declaration. The trial keeps the real import under a fresh local name
-  and supplies a function with the original type at the consumer. It
-  returns a simple replacement value or omits the action for a void
-  call. When no such value is available, the trial throws on use and
-  counts as an interruption only. This requires a single call signature
-  without type parameters, predicates, constructors or extra properties.
+  and supplies a hoisted function with the same parameter and return
+  types. First run a control forwarding every argument to the original.
+  The full tests must still pass with the same counts. For example, a
+  test observing function identity can reject the forwarding control.
+  A failed control earns no detection.
+
+  The mutation returns a simple replacement value or omits the action
+  for a void call. A single literal return type, null, undefined or a
+  type with no supported replacement gets an interruption only. This
+  requires one call signature without type parameters, an explicit
+  receiver, a type predicate, constructors or extra properties.
   If a changed import has no suitable binding the file still lacks
   mutation evidence and the run fails. The normal compile and test
   verdicts apply to every trial.
