@@ -6,7 +6,14 @@ mod ingress;
 mod memory_pool;
 mod solve_jobs;
 
-pub use swbpipe_solve_process::{WORKER_FLAG as SOLVE_WORKER_FLAG, run_solve_worker};
+mod publication;
+mod native_csv_stream;
+mod native_result_download;
+pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
+
+pub fn run_solve_worker() -> i32 {
+    swbpipe_solve_process::run_solve_worker(publication::encode)
+}
 mod capabilities;
 mod close_guard;
 mod resources;

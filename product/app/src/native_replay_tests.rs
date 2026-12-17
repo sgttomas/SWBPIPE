@@ -1,10 +1,14 @@
 //! Compare both native callers to the held editor, using every supplied operation.
 #![cfg(test)]
+use crate::SolveBytes;
 use crate::{Bindings, Capabilities, Session, SolveJobRegistry, blank};
 use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Editor, RecordKinds, Sources};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use swbpipe_model_records::model::{Author, Model, Record, definition::MODEL};
+
+#[path = "../tests/support/published.rs"]
+mod published;
 
 #[path = "../../crates/operations/tests/support/editor.rs"]
 mod fixture;
@@ -28,7 +32,12 @@ fn inputs() -> Sources {
 fn catalogue() -> (PathBuf, Capabilities) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let operations = root.join("../crates/operations/declarations");
-    let list = Capabilities::discover(&operations, &root.join("services")).unwrap();
+    let list = Capabilities::discover(
+        &operations,
+        &root.join("services"),
+        &root.join("../crates/results/kinds"),
+    )
+    .unwrap();
     (operations, list)
 }
 
@@ -316,10 +325,10 @@ fn translated_request_comparison() {
     use swbpipe_case_solving::{LinearStaticPreviewRequest, PreviewSolverMode};
     use swbpipe_solve_process::{WORKER_FLAG, WorkerLauncher};
 
-    struct Process(PathBuf, bool);
+    struct Process(PathBuf, Option<&'static str>);
     impl WorkerLauncher for Process {
         fn command(&self) -> std::io::Result<Command> {
-            if self.1 {
+            if let Some(workload) = self.1 {
                 // Why: libtest prints before the child starts. Preserve the protocol pipe on fd 3.
                 let mut command = Command::new("/bin/sh");
                 command
@@ -334,7 +343,7 @@ fn translated_request_comparison() {
                     .env_clear()
                     .env("SWBPIPE_TEST_SOLVE_WORKER", "1")
                     .env("SWBPIPE_TEST_WORKER_OUT_FD", "3")
-                    .env("SWBPIPE_TEST_WORKER_WORKLOAD", "typed");
+                    .env("SWBPIPE_TEST_WORKER_WORKLOAD", workload);
                 return Ok(command);
             }
             let mut command = Command::new(&self.0);
@@ -353,43 +362,81 @@ fn translated_request_comparison() {
         return;
     };
     let typed = std::env::var_os("SWBPIPE_COMPARE_TYPED").is_some();
-    let mut jobs = SolveJobRegistry::native()
-        .unwrap()
-        .process(Arc::new(Process(worker.into(), typed)));
-    let (finished, reader) = mpsc::channel();
-    jobs.notify(move |status| finished.send(status).unwrap());
+    let registry = |program: PathBuf, workload: Option<&'static str>| {
+        let mut jobs = SolveJobRegistry::native()
+            .unwrap()
+            .process(Arc::new(Process(program, workload)));
+        jobs.reference_output = workload.is_some();
+        let (finished, reader) = mpsc::channel();
+        jobs.notify(move |status| finished.send(status).unwrap());
+        (jobs, reader)
+    };
+    let native = registry(worker.into(), typed.then_some("typed"));
+    let reference = (!typed).then(|| {
+        registry(
+            std::env::var_os("SWBPIPE_COMPARE_REFERENCE")
+                .unwrap()
+                .into(),
+            Some("original"),
+        )
+    });
+    let kinds = published::kinds();
     let mut messages = 0;
     for line in std::io::stdin().lock().lines() {
         let (revision, mode, request): (u64, String, Value) =
             serde_json::from_str(&line.unwrap()).unwrap();
         assert!(PreviewSolverMode::from_wire(&mode).is_some());
-        let started = start_preview_mechanics_job(&jobs, revision, &request, &mode).unwrap();
-        let report = reader
-            .recv_timeout(std::time::Duration::from_secs(600))
+        let solve = |(jobs, reader): &(
+            SolveJobRegistry,
+            mpsc::Receiver<crate::SolveJobStatusReport>,
+        )| {
+            let started = start_preview_mechanics_job(
+                jobs,
+                revision,
+                format!("request-{revision}"),
+                &request,
+                &mode,
+            )
             .unwrap();
-        assert_eq!(started.job_id, report.job_id);
-        assert_eq!(report.revision, revision);
-        assert!(report.resource.received);
-        assert_ne!(
-            report.resource.worker_pid.unwrap(),
-            std::process::id() as i32
-        );
-        let reply = if report.result_available {
-            let saved = jobs.result(&report.job_id).unwrap();
-            assert_eq!(saved.revision, revision);
-            assert!(jobs.dispose_result(&report.job_id).unwrap());
-            if typed {
-                saved.text.to_string()
+            let report = reader
+                .recv_timeout(std::time::Duration::from_secs(600))
+                .unwrap();
+            assert_eq!(started.job_id, report.job_id);
+            assert_eq!(report.revision, revision);
+            assert!(report.resource.received);
+            assert_ne!(
+                report.resource.worker_pid.unwrap(),
+                std::process::id() as i32
+            );
+            if report.result_available {
+                let saved = jobs.result(&report.job_id).unwrap();
+                assert_eq!(saved.revision, revision);
+                assert!(jobs.dispose_result(&report.job_id).unwrap());
+                Ok(saved)
             } else {
-                format!("{{\"Ok\":{}}}", saved.text)
+                assert!(
+                    !typed,
+                    "Typed comparison did not produce an envelope: {report:?}"
+                );
+                assert_eq!(report.state, "failed", "{report:?}");
+                Err(report.error_message.unwrap())
+            }
+        };
+        let actual = solve(&native);
+        let reply = if let Some(oracle) = &reference {
+            match (actual, solve(oracle)) {
+                (Ok(saved), Ok(prior)) => {
+                    let text = published::compare(&saved, prior.context(), kinds.clone());
+                    format!("{{\"Ok\":{text}}}")
+                }
+                (Err(error), Err(original)) => {
+                    assert_eq!(error, original);
+                    serde_json::to_string(&Result::<(), _>::Err(error)).unwrap()
+                }
+                _ => panic!("The application and reference worker disagreed on publication"),
             }
         } else {
-            assert!(
-                !typed,
-                "Typed comparison did not produce an envelope: {report:?}"
-            );
-            assert_eq!(report.state, "failed", "{report:?}");
-            serde_json::to_string(&Result::<(), _>::Err(report.error_message.unwrap())).unwrap()
+            actual.unwrap().context().to_owned()
         };
         if typed {
             println!("SWBPIPE_OBSERVATION {revision} {reply}");

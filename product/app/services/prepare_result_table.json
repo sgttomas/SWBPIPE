@@ -1,0 +1,15 @@
+{
+  "name": "prepare_result_table",
+  "description": "Prepare a page of the selected results without writing a file.",
+  "handler": "prepare_table",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "query": "object",
+    "units": "text"
+  }
+}

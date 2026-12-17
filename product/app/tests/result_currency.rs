@@ -201,6 +201,26 @@ fn check_readers(
 ) {
     let revision = if current { 1 } else { 2 };
     for who in [None, Some(host)] {
+        let role = if who.is_some() { "assistant" } else { "window" };
+        for (name, query) in [
+            (
+                "read_result_page",
+                json!({"solve":id, "revision":1, "query":{"offset":0,"limit":1}}),
+            ),
+            (
+                "read_result_array",
+                json!({"solve":id, "revision":1, "kind":"global_nodal_displacement_y",
+                    "basis":{"ref_type":"load_case","ref_id":"case"}}),
+            ),
+        ] {
+            let answer = command(session, who, name, &request(query, revision)).unwrap();
+            assert_eq!(
+                answer["identity"],
+                json!({"solve":id,"state":original.state_id(),"revision":1}),
+                "{op} {role} {name}"
+            );
+            assert_eq!(answer["current"], current, "{op} {role} {name}");
+        }
         for (name, args) in [
             ("solve_status", json!({"solve":id})),
             ("read_results", json!({"solve":id,"revision":1})),
@@ -210,7 +230,6 @@ fn check_readers(
             ),
         ] {
             let response = command(session, who, name, &request(args, revision)).unwrap();
-            let role = if who.is_some() { "assistant" } else { "window" };
             assert_eq!(response["current"], current, "{op} {role} {name}");
             assert_eq!(response["revision"], 1, "{op} {role} {name}");
             assert_eq!(response["solve"], id);
@@ -278,7 +297,7 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
             assert_eq!(outcome["current"], true);
             assert_eq!(outcome["revision"], 1);
             let before = s.solved(id, 1).unwrap();
-            let value: Value = serde_json::from_str(&before.text).unwrap();
+            let value: Value = serde_json::from_str(before.context()).unwrap();
             if value["status"]["mechanics"] != "MECHANICS_SOLVED" {
                 assert_eq!(
                     args["target"], "unused-node",
@@ -298,7 +317,7 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
             check_readers(&s, &host, id, &initial, true, name);
             step(&s);
             check_readers(&s, &host, id, &initial, false, name);
-            assert_eq!(s.solved(id, 1).unwrap().text, before.text);
+            assert!(Arc::ptr_eq(&s.solved(id, 1).unwrap(), &before));
             assert!(s.solved(id, 2).is_err());
         }
     }
