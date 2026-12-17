@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 import subprocess
@@ -111,7 +111,7 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
         declared(root, checks)
 
 
-def declared(root, checks, regressions=None):
+def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Future | None = None) -> None:
     """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
@@ -124,6 +124,8 @@ def declared(root, checks, regressions=None):
                 if requirements not in environments:
                     directory = Path(temp) / str(len(environments))
                     environments[requirements] = interpreter(root, requirements, directory)
+                    if regressions is not None and regressions.done():
+                        regressions.result()
                 argv[0] = environments[requirements]
             if check.output:
                 generation.compare(root, tuple(argv), check.output)
