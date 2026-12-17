@@ -317,7 +317,7 @@ def test_empty_mutation_result_does_not_establish_detection(tmp_path, kind, fail
     class Silent:
         product = tmp_path / "product"
 
-        def require_margin(self):
+        def prepare_mutations(self):
             pass
 
         def run(self, mode, **_):
@@ -407,7 +407,7 @@ def test_trial_report_prevents_a_partial_run(tmp_path):
         product = tmp_path / "product"
         attempted = 0
 
-        def require_margin(self):
+        def prepare_mutations(self):
             pass
 
         def run(self, mode, **_):

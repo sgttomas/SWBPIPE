@@ -149,6 +149,10 @@
     try {
       if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
+      if (step.choice) {
+        if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
+        await call("native_smoke_choose", {path: step.choice.path});
+      }
       if (step.click !== undefined) await click(step.click);
       if (step.enter !== undefined) await change(step.enter, false);
       if (step.select !== undefined) await change(step.select, true);
@@ -164,6 +168,11 @@
           progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };
       }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");
+      if (step.choice) {
+        const remaining = await call("native_smoke_clear_choices");
+        if (remaining !== 0) throw Error("The product did not use the file choice");
+        outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
+      }
       if (step.read !== undefined) outcome.observed.push(read(step.read));
     } catch (error) {
       outcome.error = String(error?.message ?? error);
