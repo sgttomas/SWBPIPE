@@ -45,7 +45,13 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
-    for results, code in ((needs(), 0), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
+    complete = needs()
+    complete["numerical"]["outputs"] = {
+        kind + "_" + side: f"{side}:{A}:{B}:" + value
+        for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
+    }
+    monkeypatch.setenv("HEAD_SHA", B)
+    for results, code in ((complete, 0), (needs(), 1), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
                           (needs(repository_regressions="cancelled"), 1), (needs(safety="skipped"), 1),
                           (needs(safety="failure"), 1), (needs(numerical="failure"), 1),
                           (needs(numerical="skipped"), 1), (needs(numerical="cancelled"), 1),
@@ -436,11 +442,15 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     assert "product/crates/units/" in full.stderr and "product/window/tables/" in full.stderr
     results = {name: {"result": "success"} for name in jobs["harness"]["needs"]}
     results["changes"]["outputs"] = {"mode": "product"}
+    results["numerical"]["outputs"] = {
+        kind + "_" + side: f"{side}:{base}:{head}:" + value
+        for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
+    }
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
     def verdict():
         return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
-                              env={**env, "RESULTS": json.dumps(results)}, capture_output=True).returncode
+                              env={**env, "HEAD_SHA": head, "RESULTS": json.dumps(results)}, capture_output=True).returncode
 
     assert verdict() == 0
     results["assurance"]["result"] = "failure"
