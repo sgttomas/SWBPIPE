@@ -212,6 +212,11 @@ def line(node):
     return node.start_point.row + 1
 
 
+def interrupt_expression(original):
+    # Why: Replacing the whole expression with a throw would infer never at its callers.
+    return b'([true][0]?(()=>{throw new Error("interrupted")})():(' + original + b'))'
+
+
 class Source:
     def __init__(self, path: str, data: bytes, added: frozenset[int], folder: Path, *, head: str):
         self.path = path
@@ -240,6 +245,7 @@ class Source:
         self.return_sites = defaultdict(list)
         self.fallback = {}
         self.ordinary = set()
+        self.changed_imports = set()
         self.data.decode("utf-8")
         root, self.templates = expression_tree(self.path, self.data, self.added)
         self.visit(root, None)
@@ -275,6 +281,27 @@ class Source:
                                            start - self.data.rfind(b"\n", 0, start), label=label))
         self.alternatives = info.get("alternatives", {})
         self.finish(info["returns"])
+        if self.changed_imports and len(self.changed_imports) == len(self.sites) and not self.mutants:
+            self.import_trials(info.get("imports", []))
+
+    def import_trials(self, bindings):
+        """A changed provider can affect each callable binding even with no changed function bodies."""
+        def row(pos):
+            return self.data.count(b"\n", 0, pos) + 1
+
+        providers = set()
+        trials = []
+        for declaration, specifier, name, last, module, end, replacement, interruption in bindings:
+            if not 0 <= declaration <= specifier <= name < last <= module < end <= len(self.data):
+                raise ValueError(f"{self.path}: invalid import span")
+            if self.lines.isdisjoint(range(row(specifier), row(last - 1) + 1)) and row(module) not in self.lines:
+                continue
+            providers.add(declaration)
+            trials.append(Mutant(name, end, replacement.encode(), row(name),
+                                 name - self.data.rfind(b"\n", 0, name), interruption,
+                                 "interrupt imported function" if interruption else "replace imported function"))
+        if providers == self.changed_imports:
+            self.mutants.extend(trials)
 
     def finish(self, inferred=None):
         self.syntax_count = len(self.mutants)
@@ -324,8 +351,8 @@ class Source:
                     else:
                         value = None
                 if not value or value == original:
-                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte,
-                                               b'panic!("interrupted")' if self.rust else b'(()=>{throw Error()})()',
+                    changed = b'panic!("interrupted")' if self.rust else interrupt_expression(original)
+                    self.mutants.append(Mutant(expr.start_byte, expr.end_byte, changed,
                                                line(expr), expr.start_point.column + 1, True))
                 else:
                     self.mutants.append(Mutant(expr.start_byte, expr.end_byte, value,
@@ -627,6 +654,8 @@ class Source:
         row = min(rows)
         self.lines.update(rows)
         mode, target = site
+        if target.type == "import_statement":
+            self.changed_imports.add(target.start_byte)
         key = (mode, target.id)
         if key not in self.sites:
             code = self.hit("line", row, mode)
@@ -646,7 +675,10 @@ class Source:
         if not self.rust and owner is None:
             return
         start, end = target.start_byte, target.end_byte
-        if mode == "statement" or target.type in {"block", "statement_block"}:
+        if not self.rust and mode == "body" and target.type.endswith("_statement"):
+            # Why: A single loop or conditional body can include a return or a terminating semicolon.
+            replacement = b'{if([true][0]){throw new Error("interrupted");}' + self.data[start:end] + b"}"
+        elif mode == "statement" or target.type in {"block", "statement_block"}:
             start += int(target.type in {"block", "statement_block"})
             end = start
             # Why: A statically unreachable body loses narrowing in TypeScript and suppresses Rust diagnostics.
@@ -661,9 +693,7 @@ class Source:
                 replacement = (b'{if ::core::hint::black_box(true){panic!("interrupted");} '
                                + self.data[start:end] + b"}")
             else:
-                # Why: Replacing the whole expression with a throw would infer never at its callers.
-                replacement = (b'([true][0]?(()=>{throw new Error("interrupted")})():('
-                               + self.data[start:end] + b'))')
+                replacement = interrupt_expression(self.data[start:end])
         self.fallback[owner] = Mutant(start, end, replacement, line(node), node.start_point.column + 1, True)
 
     def counter_step(self, node):

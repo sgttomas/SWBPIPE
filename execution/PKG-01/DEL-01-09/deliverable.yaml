@@ -4,6 +4,7 @@ code_paths:
   - product/checks/assurance.py
   - product/checks/assurance_*.py
   - product/checks/assurance_types.mjs
+  - product/checks/node-reporter.mjs
   - product/checks/test_assurance*.py
   - product/checks/ASSURANCE.md
   - tools/validation/execution_boundary.py
@@ -26,8 +27,13 @@ needs:
   - from: DEL-01-02
     condition: >-
       Run the tests selected for the changed units and consumers (AC-001 to
-      AC-003), including the checks of the checks when applicable, through
-      its shared Cargo test commands and result reader. Keep each package's
+      AC-003), including the checks of the checks when applicable, using
+      the shared result readers. For a changed window source, per-file
+      counts from the full successful Node run may identify a group to
+      try first on mutations. Require the same files and passing counts
+      in a separate unmodified run taking at most 20 seconds and at most
+      half the mutation time limit. A pass on a mutation continues to
+      the original plan. Use the shared Cargo commands. Keep each package's
       configured profile in every full run. For mutation, a package can
       also name default integration tests it supports at level 0. Try a
       changed quick group at level 0 only if every target in it is named

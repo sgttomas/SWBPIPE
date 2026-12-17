@@ -212,11 +212,14 @@ It tests each occurrence individually, starting from the original bytes.
 - A TypeScript nullish choice normally tries logical OR, grouped to
   keep a surrounding chain legal. When OR would keep the same present
   values, the trial evaluates the left operand once but supplies
-  `undefined` to the choice, forcing its fallback. This applies to
-  object and literal string types that admit no falsy primitive, and to
-  strings falling back to the empty string. The compiler checks whether
-  a type accepts zero, empty text, false or zero BigInt. In particular
-  `{}` can accept all four. A trial still has to compile and fail a test.
+  `undefined` to the choice, forcing its fallback. A generic argument
+  preserves the context for literal tags and callback parameters. The
+  compiler checks each object type, intersection of object types, literal
+  or template literal for whether it admits zero, empty text, false or
+  zero BigInt. For example, `{}` can accept all four but `object` does
+  not. The trial also forces the fallback for booleans defaulting to
+  false and strings defaulting to empty text. A trial still has to
+  compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
   by a required property with distinct string tags. The same rule covers
   `typeof` on a simple identifier whose type is exactly `string | number`.
@@ -241,11 +244,24 @@ It tests each occurrence individually, starting from the original bytes.
   trials separately when a value replacement
   is unavailable. Rust and TypeScript expression interruptions retain
   the original expression for type inference. In TypeScript a fresh
-  single-element array supplies a true condition at runtime. This lets
+  single-element array supplies a true condition at runtime. A single
+  statement under a conditional or loop gets its own block. This lets
   the compiler check the original branch and narrow values after guards
   even though the interruption always throws first. Calls that catch the
   exception and still pass cannot establish detection. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
+- When all changed executable sites in a TypeScript file are imports
+  and no other mutation applies, exercise each changed named function
+  binding. Changing the module path selects all such bindings in the
+  declaration. The trial keeps the real import under a fresh local name
+  and supplies a function with the original type at the consumer. It
+  returns a simple replacement value or omits the action for a void
+  call. When no such value is available, the trial throws on use and
+  counts as an interruption only. This requires a single call signature
+  without type parameters, predicates, constructors or extra properties.
+  If a changed import has no suitable binding the file still lacks
+  mutation evidence and the run fails. The normal compile and test
+  verdicts apply to every trial.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after
   selection is a check failure. A failing child test with its reported

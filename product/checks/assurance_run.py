@@ -132,7 +132,13 @@ def outcome(result, admitted=None, *, complete=True, failure=False):
 def window_files(cwd, result):
     """Separate the file counts from the normal verdict of the same successful Node run."""
     first, _, verdict_text = result.stdout.partition(b"\n")
-    rows = json.loads(first)
+    if not verdict_text:
+        # Why: A rejected run writes just the verdict. The standard reader must diagnose that line.
+        return {}
+    try:
+        rows = json.loads(first)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("invalid Node file population") from error
     if not isinstance(rows, list):
         raise ValueError("invalid Node file population")
     files = {}

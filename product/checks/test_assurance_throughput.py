@@ -842,7 +842,23 @@ def test_node_file_evidence_requires_unique_local_paths_and_counts(tmp_path):
     name = str(tmp_path / "dist/fee.test.js")
     pair = [name, 3]
     assert read([pair]) == {"dist/fee.test.js": 3}
+    for broken in (b"not-json", b"\xff\xfe"):
+        result = subprocess.CompletedProcess([], 0, broken + b"\nSWBPIPE node 1\n", b"")
+        with pytest.raises(ValueError, match="invalid Node file population"):
+            assurance_run.window_files(tmp_path, result)
     for data in [{}, [1], [[name]], [[None, 3]], [["relative", 1]], [pair, pair],
                  [[name, True]], [[name, -1]], [[str(tmp_path.parent / "other.test.js"), 1]]]:
         with pytest.raises(ValueError):
             read(data)
+
+
+@pytest.mark.parametrize("name, reason", [
+    ("balance", "missing or unsuccessful node result"),
+    ("skipped", "unexpected additional test result: skipped skipped or pending"),
+])
+def test_a_skipped_node_test_still_names_the_missing_clean_verdict(tmp_path, name, reason):
+    suite, _, _ = window_plan(tmp_path)
+    test = suite.product / "window/tables/fee.test.ts"
+    test.write_text(test.read_text() + f'\ntest.skip("{name}",()=>{{}});\n')
+    with pytest.raises(ValueError, match=reason):
+        suite.run("clean")

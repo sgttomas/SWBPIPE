@@ -29,13 +29,18 @@ function constant(type) {
 }
 
 function orKeepsPresentValues(checker, type, fallback) {
+  while (ts.isParenthesizedExpression(fallback)) fallback = fallback.expression;
   const parts = type.isUnion() ? type.types : [type];
   const present = parts.filter(t => !(t.flags & nullable));
   const falsy = [checker.getStringLiteralType(""), checker.getNumberLiteralType(0), checker.getFalseType(),
     checker.getBigIntLiteralType({negative: false, base10Value: "0"})];
   return present.length > 0 && present.every(t => {
-    if (t.flags & flags.StringLike && ts.isStringLiteral(fallback) && fallback.text === "") return true;
-    return (t.flags & (flags.Object | flags.StringLiteral)) && !falsy.some(v => checker.isTypeAssignableTo(v, t));
+    if (t.flags & flags.StringLike && ts.isStringLiteralLike(fallback) && fallback.text === "") return true;
+    if (t.flags & flags.BooleanLike && fallback.kind === ts.SyntaxKind.FalseKeyword) return true;
+    const object = flags.Object | flags.NonPrimitive;
+    const candidate = (t.flags & (object | flags.Literal | flags.TemplateLiteral)) ||
+      (t.isIntersection() && t.types.every(part => part.flags & object));
+    return candidate && !falsy.some(v => checker.isTypeAssignableTo(v, t));
   });
 }
 
@@ -55,7 +60,34 @@ function inspect(source, checker, bytes) {
   const start = node => offset(node.getStart(source));
   const end = node => offset(node.end);
   const value = node => node.getText(source);
-  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}};
+  const info = {digest: createHash("sha256").update(bytes).digest("hex"), returns: {}, edits: {}, logical: {}, alternatives: {}, initializers: {}, controls: {}, imports: []};
+  function importedFunctions(node) {
+    const clause = node.importClause;
+    const refs = clause?.namedBindings;
+    if (clause?.isTypeOnly || !refs || !ts.isNamedImports(refs)) return;
+    for (const item of refs.elements) {
+      if (item.isTypeOnly) continue;
+      const type = checker.getTypeAtLocation(item.name);
+      const signatures = type.getCallSignatures();
+      if (signatures.length !== 1 || type.getConstructSignatures().length || type.getProperties().length) continue;
+      const [signature] = signatures;
+      if (signature.typeParameters?.length || checker.getTypePredicateOfSignature(signature)) continue;
+      const result = checker.getReturnTypeOfSignature(signature);
+      const substitute = result.flags & flags.Void ? "void 0" : freshValue(result);
+      const name = value(item.name);
+      const pos = start(item.name);
+      let alias = "__swbpipeImported" + pos;
+      while (source.text.includes(alias)) alias += "_";
+      // Why: Keep the real provider and its type, changing just this consumer's binding.
+      const renamed = item.propertyName ? alias : name + " as " + alias;
+      const suffix = bytes.subarray(end(item.name), end(node)).toString("utf8");
+      const annotation = /\.[cm]?tsx?$/.test(source.fileName) ? ": typeof " + alias : "";
+      const body = substitute ?? '{throw new Error("interrupted");}';
+      const replacement = renamed + suffix + ";const " + name + annotation + " = () => " + body + ";";
+      info.imports.push([start(node), start(item), pos, end(item), start(node.moduleSpecifier), end(node),
+                         replacement, substitute === null]);
+    }
+  }
   function replace(site, node, replacement, label) {
     info.edits[start(site)] = [start(node), end(node), replacement, label];
   }
@@ -172,6 +204,7 @@ function inspect(source, checker, bytes) {
     return false;
   }
   function visit(node) {
+    if (ts.isImportDeclaration(node)) importedFunctions(node);
     if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword) recordTag(node);
     if (ts.isFunctionLike(node) && node.body) {
       const signature = checker.getSignatureFromDeclaration(node);
@@ -220,8 +253,11 @@ function inspect(source, checker, bytes) {
       const rightType = checker.getTypeAtLocation(right);
       if (op === "??") {
         if (orKeepsPresentValues(checker, leftType, right)) {
-          // Why: Read the original value once and retain its inferred type while forcing the fallback.
-          replace(token, node, "([(" + value(left) + "), void 0][1] ?? (" + value(right) + "))", "always use fallback");
+          // Why: The generic parameter carries the surrounding type back to callbacks and literal choices.
+          const read = /\.[cm]?tsx?$/.test(source.fileName)
+            ? "(<T,>(_value:T|null|undefined):T|undefined=>void 0)(" + value(left) + ")"
+            : "[(" + value(left) + "), void 0][1]";
+          replace(token, node, "(" + read + " ?? (" + value(right) + "))", "always use fallback");
         } else {
           // Why: A surrounding nullish expression cannot mix with an unparenthesised logical OR.
           replace(token, node, "((" + value(left) + ") || (" + value(right) + "))", "?? to ||");
