@@ -540,7 +540,13 @@ def test_only_the_mutated_unit_and_its_readers_get_shortcuts_but_every_unit_can_
         *starts, featured, *(test for test in plan if test != featured)]
     assert suite.tests == [(product, argv) for argv in plan]
 
+def support_rebuild(product, name="quick"):
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write('[package.metadata.swbpipe]\nordinary-rebuild = ' + json.dumps([name]) + '\n')
+
+
 def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(product):
+    support_rebuild(product)
     commands = Recorder()
     origin = "product/crates/a/src/lib.rs"
     suite = Suite(product, commands, True, {"crates/a"}, set(),
@@ -571,6 +577,7 @@ def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(prod
 
 
 def test_a_changed_target_must_pass_its_own_control_with_the_same_population(product):
+    support_rebuild(product)
     quick = product / "crates/a/tests/quick.rs"
     commands = Recorder()
     origin = "product/crates/a/src/lib.rs"
@@ -590,6 +597,7 @@ def test_a_changed_target_must_pass_its_own_control_with_the_same_population(pro
 
 
 def test_a_slow_ordinary_control_does_not_change_the_quick_plan(product, monkeypatch):
+    support_rebuild(product, "slow")
     commands = Recorder()
     suite = Suite(product, commands, True, {"crates/a"}, set(),
                   changed_paths={"product/crates/a/tests/slow.rs"})
@@ -604,6 +612,7 @@ def test_a_slow_ordinary_control_does_not_change_the_quick_plan(product, monkeyp
     assert list(suite.stops(origin)) == original
 
 def test_assessment_only_adds_the_checked_rebuild_for_mutation(product, tmp_path):
+    support_rebuild(product)
     from product.checks.assurance import evaluate
     from product.checks.assurance_source import Source
 
@@ -626,6 +635,7 @@ def test_assessment_only_adds_the_checked_rebuild_for_mutation(product, tmp_path
 
 
 def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchanged_test(product):
+    support_rebuild(product)
     target = "tests/quick.rs"
     original = "product/crates/a/" + target
     registry = [{"package": "a", "target": target, "test": "manual", "reason": "on request",
@@ -651,6 +661,101 @@ def test_the_rebuild_checks_the_launched_exclusions_and_never_promotes_an_unchan
     with pytest.raises(ValueError, match="unsuccessful Cargo test"):
         suite.prepare_mutations()
     assert not suite.rebuilds
+
+@pytest.mark.parametrize("failure", ["control", "mutation", "slow"])
+def test_an_optimised_target_does_not_implicitly_support_an_ordinary_rebuild(product, failure):
+    """A level-2 test can overflow its stack, abort or run too slowly at level 0."""
+    probe = {
+        "control": "assert_eq!(depth(10_000_000, 0), 10_000_000);",
+        "mutation": "let n = if a::value() < 0 { 10_000_000 } else { 10 }; assert_eq!(depth(n, 0), n);",
+        "slow": "let total = (0..500_000_000u64).fold(0u64, u64::wrapping_add); assert_eq!(total, 124999999750000000);",
+    }[failure]
+    write(product, {
+        "crates/a/tests/quick.rs": """
+fn depth(n: u32, count: u32) -> u32 {
+    if n == 0 { count } else { depth(n - 1, count + 1) }
+}
+#[test] fn sign() {
+    """ + probe + """
+    assert!(a::value() > 0);
+}
+""",
+        "crates/a/tests/slow.rs": "#[test] fn additional() { assert_eq!(a::value(), 1); }\n",
+    })
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    original = [argv for _, argv in suite.stops(origin)]
+    commands.calls.clear()
+    if failure == "slow":
+        commands.test = 1
+    suite.prepare_mutations()
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "-1 }"))
+    assert suite.run("mutant", origin=origin) is True
+    assert cargo_runs(commands) == [[*original[0], "--no-run"], original[0]]
+    assert not suite.rebuilds
+
+@pytest.mark.parametrize("setting", ['"quick"', '[]', '[""]', '[1]', '["quick", "quick"]',
+                                     '["quick"]\ntest-optimised = false'])
+def test_an_ordinary_rebuild_is_a_distinct_list_for_an_optimised_package(product, setting):
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write("[package.metadata.swbpipe]\nordinary-rebuild = " + setting + "\n")
+    with pytest.raises(ValueError, match="invalid ordinary-rebuild"):
+        workspace.cargo_tests(product, "crates/a", all_features=True)
+
+
+@pytest.mark.parametrize("name", ["absent", "a", "gated", "disabled"])
+def test_only_default_integration_tests_can_be_named_for_the_extra_profile(product, name):
+    support_rebuild(product, name)
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write('[features]\nextra = []\n[[test]]\nname = "gated"\nrequired-features = ["extra"]\n'
+                       '[[test]]\nname = "disabled"\ntest = false\n')
+    write(product, {"crates/a/tests/gated.rs": "#[test] fn gated() {}\n",
+                    "crates/a/tests/disabled.rs": "#[test] fn disabled() {}\n"})
+    with pytest.raises(ValueError, match="ordinary-rebuild needs default integration tests"):
+        workspace.native_graph(product)
+
+
+def test_an_undeclared_neighbour_keeps_the_whole_changed_group_on_its_original_profile(product):
+    support_rebuild(product)
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(),
+                  changed_paths={"product/crates/a/tests/quick.rs", "product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    assert not commands.calls
+    first = next(suite.stops("product/crates/a/src/lib.rs"))[1]
+    assert first == [*suite.defaults["crates/a"], "--test", "quick", "--test", "slow"]
+
+
+def test_a_timeout_in_a_declared_extra_command_fails_and_identifies_the_profile(product):
+    support_rebuild(product, "slow")
+    commands = Recorder()
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/slow.rs"})
+    assert suite.run("clean") == [2, 1]
+    commands.test = .5
+    with pytest.raises(ValueError, match="level 0.*timed out"):
+        suite.prepare_mutations()
+    assert not suite.rebuilds
+
+def test_an_unreported_mutation_in_a_declared_group_fails_at_the_named_profile(product):
+    support_rebuild(product)
+    commands = Recorder()
+    origin = "product/crates/a/src/lib.rs"
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    suite.prepare_mutations()
+    assert len(suite.rebuilds) == 1
+    (product / "crates/a/src/lib.rs").write_text(LIB.replace("1 }", "std::process::exit(13) }"))
+    commands.calls.clear()
+    with pytest.raises(ValueError, match="a level 0 rebuild: cargo mutation produced no valid test outcome"):
+        suite.run("mutant", origin=origin)
+    runs = cargo_runs(commands)
+    assert len(runs) == 2 and runs[-1] == next(iter(suite.rebuilds.values()))
+    assert not suite.detectors
+
 
 def window_plan(tmp_path):
     from product.checks.assurance_source import Source

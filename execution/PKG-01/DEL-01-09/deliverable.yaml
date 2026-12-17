@@ -27,9 +27,15 @@ needs:
     condition: >-
       Run the tests selected for the changed units and consumers (AC-001 to
       AC-003), including the checks of the checks when applicable, through
-      its shared Cargo test commands and result reader, which give each
-      package the same profile in every run and admit no ignored test but
-      its registered inherited exclusions (REQ-001).
+      its shared Cargo test commands and result reader. Keep each package's
+      configured profile in every full run. For mutation, a package can
+      also name default integration tests it supports at level 0. Try a
+      changed quick group at level 0 only if every target in it is named
+      and the same command has passed on the unmodified source within the
+      quick test limits, with matching target names and passing counts.
+      A pass on a mutation continues to the configured commands. In every
+      run admit no ignored test but the registered inherited exclusions
+      (REQ-001).
   - from: DEL-01-03
     condition: >-
       Locate product code by the independent roots and the separate

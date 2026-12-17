@@ -255,16 +255,22 @@ It tests each occurrence individually, starting from the original bytes.
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration
   targets in this group first, then all other quick targets.
-  For a package normally built at level 2 the checker first tries
-  rebuilding just those changed integration targets at level 0. This
-  saves the cost of optimising the package on each edit when the same
-  tests run quickly without optimisation. The exact level 0 command
-  must pass on unmodified source with the same target names and passing
-  counts, including a check of the inherited exclusions for those targets.
-  Its test run must take at most 20 seconds and at most half the mutant
-  time limit to be used on mutations. A slower control leaves the original
-  order alone. If the level 0 run does not detect a mutation, the original
-  level 2 group still runs, followed by the other quick targets. After
+  A package normally built at level 2 can also declare default integration
+  tests it supports at level 0. For example, the results package sets
+  `ordinary-rebuild = ["reading"]` under `[package.metadata.swbpipe]`.
+  A test that depends on optimisation for its stack or running time should
+  keep the original profile. Unless every changed target in the quick
+  group is named, the checker uses only its configured commands.
+
+  For a declared group the checker first builds and runs the exact level 0
+  command on unmodified source. It must pass with the same target names,
+  passing counts and inherited exclusions for those targets. A passing
+  run longer than 20 seconds or half the mutant time limit leaves the
+  original order alone. Otherwise each mutation can try that group
+  at level 0 before paying for optimisation. A pass continues to the
+  original level 2 group. A reported test failure detects that mutation.
+  A failed control, failed build, timeout or invalid report at either
+  level fails the check. The remaining quick targets follow. After
   these it can try one extra integration target per unit before the
   full plan. Among changed targets outside the quick group that passed
   tests within 20 seconds in the clean default build, it tries the last

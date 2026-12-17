@@ -227,6 +227,7 @@ class Suite:
             metadata = json.loads(commands.require(
                 product, ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"]))
             self.targets = _targets(metadata)
+            self.ordinary_targets = {p["name"]: workspace.cargo_profiles(p)[1] for p in metadata["packages"]}
             self.target = Path(metadata["target_directory"])
         else:
             for unit in self.units:
@@ -333,14 +334,21 @@ class Suite:
             if tuple(default[-profile:]) != workspace.OPTIMISED:
                 continue
             expected, flags, _ = self.quick_groups(unit)
-            if not flags:
+            # Why: Optimising can remove recursion or long loops. Never assume the ordinary build is usable.
+            if not flags or set(flags[1::2]) - self.ordinary_targets[inherited.package(default)]:
                 continue
             command = [*default[:-profile], *workspace.ORDINARY, *flags]
-            report, seconds = self.execute(self.product, command, "rebuild", complete=False)
+            report, seconds = self.rebuild(command, "rebuild")
             if sorted((name, ran) for name, _, ran in report.harnesses) != sorted(expected.items()):
                 raise ValueError(f"{unit}: changed test population in the ordinary rebuild")
             if seconds <= FIRST_STOP and 2 * seconds <= self.commands.mutant:
                 self.rebuilds[(*default, *flags)] = command
+
+    def rebuild(self, command, mode, origin=None):
+        try:
+            return self.execute(self.product, command, mode, complete=False, origin=origin)
+        except ValueError as error:
+            raise ValueError(f"{inherited.package(command)} level 0 rebuild: {error}") from error
 
     def stops(self, origin):
         """Prioritize the mutation's own unit and its direct and indirect readers."""
@@ -436,7 +444,11 @@ class Suite:
                     return True
             if self.native and origin:
                 for cwd, test in self.stops(origin):
-                    if self.execute(cwd, test, mode, complete=False, origin=origin):
+                    if test in self.rebuilds.values():
+                        detected = self.rebuild(test, mode, origin)
+                    else:
+                        detected = self.execute(cwd, test, mode, complete=False, origin=origin)
+                    if detected:
                         return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
