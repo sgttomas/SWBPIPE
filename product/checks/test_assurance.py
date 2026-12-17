@@ -558,6 +558,41 @@ def test_export_ignores_replacement_objects_and_local_git_overrides(tmp_path, mo
         assert (tmp_path / "copy" / path).read_bytes() == (trial / path).read_bytes()
 
 
+def test_host_pressure_is_not_a_mutation_detection(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="grant"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    command = ["cargo", "test", "--offline", "--lib"]
+    commands = Commands()
+    lib.write_text('#[test] fn solve() { assert_eq!(2 + 1, 3); }')
+    assert count(commands.run(tmp_path, command), "cargo") == 1
+    lib.write_text('#[test] fn solve() { Err::<(), _>("Memory unavailable: PressureElevated { level: Warning }").unwrap(); }')
+    refused = commands.run(tmp_path, command)
+    assert refused.returncode == 101 and b"solve ... FAILED" in refused.stdout
+    remembered = []
+    for complete in (True, False):
+        with pytest.raises(ValueError, match="memory pressure"):
+            killed(refused, "cargo", complete=complete, on_failure=remembered.append)
+    assert not remembered
+    lib.write_text('#[test] fn solve() { println!("PressureElevated control"); assert_eq!(2 - 1, 3); }')
+    changed = commands.run(tmp_path, command)
+    assert killed(changed, "cargo", on_failure=remembered.append)
+    assert len(remembered) == 1
+
+
+@pytest.mark.parametrize("detail", [
+    b'Memory unavailable: PressureElevated { level: Critical }',
+    b'resource_refusal: Some(PressureElevated { level: Warning })',
+    b'"resource_refusal":{"kind":"pressure_elevated","level":"warning"}',
+    b'"resource_refusal": Object {"kind": String("pressure_elevated"), "level": String("critical")}',
+])
+def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
+    report = (b"running 1 test\ntest solve ... FAILED\n\nfailures:\n" + detail
+              + b"\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    with pytest.raises(ValueError, match="memory pressure"):
+        killed(subprocess.CompletedProcess([], 101, report, b""), "cargo")
+
+
 def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
     (tmp_path / "Cargo.toml").write_text('[package]\nname="example"\nversion="0.0.0"\nedition="2024"\n')
     (tmp_path / "src").mkdir()
