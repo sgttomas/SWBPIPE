@@ -149,9 +149,12 @@ class ResultReaderTests(unittest.TestCase):
         with (TemporaryDirectory() as folder, patch.object(numerical.os,"chdir"),
               patch.object(numerical.replay,"recorded",return_value={"requests":1}),
               patch.object(numerical.live,"present_metadata"),patch.object(numerical,"freeze"),
+              patch.object(numerical,"ThreadPoolExecutor") as pool,
               patch.object(numerical,"run") as run):
             trace = Path(folder) / "reads"
-            def exercise(*args, prepared):
+            def exercise(*args, prepared, reader_pool):
+                pool.assert_called_once_with(max_workers=2)
+                self.assertIs(reader_pool, pool.return_value.__enter__.return_value)
                 self.assertEqual(prepared, Path(folder) / "inputs" / "large")
                 trace.write_text("4 2 4\n")
                 return {"observed_requests": 2}

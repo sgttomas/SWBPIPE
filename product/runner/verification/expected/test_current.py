@@ -1,9 +1,12 @@
 """Single-build controls for reference identity, failures and population parity."""
 
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from fractions import Fraction
-from unittest.mock import patch
+from hashlib import sha256
+from threading import Event
+from unittest.mock import Mock, patch
 
 from product.reference import comparison
 from product.reference.archive import encode, identity
@@ -26,6 +29,71 @@ def reading(request, value):
 
 
 class CurrentTests(unittest.TestCase):
+    def test_reader_checks_complete_sets_in_order_without_reading_past_a_single_sample(self):
+        requests = [{"model": {"project": {"id": name}}} for name in ("one", "two", "three")]
+        items = [dict(id=identity(r), request=r, group="G1", packages=["example"]) for r in requests]
+        inventory = [dict(items[0], group=None), items[0], dict(items[1], packages=["other"]), *items[1:]]
+        replies = [encode([{}, {"Ok": {"key": r["id"], "status": {"mechanics": "MECHANICS_SOLVED"}}}])
+                   for r in items]
+        release = Event()
+        completed = []
+
+        def invoke(command, *, data):
+            self.assertEqual(command, "value")
+            index = [encode(request) for request in requests].index(data)
+            if index == 0:
+                self.assertTrue(release.wait(5))
+            completed.append(index)
+            if index == 1:
+                release.set()
+            return replies[index]
+
+        tool = Mock(earlier=False)
+        tool.invoke.side_effect = invoke
+        with (
+            patch.object(live, "inventory", return_value=inventory),
+            patch.object(live, "translate", side_effect=lambda raw: raw),
+            patch.object(live, "builds", [tool]),
+            patch.object(live, "observed", {}),
+            ThreadPoolExecutor(max_workers=2) as pool,
+            patch.object(live, "reader_pool", pool),
+        ):
+            values = list(live.all_pairs({"example"}))
+            self.assertEqual(completed, [1, 0, 2])
+            self.assertEqual([(item["id"], value["key"]) for item, value in values],
+                             [(item["id"], item["id"]) for item in items])
+            self.assertEqual(live.observed, {item["id"]: sha256(reply).hexdigest()
+                                             for item, reply in zip(items, replies, strict=True)})
+            completed.clear()
+            sample, reading = next(live.pairs({"example"}))
+            self.assertEqual((sample, reading["key"]), (items[0], items[0]["id"]))
+        self.assertEqual(completed, [0])
+
+    def test_reader_cannot_skip_a_failed_or_unsolved_probe(self):
+        items = [dict(id=str(i), group="G1", packages=["example"]) for i in range(3)]
+        good = encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}])
+        bad = encode([{}, {"Ok": {"status": {"mechanics": "MODEL_INCOMPLETE"}}}])
+        for failure, message in ((ValueError("probe failed"), "probe failed"), (bad, "1 no longer solves")):
+            with (
+                self.subTest(message=message),
+                patch.object(live, "inventory", return_value=items),
+                patch.object(live, "regenerate", side_effect=lambda item, side: item["id"]),
+                patch.object(live, "observed", {}),
+                patch.object(live, "builds", [Mock()]) as builds,
+                ThreadPoolExecutor(max_workers=2) as pool,
+                patch.object(live, "reader_pool", pool),
+            ):
+                def invoke(command, *, data):
+                    if data == encode("1"):
+                        if isinstance(failure, Exception):
+                            raise failure
+                        return failure
+                    return good
+                builds[0].invoke.side_effect = invoke
+                with self.assertRaisesRegex(ValueError, message):
+                    list(live.all_pairs({"example"}))
+                self.assertEqual(list(live.observed), ["0"])
+
     def test_no_history_or_decisions(self):
         expected = reading("id", 10)
         actual = reading("id", 10.3)
