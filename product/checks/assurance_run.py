@@ -17,6 +17,12 @@ from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict
 # Why: Targets this quick in total in the clean run cost little to try before the whole plan.
 FIRST_STOP = 20
 
+# Why: The desktop can refuse memory at command admission or report the refusal on a worker outcome.
+HOST_PRESSURE = re.compile(
+    rb'(?:Memory unavailable:\s*|resource_refusal:\s*Some\(\s*)PressureElevated\b'
+    rb'|"resource_refusal"\s*:\s*(?:Object\s*)?\{\s*"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
+)
+
 
 class Commands:
     def __init__(self, budget=18000, *, build=1800, test=1800, mutant=1800):
@@ -167,6 +173,8 @@ def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
         except ValueError:
             report = None
         if report and result.returncode and report.failed:
+            if any(HOST_PRESSURE.search(stream.replace(br'\"', b'"')) for stream in (result.stdout, result.stderr)):
+                raise ValueError("host memory pressure during Rust mutation test")
             if on_failure is not None and report.failed_harness is not None:
                 on_failure(report.failed_harness)
             return True

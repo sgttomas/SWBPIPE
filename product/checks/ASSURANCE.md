@@ -254,7 +254,11 @@ It tests each occurrence individually, starting from the original bytes.
   including a suspected equivalent. A compiler rejection or timeout after
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
-  compilation failures cannot earn detection credit.
+  compilation failures cannot earn detection credit. A failing Cargo
+  report that names the desktop's elevated memory pressure refusal at
+  command admission or in a worker outcome also stops the check. The
+  host may have refused a solve independently of the change. That run
+  supplies neither a detection nor a test target to try first later.
 - For a Rust mutant the first targets are whole targets in its unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration
