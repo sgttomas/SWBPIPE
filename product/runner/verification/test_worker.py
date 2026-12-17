@@ -93,8 +93,8 @@ class NativeComparison(unittest.TestCase):
                 self.assertEqual(pool.call_args.kwargs["max_tasks_per_child"], 1)
                 self.assertEqual(pool.call_args.kwargs["mp_context"].get_start_method(), "spawn")
                 programs = ["head"] if transfer else ["base", "head"]
-                self.assertEqual(desktop.call_args_list,
-                                 [call(temp/role, temp/(role + "-app")) for role in programs])
+                self.assertCountEqual(desktop.call_args_list,
+                                      [call(temp/role, temp/(role + "-app")) for role in programs])
                 self.assertEqual(assess.call_args_list[0], call(reports["base"], reports["head"], "fixed", transfer=transfer))
                 for check in [refusals, recovery]:
                     if transfer:
@@ -117,6 +117,39 @@ class NativeComparison(unittest.TestCase):
                     self.assertNotIn("result_reader", answer)
                 for check in [annular, supplemental, assess]:
                     self.assertEqual(check.call_count, len(roles)-1)
+
+    def test_each_pair_of_release_builds_can_overlap_and_no_failed_build_can_be_credited(self):
+        root, temp = Path("root"), Path("scratch")
+        for failure in ("base-build", "head-build", "base-app", "head-app", "reader-build"):
+            with self.subTest(failure=failure), ExitStack() as stack:
+                runners, applications = Barrier(2, timeout=5), Barrier(2, timeout=5)
+
+                def build(source, destination):
+                    role = source.name
+                    if role != "reader":
+                        pair = applications if destination.name.endswith("-app") else runners
+                        pair.wait()
+                    if destination.name == failure:
+                        raise ValueError(f"failed {failure}")
+                    return destination
+
+                def stub(obj, name, **kwargs):
+                    return stack.enter_context(patch.object(obj, name, **kwargs))
+
+                stub(numerical.prepare, "export")
+                stub(numerical.prepare, "compile_runner", side_effect=build)
+                stub(worker, "compile_app", side_effect=build)
+                stub(generate, "generate", return_value=temp / "inputs" / "large")
+                stub(numerical.extraction, "closing", return_value=False)
+                stub(numerical.numbers, "introduced", return_value=False)
+                stub(numerical, "separate")
+                stub(numerical.result_reader, "instrument", return_value=temp / "reader" / "trace")
+                stub(numerical, "ProcessPoolExecutor")
+                assess = stub(numerical, "assess")
+                with self.assertRaisesRegex(ValueError, f"failed {failure}"):
+                    numerical.verify(root, temp, "old", "new", False, "fixed",
+                                     through_worker=(True, True), read_results=True)
+                assess.assert_not_called()
 
     def test_generation_overlaps_builds_and_its_failure_stops_the_comparison(self):
         barrier = Barrier(2, timeout=5)
