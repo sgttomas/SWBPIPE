@@ -111,6 +111,37 @@ fn reader() {
     assert cargo_runs(suite.commands) == [[*default, "--no-run"], default]
 
 
+def test_timeout_in_a_remembered_integration_test_cannot_earn_a_library_detection(product):
+    manifest = product / "crates/b/Cargo.toml"
+    write(product, {
+        "crates/b/Cargo.toml": manifest.read_text() + '\n[features]\ndesktop = []\n',
+        "crates/b/src/lib.rs": SOURCE,
+        "crates/b/tests/next.rs": """
+#[test] fn basic() { assert!(b::value() > 0); }
+#[test] #[cfg(feature="desktop")]
+fn previous() {
+    assert_ne!(b::value(), 2);
+    if b::value() == 3 { std::thread::sleep(std::time::Duration::from_secs(30)); }
+}
+""",
+    })
+    suite = Suite(product, Recorder(mutant=12), True, {"crates/b"}, set(), changed_paths={ORIGIN, ENTRY})
+    assert suite.run("clean") == [1, 3]
+    suite.prepare_mutations()
+    lib = product.parent / ORIGIN
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 2 }"))
+    assert suite.run("mutant", origin=ORIGIN)
+    assert suite.feature_detectors[ORIGIN][-3:] == ["--all-features", "--test", "next"]
+    lib.write_text(SOURCE.replace("{ 1 }", "{ 3 }"))
+    suite.commands.calls.clear()
+    with pytest.raises(ValueError, match="--all-features --test next timed out"):
+        suite.run("mutant", origin=ORIGIN)
+    assert not suite.feature_detectors
+    assert not any("--all-targets" in cmd for cmd in cargo_runs(suite.commands))
+    # Why: The separate control can detect this fault. It cannot excuse a timed-out command in the actual search.
+    assert suite.execute(product, suite.tests[1][1], "mutant")
+
+
 def test_a_reader_outside_the_mutated_package_cannot_supply_a_feature_shortcut(product):
     manifest = product / "crates/b/Cargo.toml"
     write(product, {

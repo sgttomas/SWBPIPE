@@ -39,7 +39,13 @@ needs:
       changed quick group at level 0 only if every target in it is named
       and the same command has passed on the unmodified source within the
       quick test limits, with matching target names and passing counts.
-      A pass on a mutation continues to the configured commands. In every
+      A pass on a mutation continues to the configured commands. After the
+      default shortcuts, the next mutation of the same Rust file may try
+      the all-features target that detected the preceding mutation in that
+      file. Use only the changed package's library or changed integration
+      tests at the configured profile. Require the same target and passing
+      count in a separate unmodified run, with both measurements within
+      the quick test limits. A pass continues to the full plan. In every
       run admit no ignored test but the registered inherited exclusions
       (REQ-001).
   - from: DEL-01-03
