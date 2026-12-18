@@ -189,4 +189,5 @@ def replay(binary, folder=DATA):
                       row["checked"].get("refusal", ""), flush=True)
         report["displays"] = compare_numbers(invoke, lines(folder / "display.jsonl.gz"))
         report["shear"] = compare_shear(invoke, lines(folder / "shear.jsonl.gz"))
+        report["shear"] += compare_shear(invoke, lines(folder / "material-shear.jsonl.gz"))
     return report
