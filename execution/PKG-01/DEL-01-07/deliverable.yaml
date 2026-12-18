@@ -20,6 +20,8 @@ code_paths:
   - tools/validation/execution_boundary.py
   - tools/software_workflow/documentation_ci.py
   - tools/software_workflow/numerical_outputs.py
+  - tools/software_workflow/assurance_outputs.py
+  - tools/software_workflow/test_assurance_outputs.py
   - tools/software_workflow/test_documentation_ci.py
   - tools/software_workflow/test_hosted_ci_workflows.py
   - tools/software_workflow/test_repository_checks.py

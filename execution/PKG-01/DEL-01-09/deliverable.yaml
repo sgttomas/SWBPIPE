@@ -7,6 +7,8 @@ code_paths:
   - product/checks/node-reporter.mjs
   - product/checks/test_assurance*.py
   - product/checks/ASSURANCE.md
+  - tools/software_workflow/assurance_outputs.py
+  - tools/software_workflow/test_assurance_outputs.py
   - tools/validation/execution_boundary.py
 needs:
   - from: DEL-01-10

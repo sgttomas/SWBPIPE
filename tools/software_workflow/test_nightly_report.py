@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 import nightly_report
+from test_assurance_outputs import PARTS, copy_publisher, outputs as assurance_reports
 
 A, B = "a" * 40, "b" * 40
 REPO = "o/r"
@@ -46,11 +47,14 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     complete = needs()
+    complete["assurance"]["outputs"] = assurance_reports("schedule")
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
         for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
     }
     monkeypatch.setenv("HEAD_SHA", B)
+    monkeypatch.setenv("BASE_SHA", "")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     for results, code in ((complete, 0), (needs(), 1), (needs(workspace="failure"), 1), (needs(workspace="skipped"), 1),
                           (needs(repository_regressions="cancelled"), 1), (needs(safety="skipped"), 1),
                           (needs(safety="failure"), 1), (needs(numerical="failure"), 1),
@@ -419,11 +423,13 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     assurance = jobs["assurance"]
     assert "env" not in assurance
     [step] = [s for s in assurance["steps"] if "product.checks.assurance " in s.get("run", "")]
-    assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1"}
+    assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1",
+                           "ASSURANCE_PART": "${{ matrix.part }}"}
     assert workflow["env"]["BASE_SHA"].endswith("|| github.event.before }}")
     env = {k: os.environ[k] for k in ("HOME", "PATH", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR") if k in os.environ}
     env.update(EVENT="push", GIT_NO_LAZY_FETCH=step["env"]["GIT_NO_LAZY_FETCH"])
     base = trial.seed(root, tmp_path)
+    copy_publisher(root, tmp_path)
     shutil.copytree(root / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
     earlier = trial.fixture(tmp_path, "mutation")
@@ -431,30 +437,52 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     head = trial.commit(tmp_path)
 
     def check(before):
-        return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, text=True,
-                              env={**env, "BASE_SHA": before, "HEAD_SHA": head}, capture_output=True)
+        from tempfile import TemporaryDirectory
+        outputs, errors = {}, []
+        with TemporaryDirectory() as folder:
+            for part in PARTS:
+                output = Path(folder) / part
+                result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, text=True,
+                                        env={**env, "BASE_SHA": before, "HEAD_SHA": head, "ASSURANCE_PART": part,
+                                             "GITHUB_OUTPUT": str(output)}, capture_output=True)
+                if result.returncode:
+                    assert "survivor" in result.stderr and not output.exists(), result.stderr
+                    errors.append(result.stderr)
+                else:
+                    [line] = output.read_text().splitlines()
+                    key, value = line.split("=", 1)
+                    assert key == part and json.loads(value)["part"] == part
+                    outputs[part] = value
+                if before == earlier:
+                    assert result.returncode == 0, result.stderr
+                    assert json.loads(result.stdout)["mode"] == "not-applicable"
+        return outputs, "\n".join(errors)
 
-    last_only = check(earlier)
-    assert last_only.returncode == 0, last_only.stderr
-    assert json.loads(last_only.stdout)["mode"] == "not-applicable"
-    full = check(base)
-    assert full.returncode != 0 and "survivor" in full.stderr, full.stderr
-    assert "product/crates/units/" in full.stderr and "product/window/tables/" in full.stderr
+    last_only, errors = check(earlier)
+    assert not errors and set(last_only) == set(PARTS)
+    full, errors = check(base)
+    assert "product/crates/units/" in errors and "product/window/tables/" in errors
+    assert len(full) < len(PARTS)
     results = {name: {"result": "success"} for name in jobs["harness"]["needs"]}
     results["changes"]["outputs"] = {"mode": "product"}
-    results["numerical"]["outputs"] = {
-        kind + "_" + side: f"{side}:{base}:{head}:" + value
-        for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
-    }
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
-    def verdict():
+    def verdict(before, reports):
+        results["assurance"]["outputs"] = reports
+        results["numerical"]["outputs"] = {
+            kind + "_" + side: f"{side}:{before}:{head}:" + value
+            for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
+        }
         return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
-                              env={**env, "HEAD_SHA": head, "RESULTS": json.dumps(results)}, capture_output=True).returncode
+                              env={**env, "HEAD_SHA": head, "BASE_SHA": before, "GITHUB_EVENT_NAME": "push",
+                                   "RESULTS": json.dumps(results)}, capture_output=True).returncode
 
-    assert verdict() == 0
+    assert verdict(earlier, last_only) == 0
+    assert verdict(base, last_only) == 1
+    assert verdict(base, full) == 1
     results["assurance"]["result"] = "failure"
-    assert verdict() == 1
+    assert verdict(earlier, last_only) == 1
+    assert verdict(base, full) == 1
     failed = job(assurance["name"], "failure", [(step["name"], "failure")])
     history = History(runs=[run(9, sha=head)], jobs={(9, 1): [failed]})
     reconcile(monkeypatch, history)
