@@ -1,6 +1,8 @@
 //! One projection supplies both the displayed table and its native CSV stream.
 use super::{frame::Field, query::axes_label, Column, Held, Identity, Query};
-use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol};
+use open_pipe_stress_units::{
+    canonical_unit, convert_for_dimension, unit_by_symbol, Dimension, UnitError,
+};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 
@@ -99,6 +101,28 @@ fn write_line(
     output.write_all(line.as_bytes()).map_err(|e| e.to_string())
 }
 
+fn si_reading(
+    value: Option<f64>,
+    dimension: Dimension,
+    symbol: &str,
+) -> Result<(Option<f64>, &'static str), String> {
+    // Why: A failed conversion must refuse the whole page or export without unwinding the session lock.
+    let target =
+        canonical_unit(dimension).ok_or_else(|| UnitError::UnresolvedDimension.to_string())?;
+    let source = unit_by_symbol(symbol, dimension).map_err(|error| error.to_string())?;
+    let unit = target.definition().symbol;
+    let Some(number) = value else {
+        return Ok((None, unit));
+    };
+    let converted = convert_for_dimension(number, dimension, source, target)
+        .map_err(|error| error.to_string())?;
+    if !converted.is_finite() {
+        return Err("The converted result is outside the display range".into());
+    }
+    // Why: Adding a zero origin during a linear conversion can discard the sign of zero.
+    Ok((Some(if number == 0.0 { number } else { converted }), unit))
+}
+
 impl Held {
     pub(super) fn quantity(&self, ordinal: usize) -> Result<&str, String> {
         let kind = self.frame.text(ordinal, Field::Kind)?;
@@ -116,24 +140,10 @@ impl Held {
 
     fn display_row(&self, ordinal: usize, units: DisplayUnits) -> Result<TableRow, String> {
         let (row, definition, unit) = self.checked_row(ordinal)?;
-        let mut symbol = row.unit.as_str();
-        let mut value = row.value;
-        if let (DisplayUnits::Si, Some(dimension)) = (units, unit.physical()) {
-            let target = canonical_unit(dimension)
-                .expect("All declared physical dimensions have a canonical unit");
-            symbol = target.definition().symbol;
-            if let Some(number) = row.value {
-                let source = unit_by_symbol(&row.unit, dimension)
-                    .expect("Units are checked on registration");
-                let converted = convert_for_dimension(number, dimension, source, target)
-                    .expect("The frame holds finite values of the declared dimension");
-                if !converted.is_finite() {
-                    return Err("The converted result is outside the display range".into());
-                }
-                // Why: Adding a zero origin during a linear conversion can discard the sign of zero.
-                value = Some(if number == 0.0 { number } else { converted });
-            }
-        }
+        let (value, symbol) = match (units, unit.physical()) {
+            (DisplayUnits::Si, Some(dimension)) => si_reading(row.value, dimension, &row.unit)?,
+            _ => (row.value, row.unit.as_str()),
+        };
         let source = row
             .value
             .map(|n| format!("{n} {}", row.unit))
@@ -216,5 +226,30 @@ impl Held {
             written += 1;
         }
         Ok(written)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_si_conversions_return_the_reason_without_publishing_a_value() {
+        assert_eq!(
+            si_reading(Some(1.), Dimension::Tbd, "mm").unwrap_err(),
+            "dimension is unresolved"
+        );
+        assert_eq!(
+            si_reading(Some(1.), Dimension::Length, "N").unwrap_err(),
+            "N is not in the catalog for length"
+        );
+        assert_eq!(
+            si_reading(Some(f64::INFINITY), Dimension::Length, "mm").unwrap_err(),
+            "quantity must be finite, got inf"
+        );
+        assert_eq!(
+            si_reading(None, Dimension::Length, "mm").unwrap(),
+            (None, "m")
+        );
     }
 }

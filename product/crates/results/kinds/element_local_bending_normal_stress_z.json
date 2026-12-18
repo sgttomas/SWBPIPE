@@ -12,6 +12,7 @@
   "section": "published_basis",
   "sign": "The signed bending term follows the section moment about local Z on the stated face. Positive normal stress is tension.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "element_local_bending_normal_stress_z",

@@ -554,6 +554,8 @@ sys.exit(2)
 
         def inspect(inputs, tools, families, *, prepared, reader_pool=None):
             self.assertIsNotNone(reader_pool)
+            # Why: Both request threads can be waiting for their own direct comparisons.
+            self.assertIsNot(reader_pool, tools[0].workers.direct)
             with (patch.object(live, "requests", return_value=iter(models)),
                   patch.object(live, "regenerate", side_effect=lambda item, _: item["request"]),
                   patch.object(live, "readings_for", side_effect=lambda item, rows: rows),

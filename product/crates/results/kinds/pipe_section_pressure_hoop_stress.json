@@ -12,6 +12,7 @@
   "section": "published_basis",
   "sign": "Circumferential tension is positive at the reported station and surface or toroidal cut.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "pipe_section_pressure_hoop_stress",
