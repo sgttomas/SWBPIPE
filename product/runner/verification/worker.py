@@ -89,7 +89,8 @@ class Host:
             for line in self.proc.stdout:
                 _, marker, reply = line.partition(b"SWBPIPE_OBSERVATION ")
                 if marker:
-                    self.replies.put(reply.rstrip())
+                    # Why: A trailing tab still declares a route, even if its result bytes are missing.
+                    self.replies.put(reply.rstrip(b"\r\n"))
         finally:
             self.replies.put(None)
 
@@ -110,7 +111,7 @@ class Host:
         reply = answer.partition(b" ")[2]
         route, separator, payload = reply.partition(b"\t")
         if separator:
-            require(route in ((b"typed",) if self.typed else (b"session", b"refusal")) and payload,
+            require(route in ((b"typed",) if self.typed else (b"session", b"refusal")) and payload.strip(),
                     f"invalid worker route at revision {self.revision}")
             self.routes[route.decode("ascii")] += 1
             reply = payload

@@ -93,7 +93,9 @@ When the result reader, its kind declarations, its library entry, its
 crate manifest, the native publication comparison, archived page or array
 replay, the observer, the numerical replay or comparison driver or the
 reference suite's dispatch or probe scheduling code changes,
-a third export repeats both comparisons. At most two release builds run
+a third export repeats both comparisons. The path selection lives in
+`product/checks/result_selection.py`. It queries the Git diff and sends
+only the decision to the numerical comparison. At most two release builds run
 at once. The base and head runners use separate exports and targets.
 While the generator runs, each runner build uses half the remaining
 processor count after allowing one for generation, rounded down with

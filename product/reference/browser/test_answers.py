@@ -19,6 +19,17 @@ from .compare import DATA, bits, compare_document, compare_numbers, compare_shea
 
 
 class EarlierReadings(unittest.TestCase):
+    def test_rows_without_a_basis_keep_their_page_positions_but_do_not_enter_an_array(self):
+        key = ("case", "cold", "element_local_axial_force")
+        number = bits(-0.0)
+        values = [(0, number, 0), (1, number, 0), (0, number, 0), (1, number, 0)]
+        check = partial(readback.check_arrays, "trial", values, keys=[None, key])
+        self.assertEqual(check([[*key, [[1, number], [3, number]]]]),
+                         Counter(arrays=1, indexed=2, unindexed=2))
+        for ordinals in ([0, 1], [0, 1, 2, 3], [1, 2], [1], [True, 3]):
+            with self.subTest(ordinals=ordinals), self.assertRaisesRegex(ValueError, "changed array"):
+                check([[*key, [[ordinal, number] for ordinal in ordinals]]])
+
     def test_the_reader_cannot_append_an_unreferenced_answer_or_reuse_it_later(self):
         header = {"source": "source", "origin": ["trial", "row"], "binding": {"id": "test"}}
         answer = {"ok": True, "complete_metadata": True}

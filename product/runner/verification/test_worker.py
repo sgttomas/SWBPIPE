@@ -375,6 +375,21 @@ class NativeComparison(unittest.TestCase):
                     self.assertFalse(host.routes)
                 host.close()
 
+    def test_a_route_without_a_payload_cannot_become_an_untagged_reply(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        for typed, route in [(False, b"session"), (False, b"refusal"), (True, b"typed")]:
+            for ending in (b"\t\n", b"\t \r\n"):
+                with self.subTest(route=route, ending=ending), patch.object(worker.subprocess, "Popen") as start:
+                    proc = start.return_value
+                    proc.stdout = BytesIO(b"SWBPIPE_OBSERVATION 1 " + route + ending)
+                    proc.stdin = BytesIO()
+                    proc.wait.return_value = 0
+                    host = worker.Host(programs, typed)
+                    with self.assertRaisesRegex(ValueError, "invalid worker route"):
+                        host.solve(b"{}", "sparse_interactive")
+                    self.assertFalse(host.routes)
+                    host.close()
+
     def test_a_direct_or_untagged_recorded_request_cannot_count_as_a_session_solve(self):
         recorded = dict(requests=2, cases=5)
         clean = Counter(session=2)

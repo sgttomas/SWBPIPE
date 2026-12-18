@@ -11,7 +11,7 @@ from threading import Barrier, Event
 
 import pytest
 
-from product.checks import change, gate_trials, selection, structure
+from product.checks import change, gate_trials, result_selection, selection, structure
 
 ROOT = Path(__file__).resolve().parents[2]
 DECL = "product/reference/swbpipe-checks.json"
@@ -447,6 +447,25 @@ def test_a_nested_binding_runs_its_own_tests_and_those_of_its_consumers():
     assert plan.units == {support, mechanics, "runner"}
 
 
+def test_archived_readback_changes_require_the_isolated_reader(tmp_path):
+    git(tmp_path, "init", "-q")
+    (tmp_path / "README.md").write_text("Example")
+    base = commit(tmp_path)
+    reader = tmp_path / "product/reference/browser/readback.py"
+    reader.parent.mkdir(parents=True)
+    reader.write_text("original")
+    added = commit(tmp_path)
+    reader.write_text("changed")
+    edited = commit(tmp_path)
+    reader.unlink()
+    removed = commit(tmp_path)
+    (tmp_path / "README.md").write_text("Revised")
+    docs = commit(tmp_path)
+    for old, new in [(base, added), (added, edited), (edited, removed)]:
+        assert result_selection.selected(tmp_path, old, new)
+    assert not result_selection.selected(tmp_path, removed, docs)
+
+
 def test_solver_reader_is_declared_for_every_live_solver_dependency():
     file = "product/runner/swbpipe-checks.json"
     if not (ROOT / file).exists():
@@ -472,6 +491,7 @@ def test_solver_reader_is_declared_for_every_live_solver_dependency():
     controls = by_id["numerical-comparison.controls"]
     for command in (reader, controls):
         assert command.matches("tools/software_workflow/numerical_outputs.py")
+        assert command.matches("product/checks/result_selection.py")
     runner = ROOT / "product/runner"
     for path in (runner / "Cargo.toml", runner / "tests/preview_physics_admission.rs", *(runner / "src").rglob("*.rs")):
         assert controls.matches(path.relative_to(ROOT).as_posix())
