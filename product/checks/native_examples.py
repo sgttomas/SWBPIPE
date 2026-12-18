@@ -1,4 +1,6 @@
 """Compile the installed Tauri handler and generated window client together."""
+import csv
+import io
 from pathlib import Path
 import json
 import os
@@ -122,7 +124,102 @@ def install_inputs(product):
     workspace.install_window(product)
 
 
+def installed_examples(product, binary):
+    name = "native_ledger_tests::installed_result_examples"
+    trial = subprocess.run([binary, "--exact", name, "--show-output", "--test-threads=1"],
+                           cwd=product, text=True, capture_output=True, timeout=90)
+    lines = trial.stdout.splitlines()
+    prefix = "SWBPIPE_RESULT_EXAMPLES "
+    evidence = [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
+    if (trial.returncode or lines.count(f"test {name} ... ok") != 1 or len(evidence) != 1
+            or not any(line.startswith("test result: ok. 1 passed; 0 failed; 0 ignored;") for line in lines)):
+        raise ValueError(f"Missing installed examples: {trial.stdout[-1200:]} {trial.stderr[-800:]}")
+    return json.loads(evidence[0], object_pairs_hook=native_client.unique)
+
+
+def result_additions():
+    examples = {}
+    for name, label, unit, dimension, place, combine, value in [
+        ("trial_schedule", "Hanger load", "N", "force", "schedule", "separate", 12.5),
+        ("trial_component", "Travel along Y", "mm", "length", "node", "signed_component", -2.25),
+    ]:
+        examples[name] = dict(
+            kind=name, label=label, units={unit: dict(dimension=dimension, family=name)},
+            sign="Positive along model Y.", axes="model", place=place, section="not_applicable", combine=combine,
+            example=dict(id=name + "_example", kind=name, unit=unit, entity_ref=name + "_place", value=value,
+                         basis_ref=dict(ref_type="load_case", ref_id="Example")))
+    return examples
+
+
 class InstalledClient(unittest.TestCase):
+    def check_examples(self, reports, declarations):
+        self.assertEqual(set(reports), set(declarations), "Stale result kinds")
+        for name, expected in declarations.items():
+            item = reports[name]
+            self.assertEqual(item["declaration"], expected, name)
+            rows = [{"ordinal": 0, "row": expected["example"]}]
+            self.assertEqual(item["page"]["rows"], rows, name)
+            self.assertEqual(item["array"]["entries"], rows, name)
+            table = item["table"]
+            self.assertEqual(table["identity"], item["page"]["identity"])
+            self.assertEqual(table["identity"], item["array"]["identity"])
+            shown, = table["rows"]
+            cells = shown["cells"]
+            self.assertEqual((cells[0], cells[7], cells[9], cells[10]),
+                             (expected["label"], expected["example"]["unit"], name, expected["example"]["id"]))
+            self.assertEqual(shown["value"], expected["example"]["value"])
+            self.assertEqual(shown["sign"], expected["sign"])
+            if name == "trial_schedule":
+                self.assertEqual(cells[6], "12.5000")
+            if name == "trial_component":
+                self.assertEqual(cells[6], "-2.25000")
+            self.assertTrue(item["csv"].startswith("\ufeff"))
+            saved = list(csv.reader(io.StringIO(item["csv"][1:], newline=""), strict=True))
+            self.assertEqual(saved, [["Solve", "trial"], ["State", "original"], ["Revision", "1"],
+                                     [label for _, label in table["columns"]], cells], name)
+
+    def exercise_result_kinds(self, product, work):
+        folder = product.parent / native_client.RESULTS
+        original = {item["kind"]: item for item in
+                    (json.loads(path.read_bytes()) for path in folder.glob("*.json"))}
+        additions = result_additions()
+        first, second = additions
+        for name in (first, second, "trial_duplicate"):
+            self.assertNotIn(name, original)
+            self.assertFalse((folder / (name + ".json")).exists())
+        baseline = previous = None
+        # Why: Only result files change between these builds, independently of the service and edit additions.
+        for stage in [(), (first,), (first, second), (second,), (first, second), (first,), ()]:
+            expected = original.copy()
+            for name, item in additions.items():
+                path = folder / (name + ".json")
+                if name in stage:
+                    expected[name] = item
+                    if not path.exists():
+                        path.write_text(json.dumps(item), encoding="utf8")
+                else:
+                    path.unlink(missing_ok=True)
+            if previous is not None:
+                with self.assertRaisesRegex(AssertionError, "Stale result kinds"):
+                    self.check_examples(previous, expected)
+            for incremental in (True, False):
+                binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
+                current = installed_examples(product, binary)
+                self.check_examples(current, expected)
+                if baseline is None:
+                    baseline = current
+                self.assertEqual({key: current[key] for key in original}, baseline)
+                if incremental:
+                    previous = current
+                else:
+                    self.assertEqual(current, previous)
+        duplicate = folder / "trial_duplicate.json"
+        duplicate.write_bytes(next(folder.glob("*.json")).read_bytes())
+        binary = compile_session(product, work / "incremental", True)
+        with self.assertRaisesRegex(ValueError, "Duplicate result kind"):
+            installed_examples(product, binary)
+        duplicate.unlink()
+
     def test_desktop_trials_follow_build_dependencies_and_actual_check_inputs(self):
         name = "product/app/swbpipe-checks.json"
         checks = selection.parse(name, (ROOT / name).read_text(encoding="utf8"))
@@ -143,6 +240,7 @@ class InstalledClient(unittest.TestCase):
         for source in ("generation", "native_examples", "rust_inputs", "selection", "inherited", "model_projections"):
             self.assertTrue(includes(f"product/checks/{source}.py", trial), source)
         self.assertTrue(includes("product/checks/real-window/client.mjs", trial))
+        self.assertTrue(includes(native_client.RESULTS + "additional.json", trial))
         self.assertFalse(includes("product/checks/native_network.py", trial))
         self.assertTrue(includes("product/reference/raw/sources.py", "native-history"))
         self.assertTrue(includes("product/checks/hygiene.py", "native-history"))
@@ -203,6 +301,7 @@ class InstalledClient(unittest.TestCase):
                             self.assertEqual((output / entry).read_bytes(), (previous / entry).read_bytes(), stage)
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
+            self.exercise_result_kinds(product, work)
             module = app / "src/lib.rs"
             original = module.read_text()
             changed = original.replace('#[cfg(feature = "native-smoke")]\nmod native_smoke;', 'mod native_smoke;')

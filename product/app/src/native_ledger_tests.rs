@@ -195,6 +195,47 @@ fn the_packaged_reader_requires_available_utf8_json_and_preserves_the_source_tex
 }
 
 #[test]
+fn installed_result_examples() {
+    use serde_json::json;
+    use swbpipe_results::reader::{Builder, DisplayUnits, Frame, Held, Identity, Query};
+
+    let kinds = crate::Capabilities::installed().unwrap().kinds;
+    let query: Query = serde_json::from_value(json!({"offset": 0, "limit": 1})).unwrap();
+    let mut observed = std::collections::BTreeMap::new();
+    for kind in kinds.declarations() {
+        let example = &kind.example;
+        let mut frame = Builder::new(1).unwrap();
+        frame.push(example.clone()).unwrap();
+        let table = Held::new(
+            Identity {
+                solve: "trial".into(),
+                revision: 1,
+                state: "original".into(),
+            },
+            Frame::open(frame.finish().unwrap()).unwrap(),
+            kinds.clone(),
+        )
+        .unwrap();
+        let page = table.page(&query).unwrap();
+        let array = table
+            .array(example.basis_ref.as_ref().unwrap(), &kind.kind)
+            .unwrap();
+        assert_eq!(&page.rows[0].row, example);
+        assert_eq!(&array.entries[0].row, example);
+        let shown = table.table(&query, DisplayUnits::Stored).unwrap();
+        let mut csv = Vec::new();
+        assert_eq!(table.write_csv(&query, DisplayUnits::Stored, &mut csv).unwrap(), 1);
+        observed.insert(
+            &kind.kind,
+            json!({"declaration": kind, "page": page, "array": array, "table": shown,
+                   "csv": String::from_utf8(csv).unwrap()}),
+        );
+    }
+    assert!(!observed.is_empty());
+    println!("SWBPIPE_RESULT_EXAMPLES {}", json!(observed));
+}
+
+#[test]
 fn the_worker_can_only_report_growth_that_the_pool_has_admitted() {
     use swbpipe_solve_process::Grant;
     let pool = MemoryPool::new(ScriptedHost::normal());
