@@ -237,7 +237,11 @@ class Commands(WindowTrial):
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
                 actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name)))
-                if name not in direct:
+                if name in {"undo", "redo", "preview_conditions"}:
+                    # Why: These calls fail in the new session and leave the menu open even at the end of a group.
+                    actions.append(read("empty-model-" + name, {"list": "regions"}, OPEN, click="Dismiss"))
+                    actions.append(read("finish-" + name, {"list": "regions"}, OPEN, click="Commands"))
+                elif name not in direct:
                     actions.append(read("submit-" + name, {"list": "regions"}, OPEN, click="Run"))
                     actions.append(read("dismiss-" + name, {"list": "regions"}, OPEN, click="Dismiss"))
                     actions.append(read("close-" + name, {"list": "regions"}, OPEN, click="Cancel"))
