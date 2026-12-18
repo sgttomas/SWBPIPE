@@ -1,6 +1,6 @@
 {
   "name": "check_document",
-  "description": "Check a complete current model or inspect earlier document fields without installing either. Select model or earlier_fields as the scope.",
+  "description": "Use model to validate a complete current model. Use earlier_fields only to inspect historical fields. Empty diagnostics there can mean no fields were present. Neither scope opens the document.",
   "handler": "check_document",
   "layers": [
     "window",
