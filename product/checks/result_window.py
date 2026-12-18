@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import tempfile
@@ -65,6 +66,20 @@ def observe_messages(product):
     result""")
 
 
+def storage_report(name, answer):
+    # Why: The reader has one terminal verdict. Check the nested Rust test before reporting its observations.
+    lines = [line for line in answer.splitlines() if line]
+    if (len(lines) != 4 or lines[0] != "running 1 test" or lines[2] != f"test {name} ... ok"
+            or not re.fullmatch(r"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; "
+                                r"[0-9]+ filtered out; finished in [0-9]+(?:\.[0-9]+)?s", lines[3])):
+        raise ValueError(f"Missing result access observations at {name}: {answer[-1000:]}")
+    observation = re.fullmatch(r"Observed one worker frame, ([1-9][0-9]*) rows, [1-9][0-9]* arrays "
+                               r"and streams of ([1-9][0-9]*) and \1 rows", lines[1])
+    if not observation or int(observation[2]) >= int(observation[1]):
+        raise ValueError(f"Invalid result access counts at {name}: {lines[1]}")
+    return lines[1]
+
+
 def observe_storage(product, target):
     """Add passive recorders to a fresh export only, after the ordinary product trials."""
     reader = product / "crates/results/src/reader"
@@ -96,9 +111,21 @@ def observe_storage(product, target):
             "--features", "native-smoke", "--", "--exact", name, "--nocapture"]
     env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(target)), args)
     answer = subprocess.check_output(args, cwd=product, env=env, text=True)
-    if name + " ... ok" not in answer or "test result: ok. 1 passed" not in answer:
-        raise ValueError(f"Missing result access observations at {name}")
-    print(answer)
+    print(storage_report(name, answer))
+
+
+class StorageObservation(unittest.TestCase):
+    def test_only_the_observation_of_the_one_named_passing_test_is_reported(self):
+        observation = "Observed one worker frame, 137 rows, 26 arrays and streams of 14 and 137 rows"
+        report = ("running 1 test\n" + observation + "\ntest sample ... ok\n\n"
+                  "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.32s\n")
+        self.assertEqual(storage_report("sample", report), observation)
+        for old, new in [("running 1 test", ""), ("test sample", "test other"), ("... ok", "... FAILED"),
+                         ("1 passed", "0 passed"), ("0 failed", "1 failed"), ("0 ignored", "1 ignored"),
+                         ("26 arrays", "0 arrays"), ("14 and", "137 and"), ("and 137 rows", "and 136 rows"),
+                         (observation, ""), (observation, observation + "\n" + observation), ("1.32s", "1.32s\nOK")]:
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                storage_report("sample", report.replace(old, new))
 
 
 class ResultWindow(unittest.TestCase):
