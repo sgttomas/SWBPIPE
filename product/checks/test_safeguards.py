@@ -658,7 +658,12 @@ def test_move_history_recomputes_origins_and_keeps_reading_when_space_runs_out(r
         moved["destination"].clear()
         assert history._moved_paths(blobs.edge(first, second), {}, {oid: {"other"}}) == {
             "destination": {"source", "other"}}
+        assert history._side_origins(second, first, {}, blobs) == {"destination": {"source"}}
+        assert history._side_origins(second, first, {oid: {"fork"}}, blobs) == {
+            "destination": {"source", "fork"}}
         blobs._diff_bytes_left = 0
+        # Why: A rename has an observable destination even when the edge cannot be stored.
+        assert history._moved_paths(blobs.edge(second, first), {}, {}) == {"source": {"destination"}}
         expected = blobs.edge(start, first)
         assert history._moved_paths(expected, {}, {}) == {}
         with monkeypatch.context() as patch:
