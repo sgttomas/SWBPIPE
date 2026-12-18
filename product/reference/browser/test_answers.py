@@ -83,9 +83,17 @@ class NativeAnswers(unittest.TestCase):
             refusal = read(unsupported, refused)
             check = readback.compare
             self.assertEqual(check(unsupported, refused, 1, refusal, readings, [], set()), Counter(refused_rows=822))
-            for invalid in [{**refusal, "entries": []}, {**refusal, "refusal": {"ok": True}}]:
+            for invalid in [{**refusal, "entries": []}, {**refusal, "refusal": {"ok": True}},
+                            {**refusal, "native_error": "SOURCE_SCHEMA_VERSION_UNSUPPORTED"},
+                            {k: v for k, v in refusal.items() if k != "native_error"}]:
                 with self.assertRaises(ValueError):
                     check(unsupported, refused, 1, invalid, readings, [], set())
+            for wrong in [{**unsupported, "model": "other"}, {**unsupported, "run": "other"},
+                          {**unsupported, "status": "other"}, {**unsupported, "origin": ["absent", ""]}]:
+                with self.assertRaises(ValueError):
+                    readback.original_header(wrong, len(refused))
+            with self.assertRaises(ValueError):
+                readback.original_header(unsupported, len(refused) - 1)
             answer = read(source, values)
             definitions = []
             jobs = set()

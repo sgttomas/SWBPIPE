@@ -9,12 +9,26 @@ import subprocess
 
 from product.reference.archive import lines
 from .compare import DATA, encode, require
-from .inventory import indices, pinned
+from .inventory import evidence_files, git, indices, pinned, pointer
 
 
 def exact(answer):
     """Keep boolean completeness flags distinct from the integers zero and one."""
     return json.dumps(answer, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def original_header(call, count):
+    """Obtain the unbound witness from the pinned tree independently of the browser answer."""
+    name, location = call["origin"]
+    blob = evidence_files().get(name)
+    require(blob and "entry" not in call, "An unbound source needs its original witness")
+    original = json.loads(git("cat-file", "blob", blob))
+    source = next((item for path, item in pointer(original) if path == location), None)
+    require(isinstance(source, dict) and source.get("document_kind") == "openpipestress.product_preview.mechanics_result"
+            and source["model_ref"] == call["model"] and source["run_id"] == call["run"]
+            and source["status"]["mechanics"] == call["status"] and len(source["results"]) == count,
+            "Wrong original result binding")
+    return {key: value for key, value in source.items() if key != "results"}
 
 
 @contextmanager
@@ -37,6 +51,8 @@ def window_pages(binary, folder):
             def invoke(header, rows):
                 # Why: The native process receives input rows only. It never sees the captured answers.
                 payload = {"context": header, "values": [(slot, bits) for slot, bits, _ in rows]}
+                if header["binding"] is None:
+                    payload["unbound"] = original_header(header, len(rows))
                 child.stdin.write(encode(payload).encode() + b"\n")
                 child.stdin.flush()
                 response = child.stdout.readline()
@@ -56,10 +72,14 @@ def compare(header, values, revision, response, readings, observed, jobs):
     source = header["origin"]
     require(response.get("context") == header, f"{source}: wrong source or binding")
     if header["binding"] is None:
-        require(set(response) == {"context", "count", "refusal"} and response["count"] == len(values),
+        require(set(response) == {"context", "count", "refusal", "native_error"}
+                and type(response["count"]) is int and response["count"] == len(values),
                 f"{source}: an unsupported publication produced a page")
+        require(response["native_error"] == "MECHANICS_RESULT_VERSION_RETIRED",
+                f"{source}: missing native refusal of the retired mechanics result")
         for _, _, answer in values:
-            require(readings[answer] == {"live": response["refusal"]} and response["refusal"]["ok"] is False,
+            require(exact(readings[answer]) == exact({"live": response["refusal"]})
+                    and response["refusal"]["ok"] is False,
                     f"{source}: changed refusal")
         return Counter(refused_rows=len(values))
     require(set(response) == {"context", "identity", "entries", "definitions"}, f"{source}: unexpected reader output")

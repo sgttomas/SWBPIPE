@@ -49,8 +49,11 @@ metadata, references and exact binary64 values.
 
 After reading the page, the test applies the source's pinned vocabulary
 to its returned rows and compares the answers with both live and recorded
-readings. The compatibility adapter refuses a source without a supported
-binding before it can supply any rows. A request with no source is
+readings. For the two producer-less witnesses, the check retrieves the
+original headers from Git. The native metadata reader must reject each
+as a retired mechanics result. Only that reason maps to the earlier
+browser's unsupported-contract response, checked on all 1,644 rows.
+A request with no source is
 accounted for separately. Neither the adapter nor the historical answers
 are available to the installed product. Use the numerical comparison
 to check what the solver itself produces through the replacement reader.

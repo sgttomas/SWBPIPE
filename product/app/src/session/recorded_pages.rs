@@ -14,6 +14,7 @@ use swbpipe_results::semantic_contract as vocabulary;
 struct Input {
     context: Value,
     values: Vec<(usize, String)>,
+    unbound: Option<Value>,
 }
 
 fn template(mut raw: Value) -> Row {
@@ -90,6 +91,33 @@ impl Readings {
     }
 }
 
+fn retired(source: &Value) -> Option<Value> {
+    let reason = vocabulary::for_source_metadata(source).err()?;
+    // Why: The earlier browser exposed one row refusal for this retired producer-less format.
+    (reason == vocabulary::MECHANICS_RESULT_VERSION_RETIRED).then(|| {
+        json!({"native_error":reason,
+            "refusal":{"ok":false,"error":{"code":"SOURCE_SEMANTIC_CONTRACT_UNSUPPORTED","detail":null}}})
+    })
+}
+
+#[test]
+fn only_the_native_refusal_for_the_retired_format_has_the_earlier_row_meaning() {
+    let old = json!({"schema_version":vocabulary::RETIRED_MECHANICS_RESULT_VERSION});
+    let refusal = retired(&old).unwrap();
+    assert_eq!(
+        refusal["native_error"],
+        vocabulary::MECHANICS_RESULT_VERSION_RETIRED
+    );
+    assert_eq!(refusal["refusal"]["ok"], false);
+    for version in [
+        Value::Null,
+        json!("unknown"),
+        json!(vocabulary::MECHANICS_RESULT_VERSION),
+    ] {
+        assert!(retired(&json!({"schema_version":version})).is_none());
+    }
+}
+
 fn observe(
     list: &Capabilities,
     templates: &[Row],
@@ -100,9 +128,17 @@ fn observe(
     let header = &input.context;
     let Some(table) = method(&header["binding"]) else {
         assert!(header["binding"].is_null());
-        return json!({"refusal":{"ok":false,"error":{"code":"SOURCE_SEMANTIC_CONTRACT_UNSUPPORTED","detail":null}},
-            "count":input.values.len(),"context":header});
+        let source = input.unbound.as_ref().unwrap();
+        assert_eq!(source["model_ref"], header["model"]);
+        assert_eq!(source["run_id"], header["run"]);
+        assert_eq!(source["status"]["mechanics"], header["status"]);
+        let mut refusal =
+            retired(source).expect("The native reader must refuse the original header");
+        refusal["count"] = json!(input.values.len());
+        refusal["context"] = input.context;
+        return refusal;
     };
+    assert!(input.unbound.is_none());
     // Why: The three embedded witnesses supply the publication alone, with no separate input request.
     let state = header
         .get("request")
