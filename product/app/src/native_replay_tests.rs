@@ -386,18 +386,21 @@ fn translated_request_comparison() {
         let (revision, mode, request): (u64, String, Value) =
             serde_json::from_str(&line.unwrap()).unwrap();
         assert!(PreviewSolverMode::from_wire(&mode).is_some());
-        let solve = |(jobs, reader): &(
-            SolveJobRegistry,
-            mpsc::Receiver<crate::SolveJobStatusReport>,
-        )| {
-            let started = start_preview_mechanics_job(
+        let start = |jobs: &SolveJobRegistry| {
+            start_preview_mechanics_job(
                 jobs,
                 revision,
                 format!("request-{revision}"),
                 &request,
                 &mode,
             )
-            .unwrap();
+            .unwrap()
+        };
+        let finish = |(jobs, reader): &(
+            SolveJobRegistry,
+            mpsc::Receiver<crate::SolveJobStatusReport>,
+        ),
+                      started: crate::SolveJobStartReceipt| {
             let report = reader
                 .recv_timeout(std::time::Duration::from_secs(600))
                 .unwrap();
@@ -422,9 +425,11 @@ fn translated_request_comparison() {
                 Err(report.error_message.unwrap())
             }
         };
-        let actual = solve(&native);
-        let reply = if let Some(oracle) = &reference {
-            match (actual, solve(oracle)) {
+        // Why: Both workers take the same immutable input and have independent queues and grants.
+        let pending = reference.as_ref().map(|oracle| (oracle, start(&oracle.0)));
+        let actual = finish(&native, start(&native.0));
+        let reply = if let Some((oracle, receipt)) = pending {
+            match (actual, finish(oracle, receipt)) {
                 (Ok(saved), Ok(prior)) => {
                     let text = published::compare(&saved, prior.context(), kinds.clone());
                     format!("{{\"Ok\":{text}}}")

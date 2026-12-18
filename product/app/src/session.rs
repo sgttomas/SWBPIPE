@@ -703,6 +703,10 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     .sources
                     .get(id)
                     .ok_or("Solved source is no longer held")?;
+                let state = source.state_id();
+                if held.state != state {
+                    return Err("Result belongs to a different model state".into());
+                }
                 if service.handler == Handler::SolvedRecord {
                     let mut detail = views::details(source, *revision, args)?;
                     detail["current"] = Value::Bool(current);
@@ -718,7 +722,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
                     return crate::publication::read(
                         &held,
-                        &source.state_id(),
                         current,
                         &self.0.list.kinds,
                         service.handler,
@@ -727,7 +730,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 }
                 Ok(value(Outcome {
                     solve: id,
-                    state: Some(source.state_id()),
+                    state: Some(state),
                     revision: *revision,
                     current,
                     report: &status,

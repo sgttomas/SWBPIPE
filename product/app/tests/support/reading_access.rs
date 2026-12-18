@@ -58,6 +58,22 @@ fn check_page(data: &Held, query: &Query, keys: &[&str]) {
     let absent = (0..data.len()).find(|i| !expected.contains(i)).unwrap();
     extra.push(Read::Row(absent));
     assert!(!allowed(&extra, &expected, keys));
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let displayed = data.table(query, units).unwrap();
+        assert_eq!(
+            displayed
+                .rows
+                .iter()
+                .map(|cell| cell.ordinal)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        let reads = observed::events();
+        assert!(
+            allowed(&reads, &expected, keys),
+            "{query:?} {units:?} {reads:?}"
+        );
+    }
 }
 
 fn check_reads(data: &Held, places: &BTreeMap<(String, String, String), Vec<usize>>) {
