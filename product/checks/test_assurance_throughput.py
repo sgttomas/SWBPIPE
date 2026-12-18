@@ -912,3 +912,56 @@ def test_a_skipped_node_test_still_names_the_missing_clean_verdict(tmp_path, nam
     test.write_text(test.read_text() + f'\ntest.skip("{name}",()=>{{}});\n')
     with pytest.raises(ValueError, match=reason):
         suite.run("clean")
+
+
+def test_private_error_interruption_runs_its_own_complete_command_before_rebuilding_readers(product, tmp_path, monkeypatch):
+    from product.checks.assurance import evaluate
+    from product.checks.assurance_source import Source
+
+    # Why: Only the library exercises the error arm. Its tests together exceed the quick group.
+    code = LIB + """pub fn check(s: Result<i32,i32>) -> Result<i32,String> { s.map_err(|e| e.to_string()) }
+#[test] fn failed_conversion() {
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(check(Err(7)),Err(String::from("7")));
+}
+"""
+    write(product, {"crates/a/src/lib.rs": code,
+                    "crates/a/tests/quick.rs": "#[test] fn good() { assert_eq!(a::check(Ok(3)),Ok(3)); }\n",
+                    "crates/a/tests/slow.rs": "#[test] fn earlier() { assert!(a::value() > 0); }\n"})
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", .4)
+    origin = "product/crates/a/src/lib.rs"
+    source = Source(origin, code.encode(), frozenset([2]), tmp_path / "hits", head="candidate")
+    commands = Recorder()
+    changed = {"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"}
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    results = []
+    assert evaluate(suite, [source], True, results) == []
+    assert [r["outcome"] for r in results] == ["killed", "interrupted"]
+    assert suite.timings["a", "src/lib.rs"][0] >= .5
+    assert "src/lib.rs" not in suite.quick("a")
+    plan = [test for _, test in suite.tests]
+    own, reader = plan
+    quick = [*own, "--test", "quick"]
+    consumer = [*reader, "--test", "next"]
+    assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [
+        *plan, *plan, quick, quick, own]
+    assert (product / "crates/a/src/lib.rs").read_text() == code
+    commands.calls.clear()
+    assert not suite.run("mutant", origin=origin, interruption=True)
+    assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [quick, own, consumer, reader]
+    assert [cmd for _, cmd in suite.tests] == plan
+    commands.calls.clear()
+    assert not suite.run("mutant", origin=origin)
+    assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [
+        quick, consumer, [*own, "--test", "slow"], *plan]
+
+
+def test_a_quick_or_empty_library_and_a_slow_consumer_keep_their_original_places(product):
+    suite = Suite(product, Commands(), True, {"crates/a"}, set())
+    origin = "product/crates/a/src/lib.rs"
+    for duration, ran in [(0., 1), (100., 0)]:
+        suite.timings = {("a", "src/lib.rs"): (duration, ran), ("a", "tests/quick.rs"): (1., 1),
+                         ("b", "src/lib.rs"): (90., 1), ("b", "tests/next.rs"): (1., 1)}
+        expected = list(suite.stops(origin))
+        assert len(expected) == 2 and all(cmd not in suite.defaults.values() for _, cmd in expected)
+        assert list(suite.stops(origin, interruption=True)) == expected

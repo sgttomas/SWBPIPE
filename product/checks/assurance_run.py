@@ -425,7 +425,7 @@ class Suite:
         except ValueError as error:
             raise ValueError(f"{inherited.package(command)} level 0 rebuild: {error}") from error
 
-    def stops(self, origin):
+    def stops(self, origin, *, interruption=False):
         """Prioritize the mutation's own unit and its direct and indirect readers."""
         own = self.owners(origin)
         affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
@@ -441,6 +441,14 @@ class Suite:
                 if trial := self.rebuilds.get(tuple(original)):
                     yield self.product, trial
                 yield self.product, original
+            # Why: Only an inline test may reach a private error arm. Rebuilding every reader first
+            # can exhaust the comparison budget before the owning library runs.
+            if interruption and unit in own and "--lib" not in others and any(
+                name == package and ran and self.targets.get((name, path)) == ["--lib"]
+                for (name, path), (_, ran) in self.timings.items()
+            ):
+                yield self.product, argv
+                continue
             if previous and (flags := self.regression(unit, previous)):
                 remembered.append((self.product, [*argv, *flags]))
             if others:
@@ -514,7 +522,7 @@ class Suite:
                 raise ValueError(f"{command}: an unmodified run of {seconds:.0f}s leaves no margin within the "
                                  f"{self.commands.mutant:g}s mutant limit")
 
-    def run(self, mode, *, origin=None):
+    def run(self, mode, *, origin=None, interruption=False):
         """Run the whole plan; a mutant stops at its first detection, trying fast first stops before the plan."""
         if not self.native:
             self.build(mode)
@@ -526,8 +534,11 @@ class Suite:
                     return True
             if self.native and origin:
                 previous = self.feature_detectors.pop(origin, None)
-                for cwd, test in self.stops(origin):
-                    if test in self.rebuilds.values():
+                for cwd, test in self.stops(origin, interruption=interruption):
+                    if test in self.defaults.values():
+                        detected = self.execute(cwd, test, mode, origin=origin)
+                        plan = [row for row in plan if row != (cwd, test)]
+                    elif test in self.rebuilds.values():
                         detected = self.rebuild(test, mode, origin)
                     else:
                         detected = self.execute(cwd, test, mode, complete=False, origin=origin)
