@@ -177,7 +177,9 @@ attached before each child becomes the worker. The operating system's
 writable open calls must agree with its path records. The outside-open
 control creates an empty file in a separate test directory.
 
-The network check uses four disposable builds. The unmodified build
+The network check assembles the product window for all four disposable
+builds. It requires the window to display revision 1 on opening and
+revision 4 after the edit, solve and subsequent change. The unmodified build
 must make no outside connection. The two native controls open a TCP
 connection to example.com on port 443 before receiving model data.
 The web control permits that origin only in the disposable configuration
