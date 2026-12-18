@@ -264,6 +264,30 @@ fn malformed_service_arguments_cannot_be_reinterpreted_by_a_handler() {
     for (handler, args, expected) in [
         (Handler::Weight, json!({}), "Name the pipes in the plan"),
         (Handler::Batch, json!({}), "Supply a batch of changes"),
+        (Handler::CanonicalValue, json!({}), "Missing text"),
+        (Handler::CheckDocument, json!({}), "Missing text"),
+        (
+            Handler::CheckDocument,
+            json!({"text":"{}"}),
+            "Missing scope",
+        ),
+        (Handler::PreviewConditionSource, json!({}), "Missing text"),
+        (
+            Handler::DisplayNumbers,
+            json!({}),
+            "Supply a list of numbers",
+        ),
+        (Handler::DeriveShearModulus, json!({}), "Missing unit"),
+        (
+            Handler::DeriveShearModulus,
+            json!({"unit":"Pa"}),
+            "Expected a number",
+        ),
+        (
+            Handler::DeriveShearModulus,
+            json!({"unit":"Pa","elastic_modulus":1.0}),
+            "Expected a number",
+        ),
         (
             Handler::UndoChange,
             json!({}),

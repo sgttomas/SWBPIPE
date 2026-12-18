@@ -1,0 +1,12 @@
+{
+  "name": "convert_quantities",
+  "description": "Convert the supplied quantities through the native unit catalogue in request order.",
+  "handler": "convert_quantities",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "items": "array"
+  }
+}

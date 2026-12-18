@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "id": "condition-preview",
+      "argv": ["python3", "-B", "-m", "unittest", "product.reference.browser.test_answers"],
+      "inputs": [
+        "product/reference/browser/**",
+        "product/reference/baseline/**",
+        "product/reference/archive.py",
+        "product/reference/capture/**",
+        "product/reference/raw/**",
+        "product/reference/translator/**",
+        "product/runner/verification/**",
+        "product/app/**",
+        "product/crates/**",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/checks/assurance_run.py",
+        "product/checks/changeset.py",
+        "product/checks/native_*.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/verdict.py",
+        "product/checks/workspace.py",
+        "docs/THIRD_PARTY_NOTICES.md",
+        "fixtures/**"
+      ]
+    }
+  ]
+}

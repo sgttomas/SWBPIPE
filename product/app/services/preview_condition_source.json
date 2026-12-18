@@ -1,0 +1,12 @@
+{
+  "name": "preview_condition_source",
+  "description": "Preview the operating conditions of a supplied comparison document without installing or solving it.",
+  "handler": "preview_condition_source",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "text": "text"
+  }
+}

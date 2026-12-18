@@ -4,7 +4,7 @@ use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
-use crate::{self_weight, solve_command, views};
+use crate::{engineering, self_weight, solve_command, views};
 use open_pipe_stress_operation_applier::editor::{
     Change, Document, Documents, Editor, History, RequestScope, Sources, Travel,
 };
@@ -553,6 +553,24 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 document: open.editor.other(),
             })),
             Handler::Record => views::details(open.editor.model(), open.revision, args),
+            Handler::CanonicalValue => engineering::canonical(text(args, "text")?),
+            Handler::DisplayNumbers => engineering::display(&args["numbers"]),
+            Handler::ConvertQuantities => {
+                Ok(open_pipe_stress_operation_applier::convert_display_quantities(args))
+            }
+            Handler::DeriveShearModulus => engineering::shear(
+                &args["elastic_modulus"],
+                text(args, "unit")?,
+                &args["poisson_ratio"],
+            ),
+            Handler::CheckDocument => {
+                engineering::document(text(args, "text")?, text(args, "scope")?)
+            }
+            Handler::PreviewConditionSource => engineering::preview(text(args, "text")?),
+            Handler::PreviewConditions => {
+                check_revision("model", call.expected.model, open.revision)?;
+                engineering::held(open.editor.model(), open.revision)
+            }
             Handler::Batch | Handler::Preview => {
                 let changes = args["changes"]
                     .as_array()

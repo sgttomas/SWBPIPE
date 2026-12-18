@@ -1,0 +1,13 @@
+{
+  "name": "check_document",
+  "description": "Check a complete current model or inspect earlier document fields without installing either. Select model or earlier_fields as the scope.",
+  "handler": "check_document",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "text": "text",
+    "scope": "text"
+  }
+}

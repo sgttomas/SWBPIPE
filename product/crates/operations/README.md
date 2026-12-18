@@ -597,9 +597,9 @@ or exercise the desktop application.
 All editing goes through the held editor. The earlier 0.9.0 operation
 entry points, approval fields, author restrictions and blanket refusals
 for supported run edits are gone. A caller cannot include a document in
-an edit. The browser build retains its non-editing utilities for the
-window transition. Application sessions, history and assistant tools
-are separate consumers of this list.
+an edit. The desktop obtains number text and shear modulus from this
+native library through the application session. The window, history
+and assistant tools use the same operation declarations.
 
 ## Where the checks live
 

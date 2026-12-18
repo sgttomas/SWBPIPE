@@ -519,8 +519,10 @@ def require_protections(config, action, name, reader, route):
     assert_apple_silicon(checks[1])
     if name == NIGHTLY:
         assert checks[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
-    assert checks[-3].get("run") == "python3 -m pip install pyyaml==6.0.3"
-    assert checks[-2].get("run") == PARSERS
+    assert checks[-4].get("run") == "python3 -m pip install pyyaml==6.0.3"
+    assert checks[-3].get("run") == PARSERS
+    assert checks[-2] == {"name": checks[-2]["name"], "env": {"GIT_NO_LAZY_FETCH": "1"},
+                          "run": 'python3 -B -m product.checks.native_build --head "$HEAD_SHA"'}
     assert checks[-1] == {"name": checks[-1]["name"], "env": ANALYSIS,
                           "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
     revisions = '--head "$GITHUB_SHA"' if name == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'

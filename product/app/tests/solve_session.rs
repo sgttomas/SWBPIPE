@@ -81,6 +81,57 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         let changes = construction()["arguments"].clone();
         assert_eq!(call("check_changes", changes.clone())["model"], 1);
         assert_eq!(call("apply_changes", changes)["model"], 2);
+        let snapshot = s.current().1;
+        let identity = call("canonical_value", json!({"text":snapshot.stored()}));
+        assert_eq!(identity["canonical"], snapshot.stored());
+        assert_eq!(identity["sha256"], snapshot.state_id());
+        assert_eq!(
+            call(
+                "display_numbers",
+                json!({"numbers":[-0.0,1e-7,1_000_000_000_000_000.25]})
+            ),
+            json!(["0", "0.0000001", "1000000000000000.3"])
+        );
+        let offsets = call(
+            "convert_quantities",
+            json!({"items":[
+                {"id":"x","value":1,"from_unit":"in","to_unit":"m","dimension_id":"length"},
+                {"id":"y","value":-1,"from_unit":"ft","to_unit":"m","dimension_id":"length"},
+                {"id":"z","value":25,"from_unit":"mm","to_unit":"m","dimension_id":"length"},
+                {"id":"wrong","value":1,"from_unit":"N","to_unit":"m","dimension_id":"length"}
+            ]}),
+        );
+        for (i, (axis, metres)) in [("x", 0.0254), ("y", -0.3048), ("z", 0.025)]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                offsets["items"][i],
+                json!({"id":axis, "value":metres, "unit":"m", "status":"converted"})
+            );
+        }
+        assert_eq!(offsets["items"][3]["id"], "wrong");
+        assert_eq!(offsets["items"][3]["status"], "unavailable");
+        assert!(offsets["items"][3].get("value").is_none());
+        assert_eq!(s.current().1.stored(), snapshot.stored());
+        let modulus = call(
+            "derive_shear_modulus",
+            json!({"unit":"GPa","elastic_modulus":200.0,"poisson_ratio":0.25}),
+        );
+        assert_eq!(modulus, q(80e9, "Pa"));
+        let report = call(
+            "check_document",
+            json!({"scope":"model","text":snapshot.stored()}),
+        );
+        assert_eq!(report["scope"], "model");
+        assert_eq!(report["report"]["blocking"], false);
+        let preview = call("preview_conditions", json!({}));
+        assert_eq!(preview["revision"], 2);
+        assert_eq!(preview["state"], snapshot.state_id());
+        let projected = snapshot.straight_static_input().unwrap()["model"].to_string();
+        let from_text = call("preview_condition_source", json!({"text":projected}));
+        assert_eq!(preview["resolution"], from_text);
+        assert_eq!(s.current().1.stored(), snapshot.stored());
         let record = call("read_record", json!({"record":"tip","revision":2}));
         assert_eq!(record["record"]["id"], "tip");
         let events = s.subscribe();
@@ -537,6 +588,11 @@ fn both_callers_generate_the_native_weight_plan_from_entered_properties_only() {
     let no_density = command(&incomplete, None, plan, &request(args.clone(), 2)).unwrap();
     assert_eq!(no_density["status"], "blocked");
     assert!(no_density["plan"].is_null());
+    // Why: The two command paths share the same generator. Preserve its complete answers from before the browser removal.
+    assert_eq!(
+        sha256_hex(&canonical_json(&no_density)),
+        "8c6a5e0508a93ac91b4e2b6ee5c8a84e500d99f1bde37b5f55a73eb19dc4769e"
+    );
     assert!(
         command(
             &incomplete,
@@ -561,6 +617,14 @@ fn both_callers_generate_the_native_weight_plan_from_entered_properties_only() {
         let events = session.subscribe();
         for actor in [None, Some(&client)] {
             let answer = command(&session, actor, plan, &request(args.clone(), revision)).unwrap();
+            assert_eq!(
+                sha256_hex(&canonical_json(&answer)),
+                if insulated {
+                    "56cd5e341160feaded49d32ab6d0422e058f2f3b99a56a0a94fe216bdb0a212f"
+                } else {
+                    "e3b8aeac198096f3edd8a442978554c6e79865d6d45485eeac4f12cf744fd099"
+                }
+            );
             assert_eq!(
                 answer,
                 json!({"plan":expected["plan"],"status":"ready","diagnostics":[]})
