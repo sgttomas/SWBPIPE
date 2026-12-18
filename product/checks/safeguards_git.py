@@ -51,12 +51,15 @@ def revisions(event: str, base: str, head: str) -> tuple[str, str]:
 
 class Blobs:
     def __enter__(self):
+        self._diffs = {}
+        self._diff_bytes_left = 8 << 20
         self.process = subprocess.Popen(
             ["git", "--no-replace-objects", "cat-file", "--batch"], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
         return self
 
     def __exit__(self, *error):
+        self._diffs.clear()
         self.process.__exit__(*error)
         if self.process.returncode:
             raise ValueError
@@ -72,6 +75,18 @@ class Blobs:
         if len(data) != int(size) or process.stdout.read(1) != b"\n":
             raise ValueError
         return data
+
+    def edge(self, previous: str, commit: str) -> bytes:
+        # Why: Crossed merges revisit immutable commit pairs with different source names at each fork.
+        key = (previous, commit)
+        if key in self._diffs:
+            return self._diffs[key]
+        raw = git("diff-tree", "-r", "--no-commit-id", "--no-abbrev", "--no-renames", "--raw", "-z",
+                  "--ignore-submodules=none", previous, commit, "--")
+        if len(raw) <= self._diff_bytes_left and len(self._diffs) < 4096:
+            self._diffs[key] = raw
+            self._diff_bytes_left -= len(raw)
+        return raw
 
 
 def _product_input(path: str) -> bool:
@@ -144,10 +159,8 @@ def _common_ancestors(left: str, right: str) -> list[str]:
     return commits
 
 
-def _moved_paths(previous, commit, prior, fork_files):
+def _moved_paths(raw, prior, fork_files):
     # Why: Git calls an overwrite or a swap a modification. Match bytes across the whole edge before moving a name.
-    raw = git("diff-tree", "-r", "--no-commit-id", "--no-abbrev", "--no-renames", "--raw", "-z",
-              "--ignore-submodules=none", previous, commit, "--")
     fields = iter(raw.split(b"\0")[:-1])
     sources, destinations = {}, {}
     current = prior.copy()
@@ -169,7 +182,7 @@ def _moved_paths(previous, commit, prior, fork_files):
     return current
 
 
-def _side_origins(parent: str, published: str, fork_files) -> dict[str, set[str]]:
+def _side_origins(parent: str, published: str, fork_files, blobs: Blobs) -> dict[str, set[str]]:
     # Why: A move can precede both tips of a crossed history, outside the commits under examination.
     rows = git("rev-list", "--reverse", "--topo-order", "--parents", parent, "^" + published)
     moves = {}
@@ -177,7 +190,7 @@ def _side_origins(parent: str, published: str, fork_files) -> dict[str, set[str]
         commit, *parents = row.split()
         origins = {}
         for previous in parents:
-            current = _moved_paths(previous, commit, moves.get(previous, {}), fork_files)
+            current = _moved_paths(blobs.edge(previous, commit), moves.get(previous, {}), fork_files)
             for path, sources in current.items():
                 origins.setdefault(path, set()).update(sources)
         moves[commit] = origins
@@ -220,7 +233,7 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
                 for path, entry in _entries(fork, names).items():
                     fork_files.setdefault(entry.split()[-1], set()).add(path)
         if crossed:
-            for path, sources in _side_origins(parent, published, fork_files).items():
+            for path, sources in _side_origins(parent, published, fork_files, blobs).items():
                 origins[path] = origins.get(path, set()) | sources
     if anchor is None:
         raise ValueError
@@ -242,7 +255,7 @@ def _published_inputs(commit, parents, base, origins, blobs, resolved, published
         # Why: The anchor can itself have renamed the file. Check a single surviving name against the published tree.
         published_moves = {}
         for parent in sides:
-            for path, sources in _side_origins(published, parent, {}).items():
+            for path, sources in _side_origins(published, parent, {}, blobs).items():
                 published_moves.setdefault(path, set()).update(sources)
         for entry in _files(commit, published, blobs, base):
             if not entry.moved or entry.path not in restored:
