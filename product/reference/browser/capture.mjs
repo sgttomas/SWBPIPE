@@ -102,7 +102,7 @@ function scalar(field, unit) {
   return Number(field);
 }
 
-// These reference records use Pa either in the field name or by the source's SI convention.
+// Why: Reference sections without a unit suffix use the source's SI convention for stress.
 async function material(path, pointer, item) {
   const ratio = ["poisson_ratio", "poisson_ratio_exact_route", "nu", "nu_derived", "selected_nu"]
     .find(key => item[key] != null);
