@@ -463,10 +463,7 @@ def trial(item, test, envelopes, mode, counters):
 
 def typed(item, mode):
     data = encode(item["request"])
-    outputs = [
-        subprocess.check_output([base / "typed", mode], cwd=root, input=data, timeout=30)
-        for base, root in zip(live.bins, live.roots)
-    ]
+    outputs = [tool.invoke("typed", mode, data=data, timeout=30) for tool in live.builds]
     require(live.agreed(outputs), f"typed envelopes differ {item['id']} {mode}")
     return list(map(json.loads, outputs))
 

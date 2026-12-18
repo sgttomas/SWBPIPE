@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { prepareTrial } from "./native_trial.mjs";
+import { judgedLaunch } from "./real-window/judged-launch.mjs";
+import { newNonce } from "./real-window/launch-outcome.mjs";
+
+const binary = realpathSync(process.argv[2]);
+const mode = process.argv[3];
+assert.ok(["native-smoke", "default"].includes(mode));
+const program = readFileSync(binary);
+const symbols = execFileSync("nm", ["-j", binary], { maxBuffer: 128 * 1024 * 1024 });
+if (mode === "default") {
+  for (const marker of ["SWBPIPE_NATIVE_SMOKE_", "native_smoke", "take_chosen_path"]) {
+    assert.ok(!program.includes(marker) && !symbols.includes(marker), "Test hook in default binary: " + marker);
+  }
+  process.exit(0);
+}
+for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_assistant", "native_smoke_finish"]) {
+  assert.ok(program.includes(marker), "Test hook missing: " + marker);
+}
+const operations = realpathSync(new URL("../crates/operations/declarations", import.meta.url));
+const files = readdirSync(operations);
+const definitions = files.map(file => JSON.parse(readFileSync(join(operations, file), "utf8")));
+const [node] = definitions.filter(row => row.effect.action === "create" && row.effect.record === "node");
+assert.ok(node);
+const head = createHash("sha256").update(program).digest("hex");
+const fixture = JSON.parse(readFileSync(new URL("../app/tests/fixtures/native-session.json", import.meta.url), "utf8"));
+const launches = [
+  { ending: "quit" },
+  { ending: "quit", action: "quit" },
+  { ending: "kill", edit: true, discard: false },
+  { ending: "quit", action: "window" },
+  { ending: "quit", edit: true, discard: true },
+  { ending: "quit", edit: true, discard: true, action: "window" },
+  { ending: "quit", solve: fixture, discard: true },
+];
+for (const [index, scenario] of launches.entries()) {
+  const base = mkdtempSync(join(realpathSync(tmpdir()), "native-start-"));
+  try {
+    const plan = { nonce: newNonce(), head, launch: index + 1, node, background_session: true, ...scenario };
+    const trial = prepareTrial(binary, base, "session-check", plan);
+    const result = await judgedLaunch({ ...trial, limitMs: 30000 });
+    assert.deepEqual(result.failures, [], JSON.stringify(result));
+    assert.equal(result.report.title, "SWBPIPE");
+    if (plan.solve) {
+      assert.ok(Number.isInteger(result.report.worker) && result.report.worker > 0);
+      assert.notEqual(result.report.worker, result.pid);
+      assert.equal(result.report.revision, 4);
+    }
+    assert.equal(result.report.node, scenario.edit ? node.example.target : undefined);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}

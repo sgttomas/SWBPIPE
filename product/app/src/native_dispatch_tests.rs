@@ -1,0 +1,253 @@
+//! Exercise the registered handler with Tauri's transport and the host on the same application.
+#![cfg(test)]
+use super::*;
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{
+    INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
+};
+use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
+
+fn events(window: &WebviewWindow<MockRuntime>) -> std::sync::mpsc::Receiver<Value> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    window.listen("session-change", move |event| {
+        sender
+            .send(serde_json::from_str(event.payload()).unwrap())
+            .unwrap();
+    });
+    receiver
+}
+
+fn dispatch(
+    window: &WebviewWindow<MockRuntime>,
+    name: &str,
+    body: InvokeBody,
+) -> Result<Value, String> {
+    get_ipc_response(
+        window,
+        tauri::webview::InvokeRequest {
+            cmd: name.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body,
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        },
+    )
+    .map(|v| v.deserialize().unwrap())
+    .map_err(|v| v.as_str().unwrap().to_owned())
+}
+
+fn raw(input: &str) -> InvokeBody {
+    InvokeBody::Raw(input.as_bytes().to_vec())
+}
+
+fn slot() -> &'static OnceLock<Capabilities> {
+    Box::leak(Box::new(OnceLock::new()))
+}
+
+#[test]
+fn one_catalogue_and_one_session_serve_the_installed_handler_and_the_host() {
+    let list = slot();
+    let open = || {
+        desktop(
+            list,
+            Capabilities::installed(),
+            SolveJobRegistry::native(),
+            Bindings::new(),
+        )
+    };
+    let held = open().unwrap();
+    assert_eq!(open().err().unwrap(), "Application already started");
+    assert!(
+        desktop(
+            slot(),
+            Err("Unavailable bundle".into()),
+            SolveJobRegistry::native(),
+            Bindings::new()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        desktop(
+            slot(),
+            Capabilities::installed(),
+            Err("Unavailable".into()),
+            Bindings::new()
+        )
+        .err()
+        .unwrap(),
+        "Unavailable"
+    );
+    let app = register(mock_builder())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let main = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let report = WebviewWindowBuilder::new(&app, "report", Default::default())
+        .build()
+        .unwrap();
+    let changes = events(&main);
+    let other = events(&report);
+    let next = || {
+        changes
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap()
+    };
+    let mut host = None;
+    attach(app.handle(), held, |session| host = Some(session));
+    let session = host.unwrap();
+    let actor = session.begin("S", "R").unwrap();
+    assert_eq!(
+        next(),
+        json!({"event":"started","key":{"session":"S","request":"R","sequence":1}})
+    );
+    let read = json!({"id":"i","request":"R","arguments":{}}).to_string();
+    let window = dispatch(&main, "read_capabilities", raw(&read)).unwrap();
+    let tools = actor.call("read_capabilities", &read).unwrap();
+    assert_eq!(window, json!(session.window_commands()));
+    assert_eq!(tools, json!(actor.tools().unwrap()));
+    assert!(window.get("stop_request").is_some());
+    assert!(tools.get("stop_request").is_none());
+    for (name, definition) in window.as_object().unwrap() {
+        let known = |result: Result<Value, String>| {
+            result
+                .err()
+                .is_none_or(|e| !e.starts_with("Unknown or unavailable"))
+        };
+        assert!(known(dispatch(&main, name, raw(&read))), "{name}");
+        assert_eq!(
+            known(actor.call(name, &read)),
+            tools.get(name).is_some(),
+            "{name}"
+        );
+        if let Some(tool) = tools.get(name) {
+            assert_eq!(definition, tool);
+        }
+    }
+    for retired in [
+        "save_report_package",
+        "native_smoke_plan",
+        "native_smoke_assistant",
+        "does_not_exist",
+    ] {
+        assert!(
+            dispatch(&main, retired, raw(&read))
+                .unwrap_err()
+                .contains("Unknown or unavailable")
+        );
+        assert!(
+            actor
+                .call(retired, &read)
+                .unwrap_err()
+                .contains("Unknown or unavailable")
+        );
+    }
+    assert_eq!(
+        dispatch(&report, "read_model", raw(&read)).unwrap_err(),
+        "COMMAND-WEBVIEW-REFUSED"
+    );
+    assert!(
+        dispatch(&main, "read_model", InvokeBody::Json(json!({})))
+            .unwrap_err()
+            .contains("original UTF-8")
+    );
+    assert!(
+        dispatch(&main, "read_model", InvokeBody::Raw(vec![255]))
+            .unwrap_err()
+            .contains("utf-8")
+    );
+    let step = window
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|d| d["operation"] == json!({"action":"create","record":"node"}))
+        .unwrap();
+    let edit = json!({"id":"e","request":"R","expected":{"model":1},"arguments":step["example"]})
+        .to_string();
+    let name = step["name"].as_str().unwrap();
+    let receipt = actor.call(name, &edit).unwrap();
+    assert_eq!(receipt["model"], 2);
+    assert_eq!(
+        next(),
+        json!({"event":"change", "change":receipt["changes"][0],"model":2,"pack":1})
+    );
+    let revised = dispatch(&main, "read_model", raw(&read)).unwrap();
+    assert_eq!(next(), json!({"event":"view","view":revised}));
+    assert!(
+        dispatch(&main, name, raw(&edit))
+            .unwrap_err()
+            .contains("revision")
+    );
+    assert_eq!(
+        dispatch(&main, "read_model", raw(&read)).unwrap(),
+        actor.call("read_model", &read).unwrap()
+    );
+    disconnect(app.handle());
+    disconnect(app.handle());
+    assert!(changes.try_recv().is_err());
+    assert!(other.try_recv().is_err());
+}
+
+struct Echo(Handler);
+impl Binding for Echo {
+    fn handler(&self) -> Handler {
+        self.0
+    }
+    fn call(&self, arguments: &Value) -> Result<Value, String> {
+        Ok(arguments.clone())
+    }
+}
+
+#[test]
+fn installed_client() {
+    use std::io::{BufRead, Write};
+    let supplied = Capabilities::installed().unwrap();
+    let bindings: Bindings = supplied
+        .bindings()
+        .map(|service| {
+            let echo: Box<dyn Binding> = Box::new(Echo(service.handler));
+            (service.name.to_string(), echo)
+        })
+        .collect();
+    let app = register(mock_builder())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let shell = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let open = desktop(slot(), Ok(supplied), SolveJobRegistry::native(), bindings).unwrap();
+    let mut target = None;
+    attach(app.handle(), open, |desktop| target = Some(desktop));
+    let session = target.unwrap();
+    let assistant = session.begin("test", "R").unwrap();
+    let read = r#"{"id":"catalogue","request":"R","arguments":{}}"#;
+    assert_eq!(
+        dispatch(&shell, "read_capabilities", raw(read)).unwrap(),
+        json!(session.window_commands())
+    );
+    assert_eq!(
+        assistant.call("read_capabilities", read).unwrap(),
+        json!(assistant.tools().unwrap())
+    );
+    if std::env::var_os("SWBPIPE_TEST_CLIENT").is_some() {
+        let mut count = 0;
+        for line in std::io::stdin().lock().lines() {
+            let (layer, name, raw_input): (String, String, String) =
+                serde_json::from_str(&line.unwrap()).unwrap();
+            let result = match layer.as_str() {
+                "window" => dispatch(&shell, &name, raw(&raw_input)),
+                "assistant" => assistant.call(&name, &raw_input),
+                _ => panic!("unknown test client"),
+            };
+            println!("SWBPIPE_IPC {}", serde_json::to_string(&result).unwrap());
+            std::io::stdout().flush().unwrap();
+            count += 1;
+        }
+        assert!(count > 0);
+    }
+    disconnect(app.handle());
+    disconnect(app.handle());
+}

@@ -4,6 +4,7 @@
       "id": "numerical-comparison",
       "argv": ["python3", "-B", "-m", "product.runner.verification.numerical"],
       "inputs": [
+        "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/reference/**",
         "product/Cargo.toml",
@@ -17,6 +18,9 @@
         "product/crates/stress-recovery/**",
         "product/crates/case-solving/**",
         "product/crates/combinations/**",
+        "product/crates/solve-process/**",
+        "product/app/**",
+        "docs/THIRD_PARTY_NOTICES.md",
         "product/checks/changeset.py",
         "product/checks/departures.py",
         "product/checks/hygiene.py",
@@ -32,9 +36,11 @@
       "argv": [
         "python3", "-B", "-m", "unittest",
         "product.runner.verification.test_replay",
+        "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
         "product.runner.verification.test_straight",
+        "product.runner.verification.test_worker",
         "product.runner.verification.test_bindings",
         "product.runner.verification.test_history",
         "product.runner.verification.admission.test_inherited",
@@ -47,6 +53,7 @@
         "product.runner.verification.expected.test_current"
       ],
       "inputs": [
+        "tools/software_workflow/numerical_outputs.py",
         "product/runner/**",
         "product/Cargo.toml",
         "product/reference/**",

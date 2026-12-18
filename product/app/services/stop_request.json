@@ -1,0 +1,13 @@
+{
+  "name": "stop_request",
+  "description": "Stop the named assistant request and retain its completed changes.",
+  "handler": "stop",
+  "layers": [
+    "window"
+  ],
+  "arguments": {
+    "session": "text",
+    "request": "text",
+    "sequence": "integer"
+  }
+}

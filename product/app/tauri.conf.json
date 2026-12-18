@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SWBPIPE",
+  "version": "0.1.0",
+  "identifier": "com.chirality.swbpipe",
+  "build": {
+    "frontendDist": [
+      "bootstrap",
+      "services"
+    ]
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "SWBPIPE",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1280,
+        "minHeight": 800
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "native-session-events",
+          "webviews": ["main"],
+          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+        }
+      ],
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app"
+    ],
+    "resources": {
+      "../../docs/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    },
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "hardenedRuntime": true,
+      "minimumSystemVersion": "15.0"
+    }
+  }
+}

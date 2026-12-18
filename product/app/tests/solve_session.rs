@@ -1,0 +1,688 @@
+//! Execute real child solves, including a held solve while the other layer edits the load.
+pub mod support;
+use std::collections::BTreeSet;
+use std::sync::{Mutex, mpsc};
+use std::time::Duration;
+use support::*;
+use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
+
+fn exercise_service(
+    session: &Session<'_, ()>,
+    actor: Option<&Assistant<'_, ()>>,
+    exercised: &mut BTreeSet<String>,
+    name: &str,
+    args: Value,
+) -> Value {
+    let (revision, model) = session.current();
+    let unpaid = session.unsaved();
+    let events = session.subscribe();
+    let valid = request(args, revision);
+    let refuses = |message: Value| {
+        assert!(
+            command(session, actor, name, &message).is_err(),
+            "{name} accepted {message}"
+        );
+        let (after, held) = session.current();
+        assert_eq!(after, revision, "{name}");
+        assert_eq!(held.stored(), model.stored(), "{name}");
+        assert_eq!(session.unsaved(), unpaid, "{name}");
+        assert!(events.try_recv().is_err(), "{name}");
+    };
+    let mut missing = valid.clone();
+    missing.as_object_mut().unwrap().remove("arguments");
+    refuses(missing);
+    refuses(request(json!([]), revision));
+    for key in valid["arguments"].as_object().unwrap().keys() {
+        let mut missing = valid.clone();
+        missing["arguments"].as_object_mut().unwrap().remove(key);
+        refuses(missing);
+        let mut wrong = valid.clone();
+        wrong["arguments"][key] = Value::Null;
+        refuses(wrong);
+    }
+    for field in [
+        "/arguments/record",
+        "/arguments/pipe_refs/0",
+        "/arguments/changes/2/arguments/values/from_node",
+    ] {
+        let mut absent = valid.clone();
+        if let Some(id) = absent.pointer_mut(field) {
+            *id = json!("missing-record");
+            refuses(absent);
+        }
+    }
+    let reply = command(session, actor, name, &valid)
+        .unwrap_or_else(|e| panic!("{name} refused its control: {e}"));
+    assert!(exercised.insert(name.to_owned()));
+    reply
+}
+
+#[test]
+fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
+    let list = catalogue();
+    for automated in [false, true] {
+        let s = start(&list, properties());
+        let host = s.begin("matrix", "R").unwrap();
+        let actor = automated.then_some(&host);
+        let available = if automated {
+            host.tools().unwrap()
+        } else {
+            s.window_commands()
+        };
+        let required: BTreeSet<_> = available
+            .into_iter()
+            .filter_map(|(name, entry)| entry.get("handler").map(|_| name))
+            .collect();
+        let mut exercised = BTreeSet::new();
+        let mut call = |name: &str, args| exercise_service(&s, actor, &mut exercised, name, args);
+        assert_eq!(call("read_model", json!({}))["revision"], 1);
+        assert_eq!(call("read_pack", json!({}))["revision"], 1);
+        assert!(call("read_capabilities", json!({})).is_object());
+        let changes = construction()["arguments"].clone();
+        assert_eq!(call("check_changes", changes.clone())["model"], 1);
+        assert_eq!(call("apply_changes", changes)["model"], 2);
+        let record = call("read_record", json!({"record":"tip","revision":2}));
+        assert_eq!(record["record"]["id"], "tip");
+        let events = s.subscribe();
+        let start = call("solve", json!({"mode":"sparse_interactive"}));
+        let id = start["job_id"].as_str().unwrap();
+        assert_eq!(receive(&events, "progress", 2)["solve"], id);
+        let outcome = receive(&events, "outcome", 2);
+        assert_eq!(outcome["report"]["state"], "completed");
+        let pid = outcome["report"]["resource"]["worker_pid"]
+            .as_u64()
+            .unwrap();
+        assert_ne!(pid, std::process::id() as u64);
+        println!("Completed worker {pid}");
+        assert_eq!(call("solve_status", json!({"solve":id}))["revision"], 2);
+        assert_eq!(
+            call("read_results", json!({"solve":id,"revision":2}))["current"],
+            true
+        );
+        let solved = call(
+            "read_solved_record",
+            json!({"solve":id,"revision":2,"record":"pull"}),
+        );
+        assert_eq!(solved["record"]["id"], "pull");
+        let discarded = call("discard_solve_preview", json!({"solve":id,"revision":2}));
+        assert_eq!(discarded["event"], "preview_discarded");
+        assert_eq!(discarded["solve"], id);
+        assert_eq!(discarded["current"], true);
+        assert!(s.solved(id, 2).is_err());
+        if !automated {
+            assert_eq!(call("stop_request", json!(host.key()))["event"], "ended");
+        }
+
+        // Why: Weight planning needs a density, which the straight solve cannot yet accept.
+        let with_density = start_weight_model(&list, false);
+        let planning = with_density.begin("weight", "R").unwrap();
+        let answer = exercise_service(
+            &with_density,
+            automated.then_some(&planning),
+            &mut exercised,
+            "generate_self_weight_operation_plan",
+            weight_arguments(),
+        );
+        assert_eq!(answer["status"], "ready");
+        assert_eq!(exercised, required);
+    }
+}
+
+fn receive(events: &mpsc::Receiver<Value>, kind: &str, revision: u64) -> Value {
+    let e = events.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(e["event"], kind, "{e}");
+    assert_eq!(e["revision"], revision, "{e}");
+    e
+}
+
+fn signed(result: &Value, sign: f64) {
+    assert_eq!(
+        result["status"]["mechanics"], "MECHANICS_SOLVED",
+        "{}",
+        result["diagnostics"]
+    );
+    assert_eq!(result["model_ref"], "cantilever");
+    let i = std::f64::consts::PI * (0.2f64.powi(4) - 0.18f64.powi(4)) / 64.;
+    let factor = 2f64.powi(3) * 1000. / (3. * 200e9 * i);
+    for (id, value, unit) in [
+        ("result:disp:tip:uy", 1000. * sign * factor, "mm"),
+        ("result:disp:tip:uz", -400. * factor, "mm"),
+        (
+            "result:support-action:4:case:6:anchor:Fy",
+            -1000. * sign,
+            "N",
+        ),
+        ("result:support-action:4:case:6:anchor:Fz", 400., "N"),
+        ("result:support-action:4:case:6:anchor:My", -800., "N*m"),
+        (
+            "result:support-action:4:case:6:anchor:Mz",
+            -2000. * sign,
+            "N*m",
+        ),
+    ] {
+        let row = result["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap();
+        assert_eq!(row["unit"], unit);
+        assert!(
+            (row["value"].as_f64().unwrap() - value).abs() < 1e-10 * value.abs(),
+            "{row} expected {value}"
+        );
+    }
+}
+
+#[test]
+fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_state() {
+    for mode in ["sparse_interactive", "dense_scrutiny"] {
+        for automatic in [false, true] {
+            let list = catalogue();
+            let initial = properties();
+            assert_eq!(initial.records().records.len(), 2);
+            let session = start(&list, initial);
+            let assistant = session.begin("trial", "R").unwrap();
+            let actor = automatic.then_some(&assistant);
+            let editor = command(&session, actor, "apply_changes", &construction()).unwrap();
+            assert_eq!(editor["model"], 2);
+            assert_eq!(editor["changes"].as_array().unwrap().len(), 6);
+            let (revision, built) = session.current();
+            let model = Model::open(built.stored()).unwrap();
+            assert_eq!(model.get("case").unwrap().list("loads").unwrap(), ["pull"]);
+            assert_eq!(model.get("pipe").unwrap().text("to_node"), Some("tip"));
+            let source = &model.get("pull").unwrap().fields["force_y"]
+                .entered
+                .as_ref()
+                .unwrap()
+                .source;
+            assert_eq!(source.pending, automatic);
+            let events = session.subscribe();
+            let start = command(
+                &session,
+                actor,
+                "solve",
+                &request(json!({"mode":mode}), revision),
+            )
+            .unwrap();
+            let id = start["job_id"].as_str().unwrap();
+            let progress = receive(&events, "progress", revision);
+            assert_eq!(progress["solve"], id);
+            let event = receive(&events, "outcome", revision);
+            let report = &event["report"];
+            assert_eq!(report["state"], "completed", "{report}");
+            assert_eq!(report["job_id"], id);
+            assert_eq!(report["resource"]["received"], true);
+            assert_ne!(report["resource"]["worker_pid"], std::process::id());
+            assert!(
+                report["resource"]["worker_peak_footprint_bytes"]
+                    .as_u64()
+                    .unwrap()
+                    > 0
+            );
+            assert_eq!(event["current"], true);
+            let raw = session.solved(id, revision).unwrap();
+            assert!(raw.reserved() >= raw.text.len() as u64);
+            let direct =
+                solve_straight_model(&model, PreviewSolverMode::from_wire(mode).unwrap()).unwrap();
+            assert_eq!(raw.text, serde_json::to_string(&direct).unwrap());
+            let answer: Value = serde_json::from_str(&raw.text).unwrap();
+            signed(&answer, 1.);
+            let projection = model.straight_static_input().unwrap();
+            swbpipe_app::rule_gate::qualify_rule_mechanics_with_context(
+                &projection["model"],
+                &answer,
+                Some(&json!({"request":projection})),
+            )
+            .unwrap();
+            let args = json!({"solve":id,"revision":revision});
+            for reader in [None, Some(&assistant)] {
+                let current = command(
+                    &session,
+                    reader,
+                    "read_results",
+                    &request(args.clone(), revision),
+                )
+                .unwrap();
+                assert_eq!(current["state"], model.state_id());
+                assert_eq!(current["current"], true);
+            }
+            apply(&session, actor, change_force(-1000.), revision).unwrap();
+            for reader in [None, Some(&assistant)] {
+                let old = command(
+                    &session,
+                    reader,
+                    "read_results",
+                    &request(args.clone(), revision + 1),
+                )
+                .unwrap();
+                assert_eq!(old["current"], false);
+                assert_eq!(old["revision"], revision);
+                let history = command(
+                    &session,
+                    reader,
+                    "read_solved_record",
+                    &request(
+                        json!({"solve":id,"revision":revision,"record":"pull"}),
+                        revision + 1,
+                    ),
+                )
+                .unwrap();
+                assert_eq!(
+                    history["record"]["fields"]["force_y"]["entered"]["value"],
+                    q(1., "kN")
+                );
+                assert_eq!(history["solve"], id);
+                assert_eq!(history["current"], false);
+                assert!(
+                    command(
+                        &session,
+                        reader,
+                        "read_results",
+                        &request(json!({"solve":id,"revision":revision+1}), revision + 1)
+                    )
+                    .is_err()
+                );
+            }
+            let (new_revision, new) = session.current();
+            assert_eq!(new_revision, revision + 1);
+            assert_eq!(
+                new.get("pull").unwrap().quantity("force_y").unwrap().value,
+                -1000.
+            );
+        }
+    }
+}
+
+#[test]
+fn change_the_open_load_after_the_child_has_taken_its_input() {
+    let list = catalogue();
+    let (arrived, ready) = mpsc::channel();
+    let (release, go) = mpsc::channel();
+    let go = Mutex::new(go);
+    let jobs = jobs().receive(move |revision| {
+        arrived.send(revision).unwrap();
+        go.lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(30))
+            .unwrap();
+    });
+    let session = Session::open(
+        &list,
+        properties(),
+        (),
+        Default::default(),
+        jobs,
+        Bindings::new(),
+    )
+    .unwrap();
+    session
+        .window("apply_changes", &construction().to_string())
+        .unwrap();
+    let (_, model) = session.current();
+    let events = session.subscribe();
+    let solve = request(json!({"mode":"dense_scrutiny"}), 2);
+    let start = session.window("solve", &solve.to_string()).unwrap();
+    let id = start["job_id"].as_str().unwrap();
+    receive(&events, "progress", 2);
+    assert_eq!(ready.recv_timeout(Duration::from_secs(10)).unwrap(), 2);
+    let discard = request(json!({"solve":id,"revision":2}), 2);
+    assert_eq!(
+        session
+            .window("discard_solve_preview", &discard.to_string())
+            .unwrap_err(),
+        "No completed preview is available for this solve"
+    );
+    let assistant = session.begin("trial", "R").unwrap();
+    apply(&session, Some(&assistant), change_force(-1000.), 2).unwrap();
+    assert_eq!(session.current().0, 3);
+    release.send(()).unwrap();
+    for name in ["started", "change", "view"] {
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(5)).unwrap()["event"],
+            name
+        );
+    }
+    let event = receive(&events, "outcome", 2);
+    assert_eq!(event["current"], false);
+    let raw = session.solved(id, 2).unwrap();
+    let direct = solve_straight_model(&model, PreviewSolverMode::DenseScrutiny).unwrap();
+    assert_eq!(raw.text, serde_json::to_string(&direct).unwrap());
+    signed(&serde_json::from_str(&raw.text).unwrap(), 1.);
+    let newer = command(
+        &session,
+        Some(&assistant),
+        "solve",
+        &request(json!({"mode":"dense_scrutiny"}), 3),
+    )
+    .unwrap();
+    receive(&events, "progress", 3);
+    assert_eq!(ready.recv_timeout(Duration::from_secs(10)).unwrap(), 3);
+    release.send(()).unwrap();
+    assert_eq!(receive(&events, "outcome", 3)["current"], true);
+    let changed = session
+        .solved(newer["job_id"].as_str().unwrap(), 3)
+        .unwrap();
+    signed(&serde_json::from_str(&changed.text).unwrap(), -1.);
+}
+
+#[test]
+fn the_rule_gate_checks_identity_and_case_coverage_independently_of_standing() {
+    use swbpipe_app::rule_gate::qualify_rule_mechanics_with_context as gate;
+    let list = catalogue();
+    let session = start(&list, properties());
+    command(&session, None, "apply_changes", &construction()).unwrap();
+    let (_, held) = session.current();
+    let input = held.straight_static_input().unwrap();
+    let model = &input["model"];
+    let context = json!({"request":input});
+    let solved = solve_straight_model(&held, PreviewSolverMode::SparseInteractive).unwrap();
+    let result = json!(solved);
+    gate(model, &result, Some(&context)).unwrap();
+    gate(model, &result, None).unwrap();
+    let mismatch = json!({"request":{"model":{"project":{"id":"other"}}}});
+    assert_eq!(
+        gate(model, &result, Some(&mismatch)).unwrap_err(),
+        "RULE_NUMERICAL_INVOCATION_MODEL_MISMATCH"
+    );
+    let mut different = result.clone();
+    different["numerical_quality"]["cases"][0]["solve_quality"] = json!("sensitive");
+    different["numerical_quality"]["status"] = json!("sensitive");
+    gate(model, &different, Some(&context)).unwrap();
+    for (pointer, replacement, reason) in [
+        (
+            "/status/mechanics",
+            json!("blocked"),
+            "RULE_MECHANICS_NOT_SOLVED",
+        ),
+        (
+            "/model_ref",
+            json!("other"),
+            "RULE_NUMERICAL_PROJECT_MISMATCH",
+        ),
+        (
+            "/schema_version",
+            json!("unknown"),
+            "RULE_NUMERICAL_SOURCE_UNSUPPORTED",
+        ),
+        (
+            "/producer/semantic_contract_id",
+            json!("other"),
+            "RULE_NUMERICAL_SOURCE_UNSUPPORTED",
+        ),
+        (
+            "/producer/component_version",
+            json!("wrong"),
+            "RULE_NUMERICAL_SOURCE_UNSUPPORTED",
+        ),
+        (
+            "/numerical_quality/cases",
+            Value::Null,
+            "RULE_NUMERICAL_CASE_COVERAGE_UNAVAILABLE",
+        ),
+        (
+            "/numerical_quality/cases",
+            json!([]),
+            "RULE_NUMERICAL_CASE_COVERAGE_UNAVAILABLE",
+        ),
+        (
+            "/numerical_quality/cases/0/basis_ref/ref_id",
+            json!("another"),
+            "RULE_NUMERICAL_CASE_COVERAGE_UNAVAILABLE",
+        ),
+        (
+            "/numerical_quality/cases/0/basis_ref/ref_type",
+            json!("combination"),
+            "RULE_NUMERICAL_CASE_COVERAGE_UNAVAILABLE",
+        ),
+    ] {
+        let mut changed = result.clone();
+        *changed.pointer_mut(pointer).unwrap() = replacement;
+        assert!(
+            gate(model, &changed, Some(&context))
+                .unwrap_err()
+                .starts_with(reason),
+            "{pointer}"
+        );
+    }
+    for (pointer, replacement) in [
+        ("/project/id", json!(" ")),
+        ("/load_cases", json!([])),
+        ("/load_cases", json!([{}])),
+        ("/load_cases", json!([{"id":"case"},{"id":"case"}])),
+        ("/load_cases/0/id", json!("  ")),
+    ] {
+        let mut changed = model.clone();
+        *changed.pointer_mut(pointer).unwrap() = replacement;
+        assert!(
+            gate(&changed, &result, None)
+                .unwrap_err()
+                .starts_with("RULE_NUMERICAL_CASE_COVERAGE_UNAVAILABLE"),
+            "{pointer}"
+        );
+    }
+    let mut two = model.clone();
+    two["load_cases"] = json!([{"id":"case"},{"id":"other"}]);
+    let mut incomplete = result.clone();
+    let original = &result["numerical_quality"]["cases"][0];
+    incomplete["numerical_quality"]["cases"] = json!([original, original]);
+    assert!(gate(&two, &incomplete, None).is_err());
+    incomplete["numerical_quality"]["cases"][1]["basis_ref"]["ref_id"] = json!("other");
+    gate(&two, &incomplete, None).unwrap();
+}
+
+fn weight_arguments() -> Value {
+    json!({"case_id":"weight","label":"Invented pipe","pipe_refs":["pipe"],
+        "gravity":{"axis":"global_z","value":-7.0,"unit":"m/s^2"},"provenance":"invented values"})
+}
+
+fn start_weight_model(list: &Capabilities, insulated: bool) -> Session<'_, ()> {
+    let mut initial = json!(properties().records());
+    let source = initial["project"]["source"].clone();
+    initial["records"][0]["fields"]["density"] =
+        json!({"entered":{"source":source,"value":q(7850.0,"kg/m^3")}});
+    let session = start(list, Model::open(&initial.to_string()).unwrap());
+    let mut construct = construction();
+    if insulated {
+        let fields = &mut construct["arguments"]["changes"][2]["arguments"]["values"];
+        fields["insulation_thickness"] = q(25., "mm");
+        fields["insulation_density"] = q(85., "kg/m^3");
+    }
+    command(&session, None, "apply_changes", &construct).unwrap();
+    session
+}
+
+#[test]
+fn both_callers_generate_the_native_weight_plan_from_entered_properties_only() {
+    use open_pipe_stress_operation_applier::sha256_hex;
+    use swbpipe_model_records::canonical_json;
+    let list = catalogue();
+    let args = weight_arguments();
+    let plan = "generate_self_weight_operation_plan";
+    let incomplete = start(&list, properties());
+    assert!(command(&incomplete, None, plan, &request(args.clone(), 1)).is_err());
+    command(&incomplete, None, "apply_changes", &construction()).unwrap();
+    let no_density = command(&incomplete, None, plan, &request(args.clone(), 2)).unwrap();
+    assert_eq!(no_density["status"], "blocked");
+    assert!(no_density["plan"].is_null());
+    assert!(
+        command(
+            &incomplete,
+            None,
+            "solve",
+            &request(json!({"mode":"other"}), 2)
+        )
+        .unwrap_err()
+        .contains("Unknown solver mode")
+    );
+    for insulated in [false, true] {
+        let session = start_weight_model(&list, insulated);
+        let (revision, held) = session.current();
+        assert!(held.straight_static_input().is_err());
+        let original = held.weight_plan_model().unwrap();
+        let mut direct = args.clone();
+        direct["source_model_hash"] =
+            json!(format!("sha256:{}", sha256_hex(&canonical_json(&original))));
+        let expected = swbpipe_weight_plan::generate_plan(&original, &direct);
+        assert_eq!(expected["status"], "ready", "{expected}");
+        let client = session.begin("plan", "R").unwrap();
+        let events = session.subscribe();
+        for actor in [None, Some(&client)] {
+            let answer = command(&session, actor, plan, &request(args.clone(), revision)).unwrap();
+            assert_eq!(
+                answer,
+                json!({"plan":expected["plan"],"status":"ready","diagnostics":[]})
+            );
+            let evidence = &answer["plan"]["source_evidence"][0];
+            let bare = 7850. * (0.2_f64.powi(2) - 0.18_f64.powi(2));
+            let coating = if insulated {
+                85. * (0.25_f64.powi(2) - 0.2_f64.powi(2))
+            } else {
+                0.
+            };
+            let mass = std::f64::consts::PI * (bare + coating) / 4.;
+            assert!((evidence["mass_kg_per_m"].as_f64().unwrap() - mass).abs() < 1e-10);
+            let magnitude = &evidence["generated_payload"]["magnitude"];
+            assert_eq!(magnitude["unit"], "N/m");
+            assert!((magnitude["value"].as_f64().unwrap() + 7. * mass).abs() < 1e-9);
+            assert_eq!(evidence["insulation_absent"], !insulated);
+            let mut malformed = args.clone();
+            malformed["pipe_refs"] = json!([1]);
+            assert_eq!(
+                command(&session, actor, plan, &request(malformed, revision)).unwrap_err(),
+                "Each pipe needs its identity"
+            );
+            for invalid in [json!(0), json!(["missing"]), json!(["root"])] {
+                let mut wrong = args.clone();
+                wrong["pipe_refs"] = invalid;
+                assert!(command(&session, actor, plan, &request(wrong, revision)).is_err());
+            }
+            assert_eq!(
+                command(&session, actor, plan, &request(args.clone(), revision - 1)).unwrap_err(),
+                format!("Expected the current model revision {revision}")
+            );
+            assert!(
+                command(
+                    &session,
+                    actor,
+                    "solve",
+                    &request(json!({"mode":"other"}), revision)
+                )
+                .is_err()
+            );
+            assert_eq!(session.current().0, revision);
+            assert_eq!(session.current().1.stored(), held.stored());
+            assert!(events.try_recv().is_err());
+        }
+    }
+}
+
+#[test]
+fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
+    let list = catalogue();
+    for from_tool in [false, true] {
+        let s = start(&list, properties());
+        s.window("apply_changes", &construction().to_string())
+            .unwrap();
+        let host = s.begin("test", "R").unwrap();
+        let who = from_tool.then_some(&host);
+        let solve = |revision| {
+            command(
+                &s,
+                who,
+                "solve",
+                &request(json!({"mode":"sparse_interactive"}), revision),
+            )
+        };
+        let solved = |revision| {
+            let events = s.subscribe();
+            let receipt = solve(revision).unwrap();
+            let id = receipt["job_id"].as_str().unwrap().to_owned();
+            assert_eq!(receive(&events, "progress", revision)["solve"], id);
+            let report = receive(&events, "outcome", revision);
+            assert_eq!(report["report"]["job_id"], id);
+            assert_eq!(report["report"]["result_available"], true);
+            id
+        };
+        let first = solved(2);
+        let old = solved(2);
+        apply(&s, None, change_force(-1000.), 2).unwrap();
+        let current = solved(3);
+        let recent = solved(3);
+        let (revision, model) = s.current();
+        let dirty = s.unsaved();
+        assert!(solve(3).unwrap_err().contains("RetentionFull"));
+        let events = s.subscribe();
+        let discard = |id: &str, at: u64| {
+            command(
+                &s,
+                who,
+                "discard_solve_preview",
+                &request(json!({"solve":id,"revision":at}), 3),
+            )
+        };
+        assert!(discard("unknown", 2).is_err());
+        assert!(discard(&old, 3).is_err());
+        assert!(discard(&current, 2).is_err());
+        assert!(solve(3).unwrap_err().contains("RetentionFull"));
+        assert!(events.try_recv().is_err());
+        let still_reading = s.solved(&old, 2).unwrap();
+        let answer = discard(&old, 2).unwrap();
+        assert_eq!(
+            answer,
+            json!({"event":"preview_discarded","solve":old,"revision":2,"current":false})
+        );
+        assert_eq!(events.try_recv().unwrap(), answer);
+        assert!(discard(&old, 2).is_err());
+        assert!(events.try_recv().is_err());
+        assert!(s.solved(&old, 2).is_err());
+        for reader in [None, Some(&host)] {
+            let status = command(
+                &s,
+                reader,
+                "solve_status",
+                &request(json!({"solve":old}), 3),
+            )
+            .unwrap();
+            assert_eq!(status["report"]["result_available"], false);
+            assert_eq!(status["report"]["state"], "completed");
+            assert!(
+                command(
+                    &s,
+                    reader,
+                    "read_results",
+                    &request(json!({"solve":old,"revision":2}), 3)
+                )
+                .is_err()
+            );
+            assert!(
+                command(
+                    &s,
+                    reader,
+                    "read_solved_record",
+                    &request(json!({"solve":old,"revision":2,"record":"pull"}), 3)
+                )
+                .is_err()
+            );
+        }
+        signed(&serde_json::from_str(&still_reading.text).unwrap(), 1.);
+        drop(still_reading);
+        let fifth = solved(3);
+        for (id, at, sign) in [
+            (&first, 2, 1.),
+            (&current, 3, -1.),
+            (&recent, 3, -1.),
+            (&fifth, 3, -1.),
+        ] {
+            signed(
+                &serde_json::from_str(&s.solved(id, at).unwrap().text).unwrap(),
+                sign,
+            );
+        }
+        assert!(solve(3).unwrap_err().contains("RetentionFull"));
+        assert_eq!(discard(&current, 3).unwrap()["current"], true);
+        assert_eq!(s.current().0, revision);
+        assert_eq!(s.current().1.stored(), model.stored());
+        assert_eq!(s.unsaved(), dirty);
+    }
+}

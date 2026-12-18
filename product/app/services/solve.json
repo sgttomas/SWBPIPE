@@ -1,0 +1,12 @@
+{
+  "name": "solve",
+  "description": "Start a solve of the expected model revision.",
+  "handler": "solve",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "mode": "text"
+  }
+}

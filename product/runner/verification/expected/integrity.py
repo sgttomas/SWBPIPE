@@ -7,7 +7,7 @@ from product.reference.archive import encode, identity, inventory
 
 from . import live
 from .binding import published
-from .live import bins, roots
+from .live import roots
 
 
 def check_all():
@@ -51,8 +51,8 @@ def check_all():
         assert name not in seen
         seen.add(name)
         envs = []
-        for tool, base in zip(bins, roots):
-            raw = sp.check_output([tool / "value"], input=encode(request), cwd=base)
+        for tool in live.builds:
+            raw = tool.invoke("value", data=encode(request))
             live.record_response(ident, raw)
             env = json.loads(raw)[1]["Ok"]
             assert env["status"]["mechanics"] == "MECHANICS_SOLVED"

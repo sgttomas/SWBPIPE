@@ -1,9 +1,8 @@
 //! G10: the F2a milestone model (RF-SKEW-T-CANT-OFF-122-r1e-04) shaped for the
 //! desktop app. `rf_skew_t_cant_off_122_r1e-04.desktop_model.json` is the request's
 //! `model` with display fields added so the desktop shell can open it. Through the
-//! desktop's own solve request (`{"model": <model>, "materials": []}`, built in
-//! `apps/desktop/src-tauri/src/lib.rs::solve_preview_mechanics_with_mode`) and the
-//! public entry it calls, it publishes the milestone's protected ordinary bytes.
+//! desktop request and the ordinary entry used by the solve process it
+//! publishes the milestone's protected bytes.
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode, LinearStaticPreviewRequest, PreviewSolverMode,
 };
@@ -60,9 +59,7 @@ fn desktop_request_publishes_the_milestone_ordinary_bytes() {
         let envelope = run_linear_static_preview_value_with_mode(request, mode).unwrap();
         let bytes = serde_json::to_vec(&envelope).unwrap();
         assert_eq!((bytes.len(), sha(&bytes).as_str()), (len, digest), "{name}: milestone ordinary bytes");
-        // The desktop command returns `serde_json::to_value` of this envelope. Without
-        // serde_json's preserve_order its object keys are re-encoded sorted, so the IPC
-        // bytes are not these bytes, but the value is the pinned bytes' value.
+        // Why: The re-encoded view must retain every value even when it sorts object keys.
         let pinned: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(serde_json::to_value(&envelope).unwrap(), pinned, "{name}: the desktop's re-encoded value");
     }
@@ -122,11 +119,13 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     }
     let typed = section(pp, "pub fn run_linear_static_preview_with_mode(", "pub fn run_linear_static_preview_value_with_mode(");
     assert!(typed.contains("run_linear_static_preview_captured(request, solver_mode, None,"));
-    let native = include_str!("../../../../apps/desktop/src-tauri/src/lib.rs");
-    let worker = include_str!("../../../../apps/desktop/src-tauri/src/solve_worker.rs");
+    let native = include_str!("../../solve-process/src/mechanics.rs");
+    let worker = include_str!("../../solve-process/src/solve_worker.rs");
+    let command = include_str!("../../../app/src/solve_command.rs");
     assert!(native.contains("run_linear_static_preview_value_with_mode(request, solver_mode)"));
-    assert!(worker.contains("crate::solve_preview_mechanics_with_mode(model, mode)"));
-    for source in [native, worker] {
+    assert!(worker.contains("crate::mechanics::solve_preview_mechanics_with_mode(request, mode)"));
+    assert!(command.contains(".start(&raw, revision, mode)"));
+    for source in [native, worker, command] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
     }
     let typed: LinearStaticPreviewRequest = serde_json::from_str(REQUEST).unwrap();

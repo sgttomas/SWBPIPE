@@ -1,0 +1,607 @@
+//! Test-only main-window driver, queued choices and interim scripted access.
+use serde_json::Value;
+use std::{
+    collections::VecDeque,
+    ffi::OsStr,
+    fs,
+    io::{self, Read},
+    path::{Component, Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{webview::PageLoadEvent, AppHandle, Builder, Manager, Runtime};
+
+#[derive(Default)]
+pub struct SmokeState {
+    chosen: Mutex<VecDeque<PathBuf>>,
+    driver_started: Mutex<bool>,
+}
+
+/// Strict chooser mode. With this variable set to this value, a chooser asked with no answer queued ends
+/// the app at once with this exit code, before any native dialog; unset, behaviour is unchanged (other kits
+/// rely on the fall-through). A launch that must never show a native dialog sets it; the launch helper
+/// (`tools/native_launch_guard.py`, when it reaches main) keeps its own copy of these constants.
+pub(crate) const STRICT_CHOOSER_ENV: &str = "SWBPIPE_NATIVE_SMOKE_STRICT_CHOOSER";
+pub(crate) const STRICT_CHOOSER_VALUE: &str = "1";
+pub(crate) const STRICT_CHOOSER_EXIT: i32 = 86;
+
+/// Whether a chooser that found no queued answer must end the app instead of opening a native dialog.
+fn strict_stop(answer_queued: bool, mode: Option<&str>) -> bool {
+    !answer_queued && mode == Some(STRICT_CHOOSER_VALUE)
+}
+
+/// The path the next chooser returns, if the driver named one: the one decision every chooser of the app makes
+/// before its native dialog (model document open and save, handoff and report package, the report's canonical HTML,
+/// MBF import and export, and the backup folder), through [`chooser_answer`]. `chooser` names the chooser in the strict stop's log line.
+pub fn take_chosen_path<R: Runtime>(app: &AppHandle<R>, chooser: &str) -> Option<PathBuf> {
+    let state = app.try_state::<SmokeState>();
+    chooser_answer(state.as_deref(), chooser)
+}
+
+/// A chooser's decision, made without the app handle:
+/// - an answer is queued: it is taken, except that in strict chooser mode an answer outside the home this process
+///   was given ([`inside_home`]) ends the app here instead;
+/// - nothing is queued: in strict chooser mode the app ends here, before that chooser's native dialog; otherwise
+///   `None`, and the chooser shows its native dialog.
+///
+/// The answer is checked when taken; subsequent pathname operations are not bound to that check. The launch
+/// helper's confinement claim additionally depends on establishing that admitted operations cannot redirect those
+/// paths outside the supplied home for the duration of their use. The mode governs these choosers only, not any
+/// other panel the app or the system can raise.
+///
+/// Ending the app logs which chooser was reached and why, never the answer's path, and exits STRICT_CHOOSER_EXIT.
+/// With strict chooser mode off, a queued answer is taken wherever it points.
+fn chooser_answer(state: Option<&SmokeState>, chooser: &str) -> Option<PathBuf> {
+    let mut taken = None;
+    if let Some(state) = state {
+        if let Ok(mut chosen) = state.chosen.lock() {
+            taken = chosen.pop_front();
+        }
+    }
+    let mode = std::env::var(STRICT_CHOOSER_ENV).ok();
+    if strict_stop(taken.is_some(), mode.as_deref()) {
+        strict_end(chooser, "was asked with no answer queued");
+    }
+    if let Some(answer) = &taken {
+        if mode.as_deref() == Some(STRICT_CHOOSER_VALUE)
+            && !inside_home(answer, std::env::var_os("HOME").as_deref(), std::env::var_os("CFFIXED_USER_HOME").as_deref())
+        {
+            strict_end(chooser, "was given a queued answer outside the home");
+        }
+    }
+    taken
+}
+
+/// Ends the app in strict chooser mode, naming the chooser and the reason (never a path).
+fn strict_end(chooser: &str, reason: &str) -> ! {
+    eprintln!("[native-smoke] strict chooser: {chooser} {reason}; ending the app before any native dialog, read or write (exit {STRICT_CHOOSER_EXIT})");
+    std::process::exit(STRICT_CHOOSER_EXIT)
+}
+
+/// Whether a queued answer lies inside the home this process was given, for strict chooser mode. The home is the
+/// value of `HOME`; with `HOME` unset, or `CFFIXED_USER_HOME` set to any other value, no answer is inside. Inside is
+/// judged on resolved paths: the home resolved, and the answer resolved as far as it exists ([`resolved_answer`]),
+/// so a link inside the home that points out of it is outside, and a path not yet created (a save target) is judged
+/// by where it would be created. The home itself is inside. The temporary folder is not special: an answer under
+/// `TMPDIR` is inside only because a confined launch puts `TMPDIR` inside the home.
+fn inside_home(answer: &Path, home: Option<&OsStr>, fixed_home: Option<&OsStr>) -> bool {
+    let Some(home) = home else { return false };
+    if fixed_home.is_some_and(|fixed| fixed != home) {
+        return false;
+    }
+    let Ok(home) = fs::canonicalize(home) else { return false };
+    resolved_answer(answer).is_some_and(|answer| answer.starts_with(&home))
+}
+
+/// `path` resolved as far as it exists: its deepest existing ancestor resolved (links followed), then the components
+/// below it appended. `None`, which refuses the answer, for a relative path, an existing ancestor that cannot be
+/// resolved (a link whose target is missing included), or a `..` among the appended components. Looks up the path's
+/// components; opens, reads and writes nothing.
+fn resolved_answer(path: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() {
+        return None;
+    }
+    for ancestor in path.ancestors() {
+        match fs::symlink_metadata(ancestor) {
+            Ok(_) => {
+                let base = fs::canonicalize(ancestor).ok()?;
+                let rest = path.strip_prefix(ancestor).ok()?;
+                if rest.components().any(|component| !matches!(component, Component::Normal(_))) {
+                    return None;
+                }
+                return Some(base.join(rest));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod strict_chooser_tests {
+    #[test]
+    fn a_chooser_with_no_answer_stops_only_in_strict_mode() {
+        use super::{strict_stop, STRICT_CHOOSER_VALUE};
+        assert!(strict_stop(false, Some(STRICT_CHOOSER_VALUE)));
+        assert!(!strict_stop(true, Some(STRICT_CHOOSER_VALUE)));
+        assert!(!strict_stop(false, None));
+        assert!(!strict_stop(false, Some("0")));
+        assert!(!strict_stop(false, Some("")));
+        assert_eq!(super::STRICT_CHOOSER_EXIT, 86);
+    }
+
+    use super::{chooser_answer, inside_home, SmokeState, STRICT_CHOOSER_ENV};
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    /// A test folder under this process's temporary folder, removed on every way the test ends (a failed
+    /// assertion included): `home` and `outside` side by side, and in `home` a link to `outside` and a link
+    /// whose target is missing.
+    struct Folder {
+        root: PathBuf,
+    }
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let root = std::env::temp_dir().join(format!("swbpipe-chooser-test-{name}-{}-{sequence}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let folder = Self { root };
+            std::fs::create_dir_all(folder.home().join("tmp")).unwrap();
+            std::fs::create_dir_all(folder.outside()).unwrap();
+            std::fs::write(folder.home().join("inside.txt"), b"in").unwrap();
+            std::fs::write(folder.outside().join("outside.txt"), b"out").unwrap();
+            std::os::unix::fs::symlink(folder.outside(), folder.home().join("link-out")).unwrap();
+            std::os::unix::fs::symlink(folder.outside().join("missing"), folder.home().join("dangling")).unwrap();
+            folder
+        }
+
+        fn home(&self) -> PathBuf {
+            self.root.join("home")
+        }
+
+        fn outside(&self) -> PathBuf {
+            self.root.join("outside")
+        }
+
+        fn inside(&self, answer: &Path) -> bool {
+            inside_home(answer, Some(self.home().as_os_str()), None)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn strict_chooser_home_an_answer_inside_is_inside() {
+        let folder = Folder::new("inside");
+        assert!(folder.inside(&folder.home().join("inside.txt")));
+        assert!(folder.inside(&folder.home()));
+        assert!(folder.inside(&folder.home().join("tmp/x.json")), "TMPDIR inside the home is inside by that fact");
+    }
+
+    #[test]
+    fn strict_chooser_home_an_answer_outside_is_outside() {
+        let folder = Folder::new("outside");
+        assert!(!folder.inside(&folder.outside().join("outside.txt")));
+        assert!(!folder.inside(&folder.outside().join("new.mbf")));
+        // The system's temporary folder, not under the home, is outside.
+        assert!(!folder.inside(&std::env::temp_dir().join("swbpipe-chooser-test-never-created")));
+        assert!(!folder.inside(Path::new("inside.txt")), "a relative answer is refused");
+    }
+
+    #[test]
+    fn strict_chooser_home_a_link_inside_pointing_out_is_outside() {
+        let folder = Folder::new("link");
+        assert!(!folder.inside(&folder.home().join("link-out")));
+        assert!(!folder.inside(&folder.home().join("link-out/outside.txt")));
+        assert!(!folder.inside(&folder.home().join("dangling")), "a link whose target is missing is refused");
+    }
+
+    #[test]
+    fn strict_chooser_home_a_new_file_under_the_home_is_inside() {
+        let folder = Folder::new("new");
+        assert!(folder.inside(&folder.home().join("new.mbf")));
+        assert!(folder.inside(&folder.home().join("not/yet/made/save.mbf")));
+    }
+
+    #[test]
+    fn strict_chooser_home_a_new_file_under_a_link_out_is_outside() {
+        let folder = Folder::new("new-link");
+        assert!(!folder.inside(&folder.home().join("link-out/new.mbf")));
+        assert!(!folder.inside(&folder.home().join("link-out/not/yet/save.mbf")));
+    }
+
+    #[test]
+    fn strict_chooser_home_a_climbing_parent_component_is_outside() {
+        let folder = Folder::new("climb");
+        assert!(!folder.inside(&folder.home().join("missing/../../outside/new.mbf")));
+        assert!(!folder.inside(&folder.home().join("../outside/outside.txt")));
+        assert!(!folder.inside(&folder.home().join("missing/..")), "a remaining parent component is refused");
+    }
+
+    #[test]
+    fn strict_chooser_home_unset_refuses_every_answer() {
+        let folder = Folder::new("unset");
+        assert!(!inside_home(&folder.home().join("inside.txt"), None, None));
+    }
+
+    #[test]
+    fn strict_chooser_home_variables_that_differ_refuse_every_answer() {
+        let folder = Folder::new("differ");
+        let home = folder.home();
+        let answer = home.join("inside.txt");
+        assert!(!inside_home(&answer, Some(home.as_os_str()), Some(folder.outside().as_os_str())));
+        assert!(inside_home(&answer, Some(home.as_os_str()), Some(home.as_os_str())));
+    }
+
+    const ENTRY: &str = "native_smoke::strict_chooser_tests::strict_chooser_entry";
+    const ENTRY_ENV: &str = "SWBPIPE_TEST_STRICT_CHOOSER_ENTRY";
+    const ANSWER_ENV: &str = "SWBPIPE_TEST_STRICT_CHOOSER_ANSWER";
+
+    /// Runs [`chooser_answer`] in a child of this test binary whose environment is cleared and then holds only
+    /// `env` (the variables it reads cannot be set in this process, whose other tests run on other threads).
+    fn decide(answer: Option<&Path>, env: &[(&str, &std::ffi::OsStr)]) -> Output {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args([ENTRY, "--exact", "--test-threads=1", "--nocapture"]).env_clear().env(ENTRY_ENV, "1");
+        if let Some(answer) = answer {
+            command.env(ANSWER_ENV, answer);
+        }
+        command.envs(env.iter().copied()).output().unwrap()
+    }
+
+    fn strict(home: &Path) -> Vec<(&'static str, &std::ffi::OsStr)> {
+        vec![(STRICT_CHOOSER_ENV, std::ffi::OsStr::new("1")), ("HOME", home.as_os_str())]
+    }
+
+    fn assert_ended(output: &Output, reason: &str, path: Option<&Path>) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(86), "{stdout}\n{stderr}");
+        assert!(stderr.contains("strict chooser: test-chooser ") && stderr.contains(reason), "{stderr}");
+        assert!(!stdout.contains("taken") && !stdout.contains("dialog"), "{stdout}");
+        if let Some(path) = path {
+            assert!(!stderr.contains(&*path.to_string_lossy()), "the log names the path: {stderr}");
+        }
+    }
+
+    fn assert_returned(output: &Output, line: &str) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{:?}\n{stdout}\n{stderr}", output.status);
+        // libtest prints the entry's line after the test's name, on the same line.
+        assert!(stdout.lines().any(|l| l.ends_with(&format!("... {line}"))), "expected {line:?}:\n{stdout}");
+    }
+
+    #[test]
+    fn strict_chooser_decision_nothing_queued_ends_only_in_strict_mode() {
+        let folder = Folder::new("none");
+        assert_ended(&decide(None, &strict(&folder.home())), "was asked with no answer queued", None);
+        assert_returned(&decide(None, &[("HOME", folder.home().as_os_str())]), "dialog");
+        assert_returned(&decide(None, &[(STRICT_CHOOSER_ENV, std::ffi::OsStr::new("0"))]), "dialog");
+    }
+
+    #[test]
+    fn strict_chooser_decision_an_answer_inside_is_taken() {
+        let folder = Folder::new("taken");
+        let answer = folder.home().join("new.mbf");
+        assert_returned(&decide(Some(&answer), &strict(&folder.home())), &format!("taken {}", answer.display()));
+    }
+
+    #[test]
+    fn strict_chooser_decision_an_answer_outside_ends_the_app_before_touching_it() {
+        let folder = Folder::new("refused");
+        let answer = folder.outside().join("new.mbf");
+        assert_ended(&decide(Some(&answer), &strict(&folder.home())), "outside the home", Some(&answer));
+        assert!(!answer.exists());
+        let mut left: Vec<_> = std::fs::read_dir(folder.outside()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["outside.txt"]);
+        let through_link = folder.home().join("link-out/new.mbf");
+        assert_ended(&decide(Some(&through_link), &strict(&folder.home())), "outside the home", Some(&through_link));
+    }
+
+    #[test]
+    fn strict_chooser_decision_home_unset_or_disagreeing_ends_the_app() {
+        let folder = Folder::new("vars");
+        let answer = folder.home().join("inside.txt");
+        assert_ended(&decide(Some(&answer), &[(STRICT_CHOOSER_ENV, std::ffi::OsStr::new("1"))]), "outside the home", Some(&answer));
+        let home = folder.home();
+        let mut env = strict(&home);
+        let other = folder.outside();
+        env.push(("CFFIXED_USER_HOME", other.as_os_str()));
+        assert_ended(&decide(Some(&answer), &env), "outside the home", Some(&answer));
+    }
+
+    #[test]
+    fn strict_chooser_decision_mode_off_takes_an_answer_outside_unchanged() {
+        let folder = Folder::new("off");
+        let answer = folder.outside().join("outside.txt");
+        assert_returned(&decide(Some(&answer), &[("HOME", folder.home().as_os_str())]), &format!("taken {}", answer.display()));
+    }
+
+    /// Run only by [`decide`] ([`ENTRY_ENV`]); otherwise it returns at once.
+    #[test]
+    fn strict_chooser_entry() {
+        if std::env::var_os(ENTRY_ENV).is_none() {
+            return;
+        }
+        let state = SmokeState::default();
+        if let Some(answer) = std::env::var_os(ANSWER_ENV) {
+            state.chosen.lock().unwrap().push_back(answer.into());
+        }
+        match chooser_answer(Some(&state), "test-chooser") {
+            Some(path) => println!("taken {}", path.display()),
+            None => println!("dialog"),
+        }
+    }
+}
+#[tauri::command]
+pub fn native_smoke_choose(app: AppHandle, path: String) -> Result<(), String> {
+    app.state::<SmokeState>()
+        .chosen
+        .lock()
+        .map_err(|_| "native smoke state poisoned".to_string())?
+        .push_back(PathBuf::from(path));
+    Ok(())
+}
+
+/// Drops every chooser path not yet taken, so a save refused before its chooser
+/// cannot answer a later one. Returns how many were dropped: a path queued before
+/// an action and still dropped here was never asked for by a chooser.
+#[tauri::command]
+pub fn native_smoke_clear_choices(app: AppHandle) -> Result<usize, String> {
+    let state = app.state::<SmokeState>();
+    let mut chosen = state.chosen.lock().map_err(|_| "native smoke state poisoned".to_string())?;
+    let dropped = chosen.len();
+    chosen.clear();
+    Ok(dropped)
+}
+
+#[tauri::command]
+pub fn native_smoke_request_close(app: AppHandle, kind: String) -> Result<(), String> {
+    match kind.as_str() {
+        "quit" => {
+            crate::close_command::request_quit(&app);
+            Ok(())
+        }
+        "window" => {
+            let window = app.get_webview_window("main").ok_or_else(|| "NATIVE-WINDOW-UNAVAILABLE: main webview is not installed".to_string())?;
+            window.close().map_err(|error| error.to_string())
+        }
+        other => Err(format!("NATIVE-CLOSE-KIND-UNKNOWN: {other:?}; the kind is \"quit\" or \"window\"")),
+    }
+
+}
+
+#[tauri::command]
+pub fn native_smoke_plan() -> Result<Value, String> {
+    let text = std::env::var("SWBPIPE_NATIVE_SMOKE_PLAN").map_err(|_| "SWBPIPE_NATIVE_SMOKE_PLAN unset".to_string())?;
+    serde_json::from_str(&text).map_err(|error| error.to_string())
+}
+
+
+#[tauri::command]
+pub fn native_smoke_log(line: String) {
+    eprintln!("[native-smoke] {line}");
+}
+
+#[tauri::command]
+pub fn native_smoke_finish(app: AppHandle, report: Value, hold: Option<bool>) -> Result<(), String> {
+    let path = std::env::var("SWBPIPE_NATIVE_SMOKE_REPORT").map_err(|_| "SWBPIPE_NATIVE_SMOKE_REPORT unset".to_string())?;
+    let text = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
+    fs::write(&path, text).map_err(|error| format!("{path}: {error}"))?;
+    finish_report(hold, |status| app.exit(status));
+    Ok(())
+}
+
+fn finish_report(hold: Option<bool>, exit: impl FnOnce(i32)) {
+    if !hold.unwrap_or(false) {
+        exit(0);
+    }
+}
+
+#[test]
+fn writing_the_report_exits_successfully_unless_the_runner_requests_a_hold() {
+    for hold in [None, Some(false), Some(true)] {
+        let mut exit = None;
+        finish_report(hold, |status| exit = Some(status));
+        assert_eq!(exit, if hold == Some(true) { None } else { Some(0) });
+    }
+}
+
+fn read_stdin_driver(reader: impl Read) -> io::Result<String> {
+    let mut script = String::new();
+    reader.take(256 * 1024 + 1).read_to_string(&mut script)?;
+    if script.len() > 256 * 1024 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "native smoke driver exceeds its input limit"));
+    }
+    Ok(script)
+}
+
+pub fn keep_hidden_page_running<R: Runtime>(context: &mut tauri::Context<R>) {
+    if let Ok(plan) = native_smoke_plan() {
+        prepare_windows(context, &plan);
+    }
+    if keeps_hidden_page_running(std::env::var_os("SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING").as_deref()) {
+        for window in &mut context.config_mut().app.windows {
+            window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        }
+    }
+}
+
+fn prepare_windows<R: Runtime>(context: &mut tauri::Context<R>, plan: &Value) {
+    let background = plan["background_session"] == true;
+    for window in &mut context.config_mut().app.windows {
+        if background {
+            window.focus = false;
+            window.visible = false;
+        }
+        // Why: WebKit can suspend the product driver's timers when the visible window is covered.
+        if background || plan["window"] == "product" {
+            window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        }
+    }
+}
+
+fn keeps_hidden_page_running(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| value == "1")
+}
+
+#[cfg(test)]
+mod hidden_page_tests {
+    #[test]
+    fn the_environment_can_disable_throttling_without_hiding_the_window() {
+        const CHECK: &str = "SWBPIPE_TEST_PAGE_THROTTLING";
+        if std::env::var_os(CHECK).is_some() {
+            let mut context = crate::context();
+            assert!(context.config().app.windows[0].background_throttling.is_none());
+            super::keep_hidden_page_running(&mut context);
+            let window = &context.config().app.windows[0];
+            assert!(window.visible);
+            assert!(matches!(window.background_throttling,
+                Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
+            return;
+        }
+        // Why: Other launch tests need the process's original environment.
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("the_environment_can_disable_throttling_without_hiding_the_window")
+            .env(CHECK, "1")
+            .env_remove("SWBPIPE_NATIVE_SMOKE_PLAN")
+            .env("SWBPIPE_NATIVE_SMOKE_KEEP_PAGE_RUNNING", "1")
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+        assert!(String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+    }
+
+    #[test]
+    fn the_product_driver_keeps_its_timers_when_another_window_covers_it() {
+        let mut context = crate::context();
+        let focus = context.config().app.windows[0].focus;
+        for plan in [serde_json::json!({}), serde_json::json!({"window":"other"})] {
+            super::prepare_windows(&mut context, &plan);
+            assert!(context.config().app.windows[0].background_throttling.is_none());
+        }
+        super::prepare_windows(&mut context, &serde_json::json!({"window":"product"}));
+        let window = &context.config().app.windows[0];
+        assert!(window.visible);
+        assert_eq!(window.focus, focus);
+        assert!(matches!(window.background_throttling,
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
+    }
+
+    #[test]
+    fn only_an_explicit_background_trial_can_hide_the_session_check() {
+        let mut context = crate::context();
+        super::keep_hidden_page_running(&mut context);
+        assert!(context.config().app.windows[0].visible);
+        for plan in [serde_json::json!({}), serde_json::json!({"background_session":false})] {
+            super::prepare_windows(&mut context, &plan);
+            assert!(context.config().app.windows[0].visible);
+        }
+        super::prepare_windows(&mut context, &serde_json::json!({"background_session":true}));
+        let window = &context.config().app.windows[0];
+        assert!(!window.visible);
+        assert!(!window.focus);
+        assert!(matches!(window.background_throttling,
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)));
+    }
+
+    #[test]
+    fn only_the_exact_value_one_keeps_a_hidden_page_running() {
+        use std::ffi::OsStr;
+        assert!(super::keeps_hidden_page_running(Some(OsStr::new("1"))));
+        for value in ["", "0", "true", "1 "] {
+            assert!(!super::keeps_hidden_page_running(Some(OsStr::new(value))));
+        }
+        assert!(!super::keeps_hidden_page_running(None));
+    }
+
+}
+
+pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder.manage(SmokeState::default()).on_page_load(|webview, payload| {
+        if payload.event() != PageLoadEvent::Finished {
+            return;
+        }
+        let state = webview.app_handle().state::<SmokeState>();
+        let Ok(mut started) = state.driver_started.lock() else { return };
+        if *started {
+            return;
+        }
+        let Ok(driver) = std::env::var("SWBPIPE_NATIVE_SMOKE_DRIVER") else {
+            eprintln!("[native-smoke] SWBPIPE_NATIVE_SMOKE_DRIVER unset; no driver started");
+            return;
+        };
+
+        match if driver == "-" { read_stdin_driver(io::stdin().lock()) } else { fs::read_to_string(&driver) } {
+            Ok(script) => {
+                *started = true;
+                if let Err(error) = webview.eval(&script) {
+                    eprintln!("[native-smoke] driver eval failed: {error}");
+                }
+            }
+            Err(error) => eprintln!("[native-smoke] {driver}: {error}"),
+        }
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct Scripted(pub Mutex<Option<crate::Assistant<'static,()>>>);
+
+#[tauri::command]
+pub fn native_smoke_assistant(
+    app:AppHandle, session:String, request:String, name:String, input:String,
+)->Result<Value,String>{
+    let scripted=app.state::<Scripted>();
+    let mut active=scripted.0.lock().unwrap();
+    if name=="begin"{
+        let handle=app.state::<crate::Desktop>().begin(&session,&request)?;
+        let reply=crate::wire::value(handle.key());
+        *active=Some(handle);
+        return Ok(reply);
+    }
+    let handle=active.as_ref().ok_or("Start the scripted request first")?;
+    if handle.key().session!=session||handle.key().request!=request{
+        return Err("The script targets another request".into());
+    }
+    if name=="finish"{
+        let result=handle.end(&input)?;
+        *active=None;
+        return Ok(result);
+    }
+    handle.call(&name,&input)
+}
+
+pub(crate) fn close_display<R: Runtime>(
+    native: crate::close_command::Display<R>,
+) -> crate::close_command::Display<R> {
+    let reply = native_smoke_plan().ok().and_then(|plan| plan["discard"].as_bool());
+    choose_display(native, reply)
+}
+
+fn choose_display<R: Runtime>(
+    native: crate::close_command::Display<R>,
+    reply: Option<bool>,
+) -> crate::close_command::Display<R> {
+    match reply {
+        Some(true) => |_, answer| { std::thread::spawn(move || answer(true)); },
+        Some(false) => |_, answer| answer(false),
+        None => native,
+    }
+}
+
+#[test]
+fn no_scripted_answer_preserves_the_native_dialog() {
+    use tauri::test::MockRuntime;
+    let original: crate::close_command::Display<MockRuntime> = |_, _| panic!("native dialog");
+    assert!(std::ptr::fn_addr_eq(choose_display(original, None), original));
+    for supplied in [true, false] {
+        assert!(!std::ptr::fn_addr_eq(choose_display(original, Some(supplied)), original));
+    }
+}

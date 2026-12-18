@@ -1,7 +1,6 @@
 """Replay requests that only a typed or dense entry can solve."""
 
 import json
-import subprocess
 from hashlib import sha256
 
 from product.reference.archive import encode, inventory
@@ -14,17 +13,7 @@ def replay(item, tool, mode, metadata):
     request = item["request"]
     if item["reason"] == "runner refusal":
         return tool.invoke("typed", mode, data=encode(request))
-    args = [tool.bin / "openpipestress-runner", "solve", "--input", "-", "--solver-mode", mode]
-    if tool.earlier:
-        args.append("--explicit-local-private-intent")
-    raw = subprocess.check_output(
-        args,
-        cwd=tool.root,
-        timeout=300,
-        input=encode(dict(request=metadata, solve={"preview_model": request})),
-    )
-    result = json.loads(raw)
-    return encode((result["payload"] if tool.earlier else result)["mechanics_envelope"])
+    return encode(tool.runner_solve(request, mode, metadata))
 
 
 _invocations = {}

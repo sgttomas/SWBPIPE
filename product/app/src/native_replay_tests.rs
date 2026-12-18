@@ -1,0 +1,380 @@
+//! Compare both native callers to the held editor, using every supplied operation.
+#![cfg(test)]
+use crate::{Bindings, Capabilities, Session, SolveJobRegistry, blank};
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Editor, RecordKinds, Sources};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use swbpipe_model_records::model::{Author, Model, Record, definition::MODEL};
+
+#[path = "../../crates/operations/tests/support/editor.rs"]
+mod fixture;
+use fixture::document;
+#[path = "../../crates/operations/tests/support/example_model.rs"]
+mod example_model;
+
+fn inputs() -> Sources {
+    let mut inputs = Sources::default();
+    inputs.layout(&["bound-pipe", "next-row"]).unwrap();
+    inputs
+        .add_library(
+            "sample",
+            "opened-library.json",
+            include_bytes!("../../crates/operations/tests/fixtures/opened-library.json"),
+        )
+        .unwrap();
+    inputs
+}
+
+fn catalogue() -> (PathBuf, Capabilities) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let operations = root.join("../crates/operations/declarations");
+    let list = Capabilities::discover(&operations, &root.join("services")).unwrap();
+    (operations, list)
+}
+
+fn geometry_matches(model: &Model, geometry: &Value) {
+    use swbpipe_model_records::model::definition::Form;
+    use swbpipe_units::{Dimension, UnitId, convert, unit_by_symbol};
+    let mut connections = Vec::new();
+    let mut points = Vec::new();
+    let mut ends = Vec::new();
+    for row in &model.records().records {
+        let mut links = json!({});
+        for (field, domain) in &MODEL.records[&row.kind].fields {
+            let types = &MODEL.types[domain];
+            if types.form == Form::Reference && types.of == ["node"] {
+                if let Some(id) = row.text(field) {
+                    links[field] = json!(id);
+                }
+            }
+        }
+        if links != json!({}) {
+            connections.push(json!({"id":row.id,"kind":row.kind,"nodes":links}));
+        }
+        if matches!(row.kind.as_str(), "node" | "end") {
+            let coordinates = ["x", "y", "z"].map(|key| {
+                row.quantity(key).and_then(|q| {
+                    let unit = unit_by_symbol(&q.unit, Dimension::Length).unwrap();
+                    convert(q.value, unit, UnitId::Meter)
+                        .ok()
+                        .filter(|n| n.is_finite())
+                })
+            });
+            let destination = if row.kind == "node" {
+                &mut points
+            } else {
+                &mut ends
+            };
+            destination.push(json!({"id":row.id,"metres":coordinates}));
+        }
+    }
+    assert_eq!(geometry["connections"], json!(connections));
+    assert_eq!(geometry["points"], json!(points));
+    assert_eq!(geometry["ends"], json!(ends));
+}
+
+fn representative() -> Model {
+    let mut draft = example_model::example_document().records().clone();
+    let mut kinds = std::collections::BTreeSet::new();
+    kinds.insert(draft.project.kind.clone());
+    for row in &draft.records {
+        kinds.insert(row.kind.clone());
+    }
+    for kind in MODEL.records.keys() {
+        if !kinds.contains(kind) {
+            draft.records.push(Record {
+                kind: kind.clone(),
+                id: format!("draft-{kind}"),
+                fields: Default::default(),
+                kept: vec![],
+                source: draft.project.source.clone(),
+            });
+        }
+    }
+    Model::from_records(draft).unwrap()
+}
+
+// Why: A create names a new target. Its references still have to resolve in the open model.
+fn record_arguments(action: &Action, args: &Value) -> Vec<String> {
+    use swbpipe_model_records::model::definition::Form;
+    let record = match action {
+        Action::Create { record } | Action::Assign { record } => record,
+        Action::Corner {} => return vec!["/corner/incoming".into()],
+        _ => return vec!["/target".into()],
+    };
+    let kind = match record {
+        RecordKinds::Fixed(kind) => kind.as_str(),
+        RecordKinds::Choice(_) => args["record"].as_str().unwrap(),
+        RecordKinds::WithDefault { default, .. } => args["record"].as_str().unwrap_or(default),
+    };
+    let mut pointers = Vec::new();
+    if args.get("case").is_some() {
+        pointers.push("/case".into());
+    }
+    for (name, value) in args["values"].as_object().unwrap() {
+        let domain = &MODEL.records[kind].fields[name];
+        match MODEL.types[domain].form {
+            Form::Reference => pointers.push(format!("/values/{name}")),
+            Form::References if !value.as_array().unwrap().is_empty() => {
+                pointers.push(format!("/values/{name}/0"));
+            }
+            _ => {}
+        }
+    }
+    pointers
+}
+
+#[test]
+fn both_clients_read_identical_records_and_the_catalogue_has_no_obsolete_commands() {
+    let (path, list) = catalogue();
+    let before = representative();
+    let session = Session::open(
+        &list,
+        before.clone(),
+        (),
+        inputs(),
+        SolveJobRegistry::native().unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let host = session.begin("model-test", "R").unwrap();
+    let commands = session.window_commands();
+    let tools = host.tools().unwrap();
+    let editor = Catalogue::discover(&path).unwrap();
+    assert!(editor.operations().count() >= 62);
+    for op in editor.operations() {
+        assert_eq!(commands[&op.name], tools[&op.name]);
+        assert_eq!(commands[&op.name]["example"], json!(op.example));
+        assert_eq!(commands[&op.name]["operation"], json!(op.effect));
+    }
+    let read = json!({"id":"test","request":"R","arguments":{}}).to_string();
+    let mut local = session.window("read_model", &read).unwrap();
+    assert_eq!(local, host.call("read_model", &read).unwrap());
+    assert_eq!(local["document"], json!(before.records()));
+    local["document"]["project"]["id"] = json!("modified");
+    assert_eq!(session.current().1.stored(), before.stored());
+    assert!(session.window("save_report_package", &read).is_err());
+    assert!(host.call("save_report_package", &read).is_err());
+    assert_eq!(blank().records().records.len(), 0);
+}
+
+#[test]
+fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
+    let (path, list) = catalogue();
+    let editor = Catalogue::discover(&path).unwrap();
+    let first = representative();
+    let mut ran = 0;
+    for definition in editor.operations() {
+        let name = definition.name.as_str();
+        let args = serde_json::to_value(&definition.example).unwrap();
+        for actor in [Author::Person, Author::Assistant] {
+            let session = Session::open(
+                &list,
+                first.clone(),
+                (),
+                inputs(),
+                SolveJobRegistry::native().unwrap(),
+                Bindings::new(),
+            )
+            .unwrap();
+            let host = session.begin("model-test", "R").unwrap();
+            let events = session.subscribe();
+            let invoke = |name: &str, body: &Value| match actor {
+                Author::Person => session.window(name, &body.to_string()),
+                Author::Assistant => host.call(name, &body.to_string()),
+            };
+            let mut expected = Editor::new(&editor, first.clone(), ())
+                .unwrap()
+                .with_sources(inputs());
+            let first_step = json!({"id":"initial","operation":"rename_node","arguments":{"target":"unused-node","values":{"name":"Before"}}});
+            let initial = json!({"id":"initial","request":"R","expected":{"model":1},"arguments":first_step["arguments"]});
+            invoke(first_step["operation"].as_str().unwrap(), &initial).unwrap();
+            expected.apply(actor, "R", &first_step.to_string()).unwrap();
+            assert_eq!(events.try_recv().unwrap()["event"], "change");
+            assert_eq!(events.try_recv().unwrap()["event"], "view");
+            let prior = session.current();
+            assert_eq!(prior.0, 2);
+            assert_eq!(prior.1.stored(), expected.model().stored());
+            let step = json!({"operation":name,"id":"check","arguments":args});
+            let mut input = json!({"id":"check","request":"R","arguments":args});
+            let mut batch =
+                json!({"id":"group","request":"R","arguments":{"changes":[first_step,step]}});
+            let unpaid = session.unsaved();
+            for stale in [None, Some(0), Some(1), Some(3)] {
+                if let Some(n) = stale {
+                    input["expected"] = json!({"model":n});
+                    batch["expected"] = json!({"model":n});
+                }
+                for (kind, request) in [(name, &input), ("apply_changes", &batch)] {
+                    let reason = invoke(kind, request).unwrap_err();
+                    assert!(reason.contains("revision"), "{name} {actor:?} {reason}");
+                }
+            }
+            input["expected"] = json!({"model":prior.0});
+            for bad in [Value::Null, json!([]), json!({})] {
+                let mut invalid = input.clone();
+                invalid["arguments"] = bad;
+                assert!(invoke(name, &invalid).is_err(), "{name}");
+            }
+            let mut missing = input.clone();
+            missing["arguments"]
+                .as_object_mut()
+                .unwrap()
+                .remove("target")
+                .unwrap();
+            let mut wrong = input.clone();
+            wrong["arguments"]["target"] = json!(42);
+            for invalid in [missing, wrong] {
+                assert!(
+                    invoke(name, &invalid).is_err(),
+                    "{name} {actor:?}: {invalid}"
+                );
+            }
+            for pointer in record_arguments(&definition.effect, &args) {
+                let mut invalid = input.clone();
+                let id = invalid["arguments"].pointer_mut(&pointer).unwrap();
+                assert!(
+                    prior.1.get(id.as_str().unwrap()).is_some(),
+                    "{name}: {pointer}"
+                );
+                *id = json!("no-such-record");
+                assert!(
+                    invoke(name, &invalid).is_err(),
+                    "{name} {actor:?}: {pointer}"
+                );
+            }
+            let unchanged = session.current();
+            assert_eq!(unchanged.0, prior.0);
+            assert_eq!(unchanged.1.stored(), prior.1.stored());
+            assert_eq!(session.unsaved(), unpaid);
+            assert!(events.try_recv().is_err());
+            let changes = expected
+                .apply(actor, "R", &step.to_string())
+                .unwrap_or_else(|e| panic!("{name} {e}"));
+            let actual = invoke(name, &input).unwrap_or_else(|e| panic!("{actor:?} {name} {e}"));
+            assert_eq!(actual["changes"], json!(changes), "{name}");
+            let event = events.try_recv().unwrap();
+            assert_eq!(event["change"], json!(changes[0]));
+            let view = events.try_recv().unwrap();
+            assert_eq!(view["event"], "view");
+            let (revision, model) = session.current();
+            assert_eq!(revision, 3);
+            assert_eq!(
+                model.stored(),
+                expected.model().stored(),
+                "{actor:?} {name}"
+            );
+            let reopened = Model::open(model.stored()).unwrap();
+            assert_eq!(view["view"]["document"], json!(reopened.records()));
+            assert_eq!(view["view"]["revision"], revision);
+            assert_eq!(view["view"]["geometry"]["revision"], revision);
+            geometry_matches(&reopened, &view["view"]["geometry"]);
+            assert_eq!(view["view"]["state"], reopened.state_id());
+            assert!(events.try_recv().is_err());
+            ran += 1;
+        }
+    }
+    assert_eq!(ran, 2 * editor.operations().count());
+}
+
+// Why: This entry accepts the translator's IF-06 requests exclusively in the test binary.
+#[test]
+fn translated_request_comparison() {
+    use crate::solve_command::start_preview_mechanics_job;
+    use std::io::{BufRead, Write};
+    use std::process::Command;
+    use std::sync::{Arc, mpsc};
+    use swbpipe_case_solving::{LinearStaticPreviewRequest, PreviewSolverMode};
+    use swbpipe_solve_process::{WORKER_FLAG, WorkerLauncher};
+
+    struct Process(PathBuf, bool);
+    impl WorkerLauncher for Process {
+        fn command(&self) -> std::io::Result<Command> {
+            if self.1 {
+                // Why: libtest prints before the child starts. Preserve the protocol pipe on fd 3.
+                let mut command = Command::new("/bin/sh");
+                command
+                    .args(["-c", r#"exec "$@" 3>&1 >/dev/null"#, "worker-test"])
+                    .arg(&self.0)
+                    .args([
+                        "solve_worker::tests::worker_child_entry",
+                        "--exact",
+                        "--test-threads=1",
+                        "--quiet",
+                    ])
+                    .env_clear()
+                    .env("SWBPIPE_TEST_SOLVE_WORKER", "1")
+                    .env("SWBPIPE_TEST_WORKER_OUT_FD", "3")
+                    .env("SWBPIPE_TEST_WORKER_WORKLOAD", "typed");
+                return Ok(command);
+            }
+            let mut command = Command::new(&self.0);
+            command.env_clear().arg(WORKER_FLAG);
+            Ok(command)
+        }
+    }
+    let Some(worker) = std::env::var_os("SWBPIPE_COMPARE_EXECUTABLE") else {
+        assert!(blank().straight_static_input().is_err());
+        assert!(
+            !catalogue()
+                .1
+                .descriptions(crate::Layer::Window)
+                .contains_key("translated_request_comparison")
+        );
+        return;
+    };
+    let typed = std::env::var_os("SWBPIPE_COMPARE_TYPED").is_some();
+    let mut jobs = SolveJobRegistry::native()
+        .unwrap()
+        .process(Arc::new(Process(worker.into(), typed)));
+    let (finished, reader) = mpsc::channel();
+    jobs.notify(move |status| finished.send(status).unwrap());
+    let mut messages = 0;
+    for line in std::io::stdin().lock().lines() {
+        let (revision, mode, request): (u64, String, Value) =
+            serde_json::from_str(&line.unwrap()).unwrap();
+        assert!(PreviewSolverMode::from_wire(&mode).is_some());
+        let started = start_preview_mechanics_job(&jobs, revision, &request, &mode).unwrap();
+        let report = reader
+            .recv_timeout(std::time::Duration::from_secs(600))
+            .unwrap();
+        assert_eq!(started.job_id, report.job_id);
+        assert_eq!(report.revision, revision);
+        assert!(report.resource.received);
+        assert_ne!(
+            report.resource.worker_pid.unwrap(),
+            std::process::id() as i32
+        );
+        let reply = if report.result_available {
+            let saved = jobs.result(&report.job_id).unwrap();
+            assert_eq!(saved.revision, revision);
+            assert!(jobs.dispose_result(&report.job_id).unwrap());
+            if typed {
+                saved.text.to_string()
+            } else {
+                format!("{{\"Ok\":{}}}", saved.text)
+            }
+        } else {
+            assert!(
+                !typed,
+                "Typed comparison did not produce an envelope: {report:?}"
+            );
+            assert_eq!(report.state, "failed", "{report:?}");
+            serde_json::to_string(&Result::<(), _>::Err(report.error_message.unwrap())).unwrap()
+        };
+        if typed {
+            println!("SWBPIPE_OBSERVATION {revision} {reply}");
+        } else {
+            let check = LinearStaticPreviewRequest::solve_input_checks_value(request)
+                .map(|report| (report.before_formation, report.load_generation));
+            println!(
+                "SWBPIPE_OBSERVATION {revision} [{},{}]",
+                serde_json::to_string(&check).unwrap(),
+                reply
+            );
+        }
+        std::io::stdout().flush().unwrap();
+        messages += 1;
+    }
+    assert!(messages > 0);
+}

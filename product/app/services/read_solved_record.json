@@ -1,0 +1,14 @@
+{
+  "name": "read_solved_record",
+  "description": "Read the record that belongs to a solved state.",
+  "handler": "solved_record",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "record": "text"
+  }
+}

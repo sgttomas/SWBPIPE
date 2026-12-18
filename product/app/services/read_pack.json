@@ -1,0 +1,10 @@
+{
+  "name": "read_pack",
+  "description": "Read the open working pack and its revision.",
+  "handler": "pack",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {}
+}

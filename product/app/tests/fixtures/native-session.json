@@ -1,0 +1,14 @@
+[
+  {"id":"up","operation":"set_model_setting","arguments":{"target":"project","values":{"up":"+Z"}}},
+  {"id":"pressure","operation":"set_model_setting","arguments":{"target":"project","values":{"pressure_treatment":"exact_pressure_v3"}}},
+  {"id":"shear","operation":"set_model_setting","arguments":{"target":"project","values":{"shear_model":"euler_bernoulli"}}},
+  {"id":"material","operation":"create_material","arguments":{"target":"material","position":0,"values":{"constitutive_basis":"homogeneous_isotropic_E_nu_v1","elastic_modulus":{"value":200,"unit":"GPa"},"poisson_ratio":{"value":0.3,"unit":"1"}}}},
+  {"id":"section","operation":"create_section","arguments":{"target":"section","position":0,"values":{"outside_diameter":{"value":200,"unit":"mm"},"wall_thickness":{"value":10,"unit":"mm"},"corrosion_allowance":{"value":0,"unit":"mm"}}}},
+  {"id":"a","operation":"create_node","arguments":{"target":"a","position":0,"values":{"x":{"value":0,"unit":"m"},"y":{"value":0,"unit":"m"},"z":{"value":0,"unit":"m"}}}},
+  {"id":"b","operation":"create_node","arguments":{"target":"b","position":0,"values":{"x":{"value":2,"unit":"m"},"y":{"value":0,"unit":"m"},"z":{"value":0,"unit":"m"}}}},
+  {"id":"element","operation":"connect_pipe_run","arguments":{"target":"span","position":0,"values":{"from_node":"a","to_node":"b","local_y_x":{"value":0,"unit":"1"},"local_y_y":{"value":1,"unit":"1"},"local_y_z":{"value":0,"unit":"1"},"material":"material","section":"section"}}},
+  {"id":"support","operation":"create_support","arguments":{"target":"fixed","position":0,"values":{"node":"a","family":"anchor","restraints":["UX","UY","UZ","RX","RY","RZ"]}}},
+  {"id":"case","operation":"create_load_case","arguments":{"target":"tip-load","position":0,"values":{"category":"Invented static check","loads":[],"pressure_regions":[]}}},
+  {"id":"load","operation":"create_primitive_load","arguments":{"target":"pull","case":"tip-load","position":0,"values":{"node":"b","axes":"model","force_y":{"value":1,"unit":"kN"}}}},
+  {"id":"reverse","operation":"update_load","arguments":{"target":"pull","values":{"force_y":{"value":-1000,"unit":"N"}}}}
+]

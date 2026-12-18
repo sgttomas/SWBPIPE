@@ -1,0 +1,12 @@
+{
+  "name": "check_changes",
+  "description": "Check the group against the open documents without changing them.",
+  "handler": "preview",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "changes": "array"
+  }
+}

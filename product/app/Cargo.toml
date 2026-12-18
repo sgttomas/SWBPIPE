@@ -4,7 +4,29 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+description = "SWBPIPE native application"
+license = "MIT"
+
+[package.metadata.swbpipe]
+test-optimised = false
+
+[features]
+default = []
+native-smoke = ["swbpipe-solve-process/measure-ingress"]
+
+[build-dependencies]
+glob = "0.3"
+serde_json = "1"
+tauri-build = { version = "=2.6.1", features = [] }
+
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+getrandom = "0.3"
+libc = "0.2"
+tauri = { version = "=2.11.1", features = [] }
+tauri-plugin-dialog = "=2.7.2"
+swbpipe-weight-plan = { package = "open_pipe_stress_self_weight_wasm", path = "../crates/self-weight-plan" }
 swbpipe-units = { package = "open_pipe_stress_units", path = "../crates/units" }
 swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = "../crates/model-records" }
 swbpipe-results = { package = "open_pipe_stress_result_export", path = "../crates/results" }
@@ -21,3 +43,7 @@ swbpipe-caepipe-exchange = { path = "../crates/caepipe-exchange" }
 swbpipe-pcf-import = { path = "../crates/pcf-import" }
 swbpipe-report = { path = "../crates/report" }
 swbpipe-solve-process = { path = "../crates/solve-process" }
+
+[dev-dependencies]
+tauri = { version = "=2.11.1", features = ["test"] }
+swbpipe-solve-process = { path = "../crates/solve-process", features = ["measure-ingress"] }

@@ -1,0 +1,10 @@
+{
+  "name": "read_model",
+  "description": "Read the held model, its revision and geometry.",
+  "handler": "model",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {}
+}

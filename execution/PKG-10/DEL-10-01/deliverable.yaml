@@ -3,6 +3,27 @@ name: The native side holds the open model
 code_paths:
   - product/app/**
   - product/crates/solve-process/**
+  - product/checks/native_history.py
+  - product/checks/native_launch.mjs
+  - product/checks/native_client.py
+  - product/checks/native_examples.py
+  - product/checks/native_examples.mjs
+  - product/checks/native_files.py
+  - product/checks/test_native_files.py
+  - product/checks/native_trial.mjs
+  - product/checks/native_network.mjs
+  - product/checks/native_network.py
+  - product/checks/native_packets.py
+  - product/checks/test_native_network.py
+  - product/runner/swbpipe-checks.json
+  - product/runner/verification/numerical.py
+  - product/runner/verification/worker.py
+  - product/runner/verification/test_worker.py
+  - product/runner/verification/expected/alternate.py
+  - product/runner/verification/expected/combination/observe.py
+  - product/runner/verification/expected/integrity.py
+  - product/runner/verification/expected/physics.py
+  - product/runner/verification/expected/runtime.py
 needs:
   - from: DEL-03-01
     condition: >-

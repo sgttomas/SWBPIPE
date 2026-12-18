@@ -37,11 +37,11 @@ FAMILIES = (
 )
 
 
-def dispatch(name, report, tools, inputs, work):
+def dispatch(name, report, tools, inputs, work, prepared):
     if name == "robustness":
         from .robustness import check
 
-        return check(report, tools, inputs["direct"], work)
+        return check(report, tools, inputs["direct"], work, prepared)
     if name == "suites":
         from .suites import check
 
@@ -69,7 +69,7 @@ def dispatch(name, report, tools, inputs, work):
     if name == "hanger":
         from .hanger import check
 
-        return check(list(live.pairs({"hanger_sizing"})), adverse=True)
+        return check(list(live.all_pairs({"hanger_sizing"})), adverse=True)
     if name == "fittings":
         from .fittings.check import check_all
 
@@ -112,16 +112,16 @@ def dispatch(name, report, tools, inputs, work):
     raise ValueError(name)
 
 
-def run(inputs, tools, selected):
+def run(inputs, tools, selected, *, prepared=None, reader_pool=None):
     report = CurrentReport() if len(tools) == 1 else Report()
     details = {}
     with TemporaryDirectory(prefix="expected-") as tmp, redirect_stdout(sys.stderr):
         work = Path(tmp)
-        live.start(tools, report, work)
+        live.start(tools, report, work, probes=reader_pool)
         for name in selected:
             print("checking", name, flush=True)
             try:
-                details[name] = dispatch(name, report, tools, inputs, work)
+                details[name] = dispatch(name, report, tools, inputs, work, prepared)
             except (
                 ValueError,
                 TypeError,

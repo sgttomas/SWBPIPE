@@ -1,0 +1,316 @@
+//! Cross the native result boundary on both sides of one edit at a time.
+extern crate swbpipe_model_records as open_pipe_stress_canonical_json;
+pub mod support;
+use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Definition, Sources};
+use support::*;
+#[path = "../../crates/operations/tests/support/editor.rs"]
+mod fixture;
+use fixture::document;
+#[path = "../../crates/operations/tests/support/example_model.rs"]
+mod example_model;
+use std::time::Duration;
+use swbpipe_model_records::model::Datum;
+
+fn model() -> Model {
+    let mut data = json!(example_model::example_document().records());
+    let source = data["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"source":source,"value":value}});
+    data["project"]["fields"]["shear_model"] = field(json!("euler_bernoulli"));
+    data["project"]["fields"]["invented_values_statement"] =
+        field(json!("All values in this test are invented."));
+    let rows = data["records"].as_array_mut().unwrap();
+    rows.retain(|row| {
+        row["id"] != "unused-node"
+            && matches!(
+                row["kind"].as_str().unwrap(),
+                "pipe"
+                    | "node"
+                    | "support"
+                    | "material"
+                    | "section"
+                    | "line"
+                    | "case"
+                    | "point_load"
+                    | "rule_pack_ref"
+                    | "combination"
+                    | "term"
+            )
+    });
+    let mut loads = Vec::new();
+    for row in rows {
+        let id = row["id"].as_str().unwrap().to_owned();
+        let kind = row["kind"].as_str().unwrap().to_owned();
+        let f = &mut row["fields"];
+        match kind.as_str() {
+            "node" if id == "node" => f["z"] = field(q(0., "m")),
+            "material" => {
+                *f = json!({"constitutive_basis":field(json!("homogeneous_isotropic_E_nu_v1")),
+                "elastic_modulus":field(q(200.,"GPa")),"poisson_ratio":field(q(0.3,"1"))})
+            }
+            "section" => f["corrosion_allowance"] = field(q(0., "m")),
+            "support" => {
+                *f = json!({"family":field(json!("anchor")), "node":field(json!("origin")),
+                "restraints":field(json!(["UX","UY","UZ","RX","RY","RZ"]))})
+            }
+            "pipe" => {
+                let (from, to) = match id.as_str() {
+                    "pipe" => ("node", "end"),
+                    "leg-in" => ("origin", "turn"),
+                    "leg-out" => ("turn", "turn-far"),
+                    "bound-pipe" => ("origin", "bend-start"),
+                    "next-row" => ("bend-start", "bend-end"),
+                    "spare-pipe" => ("origin", "node"),
+                    _ => panic!("{id}"),
+                };
+                let section = if id == "bound-pipe" {
+                    "bound-size"
+                } else {
+                    "layout-section"
+                };
+                *f = json!({"from_node":field(json!(from)),"to_node":field(json!(to)),
+                    "material":field(json!("layout-material")), "section":field(json!(section)),
+                    "local_y_x":field(q(0.,"1")),"local_y_y":field(q(0.,"1")),"local_y_z":field(q(1.,"1"))});
+                if id == "pipe" {
+                    f["line"] = field(json!("line"));
+                }
+            }
+            "case" => {
+                let load = if id == "case" {
+                    "load".to_string()
+                } else {
+                    let name = format!("pull-{id}");
+                    loads.push(json!({"kind":"point_load","source":source,"id":name,
+                        "fields":{"node":field(json!("node")),"axes":field(json!("model")),"force_z":field(q(-50.,"N"))}}));
+                    name
+                };
+                *f = json!({"category":field(json!("Invented check")), "loads":field(json!([load])),
+                    "pressure_regions":field(json!([]))});
+            }
+            _ => {}
+        }
+    }
+    data["records"].as_array_mut().unwrap().extend(loads);
+    Model::open(&data.to_string()).unwrap()
+}
+
+fn start_case(list: &Capabilities, start: Model) -> Session<'_, ()> {
+    let mut inputs = Sources::default();
+    inputs.layout(&["bound-pipe", "next-row"]).unwrap();
+    inputs
+        .add_library(
+            "sample",
+            "opened-library.json",
+            include_bytes!("../../crates/operations/tests/fixtures/opened-library.json"),
+        )
+        .unwrap();
+    Session::open(list, start, (), inputs, jobs(), Bindings::new()).unwrap()
+}
+
+// Why: An edit that requires an unmapped input still needs its real prerequisite in both layers.
+fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Option<String>) {
+    let mut args = json!(op.example);
+    let mut data = solved.records().clone();
+    let mut missing = None;
+    let target = args["target"].as_str().unwrap().to_owned();
+    let mut add = |id: &str| {
+        let mut row = draft.get(id).unwrap().clone();
+        if row.kind == "intensification" {
+            row.fields
+                .get_mut("element")
+                .unwrap()
+                .entered
+                .as_mut()
+                .unwrap()
+                .value = Datum::Text("pipe".into());
+        }
+        assert!(
+            matches!(
+                row.kind.as_str(),
+                "condition" | "bend" | "intensification" | "joint_axes" | "wind_span"
+            ),
+            "Supply the missing pre-edit record for {}",
+            op.name
+        );
+        missing = Some(format!(
+            "{}[{id}] requires a separate solver mapping",
+            row.kind
+        ));
+        data.records.push(row);
+    };
+    match &op.effect {
+        Action::SelectRecord {} => {
+            args = json!({"target":"section","entry":"section-size","provider":"sample"})
+        }
+        Action::Create { .. } if args["values"]["element"] == "fitting" => {
+            args["values"]["element"] = json!("pipe")
+        }
+        Action::Enter { .. } if args["values"]["temperature_condition"].is_string() => {
+            args["values"] = json!({"use_added_weight":false});
+        }
+        Action::Assign { .. } if args["values"]["condition"].is_string() => add("hot"),
+        Action::Delete { .. } if target == "unused-node" => {
+            let mut node = draft.get("origin").unwrap().clone();
+            node.id = target;
+            let x = &mut node
+                .fields
+                .get_mut("x")
+                .unwrap()
+                .entered
+                .as_mut()
+                .unwrap()
+                .value;
+            let Datum::Quantity(distance) = x else {
+                unreachable!()
+            };
+            distance.value = -1.;
+            data.records.push(node);
+        }
+        Action::Delete { .. } | Action::Modify { .. } | Action::Enter { .. }
+            if solved.get(&target).is_none() =>
+        {
+            add(&target);
+        }
+        Action::BareWeight {} | Action::ClearFields { .. } => {
+            let field = if matches!(op.effect, Action::BareWeight {}) {
+                "imported_weight"
+            } else {
+                args["field"].as_str().unwrap_or("use_added_weight")
+            };
+            let item = data.records.iter_mut().find(|r| r.id == target).unwrap();
+            item.fields.insert(
+                field.to_owned(),
+                draft.get(&target).unwrap().fields[field].clone(),
+            );
+            missing = Some(format!(
+                "{}[{target}].{field} has no static mapping yet",
+                item.kind
+            ));
+        }
+        _ => {}
+    }
+    (Model::from_records(data).unwrap(), args, missing)
+}
+
+fn check_readers(
+    session: &Session<'_, ()>,
+    host: &Assistant<'_, ()>,
+    id: &str,
+    original: &Model,
+    current: bool,
+    op: &str,
+) {
+    let revision = if current { 1 } else { 2 };
+    for who in [None, Some(host)] {
+        for (name, args) in [
+            ("solve_status", json!({"solve":id})),
+            ("read_results", json!({"solve":id,"revision":1})),
+            (
+                "read_solved_record",
+                json!({"solve":id,"revision":1,"record":"pipe"}),
+            ),
+        ] {
+            let response = command(session, who, name, &request(args, revision)).unwrap();
+            let role = if who.is_some() { "assistant" } else { "window" };
+            assert_eq!(response["current"], current, "{op} {role} {name}");
+            assert_eq!(response["revision"], 1, "{op} {role} {name}");
+            assert_eq!(response["solve"], id);
+            if name != "solve_status" {
+                assert_eq!(response["state"], original.state_id());
+            }
+            if name == "read_solved_record" {
+                assert_eq!(response["record"], json!(original.get("pipe").unwrap()));
+            }
+        }
+    }
+}
+
+#[test]
+fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explicit() {
+    let list = catalogue();
+    let editor = Catalogue::discover(&root().join("../crates/operations/declarations")).unwrap();
+    let solved = model();
+    let draft = example_model::example_document();
+    let mut solved_count = 0;
+    let mut unavailable = Vec::new();
+    for op in editor.operations() {
+        let (initial, args, unmapped) = example(op, &solved, &draft);
+        let name = op.name.as_str();
+        for by_assistant in [false, true] {
+            let s = start_case(&list, initial.clone());
+            let host = s.begin("trial", "R").unwrap();
+            let who = by_assistant.then_some(&host);
+            let events = s.subscribe();
+            let step = |s: &Session<'_, ()>| {
+                let response = command(s, who, name, &request(args.clone(), 1))
+                    .unwrap_or_else(|e| panic!("{name} assistant={by_assistant}: {e}"));
+                assert_eq!(response["model"], 2, "{name}");
+            };
+            let start = command(
+                &s,
+                who,
+                "solve",
+                &request(json!({"mode":"sparse_interactive"}), 1),
+            );
+            let receipt = match start {
+                Err(reason) => {
+                    assert_eq!(Some(&reason), unmapped.as_ref(), "{name}");
+                    assert_eq!(initial.straight_static_input().unwrap_err(), reason);
+                    assert!(events.try_recv().is_err());
+                    assert_eq!(s.current().0, 1);
+                    assert_eq!(s.current().1.stored(), initial.stored());
+                    step(&s);
+                    if !by_assistant {
+                        unavailable.push(format!("{name}: {reason}"));
+                    }
+                    continue;
+                }
+                Ok(result) => result,
+            };
+            let id = receipt["job_id"].as_str().unwrap();
+            assert_eq!(
+                events.recv_timeout(Duration::from_secs(8)).unwrap()["event"],
+                "progress"
+            );
+            let outcome = events.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert_eq!(outcome["event"], "outcome");
+            assert_eq!(outcome["report"]["job_id"], id);
+            assert_eq!(outcome["report"]["state"], "completed", "{name}: {outcome}");
+            assert_eq!(outcome["current"], true);
+            assert_eq!(outcome["revision"], 1);
+            let before = s.solved(id, 1).unwrap();
+            let value: Value = serde_json::from_str(&before.text).unwrap();
+            if value["status"]["mechanics"] != "MECHANICS_SOLVED" {
+                assert_eq!(
+                    args["target"], "unused-node",
+                    "{name}: {}",
+                    value["diagnostics"]
+                );
+                assert_eq!(value["status"]["mechanics"], "MODEL_INCOMPLETE");
+                assert!(value["diagnostics"].as_array().unwrap().iter().any(|d| {
+                    d["severity"] == "blocking" && d["code"] == "NUMERICAL_INTEGRITY_UNRESOLVED"
+                }));
+                if !by_assistant {
+                    unavailable.push(format!("{name}: unattached node"));
+                }
+            } else {
+                solved_count += 1;
+            }
+            check_readers(&s, &host, id, &initial, true, name);
+            step(&s);
+            check_readers(&s, &host, id, &initial, false, name);
+            assert_eq!(s.solved(id, 1).unwrap().text, before.text);
+            assert!(s.solved(id, 2).is_err());
+        }
+    }
+    println!(
+        "Successful pre-edit solves {solved_count}. No completed mechanics before these edits {unavailable:?}"
+    );
+    assert_eq!(
+        solved_count + 2 * unavailable.len(),
+        2 * editor.operations().count()
+    );
+    assert!(
+        unavailable.len() <= 11,
+        "Additional missing pre-edit solves: {unavailable:?}"
+    );
+}
