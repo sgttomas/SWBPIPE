@@ -51,17 +51,21 @@ the directory. A row with no basis remains available through pages.
 
 ## Read a supplied member field
 
-For a force, moment or stress, pass the source row's ordinal and its
-ordered quadratic spans to `Held::retain_member_basis`. The source must
+For a signed force, moment or stress component, pass the source row's
+ordinal, the member length in metres and the producer's ordered quadratic
+spans to `Held::retain_member_basis`. The source must
 name a member, a load case or combination, a component, a location,
 the axes, the basis and the sign convention. The reader matches global
 coordinates to model axes and local element and pipe section coordinates
 to member axes. A stress with a row-specific section must name the
 nominal or reduced section. `section()` returns the resolved section.
 The producer supplies coefficients for that row in the stated unit and
-direction. The returned basis owns the supplied allocation and borrows
-the original table. The source row and its declaration remain available
-with the solve identity.
+direction. The spans must end at the member length and agree bit for bit
+with the named end of the source row. The holding takes the allocation
+once per source ordinal. Retrieve a borrowed field with
+`Held::member_basis` using the ordinal from a page or array. The source
+row and its declaration remain available with the solve identity.
+Recovered magnitudes need their signed operands and a recovery rule.
 
 Stations increase in metres from end i. Each span ends at `end_m` and
 starts at the preceding end, initially zero. The three Bernstein

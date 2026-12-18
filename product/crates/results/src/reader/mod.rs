@@ -7,6 +7,7 @@ mod query;
 mod table;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use frame::{Builder, Frame};
@@ -67,6 +68,7 @@ pub struct Held {
     identity: Identity,
     frame: Arc<Frame>,
     kinds: Arc<Kinds>,
+    member_fields: BTreeMap<usize, member::Stored>,
 }
 
 impl Held {
@@ -82,6 +84,7 @@ impl Held {
             identity,
             frame: frame.into(),
             kinds,
+            member_fields: BTreeMap::new(),
         })
     }
 
@@ -99,6 +102,11 @@ impl Held {
 
     pub fn bytes(&self) -> usize {
         self.frame.bytes().len()
+            + self
+                .member_fields
+                .values()
+                .map(member::Stored::bytes)
+                .sum::<usize>()
     }
 
     pub fn kinds(&self) -> &Kinds {

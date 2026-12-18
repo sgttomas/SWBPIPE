@@ -1,5 +1,5 @@
 //! In-process readings of a supplied piecewise quadratic member result.
-use super::{Declaration, Held, Identity, Place, Published, Section};
+use super::{Combination, Declaration, Held, Identity, Place, Published, Section};
 use crate::section_basis;
 use open_pipe_stress_units::Dimension;
 
@@ -19,14 +19,26 @@ pub enum StationSide {
     Right,
 }
 
-/// Solved coefficients owned once and tied to a published row of this solve.
+#[derive(Debug)]
+pub(super) struct Stored {
+    section: Section,
+    spans: Box<[MemberSpan]>,
+}
+
+impl Stored {
+    pub(super) fn bytes(&self) -> usize {
+        std::mem::size_of_val(&*self.spans)
+    }
+}
+
+/// Borrow the held coefficients and their published row from the same solve.
 #[derive(Debug)]
 pub struct MemberBasis<'a> {
     table: &'a Held,
     ordinal: usize,
     kind: &'a Declaration,
     section: Section,
-    spans: Box<[MemberSpan]>,
+    spans: &'a [MemberSpan],
 }
 
 fn trimmed(value: &str) -> &str {
@@ -53,19 +65,20 @@ fn field_section(declared: Section, basis: &str) -> Result<Section, String> {
 }
 
 impl Held {
-    /// Take the producer's spans at ingestion. No coefficients are inferred from displayed rows.
+    /// Attach the producer's signed spans once, using the member length and an endpoint in the same convention.
     pub fn retain_member_basis(
-        &self,
+        &mut self,
         ordinal: usize,
+        length_m: f64,
         spans: Box<[MemberSpan]>,
-    ) -> Result<MemberBasis<'_>, String> {
+    ) -> Result<(), String> {
         let (row, kind, unit) = self.checked_row(ordinal)?;
         let dimensions = [Dimension::Force, Dimension::Moment, Dimension::Stress];
         if kind.place != Place::Member
+            || kind.combine != Combination::SignedComponent
             || !unit
                 .physical()
                 .is_some_and(|dimension| dimensions.contains(&dimension))
-            || row.value.is_none()
             || trimmed(&row.entity_ref).is_empty()
             || !row.basis_ref.as_ref().is_some_and(|basis| {
                 ["load_case", "combination"].contains(&basis.ref_type.as_str())
@@ -99,9 +112,7 @@ impl Held {
             return Err("Member field axes disagree with the result declaration".into());
         }
         let section = field_section(kind.section, &metadata.basis)?;
-        if spans.is_empty() {
-            return Err("Missing member spans".into());
-        }
+        let first = spans.first().ok_or("Missing member spans")?;
         let mut start = 0.;
         for span in &spans {
             if !span.end_m.is_finite()
@@ -112,12 +123,37 @@ impl Held {
             }
             start = span.end_m;
         }
+        if start != length_m {
+            return Err("The supplied spans must cover the whole member".into());
+        }
+        let end_value = match metadata.location.as_str() {
+            "i" | "end_i" => first.controls[0],
+            "j" | "end_j" => spans.last().unwrap().controls[2],
+            _ => return Err("Bind the field to a published member end".into()),
+        };
+        if row.value.map(f64::to_bits) != Some(end_value.to_bits()) {
+            return Err("The field disagrees with its published member end".into());
+        }
+        if self.member_fields.contains_key(&ordinal) {
+            return Err("A field is already held for this row".into());
+        }
+        self.member_fields
+            .insert(ordinal, Stored { section, spans });
+        Ok(())
+    }
+
+    pub fn member_basis(&self, ordinal: usize) -> Result<MemberBasis<'_>, String> {
+        let (_, kind, _) = self.checked_row(ordinal)?;
+        let field = self
+            .member_fields
+            .get(&ordinal)
+            .ok_or("No field held for this row")?;
         Ok(MemberBasis {
             table: self,
             ordinal,
             kind,
-            section,
-            spans,
+            section: field.section,
+            spans: &field.spans,
         })
     }
 }
@@ -141,7 +177,7 @@ impl MemberBasis<'_> {
     }
 
     pub fn spans(&self) -> &[MemberSpan] {
-        &self.spans
+        self.spans
     }
 
     /// Read one limit or interior value. A side outside the member has no value.
