@@ -71,15 +71,23 @@ def observe_messages(product):
 def storage_report(name, answer):
     # Why: The reader has one terminal verdict. Check the nested Rust test before reporting its observations.
     lines = [line for line in answer.splitlines() if line]
-    if (len(lines) != 4 or lines[0] != "running 1 test" or lines[2] != f"test {name} ... ok"
+    if (len(lines) != 4 or lines[0] != "running 1 test"
             or not re.fullmatch(r"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; "
                                 r"[0-9]+ filtered out; finished in [0-9]+(?:\.[0-9]+)?s", lines[3])):
         raise ValueError(f"Missing result access observations at {name}: {answer[-1000:]}")
+    prefix = f"test {name} ... "
+    if lines[2] == prefix + "ok":
+        reading = lines[1]
+    elif lines[1].startswith(prefix) and lines[2] == "ok":
+        # Why: With one thread libtest prints the name before uncaptured output and the verdict after it.
+        reading = lines[1][len(prefix):]
+    else:
+        raise ValueError(f"Missing passing result access test at {name}: {answer[-1000:]}")
     observation = re.fullmatch(r"Observed one worker frame, ([1-9][0-9]*) rows, [1-9][0-9]* arrays "
-                               r"and streams of ([1-9][0-9]*) and \1 rows", lines[1])
+                               r"and streams of ([1-9][0-9]*) and \1 rows", reading)
     if not observation or int(observation[2]) >= int(observation[1]):
-        raise ValueError(f"Invalid result access counts at {name}: {lines[1]}")
-    return lines[1]
+        raise ValueError(f"Invalid result access counts at {name}: {reading}")
+    return reading
 
 
 def storage_probe(name, args, product, env):
@@ -122,6 +130,19 @@ def observe_storage(product, target):
 
 
 class StorageObservation(unittest.TestCase):
+    def test_single_thread_progress_can_precede_the_observation_but_still_needs_the_named_pass(self):
+        name = "reading_access::one_worker_frame_supplies_limited_reads_and_a_bounded_stream"
+        observation = "Observed one worker frame, 137 rows, 26 arrays and streams of 14 and 137 rows"
+        report = (f"running 1 test\ntest {name} ... {observation}\nok\n\n"
+                  "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.20s\n")
+        self.assertEqual(storage_report(name, report), observation)
+        for old, new in [(name, "other"), (" ... ", " "), ("\nok\n", "\nFAILED\n"),
+                         ("\nok\n", ""), ("\nok\n", "\nok\nok\n"), ("1 passed", "0 passed"),
+                         ("0 ignored", "1 ignored"), ("26 arrays", "0 arrays"), ("14 and", "138 and"),
+                         ("and 137 rows", "and 136 rows"), (observation, ""), (observation, observation * 2)]:
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                storage_report(name, report.replace(old, new))
+
     def test_only_the_observation_of_the_one_named_passing_test_is_reported(self):
         observation = "Observed one worker frame, 137 rows, 26 arrays and streams of 14 and 137 rows"
         report = ("running 1 test\n" + observation + "\ntest sample ... ok\n\n"
