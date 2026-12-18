@@ -15,6 +15,8 @@ pub(super) enum Held<T> {
     Records(T),
     #[cfg(test)]
     Translated(Arc<Translation>),
+    #[cfg(test)]
+    Archived(String),
 }
 
 impl<T> Held<T> {
@@ -23,6 +25,8 @@ impl<T> Held<T> {
             Self::Records(document) => Ok(document),
             #[cfg(test)]
             Self::Translated(_) => Err("The translated model has no editable records".into()),
+            #[cfg(test)]
+            Self::Archived(_) => Err("An archived result has no editable records".into()),
         }
     }
 
@@ -31,6 +35,8 @@ impl<T> Held<T> {
             Self::Records(document) => Ok(document),
             #[cfg(test)]
             Self::Translated(_) => Err("The translated model has no editable records".into()),
+            #[cfg(test)]
+            Self::Archived(_) => Err("An archived result has no editable records".into()),
         }
     }
 }
@@ -44,6 +50,8 @@ impl<D: Document> Held<History<'_, D>> {
             }
             #[cfg(test)]
             Self::Translated(input) => Ok((Cow::Borrowed(&input.request), input.state.clone())),
+            #[cfg(test)]
+            Self::Archived(_) => Err("An archived result cannot start a solve".into()),
         }
     }
 
@@ -52,6 +60,8 @@ impl<D: Document> Held<History<'_, D>> {
             Self::Records(editor) => Held::Records(editor.model().clone()),
             #[cfg(test)]
             Self::Translated(input) => Held::Translated(Arc::clone(input)),
+            #[cfg(test)]
+            Self::Archived(state) => Held::Archived(state.clone()),
         }
     }
 }
@@ -62,6 +72,8 @@ impl Held<Model> {
             Self::Records(model) => model.state_id(),
             #[cfg(test)]
             Self::Translated(input) => input.state.clone(),
+            #[cfg(test)]
+            Self::Archived(state) => state.clone(),
         }
     }
 }

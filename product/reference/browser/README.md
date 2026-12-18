@@ -39,10 +39,21 @@ product exposes one engineering form. A refusal under an old profile
 remains in the capture. The comparison accounts separately for signed
 zero and rounding at the limits of exactly represented integers.
 
-The inventory checks which live and recorded readings have to be
-compared. It cannot establish the values and metadata served by the
-native result reader. Those need the native pages and arrays for the
-same solve, case and location.
+The result trial supplies each earlier publication to a test-only,
+read-only session. Its state key is the archived request digest, or
+the source digest for an embedded witness with no request. It retains
+the source identity, takes a result reservation and uses the normal
+window page command. No solve runs in this trial. The test rejects a
+wrong revision and checks each page's identity, row order, location,
+metadata, references and exact binary64 values.
+
+After reading the page, the test applies the source's pinned vocabulary
+to its returned rows and compares the answers with both live and recorded
+readings. The compatibility adapter refuses a source without a supported
+binding before it can supply any rows. A request with no source is
+accounted for separately. Neither the adapter nor the historical answers
+are available to the installed product. Use the numerical comparison
+to check what the solver itself produces through the replacement reader.
 
 The second command checks earlier file histories and operation ownership.
 The last command checks the selected macOS Cargo graph, declared browser

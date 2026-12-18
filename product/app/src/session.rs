@@ -1,5 +1,7 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
 mod document;
+#[cfg(test)]
+mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
 use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
