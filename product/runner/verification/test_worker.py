@@ -1,6 +1,6 @@
 """Prove each comparison reads the native result and checks the response's revision."""
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO, TextIOWrapper
 import os
 from pathlib import Path
@@ -535,6 +535,43 @@ sys.exit(2)
             host.solve.assert_called_once()
         hosts.typed.solve.assert_not_called()
 
+    def test_application_pairs_overlap_and_still_check_replies_in_order(self):
+        models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        ready = Barrier(2, timeout=5)
+        hosts = [Mock(observed=set()) for _ in range(3)]
+        completed = Event()
+        reported = []
+
+        def solve(raw, mode):
+            self.assertEqual(mode, "sparse_interactive")
+            ready.wait()
+            if raw == encode(models[0]["request"]):
+                self.assertTrue(completed.wait(timeout=5))
+            else:
+                completed.set()
+            return raw
+
+        def inspect(inputs, tools, families, *, prepared, reader_pool=None):
+            self.assertIsNotNone(reader_pool)
+            with (patch.object(live, "requests", return_value=iter(models)),
+                  patch.object(live, "regenerate", side_effect=lambda item, _: item["request"]),
+                  patch.object(live, "readings_for", side_effect=lambda item, rows: rows),
+                  patch.multiple(live, builds=tools, reader_pool=reader_pool)):
+                reported.extend(live.all_pairs({"example"}))
+
+        for host in hosts[:2]:
+            host.solve.side_effect = solve
+        with (redirect_stdout(StringIO()), patch.object(worker.os, "chdir"), patch.object(worker, "Host", side_effect=hosts),
+              patch.object(worker, "run", side_effect=inspect), patch.object(worker, "freeze"),
+              patch.object(worker, "inventory", return_value=[]), patch.object(replay, "recorded"),
+              patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):
+            worker.observe(Build(Path("head"), Path("bin"), False), programs)
+        self.assertEqual(reported, [(item, encode(item["request"])) for item in models])
+        for host in hosts[:2]:
+            host.solve.assert_called_once()
+        hosts[2].solve.assert_not_called()
+
     def test_both_observers_forward_the_prepared_inputs_to_the_kernel_reader(self):
         class AtCopy(Exception):
             pass
@@ -552,7 +589,13 @@ sys.exit(2)
                       self.assertRaises(AtCopy)):
                     observer.observe(Build(Path("head"), Path("bin"), False), entry, models)
                 start.assert_called_once()
-                self.assertIsNone(start.call_args.kwargs.get("probes"))
+                probes = start.call_args.kwargs.get("probes")
+                if observer is worker:
+                    self.assertIsInstance(probes, ThreadPoolExecutor)
+                    with self.assertRaises(RuntimeError):
+                        probes.submit(lambda: None)
+                else:
+                    self.assertIsNone(probes)
                 self.assertEqual(progress.getvalue().splitlines(), ["checking robustness"])
                 copy.assert_called_once()
                 self.assertEqual(copy.call_args.args[1], models)

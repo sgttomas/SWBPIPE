@@ -259,7 +259,10 @@ def observe(tool, programs, prepared=None):
     with ExitStack() as stack:
         workers = Workers(programs, stack, tool.root.name)
         recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
-        report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES, prepared=prepared)
+        # Why: Both recorded hosts can serve independent inputs. Their direct calls have a separate pool.
+        with ThreadPoolExecutor(max_workers=len(workers.regular)) as requests:
+            report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES,
+                         prepared=prepared, reader_pool=requests)
         regular = set.union(*(host.observed for host in workers.regular))
         check_entries(inventory(), regular, workers.typed.observed)
         print("Distinct application worker inputs by mode", len(regular),
