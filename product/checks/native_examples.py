@@ -114,6 +114,11 @@ def sync(source, files, stage):
         raise ValueError("adding a capability changed other declarations")
 
 
+def install_inputs(product):
+    workspace.build_step(product, ["cargo", "fetch", "--locked"])
+    workspace.install_window(product)
+
+
 class InstalledClient(unittest.TestCase):
     def test_desktop_trials_follow_build_dependencies_and_actual_check_inputs(self):
         name = "product/app/swbpipe-checks.json"
@@ -170,8 +175,7 @@ class InstalledClient(unittest.TestCase):
             generated.write_bytes(initial[generated.name])
             generation.compare(source, CLIENT, OUTPUT.as_posix())
 
-            workspace.build_step(product, ["cargo", "fetch", "--locked"])
-            workspace.install_window(product)
+            install_inputs(product)
             compiler = ["node", "node_modules/typescript/bin/tsc", "--build", "app"]
             output = app / "dist"
             previous = work / "incremental-js"

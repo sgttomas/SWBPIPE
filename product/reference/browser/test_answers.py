@@ -5,10 +5,12 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from product.checks import assurance_run, changeset, native_examples
+from product.checks import assurance_run, changeset, native_examples, selection
 from product.reference.archive import lines
 from product.reference.capture.suites import ROOT
 from . import conditions, inventory
@@ -16,6 +18,26 @@ from .compare import DATA, bits, compare_document, compare_numbers, compare_shea
 
 
 class EarlierReadings(unittest.TestCase):
+    def test_the_reader_runs_on_each_imported_input(self):
+        name = "product/reference/browser/swbpipe-checks.json"
+        checks = selection.parse(name, (ROOT / name).read_text())
+        command = [sys.executable, "-B", "-c", """
+from pathlib import Path
+import sys
+from product.reference.browser import test_answers
+for key, module in tuple(sys.modules.items()):
+    if key.startswith("product.") and getattr(module, "__file__", None):
+        print(Path(module.__file__).resolve().relative_to(Path.cwd()).as_posix())
+"""]
+        inputs = set(subprocess.check_output(command, cwd=ROOT, text=True).splitlines())
+        self.assertIn("product/reference/direct/inventory.py", inputs)
+        self.assertIn("product/checks/generation.py", inputs)
+        for path in sorted(inputs | {"docs/README.md", "product/checks/native_network.py"}):
+            with self.subTest(path=path):
+                plan = selection.select({}, checks, inputs, {path}, locations=set())
+                self.assertFalse(plan.fallback)
+                self.assertEqual("condition-preview" in {item.id for item in plan.checks}, path in inputs)
+
     def test_capture_covers_the_original_files_and_result_inputs(self):
         counts = inventory.check()
         self.assertEqual(counts["rows"], 3609964)
@@ -79,6 +101,38 @@ class NativeAnswers(unittest.TestCase):
         self.assertEqual(counts["cases"], 4)
         self.assertEqual(counts["loads"], 10)
         self.assertEqual(counts["variants"], 7)
+
+    def test_an_empty_resolution_cannot_hide_a_refusal_or_depend_on_later_mechanics(self):
+        texts = text_index(DATA)
+        controls = {row["pointer"]: json.loads(texts[row["text"]])
+                    for row in lines(DATA / "documents.jsonl.gz") if row["kind"] == "condition"}
+        plain = deepcopy(controls["/rows/0/model"])
+        for case in plain["load_cases"]:
+            case.pop("condition_use", None)
+        unsupported = deepcopy(plain)
+        unsupported["supports"].append(next(s for s in controls["/cases/18/base_model"]["supports"]
+                                            if s["family"] == "snubber"))
+        exact = next(model for name, model, _ in conditions.variants(controls) if name == "exact")
+        refused = {"exact": exact, "snubber": unsupported, "kind": dict(plain, document_kind="wrong"),
+                   "version": dict(plain, schema_version="0.0.0")}
+        with conditions.stages(self.observed) as apply, window(self.binary) as call:
+            def preview(model):
+                return call("preview_condition_source", text=json.dumps(model))["Ok"]
+
+            empty = preview(plain)
+            self.assertTrue(empty["resolved"])
+            self.assertEqual(empty["cases"], [])
+            valid = apply(plain)
+            self.assertIn("LOAD_CASE_APPLIES_NO_ACTION", {d["code"] for d in valid[0]["Ok"]})
+            conditions.inspect(valid, empty, "no condition use")
+            for name, model in refused.items():
+                with self.subTest(variant=name):
+                    actual = apply(model)
+                    answer = preview(model)
+                    self.assertFalse(answer["resolved"])
+                    conditions.inspect(actual, answer, name)
+                    with self.assertRaisesRegex(ValueError, "resolution"):
+                        conditions.inspect(actual, empty, name)
 
     def test_current_values_and_both_historical_forms(self):
         result = replay(self.binary)
