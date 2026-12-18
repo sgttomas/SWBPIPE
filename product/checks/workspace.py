@@ -122,13 +122,18 @@ def stage_window(product: Path, stage: Path) -> None:
                         ignore=shutil.ignore_patterns("node_modules", "dist", "target", "*.tsbuildinfo", "__pycache__"))
 
 
+def build_step(stage: Path, command, *, timeout=None) -> None:
+    # Why: A warning between unittest progress dots would hide a completed test.
+    subprocess.run(command, cwd=stage, check=True, stderr=subprocess.STDOUT, timeout=timeout)
+
+
 def install_window(stage: Path) -> None:
     """npm ci can accept stale names, links and metadata. Ask npm to reproduce the whole lock."""
     lock = stage / "package-lock.json"
     committed = json.loads(lock.read_bytes())
-    subprocess.run([npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=stage, check=True)
-    subprocess.run([npm(), "install", "--package-lock-only", "--offline", "--ignore-scripts",
-                    "--no-audit", "--no-fund"], cwd=stage, check=True)
+    build_step(stage, [npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"])
+    build_step(stage, [npm(), "install", "--package-lock-only", "--offline", "--ignore-scripts",
+                       "--no-audit", "--no-fund"])
     if json.loads(lock.read_bytes()) != committed:
         raise ValueError("stale package-lock.json: regenerate with npm install --package-lock-only")
 

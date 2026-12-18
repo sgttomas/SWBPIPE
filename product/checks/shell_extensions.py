@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from product.checks import assurance_run
+from product.checks import assurance_run, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,8 +133,8 @@ class Extensions(WindowTrial):
                 target = self.work / ("clean" if clean else "incremental")
                 if clean:
                     if target.exists():
-                        subprocess.run(["cargo", "clean", "--target-dir", str(target), "-p", "swbpipe-app"],
-                                       cwd=self.product, check=True)
+                        workspace.build_step(self.product, ["cargo", "clean", "--target-dir", str(target),
+                                                            "-p", "swbpipe-app"])
                     for item in (self.shell / "dist", self.product / "app/bootstrap"):
                         if item.exists():
                             shutil.rmtree(item)

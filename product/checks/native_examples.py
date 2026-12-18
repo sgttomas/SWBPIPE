@@ -178,9 +178,8 @@ class InstalledClient(unittest.TestCase):
             generated.write_bytes(initial[generated.name])
             generation.compare(source, CLIENT, OUTPUT.as_posix())
 
-            subprocess.run(["cargo", "fetch", "--locked"], cwd=product, check=True)
-            subprocess.run([workspace.npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-                           cwd=product, check=True)
+            workspace.build_step(product, ["cargo", "fetch", "--locked"])
+            workspace.install_window(product)
             compiler = ["node", "node_modules/typescript/bin/tsc", "--build", "app"]
             output = app / "dist"
             previous = work / "incremental-js"
@@ -189,10 +188,10 @@ class InstalledClient(unittest.TestCase):
                 for incremental in (True, False):
                     if previous.exists() and incremental:
                         previous.rename(output)
-                    subprocess.run(compiler, cwd=product, check=True)
+                    workspace.build_step(product, compiler)
                     binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
-                    subprocess.run(["node", "checks/native_examples.mjs", binary, required],
-                                   cwd=product, check=True, timeout=90)
+                    workspace.build_step(product, ["node", "checks/native_examples.mjs", binary, required],
+                                         timeout=90)
                     if incremental:
                         output.rename(previous)
                     else:

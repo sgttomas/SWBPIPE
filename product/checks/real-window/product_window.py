@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import tempfile
 
 from product.checks import assurance_run, verdict, workspace
@@ -34,7 +35,7 @@ def build(product: Path, target: Path) -> Path:
     output = subprocess.check_output(
         ["cargo", "build", "--locked", "-p", "swbpipe-app", "--features", "native-smoke",
          "--config", "profile.dev.debug=false", "--message-format=json-render-diagnostics"],
-        cwd=product, env=env, text=True)
+        cwd=product, env=env, text=True, stderr=sys.stdout)
     return executable(output, target)
 
 
