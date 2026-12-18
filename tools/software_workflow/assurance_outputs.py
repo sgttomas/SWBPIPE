@@ -60,7 +60,8 @@ class Assignment:
         if (summary["event"] != self.event or summary["part"] != self.part or type(summary["total_sites"]) is not int
                 or summary["total_sites"] != self.total or summary["results"] != self.expected[self.part]):
             raise ValueError("Assurance results differ from the assigned sites")
-        if (not isinstance(summary["coverage"], dict) or len(summary["coverage"]) != summary["files"]
+        if (type(summary["files"]) is not int or not isinstance(summary["coverage"], dict)
+                or len(summary["coverage"]) != summary["files"]
                 or bool(summary["coverage"]) != (summary["mode"] != "not-applicable")):
             raise ValueError("Missing or inconsistent assurance coverage")
         actual = counts(summary["results"])
@@ -158,8 +159,12 @@ def complete(results, env):
     """Use the effective base of the already checked numerical comparison, including on dispatch."""
     event = env.get("GITHUB_EVENT_NAME")
     supplied = env.get("BASE_SHA")
-    base = results["numerical"]["outputs"]["clean_base"].split(":")[1]
+    try:
+        _, base, _, _ = results["numerical"]["outputs"]["clean_base"].split(":")
+        job = results["assurance"]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
     target = supplied if event in CANDIDATES else None
     if event not in CANDIDATES and (event == "push" or supplied) and supplied != base:
         return False
-    return matched(results["assurance"], event, base, env.get("HEAD_SHA"), target)
+    return matched(job, event, base, env.get("HEAD_SHA"), target)

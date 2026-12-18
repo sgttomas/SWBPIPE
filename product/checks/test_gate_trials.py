@@ -127,6 +127,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
         "test_unclassified_changes_do_not_drop_tests", "test_aggregate_requires_classification_and_exact_route_job_states",
         "test_document_input_runs_exactly_its_reader_and_holds_the_verdict", "test_the_real_guard_rejects_a_runnable_specification",
         "test_a_rename_is_routed_by_both_of_its_paths", "test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
+        "test_the_regressions_are_one_pytest_run_of_every_target",
         "test_a_changed_prd_fails_first_on_every_route_and_event", "test_the_verdict_step_fails_the_run_unless_it_passed",
         "test_mutation_failure_on_first_commit_of_push_reaches_main_report",
     }

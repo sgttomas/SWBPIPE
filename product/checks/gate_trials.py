@@ -35,6 +35,7 @@ TRIALS = (
     "tools/software_workflow/test_main_first.py",
     "tools/software_workflow/test_run_record_leaks.py",
     "tools/software_workflow/test_repository_checks.py::test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
+    "tools/software_workflow/test_repository_checks.py::test_the_regressions_are_one_pytest_run_of_every_target",
     "tools/software_workflow/test_repository_checks.py::test_a_changed_prd_fails_first_on_every_route_and_event",
     "tools/software_workflow/test_nightly_report.py::test_the_verdict_step_fails_the_run_unless_it_passed",
     "tools/software_workflow/test_nightly_report.py::test_mutation_failure_on_first_commit_of_push_reaches_main_report",

@@ -80,11 +80,11 @@ def test_each_assignment_publishes_only_its_verified_results(tmp_path, monkeypat
                                 {"results": [{**portion[0], "change": "different"}, *portion[1:]]},
                                 {"killed": killed + 1}, {"interrupted": interrupted + 1}, {"mutants": False},
                                 {"part": "wrong"}, {"total_sites": count - 1}, {"event": "local"},
-                                {"coverage": {}}, {"files": 0}, {"mode": "not-applicable"}):
+                                {"coverage": {}}, {"files": 0}, {"files": True}, {"mode": "not-applicable"}):
                     with pytest.raises(ValueError):
                         writer.publish({**summary, **damaged})
                 if len(portion) > 1:
-                    with pytest.raises(ValueError):
+                    with pytest.raises(ValueError, match="assigned sites"):
                         writer.publish({**summary, "results": portion[::-1]})
                 assert not output.exists()
             writer.publish(summary)
@@ -180,3 +180,13 @@ def test_effective_comparison_uses_the_matching_numerical_base_and_event_coordin
         assert not assurance.complete(different, env)
         for key, value in (("HEAD_SHA", BASE), ("BASE_SHA", HEAD), ("GITHUB_EVENT_NAME", "local")):
             assert not assurance.complete(results, {**env, key: value})
+        for invalid in (None, {}, {"outputs": {}}, {"outputs": {"clean_base": "broken"}}):
+            assert not assurance.complete({**results, "numerical": invalid}, env)
+
+
+def test_a_matching_invalid_pair_or_target_is_still_invalid():
+    for base, head in [(HEAD, HEAD), ("short", HEAD), (BASE, "z" * 40)]:
+        job = {"outputs": outputs("push", base, head)}
+        assert not assurance.matched(job, "push", base, head, None)
+    for target in ("short", "z" * 40, "a" * 39, "a" * 41):
+        assert not matches(outputs("pull_request", target=target), "pull_request", target)
