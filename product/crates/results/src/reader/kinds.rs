@@ -121,7 +121,7 @@ impl Declaration {
         if self.station_sign.is_some()
             && (self.place != Place::Member
                 || self.combine != Combination::SignedComponent
-                || !matches!(self.axes.as_str(), "member" | "model"))
+                || !["member", "model"].contains(&self.axes.as_str()))
         {
             return Err(format!("Invalid station convention for {}", self.kind));
         }
