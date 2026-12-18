@@ -94,6 +94,24 @@ fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {
 }
 
 #[test]
+fn a_short_first_span_keeps_a_constant_even_at_the_smallest_binary64_step() {
+    let tiny = f64::from_bits(1);
+    let data = table(vec![action("short", tiny)], ("short", "state", 3));
+    let field = data
+        .retain_member_basis(
+            0,
+            Box::new([piece(0.25, [tiny; 3]), piece(0.5, [-tiny; 3])]),
+        )
+        .unwrap();
+    for side in [StationSide::Left, StationSide::Right] {
+        assert_eq!(field.at(0.125, side), Some(tiny));
+        assert_eq!(field.at(0.375, side), Some(-tiny));
+    }
+    assert_eq!(field.at(0.25, StationSide::Left), Some(tiny));
+    assert_eq!(field.at(0.25, StationSide::Right), Some(-tiny));
+}
+
+#[test]
 fn a_field_needs_the_published_section_and_a_named_member_and_case() {
     let mut stress = action("one", 4.);
     stress.kind = "element_local_bending_normal_stress_y".into();

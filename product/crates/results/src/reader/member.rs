@@ -115,7 +115,14 @@ impl MemberBasis<'_> {
             return Some(c);
         }
         let u = (metres - start) / (span.end_m - start);
-        let blend = |left: f64, right: f64| (1. - u) * left + u * right;
+        let blend = |left: f64, right: f64| {
+            // Why: Splitting a constant subnormal into two weighted terms can round both to zero.
+            if left.to_bits() == right.to_bits() {
+                left
+            } else {
+                (1. - u) * left + u * right
+            }
+        };
         Some(blend(blend(a, b), blend(b, c)))
     }
 }
