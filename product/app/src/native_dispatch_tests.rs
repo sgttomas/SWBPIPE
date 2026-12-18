@@ -62,6 +62,14 @@ fn only_the_named_window_trial_can_install_the_fixed_table() {
             assert_eq!(startup.err().unwrap(), "Unknown supplied result");
             return;
         }
+        if choice == "damaged" {
+            assert_eq!(startup.err().unwrap(), native_smoke::native_smoke_plan().unwrap_err());
+            return;
+        }
+        if choice == "not-an-object" {
+            assert_eq!(startup.err().unwrap(), "Expected a window trial object");
+            return;
+        }
         let session = startup.unwrap();
         let app = mock_builder().build(mock_context(noop_assets())).unwrap();
         app.manage(session.clone());
@@ -83,10 +91,14 @@ fn only_the_named_window_trial_can_install_the_fixed_table() {
         }
         return;
     }
-    for name in ["cantilever", "other", "empty", "unset"] {
+    for name in ["cantilever", "other", "empty", "unset", "damaged", "not-an-object"] {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child.env_remove("SWBPIPE_NATIVE_SMOKE_PLAN");
-        if name != "unset" {
+        if name == "damaged" {
+            child.env("SWBPIPE_NATIVE_SMOKE_PLAN", "{");
+        } else if name == "not-an-object" {
+            child.env("SWBPIPE_NATIVE_SMOKE_PLAN", "null");
+        } else if name != "unset" {
             let plan = if name == "empty" {
                 json!({})
             } else {
