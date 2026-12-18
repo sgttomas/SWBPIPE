@@ -214,7 +214,14 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         Value::Null
     );
 
-    let selected = choose(app.handle(), |_| Some(FilePath::Path("/chosen.csv".into())));
+    let selected = choose(app.handle(), |builder| {
+        // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
+        let dialog = format!("{builder:?}");
+        assert!(dialog.contains(r#"title: Some("Save results as CSV")"#));
+        assert!(dialog.contains(r#"file_name: Some("results.csv")"#));
+        assert!(dialog.contains(r#"filters: [Filter { name: "CSV", extensions: ["csv"] }]"#));
+        Some(FilePath::Path("/chosen.csv".into()))
+    });
     assert_eq!(
         selected.unwrap().unwrap(),
         std::path::Path::new("/chosen.csv")

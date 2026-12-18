@@ -118,14 +118,15 @@ pub(crate) fn choose<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     show: Show<R>,
 ) -> Result<Option<std::path::PathBuf>, String> {
+    let title = "Save results as CSV";
     #[cfg(feature = "native-smoke")]
-    if let Some(path) = crate::native_smoke::take_chosen_path(app, "Save results as CSV") {
+    if let Some(path) = crate::native_smoke::take_chosen_path(app, title) {
         return Ok(Some(path));
     }
     let dialog = app
         .dialog()
         .file()
-        .set_title("Save results as CSV")
+        .set_title(title)
         .add_filter("CSV", &["csv"])
         .set_file_name("results.csv");
     show(dialog)
