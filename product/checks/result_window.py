@@ -87,6 +87,7 @@ def count_member_solves(product):
           "fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {", """
         use open_pipe_stress_frame_kernel::{OBSERVED_SOLVES, solve_dense};
         use std::sync::atomic::Ordering::SeqCst;
+        assert_eq!(OBSERVED_SOLVES.load(SeqCst), 0, "A reading started a solve before the control");
         solve_dense(&[vec![2.]], &[6.]).unwrap();
         assert_eq!(OBSERVED_SOLVES.swap(0, SeqCst), 1);
         read_both_fields();

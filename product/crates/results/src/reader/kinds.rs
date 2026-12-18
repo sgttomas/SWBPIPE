@@ -35,6 +35,16 @@ pub enum Combination {
     Separate,
 }
 
+/// The meaning of a supplied field between the two ends of a member.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StationSign {
+    /// The j-side acts on the i-side. A node-on-member action at i has the opposite sign.
+    JSideAction,
+    /// A signed section quantity such as tensile stress uses the same convention at both ends.
+    SectionValue,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unit {
@@ -87,6 +97,8 @@ pub struct Declaration {
     pub place: Place,
     pub section: Section,
     pub combine: Combination,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub station_sign: Option<StationSign>,
     pub example: Row,
 }
 
@@ -106,12 +118,25 @@ impl Declaration {
             return Err(format!("Incomplete result declaration for {}", self.kind));
         }
         self.unit(&self.example.unit)?;
+        if self.station_sign.is_some()
+            && (self.place != Place::Member
+                || self.combine != Combination::SignedComponent
+                || !matches!(self.axes.as_str(), "member" | "model"))
+        {
+            return Err(format!("Invalid station convention for {}", self.kind));
+        }
         for (symbol, rule) in &self.units {
             if !rule.check(symbol) || rule.family.trim().is_empty() {
                 return Err(format!("Invalid result unit {symbol} for {}", self.kind));
             }
             if rule.dimension == "stress" && self.section == Section::NotApplicable {
                 return Err(format!("Missing stress section for {}", self.kind));
+            }
+            match (self.station_sign, rule.physical()) {
+                (None, _)
+                | (Some(_), Some(Dimension::Force | Dimension::Moment))
+                | (Some(StationSign::SectionValue), Some(Dimension::Stress)) => {}
+                _ => return Err(format!("Invalid station unit {symbol} for {}", self.kind)),
             }
         }
         Ok(())

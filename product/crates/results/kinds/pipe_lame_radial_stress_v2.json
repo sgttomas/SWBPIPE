@@ -12,6 +12,7 @@
   "section": "published_basis",
   "sign": "Tension is positive. Internal pressure acts in compression at the bore of the named section.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "pipe_lame_radial_stress_v2",
