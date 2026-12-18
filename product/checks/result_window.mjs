@@ -146,9 +146,10 @@ const entry = new URL("./real-window/steps/DEL-07-01/" + (reference ? "inclined"
 const {setup,steps} = JSON.parse(readFileSync(entry));
 const guarded = {guarded:"-N1", spaced:"-N  1"}[scenario];
 if (guarded) {
-  const anchors = setup.filter(change => change.operation === "create_support");
+  const anchors = setup.filter(change => change.arguments.values.family === "anchor");
   assert.equal(anchors.length, 1);
   assert.equal(anchors[0].arguments.target, "fixed");
+  assert.equal(anchors[0].arguments.values.node, "a");
   anchors[0].arguments.target = guarded;
 }
 const start = reference ? steps : steps.slice(0,3);
