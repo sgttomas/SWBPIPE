@@ -20,6 +20,8 @@
         "product/package-lock.json",
         "docs/THIRD_PARTY_NOTICES.md",
         "product/checks/real-window/**",
+        "product/checks/native_client.py",
+        "product/checks/window_assets.py",
         "product/checks/result_window.mjs",
         "product/reference/baseline/requests.jsonl.gz",
         "product/reference/validation/references/t3_r1/REFERENCES/references.json",

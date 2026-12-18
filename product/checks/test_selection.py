@@ -319,6 +319,33 @@ def test_reader_and_dependency_file_are_inputs():
         assert selection.select({}, [reader], set(), {path}).checks == (reader,)
 
 
+def imported_sources(module):
+    script = """
+from importlib import import_module
+from pathlib import Path
+import sys
+import_module(sys.argv[1])
+for name, source in tuple(sys.modules.items()):
+    if name.startswith("product.") and getattr(source, "__file__", None):
+        print(Path(source.__file__).resolve().relative_to(Path.cwd()).as_posix())
+"""
+    return set(subprocess.check_output([sys.executable, "-B", "-c", script, module],
+                                       cwd=ROOT, text=True).splitlines())
+
+
+def test_changes_to_the_window_builder_reach_each_trial_using_it():
+    checks, tracked = selection.inventory(ROOT, None, None)
+    trials = {c.id for c in checks if "product/checks/real-window/**" in c.inputs}
+    assert {"real-window", "presentation", "extensions.window-panels"} <= trials
+    inputs = imported_sources("product.checks.real-window.product_window")
+    assert {"product/checks/native_client.py", "product/checks/window_assets.py"} <= inputs
+    for path in sorted(inputs | {"product/checks/native_network.py"}):
+        plan = selection.select({}, checks, tracked, {path})
+        assert not plan.fallback
+        selected = {c.id for c in plan.checks} & trials
+        assert selected == (trials if path in inputs else set()), (path, trials - selected)
+
+
 @pytest.mark.parametrize("edit", [{"id": ""}, {"argv": []}, {"inputs": []}, {"inputs": ["../escape"]},
                                   {"output": "product/example"}, {"argv": ["python3", "{output}"]}, {"extra": True}])
 def test_declared_contract_is_unambiguous(edit):
