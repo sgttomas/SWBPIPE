@@ -1,5 +1,6 @@
 """Bind the captured inputs to the earlier Git tree independently of the window client."""
 from collections import Counter
+from fractions import Fraction
 from hashlib import sha1, sha256
 import json
 import math
@@ -79,6 +80,36 @@ def controls(documents, texts, numbers, shear):
         shear["controls", key] = bits(value), unit, bits(.3)
 
 
+def scalar(value, unit):
+    if isinstance(value, dict):
+        require(value.get("unit", unit) == unit, f"unexpected material unit {value}")
+        value = next(value[key] for key in ("value", "binary64", "exact") if key in value)
+    if isinstance(value, str):
+        coefficient, scale, power = value.removesuffix(" " + unit).partition("*2^")
+        value = Fraction(coefficient)
+        if scale:
+            value *= Fraction(2) ** int(power)
+    return bits(float(value))
+
+
+def material_fields(item):
+    """Pair the reference and section fields using the source's Pa and dimensionless units."""
+    for key, value in item.items():
+        if key in ("elastic_modulus_Pa", "elastic_modulus_pa", "point0_E_Pa", "point1_E_Pa"):
+            ratio = "poisson_ratio" if "poisson_ratio" in item else "poisson_ratio_exact_route"
+        elif key in ("E", "E_Pa", "E_pa", "E_installation", "E_operating"):
+            ratio = "nu" if "nu" in item else "nu_derived"
+        elif key == "selected_E":
+            ratio = "selected_nu"
+        else:
+            continue
+        if item.get(ratio) is not None:
+            yield key, value, ratio
+    if "poisson_ratio" in item and "points" in item:
+        for temperature, point in item["points"].items():
+            yield f"points/{temperature}/E", point["E"], "poisson_ratio"
+
+
 def inspect_file(name, oid, documents, texts, numbers, shear, results, requests):
     row = documents.pop(("file", name, ""))
     data = texts[row["text"]].encode()
@@ -110,10 +141,24 @@ def inspect_file(name, oid, documents, texts, numbers, shear, results, requests)
         elif isinstance(e, float) and isinstance(ratio, float):
             shear[name, where] = bits(e), raw["units"]["elastic_modulus"], bits(ratio)
             found["materials"] += 1
+        for field, modulus, key in material_fields(item):
+            shear[name, f"{where}/{field}", f"{where}/{key}"] = scalar(modulus, "Pa"), "Pa", scalar(item[key], "1")
     for where, request in embedded(json.loads(data)):
         requests[name, where] = identity(request)
     require(found == Counter(row["census"]), f"wrong input counts {name}")
     return found
+
+
+def check_shear(shear, folder):
+    for row in lines(folder / "shear.jsonl.gz"):
+        expected = shear.pop((row["path"], row["pointer"]))
+        require(expected == (row["modulus"], row["unit"], row["ratio"]), "wrong shear inputs")
+    require(len(shear) == 1211, "missing additional material inputs")
+    for row in lines(folder / "material-shear.jsonl.gz"):
+        key = (row["path"], row["pointer"], row["ratioPointer"])
+        expected = shear.pop(key, None)
+        require(expected == (row["modulus"], row["unit"], row["ratio"]), f"wrong material inputs {key}")
+    require(not shear, "missing shear computation")
 
 
 def check_inputs(folder):
@@ -139,10 +184,7 @@ def check_inputs(folder):
     for row in lines(folder / "display.jsonl.gz"):
         require(numbers.pop(row["input"]) == row["uses"], "wrong number of occurrences")
     require(not numbers, "missing number")
-    for row in lines(folder / "shear.jsonl.gz"):
-        expected = shear.pop((row["path"], row["pointer"]))
-        require(expected == (row["modulus"], row["unit"], row["ratio"]), "wrong shear inputs")
-    require(not shear, "missing shear computation")
+    check_shear(shear, folder)
     return results, requests
 
 

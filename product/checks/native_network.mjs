@@ -42,7 +42,9 @@ if (action === "prepare") {
   const failures = windowLaunchFailures({ ...plan, status: Number(status), signal: null, timedOut: false,
     census, report, problem });
   assert.deepEqual(failures, []);
+  assert.equal(report.openingRevision, 1);
   assert.equal(report.revision, 4);
+  assert.equal(report.closingRevision, report.revision);
   assert.ok(Number.isInteger(report.worker) && report.worker > 0);
   process.stdout.write(JSON.stringify(report));
 }

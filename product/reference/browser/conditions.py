@@ -21,10 +21,13 @@ def observer(product, target):
     source = product / "crates/case-solving/src/lib.rs"
     helper = source.with_name("observed_conditions.rs")
     before = source.read_text()
-    marker = "    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);"
+    lower = "    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);"
+    profile = "    pressure_runtime::validate_profile(&model, &mut diagnostics);"
+    marker = lower + "\n" + profile
     require(before.count(marker) == 1 and not helper.exists(), "check the condition application site")
-    call = ("    let boundary = observed_conditions::before(&model);\n" + marker +
-            "\n    observed_conditions::after(&model, boundary);")
+    call = "\n".join(["    let boundary = observed_conditions::before(&model);", lower,
+                      "    let split = diagnostics.len();", profile,
+                      "    observed_conditions::after(&model, boundary, &diagnostics, split);"])
     try:
         shutil.copyfile(HERE / "lowering.rs", helper)
         source.write_text(before.replace(marker, call) + "\nmod observed_conditions;\n")
@@ -70,17 +73,33 @@ def stages(exe):
                 child.kill()
 
 
+def decisions(snapshot, findings):
+    """Separate profile and document refusals from later checks on physical inputs."""
+    namespace = snapshot["profile"] + [d for d in findings if d["code"] in {
+        "PREVIEW_DOCUMENT_KIND_INVALID", "PREVIEW_SCHEMA_VERSION_MISSING",
+    }]
+    return namespace if any(d["severity"] == "blocking" for d in namespace) else snapshot["lower"]
+
+
 def compare_stage(preview, response, snapshots, stage):
     if "refusal" in preview:
         require(response == {"Err": preview["refusal"]} and not snapshots, f"{stage}: different input rejection")
+        require(preview["resolved"] is False and not preview["cases"] and not preview["diagnostics"],
+                f"{stage}: resolution reported on refused input")
         return
     require("Ok" in response, f"{stage}: unexpected refusal")
     actual = response["Ok"]
     findings = actual["diagnostics"] if isinstance(actual, dict) else actual
-    for item in preview["diagnostics"]:
-        require(item in findings, f"{stage}: missing {item['code']}")
+    require(snapshots, f"{stage}: missing condition resolution")
+    for snapshot in snapshots:
+        expected = decisions(snapshot, findings)
+        resolved = not any(d["severity"] == "blocking" for d in expected)
+        require(preview["resolved"] is resolved, f"{stage}: condition resolution disagrees with the solver")
+        require(preview["diagnostics"] == expected, f"{stage}: different condition diagnostics")
+        for item in expected:
+            require(item in findings, f"{stage}: missing {item['code']}")
     if preview["resolved"]:
-        require(snapshots and all(cases == preview["cases"] for cases in snapshots),
+        require(all(snapshot["cases"] == preview["cases"] for snapshot in snapshots),
                 f"{stage}: generated primitives, exposure or case identity changed")
     else:
         require(preview["diagnostics"] and not preview["cases"], f"{stage}: incomplete refusal")

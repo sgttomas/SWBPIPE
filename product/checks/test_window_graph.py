@@ -19,25 +19,35 @@ def test_nested_window_install_preserves_both_test_results_and_diagnostics(tmp_p
     (tmp_path / "package-lock.json").write_text("{}")
     command = [sys.executable, "-c", """
 from pathlib import Path
+import subprocess
 import sys
 import unittest
-from product.checks import workspace
+from product.checks import native_examples, workspace
 
+start = subprocess.Popen
+def invoke(argv, **kwargs):
+    if argv == ["cargo", "fetch", "--locked"]:
+        argv = [sys.executable, "fetch"]
+    return start(argv, **kwargs)
+
+subprocess.Popen = invoke
 workspace.npm = lambda: sys.executable
 stage = Path(sys.argv.pop())
 class Reader(unittest.TestCase):
     def test_first(self):
         self.assertTrue(stage.is_dir())
     def test_install(self):
-        workspace.install_window(stage)
+        native_examples.install_inputs(stage)
 
 unittest.main()
 """, str(tmp_path)]
+    notice = "    Blocking waiting for file lock on package cache"
+    (tmp_path / "fetch").write_text(f"import sys\nprint({notice!r}, file=sys.stderr)")
     for stage in ("ci", "install"):
         (tmp_path / stage).write_text(f"import sys\nprint('npm warn {stage}', file=sys.stderr)")
     report = subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
     assert report.stderr.splitlines()[0] == ".."
-    assert report.stdout.splitlines() == ["npm warn ci", "npm warn install"]
+    assert report.stdout.splitlines() == [notice, "npm warn ci", "npm warn install"]
     verdict.run(command, root, "external")
     (tmp_path / "ci").write_text('import sys\nprint("FAILED (errors=1)", file=sys.stderr)')
     with pytest.raises(ValueError, match="unexpected additional test result"):

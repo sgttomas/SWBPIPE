@@ -95,6 +95,8 @@ fn reading_fields_and_checking_the_entire_document_have_distinct_meanings() {
             ("canonical_value", json!({"text":"{\"a\":1,\"a\":2}"})),
             ("check_document", json!({"text":"[","scope":"model"})),
             ("check_document", json!({"text":"{}","scope":"unknown"})),
+            ("convert_quantities", json!({})),
+            ("convert_quantities", json!({"items":null})),
             ("display_numbers", json!({"numbers":[]})),
             ("display_numbers", json!({"numbers":[1,2,"not a number"]})),
             (
