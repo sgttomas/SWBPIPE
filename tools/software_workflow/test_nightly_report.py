@@ -46,6 +46,10 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     complete = needs()
+    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:" + "e" * 64}
+    complete["declarations"]["outputs"] = {
+        part: f"{part}:{A}:{B}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+    }
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
         for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
@@ -442,6 +446,10 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     assert "product/crates/units/" in full.stderr and "product/window/tables/" in full.stderr
     results = {name: {"result": "success"} for name in jobs["harness"]["needs"]}
     results["changes"]["outputs"] = {"mode": "product"}
+    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:" + "e" * 64}
+    results["declarations"]["outputs"] = {
+        part: f"{part}:{base}:{head}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+    }
     results["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{base}:{head}:" + value
         for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
