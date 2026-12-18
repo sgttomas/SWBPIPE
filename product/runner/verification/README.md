@@ -132,6 +132,24 @@ The independent reference readings and raw responses
 must agree with the uninstrumented head. Repeated reads in these comparisons
 do not measure production storage or memory use.
 
+For each recorded request the native test client opens a session with
+the translated solver model at the request's revision. The model record
+reader checks the input. The session keeps its exact wire form so that
+omitted fields and the original material data reach the worker unchanged.
+The comparison client calls the installed `solve` command with just the
+mode and expected revision. It checks progress, outcome, worker identity,
+status, revision and result ownership before discarding the preview.
+Only the test binary can open this read-only form. The ordinary window
+still opens editable records and gets its input from their projection.
+The recorded comparison does not establish that every historical input
+can be edited or saved as a project.
+
+Some supplemental trials deliberately omit required fields. When the
+public input check returns an error, send the original bytes through
+the worker and require that exact error from both workers. That route
+cannot publish results. An admitted input that fails to open in the
+session fails the comparison.
+
 When the application uses binary result transport, the test host also
 runs a comparison worker on each regular request. That test-only worker
 retains the earlier full publication. The production executable receives

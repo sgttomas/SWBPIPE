@@ -27,7 +27,10 @@ import struct,sys,os
 source=sys.stdin.buffer
 request=struct.unpack('<4s6Q',source.read(52))
 revision=request[-1]
-source.read(request[-2])
+payload=source.read(request[-2])
+if 'CHECK_INPUT' in os.environ:
+    assert payload == os.environ['CHECK_INPUT'].encode()
+    assert revision == 17
 os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
 assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
 frame=struct.pack('<8sIIQI4s',b'SWBROW02',0,8,32,2,b'{}')
@@ -123,6 +126,109 @@ fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
     assert_eq!(end["current"], true);
     assert!(rx.try_recv().is_err());
     end["report"].clone()
+}
+
+#[test]
+fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
+    use swbpipe_model_records::binary64::engineering::Canonical;
+    struct CheckInput(String);
+    impl WorkerLauncher for CheckInput {
+        fn command(&self) -> std::io::Result<Command> {
+            let mut command = Reply.command()?;
+            command.env("CHECK_INPUT", &self.0);
+            Ok(command)
+        }
+    }
+
+    let list = Capabilities::installed().unwrap();
+    let jobs = || SolveJobRegistry::native().unwrap();
+    let original = build(&list, jobs())
+        .current()
+        .1
+        .straight_static_input()
+        .unwrap();
+    let expected = Canonical::parse(&original.to_string()).unwrap().sha256();
+    let mut invalid = original.clone();
+    invalid["model"]["nodes"] = json!(false);
+    assert!(Session::translated(&list, Arc::new(invalid), 17, jobs()).is_err());
+
+    let registry = jobs().process(Arc::new(CheckInput(original.to_string())));
+    let session = Session::translated(&list, Arc::new(original), 17, registry).unwrap();
+    let events = session.subscribe();
+    let raw = |args| request(args, 17).to_string();
+    assert_eq!(
+        session
+            .window("solve", &packet(json!({"mode":MODE})))
+            .unwrap_err(),
+        "Expected the current model revision 17"
+    );
+    assert!(
+        session
+            .window("solve", &raw(json!({"mode":MODE,"model":{}})))
+            .is_err()
+    );
+    let reason = "The translated model has no editable records";
+    for (name, args) in [
+        ("read_model", json!({})),
+        ("read_pack", json!({})),
+        ("read_history", json!({})),
+        ("read_record", json!({"revision":17,"record":"root"})),
+        ("preview_conditions", json!({})),
+        (
+            "generate_self_weight_operation_plan",
+            json!({"case_id":"case","label":"weight","pipe_refs":["pipe"],"gravity":{},"provenance":"test"}),
+        ),
+        ("check_changes", construction()["arguments"].clone()),
+        ("apply_changes", construction()["arguments"].clone()),
+        ("undo", json!({})),
+    ] {
+        assert_eq!(
+            session.window(name, &raw(args)).unwrap_err(),
+            reason,
+            "{name}"
+        );
+    }
+    assert!(events.try_recv().is_err());
+    let result = crate::native_replay_tests::solve_open_model(&session, 17, MODE).unwrap();
+    assert_eq!(result.state, expected);
+    assert_eq!(result.revision, 17);
+    for event in ["progress", "outcome", "preview_discarded"] {
+        let message = events.try_recv().unwrap();
+        assert_eq!(message["event"], event);
+        assert_eq!(message["revision"], 17);
+    }
+    assert!(events.try_recv().is_err());
+    assert!(session.0.events.lock().unwrap().sources.is_empty());
+    assert!(session.unsaved().is_empty());
+}
+
+#[test]
+fn a_solved_translation_cannot_supply_an_editable_record() {
+    let list = Capabilities::installed().unwrap();
+    let source = build(&list, SolveJobRegistry::native().unwrap());
+    let input = source.current().1.straight_static_input().unwrap();
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let session = Session::translated(&list, Arc::new(input), 2, jobs).unwrap();
+    let events = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(outcome(&events, &id)["result_available"], true);
+    let args = packet(json!({"solve":id,"revision":2}));
+    assert_eq!(
+        session.window("read_results", &args).unwrap()["current"],
+        true
+    );
+    assert_eq!(
+        session
+            .window(
+                "read_solved_record",
+                &packet(json!({"solve":id,"revision":2,"record":"root"})),
+            )
+            .unwrap_err(),
+        "The translated model has no editable records"
+    );
+    assert!(session.solved(&id, 2).is_ok());
+    session.window("discard_solve_preview", &args).unwrap();
+    assert!(session.solved(&id, 2).is_err());
 }
 
 #[test]
@@ -277,7 +383,7 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         .lock()
         .unwrap()
         .sources
-        .insert(id.clone(), blank());
+        .insert(id.clone(), Held::Records(blank()));
     let query = json!({"solve":id,"revision":2,"query":{"offset":0,"limit":1}});
     assert_eq!(
         s.window("read_result_page", &packet(query)).unwrap_err(),
@@ -386,7 +492,16 @@ fn exhausted_counters_cannot_wrap_or_publish_partial_edits() {
     let undo = request(json!({}), u64::MAX);
     let problem = s.window("undo", &undo.to_string()).unwrap_err();
     assert!(problem.contains("No further revision"), "{problem}");
-    assert!(s.state().editor.steps().next().unwrap().applied);
+    assert!(
+        s.state()
+            .document
+            .records()
+            .unwrap()
+            .steps()
+            .next()
+            .unwrap()
+            .applied
+    );
     assert_eq!(s.current().0, u64::MAX);
     assert_eq!(s.current().1.stored(), before.stored());
     assert!(rx.try_recv().is_err());
@@ -523,7 +638,7 @@ fn a_bad_draft_or_an_exhausted_draft_revision_cannot_create_an_edit() {
         .unwrap_err();
     assert!(error.contains("No further revision"));
     assert_eq!(s.state().pack_revision, u64::MAX);
-    assert!(s.state().editor.other().0);
+    assert!(s.state().document.records().unwrap().other().0);
     assert!(s.unsaved().is_empty());
     assert!(rx.try_recv().is_err());
 }

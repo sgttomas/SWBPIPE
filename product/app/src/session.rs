@@ -1,10 +1,12 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
+mod document;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
 use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
 use crate::{engineering, self_weight, solve_command, views};
+use document::Held;
 use open_pipe_stress_operation_applier::editor::{
     Change, Document, Documents, Editor, History, RequestScope, Sources, Travel,
 };
@@ -28,7 +30,7 @@ pub struct RequestKey {
 }
 
 struct Open<'a, D> {
-    editor: History<'a, D>,
+    document: Held<History<'a, D>>,
     revision: u64,
     pack_revision: u64,
     active: Option<RequestKey>,
@@ -38,7 +40,20 @@ struct Open<'a, D> {
     table: crate::native_csv_stream::Preview,
 }
 
-impl<D> Open<'_, D> {
+impl<'a, D> Open<'a, D> {
+    fn new(document: Held<History<'a, D>>, revision: u64) -> Self {
+        Self {
+            document,
+            revision,
+            pack_revision: 1,
+            active: None,
+            next_request: 0,
+            close: CloseGuard::default(),
+            solved: BTreeMap::new(),
+            table: Default::default(),
+        }
+    }
+
     fn expect(&self, call: &Request, documents: Documents) -> Result<(), String> {
         if documents.model {
             check_revision("model", call.expected.model, self.revision)?;
@@ -86,7 +101,7 @@ fn step_number(args: &Value) -> Result<u64, String> {
 struct Events {
     model_revision: u64,
     readers: Vec<mpsc::Sender<Value>>,
-    sources: BTreeMap<String, Model>,
+    sources: BTreeMap<String, Held<Model>>,
     announced: BTreeSet<String>,
     window: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     pending: VecDeque<Value>,
@@ -180,16 +195,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         bindings: Bindings,
     ) -> Result<Self, String> {
         let editor = History::new(Editor::new(&list.operations, model, pack)?.with_sources(inputs));
-        let state = Open {
-            editor,
-            revision: 1,
-            pack_revision: 1,
-            active: None,
-            next_request: 0,
-            close: CloseGuard::default(),
-            solved: BTreeMap::new(),
-            table: Default::default(),
-        };
+        let state = Open::new(Held::Records(editor), 1);
         Self::resume(Checkpoint { list, state }, jobs, bindings)
     }
 
@@ -198,7 +204,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         Checkpoint {
             list: self.0.list,
             state: Open {
-                editor: held.editor.clone(),
+                document: held.document.clone(),
                 revision: held.revision,
                 pack_revision: held.pack_revision,
                 active: None,
@@ -285,7 +291,10 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
 
     pub fn current(&self) -> (u64, Model) {
         let open = self.state();
-        (open.revision, open.editor.model().clone())
+        (
+            open.revision,
+            open.document.records().unwrap().model().clone(),
+        )
     }
 
     pub fn unsaved(&self) -> BTreeMap<Work, u64> {
@@ -448,11 +457,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         call: &Request,
         action: Travel,
     ) -> Result<Value, String> {
-        let documents = state.editor.affected(action)?;
+        let documents = state.document.records()?.affected(action)?;
         state.expect(call, documents)?;
         let versions = state.next_versions(documents)?;
         let mut events = self.0.events.lock().unwrap();
-        let movement = state.editor.travel(writer, &call.request, action)?;
+        // Why: The affected documents came from this editor under the same lock.
+        let editor = state.document.records_mut().unwrap();
+        let movement = editor.travel(writer, &call.request, action)?;
         state.advance(&mut events, documents, versions);
         let message = value(Event::History {
             movement: &movement,
@@ -490,7 +501,10 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         state.expect(call, documents)?;
         let raw = serde_json::to_string(steps).unwrap();
         if preview {
-            let effects = state.editor.check(writer, &call.request, &raw)?;
+            let effects = state
+                .document
+                .records()?
+                .check(writer, &call.request, &raw)?;
             return Ok(value(Changes {
                 step: None,
                 changes: &effects,
@@ -500,24 +514,26 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         }
         let versions = state.next_versions(documents)?;
         let mut events = self.0.events.lock().unwrap();
+        let editor = state.document.records_mut()?;
         let changes = match writer {
-            Author::Person => state.editor.apply(writer, &call.request, &raw)?,
+            Author::Person => editor.apply(writer, &call.request, &raw)?,
             Author::Assistant => {
                 let key = state.active.as_ref().unwrap();
                 let scope = RequestScope {
                     session: key.session.clone(),
                     sequence: key.sequence,
                 };
-                state.editor.apply_assistant(scope, &call.request, &raw)?
+                editor.apply_assistant(scope, &call.request, &raw)?
             }
         };
+        let step = editor.steps().next_back().unwrap().step;
         state.advance(&mut events, documents, versions);
         self.publish(&mut events, state, &changes, documents);
         Ok(value(Changes {
             changes: &changes,
             model: state.revision,
             pack: state.pack_revision,
-            step: Some(state.editor.steps().next_back().unwrap().step),
+            step: Some(step),
         }))
     }
 
@@ -528,6 +544,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         changes: &[Change],
         documents: Documents,
     ) {
+        // Why: Only a completed edit, history step or project open can publish a new view.
+        let editor = state.document.records().unwrap();
         for change in changes {
             events.send(value(Event::Change {
                 change,
@@ -537,13 +555,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         }
         if documents.model {
             events.send(value(Event::View {
-                view: views::model_view(state.editor.model(), state.revision),
+                view: views::model_view(editor.model(), state.revision),
             }));
         }
         if documents.pack {
             events.send(value(Event::Pack {
                 revision: state.pack_revision,
-                document: value(state.editor.other()),
+                document: value(editor.other()),
             }));
         }
     }
@@ -568,7 +586,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Handler::History => Ok(value(HistoryView {
                 model: open.revision,
                 pack: open.pack_revision,
-                steps: open.editor.steps().collect(),
+                steps: open.document.records()?.steps().collect(),
             })),
             Handler::Undo => self.travel(open, writer, call, Travel::Undo),
             Handler::Redo => self.travel(open, writer, call, Travel::Redo),
@@ -581,12 +599,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Handler::UndoRequest => {
                 self.travel(open, writer, call, Travel::UndoRequest(step_number(args)?))
             }
-            Handler::Model => Ok(views::model_view(open.editor.model(), open.revision)),
+            Handler::Model => Ok(views::model_view(
+                open.document.records()?.model(),
+                open.revision,
+            )),
             Handler::Pack => Ok(value(Pack {
                 revision: open.pack_revision,
-                document: open.editor.other(),
+                document: open.document.records()?.other(),
             })),
-            Handler::Record => views::details(open.editor.model(), open.revision, args),
+            Handler::Record => {
+                views::details(open.document.records()?.model(), open.revision, args)
+            }
             Handler::CanonicalValue => engineering::canonical(text(args, "text")?),
             Handler::DisplayNumbers => engineering::display(&args["numbers"]),
             Handler::ConvertQuantities => {
@@ -603,7 +626,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Handler::PreviewConditionSource => engineering::preview(text(args, "text")?),
             Handler::PreviewConditions => {
                 check_revision("model", call.expected.model, open.revision)?;
-                engineering::held(open.editor.model(), open.revision)
+                engineering::held(open.document.records()?.model(), open.revision)
             }
             Handler::Batch | Handler::Preview => {
                 let changes = args["changes"]
@@ -619,16 +642,19 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }
             Handler::Weight => {
                 check_revision("model", call.expected.model, open.revision)?;
-                self_weight::generate_self_weight_operation_plan(open.editor.model(), args.clone())
+                self_weight::generate_self_weight_operation_plan(
+                    open.document.records()?.model(),
+                    args.clone(),
+                )
             }
             Handler::Solve => {
                 check_revision("model", call.expected.model, open.revision)?;
-                let input = open.editor.model().straight_static_input()?;
+                let (input, state) = open.document.projection()?;
                 let mut events = self.0.events.lock().unwrap();
                 let receipt = solve_command::start_preview_mechanics_job(
                     jobs,
                     open.revision,
-                    open.editor.model().state_id(),
+                    state,
                     &input,
                     text(args, "mode")?,
                 )?;
@@ -637,7 +663,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 if receipt.state != "failed" {
                     events
                         .sources
-                        .insert(receipt.job_id.clone(), open.editor.model().clone());
+                        .insert(receipt.job_id.clone(), open.document.snapshot());
                 }
                 events.send(value(Event::Progress {
                     revision: open.revision,
@@ -704,6 +730,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     .get(id)
                     .ok_or("Solved source is no longer held")?;
                 if service.handler == Handler::SolvedRecord {
+                    let source = source.records()?;
                     let mut detail = views::details(source, *revision, args)?;
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());

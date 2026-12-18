@@ -5,6 +5,7 @@ use crate::{Bindings, Capabilities, Session, SolveJobRegistry, blank};
 use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Editor, RecordKinds, Sources};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use swbpipe_model_records::model::{Author, Model, Record, definition::MODEL};
 
 #[path = "../tests/support/published.rs"]
@@ -315,13 +316,130 @@ fn every_operation_agrees_with_the_editor_only_at_the_held_revision() {
     assert_eq!(ran, 2 * editor.operations().count());
 }
 
+// Why: Only the session holds the input. The command may supply just the mode and revision.
+pub(crate) fn solve_open_model(
+    session: &Session<'_, ()>,
+    revision: u64,
+    mode: &str,
+) -> Result<std::sync::Arc<SolveBytes>, String> {
+    let call = |name, arguments| {
+        let packet = json!({"id":"comparison", "request":"recorded",
+            "expected":{"model":revision}, "arguments":arguments});
+        session.window(name, &packet.to_string()).unwrap()
+    };
+    let reader = session.subscribe();
+    let receipt = call("solve", json!({"mode":mode}));
+    let id = receipt["job_id"].as_str().unwrap();
+    assert_eq!(receipt["revision"], revision);
+    let event = |name| {
+        let message = reader
+            .recv_timeout(std::time::Duration::from_secs(600))
+            .unwrap();
+        assert_eq!(message["event"], name);
+        assert_eq!(message["revision"], revision);
+        message
+    };
+    let progress = event("progress");
+    assert_eq!(progress["solve"], id);
+    assert_eq!(progress["state"], receipt["state"]);
+    let outcome = event("outcome");
+    assert_eq!(outcome["current"], true);
+    let report = &outcome["report"];
+    assert_eq!(report["job_id"], id);
+    assert_eq!(report["revision"], revision);
+    assert_eq!(report["resource"]["received"], true);
+    let pid = report["resource"]["worker_pid"].as_u64().unwrap();
+    assert!(pid > 0);
+    assert_ne!(pid, u64::from(std::process::id()));
+    let status = call("solve_status", json!({"solve":id}));
+    assert_eq!(status["current"], true);
+    assert_eq!(status["revision"], revision);
+    assert_eq!(&status["report"], report);
+    if !report["result_available"].as_bool().unwrap() {
+        assert_eq!(report["state"], "failed", "{report:?}");
+        assert!(session.solved(id, revision).is_err());
+        return Err(report["error_message"].as_str().unwrap().to_owned());
+    }
+    let query = json!({"solve":id,"revision":revision});
+    let result = call("read_results", query.clone());
+    let saved = session.solved(id, revision).unwrap();
+    assert_eq!(saved.revision, revision);
+    assert_eq!(saved.job, id);
+    assert_eq!(result["solve"], id);
+    assert_eq!(result["current"], true);
+    assert_eq!(result["revision"], revision);
+    assert_eq!(result["state"], saved.state);
+    assert_eq!(&result["report"], report);
+    let discarded = call("discard_solve_preview", query);
+    assert_eq!(discarded, event("preview_discarded"));
+    assert_eq!(discarded["solve"], id);
+    assert!(session.solved(id, revision).is_err());
+    Ok(saved)
+}
+
+// Why: Negative controls that cannot open as a model still owe a worker refusal on the original input.
+fn public_solve<T>(
+    admission: &Result<swbpipe_case_solving::SolveInputChecks, String>,
+    from_session: impl FnOnce() -> Result<T, String>,
+    raw: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    match admission {
+        Ok(_) => from_session(),
+        Err(reason) => {
+            let Err(observed) = raw() else {
+                panic!("The worker solved a request refused at admission");
+            };
+            assert_eq!(&observed, reason);
+            Err(observed)
+        }
+    }
+}
+
+#[test]
+fn a_malformed_input_still_has_to_reach_the_worker_and_fail_for_the_same_reason() {
+    use swbpipe_case_solving::{
+        LinearStaticPreviewRequest, PreviewSolverMode, run_linear_static_preview_value_with_mode,
+    };
+    let request = json!({"model":{"nodes":[{}]},"materials":[]});
+    let check = LinearStaticPreviewRequest::solve_input_checks_value(request.clone());
+    let observed = public_solve(
+        &check,
+        || panic!("Cannot open an incomplete record"),
+        || {
+            run_linear_static_preview_value_with_mode(request, PreviewSolverMode::SparseInteractive)
+                .map(drop)
+        },
+    );
+    assert_eq!(observed.unwrap_err(), "request: missing field `id`");
+    for changed in [Ok(()), Err("other".to_owned())] {
+        let outcome = std::panic::catch_unwind(|| public_solve(&check, || Ok(()), || changed));
+        assert!(outcome.is_err());
+    }
+}
+
+#[test]
+fn an_admitted_request_must_keep_the_native_sessions_own_answer_or_refusal() {
+    let admitted = Ok(swbpipe_case_solving::SolveInputChecks {
+        before_formation: vec![],
+        load_generation: vec![],
+    });
+    for reply in [Ok(17), Err("session refused".to_owned())] {
+        let actual = public_solve(
+            &admitted,
+            || reply.clone(),
+            || panic!("Bypassed the session"),
+        );
+        assert_eq!(actual, reply);
+    }
+}
+
 // Why: This entry accepts the translator's IF-06 requests exclusively in the test binary.
 #[test]
 fn translated_request_comparison() {
     use crate::solve_command::start_preview_mechanics_job;
     use std::io::{BufRead, Write};
     use std::process::Command;
-    use std::sync::{Arc, mpsc};
+    use std::sync::mpsc;
     use swbpipe_case_solving::{LinearStaticPreviewRequest, PreviewSolverMode};
     use swbpipe_solve_process::{WORKER_FLAG, WorkerLauncher};
 
@@ -367,9 +485,7 @@ fn translated_request_comparison() {
             .unwrap()
             .process(Arc::new(Process(program, workload)));
         jobs.reference_output = workload.is_some();
-        let (finished, reader) = mpsc::channel();
-        jobs.notify(move |status| finished.send(status).unwrap());
-        (jobs, reader)
+        jobs
     };
     let native = registry(worker.into(), typed.then_some("typed"));
     let reference = (!typed).then(|| {
@@ -380,18 +496,21 @@ fn translated_request_comparison() {
             Some("original"),
         )
     });
+    let list = Capabilities::installed().unwrap();
     let kinds = published::kinds();
     let mut messages = 0;
     for line in std::io::stdin().lock().lines() {
         let (revision, mode, request): (u64, String, Value) =
             serde_json::from_str(&line.unwrap()).unwrap();
         assert!(PreviewSolverMode::from_wire(&mode).is_some());
-        let solve = |(jobs, reader): &(
-            SolveJobRegistry,
-            mpsc::Receiver<crate::SolveJobStatusReport>,
-        )| {
+        assert_eq!(revision, messages + 1);
+        let request = Arc::new(request);
+        // Why: The oracle must not share the session's projection of the model.
+        let comparison_worker = |mut jobs: SolveJobRegistry| {
+            let (finished, reader) = mpsc::channel();
+            jobs.notify(move |status| finished.send(status).unwrap());
             let started = start_preview_mechanics_job(
-                jobs,
+                &jobs,
                 revision,
                 format!("request-{revision}"),
                 &request,
@@ -422,9 +541,20 @@ fn translated_request_comparison() {
                 Err(report.error_message.unwrap())
             }
         };
-        let actual = solve(&native);
         let reply = if let Some(oracle) = &reference {
-            match (actual, solve(oracle)) {
+            let check =
+                LinearStaticPreviewRequest::solve_input_checks_value(request.as_ref().clone());
+            let actual = public_solve(
+                &check,
+                || {
+                    let session =
+                        Session::translated(&list, Arc::clone(&request), revision, native.clone())
+                            .unwrap();
+                    solve_open_model(&session, revision, &mode)
+                },
+                || comparison_worker(native.clone()),
+            );
+            let published = match (actual, comparison_worker(oracle.clone())) {
                 (Ok(saved), Ok(prior)) => {
                     let text = published::compare(&saved, prior.context(), kinds.clone());
                     format!("{{\"Ok\":{text}}}")
@@ -434,21 +564,20 @@ fn translated_request_comparison() {
                     serde_json::to_string(&Result::<(), _>::Err(error)).unwrap()
                 }
                 _ => panic!("The application and reference worker disagreed on publication"),
-            }
+            };
+            let inputs = check.map(|report| (report.before_formation, report.load_generation));
+            format!(
+                "[{},{}]",
+                serde_json::to_string(&inputs).unwrap(),
+                published
+            )
         } else {
-            actual.unwrap().context().to_owned()
+            comparison_worker(native.clone())
+                .unwrap()
+                .context()
+                .to_owned()
         };
-        if typed {
-            println!("SWBPIPE_OBSERVATION {revision} {reply}");
-        } else {
-            let check = LinearStaticPreviewRequest::solve_input_checks_value(request)
-                .map(|report| (report.before_formation, report.load_generation));
-            println!(
-                "SWBPIPE_OBSERVATION {revision} [{},{}]",
-                serde_json::to_string(&check).unwrap(),
-                reply
-            );
-        }
+        println!("SWBPIPE_OBSERVATION {revision} {reply}");
         std::io::stdout().flush().unwrap();
         messages += 1;
     }
