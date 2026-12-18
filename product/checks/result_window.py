@@ -1,5 +1,6 @@
 """Compare native CSV bytes, displayed cells and the values behind the two window trials."""
 import copy
+from contextlib import redirect_stdout
 import csv
 from hashlib import sha256
 from importlib import import_module
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -80,6 +82,12 @@ def storage_report(name, answer):
     return lines[1]
 
 
+def storage_probe(name, args, product, env):
+    # Why: Rust uses a line of three dots for omitted code. unittest reserves dots for completed tests.
+    answer = subprocess.check_output(args, cwd=product, env=env, text=True, stderr=sys.stdout)
+    print(storage_report(name, answer))
+
+
 def observe_storage(product, target):
     """Add passive recorders to a fresh export only, after the ordinary product trials."""
     reader = product / "crates/results/src/reader"
@@ -110,8 +118,7 @@ def observe_storage(product, target):
             "--config", "profile.test.debug=false", "--config", "profile.test.opt-level=0",
             "--features", "native-smoke", "--", "--exact", name, "--nocapture"]
     env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(target)), args)
-    answer = subprocess.check_output(args, cwd=product, env=env, text=True)
-    print(storage_report(name, answer))
+    storage_probe(name, args, product, env)
 
 
 class StorageObservation(unittest.TestCase):
@@ -120,6 +127,11 @@ class StorageObservation(unittest.TestCase):
         report = ("running 1 test\n" + observation + "\ntest sample ... ok\n\n"
                   "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.32s\n")
         self.assertEqual(storage_report("sample", report), observation)
+        child = [sys.executable, "-c", "import sys; print('...', file=sys.stderr); print(sys.argv[1])", report]
+        with tempfile.TemporaryFile("w+") as messages, redirect_stdout(messages):
+            storage_probe("sample", child, ROOT, None)
+            messages.seek(0)
+            self.assertEqual(messages.read().splitlines(), ["...", observation])
         for old, new in [("running 1 test", ""), ("test sample", "test other"), ("... ok", "... FAILED"),
                          ("1 passed", "0 passed"), ("0 failed", "1 failed"), ("0 ignored", "1 ignored"),
                          ("26 arrays", "0 arrays"), ("14 and", "137 and"), ("and 137 rows", "and 136 rows"),
