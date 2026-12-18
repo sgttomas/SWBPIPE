@@ -133,7 +133,7 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
           <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
-        <p>{row.sign}</p>
+        <p><Reading label="Sign convention" value={row.sign} /></p>
         <div className="result-filters">
           <button type="button" onClick={() => filter({ entities: [cell(page, row, "entity")] })}>This entity</button>
           <button type="button" onClick={() => filter({ case: cell(page, row, "case") })}>This case</button>

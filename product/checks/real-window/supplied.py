@@ -30,7 +30,7 @@ def display(value):
 
 def challenge(sample, steps, product):
     """Prove the reader checks the binding, unit choice and expected reading independently."""
-    for change in ("revision", "selection", "display", "binding", "unit", "expected"):
+    for change in ("revision", "selection", "display", "binding", "unit", "body", "expected"):
         altered = deepcopy(sample)
         actions = deepcopy(steps)
         lookup = {step["id"]: step for step in actions}
@@ -44,6 +44,8 @@ def challenge(sample, steps, product):
             altered["si"]["identity"]["solve"] += "-other"
         elif change == "unit":
             altered["stored"]["rows"][1]["cells"][7] = "m"
+        elif change == "body":
+            lookup["Fy-sign"]["expect"] = "The pipe acts on the support."
         else:
             lookup["nodal_displacement_y-stored"]["expect"] = "-0.493647 mm"
         try:
@@ -101,6 +103,9 @@ def verify(sample, steps, product):
         for label, expected in labels.items():
             step = requests[f"{component}-{label.lower()}"]
             require(step["read"] == label and step["expect"] == expected, f"wrong {component} {label}")
+        sign = requests[f"{component}-sign"]
+        require(sign["read"] == "Sign convention" and sign["expect"] == definition["sign"],
+                f"wrong {component} sign convention")
         for units, choice in [("stored", "Stored"), ("si", "SI")]:
             shown = sample[units]["rows"][ordinal]
             cells = shown["cells"]
