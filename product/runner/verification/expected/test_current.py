@@ -112,7 +112,7 @@ class CurrentTests(unittest.TestCase):
         self.assertEqual(completed, [0])
         self.assertEqual(len(submissions), 3)
 
-    def test_application_and_two_build_runs_keep_their_ordinary_lookups(self):
+    def test_two_build_runs_without_a_pool_keep_their_sequential_lookups(self):
         item = dict(id="chosen", group="G2", packages=["example"])
         response = encode([{}, {"Ok": {"status": {"mechanics": "MECHANICS_SOLVED"}}}])
         tools = [Mock(), Mock()]

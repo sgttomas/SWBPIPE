@@ -4,7 +4,7 @@
   const READY_MS = 15000;
   const SETTLE_MS = 15000;
 
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 25));
+  let pause = () => new Promise((resolve) => setTimeout(resolve, 25));
 
   async function until(test, limit, what) {
     const end = Date.now() + limit;
@@ -215,6 +215,8 @@
 
   async function run() {
     const plan = await call("native_smoke_plan");
+    // Why: WebKit can postpone a short timer for over a second in a covered window.
+    if (plan.window === "product") pause = () => call("native_smoke_pause");
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
@@ -226,7 +228,6 @@
         session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
-        // Why: WebKit can throttle consecutive timers while the product window is covered.
         if (plan.window === "product") await call("native_smoke_log", { line: "Step " + JSON.stringify(step.id) });
         const outcome = await perform(step, session);
         report.steps.push(outcome);

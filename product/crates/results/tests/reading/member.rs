@@ -3,22 +3,183 @@ use super::*;
 const BENDING: &str = "element_local_bending_moment_y";
 
 fn action(case: &str, initial: f64) -> Row {
+    // Why: The end-i node action balances the supplied section moment at the start of the first span.
+    end_action(case, "i", -initial)
+}
+
+fn end_action(case: &str, location: &str, value: f64) -> Row {
     let mut row = kinds().get(BENDING).unwrap().example.clone();
     row.id = format!("{case}-moment");
     row.basis_ref = Some(Basis::new("load_case", case));
-    row.value = Some(initial);
+    row.value = Some(value);
     row.metadata = Some(Metadata {
         component: "My".into(),
         coordinate_system: "member".into(),
-        location: "i".into(),
+        location: location.into(),
         basis: "pipe-section".into(),
-        sign_convention: "On the increasing station face".into(),
+        sign_convention: format!("Node on member at {location} about local Y"),
     });
     row
 }
 
 fn piece(end_m: f64, controls: [f64; 3]) -> MemberSpan {
     MemberSpan { end_m, controls }
+}
+
+#[test]
+fn end_actions_with_no_interior_sign_remain_available_only_as_rows() {
+    let mut admitted = Vec::new();
+    for (kind, axes, component) in [
+        ("element_global_end_force_v1", "global", "Fx"),
+        ("element_global_end_moment_v1", "global", "My"),
+        (
+            "pipe_wall_endpoint_action_v2",
+            "element_local",
+            "wall_axial_end_action",
+        ),
+    ] {
+        let mut row = kinds().get(kind).unwrap().example.clone();
+        row.value = Some(4.);
+        row.metadata = Some(Metadata {
+            component: component.into(),
+            coordinate_system: axes.into(),
+            location: "end_j".into(),
+            basis: "end action".into(),
+            sign_convention: "Node on member at j".into(),
+        });
+        let mut data = table(vec![row.clone()], ("solve", "state", 1));
+        assert_eq!(data.page(&page()).unwrap().rows[0].row, row);
+        match data.retain_member_basis(0, 3., Box::new([piece(3., [4.; 3])])) {
+            Ok(()) => admitted.push((
+                kind,
+                data.member_basis(0).unwrap().at(1.5, StationSide::Left),
+            )),
+            Err(reason) => assert_eq!(reason, "No station sign for this result kind"),
+        }
+    }
+    assert!(admitted.is_empty(), "{admitted:?}");
+}
+
+#[test]
+fn only_a_signed_physical_component_in_stated_member_or_model_axes_can_declare_stations() {
+    let catalogue = kinds();
+    for name in [
+        "element_local_axial_force",
+        "element_local_bending_moment_y",
+        "element_local_bending_moment_z",
+        "element_local_shear_force_y",
+        "element_local_shear_force_z",
+        "element_local_torsional_moment",
+    ] {
+        let entry = catalogue.get(name).unwrap();
+        assert_eq!(entry.station_sign, Some(StationSign::JSideAction), "{name}");
+        assert!(entry.sign.contains("the j-side acts on the i-side"));
+    }
+    for name in [
+        "element_local_axial_normal_stress",
+        "element_local_bending_normal_stress_y",
+        "element_local_bending_normal_stress_z",
+        "element_local_torsional_shear_stress",
+        "pipe_axial_membrane_stress_v2",
+        "pipe_effective_axial_force_v2",
+        "pipe_lame_hoop_stress_v2",
+        "pipe_lame_radial_stress_v2",
+        "pipe_section_pressure_hoop_stress",
+        "pipe_section_pressure_longitudinal_stress",
+        "pipe_toroidal_membrane_hoop_stress_v1",
+        "pipe_toroidal_radial_surface_stress_v1",
+        "pipe_wall_axial_force_v2",
+    ] {
+        assert_eq!(
+            catalogue.get(name).unwrap().station_sign,
+            Some(StationSign::SectionValue),
+            "{name}"
+        );
+    }
+    for (key, value) in [
+        ("place", "node"),
+        ("combine", "recover_at_station"),
+        ("axes", "TBD"),
+    ] {
+        let mut spec = serde_json::to_value(catalogue.get(BENDING).unwrap()).unwrap();
+        spec[key] = value.into();
+        assert_eq!(
+            Kinds::from_resources([spec.to_string()]).unwrap_err(),
+            "Invalid station convention for element_local_bending_moment_y"
+        );
+    }
+    let name = "element_local_bending_normal_stress_y";
+    let mut stress = serde_json::to_value(catalogue.get(name).unwrap()).unwrap();
+    stress["station_sign"] = "j_side_action".into();
+    assert_eq!(
+        Kinds::from_resources([stress.to_string()]).unwrap_err(),
+        "Invalid station unit MPa for element_local_bending_normal_stress_y"
+    );
+}
+
+#[test]
+fn a_bar_in_tension_has_one_section_force_whichever_end_supplies_the_source() {
+    let make = |end: &str, value| {
+        let mut row = kinds()
+            .get("element_local_axial_force")
+            .unwrap()
+            .example
+            .clone();
+        row.id = format!("tension-{end}");
+        row.value = Some(value);
+        row.metadata = Some(Metadata {
+            component: "axial_force".into(),
+            coordinate_system: "element_local".into(),
+            location: end.into(),
+            basis: "recovered_from_local_element_stiffness".into(),
+            sign_convention: format!("Node on member at {end} along local X"),
+        });
+        row
+    };
+    let mut data = table(
+        vec![make("end_i", -5.), make("end_j", 5.)],
+        ("solve", "state", 1),
+    );
+    // Why: The nodes pull in opposite directions. The right portion always pulls the left portion toward j.
+    for i in 0..2 {
+        assert!(data
+            .retain_member_basis(i, 3., Box::new([piece(3., [-5.; 3])]))
+            .is_err());
+        data.retain_member_basis(i, 3., Box::new([piece(3., [5.; 3])]))
+            .unwrap();
+        let field = data.member_basis(i).unwrap();
+        assert_eq!(
+            field.declaration().station_sign,
+            Some(StationSign::JSideAction)
+        );
+        assert_eq!(
+            field.source().unwrap().row.value,
+            Some(if i == 0 { -5. } else { 5. })
+        );
+        for (x, side) in [
+            (0., StationSide::Right),
+            (1.5, StationSide::Left),
+            (3., StationSide::Left),
+        ] {
+            assert_eq!(field.at(x, side), Some(5.));
+        }
+    }
+    for (end, source) in [("i", -0.0), ("j", 0.0)] {
+        let mut data = table(vec![make(end, source)], ("solve", "state", 2));
+        assert!(data
+            .retain_member_basis(0, 3., Box::new([piece(3., [-0.; 3])]))
+            .is_err());
+        data.retain_member_basis(0, 3., Box::new([piece(3., [0.; 3])]))
+            .unwrap();
+        assert_eq!(
+            data.member_basis(0)
+                .unwrap()
+                .at(1., StationSide::Left)
+                .unwrap()
+                .to_bits(),
+            0
+        );
+    }
 }
 
 #[test]
@@ -78,23 +239,48 @@ fn rounding_cannot_take_a_blend_outside_the_controls() {
 fn a_field_must_identify_the_case_component_frame_and_sign() {
     let mut local = action("wind", 2.);
     local.metadata.as_mut().unwrap().coordinate_system = "element_local".into();
-    let mut global = kinds()
-        .get("element_global_end_force_v1")
-        .unwrap()
-        .example
-        .clone();
-    global.value = Some(2.);
+    let mut global = action("wind", 2.);
+    global.kind = "force_in_model_axes".into();
+    global.unit = "N".into();
     global.basis_ref = Some(Basis::new("combination", "wind + weight"));
     global.metadata = Some(Metadata {
         component: "Fz".into(),
         coordinate_system: "global".into(),
         location: "end_i".into(),
-        basis: "rotated_from_published_element_local_end_actions_v1".into(),
+        basis: "section and end actions in model axes".into(),
         sign_convention: "Node acting on member in positive model Z at end i".into(),
     });
+    let mut declared =
+        serde_json::to_value(kinds().get("element_global_end_force_v1").unwrap()).unwrap();
+    declared["kind"] = global.kind.clone().into();
+    declared["example"]["kind"] = declared["kind"].clone();
+    declared["sign"] =
+        "Positive along model Z. Node on member at each end, j-side on i-side at a cut.".into();
+    declared["station_sign"] = "j_side_action".into();
+    let registry = Arc::new(
+        Kinds::from_resources([
+            serde_json::to_string(kinds().get(BENDING).unwrap()).unwrap(),
+            declared.to_string(),
+        ])
+        .unwrap(),
+    );
+    let hold = |row: Row| {
+        let mut builder = Builder::new(1).unwrap();
+        builder.push(row).unwrap();
+        Held::new(
+            Identity {
+                solve: "solve".into(),
+                state: "state".into(),
+                revision: 1,
+            },
+            Frame::open(builder.finish().unwrap()).unwrap(),
+            registry.clone(),
+        )
+        .unwrap()
+    };
     let accepts = |row: Row| {
-        let mut data = table(vec![row], ("solve", "state", 1));
-        data.retain_member_basis(0, 3., Box::new([piece(3., [2.; 3])]))
+        hold(row)
+            .retain_member_basis(0, 3., Box::new([piece(3., [2.; 3])]))
             .is_ok()
     };
     assert!(accepts(local.clone()));
@@ -111,7 +297,7 @@ fn a_field_must_identify_the_case_component_frame_and_sign() {
     for row in [&local, &global] {
         let mut wrong = row.clone();
         wrong.metadata = None;
-        let mut data = table(vec![wrong], ("solve", "state", 1));
+        let mut data = hold(wrong);
         assert_eq!(
             data.retain_member_basis(0, 3., Box::new([piece(3., [2.; 3])]))
                 .unwrap_err(),
@@ -171,6 +357,8 @@ fn a_signed_member_length_is_not_a_force_moment_or_stress_operand() {
     declaration["units"] = serde_json::json!({"m":{"dimension":"length","family":"displacement"}});
     declaration["example"]["kind"] = declaration["kind"].clone();
     declaration["example"]["unit"] = "m".into();
+    assert!(Kinds::from_resources([declaration.to_string()]).is_err());
+    declaration.as_object_mut().unwrap().remove("station_sign");
     let registry = Kinds::from_resources([declaration.to_string()]).unwrap();
     let mut row = registry.get("test_extension").unwrap().example.clone();
     row.metadata = Some(Metadata {
@@ -201,8 +389,7 @@ fn a_signed_member_length_is_not_a_force_moment_or_stress_operand() {
 
 #[test]
 fn a_member_field_must_match_one_end_and_length_and_cannot_be_replaced() {
-    let mut tip = action("second", 7.);
-    tip.metadata.as_mut().unwrap().location = "end_j".into();
+    let tip = end_action("second", "end_j", 7.);
     let mut interior = action("third", 1.);
     interior.metadata.as_mut().unwrap().location = "midspan".into();
     let mut data = table(
@@ -340,10 +527,12 @@ fn a_short_first_span_keeps_a_constant_even_at_the_smallest_binary64_step() {
 
 #[test]
 fn a_field_needs_the_published_section_and_a_named_member_and_case() {
-    let mut stress = action("one", 4.);
+    let mut stress = end_action("one", "i", 4.);
     stress.kind = "element_local_bending_normal_stress_y".into();
     stress.unit = "MPa".into();
     stress.metadata.as_mut().unwrap().basis = "nominal".into();
+    stress.metadata.as_mut().unwrap().component = "bending_normal_stress_y".into();
+    stress.metadata.as_mut().unwrap().sign_convention = "Positive normal stress is tension".into();
     let mut changed = stress.clone();
     let mut rows = vec![stress.clone()];
     changed.entity_ref = " ".into();
@@ -363,6 +552,10 @@ fn a_field_needs_the_published_section_and_a_named_member_and_case() {
     let field = data.member_basis(0).unwrap();
     assert_eq!(field.source().unwrap().row, stress);
     assert_eq!(field.declaration().section, Section::PublishedBasis);
+    assert_eq!(
+        field.declaration().station_sign,
+        Some(StationSign::SectionValue)
+    );
     assert_eq!(field.section(), Section::Nominal);
     assert_eq!(field.at(1., StationSide::Left), Some(0.));
     for index in 1..5 {
@@ -380,7 +573,7 @@ fn the_section_belongs_to_the_operand_at_every_station() {
         let mut declaration = serde_json::to_value(kinds().get(kind).unwrap()).unwrap();
         declaration["section"] = serde_json::to_value(section).unwrap();
         let resources = Kinds::from_resources([declaration.to_string()]).unwrap();
-        let mut row = action("weight", 0.);
+        let mut row = end_action("weight", "i", 0.);
         row.kind = kind.into();
         row.unit = "MPa".into();
         let metadata = row.metadata.as_mut().unwrap();
@@ -420,6 +613,23 @@ fn the_section_belongs_to_the_operand_at_every_station() {
     assert!(retain(Section::Reduced, "nominal").is_err());
     assert!(retain(Section::PublishedBasis, "unknown").is_err());
     assert!(retain(Section::PublishedBasis, "recover; section_basis=ambiguous").is_err());
+    for section in [Section::PublishedBasis, Section::Nominal, Section::Reduced] {
+        for malformed in [
+            " ; section_basis=nominal_section",
+            "\u{feff}; section_basis=reduced_section",
+            "TBD; section_basis=nominal_section",
+            "recovery; section_basis=reduced",
+            "recovery; section_basis=reduced_section ",
+            "recovery; section_basis=nominal_section; section_basis=reduced_section",
+            " reduced ",
+            "\u{feff}nominal",
+        ] {
+            assert!(
+                retain(section, malformed).is_err(),
+                "{section:?} {malformed:?}"
+            );
+        }
+    }
 }
 
 #[test]

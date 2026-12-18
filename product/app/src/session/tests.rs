@@ -320,7 +320,14 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         Value::Null
     );
 
-    let selected = choose(app.handle(), |_| Some(FilePath::Path("/chosen.csv".into())));
+    let selected = choose(app.handle(), |builder| {
+        // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
+        let dialog = format!("{builder:?}");
+        assert!(dialog.contains(r#"title: Some("Save results as CSV")"#));
+        assert!(dialog.contains(r#"file_name: Some("results.csv")"#));
+        assert!(dialog.contains(r#"filters: [Filter { name: "CSV", extensions: ["csv"] }]"#));
+        Some(FilePath::Path("/chosen.csv".into()))
+    });
     assert_eq!(
         selected.unwrap().unwrap(),
         std::path::Path::new("/chosen.csv")
@@ -395,6 +402,18 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         s.window("read_result_page", &packet(query)).unwrap_err(),
         "Result belongs to a different model state"
     );
+    for (name, args) in [
+        (
+            "read_solved_record",
+            json!({"solve":id,"revision":2,"record":"a"}),
+        ),
+        ("read_results", json!({"solve":id,"revision":2})),
+    ] {
+        assert_eq!(
+            s.window(name, &packet(args)).unwrap_err(),
+            "Result belongs to a different model state"
+        );
+    }
     s.0.events.lock().unwrap().sources.remove(&id);
     let err = s
         .window("read_results", &packet(json!({"solve":id,"revision":2})))

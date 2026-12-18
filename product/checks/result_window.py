@@ -87,6 +87,7 @@ def count_member_solves(product):
           "fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {", """
         use open_pipe_stress_frame_kernel::{OBSERVED_SOLVES, solve_dense};
         use std::sync::atomic::Ordering::SeqCst;
+        assert_eq!(OBSERVED_SOLVES.load(SeqCst), 0, "A reading started a solve before the control");
         solve_dense(&[vec![2.]], &[6.]).unwrap();
         assert_eq!(OBSERVED_SOLVES.swap(0, SeqCst), 1);
         read_both_fields();
@@ -428,7 +429,7 @@ class ResultWindow(unittest.TestCase):
 
     def check_display(self, row, shown):
         kind = row["kind"]
-        declaration = ROOT / "product/crates/results/kinds" / (kind + ".json")
+        declaration = self.kind_files / (kind + ".json")
         definition = json.loads(declaration.read_bytes())
         self.assertEqual(definition["kind"], kind)
         self.assertEqual(shown["sign"], definition["sign"])
@@ -540,6 +541,7 @@ class ResultWindow(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="result-window-") as scratch:
             work=Path(scratch).resolve()
             product=assurance_run.export(ROOT,head,work,native_inputs=True)
+            self.kind_files = product / "crates/results/kinds"
             def run(app, name, destination):
                 build=dict(head=head,app=str(app),invocation=secrets.token_hex(16),sha256=sha256(app.read_bytes()).hexdigest())
                 destination.mkdir()
@@ -551,9 +553,10 @@ class ResultWindow(unittest.TestCase):
             results = [run(app, name, work/name) for name in ("cantilever","inclined")]
             steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
             self.compare(*results,json.loads(steps.read_bytes()))
-            guarded = run(app, "guarded", work / "guarded")
-            with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
-                self.saved(guarded, list(csv.reader(stream, strict=True)), support="'-N1")
+            for scenario, label in [("guarded", "'-N1"), ("spaced", "'-N  1")]:
+                guarded = run(app, scenario, work / scenario)
+                with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
+                    self.saved(guarded, list(csv.reader(stream, strict=True)), support=label)
             observe_messages(product)
             watched=RUNNER.build(product,work/"target")
             destination=work/"traffic"

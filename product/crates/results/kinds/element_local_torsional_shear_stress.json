@@ -12,6 +12,7 @@
   "section": "published_basis",
   "sign": "Positive shear follows the right-hand torque about local X toward j on the published section face.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "element_local_torsional_shear_stress",

@@ -150,24 +150,20 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
     for (index, line) in lines.iter().enumerate() {
         assert!(line.ends_with(&format!("\"row-{}\"", 110 - 2 * index)));
     }
-    assert_eq!(
-        plan.write(&table, &target, &HostIo).unwrap_err().code,
-        "FILE_EXISTS"
-    );
+    let error = plan.write(&table, &target, &HostIo).unwrap_err();
+    assert_eq!((error.code, error.stage), ("FILE_EXISTS", "open"));
     assert_eq!(fs::read(&target).unwrap(), bytes);
     assert_eq!(dir.entries(), [NAME]);
     for invalid in [Path::new("relative.csv"), Path::new("/")] {
-        assert_eq!(
-            plan.write(&table, invalid, &HostIo).unwrap_err().code,
-            "INVALID_DESTINATION"
-        );
+        let error = plan.write(&table, invalid, &HostIo).unwrap_err();
+        assert_eq!((error.code, error.stage), ("INVALID_DESTINATION", "choose"));
     }
-    assert_eq!(
-        plan.write(&table, &dir.0.join("missing/out.csv"), &HostIo)
-            .unwrap_err()
-            .code,
-        "CREATE_NEW_FAILED"
-    );
+    let error = plan
+        .write(&table, &dir.0.join("missing/out.csv"), &HostIo)
+        .unwrap_err();
+    assert_eq!((error.code, error.stage), ("CREATE_NEW_FAILED", "open"));
+    assert_eq!(error.cleanup, "not_needed");
+    assert!(error.partial_file_name.is_none());
     #[cfg(unix)]
     {
         let link = dir.0.join("link.csv");
@@ -183,11 +179,11 @@ fn a_stream_writes_the_ordered_selection_and_never_overwrites_the_choice() {
 #[test]
 fn disk_failures_end_the_stream_with_a_truthful_cleanup() {
     let (mut plan, table) = trial();
-    for (mode, code, cleanup) in [
-        ("write", "WRITE_FAILED", "removed"),
-        ("flush", "FLUSH_FAILED", "removed"),
-        ("identity", "WRITE_FAILED", "retained"),
-        ("cleanup", "WRITE_FAILED", "failed"),
+    for (mode, code, stage, cleanup) in [
+        ("write", "WRITE_FAILED", "stream", "removed"),
+        ("flush", "FLUSH_FAILED", "flush", "removed"),
+        ("identity", "WRITE_FAILED", "stream", "retained"),
+        ("cleanup", "WRITE_FAILED", "stream", "failed"),
     ] {
         let dir = Scratch::new();
         let error = plan
@@ -200,7 +196,7 @@ fn disk_failures_end_the_stream_with_a_truthful_cleanup() {
                 },
             )
             .unwrap_err();
-        assert_eq!(error.code, code);
+        assert_eq!((error.code, error.stage), (code, stage));
         assert_eq!(error.partial_file_name.as_deref(), Some(NAME));
         assert_eq!(error.cleanup, cleanup);
         assert_eq!(dir.entries().is_empty(), cleanup == "removed");
@@ -208,7 +204,7 @@ fn disk_failures_end_the_stream_with_a_truthful_cleanup() {
     let dir = Scratch::new();
     plan.rows -= 1;
     let error = plan.write(&table, &dir.0.join(NAME), &HostIo).unwrap_err();
-    assert_eq!(error.code, "ROW_COUNT_MISMATCH");
+    assert_eq!((error.code, error.stage), ("ROW_COUNT_MISMATCH", "stream"));
     assert_eq!(error.cleanup, "removed");
     assert!(dir.entries().is_empty());
 }
@@ -245,7 +241,10 @@ fn the_persons_plan_alone_survives_other_reads_and_refusals() {
     let mut preview = Preview::default();
     let prepared = json!({"query":{"offset":1,"limit":3},"units":"si"});
     let selection = json!({"solve":"first","revision":4,"selection":1});
-    assert!(preview.selected(&selection).is_err());
+    assert_eq!(
+        preview.selected(&selection).err().unwrap(),
+        "Open a table before saving"
+    );
     let personal = preview.prepare(&table, true, true, &prepared).unwrap();
     assert_eq!(personal["selection"], 1);
     assert_eq!(personal["rows"].as_array().unwrap().len(), 3);
@@ -259,7 +258,10 @@ fn the_persons_plan_alone_survives_other_reads_and_refusals() {
     ] {
         let mut wrong = selection.clone();
         wrong[key] = value;
-        assert!(preview.selected(&wrong).is_err());
+        assert_eq!(
+            preview.selected(&wrong).err().unwrap(),
+            "The displayed table changed. Refresh the selection."
+        );
     }
     for invalid in [
         json!({"query":{}}),
@@ -270,8 +272,20 @@ fn the_persons_plan_alone_survives_other_reads_and_refusals() {
     }
     let plan = preview.selected(&selection).unwrap();
     assert_eq!(plan.solve(), ("first", 4));
-    preview.prepare(&table, true, true, &prepared).unwrap();
+    assert_eq!(
+        preview.prepare(&table, true, true, &prepared).unwrap()["selection"],
+        2
+    );
     assert!(preview.selected(&selection).is_err());
-    preview.number = u64::MAX;
-    assert!(preview.prepare(&table, true, true, &prepared).is_err());
+    preview.number = u64::MAX - 1;
+    let last = preview.prepare(&table, true, true, &prepared).unwrap();
+    assert_eq!(last["selection"], u64::MAX);
+    let last_key = json!({"solve":"first","revision":4,"selection":u64::MAX});
+    let saved = preview.selected(&last_key).unwrap();
+    assert_eq!(
+        preview.prepare(&table, true, true, &prepared).unwrap_err(),
+        "Table identity exhausted"
+    );
+    assert!(Arc::ptr_eq(&saved, &preview.selected(&last_key).unwrap()));
+    assert!(preview.selected(&selection).is_err());
 }

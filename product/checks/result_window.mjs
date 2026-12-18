@@ -118,7 +118,7 @@ async function observe({ call, perform, plan, report, session }, client) {
     const list = [];
     for (const [index,{ordinal,row}] of native.rows.entries()) {
       const cells = drawn[index];
-      const entity = row.entity_ref === "-N1" ? "'-N1" : row.entity_ref;
+      const entity = row.entity_ref === plan.guarded ? "'" + plan.guarded : row.entity_ref;
       check(cells[10] === row.id && cells[1] === entity && cells[9] === row.kind, "wrong displayed place");
       check(cells[2] === row.basis_ref.ref_type + ":" + row.basis_ref.ref_id, "wrong displayed case");
       check(cells[4] === row.metadata.coordinate_system && cells[3] === row.metadata.location, "wrong displayed axes");
@@ -140,21 +140,22 @@ async function observe({ call, perform, plan, report, session }, client) {
 
 const [directory, scenario] = process.argv.slice(2);
 const build = JSON.parse(readFileSync(0,"utf8"));
-assert.ok(["inclined", "cantilever", "guarded"].includes(scenario));
+assert.ok(["inclined", "cantilever", "guarded", "spaced"].includes(scenario));
 const reference = scenario === "inclined";
 const entry = new URL("./real-window/steps/DEL-07-01/" + (reference ? "inclined" : "cantilever") + ".json", import.meta.url);
 const {setup,steps} = JSON.parse(readFileSync(entry));
-if (scenario === "guarded") {
+const guarded = {guarded:"-N1", spaced:"-N  1"}[scenario];
+if (guarded) {
   const anchors = setup.filter(change => change.operation === "create_support");
   assert.equal(anchors.length, 1);
   assert.equal(anchors[0].arguments.target, "fixed");
-  anchors[0].arguments.target = "-N1";
+  anchors[0].arguments.target = guarded;
 }
 const start = reference ? steps : steps.slice(0,3);
 const {home,tmpdir} = createThrowawayHome(directory);
 const chosen = join(home,"Downloads","Beam Δ.csv");
 const plan = { window:"product", head:build.head, nonce:newNonce(), launch:1, ending:"quit", discard:true,
-  setup, steps:start.map(actionOf), reference, chosen, refused:join(home,"Downloads","refused.csv") };
+  setup, steps:start.map(actionOf), reference, guarded, chosen, refused:join(home,"Downloads","refused.csv") };
 const {path:app} = installProduct(build, directory);
 const original = readFileSync(productDriver(directory),"utf8");
 const marker = "report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);";

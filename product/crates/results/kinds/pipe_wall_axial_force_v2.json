@@ -12,6 +12,7 @@
   "section": "not_applicable",
   "sign": "Tension is positive for the material wall section resultant along local X toward j.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "pipe_wall_axial_force_v2",

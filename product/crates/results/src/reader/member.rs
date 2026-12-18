@@ -1,10 +1,10 @@
 //! In-process readings of a supplied piecewise quadratic member result.
-use super::{Combination, Declaration, Held, Identity, Place, Published, Section};
+use super::{Declaration, Held, Identity, Published, Section, StationSign};
 use crate::section_basis;
-use open_pipe_stress_units::Dimension;
 
 /// A span runs from the preceding end (initially zero) to `end_m` along the member from i to j.
 /// The three binary64 values are degree-two Bernstein controls in the source row's unit.
+/// All spans use the declaration's station sign, including at an end and on either side of a jump.
 /// The first and last are the limits inside this span. The middle control is not a sample.
 #[derive(Debug)]
 pub struct MemberSpan {
@@ -45,11 +45,21 @@ fn trimmed(value: &str) -> &str {
     value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
+fn specified(value: &str) -> bool {
+    let text = trimmed(value);
+    !text.is_empty() && !text.eq_ignore_ascii_case("TBD")
+}
+
 fn field_section(declared: Section, basis: &str) -> Result<Section, String> {
     if declared == Section::NotApplicable {
         return Ok(declared);
     }
-    let token = section_basis::split_token(basis).map_or(basis, |(_, section)| section);
+    // Why: A malformed section claim must not fall back to a kind's fixed section.
+    let token = match section_basis::split_token(basis) {
+        Some((recovery, section)) if specified(recovery) => section,
+        None if trimmed(basis) == basis && !basis.contains(section_basis::TOKEN_SEPARATOR) => basis,
+        _ => return Err("Invalid member section basis".into()),
+    };
     let published = match token {
         "nominal" | section_basis::NOMINAL => Section::Nominal,
         "reduced" | section_basis::REDUCED => Section::Reduced,
@@ -65,21 +75,18 @@ fn field_section(declared: Section, basis: &str) -> Result<Section, String> {
 }
 
 impl Held {
-    /// Attach the producer's signed spans once, using the member length and an endpoint in the same convention.
+    /// Bind a station field to a published end, preserving the end's original action and sign.
     pub fn retain_member_basis(
         &mut self,
         ordinal: usize,
         length_m: f64,
         spans: Box<[MemberSpan]>,
     ) -> Result<(), String> {
-        let (row, kind, unit) = self.checked_row(ordinal)?;
-        let dimensions = [Dimension::Force, Dimension::Moment, Dimension::Stress];
-        if kind.place != Place::Member
-            || kind.combine != Combination::SignedComponent
-            || !unit
-                .physical()
-                .is_some_and(|dimension| dimensions.contains(&dimension))
-            || trimmed(&row.entity_ref).is_empty()
+        let (row, kind, _) = self.checked_row(ordinal)?;
+        let convention = kind
+            .station_sign
+            .ok_or("No station sign for this result kind")?;
+        if trimmed(&row.entity_ref).is_empty()
             || !row.basis_ref.as_ref().is_some_and(|basis| {
                 ["load_case", "combination"].contains(&basis.ref_type.as_str())
                     && !trimmed(&basis.ref_id).is_empty()
@@ -97,8 +104,7 @@ impl Held {
             &metadata.basis,
             &metadata.sign_convention,
         ] {
-            let text = trimmed(field);
-            if text.is_empty() || text.eq_ignore_ascii_case("TBD") {
+            if !specified(field) {
                 return Err("Incomplete member field metadata".into());
             }
         }
@@ -126,7 +132,9 @@ impl Held {
         if start != length_m {
             return Err("The supplied spans must cover the whole member".into());
         }
+        // Why: Equilibrium reverses the i-node action on a cut through the member. A section stress keeps its sign.
         let end_value = match metadata.location.as_str() {
+            "i" | "end_i" if convention == StationSign::JSideAction => -first.controls[0],
             "i" | "end_i" => first.controls[0],
             "j" | "end_j" => spans.last().unwrap().controls[2],
             _ => return Err("Bind the field to a published member end".into()),
