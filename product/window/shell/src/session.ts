@@ -47,25 +47,35 @@ export type Snapshot = Readonly<{
   runs: readonly Run[];
 }>;
 
+function checkRevision(revision: number) {
+  if (!Number.isSafeInteger(revision) || revision < 1) throw Error("Invalid native revision");
+}
+
 function project(before: Snapshot, notice: Notice): Snapshot {
   switch (notice.event) {
     case "view": {
       const { revision, state, geometry } = notice.view;
+      checkRevision(revision);
       if (geometry.revision !== revision) throw Error("Geometry and model revisions differ");
       if (before.view && before.view.revision >= revision) return before;
       return { ...before, view: { revision, state, geometry } };
     }
     case "pack":
+      checkRevision(notice.revision);
       if (before.pack !== undefined && before.pack >= notice.revision) return before;
       return { ...before, pack: notice.revision };
-    case "preview_discarded":
-      return { ...before, runs: before.runs.filter(run => run.id !== notice.solve) };
+    case "preview_discarded": {
+      const runs = before.runs.filter(run => run.id !== notice.solve);
+      return runs.length === before.runs.length ? before : { ...before, runs };
+    }
     case "progress":
     case "outcome": {
+      checkRevision(notice.revision);
       const id = notice.event === "progress" ? notice.solve : notice.report.job_id;
       const prior = before.runs.find(run => run.id === id);
       const run = prior || { id, revision: notice.revision, progress: [] };
       if (run.revision !== notice.revision) throw Error("The solve revision changed");
+      if (run.outcome) return before;
       const others = before.runs.filter(item => item.id !== id);
       if (notice.event === "progress") {
         return { ...before, runs: [{ ...run, progress: [...run.progress, notice.state] }, ...others] };

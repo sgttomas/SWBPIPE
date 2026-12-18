@@ -68,7 +68,7 @@ test("each build discovers additions and examples from the current files and dro
       if (earlier.has(panel)) continue;
       const directory = join(features, panel.id);
       mkdirSync(directory);
-      writeFileSync(join(directory, "panel.json"), JSON.stringify({entry: "Panel.tsx"}));
+      writeFileSync(join(directory, "panel.json"), JSON.stringify({...panel, entry: "Panel.tsx"}));
       writeFileSync(join(directory, "Panel.tsx"), "export default " + JSON.stringify(panel));
       earlier.add(panel);
     }
@@ -97,7 +97,7 @@ test("each panel can supply local styles without leaving them behind after remov
     mkdirSync(folder);
     writeFileSync(join(folder, "panel.css"), "." + name + " { padding: 1px }");
     if (name !== "other") {
-      writeFileSync(join(folder, "panel.json"), JSON.stringify({entry: "Panel.tsx"}));
+      writeFileSync(join(folder, "panel.json"), JSON.stringify({id: name, entry: "Panel.tsx"}));
       writeFileSync(join(folder, "Panel.tsx"), "export default {}");
     }
   }
@@ -123,6 +123,29 @@ test("a registration can name only a component within its own folder", t => {
     writeFileSync(join(directory, "panel.json"), JSON.stringify({entry}));
     assert.throws(() => additions(features), {message: "Invalid panel entry in " + join(directory, "panel.json")});
     rmSync(directory, {recursive: true});
+  }
+});
+
+test("two different feature directories cannot claim the same panel identity", async t => {
+  const {root, features} = stage(t);
+  for (const tag of ["first", "second"]) {
+    const directory = join(features, tag);
+    mkdirSync(directory);
+    const info = {id: "inspector", title: tag, example: tag, entry: "Panel.tsx"};
+    writeFileSync(join(directory, "panel.json"), JSON.stringify(info));
+    writeFileSync(join(directory, "Panel.tsx"), "export default " + JSON.stringify(info));
+  }
+  await assert.rejects(assemble(join(root, "bundle"), root), {message: "Duplicate panel inspector"});
+});
+
+test("a panel needs a nonblank identity before it can be bundled", t => {
+  const {features} = stage(t);
+  const folder = join(features, "entry");
+  mkdirSync(folder);
+  const description = join(folder, "panel.json");
+  for (const id of [undefined, 1, "", "  "]) {
+    writeFileSync(description, JSON.stringify({id, entry: "Panel.tsx"}));
+    assert.throws(() => additions(features), {message: "Invalid panel identity in " + description});
   }
 });
 
