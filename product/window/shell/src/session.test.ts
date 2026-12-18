@@ -41,6 +41,47 @@ test("a notification can arrive between subscription and the opening read", asyn
   assert.deepEqual(revisions(session.snapshot()), {model: 8, pack: 4});
 });
 
+test("only positive exact revision numbers can change a session snapshot", async () => {
+  const { session, emit } = await trial();
+  const before = session.snapshot();
+  for (const revision of [undefined, null, true, "2", 0, -1, 2.5, NaN, Infinity, 2 ** 53]) {
+    const opening = view(2);
+    for (const event of [
+      {event: "view", view: {...opening, revision, geometry: {...opening.geometry, revision}}},
+      {event: "pack", revision},
+      {event: "progress", revision, state: "running", solve: "a"},
+      {event: "outcome", revision, current: true, report: {...outcome("a"), revision}},
+    ]) {
+      assert.throws(() => emit(event), {message: "Invalid native revision"});
+      assert.equal(session.snapshot(), before);
+    }
+  }
+});
+
+test("a completed job cannot gain later progress or a replacement outcome", async () => {
+  const { session, emit } = await trial();
+  const completed = {event: "outcome", revision: 1, current: true, report: outcome("first")};
+  emit(completed);
+  emit({event: "progress", revision: 1, solve: "second", state: "running"});
+  const before = session.snapshot();
+  let updates = 0;
+  const unsubscribe = session.subscribe(() => { updates++; });
+  emit({event: "progress", revision: 1, solve: "first", state: "queued"});
+  assert.equal(session.snapshot(), before);
+  emit({...completed, current: false});
+  assert.equal(session.snapshot(), before);
+  emit({event: "preview_discarded", solve: "absent"});
+  emit({event: "view", view: view(1)});
+  emit({event: "started"});
+  assert.equal(updates, 0);
+  emit(null);
+  assert.equal(updates, 0);
+  emit({event: "preview_discarded", solve: "second"});
+  assert.equal(updates, 1);
+  unsubscribe();
+  assert.throws(() => emit({...completed, revision: 2}), /solve revision/);
+});
+
 test("unknown commands and malformed arguments stop before invocation and original numeric text survives", async () => {
   const { calls, session } = await trial({
     hidden: {layers: ["assistant"], description: "Assistant only"}, a: service("Entry"),

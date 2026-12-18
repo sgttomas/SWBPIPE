@@ -7,14 +7,18 @@ const shell = resolve(import.meta.dirname, "..");
 export function additions(directory) {
   const folders = readdirSync(directory, { withFileTypes: true });
   const entries = [];
+  const identities = new Set();
   for (const folder of folders.filter(item => item.isDirectory()).map(item => item.name).sort()) {
     const description = join(directory, folder, "panel.json");
     if (!existsSync(description)) continue;
     const bytes = readFileSync(description);
-    const { entry } = JSON.parse(new TextDecoder(undefined, {fatal: true}).decode(bytes));
+    const { entry, id } = JSON.parse(new TextDecoder(undefined, {fatal: true}).decode(bytes));
     if (!/^[a-zA-Z0-9_-]+$/.test(folder) || typeof entry !== "string" || !/^[a-zA-Z0-9_-]+\.tsx$/.test(entry)) {
       throw Error("Invalid panel entry in " + description);
     }
+    if (typeof id !== "string" || !id.trim()) throw Error("Invalid panel identity in " + description);
+    if (identities.has(id)) throw Error("Duplicate panel " + id);
+    identities.add(id);
     entries.push("./src/features/" + folder + "/" + entry);
   }
   return entries;
