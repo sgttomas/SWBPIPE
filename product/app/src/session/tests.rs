@@ -499,6 +499,45 @@ fn the_application_publishes_an_asynchronous_refusal_without_retaining_a_model()
 }
 
 #[test]
+fn an_archived_source_keeps_its_identity_without_becoming_a_model() {
+    let list = Capabilities::installed().unwrap();
+    let source = "recorded-cantilever";
+    let state = Open::new(Held::Archived(source.into()), 1);
+    let session: Session<'_, ()> = Session::resume(
+        Checkpoint { list: &list, state },
+        SolveJobRegistry::native().unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let events = session.subscribe();
+    let reason = "An archived result has no editable records";
+    for (command, arguments) in [
+        ("read_model", json!({})),
+        ("apply_changes", construction()["arguments"].clone()),
+    ] {
+        assert_eq!(
+            session
+                .window(command, &request(arguments, 1).to_string())
+                .unwrap_err(),
+            reason,
+            "{command}"
+        );
+    }
+    assert_eq!(
+        session
+            .window("solve", &request(json!({"mode": MODE}), 1).to_string())
+            .unwrap_err(),
+        "An archived result cannot start a solve"
+    );
+    assert_eq!(session.supply_cantilever().unwrap_err(), reason);
+    let open = session.state();
+    assert_eq!(open.document.snapshot().state_id(), source);
+    assert_eq!(open.revision, 1);
+    assert!(open.solved.is_empty());
+    assert!(events.try_recv().is_err());
+}
+
+#[test]
 fn exhausted_counters_cannot_wrap_or_publish_partial_edits() {
     let list = Capabilities::installed().unwrap();
     let s = build(&list, SolveJobRegistry::native().unwrap());
