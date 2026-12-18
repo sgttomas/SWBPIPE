@@ -36,8 +36,16 @@ export function productFailures(plan, report, pid) {
   if (plan.supplied || report?.supplied) {
     const sample = report?.supplied;
     const job = sample?.identity?.solve;
-    if (plan.supplied !== "cantilever" || !job || sample.visible !== job ||
-        sample.status?.report?.job_id !== job || sample.status.report.resource?.worker_pid !== null ||
+    const status = sample?.status;
+    const result = status?.report;
+    const readings = plan.steps.filter(step => step.read === "Shown value");
+    if (plan.supplied !== "cantilever" || typeof job !== "string" || !job || sample.visible !== job ||
+        sample.identity.revision !== 1 || !sample.identity.state || status?.solve !== job ||
+        status.current !== true || status.revision !== 1 || result?.state !== "completed" ||
+        result.job_id !== job || result.revision !== 1 || result.result_available !== true ||
+        result.resource?.worker_pid !== null || result.resource.received !== false ||
+        !readings.length || !Array.isArray(sample.drawn) || sample.drawn.length !== readings.length ||
+        !sample.drawn.every((row,i) => row?.id === readings[i].id && row.job === job) ||
         ![sample.page, sample.stored, sample.si].every(page => page?.current === true &&
           isDeepStrictEqual(page.identity, sample.identity))) {
       reasons.push("PRODUCT-SUPPLIED: the displayed job and native readings disagree");
@@ -98,7 +106,9 @@ function solutionMatches({ native, job, revision, progress, outcome }, pid) {
 export function challenge(plan, report, pid) {
   if (plan.supplied) {
     for (const change of [sample => { sample.visible += "-other"; }, sample => { sample.page.identity.state += "-other"; },
-      sample => { sample.status.report.resource.worker_pid = pid; }]) {
+      sample => { sample.status.report.resource.worker_pid = pid; }, sample => { sample.status.current = false; },
+      sample => { sample.status.report.resource.received = true; }, sample => { sample.status.report.result_available = false; },
+      sample => { sample.drawn[0].job += "-other"; }]) {
       const trial = structuredClone(report);
       change(trial.supplied);
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified supplied result passed");
