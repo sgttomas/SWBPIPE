@@ -189,6 +189,9 @@ class Product(unittest.TestCase):
                     None, "", 1, "Completed", "job", "job Completed Result standing",
                     "job Completed Solver checks found no problem", "job Completed NEEDS\nRECOMPUTE",
                     "job Completed numerical standing", "job Completed not numerically eligible",
+                    "job Completed Numerical health: 1 sensitive",
+                    "job Completed Numerical health", "job Completed Sensitive", "job Completed Not assessed",
+                    "job Completed Quality unresolved", "job Completed Solve failed",
                     "job Completed published solve quality", "job Completed checks passed",
                     "job Completed Approved", "job Completed compliant", "job Completed qualified")],
             ]:

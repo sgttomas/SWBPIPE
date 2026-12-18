@@ -58,6 +58,26 @@ def sources(root, head, path):
     return names
 
 
+def check_transfer(root, head, old, current, initial):
+    first = SHELL + old.removeprefix(DESKTOP)
+    moved = history(root, BASELINE, head, old, first, initial)
+    last = moved
+    if first != current:
+        last = history(root, moved, head, first, current, initial)
+        uninterrupted(root, moved, last + "^", first)
+    uninterrupted(root, last, head, current)
+    return moved
+
+
+def uninterrupted(root, start, end, path):
+    # Why: Following the rename on one parent can hide a replacement on the other parent.
+    gaps = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
+                         "--diff-merges=combined", "--name-only", "--format=", "--diff-filter=ADT",
+                         f"{start}..{end}", "--", path)
+    if gaps.strip():
+        raise ValueError(f"Interrupted shell history at {path}")
+
+
 def check_mapping(required, excluded, traces):
     found = defaultdict(list)
     for destination, names in traces:
@@ -95,6 +115,10 @@ class ShellHistory(unittest.TestCase):
                 git("mv", original, current)
                 git("commit", "-qm", "Move")
                 self.assertEqual(sources(root, "HEAD", current), {original})
+                moved = git("rev-parse", "HEAD")
+                initial = git("rev-parse", f"{moved}:{current}")
+                self.assertEqual(check_transfer(root, moved, original, current, initial), moved)
+                git("switch", "-qc", "replacement")
                 git("rm", "-q", current)
                 git("commit", "-qm", "Remove")
                 (root / current).parent.mkdir(parents=True, exist_ok=True)
@@ -103,6 +127,13 @@ class ShellHistory(unittest.TestCase):
                 git("commit", "-qm", "Recreate")
                 with self.assertRaisesRegex(ValueError, "tokens.json"):
                     sources(root, "HEAD", current)
+                (root / current).write_text("edited replacement\n")
+                git("commit", "-qam", "Edit the replacement")
+                git("switch", "-q", "--detach", moved)
+                git("commit", "--allow-empty", "-qm", "Independent work")
+                git("merge", "-q", "--no-ff", "replacement", "-m", "Merge replacement")
+                with self.assertRaisesRegex(ValueError, "tokens.json"):
+                    check_transfer(root, "HEAD", original, current, initial)
 
     def test_carried_files_and_exclusions(self):
         root = Path(__file__).resolve().parents[2]
@@ -116,12 +147,10 @@ class ShellHistory(unittest.TestCase):
             found = check_mapping(required, excluded, traces)
         for old, current in found.items():
             first = SHELL + old.removeprefix(DESKTOP)
-            moved = history(root, BASELINE, head, old, first, earlier[old][2])
+            moved = check_transfer(root, head, old, current, earlier[old][2])
             at_move = tree(root, moved)
             self.assertEqual(at_move[first], earlier[old], old)
             self.assertNotIn(old, at_move)
-            if first != current:
-                history(root, moved, head, first, current, earlier[old][2])
         for path in ("src/design/tokens.json", "src/tokens.css"):
             old = DESKTOP + path
             self.assertEqual(files[found[old]], earlier[old], old)

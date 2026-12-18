@@ -118,7 +118,8 @@ def check_actions(launch, expected, setup, fixtures, known):
                 raise ValueError("Wrong native or displayed outcome")
             panel = solve.get("panel")
             if (not isinstance(panel, str) or solve["job"] not in panel or solve["outcome"] not in panel
-                    or re.search(r"\b(standing|checks passed|checks found no problem|needs recompute|"
+                    or re.search(r"\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|"
+                                 r"checks passed|checks found no problem|needs recompute|"
                                  r"published solve quality|eligible|approved|qualified|compliant)\b",
                                  re.sub(r"[\s_-]+", " ", panel), re.IGNORECASE)):
                 raise ValueError("Missing solve panel evidence or retained standing display")

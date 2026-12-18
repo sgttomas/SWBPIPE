@@ -136,7 +136,8 @@ test("the script runs in sequence and the displayed result must agree with the w
   inactive.steps[1].solve.panel = inactive.steps[1].solve.panel.replace("Queued", "Not started");
   assert.deepEqual(productFailures(plan, inactive, 20), []);
   for (const panel of [undefined, null, "", "A different job", "Completed",
-    ...["Result standing", "Numerical STANDING", "solver checks found no problem", "Checks passed",
+    ...["Result standing", "Numerical STANDING", "Numerical health: 1 sensitive", "Numerical health",
+      "Not assessed", "Quality unresolved", "Solve failed", "Sensitive", "solver checks found no problem", "Checks passed",
       "needs\nrecompute", "Published solve quality", "not numerically eligible", "Qualified", "approved",
       "Compliant"].map(text => solve.panel + "\n" + text)]) {
     const altered = structuredClone(good);
