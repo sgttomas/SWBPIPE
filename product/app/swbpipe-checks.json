@@ -60,6 +60,7 @@
       ],
       "inputs": [
         "product/app/**",
+        "product/crates/results/kinds/**",
         "product/tsconfig.json",
         "product/Cargo.toml",
         "product/Cargo.lock",

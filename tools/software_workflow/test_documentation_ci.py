@@ -267,7 +267,7 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                    "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"},
-                   "assurance": {"result": "success"}, "numerical": {"result": "success"}}
+                   "assurance": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
         assert docs.require_results(results)
         for name in results:
             for state in ("success", "failure", "cancelled", "skipped", None):
@@ -287,8 +287,12 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
-               "assurance": {"result": "success"}, "numerical": {"result": "success"}}
+               "assurance": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
+    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:" + "e" * 64}
+    results["declarations"]["outputs"] = {
+        part: f"{part}:{base}:{head}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+    }
     results["numerical"]["outputs"] = {
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
         for source in ("clean", "worker") for side in ("base", "head")

@@ -65,6 +65,9 @@ fn a_valid_aligned_frame_must_report_its_exact_byte_count() {
 #[path = "reading/storage.rs"]
 mod storage;
 
+#[path = "reading/member.rs"]
+mod member;
+
 fn table(rows: Vec<Row>, identity: (&str, &str, u64)) -> Held {
     let mut builder = Builder::new(rows.len()).unwrap();
     for row in rows {

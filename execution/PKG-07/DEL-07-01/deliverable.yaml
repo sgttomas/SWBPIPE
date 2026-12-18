@@ -6,6 +6,7 @@ code_paths:
   - product/checks/real-window/steps/DEL-07-01/**
   - product/checks/result_window.py
   - product/checks/result_window.mjs
+  - product/checks/native_examples.py
   - product/runner/verification/result_reader.py
   - product/runner/verification/result_reader.rs
   - product/app/**
