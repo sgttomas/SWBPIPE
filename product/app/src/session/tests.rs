@@ -529,6 +529,7 @@ fn an_archived_source_keeps_its_identity_without_becoming_a_model() {
             .unwrap_err(),
         "An archived result cannot start a solve"
     );
+    #[cfg(feature = "native-smoke")]
     assert_eq!(session.supply_cantilever().unwrap_err(), reason);
     let open = session.state();
     assert_eq!(open.document.snapshot().state_id(), source);
