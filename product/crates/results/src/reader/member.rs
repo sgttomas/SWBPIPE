@@ -62,15 +62,15 @@ impl Held {
         spans: Box<[MemberSpan]>,
     ) -> Result<MemberBasis<'_>, String> {
         let (row, kind, unit) = self.checked_row(ordinal)?;
+        let dimensions = [Dimension::Force, Dimension::Moment, Dimension::Stress];
         if kind.place != Place::Member
-            || !matches!(
-                unit.physical(),
-                Some(Dimension::Force | Dimension::Moment | Dimension::Stress)
-            )
+            || !unit
+                .physical()
+                .is_some_and(|dimension| dimensions.contains(&dimension))
             || row.value.is_none()
             || !named(&row.entity_ref)
             || !row.basis_ref.as_ref().is_some_and(|basis| {
-                matches!(basis.ref_type.as_str(), "load_case" | "combination")
+                ["load_case", "combination"].contains(&basis.ref_type.as_str())
                     && named(&basis.ref_id)
             })
         {
