@@ -8,8 +8,10 @@ from pathlib import Path
 import re
 import tempfile
 import tomllib
+from urllib.parse import unquote
 
 from . import assurance_run, changeset, departures, lineage, structure, window_assets, workspace
+from .native_client import unique
 
 
 EDITOR = "crates/operations"
@@ -23,7 +25,10 @@ EARLIER = (
     "apps/desktop/src-tauri/", "apps/desktop/scripts/build-wasm-engine.mjs",
     "apps/desktop/src/services/wasmEngine/", "apps/desktop/src/services/mbfEngine.ts",
     "apps/desktop/src/services/operationAuthorship.ts", "apps/desktop/src/services/embeddedAgent",
-    "apps/desktop/src/features/workspace/", "apps/desktop/src/features/model-file/",
+    "apps/desktop/src/features/workspace/operationsSessionState.ts",
+    "apps/desktop/src/features/workspace/sessionModel.ts",
+    "apps/desktop/src/features/workspace/workspaceSession.ts",
+    "apps/desktop/src/features/model-file/",
     "apps/desktop/src/features/autosave/", "apps/desktop/src/features/history/",
     "apps/desktop/src/features/library/", "apps/desktop/src/features/report/",
     "apps/desktop/src/features/caepipe-mbf/",
@@ -54,12 +59,7 @@ def cargo_units(product, metadata):
     edges, bindings = defaultdict(set), set()
     local_paths = {(product / name).resolve(): name for name in units.values()}
     for key, unit in units.items():
-        queue, closure = [key], set()
-        while queue:
-            current = queue.pop()
-            if current not in closure:
-                closure.add(current)
-                queue.extend(graph[current])
+        closure = reachable(graph, key)
         edges[unit].update(units[k] for k in closure if k in units)
         packages_used = {packages[k]["name"] for k in closure}
         # Why: An inactive target-specific or optional binding is still a declaration in the package.
@@ -87,6 +87,30 @@ def reachable(edges, unit):
     return found
 
 
+def browser_bindings(product, metadata):
+    """Trace the target-specific dependency choices of local units on WebAssembly."""
+    product = product.resolve()
+    packages = {p["id"]: p for p in metadata["packages"]}
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    graph = {key: node["dependencies"] for key, node in nodes.items()}
+    bindings = {key for key, p in packages.items() if p["name"] == "wasm-bindgen"}
+    for key, node in nodes.items():
+        folder = Path(packages[key]["manifest_path"]).parent.resolve()
+        if not folder.is_relative_to(product):
+            continue
+        # Why: Third-party libraries can support other targets without the desktop selecting those bindings.
+        for dep in node["deps"]:
+            if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, dep["pkg"]) & bindings:
+                yield folder.relative_to(product).as_posix()
+                break
+
+
+def local_dependency(product, unit, target, edges):
+    directory = (product / unit / target).resolve()
+    if directory.is_relative_to(product.resolve()):
+        edges[unit].add(directory.relative_to(product.resolve()).as_posix())
+
+
 def check_manifest(unit, manifest, product, edges):
     """Inspect direct declarations even for bindings outside Cargo's selected platform."""
     if unit in {EDITOR, PLAN}:
@@ -94,18 +118,35 @@ def check_manifest(unit, manifest, product, edges):
             raise ValueError(f"{unit}: wasm feature")
         if "cdylib" in manifest.get("lib", {}).get("crate-type", []):
             raise ValueError(f"{unit}: cdylib")
+    binding = None
     for group in [manifest, *manifest.get("target", {}).values()]:
         for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
             for name, value in group.get(kind, {}).items():
                 if isinstance(value, dict):
                     name = value.get("package", name)
                     if "path" in value:
-                        target = (product / unit / value["path"]).resolve()
-                        if target.is_relative_to(product.resolve()):
-                            edges[unit].add(target.relative_to(product.resolve()).as_posix())
+                        local_dependency(product, unit, value["path"], edges)
                 if name == "wasm-bindgen":
-                    return name
-    return None
+                    binding = name
+    return binding
+
+
+def window_dependencies(product, clients, edges):
+    names = {manifest["name"]: unit for unit, manifest in clients.items() if "name" in manifest}
+    for unit, info in clients.items():
+        for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            for name, value in info.get(group, {}).items():
+                if name in names:
+                    edges[unit].add(names[name])
+                if value.startswith(("file:", "link:")):
+                    local_dependency(product, unit, unquote(value.partition(":")[2]), edges)
+                elif value.removeprefix("workspace:").startswith(("./", "../", "/")):
+                    local_dependency(product, unit, value.removeprefix("workspace:"), edges)
+        config = product / unit / "tsconfig.json"
+        if config.is_file():
+            for reference in json.loads(config.read_bytes(), object_pairs_hook=unique).get("references", []):
+                path = Path(reference["path"])
+                local_dependency(product, unit, path.parent if path.suffix == ".json" else path, edges)
 
 
 def target_directives(product, units):
@@ -114,18 +155,24 @@ def target_directives(product, units):
         if not path.is_file() or path.is_relative_to(product / "reference"):
             continue
         command = path.name in {"config", "config.toml", "package.json", "Cargo.toml", "build.rs", "Makefile"}
-        if not command and path.suffix not in {".sh", ".zsh", ".mjs", ".cjs", ".js"}:
+        command |= path.match("tauri.conf.json") or path.match("tauri.*.conf.json")
+        if not command and path.suffix not in {".sh", ".zsh", ".mjs", ".cjs", ".js", ".ts", ".mts", ".cts", ".py"}:
+            continue
+        directory = next((p for p in path.parents if p in units), product)
+        if directory == product and path.is_relative_to(product / "checks") and path.suffix == ".py":
             continue
         if match := TARGET.search(path.read_text()):
-            directory = next((p for p in path.parents if p in units), product)
             if directory == product:
                 raise ValueError(f"{path.relative_to(product)}: workspace target {match[0]}")
             yield directory.relative_to(product).as_posix(), match[0]
 
 
-def build_units(root, head, product, metadata):
+def build_units(root, head, product, metadata, browser):
     """Classify browser builds by their contents, dependencies and source history."""
     edges, bindings = cargo_units(product, metadata)
+    if set(browser["workspace_members"]) != set(metadata["workspace_members"]):
+        raise ValueError("Different native and browser workspace members")
+    bindings.update(browser_bindings(product, browser))
     candidates = {unit: "wasm-bindgen" for unit in bindings}
     roots, clients = set(), {}
     for path in product.rglob("*"):
@@ -137,11 +184,8 @@ def build_units(root, head, product, metadata):
             if reason := check_manifest(unit, tomllib.loads(path.read_text()), product, edges):
                 candidates[unit] = reason
         else:
-            clients[unit] = json.loads(path.read_bytes())
-    names = {manifest["name"]: name for name, manifest in clients.items() if "name" in manifest}
-    for client, info in clients.items():
-        for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-            edges[client].update(names[name] for name in info.get(group, {}) if name in names)
+            clients[unit] = json.loads(path.read_bytes(), object_pairs_hook=unique)
+    window_dependencies(product, clients, edges)
     for unit in (EDITOR, PLAN):
         for source in (product / unit / "src").rglob("*.rs"):
             if BINDING.search(source.read_bytes()):
@@ -183,9 +227,10 @@ def check(root: Path, head: str):
     with tempfile.TemporaryDirectory() as name:
         product = assurance_run.export(root, head, Path(name).resolve())
         check_plan(root, head, product)
-        metadata = workspace.query(product, "cargo", "metadata", "--locked", "--format-version=1",
-                                   "--all-features", "--filter-platform", "aarch64-apple-darwin")
-        units = build_units(root, head, product, metadata)
+        metadata = ("cargo", "metadata", "--locked", "--format-version=1", "--all-features", "--filter-platform")
+        native = workspace.query(product, *metadata, "aarch64-apple-darwin")
+        browser = workspace.query(product, *metadata, "wasm32-unknown-unknown")
+        units = build_units(root, head, product, native, browser)
         bootstrap = window_assets.inspect(product)
         shell = structure.parse(structure.source(root, head))[0]["MOD-25"]
         if shell.planned and (product / shell.path / "scripts/window.mjs").exists():

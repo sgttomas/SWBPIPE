@@ -1,7 +1,7 @@
 //! Observe condition application in a disposable build of the actual admission and solve entries.
 use crate::{
     run_linear_static_preview_value_with_mode, LinearStaticPreviewRequest, LoadTargetInput,
-    PreviewModel, PreviewSolverMode,
+    Diagnostic, PreviewModel, PreviewSolverMode,
 };
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -14,7 +14,7 @@ thread_local! {
 pub(super) struct Before {
     case: String,
     length: usize,
-    resolved: bool,
+    tracks_case: bool,
     wind: bool,
 }
 
@@ -25,7 +25,7 @@ pub(super) fn before(model: &PreviewModel) -> Vec<Before> {
         .map(|case| Before {
             case: case.id.clone(),
             length: case.primitive_loads.len(),
-            resolved: model.pressure_contract.is_none() && case.condition_use.is_some(),
+            tracks_case: model.pressure_contract.is_none() && case.condition_use.is_some(),
             wind: case
                 .condition_use
                 .as_ref()
@@ -35,13 +35,13 @@ pub(super) fn before(model: &PreviewModel) -> Vec<Before> {
         .collect()
 }
 
-pub(super) fn after(model: &PreviewModel, start: Vec<Before>) {
+pub(super) fn after(model: &PreviewModel, start: Vec<Before>, diagnostics: &[Diagnostic], split: usize) {
     assert_eq!(model.load_cases.len(), start.len());
     let mut applied = Vec::new();
     for (case, prior) in model.load_cases.iter().zip(start) {
         assert_eq!(case.id, prior.case);
         let added = &case.primitive_loads[prior.length..];
-        if !prior.resolved {
+        if !prior.tracks_case {
             assert!(added.is_empty());
             continue;
         }
@@ -63,7 +63,10 @@ pub(super) fn after(model: &PreviewModel, start: Vec<Before>) {
         };
         applied.push(json!({"case_id":case.id,"generated_primitive_loads":records,"wind_exposed_pipe_refs":exposure}));
     }
-    OBSERVED.with(|held| held.borrow_mut().push(Value::Array(applied)));
+    let (lower, profile) = diagnostics.split_at(split);
+    OBSERVED.with(|held| held.borrow_mut().push(json!({
+        "cases": applied, "lower": lower, "profile": profile,
+    })));
 }
 
 fn observations() -> Vec<Value> {

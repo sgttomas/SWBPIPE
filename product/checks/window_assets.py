@@ -66,6 +66,8 @@ def files(directory: Path):
 
 
 def assets(app: Path):
+    if app.is_symlink():
+        raise ValueError(f"Linked application directory: {app}")
     config = json.loads((app / "tauri.conf.json").read_bytes(), object_pairs_hook=unique)
     locations = [config["build"]["frontendDist"]]
     for platform in app.glob("tauri.*.conf.json"):
@@ -80,9 +82,13 @@ def assets(app: Path):
         for name in names:
             if not isinstance(name, str) or not name or Path(name).is_absolute():
                 raise ValueError(f"Unexpected window location: {name!r}")
-            folder = app / name
-            if not folder.resolve().is_relative_to(app.parent.resolve()) or folder.resolve() != app.resolve() / name:
-                raise ValueError(f"Window location outside the build or through a link: {name!r}")
+            folder = app
+            for part in Path(name).parts:
+                if part == ".." and (folder == app.parent or not folder.is_dir()):
+                    raise ValueError(f"Window location outside the build or missing: {name!r}")
+                folder = folder.parent if part == ".." else folder / part
+                if folder.is_symlink():
+                    raise ValueError(f"Window location through a link: {name!r}")
             yield from files(folder)
 
 

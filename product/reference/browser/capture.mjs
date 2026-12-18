@@ -10,7 +10,8 @@ const documents = new Records(folder, "documents");
 const texts = new Records(folder, "texts");
 const displays = new Records(folder, "display");
 const shear = new Records(folder, "shear");
-const count = { files: 0, numbers: 0, materials: 0, models: 0, results: 0, hash: 0, checkedRefusals: 0 };
+const additional = new Records(folder, "material-shear");
+const count = { files: 0, numbers: 0, materials: 0, additionalPairs: 0, models: 0, results: 0, hash: 0, checkedRefusals: 0 };
 
 // Why: Both historical profiles often publish the same multi-megabyte string.
 const emitted = new Set();
@@ -71,13 +72,50 @@ function display(value) {
   }
 }
 
-async function derive(path, pointer, modulus, unit, ratio) {
+async function derive(path, pointer, modulus, unit, ratio, ratioPointer) {
   const answer = JSON.parse(api.derived_shear_modulus_json(modulus, unit, ratio));
   if (!answer.error) {
     assert.equal(answer.unit, "Pa");
     answer.bits = bits(answer.value);
   }
-  await shear.add({ path, pointer, modulus: bits(modulus), unit, ratio: bits(ratio), answer });
+  const output = ratioPointer ? additional : shear;
+  await output.add({ path, pointer, modulus: bits(modulus), unit, ratio: bits(ratio), answer, ratioPointer });
+  if (ratioPointer) count.additionalPairs++;
+}
+
+function scalar(field, unit) {
+  if (typeof field === "object") {
+    if (field.unit !== undefined) assert.equal(field.unit, unit);
+    field = field.value ?? field.binary64 ?? field.exact;
+  }
+  if (typeof field === "number") return field;
+  assert.equal(typeof field, "string");
+  if (field.endsWith(" Pa")) {
+    assert.equal(unit, "Pa");
+    field = field.slice(0, -3);
+  }
+  const fraction = field.match(/^(-?\d+)\/(\d+)$/);
+  if (fraction) return Number(fraction[1]) / Number(fraction[2]);
+  const scaled = field.match(/^(\d+)\*2\^(-?\d+)$/);
+  if (scaled) return Number(scaled[1]) * 2 ** Number(scaled[2]);
+  assert.match(field, /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/);
+  return Number(field);
+}
+
+// Why: Reference sections without a unit suffix use the source's SI convention for stress.
+async function material(path, pointer, item) {
+  const ratio = ["poisson_ratio", "poisson_ratio_exact_route", "nu", "nu_derived", "selected_nu"]
+    .find(key => item[key] != null);
+  if (!ratio) return;
+  const add = (key, field) => derive(path, pointer + "/" + key, scalar(field, "Pa"), "Pa",
+    scalar(item[ratio], "1"), pointer + "/" + ratio);
+  for (const key of ["elastic_modulus_Pa", "elastic_modulus_pa", "E_Pa", "E_pa", "E", "selected_E",
+    "E_installation", "E_operating", "point0_E_Pa", "point1_E_Pa"]) {
+    if (Object.hasOwn(item, key)) await add(key, item[key]);
+  }
+  for (const [temperature, point] of Object.entries(item.points ?? {})) {
+    await add("points/" + temperature + "/E", point.E);
+  }
 }
 
 for (const path of tree.paths) {
@@ -105,6 +143,8 @@ for (const path of tree.paths) {
       assert.equal(typeof unit, "string");
       await derive(path, pointer, e, unit, nu);
       census.materials++;
+    } else {
+      await material(path, pointer, item);
     }
   }
   await answer("file", path, "", raw, census);
@@ -144,5 +184,5 @@ for (const [, unit] of units) {
 await derive("controls", "invalid-unit", 200, "m", 0.3);
 await derive("controls", "zero", 0, "Pa", 0.3);
 await derive("controls", "subnormal", Number.MIN_VALUE, "Pa", 0.3);
-await Promise.all([texts, documents, displays, shear].map(stream => stream.close()));
+await Promise.all([texts, documents, displays, shear, additional].map(stream => stream.close()));
 console.log(JSON.stringify({ ...count, distinctNumbers: seen.size, distinctTexts: emitted.size }));

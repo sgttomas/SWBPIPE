@@ -15,7 +15,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from . import assurance_run, changeset, native_files, verdict, workspace
+from . import assurance_run, changeset, native_files, verdict, window_assets, workspace
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +57,7 @@ def variant(source, security, role):
 
 def build(work, head):
     product = assurance_run.export(ROOT, head, work / "source", native_inputs=True)
+    window_assets.assemble(product)
     main = product / "app/src/main.rs"
     config = product / "app/tauri.conf.json"
     original = main.read_text(), config.read_text()
