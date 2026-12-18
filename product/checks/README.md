@@ -108,8 +108,8 @@ request and nightly verdicts require the application reports to match
 their own clean reports. Only pull requests and merge groups can report
 an unselected comparison, and all three jobs must agree. Pushes to main,
 dispatches and scheduled runs require the full selection.
-The ordinary reader job executes the remaining selected
-readers. Both groups must pass. Local runs include both groups unless
+The ordinary group executes all other selected readers. Both groups
+must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
 registers the numerical command in the runner. Once the kernel or case solving is populated,
 selection rejects a missing declaration, a replaced command or omitted
@@ -125,7 +125,7 @@ also resolves that parent before dispatch. In all cases the head must
 be checked out. The runner handles the initial empty solver base
 under section 15. The earlier source stays out of the hosted comparison.
 
-The ordinary reader job also runs the repository regressions
+The ordinary group also runs the repository regressions
 when the checks change. A unit change runs the live workspace audit. Unit
 manifest and TypeScript configuration changes also run the workspace
 discovery and lock trials. Changes to the structure record, workspace manifests,
@@ -136,12 +136,26 @@ requirements file. Changes to the decomposition, objectives, earlier-version
 account, scope ledger, scopes or needs select the matching register checks unless the
 full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
-When the full repository regression suite and ordinary readers are both
-selected, the regression command runs alongside the readers. The readers
-and generators still run one at a time in declaration order. Both must
-succeed before the coverage and mutation controls run. A local command
-that also includes the numerical comparison keeps the original serial
-order.
+The hosted ordinary group divides the selected work among five parallel
+jobs. Each has a 75-minute limit. The original regression job keeps its
+name and runs the selected repository, register and gate tests. Four new
+jobs run the declared checks. The reference job takes declarations
+under `product/reference/`. The panels job exercises panel additions,
+commands and surfaces. The window job takes the other window declarations,
+the real-window runner and the presentation comparison. The native job
+takes every remaining declaration, including any new one. Each job runs
+its declarations in order. No job repeats another job's commands.
+
+Each job writes its own result only after it succeeds, even when there
+is no work selected for it. The two hosted verdicts require all five
+results, the same fingerprint of the complete assignment and the same
+revision pair as the numerical group. An absent result fails the run.
+
+Locally, `--group readers` runs the whole ordinary selection. When
+the full regression suite and readers are both selected they run
+alongside one another. Both must succeed before the coverage and
+mutation controls run. A local command that also includes the
+numerical comparison keeps the original serial order.
 
 ## Before publishing commits
 
@@ -416,7 +430,7 @@ Stage the desktop’s built web assets inside its app package before
 embedding them. The check does not grant a reverse dependency on a
 window source tree or another package’s output.
 
-The readers job also checks explicit Rust source inclusion in native
+The reader jobs also check explicit Rust source inclusion in native
 parts with the existing parser, including test files and inactive branches.
 Use file-level literal module paths to Rust source files with the `.rs`
 extension. Keep directory overrides off inline modules. Native product parts may not splice
