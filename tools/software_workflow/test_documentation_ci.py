@@ -289,6 +289,9 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
                "assurance": {"result": "success"}, "numerical": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
+    results["readers"]["outputs"] = {
+        part: f"{part}:{base}:{head}:" + "e" * 64 for part in ("checks", "native", "reference", "window", "panels")
+    }
     results["numerical"]["outputs"] = {
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
         for source in ("clean", "worker") for side in ("base", "head")

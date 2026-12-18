@@ -196,6 +196,7 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
+        import reader_outputs
         from numerical_outputs import matched
 
         try:
@@ -209,6 +210,9 @@ def main() -> int:
         full = os.environ.get("GITHUB_EVENT_NAME") not in CANDIDATE_EVENTS
         if not matched(results["numerical"], os.environ.get("HEAD_SHA"), full=full):
             print("Missing or mismatched numerical observations.", file=sys.stderr)
+            return 1
+        if not reader_outputs.matched(results["readers"], results["numerical"]):
+            print("Missing or mismatched reader jobs.", file=sys.stderr)
             return 1
         return 0
     if args.command == "verify":

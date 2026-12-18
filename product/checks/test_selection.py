@@ -1,5 +1,6 @@
 """Use real Git changes and the production reader and generator entry points."""
 from argparse import Namespace
+from collections import Counter
 from concurrent.futures import Future
 from dataclasses import replace
 import json
@@ -583,6 +584,82 @@ def test_numerical_controls_alone_do_not_claim_the_comparison(capsys):
     reader = check("numerical-comparison.controls", "product/runner/**")
     selection.report(selection.Plan(set(), (reader,), False, ()), [reader])
     assert "(numerical-comparison)" in capsys.readouterr().out
+
+
+def test_every_ordinary_check_has_one_job_including_new_declarations():
+    from tools.software_workflow import reader_outputs
+
+    checks, _ = selection.inventory(ROOT, None, None)
+    extra = replace(check("other", "product/future/**"), declaration="product/future/swbpipe-checks.json")
+    full = selection.Plan({"app", "window/shell"}, (*checks, extra), True, ("unclassified",))
+    ordinary = change.partition(full, "readers", "push", "base", "head")
+    jobs, digest = change.split_readers(ordinary, True)
+    assert set(jobs) == set(reader_outputs.PARTS)
+    assert jobs["checks"] == (replace(ordinary, checks=()), True)
+    assert Counter(c for plan, _ in jobs.values() for c in plan.checks) == Counter(ordinary.checks)
+    for part, (plan, trials) in jobs.items():
+        if part != "checks":
+            assert not trials and not plan.regressions and not plan.workspace_target and not plan.register_targets
+            assert plan.checks == tuple(c for c in ordinary.checks if c in plan.checks)
+    by_id = {c.id: part for part, (plan, _) in jobs.items() for c in plan.checks}
+    assert selection.NUMERICAL not in by_id
+    assert by_id["other"] == by_id["extensions.native-session"] == "native"
+    assert by_id["reference-values"] == by_id["condition-preview"] == "reference"
+    assert by_id["real-window"] == by_id["window-shell-history"] == "window"
+    assert by_id["extensions.window-panels"] == "panels"
+    assert change.split_readers(ordinary, True)[1] == digest
+    assert change.split_readers(ordinary, False)[1] != digest
+    for altered in (replace(ordinary, checks=ordinary.checks[:-1]),
+                    replace(ordinary, checks=(*ordinary.checks[:-1], replace(extra, argv=("changed",)))),
+                    replace(ordinary, register_targets=("other",)), replace(ordinary, regressions=False)):
+        assert change.split_readers(altered, True)[1] != digest
+
+
+def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatch):
+    from tools.software_workflow import reader_outputs
+
+    base, head = "a" * 40, "b" * 40
+    comparison = head, (base, {"product/checks/change.py"})
+    monkeypatch.setattr(gate_trials, "comparison", lambda *args: comparison)
+    for name in ("stage_window", "install_window", "native_graph", "window_graph"):
+        monkeypatch.setattr(change.workspace, name, lambda *args: {})
+    monkeypatch.setattr(change.rust_inputs, "sources", lambda *args: None)
+    checks = tuple(replace(check(name, INPUT), argv=(name,)) for name in
+                   ("read-one", "read-two", "real-window", "extensions.window-panels", selection.NUMERICAL))
+    selected = selection.Plan(set(), checks, True, ())
+    monkeypatch.setattr(change, "plan", lambda *args, **kwargs: selected)
+    output = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    calls = []
+    def run(argv, root, kind):
+        calls.append(kind if kind == "pytest" else argv[0])
+    monkeypatch.setattr(change.verdict, "run", run)
+    monkeypatch.setattr(gate_trials, "controls", lambda root: calls.append("controls"))
+
+    def invoke(group, part):
+        monkeypatch.setattr(sys, "argv", ["change", "--external", "--group", group, "--reader-part", part,
+                                         "--event", "pull_request", "--base", base, "--head", head])
+        change.main()
+
+    for group in ("all", "numerical"):
+        with pytest.raises(SystemExit):
+            invoke(group, "checks")
+    assert not output.exists() and not calls
+    for part in reader_outputs.PARTS:
+        invoke("readers", part)
+    assert calls == ["pytest", "controls", "read-one", "read-two", "real-window", "extensions.window-panels"]
+    records = output.read_text().splitlines()
+    assert len(records) == len(reader_outputs.PARTS)
+    outputs = dict(line.split("=") for line in records)
+    assert reader_outputs.matched({"outputs": outputs}, {"outputs": {"clean_base": f"base:{base}:{head}:no-worker"}})
+    output.unlink()
+    def fail(*args):
+        raise ValueError("trial failed")
+    monkeypatch.setattr(change.verdict, "run", fail)
+    for part in ("reference", "checks"):
+        with pytest.raises(ValueError, match="trial failed"):
+            invoke("readers", part)
+    assert not output.exists()
 
 
 def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, numerical_project):

@@ -52,10 +52,20 @@ jobs:
       - uses: ./.github/actions/check-workspace
 
   repository-regressions:
-    name: Repository regressions
+    name: Repository regressions (${{ matrix.part }})
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, native, reference, window, panels]
+    outputs:
+      checks: ${{ steps.verify.outputs.checks }}
+      native: ${{ steps.verify.outputs.native }}
+      reference: ${{ steps.verify.outputs.reference }}
+      window: ${{ steps.verify.outputs.window }}
+      panels: ${{ steps.verify.outputs.panels }}
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
@@ -91,7 +101,10 @@ jobs:
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       # Warrant: CON-04: Run the selected gate trials, regressions and readers and compare generated files.
       - name: Exercise the gate and verify selected readers and generated files
-        run: python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"
+        id: verify
+        env:
+          READER_PART: ${{ matrix.part }}
+        run: python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA" --reader-part "$READER_PART"
 
   assurance:
     name: Changed-code assurance

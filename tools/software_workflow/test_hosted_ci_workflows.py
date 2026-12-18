@@ -12,6 +12,7 @@ import yaml
 import documentation_ci
 import nightly_report
 import numerical_outputs
+import reader_outputs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
@@ -86,7 +87,7 @@ CHECK_NAMES = {
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
         "numerical": "Numerical change and independent references (${{ matrix.part }})",
-        "readers": "External readers, generators and check regressions",
+        "readers": "External readers, generators and check regressions (${{ matrix.part }})",
         "assurance": "Changed-code assurance",
         "harness": "harness",
     },
@@ -94,7 +95,7 @@ CHECK_NAMES = {
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
         "numerical": "Numerical change and independent references (${{ matrix.part }})",
-        "repository-regressions": "Repository regressions",
+        "repository-regressions": "Repository regressions (${{ matrix.part }})",
         "assurance": "Changed-code assurance",
         "verdict": "Full run verdict",
     },
@@ -256,6 +257,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
     expected["numerical"]["outputs"] = fingerprints()
+    expected["readers"]["outputs"] = reader_records()
     assert green(expected)
     dropped = deepcopy(jobs)
     dropped["harness"]["needs"].remove("safety")
@@ -283,7 +285,7 @@ def test_nightly_requires_all_jobs_unconditionally():
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
     assert all("if" not in step for step in steps)
-    assert steps[-1]["run"] == 'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA"'
+    verify_reader_job(jobs["repository-regressions"], NIGHTLY)
     assert aggregate_command(jobs, "verdict") == "python3 tools/software_workflow/nightly_report.py verdict"
 
 def test_readers_run_on_both_routes_at_the_candidate_head():
@@ -291,8 +293,7 @@ def test_readers_run_on_both_routes_at_the_candidate_head():
     assert "if" not in job and job["needs"] == "changes"
     assert_toolchain(job["steps"])
     assert all("if" not in step for step in job["steps"])
-    assert job["steps"][-1]["run"] == (
-        'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"')
+    verify_reader_job(job, HARNESS)
 
 
 @pytest.mark.parametrize("workflow_name, job_name", [(HARNESS, "readers"), (NIGHTLY, "repository-regressions")])
@@ -385,11 +386,65 @@ def fingerprints():
             for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))}
 
 
+READER_PARTS = ["checks", "native", "reference", "window", "panels"]
+
+
+def reader_records():
+    return {part: f"{part}:{'a' * 40}:{'b' * 40}:{'f' * 64}" for part in READER_PARTS}
+
+
+def test_each_reader_job_publishes_only_its_own_result(tmp_path, monkeypatch):
+    output = tmp_path / "results"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    base, head, digest = "a" * 40, "b" * 40, "f" * 64
+    for part in READER_PARTS:
+        reader_outputs.publish(part, base, head, digest)
+    expected = [f"{key}={value}" for key, value in reader_records().items()]
+    for part, old, new, value in [("other", base, head, digest), ("window", base, head, None),
+                                  ("native", base, head, digest + "\nchecks=passed"),
+                                  ("reference", head, head, digest), ("checks", base, None, digest),
+                                  ("panels", "unknown", head, digest)]:
+        with pytest.raises(ValueError):
+            reader_outputs.publish(part, old, new, value)
+    assert output.read_text().splitlines() == expected
+
+
+@pytest.mark.parametrize("name,verdict,reader", [
+    (HARNESS, "harness", "readers"), (NIGHTLY, "verdict", "repository-regressions"),
+])
+def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, reader):
+    jobs = workflow(name)["jobs"]
+    command = aggregate_command(jobs, verdict)
+    results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    if name == HARNESS:
+        results["changes"]["outputs"] = {"mode": "product"}
+    results["numerical"]["outputs"] = fingerprints()
+
+    def accepts(records):
+        results[reader]["outputs"] = records
+        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
+        run = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
+        assert b"Traceback" not in run.stderr
+        return run.returncode == 0
+
+    valid = reader_records()
+    assert accepts(valid)
+    for missing in (None, {}, [], {**valid, "other": "unplanned"}):
+        assert not accepts(missing)
+    for part, entry in valid.items():
+        assert not accepts({key: value for key, value in valid.items() if key != part})
+        for wrong in (None, "", entry + " ", entry[:-1] + "e", entry.replace(part + ":", "other:")):
+            assert not accepts({**valid, part: wrong})
+    for old, new in [("a" * 40, "e" * 40), ("b" * 40, "d" * 40), ("f" * 64, "invalid")]:
+        assert not accepts({k: v.replace(old, new) for k, v in valid.items()})
+
+
 @pytest.mark.parametrize("workflow_name, verdict", [(HARNESS, "harness"), (NIGHTLY, "verdict")])
 def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_name, verdict):
     jobs = workflow(workflow_name)["jobs"]
     command = aggregate_command(jobs, verdict)
     results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    results["readers" if workflow_name == HARNESS else "repository-regressions"]["outputs"] = reader_records()
     if workflow_name == HARNESS:
         results["changes"]["outputs"] = {"mode": "product"}
 
@@ -445,6 +500,18 @@ def test_three_jobs_publish_distinct_keys_even_without_a_worker(tmp_path, monkey
     for pair in [(None, head), (base, False), (base, base)]:
         with pytest.raises(ValueError):
             numerical_outputs.publish("head", *pair, {"head": "c" * 64})
+
+
+def verify_reader_job(job, workflow):
+    assert job["timeout-minutes"] == "75"
+    assert job["strategy"] == {"fail-fast": "false", "matrix": {"part": READER_PARTS}}
+    assert job["outputs"] == {part: "${{ steps.verify.outputs." + part + " }}" for part in READER_PARTS}
+    steps = job["steps"]
+    revisions = '--head "$GITHUB_SHA"' if workflow == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
+    assert steps[-1] == {"name": steps[-1]["name"], "id": "verify",
+                         "env": {"READER_PART": "${{ matrix.part }}"},
+                         "run": 'python3 -m product.checks.change --external --group readers '
+                                f'--event "$GITHUB_EVENT_NAME" {revisions} --reader-part "$READER_PART"'}
 
 
 def verify_numerical_job(job, workflow):
@@ -525,9 +592,7 @@ def require_protections(config, action, name, reader, route):
                           "run": 'python3 -B -m product.checks.native_build --head "$HEAD_SHA"'}
     assert checks[-1] == {"name": checks[-1]["name"], "env": ANALYSIS,
                           "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
-    revisions = '--head "$GITHUB_SHA"' if name == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
-    assert steps[-1] == {"name": steps[-1]["name"],
-                         "run": f'python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" {revisions}'}
+    verify_reader_job(jobs[reader], name)
 
 
 @pytest.fixture(scope="module")

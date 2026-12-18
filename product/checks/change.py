@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import asdict, replace
+from hashlib import sha256
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -165,15 +167,45 @@ def partition(selected: selection.Plan, group, event, base, head, *, part=None):
     return replace(selected, checks=tuple(checks))
 
 
+def reader_job(check):
+    """Balance the selected declarations without making the job list a selection rule."""
+    if check.id == "extensions.window-panels":
+        return "panels"
+    if check.declaration.startswith("product/reference/"):
+        return "reference"
+    if check.id in ("real-window", "presentation") or check.declaration.startswith("product/window/"):
+        return "window"
+    return "native"
+
+
+def split_readers(ordinary, trials):
+    from tools.software_workflow.reader_outputs import PARTS
+
+    groups = {part: [] for part in PARTS if part != "checks"}
+    for check in ordinary.checks:
+        groups[reader_job(check)].append(check)
+    jobs = {part: (selection.Plan(set(), tuple(checks), False, ()), False)
+            for part, checks in groups.items()}
+    jobs["checks"] = (replace(ordinary, checks=()), trials)
+    # Why: Agreement on the work assigned to all jobs catches inconsistent selections between runners.
+    record = {part: {**asdict(plan), "units": sorted(plan.units), "trials": required}
+              for part, (plan, required) in jobs.items()}
+    digest = sha256(json.dumps(record, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return jobs, digest
+
+
 def main():
-    from tools.software_workflow import numerical_outputs
+    from tools.software_workflow import numerical_outputs, reader_outputs
 
     parser = argparse.ArgumentParser(description=__doc__)
     arguments(parser)
     parser.add_argument("--external", action="store_true", required=True)
     parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
     parser.add_argument("--numerical-part", choices=numerical_outputs.PARTS)
+    parser.add_argument("--reader-part", choices=reader_outputs.PARTS)
     args = parser.parse_args()
+    if args.reader_part and args.group != "readers":
+        parser.error("--reader-part requires --group readers")
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
     head, candidate = gate_trials.comparison(root, event, args.base, args.head)
@@ -187,10 +219,15 @@ def main():
         window = workspace.window_graph(stage)
         selected = plan(root, args, native, window, candidate=candidate)
     base, paths = candidate
-    if event is None and args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks):
+    if event is None and (args.reader_part or
+                          (args.group != "readers" and any(c.id == NUMERICAL for c in selected.checks))):
         base = changeset.commit(root, head + "^1")
     required = args.group != "numerical" and (gate_trials.selected(paths) or bool(selected.fallback))
     assigned = partition(selected, args.group, args.event, base, head, part=args.numerical_part)
+    if args.reader_part:
+        jobs, digest = split_readers(assigned, required)
+        assigned, required = jobs[args.reader_part]
+        print(f"Reader job {args.reader_part} for {base} to {head}, selection {digest}")
     print(f"Assigned to {args.group}:", *(c.id for c in assigned.checks))
     if args.group == "numerical" and not assigned.checks:
         print("No numerical comparison selected for this change")
@@ -200,6 +237,8 @@ def main():
     external(root, assigned, trials=required)
     if required:
         print(f"Gate trials passed at {head}")
+    if args.reader_part:
+        reader_outputs.publish(args.reader_part, base, head, digest)
 
 
 if __name__ == "__main__":
