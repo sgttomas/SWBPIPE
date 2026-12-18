@@ -163,6 +163,43 @@ fn resolved_extremes_and_unitless_reviews_cannot_replace_signed_operands() {
 }
 
 #[test]
+fn a_signed_member_length_is_not_a_force_moment_or_stress_operand() {
+    let mut declaration = serde_json::to_value(kinds().get(BENDING).unwrap()).unwrap();
+    declaration["kind"] = "test_extension".into();
+    declaration["label"] = "Axial extension".into();
+    declaration["sign"] = "Positive in extension along member X".into();
+    declaration["units"] = serde_json::json!({"m":{"dimension":"length","family":"displacement"}});
+    declaration["example"]["kind"] = declaration["kind"].clone();
+    declaration["example"]["unit"] = "m".into();
+    let registry = Kinds::from_resources([declaration.to_string()]).unwrap();
+    let mut row = registry.get("test_extension").unwrap().example.clone();
+    row.metadata = Some(Metadata {
+        component: "extension".into(),
+        coordinate_system: "member".into(),
+        location: "end_i".into(),
+        basis: "relative motion".into(),
+        sign_convention: "Positive in extension along member X".into(),
+    });
+    let initial = row.value.unwrap();
+    let mut builder = Builder::new(1).unwrap();
+    builder.push(row).unwrap();
+    let mut data = Held::new(
+        Identity {
+            solve: "s".into(),
+            state: "m".into(),
+            revision: 1,
+        },
+        Frame::open(builder.finish().unwrap()).unwrap(),
+        Arc::new(registry),
+    )
+    .unwrap();
+    assert!(data.page(&page()).is_ok());
+    assert!(data
+        .retain_member_basis(0, 1., Box::new([piece(1., [initial; 3])]))
+        .is_err());
+}
+
+#[test]
 fn a_member_field_must_match_one_end_and_length_and_cannot_be_replaced() {
     let mut tip = action("second", 7.);
     tip.metadata.as_mut().unwrap().location = "end_j".into();
