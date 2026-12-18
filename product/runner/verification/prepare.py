@@ -26,12 +26,15 @@ def export(root, revision, destination):
         raise ValueError("earlier sources in product checkout")
 
 
-def compile_runner(root, target, path="product/runner", *, original=REFERENCE):
+def compile_runner(root, target, path="product/runner", *, original=REFERENCE, jobs=None):
     if path == "product/runner":
         check_bindings(original, root / "product", None)
     target.mkdir()
-    subprocess.run(["cargo", "build", "--locked", "--release", "--manifest-path",
-                    root / path / "Cargo.toml", "--target-dir", target], cwd=root, check=True)
+    command = ["cargo", "build", "--locked", "--release", "--manifest-path",
+               root / path / "Cargo.toml", "--target-dir", target]
+    if jobs is not None:
+        command.extend(["--jobs", str(jobs)])
+    subprocess.run(command, cwd=root, check=True)
     if path == "product/runner":
         check_bindings(original, root / "product", target / "release")
     probes(target / "release")

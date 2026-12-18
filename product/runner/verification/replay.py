@@ -1,12 +1,13 @@
 """Replay the complete earlier inventory on two independently built solver entries."""
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from itertools import batched
+from itertools import batched, groupby
 import json
+from operator import itemgetter
 from pathlib import Path
 import struct
 import subprocess
@@ -185,17 +186,42 @@ def negative_controls(record):
         raise ValueError("perturbed result went undetected")
 
 
+def case_groups(root):
+    """The archive stores the cases of one request together."""
+    records = recorded_cases(data=root / "product/reference/baseline")
+    for key, group in groupby(records, itemgetter("request")):
+        cases = {}
+        for record in group:
+            if record["case"] in cases or record.get("combination"):
+                raise ValueError(f'duplicate or non-case record {record["case"]}')
+            cases[record["case"]] = record
+        yield key, cases
+
+
+def bound_ids(rows):
+    return {r["id"] for r in rows if r.get("group") in BOUND}
+
+
+def checked_groups(root, keys):
+    remaining = set(keys)
+    control = None
+    for key, cases in case_groups(root):
+        if key not in remaining:
+            raise ValueError(f"unexpected or repeated bound request {key}")
+        remaining.remove(key)
+        if control is None:
+            control = next((c for c in cases.values()
+                            if any(v["required"] for v in c["values"]) and c["rcond"] >= 1.0), None)
+        yield key, cases
+    same(remaining, set(), "bound requests")
+    if control is None:
+        raise ValueError("no recorded value for the perturbation control")
+    negative_controls(control)
+
+
 def bound_records(root, rows):
-    records = defaultdict(dict)
-    for record in recorded_cases(data=root / "product/reference/baseline"):
-        cases = records[record["request"]]
-        if record["case"] in cases or record.get("combination"):
-            raise ValueError(f'duplicate or non-case record {record["case"]}')
-        cases[record["case"]] = record
-    same(set(records), {r["id"] for r in rows if r.get("group") in BOUND}, "bound requests")
-    negative_controls(next(c for cases in records.values() for c in cases.values()
-                           if any(v["required"] for v in c["values"]) and c["rcond"] >= 1.0))
-    return records
+    """The historical comparisons look up records in wire order."""
+    return dict(checked_groups(root, bound_ids(rows)))
 
 
 def check_bound(build, key, request, metadata, cases, *, solved=None, stored=None):
@@ -212,19 +238,30 @@ def check_bound(build, key, request, metadata, cases, *, solved=None, stored=Non
     return Counter(cases=len(actual), values=sum(len(r["values"]) for r in actual))
 
 
-def recorded(build, metadata, jobs):
-    """Exercise the current public runner for all recorded cases, without an earlier executable."""
+def bound_models(build):
     rows = list(population(build.root))
     translated = models(build.root, rows, build)
-    records = bound_records(build.root, rows)
+    return {key: translated[key] for key in bound_ids(rows)}
 
-    def run(key):
-        return check_bound(build, key, translated[key], metadata, records[key])
 
-    counts = Counter(requests=len(records))
+def recorded(build, metadata, jobs):
+    """Exercise the current public runner for all recorded cases, without an earlier executable."""
+    if type(jobs) is not int or jobs < 1:
+        raise ValueError("recorded replay needs a positive integer worker limit")
+    requests = bound_models(build)
+    # Why: Verify the whole census before solving without retaining a million decoded readings per observer.
+    index = {key: tuple(map(identity, cases.values())) for key, cases in checked_groups(build.root, requests)}
+    counts = Counter(requests=len(index))
+    pending = deque()
     with ThreadPoolExecutor(jobs) as pool:
-        for result in pool.map(run, records):
-            counts.update(result)
+        for (expected, digests), (key, cases) in zip(index.items(), case_groups(build.root), strict=True):
+            same(key, expected, "recorded request order")
+            same(tuple(map(identity, cases.values())), digests, f"recorded cases for {key}")
+            pending.append(pool.submit(check_bound, build, key, requests.pop(key), metadata, cases))
+            while pending and (len(pending) == jobs or pending[0].done()):
+                counts.update(pending.popleft().result())
+        while pending:
+            counts.update(pending.popleft().result())
     same(dict(counts), {"requests": 1839, "cases": 2155, "values": 1194056}, "bound population")
     return counts
 

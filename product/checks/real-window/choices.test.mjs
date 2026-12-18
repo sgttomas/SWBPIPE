@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createHash } from "node:crypto";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { choices, validateChoice } from "./choices.mjs";
+import { createThrowawayHome } from "./launch-env.mjs";
+import { productFailures, challenge } from "./product.mjs";
+import { discover } from "./run.mjs";
+
+const input = { id: "open", click: "Open", choose: {fixture: "Inputs.json"} };
+const save = { id: "save", click: "Save", choose: {save: "Second file.json"} };
+const read = { id: "read", click: "Open", choose: {reopen: "Second file.json"} };
+
+function scenario(t) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "native-choices-")));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const {home} = createThrowawayHome(root);
+  const samples = join(root,"samples");
+  mkdirSync(samples);
+  const supplied = join(samples, input.choose.fixture);
+  writeFileSync(supplied, "invented");
+  return {root, home, samples, supplied};
+}
+
+test("model steps may only choose a named fixture or a scenario-local save", t => {
+  const {root}=scenario(t);
+  const dir=join(root,"steps");
+  mkdirSync(join(dir,"DEL-99-01"), {recursive:true});
+  const parse = (steps, window = "product") => {
+    const data=steps.map(step => step.restart ? step : {requirements:[],items:[],read:"File",expect:"Name",...step});
+    writeFileSync(join(dir,"DEL-99-01/file.json"), JSON.stringify({steps:data,window}));
+    return discover(dir);
+  };
+  assert.equal(parse([input,save,{restart:"quit"},read])[0].steps.length,4);
+  for (const choose of [null,{},[],{pick:"x.json"},{save:"x.json",fixture:"y.json"},
+    {save:"../x.json"},{save:"/tmp/x.json"},{save:"x/x.json"},{fixture:"x\\y.json"},{fixture:"x.txt"},{save:2}]) {
+    assert.throws(()=>parse([{...input,choose}]),/file choice/);
+  }
+  assert.throws(()=>parse([input],"purpose-built"),/unknown step/);
+  assert.throws(()=>parse([{...input,click:undefined}]),/file choice/);
+  assert.throws(()=>parse([input,read]),/preceding save/);
+  assert.throws(()=>parse([input,{...save,choose:{save:"inputs.json"}}]),/own name/);
+  assert.throws(()=>parse([save,{...save,id:"again"}]),/own name/);
+});
+
+test("the staged fixture and a saved file remain bound to exact bytes across launches",t=>{
+  const {home,samples,supplied}=scenario(t);
+  const files=choices(home,samples,[input,save,{restart:"quit"},read]);
+  const initial=files.action("open");
+  assert.equal(initial.path,join(home,"Downloads","Inputs.json"));
+  assert.deepEqual(readFileSync(initial.path),readFileSync(supplied));
+  const saved=files.action("save");
+  assert.equal(saved.path,files.action("read").path);
+  assert.throws(()=>files.receipt("save",{}),/ENOENT/);
+  writeFileSync(saved.path,"revised");
+  const expected=createHash("sha256").update("revised").digest("hex");
+  assert.equal(files.receipt("save",{}).sha256,expected);
+  assert.equal(files.receipt("read",{}).sha256,expected);
+  for (const id of ["read","open"]) {
+    writeFileSync(files.action(id).path,"changed");
+    assert.throws(()=>files.receipt(id,{}),/changed/);
+  }
+  assert.equal(readFileSync(supplied,"utf8"),"invented");
+  assert.throws(()=>choices(home,samples,[save]),/absent destination/);
+});
+
+test("links and non-regular or empty files cannot supply chooser evidence",t=>{
+  const {home,samples,supplied}=scenario(t);
+  const files=choices(home,samples,[save]);
+  const path=files.action("save").path;
+  for(const create of [()=>symlinkSync(supplied,path),()=>linkSync(supplied,path),
+      ()=>mkdirSync(path),()=>writeFileSync(path,"")]) {
+    create();
+    assert.throws(()=>files.receipt("save",{}),/model file/);
+    rmSync(path,{recursive:true});
+  }
+  symlinkSync(supplied,join(samples,"bad.json"));
+  assert.throws(()=>choices(home,samples,[{...input,choose:{fixture:"bad.json"}}]),/ordinary/);
+});
+
+test("a fixture must have the exact name in the step, even on a case-insensitive volume", t => {
+  const {home, samples} = scenario(t);
+  assert.throws(() => choices(home, samples, [{...input, choose:{fixture:"inputs.json"}}]), /ordinary|ENOENT/);
+});
+
+test("the save receipt must use the name on disk", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [save]);
+  writeFileSync(join(home, "Downloads", "second file.json"), "changed case");
+  assert.throws(() => files.receipt("save", {}), /ordinary|ENOENT/);
+});
+
+test("a file choice is the only action of a named click", () => {
+  for (const override of [{click:true}, {click:" "}, {call:null}, {solve:{}}, {enter:{}}, {select:{}}]) {
+    assert.throws(() => validateChoice({...input, ...override}, new Map()), /file choice/);
+  }
+});
+
+test("a restart cannot supply an existing destination or redirect the folder", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [input, {restart:"quit"}, save]);
+  const folder = join(home, "Downloads");
+  writeFileSync(join(folder, save.choose.save), "from the previous launch");
+  assert.throws(() => files.action("save"), /absent destination/);
+  rmSync(folder, {recursive:true});
+  symlinkSync(samples, folder);
+  assert.throws(() => files.action("save"), /downloads folder/);
+});
+
+test("each later launch checks the fixture and the earlier save before opening either", t => {
+  const {home, samples} = scenario(t);
+  const files = choices(home, samples, [save, {restart:"quit"}, input, read]);
+  const path = files.action("save").path;
+  writeFileSync(path, "original");
+  files.receipt("save", {});
+  writeFileSync(path, "different");
+  writeFileSync(join(home, "Downloads", input.choose.fixture), "different");
+  for (const id of ["read", "open"]) assert.throws(() => files.action(id), /changed/);
+});
+
+test("each planned click must consume its own answer and no other action gets one",t=>{
+  const {home,samples}=scenario(t);
+  const files=choices(home,samples,[input]);
+  const plan={steps:[{id:"open",choice:files.action("open")},{id:"read"}]};
+  const choice={kind:"fixture",name:"Inputs.json",remaining:0};
+  const report={identity:{title:"SWBPIPE",capabilities:["read_capabilities"]},steps:[{id:"open",choice},{id:"read"}]};
+  assert.deepEqual(productFailures(plan,report,7),[]);
+  challenge(plan,report,7);
+  report.steps[1].choice=choice;
+  assert.match(productFailures(plan,report,7)[0],/PRODUCT-CHOICE/);
+});

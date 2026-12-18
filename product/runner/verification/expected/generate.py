@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, copytree
 
 from product.reference.direct.inventory import REFERENCE as REF
 
@@ -31,6 +31,21 @@ def generate(dest):
         timeout=900,
         stdout=subprocess.PIPE,
     )
+    return verify(dest)
+
+
+def private_models(dest, prepared):
+    """Read the generated inputs into this observer's own working directory."""
+    if prepared is None:
+        return generate(dest)
+    copytree(prepared.parent / "regen" / RELPATH, dest / "regen" / RELPATH)
+    copytree(prepared, dest / "large")
+    return verify(dest)
+
+
+def verify(dest):
+    root = dest / "regen"
+    large = dest / "large"
     all_files = {p.name: p.read_bytes() for p in (REF / RELPATH).iterdir() if p.is_file()}
     if all_files != {p.name: p.read_bytes() for p in (root / RELPATH).iterdir() if p.is_file()}:
         raise ValueError("unexpected or changed generated data")

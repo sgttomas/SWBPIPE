@@ -5,6 +5,9 @@ edition = "2021"
 description = "Result export envelope support for OpenPipeStress"
 publish = false
 
+[package.metadata.swbpipe]
+ordinary-rebuild = ["reading"]
+
 [lib]
 path = "src/lib.rs"
 

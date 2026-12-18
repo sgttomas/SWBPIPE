@@ -129,7 +129,7 @@ def outcome(result, admitted=None, *, complete=True, failure=False):
                                  complete=complete, failure=failure)
 
 
-def killed(result, kind, admitted=None, *, complete=True):
+def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
     if kind == "cargo" and compilation_error(result):
@@ -142,6 +142,8 @@ def killed(result, kind, admitted=None, *, complete=True):
         except ValueError:
             report = None
         if report and result.returncode and report.failed:
+            if on_failure is not None and report.failed_harness is not None:
+                on_failure(report.failed_harness)
             return True
         # Why: A first stop is a shortcut, not a verdict; one that passes nothing falls back to the whole plan.
         if report and not result.returncode and (report.passed or not complete):
@@ -191,6 +193,8 @@ class Suite:
         self.tests = []
         self.defaults = {}
         self.timings = {}
+        self.detectors = {}
+        self.rebuilds = {}
         self.excluded = set()
         self.durations = {}
         if native:
@@ -201,6 +205,7 @@ class Suite:
             metadata = json.loads(commands.require(
                 product, ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"]))
             self.targets = _targets(metadata)
+            self.ordinary_targets = {p["name"]: workspace.cargo_profiles(p)[1] for p in metadata["packages"]}
             self.target = Path(metadata["target_directory"])
         else:
             for unit in self.units:
@@ -233,34 +238,90 @@ class Suite:
     def owners(self, origin):
         return [unit for unit in self.units if origin.startswith(f"product/{unit}/")]
 
+    def quick(self, package):
+        spent = 0.0
+        for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
+                                       in self.timings.items()
+                                       if name == package and ran and (name, harness) in self.targets):
+            if spent + seconds > FIRST_STOP:
+                break
+            spent += seconds
+            yield harness
+
+    def regression(self, unit, harness):
+        package = inherited.package(self.defaults[unit])
+        seconds, ran = self.timings.get((package, harness), (0., 0))
+        flags = self.targets.get((package, harness))
+        if (ran and seconds <= FIRST_STOP and flags and flags[0] == "--test"
+                and f"product/{unit}/{harness}" in self.changed_paths and harness not in self.quick(package)):
+            return flags
+        return None
+
+    def quick_groups(self, unit):
+        package = inherited.package(self.defaults[unit])
+        expected, changed, others = {}, [], []
+        for harness in self.quick(package):
+            flags = self.targets[package, harness]
+            if flags[0] == "--test" and f"product/{unit}/{harness}" in self.changed_paths:
+                expected[harness] = self.timings[package, harness][1]
+                changed.extend(flags)
+            else:
+                others.extend(flags)
+        return expected, changed, others
+
+    def prepare_mutations(self):
+        """Qualify a cheaper rebuild of the same changed integration tests on unmodified source."""
+        self.require_margin()
+        if not self.native:
+            return
+        self.rebuilds.clear()
+        for unit in self.units:
+            default = self.defaults[unit]
+            profile = len(workspace.OPTIMISED)
+            if tuple(default[-profile:]) != workspace.OPTIMISED:
+                continue
+            expected, flags, _ = self.quick_groups(unit)
+            # Why: Optimising can remove recursion or long loops. Never assume the ordinary build is usable.
+            if not flags or set(flags[1::2]) - self.ordinary_targets[inherited.package(default)]:
+                continue
+            command = [*default[:-profile], *workspace.ORDINARY, *flags]
+            report, seconds = self.rebuild(command, "rebuild")
+            if sorted((name, ran) for name, _, ran in report.harnesses) != sorted(expected.items()):
+                raise ValueError(f"{unit}: changed test population in the ordinary rebuild")
+            if seconds <= FIRST_STOP and 2 * seconds <= self.commands.mutant:
+                self.rebuilds[(*default, *flags)] = command
+
+    def rebuild(self, command, mode, origin=None):
+        try:
+            return self.execute(self.product, command, mode, complete=False, origin=origin)
+        except ValueError as error:
+            raise ValueError(f"{inherited.package(command)} level 0 rebuild: {error}") from error
+
     def stops(self, origin):
         """Prioritize the mutation's own unit and its direct and indirect readers."""
         own = self.owners(origin)
         affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
+        remembered = []
         remaining = []
         for unit in own + [unit for unit in self.units if unit in affected and unit not in own]:
             argv = self.defaults[unit]
             package = inherited.package(argv)
-            changed, others, spent = [], [], 0.0
-            for seconds, harness in sorted((seconds, harness) for (name, harness), (seconds, ran)
-                                           in self.timings.items()
-                                           if name == package and ran and (name, harness) in self.targets):
-                if spent + seconds > FIRST_STOP:
-                    break
-                flags = self.targets[package, harness]
-                # Why: Cargo builds every named binary up front, even if the first test detects the mutation.
-                if flags[0] == "--test" and f"product/{unit}/{harness}" in self.changed_paths:
-                    changed.extend(flags)
-                else:
-                    others.extend(flags)
-                spent += seconds
+            _, changed, others = self.quick_groups(unit)
+            previous = self.detectors.get((origin, package))
             if changed:
-                yield self.product, [*argv, *changed]
+                original = [*argv, *changed]
+                if trial := self.rebuilds.get(tuple(original)):
+                    yield self.product, trial
+                yield self.product, original
+            if previous and (flags := self.regression(unit, previous)):
+                remembered.append((self.product, [*argv, *flags]))
             if others:
                 remaining.append((self.product, [*argv, *others]))
+        # Why: Even an unchanged quick test can detect a fault on which a slower regression hangs.
         yield from remaining
+        yield from remembered
 
-    def execute(self, cwd, test, mode, *, complete=True):
+    def execute(self, cwd, test, mode, *, complete=True, origin=None):
         argv = test
         if self.native:
             # Why: A cold build of many test targets must not consume the limit for running them.
@@ -283,11 +344,19 @@ class Suite:
             self.durations[command] = time.monotonic() - started
         admitted = inherited.admitted(argv, self.product) if self.native else None
         if mode == "mutant":
-            return killed(result, self.kind, admitted, complete=complete)
-        passed = count(result, self.kind, mode, admitted)
+            def remember(harness):
+                package = inherited.package(test)
+                for unit in self.units:
+                    if inherited.package(self.defaults[unit]) == package and self.regression(unit, harness):
+                        self.detectors[origin, package] = harness
+                        break
+            return killed(result, self.kind, admitted, complete=complete, on_failure=remember if origin else None)
+        passed = count(result, self.kind, mode, admitted, complete=complete)
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
             raise ValueError(f"{self.kind}: no tests passed for {unit}")
+        if mode == "rebuild":
+            return outcome(result, admitted, complete=complete), time.monotonic() - started
         if mode == "clean" and self.native:
             report = outcome(result, admitted)
             self.excluded.update((inherited.package(test), *key) for key in report.excluded)
@@ -311,13 +380,17 @@ class Suite:
             plan = self.tests
             if self.native and origin:
                 for cwd, test in self.stops(origin):
-                    if self.execute(cwd, test, mode, complete=False):
+                    if test in self.rebuilds.values():
+                        detected = self.rebuild(test, mode, origin)
+                    else:
+                        detected = self.execute(cwd, test, mode, complete=False, origin=origin)
+                    if detected:
                         return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
                 plan = sorted(plan, key=lambda row: not (
                     "--all-features" in row[1] and inherited.package(row[1]) in owners))
-            return any(self.execute(cwd, test, mode) for cwd, test in plan)
+            return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
         counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")
