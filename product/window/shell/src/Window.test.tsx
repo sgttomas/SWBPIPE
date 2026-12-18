@@ -23,7 +23,8 @@ const panel: Panel = {
 
 windowTest("only named registrations appear and each owns its example and identity", async () => {
   const { session } = await trial();
-  const other = {...panel, id: "review", title: "Review", content: () => <p>Another surface</p>};
+  const other = {...panel, id: "review", title: "Review", example: "Review the selection",
+    content: () => <p>Another surface</p>};
   assert.deepEqual([...panels([other, panel]).values()], [other, panel]);
   assert.throws(() => panels([panel, { ...panel, title: "New" }]), {message: "Duplicate panel inspector"});
   for (const field of ["id", "title", "example"]) assert.throws(() => panels([{ ...panel, [field]: " " }]), /needs/);
@@ -37,6 +38,7 @@ windowTest("only named registrations appear and each owns its example and identi
   const choice = open();
   assert.equal(choice.getAttribute("aria-pressed"), "false");
   assert.equal(choice.getAttribute("title"), panel.example);
+  assert.equal(screen.getByRole("button", {name: other.title}).title, other.example);
   fireEvent.click(choice);
   assert.equal(open().getAttribute("aria-pressed"), "true");
   fireEvent.keyDown(toggle, {key: "Escape"});
@@ -156,6 +158,17 @@ windowTest("surfaces get separate selection keys and supply their own menu actio
   assert.ok(screen.getByText("B at 2"));
   assert.ok(screen.queryByRole("menu") === null);
   assert.deepEqual(called, [{kind: "support", id: "A"}, "A", {kind: "support", id: "B"}]);
+});
+
+windowTest("a repeated registration is identified before a native connection is attempted", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  let calls = 0;
+  await act(async () => start(host, [panel, panel], async () => { calls++; }, async () => () => {}));
+  assert.equal(calls, 0);
+  assert.equal(document.body.dataset.ready, undefined);
+  assert.match(host.querySelector('[role=alert]')!.textContent!, /Could not open the window.*Duplicate panel inspector/);
+  host.remove();
 });
 
 windowTest("start subscribes before readiness, detaches on close and reports a refused connection", async () => {
