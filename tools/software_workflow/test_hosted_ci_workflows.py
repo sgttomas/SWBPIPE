@@ -25,6 +25,7 @@ WATCH = "main-watch"
 WORKSPACE = "./.github/actions/check-workspace"
 SAFETY = "./.github/actions/check-safety"
 PRODUCT_JOBS = {"workspace"}
+ROUTING_FILES = "/tools/"
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
@@ -78,10 +79,73 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
         for name, job in config["jobs"].items():
             options = checkout(job)
             assert options["ref"] == ref
-            if name in ("changes", "safety", "readers", "repository-regressions", "declarations", "assurance", "numerical"):
+            if name == "changes":
+                assert options == {
+                    "ref": ref, "fetch-depth": "0", "filter": "blob:none",
+                    "sparse-checkout": ("${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+                                        " && '" + ROUTING_FILES + "' || '' }}"),
+                    "sparse-checkout-cone-mode": "false",
+                }
+            elif name in ("safety", "readers", "repository-regressions", "declarations", "assurance", "numerical"):
                 assert options["fetch-depth"] == "0" and "sparse-checkout" not in options
             if name != "harness":
                 assert "harness" not in job.get("name", name).lower()
+
+
+def test_main_route_checks_names_outside_the_sparse_tree_on_both_sides(tmp_path, monkeypatch):
+    from test_run_record_leaks import MARKER, commit, git, require_name_block
+
+    job = workflow(HARNESS)["jobs"]["changes"]
+    options = checkout(job)
+    [route] = [step["run"] for step in job["steps"] if step.get("id") == "classify"]
+    origin, work = tmp_path / "origin", tmp_path / "runner"
+    origin.mkdir()
+    git(origin, "init", "-q")
+    git(origin, "config", "uploadpack.allowFilter", "true")
+    for name in ("tools/software_workflow/documentation_ci.py", "tools/software_workflow/hosted_ci.py",
+                 "tools/validation/validate_run_record_leaks.py"):
+        (origin / name).parent.mkdir(parents=True, exist_ok=True)
+        (origin / name).write_bytes((ROOT / name).read_bytes())
+    base = commit(origin)
+    product = origin / "product"
+    product.mkdir()
+    ordinary = product / "ordinary"
+    ordinary.write_bytes(b"omitted payload")
+    clean = commit(origin)
+    sensitive = "inert-" + MARKER.decode()
+    ordinary.rename(product / sensitive)
+    added = commit(origin)
+    (product / sensitive).rename(ordinary)
+    removed = commit(origin)
+    monkeypatch.delenv("GIT_NO_LAZY_FETCH", raising=False)
+    git(tmp_path, "clone", "-q", "--no-checkout", "--filter=" + options["filter"], origin.as_uri(), work)
+    git(work, "sparse-checkout", "set", "--no-cone", ROUTING_FILES)
+    # Why: Fetch the scripts once from the local fixture. The route cannot fetch any missing data.
+    git(work, "checkout", "--quiet", "--detach", removed)
+    monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "")
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    blob = git(origin, "rev-parse", clean + ":product/ordinary")
+    for event in ("push", "workflow_dispatch"):
+        for old, head in ((base, clean), (clean, added), (added, removed), (base, removed)):
+            if event == "workflow_dispatch" and old == base and head == removed:
+                continue
+            git(work, "checkout", "--quiet", "--detach", head)
+            assert not (work / "product").exists()
+            assert "?" + blob in git(work, "rev-list", "--objects", "--missing=print", head).splitlines()
+            out = tmp_path / (event + old + head)
+            env = dict(os.environ, EVENT=event, HEAD_SHA=head, BASE_SHA=old if event == "push" else "",
+                       GITHUB_OUTPUT=str(out))
+            plan = work / "documentation-ci-plan.json"
+            plan.unlink(missing_ok=True)
+            result = subprocess.run(["bash", "-e", "-c", route], cwd=work, env=env, capture_output=True, text=True)
+            if old == base:
+                assert result.returncode == 0, result.stderr
+                assert json.loads(plan.read_bytes())["head"] == head
+                assert out.read_text() == "mode=product\nbase=\n"
+            else:
+                require_name_block(result, sensitive)
+                assert not plan.exists() and not out.exists()
 
 
 CHECK_NAMES = {
