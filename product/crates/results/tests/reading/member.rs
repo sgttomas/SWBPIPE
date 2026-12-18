@@ -30,7 +30,7 @@ fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {
         vec![a.clone(), b.clone()],
         ("original-solve", "state-A", 17),
     );
-    // In metres from i, the first moment is 4 - 5x + 2x² then 4x - 11. The other is 1 + x.
+    // Why: The independent laws 4 - 5x + 2x² then 4x - 11 expose a jump at 2 m where 1 + x stays continuous.
     let spans = Box::new([piece(2., [4., -1., 2.]), piece(4., [-3., 1., 5.])]);
     let address = spans.as_ptr();
     let first = data.retain_member_basis(0, spans).unwrap();
@@ -65,7 +65,7 @@ fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {
         assert_eq!(first.at(x, side), Some(left_case), "{x} {side:?}");
         assert_eq!(second.at(x, side), Some(right_case), "{x} {side:?}");
     }
-    // A line between ends, a constant peak and exchanged limits must each fail the same readings.
+    // Why: Endpoints, a constant peak and exchanged limits can each hide an incorrect field.
     for wrong in [
         vec![piece(4., [4., 4.5, 5.])],
         vec![piece(4., [5.; 3])],
