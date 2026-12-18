@@ -156,8 +156,7 @@ def browser_bindings(product, metadata):
             if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, target) & bindings:
                 enabled.add(key)
                 break
-    # Why: An optional adapter can put the target condition on its own binding. Unrelated third-party
-    # defaults can also support a browser, so trace the particular feature requested by the workspace.
+    # Why: An explicitly requested adapter can put the target condition on its own browser binding.
     for key, target in requested_adapters(packages, nodes, local):
         if reachable(graph, target) & bindings:
             enabled.add(key)
