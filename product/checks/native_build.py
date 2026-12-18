@@ -99,6 +99,44 @@ def selected_dependencies(package, node):
     return selected
 
 
+def requested_adapters(packages, nodes, local):
+    """Follow explicit native feature requests through forwarding and feature aliases."""
+    def targets(key, dependency):
+        name = dependency.replace("-", "_")
+        return [edge["pkg"] for edge in nodes[key]["deps"]
+                if edge.get("name") == name or packages[edge["pkg"]]["name"].replace("-", "_") == name]
+
+    pending = [(key, feature) for key in local for feature in nodes[key].get("features", ())]
+    for key in local:
+        for spec in packages[key].get("dependencies", ()):
+            for target in targets(key, spec.get("rename") or spec["name"]):
+                pending.extend((target, feature) for feature in spec.get("features", ()))
+    seen = set()
+    while pending:
+        key, feature = pending.pop()
+        if (key, feature) in seen or feature not in nodes[key].get("features", ()):
+            continue
+        seen.add((key, feature))
+        for entry in packages[key]["features"][feature]:
+            dependency, slash, child = entry.partition("/")
+            if not slash and not dependency.startswith("dep:"):
+                pending.append((key, entry))
+                continue
+            if dependency.endswith("?"):
+                continue
+            name = dependency.removeprefix("dep:")
+            # Why: Both dep:adapter and adapter/std can switch on an optional adapter.
+            activates = not slash or any(
+                spec["optional"] and (spec.get("rename") or spec["name"]) == name
+                for spec in packages[key].get("dependencies", ())
+            )
+            for target in targets(key, name):
+                if activates:
+                    yield key, target
+                if slash:
+                    pending.append((target, child))
+
+
 def browser_bindings(product, metadata):
     """Trace target-specific dependencies and features selected in the browser graph."""
     product = product.resolve()
@@ -126,6 +164,10 @@ def browser_bindings(product, metadata):
             if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, target) & bindings:
                 enabled.add(key)
                 break
+    # Why: An explicitly requested adapter can put the target condition on its own browser binding.
+    for key, target in requested_adapters(packages, nodes, local):
+        if reachable(graph, target) & bindings:
+            enabled.add(key)
     for key, unit in local.items():
         if reachable(graph, key) & enabled:
             yield unit

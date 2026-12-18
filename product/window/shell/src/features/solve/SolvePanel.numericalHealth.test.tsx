@@ -10,7 +10,8 @@ test("a completed preview describes the job without numerical use claims or a re
   const snapshot = { ...session.snapshot(), runs: [run()] };
   const page = render(<SolvePanel session={session} snapshot={snapshot} close={() => {}} />);
   assert.equal(screen.getByRole("status").textContent, "Outcome for job-1Completed");
-  assert.doesNotMatch(page.container.textContent!, /standing|checks passed|approved|qualified|compliant|eligible/i);
+  assert.doesNotMatch(page.container.textContent!, /standing|numerical health|not assessed|sensitive|quality unresolved|solve failed/i);
+  assert.doesNotMatch(page.container.textContent!, /checks passed|checks found no problem|approved|qualified|compliant|eligible/i);
   assert.ok(screen.queryByRole("button") === null);
   page.rerender(<SolvePanel session={session} snapshot={{runs: [run()]}} close={() => {}} />);
   assert.ok(screen.queryByText("Current revision") === null);

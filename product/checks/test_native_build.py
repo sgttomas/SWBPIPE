@@ -154,7 +154,9 @@ def test_an_unconditional_dependency_can_enable_a_browser_binding_by_feature(pro
 
 
 @pytest.mark.parametrize("forward,library", [(False, "adapter"), (True, "adapter"), (False, "other_lib")])
-def test_feature_forwarding_uses_the_resolved_libraries_and_packages(tmp_path, forward, library):
+@pytest.mark.parametrize("gate_adapter", [True, False])
+@pytest.mark.parametrize("feature", ["dep:adapter", "adapter/std"])
+def test_feature_forwarding_uses_the_resolved_libraries_and_packages(tmp_path, forward, library, gate_adapter, feature):
     root = tmp_path / "product"
 
     def crate(folder, name, body=""):
@@ -165,13 +167,16 @@ def test_feature_forwarding_uses_the_resolved_libraries_and_packages(tmp_path, f
     crate(root / build.EDITOR, "operations")
     crate(root / build.PLAN, "plan")
     crate(tmp_path / "binding", "wasm-bindgen")
+    gated = """[target.'cfg(target_arch = "wasm32")'.dependencies]"""
     crate(tmp_path / "adapter", "adapter",
-          f'[lib]\nname="{library}"\n[dependencies]\nwasm-bindgen={{path="../binding"}}')
-    crate(tmp_path / "provider", "provider", """
+          f'[lib]\nname="{library}"\n[features]\nstd = []\n' + ("[dependencies]" if gate_adapter else gated)
+          + '\nwasm-bindgen={path="../binding"}')
+    crate(tmp_path / "provider", "provider", f"""
 [features]
-browser = ["dep:adapter"]
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-adapter = {path = "../adapter", optional = true}
+browser = ["{feature}"]
+weak = ["adapter?/std"]
+{gated if gate_adapter else "[dependencies]"}
+adapter = {{path = "../adapter", optional = true}}
 """)
     crate(tmp_path / "forwarder", "forwarder", """
 [features]
@@ -189,6 +194,8 @@ provider = {path = "../provider"}
         return build.build_units(tmp_path, "HEAD", root, native, browser)
 
     assert observe("[]") == {}
+    if not forward:
+        assert observe('["weak"]') == {}
     with pytest.raises(ValueError, match="app: native unit or consumer uses wasm-bindgen"):
         observe('["browser"]')
 
