@@ -1,0 +1,7 @@
+.solve-job { display: grid; gap: var(--space-5); }
+.solve-job + .solve-job { border-top: 1px solid var(--border-hairline); margin-top: var(--space-6); padding-top: var(--space-6); }
+.progress-list { padding: 0 0 0 var(--space-7); margin: 0; }
+.progress-list li::marker { color: var(--text-muted); }
+.solve-outcome { display: flex; align-items: center; padding: var(--space-4); background: var(--surface-sunken); gap: var(--space-4); justify-content: space-between; }
+.solve-outcome span { word-break: break-word; }
+.solve-memory summary { cursor: pointer; color: var(--accent-text); margin-bottom: var(--space-3); }

@@ -36,7 +36,7 @@ button:disabled { cursor: default; }
   overflow: hidden;
 }
 
-.toolbar, .toolbar h1, nav, .commands, .status, .form-actions, .panel-heading, .solve-outcome {
+.toolbar, .toolbar h1, nav, .commands, .status, .form-actions, .panel-heading {
   display: flex;
   align-items: center;
 }
@@ -176,16 +176,9 @@ aside { width: var(--layout-inspector-both); }
 .panel-heading { padding-block: var(--space-2); }
 .close { font-size: var(--type-size-heading); min-width: 30px; padding: 0; background: transparent; }
 .panel-body { overflow: auto; flex: 1; padding: var(--space-6); }
-.solve-job { display: grid; gap: var(--space-5); }
-.solve-job + .solve-job { border-top: 1px solid var(--border-hairline); margin-top: var(--space-6); padding-top: var(--space-6); }
 .readings { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); margin: 0; }
 .readings dt { color: var(--text-secondary); }
 .readings dd { text-align: right; margin: 0; overflow-wrap: anywhere; }
-.progress-list { padding: 0 0 0 var(--space-7); margin: 0; }
-.progress-list li::marker { color: var(--text-muted); }
-.solve-outcome { padding: var(--space-4); background: var(--surface-sunken); gap: var(--space-4); justify-content: space-between; }
-.solve-outcome span { word-break: break-word; }
-.solve-memory summary { cursor: pointer; color: var(--accent-text); margin-bottom: var(--space-3); }
 .issue { padding: var(--space-4); }
 .status { padding: 0 var(--space-6); gap: var(--space-3); background: var(--surface-panel); border-top: 1px solid var(--border-hairline); }
 .session-indicator { width: 7px; height: 7px; background: var(--accent-fill); border-radius: 50%; }
