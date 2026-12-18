@@ -2,6 +2,7 @@
 
 mod frame;
 mod kinds;
+mod member;
 mod query;
 mod table;
 
@@ -10,6 +11,7 @@ use std::sync::Arc;
 
 pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, Unit};
+pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
 pub use table::{DisplayUnits, TablePage, TableRow, CSV_ROWS_PER_CHUNK};
 

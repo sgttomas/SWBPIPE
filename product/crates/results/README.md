@@ -40,6 +40,28 @@ row positions. Text ordering checks all admitted keys before sorting.
 `Held::array` reads one case or combination and kind from
 the directory. A row with no basis remains available through pages.
 
+## Read a supplied member field
+
+For a producer that supplies piecewise quadratic data, pass the source
+row's ordinal and its ordered spans to `Held::retain_member_basis`. The
+producer is responsible for providing the coefficients for that row in
+its stated unit, axes, section and sign convention. The returned basis
+owns the supplied allocation and borrows the original table. The source
+row and its declaration remain available with the solve identity.
+
+Stations increase in metres from end i. Each span ends at `end_m` and
+starts at the preceding end, initially zero. The three Bernstein
+controls describe the quadratic over that interval. Use `at` with
+`StationSide::Left` or `StationSide::Right` for the limit from smaller
+or larger stations. At a jump the two answers may differ. A side outside
+the member has no value. The spans themselves remain available for
+consumers that need the complete function.
+
+This entry works in process on supplied data. It does not fit curves to
+samples, recover stresses, form combinations or call a solver. Existing
+worker frames still carry their original row data. Transport of a solver's
+continuous basis needs the corresponding producer.
+
 ## Adding a kind
 
 Add a JSON file in [kinds](kinds) with a unique kind name. Follow the
