@@ -119,14 +119,22 @@ def requested_adapters(packages, nodes, local):
         seen.add((key, feature))
         for entry in packages[key]["features"][feature]:
             dependency, slash, child = entry.partition("/")
-            if dependency.startswith("dep:"):
-                for target in targets(key, dependency.removeprefix("dep:")):
-                    yield key, target
-            elif slash:
-                if not dependency.endswith("?"):
-                    pending.extend((target, child) for target in targets(key, dependency))
-            else:
+            if not slash and not dependency.startswith("dep:"):
                 pending.append((key, entry))
+                continue
+            if dependency.endswith("?"):
+                continue
+            name = dependency.removeprefix("dep:")
+            # Why: Both dep:adapter and adapter/std can switch on an optional adapter.
+            activates = not slash or any(
+                spec["optional"] and (spec.get("rename") or spec["name"]) == name
+                for spec in packages[key].get("dependencies", ())
+            )
+            for target in targets(key, name):
+                if activates:
+                    yield key, target
+                if slash:
+                    pending.append((target, child))
 
 
 def browser_bindings(product, metadata):
