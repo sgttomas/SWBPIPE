@@ -73,7 +73,7 @@ function project(before: Snapshot, notice: Notice): Snapshot {
       checkRevision(notice.revision);
       const id = notice.event === "progress" ? notice.solve : notice.report.job_id;
       const prior = before.runs.find(run => run.id === id);
-      const run = prior || { id, revision: notice.revision, progress: [] };
+      const run: Run = prior || { id, revision: notice.revision, progress: [] };
       if (run.revision !== notice.revision) throw Error("The solve revision changed");
       if (run.outcome) return before;
       const others = before.runs.filter(item => item.id !== id);
