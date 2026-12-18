@@ -59,6 +59,13 @@ can mean that no such fields were present. The separate `model` scope
 checks a complete current document with the native model reader. Only
 the former answers are compared with the historical field inspection.
 
+For condition previews the test observes diagnostics from lowering and
+profile validation directly in the admission, sparse and dense paths.
+An empty list of generated loads can mean that there was nothing to do
+or that resolution failed. The comparison checks that decision, the
+diagnostics and the applied loads separately. A later mechanics failure
+can follow a successful condition resolution.
+
 ### Earlier result-reader exports
 
 The capture uses `reader_dispatch_json` for the binding and the live
@@ -80,8 +87,12 @@ native result reader. Those need the native pages and arrays for the
 same solve, case and location.
 
 The second command checks earlier file histories and operation ownership.
-The last command checks the selected macOS Cargo graph, declared browser
-bindings, build targets and the actual window assets. Once the shell is
+The last command checks the macOS Cargo graph and follows target-specific
+dependencies of local units in Cargo's WebAssembly graph. This distinguishes
+a product unit selecting a browser binding from a third-party package with
+its own support for other platforms. It follows local paths, npm aliases
+and TypeScript project references and checks build targets, including
+Tauri commands, and the actual window assets. Once the shell is
 present it also bundles a fresh window. The check looks for the
 WebAssembly header in bytes, base64 strings and data URLs. An unidentified
 module fails the check. Every reported supplier still needs someone to
