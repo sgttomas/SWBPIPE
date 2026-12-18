@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -59,12 +59,43 @@ function drive(plan, { document }, reply = () => null) {
       },
     };
     const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
-    vm.runInNewContext(DRIVER, { window, document, setTimeout, Date, Promise,
+    vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
       Error, String, JSON, TextEncoder, productSession:async()=>({}) });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("a covered product window can become ready and settle without WebKit timers", async () => {
+  const script = { window: "product", ...plan([{ id: "change", click: "Add one", read: "Count" }]) };
+  const trial = page({ ready: false });
+  trial.timer = () => { throw Error("WebKit timer unavailable"); };
+  const events = [];
+  let busy = false;
+  trial.document.querySelector = name => name === '[aria-busy="true"]' && busy;
+  trial.add.onclick = () => { busy = true; events.push("click"); };
+  const { report } = await drive(script, trial, async name => {
+    if (name === "read_capabilities") return { read_model: {} };
+    if (name !== "native_smoke_pause") return;
+    await new Promise(resolve => setImmediate(resolve));
+    if (events.length === 0) trial.document.body.dataset.ready = "true";
+    if (events.length === 3) {
+      busy = false;
+      trial.count.textContent = "1";
+    }
+    events.push("pause");
+    assert.ok(events.length <= 4);
+  });
+  assert.equal(report.completed, true);
+  assert.deepEqual(events, ["pause", "click", "pause", "pause"]);
+  assert.deepEqual(report.steps[0].observed, [{ label: "Count", value: "1" }]);
+  const failed = await drive(script, page(), name => {
+    if (name === "read_capabilities") return {};
+    if (name === "native_smoke_pause") throw Error("Native wait failed");
+  });
+  assert.equal(failed.report.completed, false);
+  assert.equal(failed.report.steps[0].error, "Native wait failed");
+});
 
 test("each product action waits for its own native progress message before touching the window", async () => {
   const script = {window:"product", ...plan([
@@ -93,7 +124,38 @@ test("each product action waits for its own native progress message before touch
   assert.deepEqual(refused.report.steps,[]);
   assert.equal(events.length,4);
   const ordinary = await drive(plan(script.steps),page());
-  assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log"));
+  assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log" && name!=="native_smoke_pause"));
+});
+
+test("the CSV witness reads the displayed values before the save click changes them", async () => {
+  const trial = page();
+  trial.add.textContent = "Save CSV";
+  trial.all[0].textContent = "Result rows";
+  trial.count.textContent = "1–1 of 1";
+  const status = element({ id: "message", text: "CSV save" });
+  const saved = element({ id: "saved", labelledBy: "message" });
+  status.position = 50;
+  saved.position = 60;
+  trial.all.push(status, saved);
+  const table = element({ tag: "table" });
+  const value = element({ text: "-2.00000" });
+  const header = { ...element({ tag: "button" }), firstChild: { textContent: "Value" } };
+  const row = { ...element({ tag: "tr" }), cells: [value] };
+  table.querySelectorAll = key => key === "th button" ? [header] : key === "tbody tr" ? [row] : [];
+  const query = trial.document.querySelectorAll;
+  trial.document.querySelectorAll = key => key === 'table[aria-label="Solved results"]' ? [table] : query(key);
+  trial.add.onclick = () => {
+    value.textContent = "other";
+    saved.textContent = "Saved 1 row to Tip.csv";
+  };
+  const choice = { kind: "csv", name: "Tip.csv", path: "/home/Downloads/Tip.csv" };
+  const { report } = await drive(plan([{ id:"save", click:"Save CSV", choice, read:"CSV save" }]), trial, name =>
+    name === "read_model" ? { revision:3, state:"d".repeat(64) } : 0);
+  assert.equal(report.completed, true);
+  assert.deepEqual(report.steps[0].table, {
+    revision:3, state:"d".repeat(64), columns:["Value"], rows:[["-2.00000"]], range:"1–1 of 1",
+  });
+  assert.equal(report.steps[0].observed[0].value, "Saved 1 row to Tip.csv");
 });
 
 test("check the queue before the click and after its asynchronous file work settles", async () => {

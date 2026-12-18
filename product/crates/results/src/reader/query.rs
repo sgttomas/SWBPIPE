@@ -23,13 +23,16 @@ pub struct Filter {
     pub ids: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Column {
     Id,
     Kind,
     Unit,
     Value,
+    SourceValue,
+    Quantity,
+    SiUnit,
     Entity,
     Family,
     Case,
@@ -76,12 +79,12 @@ pub struct Query {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Page<'a> {
+pub struct Page<'a, T = Published> {
     pub identity: &'a Identity,
     pub offset: usize,
     pub total: usize,
     pub located: Option<usize>,
-    pub rows: Vec<Published>,
+    pub rows: Vec<T>,
 }
 
 fn space(c: char) -> bool {
@@ -96,6 +99,14 @@ fn specific(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|value| *value != "all")
 }
 
+pub(super) fn axes_label(axes: &str) -> &str {
+    if axes.trim_matches(space).is_empty() {
+        "unstated"
+    } else {
+        axes
+    }
+}
+
 impl Frame {
     fn case_key(&self, i: usize) -> Result<String, String> {
         let Some(kind) = self.optional_text(i, Field::BasisType)? else {
@@ -105,12 +116,7 @@ impl Frame {
     }
 
     fn axes(&self, i: usize) -> Result<&str, String> {
-        let axes = self.text(i, Field::Axes)?;
-        Ok(if axes.trim_matches(space).is_empty() {
-            "unstated"
-        } else {
-            axes
-        })
+        Ok(axes_label(self.text(i, Field::Axes)?))
     }
 
     fn matches_text(&self, i: usize, term: &str) -> Result<bool, String> {
@@ -245,7 +251,11 @@ impl Held {
             Column::Station => Field::Station,
             Column::Basis => Field::Method,
             Column::Sign => Field::Sign,
-            Column::Value => return Err("Use a numerical order for the value column".into()),
+            Column::Quantity => return self.quantity(i).map(Cow::Borrowed),
+            Column::SiUnit => return self.si_unit(i).map(Cow::Borrowed),
+            Column::Value | Column::SourceValue => {
+                return Err("Use a numerical order for the value column".into())
+            }
         };
         frame.text(i, key).map(Cow::Borrowed)
     }
@@ -294,7 +304,7 @@ impl Held {
             }
         }
         if let Some(sort) = sort {
-            if sort.column == Column::Value {
+            if [Column::Value, Column::SourceValue].contains(&sort.column) {
                 self.by_value(&mut rows, sort.direction)?;
             } else {
                 // Why: Treating an unreadable key as equal to every other key breaks the total order.
@@ -311,13 +321,21 @@ impl Held {
     }
 
     pub fn page(&self, query: &Query) -> Result<Page<'_>, String> {
+        self.project(query, |ordinal| self.published(ordinal))
+    }
+
+    pub(super) fn project<T>(
+        &self,
+        query: &Query,
+        read: impl Fn(usize) -> Result<T, String>,
+    ) -> Result<Page<'_, T>, String> {
         if !(1..=MAX_PAGE_ROWS).contains(&query.limit) {
             return Err(format!("A page must request 1 to {MAX_PAGE_ROWS} rows"));
         }
         let selection = self.select(&query.filter, query.sort)?;
         let mut rows = Vec::new();
         for ordinal in selection.iter().skip(query.offset).take(query.limit) {
-            rows.push(self.published(ordinal)?);
+            rows.push(read(ordinal)?);
         }
         Ok(Page {
             identity: &self.identity,

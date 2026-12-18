@@ -1,4 +1,4 @@
-//! Serialize the producer's exact output once, inside the capped worker.
+//! Preserve the original wire publication for the independent comparison worker.
 use serde_json::Value;
 use swbpipe_case_solving::PreviewSolverMode;
 
@@ -11,7 +11,7 @@ pub(crate) fn solve_preview_mechanics_with_mode(
     encode(&result)
 }
 
-fn encode(output: &impl serde::Serialize) -> Result<String, String> {
+pub(crate) fn encode(output: &impl serde::Serialize) -> Result<String, String> {
     serde_json::to_string(output).map_err(|error| error.to_string())
 }
 

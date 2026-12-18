@@ -108,10 +108,34 @@ async function observe(client, probe) {
       const current = await call("read_results", result);
       const state = await windowCall("read_model", input);
       check(current.current && current.state === state.state, "result on wrong revision");
+      const readings = async (model) => {
+        const basis = { ref_type: "load_case", ref_id: "tip-load" };
+        const kind = "global_nodal_displacement_y";
+        const query = { offset: 0, limit: 1, filter: { kinds: [kind], entities: ["b"] } };
+        const values = [];
+        for (const client of [windowCall, call]) {
+          const page = await client("read_result_page", packet(model, { solve, revision: 3, query }));
+          const array = await client("read_result_array", packet(model, { solve, revision: 3, basis, kind }));
+          for (const part of [page, array]) {
+            check(part.current === (model === 3) && part.identity.solve === solve &&
+              part.identity.revision === 3 && part.identity.state === state.state, "misbound result reading");
+          }
+          const item = page.rows[0];
+          check(page.total === 1 && page.rows.length === 1 && item.row.entity_ref === "b" &&
+            item.row.kind === kind && item.row.value < 0, "wrong displacement page");
+          check(array.entries.some(e => e.ordinal === item.ordinal && e.row.value === item.row.value),
+            "displacement array lost the requested row");
+          values.push(item.row.value);
+        }
+        check(values[0] === values[1], "different results across clients");
+        return values[0];
+      };
+      const displacement = await readings(3);
       const back = { ...edit.arguments, values: { force_y: { value: 1, unit: "kN" } } };
       await windowCall(edit.operation, packet(3, back));
       const old = await windowCall("read_results", result);
       check(!old.current && old.state === current.state && old.revision === 3, "old solve still current");
+      check(await readings(4) === displacement, "the prior displacement changed after the edit");
       const load = await call("read_solved_record", packet(4, { solve, revision: 3, record: "pull" }));
       check(!load.current && load.solve === solve && load.record.fields.force_y.entered.value.value === -1000,
         "lost the earlier load");

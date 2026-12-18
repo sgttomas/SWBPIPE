@@ -118,7 +118,7 @@ def pairs(names):
 
 
 def all_pairs(names):
-    """For a complete population, let the isolated reader run two value commands at once."""
+    """For a complete population, let the observer run two value commands at once."""
     if reader_pool is None:
         yield from pairs(names)
         return

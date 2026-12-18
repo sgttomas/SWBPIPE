@@ -1,0 +1,15 @@
+{
+  "name": "read_result_array",
+  "description": "Read one result kind for a solved case or combination.",
+  "handler": "result_array",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "basis": "object",
+    "kind": "text"
+  }
+}

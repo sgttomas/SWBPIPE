@@ -4,7 +4,7 @@
   const READY_MS = 15000;
   const SETTLE_MS = 15000;
 
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 25));
+  let pause = () => new Promise((resolve) => setTimeout(resolve, 25));
 
   async function until(test, limit, what) {
     const end = Date.now() + limit;
@@ -149,6 +149,15 @@
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
   }
 
+  async function displayedTable() {
+    const packet = new TextEncoder().encode(JSON.stringify({ id: "csv", request: "table", arguments: {} }));
+    const { state, revision } = await call("read_model", packet);
+    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
+    const columns = [...grid.querySelectorAll("th button")].filter(drawn).map(cell => cell.firstChild.textContent.trim());
+    const rows = [...grid.querySelectorAll("tbody tr")].filter(drawn).map(row => [...row.cells].filter(drawn).map(text));
+    return { state, revision, columns, rows, range: read("Result rows").value };
+  }
+
   function solvePanel(list) {
     const panel = list.closest('aside,[role="complementary"]');
     if (!panel || !drawn(panel)) throw Error("Progress outside the solve panel");
@@ -167,6 +176,7 @@
       if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
       if (step.choice) {
+        if (step.choice.kind === "csv") outcome.table = await displayedTable();
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
         await call("native_smoke_choose", {path: step.choice.path});
       }
@@ -205,6 +215,8 @@
 
   async function run() {
     const plan = await call("native_smoke_plan");
+    // Why: WebKit can postpone a short timer for over a second in a covered window.
+    if (plan.window === "product") pause = () => call("native_smoke_pause");
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
@@ -216,7 +228,6 @@
         session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
-        // Why: WebKit can throttle consecutive timers while the product window is covered.
         if (plan.window === "product") await call("native_smoke_log", { line: "Step " + JSON.stringify(step.id) });
         const outcome = await perform(step, session);
         report.steps.push(outcome);

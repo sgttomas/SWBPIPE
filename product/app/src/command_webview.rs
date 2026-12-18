@@ -86,7 +86,8 @@ mod tests {
 
     fn handler_commands() -> (Vec<String>, Vec<String>) {
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let list=crate::Capabilities::discover(&root.join("../crates/operations/declarations"),&root.join("services")).unwrap();
+        let list=crate::Capabilities::discover(&root.join("../crates/operations/declarations"),
+            &root.join("services"), &root.join("../crates/results/kinds")).unwrap();
         let own=list.descriptions(crate::Layer::Window).into_keys().collect();
         (own,Vec::new())
     }
@@ -168,18 +169,40 @@ mod tests {
     }
 }
 
-pub(crate) fn dispatch<R:Runtime>(invoke:Invoke<R>)->bool {
+pub(crate) fn dispatch<R: Runtime>(invoke: Invoke<R>) -> bool {
+    dispatch_with(invoke, tauri_plugin_dialog::FileDialogBuilder::blocking_save_file)
+}
+
+pub(crate) fn dispatch_with<R: Runtime>(
+    invoke: Invoke<R>,
+    show: crate::native_result_download::Show<R>,
+) -> bool {
     use tauri::Manager;
-    let view=invoke.message.webview_ref();
-    let desktop=view.state::<crate::Desktop>();
+    let view = invoke.message.webview_ref();
+    let desktop = view.state::<crate::Desktop>();
+    if desktop.opens_file_dialog(invoke.message.command()) {
+        tauri::async_runtime::spawn_blocking(move || respond(invoke, show));
+    } else {
+        respond(invoke, show);
+    }
+    true
+}
+
+fn respond<R: Runtime>(invoke: Invoke<R>, show: crate::native_result_download::Show<R>) {
+    use tauri::Manager;
+    let view = invoke.message.webview_ref();
+    let desktop = view.state::<crate::Desktop>();
     let input=match invoke.message.payload(){
         tauri::ipc::InvokeBody::Raw(raw)=>std::str::from_utf8(raw).map_err(|e|e.to_string()),
         _=>Err("Submit the original UTF-8 request bytes".to_string()),
     };
-    let reply=input.and_then(|raw|desktop.window(invoke.message.command(),raw));
+    let reply = input.and_then(|raw| {
+        desktop.window_with_chooser(invoke.message.command(), raw, &|| {
+            crate::native_result_download::choose(view.app_handle(), show)
+        })
+    });
     match reply{
         Ok(value)=>invoke.resolver.resolve(value),
         Err(reason)=>invoke.resolver.reject(reason),
     }
-    true
 }

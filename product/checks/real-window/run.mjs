@@ -250,8 +250,8 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             if (pid !== null) seen.add(pid);
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
-                actions: report?.steps?.map(({ id, tool, solve, choice }) => ({
-                  id, tool, solve, choice: failures.length ? undefined : chooser.receipt(id, choice),
+                actions: report?.steps?.map(({ id, tool, solve, choice, table }) => ({
+                  id, tool, solve, table, choice: failures.length ? undefined : chooser.receipt(id, choice),
                 })) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }

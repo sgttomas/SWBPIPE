@@ -1,0 +1,255 @@
+//! One projection supplies both the displayed table and its native CSV stream.
+use super::{frame::Field, query::axes_label, Column, Held, Identity, Query};
+use open_pipe_stress_units::{
+    canonical_unit, convert_for_dimension, unit_by_symbol, Dimension, UnitError,
+};
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+
+/// A write completes before the next data row is requested.
+pub const CSV_ROWS_PER_CHUNK: usize = 1;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplayUnits {
+    Stored,
+    Si,
+}
+
+type Header = (Column, &'static str);
+const WIDTH: usize = 11;
+
+fn headers(units: DisplayUnits) -> [Header; WIDTH] {
+    use Column::*;
+    [
+        (Quantity, "Quantity"),
+        (Entity, "Entity"),
+        (Case, "Case"),
+        (Station, "Location"),
+        (Frame, "Frame"),
+        (Component, "Component"),
+        (Value, "Value"),
+        (
+            if units == DisplayUnits::Si {
+                SiUnit
+            } else {
+                Unit
+            },
+            "Unit",
+        ),
+        (SourceValue, "Entered source"),
+        (Kind, "Kind"),
+        (Id, "ID"),
+    ]
+}
+
+#[derive(Debug, Serialize)]
+pub struct TableRow {
+    pub ordinal: usize,
+    pub cells: [String; WIDTH],
+    pub value: Option<f64>,
+    pub sign: String,
+    pub sources: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TablePage<'a> {
+    pub identity: &'a Identity,
+    pub offset: usize,
+    pub total: usize,
+    pub located: Option<usize>,
+    pub columns: [Header; WIDTH],
+    pub rows: Vec<TableRow>,
+}
+
+fn rounded(value: f64) -> String {
+    let scientific = format!("{value:.5e}");
+    let (_, exponent) = scientific.split_once('e').unwrap();
+    let power: i32 = exponent.parse().unwrap();
+    if (-4..6).contains(&power) {
+        format!("{value:.*}", (5 - power) as usize)
+    } else {
+        scientific
+    }
+}
+
+fn text_label(mut label: String) -> String {
+    // Why: A spreadsheet can interpret a label as a formula. Quote a literal leading apostrophe too.
+    let content = label.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if label.starts_with(['\'', '\t', '\n', '\r'])
+        || content.starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
+    {
+        label.insert(0, '\'');
+    }
+    label
+}
+
+fn write_line(
+    output: &mut impl Write,
+    fields: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Result<(), String> {
+    let mut line = String::new();
+    for cell in fields {
+        if !line.is_empty() {
+            line.push(',');
+        }
+        line.push('"');
+        line.push_str(&cell.as_ref().replace('"', "\"\""));
+        line.push('"');
+    }
+    line.push_str("\r\n");
+    output.write_all(line.as_bytes()).map_err(|e| e.to_string())
+}
+
+fn si_reading(
+    value: Option<f64>,
+    dimension: Dimension,
+    symbol: &str,
+) -> Result<(Option<f64>, &'static str), String> {
+    // Why: A failed conversion must refuse the whole page or export without unwinding the session lock.
+    let target =
+        canonical_unit(dimension).ok_or_else(|| UnitError::UnresolvedDimension.to_string())?;
+    let source = unit_by_symbol(symbol, dimension).map_err(|error| error.to_string())?;
+    let unit = target.definition().symbol;
+    let Some(number) = value else {
+        return Ok((None, unit));
+    };
+    let converted = convert_for_dimension(number, dimension, source, target)
+        .map_err(|error| error.to_string())?;
+    if !converted.is_finite() {
+        return Err("The converted result is outside the display range".into());
+    }
+    // Why: Adding a zero origin during a linear conversion can discard the sign of zero.
+    Ok((Some(if number == 0.0 { number } else { converted }), unit))
+}
+
+impl Held {
+    pub(super) fn quantity(&self, ordinal: usize) -> Result<&str, String> {
+        let kind = self.frame.text(ordinal, Field::Kind)?;
+        Ok(&self.kinds.get(kind)?.label)
+    }
+
+    pub(super) fn si_unit(&self, ordinal: usize) -> Result<&str, String> {
+        let kind = self.frame.text(ordinal, Field::Kind)?;
+        let unit = self.frame.text(ordinal, Field::Unit)?;
+        let physical = self.kinds.get(kind)?.unit(unit)?.physical();
+        Ok(physical
+            .and_then(canonical_unit)
+            .map_or(unit, |id| id.definition().symbol))
+    }
+
+    fn display_row(&self, ordinal: usize, units: DisplayUnits) -> Result<TableRow, String> {
+        let (row, definition, unit) = self.checked_row(ordinal)?;
+        let (value, symbol) = match (units, unit.physical()) {
+            (DisplayUnits::Si, Some(dimension)) => si_reading(row.value, dimension, &row.unit)?,
+            _ => (row.value, row.unit.as_str()),
+        };
+        let source = row
+            .value
+            .map(|n| format!("{n} {}", row.unit))
+            .unwrap_or_default();
+        let location = row
+            .metadata
+            .as_ref()
+            .map(|m| m.location.clone())
+            .unwrap_or_default();
+        let component = row
+            .metadata
+            .as_ref()
+            .map(|m| m.component.clone())
+            .unwrap_or_default();
+        let case = match &row.basis_ref {
+            Some(basis) => format!("{}:{}", basis.ref_type, basis.ref_id),
+            None => "unstated".into(),
+        };
+        let axes = row
+            .metadata
+            .as_ref()
+            .map(|m| m.coordinate_system.as_str())
+            .unwrap_or_default();
+        Ok(TableRow {
+            ordinal,
+            cells: [
+                text_label(definition.label.clone()),
+                text_label(row.entity_ref),
+                text_label(case),
+                text_label(location),
+                text_label(axes_label(axes).to_owned()),
+                text_label(component),
+                value.map(rounded).unwrap_or_default(),
+                text_label(symbol.to_owned()),
+                source,
+                text_label(row.kind),
+                text_label(row.id),
+            ],
+            value: row.value,
+            sign: definition.sign.clone(),
+            sources: row.source_result_refs,
+        })
+    }
+
+    pub fn table(&self, query: &Query, units: DisplayUnits) -> Result<TablePage<'_>, String> {
+        let page = self.project(query, |ordinal| self.display_row(ordinal, units))?;
+        Ok(TablePage {
+            identity: page.identity,
+            total: page.total,
+            offset: page.offset,
+            located: page.located,
+            columns: headers(units),
+            rows: page.rows,
+        })
+    }
+
+    /// The page viewport has no effect on the selection to save.
+    pub fn write_csv(
+        &self,
+        query: &Query,
+        units: DisplayUnits,
+        output: &mut impl Write,
+    ) -> Result<usize, String> {
+        let order = self.select(&query.filter, query.sort)?;
+        output
+            .write_all(b"\xef\xbb\xbf")
+            .map_err(|e| e.to_string())?;
+        for (key, value) in [
+            ("Solve", &self.identity.solve),
+            ("State", &self.identity.state),
+        ] {
+            write_line(output, [key, &text_label(value.clone())])?;
+        }
+        write_line(output, ["Revision", &self.identity.revision.to_string()])?;
+        write_line(output, headers(units).map(|(_, label)| label))?;
+        let mut written = 0;
+        for ordinal in order.iter() {
+            let row = self.display_row(ordinal, units)?;
+            write_line(output, row.cells)?;
+            written += 1;
+        }
+        Ok(written)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_si_conversions_return_the_reason_without_publishing_a_value() {
+        assert_eq!(
+            si_reading(Some(1.), Dimension::Tbd, "mm").unwrap_err(),
+            "dimension is unresolved"
+        );
+        assert_eq!(
+            si_reading(Some(1.), Dimension::Length, "N").unwrap_err(),
+            "N is not in the catalog for length"
+        );
+        assert_eq!(
+            si_reading(Some(f64::INFINITY), Dimension::Length, "mm").unwrap_err(),
+            "quantity must be finite, got inf"
+        );
+        assert_eq!(
+            si_reading(None, Dimension::Length, "mm").unwrap(),
+            (None, "m")
+        );
+    }
+}

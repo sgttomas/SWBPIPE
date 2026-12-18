@@ -1,0 +1,14 @@
+{
+  "name": "read_result_page",
+  "description": "Read a page at a solved revision with its total and located row.",
+  "handler": "result_page",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "query": "object"
+  }
+}

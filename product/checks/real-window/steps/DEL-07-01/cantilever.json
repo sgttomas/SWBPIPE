@@ -1,0 +1,609 @@
+{
+  "window": "product",
+  "setup": [
+    {
+      "id": "up",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "up": "+Z"
+        }
+      }
+    },
+    {
+      "id": "pressure",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "pressure_treatment": "exact_pressure_v3"
+        }
+      }
+    },
+    {
+      "id": "shear",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "shear_model": "euler_bernoulli"
+        }
+      }
+    },
+    {
+      "id": "material",
+      "operation": "create_material",
+      "arguments": {
+        "target": "material",
+        "position": 0,
+        "values": {
+          "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+          "elastic_modulus": {
+            "value": 200,
+            "unit": "GPa"
+          },
+          "poisson_ratio": {
+            "value": 0.3,
+            "unit": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "section",
+      "operation": "create_section",
+      "arguments": {
+        "target": "section",
+        "position": 0,
+        "values": {
+          "outside_diameter": {
+            "value": 200,
+            "unit": "mm"
+          },
+          "wall_thickness": {
+            "value": 10,
+            "unit": "mm"
+          },
+          "corrosion_allowance": {
+            "value": 0,
+            "unit": "mm"
+          }
+        }
+      }
+    },
+    {
+      "id": "a",
+      "operation": "create_node",
+      "arguments": {
+        "target": "a",
+        "position": 0,
+        "values": {
+          "x": {
+            "value": 0,
+            "unit": "m"
+          },
+          "y": {
+            "value": 0,
+            "unit": "m"
+          },
+          "z": {
+            "value": 0,
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "id": "b",
+      "operation": "create_node",
+      "arguments": {
+        "target": "b",
+        "position": 0,
+        "values": {
+          "x": {
+            "value": 2,
+            "unit": "m"
+          },
+          "y": {
+            "value": 0,
+            "unit": "m"
+          },
+          "z": {
+            "value": 0,
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "id": "element",
+      "operation": "connect_pipe_run",
+      "arguments": {
+        "target": "span",
+        "position": 0,
+        "values": {
+          "from_node": "a",
+          "to_node": "b",
+          "local_y_x": {
+            "value": 0,
+            "unit": "1"
+          },
+          "local_y_y": {
+            "value": 1,
+            "unit": "1"
+          },
+          "local_y_z": {
+            "value": 0,
+            "unit": "1"
+          },
+          "material": "material",
+          "section": "section"
+        }
+      }
+    },
+    {
+      "id": "support",
+      "operation": "create_support",
+      "arguments": {
+        "target": "fixed",
+        "position": 0,
+        "values": {
+          "node": "a",
+          "family": "anchor",
+          "restraints": [
+            "UX",
+            "UY",
+            "UZ",
+            "RX",
+            "RY",
+            "RZ"
+          ]
+        }
+      }
+    },
+    {
+      "id": "case",
+      "operation": "create_load_case",
+      "arguments": {
+        "target": "tip-load",
+        "position": 0,
+        "values": {
+          "category": "Invented static check",
+          "loads": [],
+          "pressure_regions": []
+        }
+      }
+    },
+    {
+      "id": "load",
+      "operation": "create_primitive_load",
+      "arguments": {
+        "target": "pull",
+        "case": "tip-load",
+        "position": 0,
+        "values": {
+          "node": "b",
+          "axes": "model",
+          "force_y": {
+            "value": -1000,
+            "unit": "N"
+          },
+          "force_z": {
+            "value": -400,
+            "unit": "N"
+          }
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "solve-reference",
+      "requirements": [],
+      "items": [
+        {
+          "item": "SOW-208",
+          "part": "solve the two-metre cantilever"
+        }
+      ],
+      "click": "Solve",
+      "solve": {
+        "job": "Job",
+        "revision": "Model revision",
+        "progress": "Progress",
+        "outcome": "Outcome for "
+      },
+      "read": "Preview",
+      "expect": "Current revision"
+    },
+    {
+      "id": "panels",
+      "requirements": [],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "retain the solved revision"
+        }
+      ],
+      "read": "Preview",
+      "expect": "Current revision",
+      "click": "Panels"
+    },
+    {
+      "id": "results",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "open the result table"
+        }
+      ],
+      "read": "Table status",
+      "expect": "Current revision",
+      "click": "Results"
+    },
+    {
+      "id": "search",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "find the signed tip displacement"
+        }
+      ],
+      "read": "Result rows",
+      "expect": "1–1 of 1",
+      "enter": {
+        "label": "Search results",
+        "text": "result:disp:b:uy"
+      }
+    },
+    {
+      "id": "quantity",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "quantity label"
+        }
+      ],
+      "read": "Quantity",
+      "expect": "Nodal displacement Y"
+    },
+    {
+      "id": "tip",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "node at loaded end"
+        }
+      ],
+      "read": "Entity",
+      "expect": "b"
+    },
+    {
+      "id": "case",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "source case"
+        }
+      ],
+      "read": "Case",
+      "expect": "load_case:tip-load"
+    },
+    {
+      "id": "frame",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "result axes"
+        }
+      ],
+      "read": "Frame",
+      "expect": "global"
+    },
+    {
+      "id": "stored",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "stored units with six significant digits"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "-0.493647 mm"
+    },
+    {
+      "id": "si",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "same displacement in SI with six significant digits"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "-0.000493647 m",
+      "select": {
+        "label": "Display units",
+        "text": "SI"
+      }
+    },
+    {
+      "id": "sign",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "displacement convention"
+        }
+      ],
+      "read": "Sign convention",
+      "expect": "Positive along model Y.",
+      "scroll": "Sign convention"
+    },
+    {
+      "id": "displacements",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "filter both nodes and three directions"
+        }
+      ],
+      "read": "Result rows",
+      "expect": "1–6 of 6",
+      "enter": {
+        "label": "Search results",
+        "text": "global_nodal_displacement_"
+      }
+    },
+    {
+      "id": "first-displacement",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "before sorting"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "0.00000 m"
+    },
+    {
+      "id": "sort",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "order the filtered table by magnitude"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "-0.000493647 m",
+      "click": "Sort by Value"
+    },
+    {
+      "id": "sort-ascending",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "show the least magnitude first"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "0.00000 m",
+      "click": "Sort by Value"
+    },
+    {
+      "id": "sort-descending",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "show the greatest magnitude first"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "-0.000493647 m",
+      "click": "Sort by Value"
+    },
+    {
+      "id": "csv-current",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Table status",
+      "expect": "Current revision"
+    },
+    {
+      "id": "csv-range",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Result rows",
+      "expect": "1–6 of 6"
+    },
+    {
+      "id": "csv-quantity",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Quantity",
+      "expect": "Nodal displacement Y"
+    },
+    {
+      "id": "csv-place",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Entity",
+      "expect": "b"
+    },
+    {
+      "id": "csv-case",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Case",
+      "expect": "load_case:tip-load"
+    },
+    {
+      "id": "csv-axes",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Filtered and sorted results"
+        }
+      ],
+      "read": "Frame",
+      "expect": "global"
+    },
+    {
+      "id": "csv-si-value",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Save in SI"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "-0.000493647 m"
+    },
+    {
+      "id": "csv-si",
+      "requirements": [
+        "REQ-043",
+        "REQ-076"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Save in SI"
+        },
+        {
+          "item": "SOW-154",
+          "part": "The person chooses and saves the prepared CSV"
+        }
+      ],
+      "click": "Save CSV",
+      "choose": {
+        "csv": "Tip SI.csv"
+      },
+      "read": "CSV save",
+      "expect": "Saved 6 rows to Tip SI.csv"
+    },
+    {
+      "id": "csv-stored-value",
+      "requirements": [
+        "REQ-043"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Save in stored units"
+        }
+      ],
+      "select": {
+        "label": "Display units",
+        "text": "Stored"
+      },
+      "read": "Shown value",
+      "expect": "-0.493647 mm"
+    },
+    {
+      "id": "csv-stored",
+      "requirements": [
+        "REQ-043",
+        "REQ-076"
+      ],
+      "items": [
+        {
+          "item": "SOW-112",
+          "part": "Save in stored units"
+        },
+        {
+          "item": "SOW-154",
+          "part": "The person chooses and saves the prepared CSV"
+        }
+      ],
+      "click": "Save CSV",
+      "choose": {
+        "csv": "Tip stored.csv"
+      },
+      "read": "CSV save",
+      "expect": "Saved 6 rows to Tip stored.csv"
+    }
+  ]
+}

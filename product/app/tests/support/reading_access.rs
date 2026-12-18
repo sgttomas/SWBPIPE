@@ -1,0 +1,295 @@
+//! The temporary observation build runs this test through the same worker and native session.
+use super::{solve, support::*};
+use std::{
+    collections::BTreeMap,
+    io::{self, Write},
+};
+use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
+use swbpipe_results::reader::{
+    Basis, CSV_ROWS_PER_CHUNK, Column, Direction, DisplayUnits, Filter, Held, Query, Sort,
+    observed::{self, Read},
+};
+
+const PAGE: usize = 4;
+
+fn page(offset: usize) -> Query {
+    Query {
+        offset,
+        limit: PAGE,
+        filter: Filter::default(),
+        sort: None,
+        locate: None,
+    }
+}
+
+fn allowed(reads: &[Read], requested: &[usize], keys: &[&str]) -> bool {
+    let mut rows = Vec::new();
+    let mut numbers = Vec::new();
+    for event in reads {
+        match *event {
+            Read::Row(i) => rows.push(i),
+            Read::Number(i) => {
+                if !keys.contains(&"value") && !requested.contains(&i) {
+                    return false;
+                }
+                numbers.push(i);
+            }
+            Read::Field(i, key) => {
+                if !requested.contains(&i) && !observed::allowed(key, keys) {
+                    return false;
+                }
+            }
+            Read::Written => return false,
+        }
+    }
+    rows == requested && requested.iter().all(|i| numbers.contains(i))
+}
+
+fn check_page(data: &Held, query: &Query, keys: &[&str]) {
+    let answer = data.page(query).unwrap();
+    let expected: Vec<_> = answer.rows.iter().map(|p| p.ordinal).collect();
+    assert!(!expected.is_empty() && expected.len() <= PAGE && expected.len() < data.len());
+    let observations = observed::events();
+    assert!(
+        allowed(&observations, &expected, keys),
+        "{query:?} {observations:?}"
+    );
+    let mut extra = observations;
+    let absent = (0..data.len()).find(|i| !expected.contains(i)).unwrap();
+    extra.push(Read::Row(absent));
+    assert!(!allowed(&extra, &expected, keys));
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let displayed = data.table(query, units).unwrap();
+        assert_eq!(
+            displayed
+                .rows
+                .iter()
+                .map(|cell| cell.ordinal)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        let reads = observed::events();
+        assert!(
+            allowed(&reads, &expected, keys),
+            "{query:?} {units:?} {reads:?}"
+        );
+    }
+}
+
+fn check_reads(data: &Held, places: &BTreeMap<(String, String, String), Vec<usize>>) {
+    let count = data.len();
+    assert!(count > PAGE * 3);
+    assert!(allowed(&observed::events(), &[], &[]));
+    for offset in [0, count / 2, count - PAGE] {
+        check_page(data, &page(offset), &[]);
+    }
+    let mut order = page(1);
+    order.sort = Some(Sort {
+        column: Column::Value,
+        direction: Direction::Descending,
+    });
+    check_page(data, &order, &["unit", "value"]);
+    order.sort = Some(Sort {
+        column: Column::Entity,
+        direction: Direction::Ascending,
+    });
+    check_page(data, &order, &["entity"]);
+    let mut filter = page(0);
+    filter.filter.entities.push("tip".into());
+    check_page(data, &filter, &["entity"]);
+    let mut search = page(0);
+    search.filter.text = " TiP ".into();
+    check_page(
+        data,
+        &search,
+        &[
+            "id",
+            "kind",
+            "entity",
+            "unit",
+            "value",
+            "basis",
+            "case",
+            "component",
+            "axes",
+            "station",
+            "method",
+            "sign",
+            "sources",
+        ],
+    );
+
+    for ((ty, name, kind), expected) in places {
+        let entries = data.array(&Basis::new(ty, name), kind).unwrap();
+        assert_eq!(entries.identity, data.identity());
+        assert_eq!(
+            entries
+                .entries
+                .iter()
+                .map(|item| item.ordinal)
+                .collect::<Vec<_>>(),
+            *expected
+        );
+        assert!(expected.len() < count);
+        assert!(allowed(&observed::events(), expected, &[]));
+    }
+    // Why: Eager conversion violates the read bound even if the extra rows never reach the window.
+    let converted: Vec<_> = (0..count)
+        .step_by(PAGE)
+        .flat_map(|at| data.table(&page(at), DisplayUnits::Stored).unwrap().rows)
+        .collect();
+    assert_eq!(converted.len(), count);
+    let eager = observed::events();
+    assert!(!allowed(&eager, &[], &[]));
+    data.page(&page(0)).unwrap();
+    let mut eager = eager;
+    eager.extend(observed::events());
+    assert!(!allowed(&eager, &[0, 1, 2, 3], &[]));
+}
+
+#[derive(Default)]
+struct Output {
+    lines: usize,
+    last: u8,
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // Why: This fixture has no embedded line breaks, so CRLF marks each completed write.
+        let n = bytes.len().min(13);
+        for &byte in &bytes[..n] {
+            if (self.last, byte) == (b'\r', b'\n') {
+                self.lines += 1;
+                if self.lines > 4 {
+                    observed::written();
+                }
+            }
+            self.last = byte;
+        }
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Delayed {
+    first: usize,
+    output: Output,
+    pending: Vec<u8>,
+}
+
+impl Write for Delayed {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.first == 1 && self.output.lines < 5 {
+            self.output.write_all(bytes)?;
+        } else {
+            self.pending.extend_from_slice(bytes);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.output.write_all(&self.pending)?;
+        self.pending.clear();
+        Ok(())
+    }
+}
+
+fn bounded(events: impl IntoIterator<Item = Read>, expected: usize) -> bool {
+    let (mut read, mut written) = (0, 0);
+    for event in events {
+        match event {
+            Read::Row(_) => read += 1,
+            Read::Written => written += 1,
+            _ => continue,
+        }
+        if written > read || read - written > CSV_ROWS_PER_CHUNK {
+            return false;
+        }
+    }
+    read == expected && written == expected
+}
+
+fn stream(data: &Held, query: &Query, expected: usize) {
+    assert!(expected > 2 * PAGE && expected > 2 * CSV_ROWS_PER_CHUNK);
+    for units in [DisplayUnits::Stored, DisplayUnits::Si] {
+        let mut output = Output::default();
+        assert_eq!(data.write_csv(query, units, &mut output).unwrap(), expected);
+        assert_eq!(output.lines, expected + 4);
+        let events = observed::events();
+        assert!(bounded(events.iter().copied(), expected));
+        // Why: An early first row alone cannot establish a bounded stream.
+        for first in [0, 1] {
+            let mut delayed = Delayed {
+                first,
+                output: Output::default(),
+                pending: Vec::new(),
+            };
+            assert_eq!(
+                data.write_csv(query, units, &mut delayed).unwrap(),
+                expected
+            );
+            assert_eq!(delayed.output.lines, first * 5);
+            delayed.flush().unwrap();
+            assert_eq!(delayed.output.lines, expected + 4);
+            assert!(!bounded(observed::events(), expected));
+        }
+    }
+}
+
+#[test]
+fn one_worker_frame_supplies_limited_reads_and_a_bounded_stream() {
+    let catalog = catalogue();
+    let session = start(&catalog, properties());
+    command(&session, None, "apply_changes", &construction()).unwrap();
+    let (revision, model) = session.current();
+    let original = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
+    let count = original.results.len();
+    let mut places = BTreeMap::new();
+    let mut global = 0;
+    for (i, row) in original.results.iter().enumerate() {
+        if let Some(reference) = &row.basis_ref {
+            let key = (
+                reference.ref_type.clone(),
+                reference.ref_id.clone(),
+                row.kind.clone(),
+            );
+            places.entry(key).or_insert_with(Vec::new).push(i);
+        }
+        if row.entity_ref == "root" || row.entity_ref == "tip" {
+            global += 1;
+        }
+    }
+    assert!(!places.is_empty());
+    observed::begin(original.results.iter().map(|row| row.value.to_bits()));
+    drop(original);
+    let id = solve(&session, revision);
+    let result = session.solved(&id, revision).unwrap();
+    result.check_storage();
+    assert!(observed::events().is_empty());
+    let kinds =
+        swbpipe_results::reader::Kinds::discover(&root().join("../crates/results/kinds")).unwrap();
+    result
+        .with_reader(Arc::new(kinds), |data| {
+            assert_eq!(data.len(), count);
+            assert_eq!(data.identity().solve, id);
+            assert_eq!(data.identity().revision, revision);
+            assert_eq!(data.identity().state, model.state_id());
+            check_reads(data, &places);
+            let mut selected = page(0);
+            selected.filter.entities = vec!["root".into(), "tip".into()];
+            assert!(count > global);
+            stream(data, &selected, global);
+            stream(data, &page(0), count);
+            Ok(())
+        })
+        .unwrap();
+    result.check_storage();
+    assert!(observed::samples() > count);
+    observed::end();
+    println!(
+        "Observed one worker frame, {count} rows, {} arrays and streams of {global} and {count} rows",
+        places.len()
+    );
+}

@@ -28,6 +28,14 @@ def population(earlier, rows):
         "src/tokens.css", "scripts/generate-tokens.mjs")]
     menu = {name for name in earlier if name.startswith(FEATURES + "workspace/contextMenu/")}
     solve = {name for name in earlier if name.startswith(FEATURES + "solve/")}
+    results = ("ResultsPanel", "NativeResultsPanel", "resultSort", "resultsNavigator")
+    if any(name not in rows["P-37a"] for name in (*results, "result-export/")):
+        raise ValueError("Check the earlier result table allocation")
+    tables = {name for name in earlier if name.startswith(FEATURES + "results/")
+              and Path(name).name.split(".")[0] in results}
+    writers = {name for name in earlier if name.startswith(FEATURES + "result-export/")}
+    if (len(tables), len(writers)) != (13, 26):
+        raise ValueError("Check the results table and CSV populations")
     summaries = {name for name in earlier if name.startswith(FEATURES + "results/") and Path(name).name.startswith(SUMMARIES)}
     if not set(names) <= earlier.keys() or (len(menu), len(solve), len(summaries)) != (5, 13, 11):
         raise ValueError("Check the earlier file populations")
@@ -37,7 +45,7 @@ def population(earlier, rows):
         if not matches:
             raise ValueError("No earlier files for excluded panel " + folder)
         excluded.update(matches)
-    return set(names) | menu | solve, excluded
+    return set(names) | menu | solve | tables | writers, excluded
 
 
 def sources(root, head, path):

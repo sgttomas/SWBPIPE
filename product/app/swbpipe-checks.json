@@ -44,6 +44,7 @@
         "product/app/services/**",
         "product/app/index.ts",
         "product/crates/operations/declarations/**",
+        "product/crates/results/kinds/**",
         "product/checks/native_client.py"
       ],
       "output": "product/app/generated/client"
@@ -59,6 +60,7 @@
       ],
       "inputs": [
         "product/app/**",
+        "product/crates/results/kinds/**",
         "product/tsconfig.json",
         "product/Cargo.toml",
         "product/Cargo.lock",

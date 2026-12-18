@@ -30,7 +30,8 @@ revision=request[-1]
 source.read(request[-2])
 os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
 assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
-os.write(1,struct.pack('<4s3Q',b'RSLT',2,0,revision)+b'{}')
+frame=struct.pack('<8sIIQI4s',b'SWBROW02',0,8,32,2,b'{}')
+os.write(1,struct.pack('<4s3Q',b'RSLT',len(frame),0,revision)+frame)
 "#,
         ]);
         Ok(cmd)
@@ -54,6 +55,53 @@ fn build(list: &Capabilities, jobs: SolveJobRegistry) -> Session<'_, ()> {
 
 fn packet(args: Value) -> String {
     request(args, 2).to_string()
+}
+
+#[test]
+fn publication_keeps_component_provenance_and_refuses_a_short_grant_and_nonfinite_values() {
+    use crate::publication;
+    use swbpipe_case_solving::{ComponentBody, PreviewSolverMode, solve_straight_model};
+    use swbpipe_results::reader::{Builder, Held, Identity, Query};
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    let (revision, model) = session.current();
+    let mut output = solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap();
+    let index = output
+        .results
+        .iter()
+        .position(|row| row.kind.contains("stress"))
+        .unwrap();
+    let original = output.results[index].clone();
+    output.results[index].component_body = Some(ComponentBody {
+        component_ref: "body-2".to_owned(),
+        stiffness_scale: 4.25,
+        section_role: "reference_pipe_section",
+    });
+    let full = publication::encode(output.clone(), usize::MAX).unwrap();
+    assert!(publication::encode(output.clone(), 0).is_err());
+    assert!(publication::encode(output.clone(), full.len() - 1).is_err());
+    let exact = publication::encode(output.clone(), full.len()).unwrap();
+    assert_eq!(exact, full);
+    let address = exact.as_ptr();
+    let frame = publication::receive(exact).unwrap();
+    assert_eq!(frame.bytes().as_ptr(), address);
+    let key = Identity {
+        solve: "trial".into(),
+        revision,
+        state: model.state_id(),
+    };
+    let held = Held::new(key, frame, list.kinds.clone()).unwrap();
+    let query: Query = serde_json::from_value(json!({"offset":index,"limit":1})).unwrap();
+    let row = held.page(&query).unwrap().rows.pop().unwrap().row;
+    assert_eq!(row.value.unwrap().to_bits(), original.value.to_bits());
+    assert_eq!(json!(row), json!(output.results[index]));
+    output.results[index].value = f64::NAN;
+    assert!(publication::encode(output, usize::MAX).is_err());
+    assert!(publication::receive(Builder::new(0).unwrap().finish().unwrap()).is_err());
+    for name in ["read_model", "read_result_array"] {
+        let malformed = packet(json!({"query":{"limit":1}}));
+        assert!(session.window(name, &malformed).is_err());
+    }
 }
 
 fn solve(s: &Session<'_, ()>) -> String {
@@ -120,6 +168,102 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
 }
 
 #[test]
+fn only_the_result_export_uses_the_native_dialog() {
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    for name in list.descriptions(Layer::Window).keys() {
+        assert_eq!(
+            session.opens_file_dialog(name),
+            name == "save_result_table",
+            "{name}"
+        );
+    }
+    assert!(!session.opens_file_dialog("unlisted"));
+}
+
+#[test]
+fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
+    use crate::command_webview::{dispatch_with, main_webview_only};
+    use crate::native_dispatch_tests::dispatch;
+    use crate::native_result_download::choose;
+    use std::sync::OnceLock;
+    use std::thread::{self, ThreadId};
+    use tauri::ipc::InvokeBody;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_dialog::FilePath;
+
+    let list = Box::leak(Box::new(Capabilities::installed().unwrap()));
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let session = build(list, jobs);
+    let rx = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    let other = solve(&session);
+    assert_eq!(outcome(&rx, &other)["state"], "completed");
+    let args = json!({"solve":id, "revision":2, "query":{"offset":0,"limit":8},"units":"stored"});
+    let page = session
+        .window("prepare_result_table", &packet(args))
+        .unwrap();
+    let choice = json!({"solve":id, "revision":2, "selection":page["selection"]});
+    let plan = session.state().table.selected(&choice).unwrap();
+    let wrong = session.solved(&other, 2).unwrap();
+    let refusal = plan.save(&wrong, list.kinds.clone(), &session.0.csv, || {
+        panic!("wrong solve")
+    });
+    assert_eq!(
+        refusal.unwrap_err(),
+        "The solve no longer matches the table"
+    );
+
+    static DISPATCH: OnceLock<ThreadId> = OnceLock::new();
+    static PICKER: OnceLock<ThreadId> = OnceLock::new();
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(session)
+        .invoke_handler(main_webview_only(|invoke| {
+            DISPATCH.set(thread::current().id()).unwrap();
+            dispatch_with(invoke, |_| {
+                PICKER.set(thread::current().id()).unwrap();
+                None
+            })
+        }))
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let input = InvokeBody::Raw(packet(choice).into_bytes());
+    assert_eq!(
+        dispatch(&window, "save_result_table", input).unwrap(),
+        Value::Null
+    );
+
+    // Why: Waiting for the chooser on the dispatch thread can freeze the window.
+    assert_ne!(DISPATCH.get().unwrap(), PICKER.get().unwrap());
+
+    let selected = choose(app.handle(), |builder| {
+        // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
+        let dialog = format!("{builder:?}");
+        assert!(dialog.contains(r#"title: Some("Save results as CSV")"#));
+        assert!(dialog.contains(r#"file_name: Some("results.csv")"#));
+        assert!(dialog.contains(r#"filters: [Filter { name: "CSV", extensions: ["csv"] }]"#));
+        Some(FilePath::Path("/chosen.csv".into()))
+    });
+    assert_eq!(
+        selected.unwrap().unwrap(),
+        std::path::Path::new("/chosen.csv")
+    );
+    let remote = FilePath::Url("https://invalid.invalid/results.csv".parse().unwrap());
+    let expected = remote.into_path().unwrap_err().to_string();
+    let result = choose(app.handle(), |_| {
+        Some(FilePath::Url(
+            "https://invalid.invalid/results.csv".parse().unwrap(),
+        ))
+    });
+    assert_eq!(result.unwrap_err(), expected);
+}
+
+#[test]
 fn report_identity_and_result_custody_are_checked_before_reading_a_source_record() {
     let list = Capabilities::installed().unwrap();
     let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
@@ -127,7 +271,23 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     let rx = s.subscribe();
     let id = solve(&s);
     assert_eq!(outcome(&rx, &id)["state"], "completed");
-    assert_eq!(s.solved(&id, 2).unwrap().text, "{}");
+    assert_eq!(s.solved(&id, 2).unwrap().context(), "{}");
+    let result = s.solved(&id, 2).unwrap();
+    let basis = json!({"ref_type":"load_case","ref_id":"case"});
+    assert_eq!(
+        crate::publication::read(
+            &result,
+            true,
+            &list.kinds,
+            Handler::ResultArray,
+            &json!({"basis":basis, "kind":3})
+        )
+        .unwrap_err(),
+        "Name a result kind"
+    );
+    let bad = packet(json!({"solve":id,"revision":2,"query":{"offset":0,"limit":8,"locate":1}}))
+        .replace("\"limit\":8", "\"limit\":8.0000000000000000000000000001");
+    assert!(s.window("read_result_page", &bad).is_err());
     let read = packet(json!({"solve":id,"record":"missing","revision":2}));
     assert!(
         s.window("read_solved_record", &read)
@@ -146,6 +306,35 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         "Result belongs to a different revision"
     );
     s.state().solved.insert(id.clone(), 2);
+    s.0.events
+        .lock()
+        .unwrap()
+        .sources
+        .insert(id.clone(), blank());
+    let query = json!({"solve":id,"revision":2,"query":{"offset":0,"limit":1}});
+    let mut table = query.clone();
+    table["units"] = json!("si");
+    assert_eq!(
+        s.window("prepare_result_table", &packet(table))
+            .unwrap_err(),
+        "Result belongs to a different model state"
+    );
+    assert_eq!(
+        s.window("read_result_page", &packet(query)).unwrap_err(),
+        "Result belongs to a different model state"
+    );
+    for (name, args) in [
+        (
+            "read_solved_record",
+            json!({"solve":id,"revision":2,"record":"a"}),
+        ),
+        ("read_results", json!({"solve":id,"revision":2})),
+    ] {
+        assert_eq!(
+            s.window(name, &packet(args)).unwrap_err(),
+            "Result belongs to a different model state"
+        );
+    }
     s.0.events.lock().unwrap().sources.remove(&id);
     let err = s
         .window("read_results", &packet(json!({"solve":id,"revision":2})))
@@ -359,9 +548,12 @@ fn a_bad_draft_or_an_exhausted_draft_revision_cannot_create_an_edit() {
     let limit = include_str!("../../../crates/operations/tests/fixtures/contributions/limit.json");
     let sample: Value = serde_json::from_str(limit).unwrap();
     operations.insert("test.json".into(), limit.to_string());
-    let list =
-        Capabilities::from_bundle([operations, resources::read(&root.join("services")).unwrap()])
-            .unwrap();
+    let kinds = resources::read(&root.join("../crates/results/kinds")).unwrap();
+    let list = Capabilities::from_bundle(
+        [operations, resources::read(&root.join("services")).unwrap()],
+        kinds.into_values().collect(),
+    )
+    .unwrap();
     let open = |valid| {
         Session::open(
             &list,
