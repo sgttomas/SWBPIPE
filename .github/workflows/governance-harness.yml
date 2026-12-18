@@ -37,6 +37,9 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
+          # Only candidate events can select document verification. Push and dispatch still check every changed name.
+          sparse-checkout: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '/tools/' || '' }}
+          sparse-checkout-cone-mode: false
       # Warrant: CON-04: Run routing and document validation with the supported Python interpreter.
       - uses: actions/setup-python@v6
         with:
