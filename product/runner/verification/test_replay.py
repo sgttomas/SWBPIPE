@@ -314,7 +314,10 @@ class ResultReaderTests(unittest.TestCase):
                 generate.private_models(root / "omitted", fresh)
 
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
-        selected = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+        selected = ("product/app/src/native_replay_tests.rs", "product/app/tests/support/published.rs",
+                    "product/app/src/session/recorded_pages.rs", "product/reference/browser/readback.py",
+                    "product/runner/verification/worker.py",
+                    "product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
                     "product/runner/verification/replay.py",
                     "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
         for path in selected:

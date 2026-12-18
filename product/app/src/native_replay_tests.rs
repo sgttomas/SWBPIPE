@@ -543,6 +543,7 @@ fn translated_request_comparison() {
                 }
             }
         };
+        let mut opened = false;
         let reply = if let Some(oracle) = &reference {
             let check =
                 LinearStaticPreviewRequest::solve_input_checks_value(request.as_ref().clone());
@@ -553,10 +554,13 @@ fn translated_request_comparison() {
                     let session =
                         Session::translated(&list, Arc::clone(&request), revision, native.clone())
                             .unwrap();
-                    solve_open_model(&session, revision, &mode)
+                    let answer = solve_open_model(&session, revision, &mode);
+                    opened = true;
+                    answer
                 },
                 || start_comparison(native.clone())(),
             );
+            assert_eq!(opened, check.is_ok());
             let published = match (actual, original()) {
                 (Ok(saved), Ok(prior)) => {
                     let text = published::compare(&saved, prior.context(), kinds.clone());
@@ -580,7 +584,15 @@ fn translated_request_comparison() {
                 .context()
                 .to_owned()
         };
-        println!("SWBPIPE_OBSERVATION {revision} {reply}");
+        let route = if typed {
+            "typed"
+        } else if opened {
+            "session"
+        } else {
+            "refusal"
+        };
+        // Why: The observer must distinguish a session solve from a direct refusal without changing result bytes.
+        println!("SWBPIPE_OBSERVATION {revision} {route}\t{reply}");
         std::io::stdout().flush().unwrap();
         messages += 1;
     }

@@ -86,12 +86,14 @@ impl<'a> Session<'a, ()> {
         revision: u64,
         jobs: SolveJobRegistry,
     ) -> Result<Self, String> {
-        use serde::Deserialize;
         use swbpipe_case_solving::LinearStaticPreviewRequest;
         use swbpipe_model_records::binary64::engineering::Canonical;
 
-        // Why: A captured solver model may have no editable project representation.
-        LinearStaticPreviewRequest::deserialize(input.as_ref()).map_err(|e| e.to_string())?;
+        if revision == 0 {
+            return Err("A translated model requires a positive revision".into());
+        }
+        // Why: Serde alone can accept a positional record where the public solver requires an object.
+        LinearStaticPreviewRequest::solve_input_checks_value(input.as_ref().clone())?;
         let state = Canonical::parse(&input.to_string())?.sha256();
         let model = Translation {
             request: input,

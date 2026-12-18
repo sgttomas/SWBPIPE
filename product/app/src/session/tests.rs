@@ -151,6 +151,25 @@ fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
     let mut invalid = original.clone();
     invalid["model"]["nodes"] = json!(false);
     assert!(Session::translated(&list, Arc::new(invalid), 17, jobs()).is_err());
+    let mut positional = original.clone();
+    let node = &mut positional["model"]["nodes"][0];
+    *node = json!([node["id"], node["position"]]);
+    let refusal = swbpipe_case_solving::LinearStaticPreviewRequest::solve_input_checks_value(
+        positional.clone(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        Session::translated(&list, Arc::new(positional), 17, jobs())
+            .err()
+            .unwrap(),
+        refusal
+    );
+    assert_eq!(
+        Session::translated(&list, Arc::new(original.clone()), 0, jobs())
+            .err()
+            .unwrap(),
+        "A translated model requires a positive revision"
+    );
 
     let registry = jobs().process(Arc::new(CheckInput(original.to_string())));
     let session = Session::translated(&list, Arc::new(original), 17, registry).unwrap();
