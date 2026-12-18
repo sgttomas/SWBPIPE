@@ -246,6 +246,11 @@ fn exhausted_counters_cannot_wrap_or_publish_partial_edits() {
     edit["expected"]["model"] = json!(u64::MAX);
     let problem = s.window("apply_changes", &edit.to_string()).unwrap_err();
     assert!(problem.contains("No further revision"), "{problem}");
+    let undo = request(json!({}), u64::MAX);
+    let problem = s.window("undo", &undo.to_string()).unwrap_err();
+    assert!(problem.contains("No further revision"), "{problem}");
+    assert!(s.state().editor.steps().next().unwrap().applied);
+    assert_eq!(s.current().0, u64::MAX);
     assert_eq!(s.current().1.stored(), before.stored());
     assert!(rx.try_recv().is_err());
 }
@@ -259,6 +264,21 @@ fn malformed_service_arguments_cannot_be_reinterpreted_by_a_handler() {
     for (handler, args, expected) in [
         (Handler::Weight, json!({}), "Name the pipes in the plan"),
         (Handler::Batch, json!({}), "Supply a batch of changes"),
+        (
+            Handler::UndoChange,
+            json!({}),
+            "Supply the history step number",
+        ),
+        (
+            Handler::RedoChange,
+            json!({}),
+            "Supply the history step number",
+        ),
+        (
+            Handler::UndoRequest,
+            json!({}),
+            "Supply the history step number",
+        ),
         (Handler::Solve, json!({}), "Missing mode"),
         (Handler::Status, json!({}), "Missing solve"),
         (Handler::Stop, json!({}), "Missing session"),

@@ -1,0 +1,12 @@
+{
+  "name": "undo_change",
+  "description": "Undo one applied step and keep later independent edits.",
+  "handler": "undo_change",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "step": "integer"
+  }
+}

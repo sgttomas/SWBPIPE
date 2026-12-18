@@ -1,0 +1,10 @@
+{
+  "name": "undo",
+  "description": "Undo the last applied step. A batch stays together.",
+  "handler": "undo",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {}
+}

@@ -37,6 +37,7 @@ const launches = [
   { ending: "quit", edit: true, discard: true },
   { ending: "quit", edit: true, discard: true, action: "window" },
   { ending: "quit", solve: fixture, discard: true },
+  { ending: "quit", history: fixture, discard: true },
 ];
 for (const [index, scenario] of launches.entries()) {
   const base = mkdtempSync(join(realpathSync(tmpdir()), "native-start-"));
@@ -46,10 +47,10 @@ for (const [index, scenario] of launches.entries()) {
     const result = await judgedLaunch({ ...trial, limitMs: 30000 });
     assert.deepEqual(result.failures, [], JSON.stringify(result));
     assert.equal(result.report.title, "SWBPIPE");
-    if (plan.solve) {
+    if (plan.solve || plan.history) {
       assert.ok(Number.isInteger(result.report.worker) && result.report.worker > 0);
       assert.notEqual(result.report.worker, result.pid);
-      assert.equal(result.report.revision, 4);
+      assert.equal(result.report.revision, plan.history ? 8 : 4);
     }
     assert.equal(result.report.node, scenario.edit ? node.example.target : undefined);
   } finally {

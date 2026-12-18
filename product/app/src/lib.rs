@@ -19,7 +19,7 @@ pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJo
 mod session;
 mod views;
 mod wire;
-pub use session::{Assistant, Binding, Bindings, RequestKey, Session};
+pub use session::{Assistant, Binding, Bindings, Checkpoint, RequestKey, Session};
 
 mod close_command;
 mod command_webview;

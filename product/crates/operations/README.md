@@ -138,7 +138,7 @@ Each affected model record has a before and an after snapshot in the
 receipt, with its position in that state. Creation has no before snapshot.
 Deletion has no after snapshot. A deleted record's original attributes
 remain in its before snapshot. The project is outside the record list
-and has no position. The editor does not keep a change history. The original record attribution
+and has no position. The original record attribution
 and the entries' marks are separate. Confirming a field preserves the
 creator of the record.
 
@@ -146,6 +146,55 @@ The [cantilever trial](tests/record_authoring.rs) starts with project
 choices alone, builds and reopens a complete run, solves it and reverses
 one force. It exercises individual edits and an atomic batch for both
 authors.
+
+## Undo and redo
+
+The [native session](../../app/README.md) wraps its open editor in
+`editor::History`. A successful application receives the next step number,
+starting at one. One batch takes one number even when it edits both
+documents. Checking a proposed change or refusing a call leaves the
+history untouched.
+
+Use `steps` to inspect the original authors, request identities, targets
+and current state of the steps. Use `affected` to identify the documents
+whose revisions a history call needs. The session checks these revisions
+under the same lock as the call to `travel`.
+
+- `Undo` takes back the most recent applied step. `Redo` restores the
+  most recent undo, including a group. An independent new edit leaves
+  that group available.
+- `UndoStep` and `RedoStep` address one step by number. Redoing one
+  member of a group removes just that member from the group.
+- `UndoRequest` takes the number of any step of an assistant request.
+  It undoes all remaining applied steps of that request, including steps
+  in the other open document. The session distinguishes repeated request
+  names by session and sequence. A person's steps stay separate.
+
+History reconstructs private documents from the opening editor and the
+retained typed edits in their original order. It reuses the original
+selected library entries and decoded import data. A carried value needs
+the same source record and field with the same stored value. An offer
+must still supply the same value. Its original proposal identity stays
+with it even when unrelated edits change the current model hash. An insertion
+follows its nearest surviving predecessor. Independent additions and
+removals can share a case or line while retaining the relative order of
+the other members.
+
+For the second document, the editor records which step last wrote each
+value before applying a batch. Undo and redo check those dependencies
+before replaying each retained step. By default one target identifies
+one value. A provider that stores several independent values on one
+target implements `Document::history_key`. Use one stable key for the
+value and every operation that edits, annotates or confirms it. Use
+separate keys for independent values. This prevents a later confirmation
+from attaching to an earlier or different value.
+
+An incompatible dependency refuses the entire move. Resolve the named
+step first, then retry. The movement reports its caller separately from
+the original changes. Undo and redo preserve the attribution on each
+value, including pending marks, confirmations and notes. The
+[history tests](tests/history.rs) exercise each installed operation's
+example through both writers and both history callers.
 
 ## Load inputs
 

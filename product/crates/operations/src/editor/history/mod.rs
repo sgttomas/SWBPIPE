@@ -1,0 +1,364 @@
+//! Applied editor transactions and selective undo on the native side.
+mod replay;
+
+use super::{Change, Document, Editor, Model};
+use open_pipe_stress_canonical_json::model::Author;
+use replay::Input;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+// Why: Validated records contain only finite quantities. Their stored spelling distinguishes the two zeros.
+pub(super) fn identical<T: Serialize>(a: T, b: T) -> bool {
+    serde_json::to_vec(&a).unwrap() == serde_json::to_vec(&b).unwrap()
+}
+
+/// Distinguishes separate sessions or repeated uses of the same request name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RequestScope {
+    pub session: String,
+    pub sequence: u64,
+}
+
+/// Step numbers are one-based and never reused within a history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Travel {
+    Undo,
+    Redo,
+    UndoStep(u64),
+    RedoStep(u64),
+    UndoRequest(u64),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Documents {
+    pub model: bool,
+    pub pack: bool,
+}
+
+impl Documents {
+    fn include(&mut self, changes: &[Change]) {
+        for change in changes {
+            if change.records.is_empty() {
+                self.pack = true;
+            } else {
+                self.model = true;
+            }
+        }
+    }
+}
+
+/// A description of a step without any of the model snapshots.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct StepInfo<'a> {
+    pub step: u64,
+    pub applied: bool,
+    pub author: Author,
+    pub request: &'a str,
+    pub scope: Option<&'a RequestScope>,
+    pub documents: Documents,
+    pub changes: Vec<EditInfo<'a>>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct EditInfo<'a> {
+    pub id: &'a str,
+    pub operation: &'a str,
+    pub target: &'a str,
+}
+
+/// The initiating actor and request are separate from the original changes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Movement {
+    pub author: Author,
+    pub request: String,
+    pub redo: bool,
+    pub steps: Vec<u64>,
+    pub documents: Documents,
+    pub changes: Vec<Change>,
+}
+
+struct Transaction {
+    scope: Option<RequestScope>,
+    changes: Vec<Change>,
+    inputs: Vec<Input>,
+    dependencies: BTreeMap<(String, String), Dependency>,
+}
+
+struct Dependency {
+    previous: Option<usize>,
+    input: String,
+}
+
+impl Transaction {
+    fn same_request(&self, other: &Self) -> bool {
+        let first = &self.changes[0];
+        let second = &other.changes[0];
+        first.author == second.author
+            && first.request == second.request
+            && self.scope == other.scope
+    }
+}
+
+#[derive(Clone)]
+struct Step {
+    applied: bool,
+    transaction: Arc<Transaction>,
+}
+
+/// An in-memory checkpoint includes both documents, the applied steps and the redo groups.
+#[derive(Clone)]
+pub struct History<'a, D> {
+    opening: Arc<Editor<'a, D>>,
+    current: Editor<'a, D>,
+    steps: Vec<Step>,
+    redo: Vec<Vec<usize>>,
+}
+
+impl<'a, D: Document> History<'a, D> {
+    pub fn new(editor: Editor<'a, D>) -> Self {
+        Self {
+            opening: Arc::new(editor.clone()),
+            current: editor,
+            steps: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
+    pub fn model(&self) -> &Model {
+        self.current.model()
+    }
+
+    pub fn other(&self) -> &D {
+        self.current.other()
+    }
+
+    pub fn steps(&self) -> impl DoubleEndedIterator<Item = StepInfo<'_>> {
+        self.steps.iter().enumerate().map(|(i, entry)| {
+            let original = &entry.transaction;
+            let mut documents = Documents::default();
+            documents.include(&original.changes);
+            StepInfo {
+                step: number(i),
+                applied: entry.applied,
+                author: original.changes[0].author,
+                request: &original.changes[0].request,
+                scope: original.scope.as_ref(),
+                documents,
+                changes: original
+                    .changes
+                    .iter()
+                    .map(|change| EditInfo {
+                        id: &change.id,
+                        operation: &change.operation,
+                        target: &change.target,
+                    })
+                    .collect(),
+            }
+        })
+    }
+
+    pub fn check(&self, author: Author, request: &str, text: &str) -> Result<Vec<Change>, String> {
+        self.current.check(author, request, text)
+    }
+
+    pub fn apply(
+        &mut self,
+        author: Author,
+        request: &str,
+        text: &str,
+    ) -> Result<Vec<Change>, String> {
+        self.commit(author, request, None, text)
+    }
+
+    pub fn apply_assistant(
+        &mut self,
+        scope: RequestScope,
+        request: &str,
+        text: &str,
+    ) -> Result<Vec<Change>, String> {
+        if scope.session.trim().is_empty() || scope.sequence == 0 {
+            return Err("Identify the assistant session and request sequence".into());
+        }
+        self.commit(Author::Assistant, request, Some(scope), text)
+    }
+
+    fn commit(
+        &mut self,
+        author: Author,
+        request: &str,
+        scope: Option<RequestScope>,
+        text: &str,
+    ) -> Result<Vec<Change>, String> {
+        let mut inputs = Vec::new();
+        let (next, changes) =
+            self.current
+                .prepare(author, request, text, |model, call, selected| {
+                    inputs.push(Input::new(model, call, selected, None));
+                })?;
+        // Why: A confirmation and an assignment can address the same stored value through different arguments.
+        let mut dependencies = BTreeMap::new();
+        for change in changes.iter().filter(|c| c.records.is_empty()) {
+            for field in change.entries.keys() {
+                let key = D::history_key(&change.operation, &change.target, field);
+                let previous = self.steps.iter().rposition(|step| {
+                    step.applied && step.transaction.dependencies.contains_key(&key)
+                });
+                dependencies.insert(
+                    key,
+                    Dependency {
+                        previous,
+                        input: format!("{}.{field}", change.target),
+                    },
+                );
+            }
+        }
+        let record = Transaction {
+            scope,
+            inputs,
+            changes: changes.clone(),
+            dependencies,
+        };
+        self.push(next, record);
+        Ok(changes)
+    }
+
+    pub fn import_record(
+        &mut self,
+        author: Author,
+        request: &str,
+        file: &str,
+        source_record: &str,
+        creation: &str,
+    ) -> Result<Change, String> {
+        let (next, change, call, origin) =
+            self.current
+                .prepare_import(author, request, file, source_record, creation)?;
+        let input = Input::new(next.model(), &call, None, Some(origin));
+        self.push(
+            next,
+            Transaction {
+                scope: None,
+                inputs: vec![input],
+                changes: vec![change.clone()],
+                dependencies: BTreeMap::new(),
+            },
+        );
+        Ok(change)
+    }
+
+    fn push(&mut self, next: Editor<'a, D>, record: Transaction) {
+        self.steps.push(Step {
+            applied: true,
+            transaction: Arc::new(record),
+        });
+        self.current = next;
+    }
+
+    fn index(&self, step: u64) -> Result<usize, String> {
+        (0..self.steps.len())
+            .find(|&i| number(i) == step)
+            .ok_or_else(|| format!("Unknown history step {step}"))
+    }
+
+    fn select(&self, action: Travel) -> Result<Vec<usize>, String> {
+        let selected = match action {
+            Travel::Undo => self
+                .steps
+                .iter()
+                .rposition(|s| s.applied)
+                .into_iter()
+                .collect(),
+            Travel::Redo => self.redo.last().cloned().unwrap_or_default(),
+            Travel::UndoStep(step) | Travel::RedoStep(step) => {
+                let index = self.index(step)?;
+                vec![index]
+            }
+            Travel::UndoRequest(step) => {
+                let anchor = &self.steps[self.index(step)?].transaction;
+                if anchor.changes[0].author != Author::Assistant {
+                    return Err("Select a step of an assistant request".into());
+                }
+                self.steps
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, s)| {
+                        (s.applied && s.transaction.same_request(anchor)).then_some(i)
+                    })
+                    .collect()
+            }
+        };
+        if selected.is_empty() {
+            return Err("No matching history step".into());
+        }
+        for &i in &selected {
+            if self.steps[i].applied == action.redo() {
+                return Err(format!("Step {} is already in that state", number(i)));
+            }
+        }
+        Ok(selected)
+    }
+
+    fn documents(&self, selected: &[usize]) -> Documents {
+        let mut affected = Documents::default();
+        for &index in selected {
+            affected.include(&self.steps[index].transaction.changes);
+        }
+        affected
+    }
+
+    pub fn affected(&self, action: Travel) -> Result<Documents, String> {
+        self.select(action).map(|steps| self.documents(&steps))
+    }
+
+    /// Restore the selection, or retain both current documents and every history entry.
+    pub fn travel(
+        &mut self,
+        author: Author,
+        request: &str,
+        action: Travel,
+    ) -> Result<Movement, String> {
+        if request.trim().is_empty() {
+            return Err("Identify the history request".into());
+        }
+        let selected = self.select(action)?;
+        let restored = self.rebuild(&selected, action.redo())?;
+        let movement = Movement {
+            author,
+            request: request.to_owned(),
+            redo: action.redo(),
+            steps: selected.iter().map(|&i| number(i)).collect(),
+            documents: self.documents(&selected),
+            changes: selected
+                .iter()
+                .flat_map(|&i| self.steps[i].transaction.changes.iter().cloned())
+                .collect(),
+        };
+        if action.redo() {
+            for group in &mut self.redo {
+                group.retain(|i| selected.binary_search(i).is_err());
+            }
+            self.redo.retain(|g| !g.is_empty());
+        } else {
+            self.redo.push(selected.clone());
+        }
+        for i in selected {
+            self.steps[i].applied = action.redo();
+        }
+        self.current = restored;
+        Ok(movement)
+    }
+}
+
+impl Travel {
+    fn redo(self) -> bool {
+        match self {
+            Self::Redo | Self::RedoStep(_) => true,
+            _ => false,
+        }
+    }
+}
+
+fn number(index: usize) -> u64 {
+    index as u64 + 1
+}
