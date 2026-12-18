@@ -1,0 +1,12 @@
+{
+  "name": "undo_request",
+  "description": "Use a step number to undo all remaining changes of its assistant request.",
+  "handler": "undo_request",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "step": "integer"
+  }
+}

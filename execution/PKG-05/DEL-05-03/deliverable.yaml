@@ -3,6 +3,8 @@ name: Undo and redo for every change
 code_paths:
   - product/crates/operations/**
   - product/app/**
+  - product/checks/native_launch.mjs
+  - product/checks/native_trial.mjs
 needs:
   - from: DEL-05-02
     condition: >-

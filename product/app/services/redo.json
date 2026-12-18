@@ -1,0 +1,10 @@
+{
+  "name": "redo",
+  "description": "Restore the last undo, including a request undone as a group.",
+  "handler": "redo",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {}
+}

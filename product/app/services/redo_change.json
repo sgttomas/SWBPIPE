@@ -1,0 +1,12 @@
+{
+  "name": "redo_change",
+  "description": "Restore one undone step with its original author and request.",
+  "handler": "redo_change",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "step": "integer"
+  }
+}

@@ -47,6 +47,15 @@ pub(crate) struct CloseGuard {
 }
 
 impl CloseGuard {
+    pub(crate) fn reopened(&self) -> Self {
+        Self {
+            next_request_id: self.next_request_id,
+            sequence: self.sequence,
+            unsaved: self.unsaved.clone(),
+            ..Self::default()
+        }
+    }
+
     pub fn changed(&mut self, work: Work) -> u64 {
         self.sequence += 1;
         self.pending = None;

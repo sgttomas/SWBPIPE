@@ -104,10 +104,42 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             json!({"solve":id,"revision":2,"record":"pull"}),
         );
         assert_eq!(solved["record"]["id"], "pull");
+        let history = call("read_history", json!({}));
+        assert_eq!(history["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(history["steps"][0]["changes"].as_array().unwrap().len(), 6);
+        let original = s.current().1;
+        let edit = apply(&s, Some(&host), change_force(-1000.), 2).unwrap();
+        assert_eq!(edit["step"], 2);
+        let step = json!({"step":edit["step"]});
+        assert_eq!(call("undo_change", step.clone())["model"], 4);
+        assert_eq!(s.current().1.stored(), original.stored());
+        for who in [None, Some(&host)] {
+            let result = command(
+                &s,
+                who,
+                "read_results",
+                &request(json!({"solve":id,"revision":2}), 4),
+            )
+            .unwrap();
+            assert_eq!(result["current"], false);
+            assert_eq!(result["revision"], 2);
+            assert_eq!(result["state"], original.state_id());
+        }
+        assert_eq!(call("redo_change", step.clone())["model"], 5);
+        assert_eq!(call("undo", json!({}))["model"], 6);
+        assert_eq!(call("redo", json!({}))["model"], 7);
+        assert_eq!(call("undo_request", step)["model"], 8);
+        if automated {
+            assert_eq!(s.current().1.stored(), properties().stored());
+        } else {
+            assert_eq!(s.current().1.stored(), original.stored());
+        }
         let discarded = call("discard_solve_preview", json!({"solve":id,"revision":2}));
         assert_eq!(discarded["event"], "preview_discarded");
         assert_eq!(discarded["solve"], id);
-        assert_eq!(discarded["current"], true);
+        assert_eq!(discarded["revision"], 2);
+        assert_eq!(s.current().0, 8);
+        assert_eq!(discarded["current"], false);
         assert!(s.solved(id, 2).is_err());
         if !automated {
             assert_eq!(call("stop_request", json!(host.key()))["event"], "ended");
@@ -684,5 +716,111 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
         assert_eq!(s.current().0, revision);
         assert_eq!(s.current().1.stored(), model.stored());
         assert_eq!(s.unsaved(), dirty);
+    }
+}
+
+#[test]
+fn each_history_action_alone_invalidates_a_fresh_solve_for_both_readers() {
+    let list = catalogue();
+    for by_tool in [false, true] {
+        let session = start(&list, properties());
+        session
+            .window("apply_changes", &construction().to_string())
+            .unwrap();
+        let original = session.current().1;
+        let host = session.begin("history", "R").unwrap();
+        let actor = by_tool.then_some(&host);
+        let forward = apply(&session, Some(&host), change_force(-1000.), 2).unwrap();
+        assert_eq!(forward["step"], 2);
+        let reversed = session.current().1;
+        for (action, at, arguments, before, after, sign) in [
+            ("undo", 3, json!({}), &reversed, &original, -1.),
+            ("redo", 4, json!({}), &original, &reversed, 1.),
+            (
+                "undo_change",
+                5,
+                json!({"step":2}),
+                &reversed,
+                &original,
+                -1.,
+            ),
+            (
+                "redo_change",
+                6,
+                json!({"step":2}),
+                &original,
+                &reversed,
+                1.,
+            ),
+            (
+                "undo_request",
+                7,
+                json!({"step":2}),
+                &reversed,
+                &original,
+                -1.,
+            ),
+        ] {
+            assert_eq!(session.current().1.stored(), before.stored(), "{action}");
+            let rx = session.subscribe();
+            let job = command(
+                &session,
+                actor,
+                "solve",
+                &request(json!({"mode":"sparse_interactive"}), at),
+            )
+            .unwrap();
+            let id = job["job_id"].as_str().unwrap();
+            assert_eq!(receive(&rx, "progress", at)["solve"], id);
+            let report = receive(&rx, "outcome", at);
+            assert_eq!(report["report"]["state"], "completed");
+            assert_eq!(report["report"]["job_id"], id);
+            assert_eq!(report["current"], true);
+            let bytes = session.solved(id, at).unwrap();
+            signed(&serde_json::from_str(&bytes.text).unwrap(), sign);
+            let check = |current, revision| {
+                for who in [None, Some(&host)] {
+                    for (name, args) in [
+                        ("solve_status", json!({"solve":id})),
+                        ("read_results", json!({"solve":id,"revision":at})),
+                        (
+                            "read_solved_record",
+                            json!({"solve":id,"revision":at,"record":"pull"}),
+                        ),
+                    ] {
+                        let answer =
+                            command(&session, who, name, &request(args, revision)).unwrap();
+                        assert_eq!(answer["current"], current, "{action} {name}");
+                        assert_eq!(answer["revision"], at);
+                        assert_eq!(answer["solve"], id);
+                        if name != "solve_status" {
+                            assert_eq!(answer["state"], before.state_id());
+                        }
+                        if name == "read_solved_record" {
+                            assert_eq!(answer["record"], json!(before.get("pull").unwrap()));
+                        }
+                    }
+                }
+            };
+            check(true, at);
+            let moved = command(&session, actor, action, &request(arguments, at)).unwrap();
+            assert_eq!(moved["model"], at + 1);
+            assert_eq!(moved["movement"]["steps"], json!([2]));
+            assert_eq!(moved["movement"]["changes"], forward["changes"]);
+            assert_eq!(session.current().1.stored(), after.stored());
+            check(false, at + 1);
+            assert_eq!(session.solved(id, at).unwrap().text, bytes.text);
+            assert!(session.solved(id, at + 1).is_err());
+            drop(bytes);
+            let discarded = command(
+                &session,
+                actor,
+                "discard_solve_preview",
+                &request(json!({"solve":id,"revision":at}), at + 1),
+            )
+            .unwrap();
+            assert_eq!(discarded["current"], false);
+            assert_eq!(session.current().0, at + 1);
+        }
     }
 }

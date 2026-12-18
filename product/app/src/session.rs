@@ -3,9 +3,11 @@ use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
 use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
-use crate::wire::{Changes, Event, Outcome, Pack, Step, value};
+use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
 use crate::{self_weight, solve_command, views};
-use open_pipe_stress_operation_applier::editor::{Change, Document, Editor, Sources};
+use open_pipe_stress_operation_applier::editor::{
+    Change, Document, Documents, Editor, History, RequestScope, Sources, Travel,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -26,13 +28,57 @@ pub struct RequestKey {
 }
 
 struct Open<'a, D> {
-    editor: Editor<'a, D>,
+    editor: History<'a, D>,
     revision: u64,
     pack_revision: u64,
     active: Option<RequestKey>,
     next_request: u64,
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
+}
+
+impl<D> Open<'_, D> {
+    fn expect(&self, call: &Request, documents: Documents) -> Result<(), String> {
+        if documents.model {
+            check_revision("model", call.expected.model, self.revision)?;
+        }
+        if documents.pack {
+            check_revision("pack", call.expected.pack, self.pack_revision)?;
+        }
+        Ok(())
+    }
+
+    fn next_versions(&self, documents: Documents) -> Result<(u64, u64), String> {
+        let model = if documents.model {
+            next(self.revision)?
+        } else {
+            self.revision
+        };
+        let pack = if documents.pack {
+            next(self.pack_revision)?
+        } else {
+            self.pack_revision
+        };
+        Ok((model, pack))
+    }
+
+    fn advance(&mut self, events: &mut Events, documents: Documents, versions: (u64, u64)) {
+        self.revision = versions.0;
+        self.pack_revision = versions.1;
+        events.model_revision = self.revision;
+        if documents.model {
+            self.close.changed(Work::Model);
+        }
+        if documents.pack {
+            self.close.changed(Work::Pack);
+        }
+    }
+}
+
+fn step_number(args: &Value) -> Result<u64, String> {
+    args["step"]
+        .as_u64()
+        .ok_or_else(|| "Supply the history step number".into())
 }
 
 #[derive(Default)]
@@ -101,6 +147,13 @@ impl<D> Drop for Core<'_, D> {
 }
 
 pub struct Session<'a, D>(Arc<Core<'a, D>>);
+
+/// A private in-memory copy of acknowledged work, without jobs or active requests.
+pub struct Checkpoint<'a, D> {
+    list: &'a Capabilities,
+    state: Open<'a, D>,
+}
+
 impl<D> Clone for Session<'_, D> {
     fn clone(&self) -> Self {
         Self(Arc::clone(&self.0))
@@ -118,9 +171,44 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         model: Model,
         pack: D,
         inputs: Sources,
+        jobs: SolveJobRegistry,
+        bindings: Bindings,
+    ) -> Result<Self, String> {
+        let editor = History::new(Editor::new(&list.operations, model, pack)?.with_sources(inputs));
+        let state = Open {
+            editor,
+            revision: 1,
+            pack_revision: 1,
+            active: None,
+            next_request: 0,
+            close: CloseGuard::default(),
+            solved: BTreeMap::new(),
+        };
+        Self::resume(Checkpoint { list, state }, jobs, bindings)
+    }
+
+    pub fn checkpoint(&self) -> Checkpoint<'a, D> {
+        let held = self.state();
+        Checkpoint {
+            list: self.0.list,
+            state: Open {
+                editor: held.editor.clone(),
+                revision: held.revision,
+                pack_revision: held.pack_revision,
+                active: None,
+                next_request: held.next_request,
+                close: held.close.reopened(),
+                solved: BTreeMap::new(),
+            },
+        }
+    }
+
+    pub fn resume(
+        checkpoint: Checkpoint<'a, D>,
         mut jobs: SolveJobRegistry,
         bindings: Bindings,
     ) -> Result<Self, String> {
+        let Checkpoint { list, state: open } = checkpoint;
         for item in list.bindings() {
             if !bindings
                 .get(&item.name)
@@ -132,17 +220,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         if bindings.len() != list.bindings().count() {
             return Err("A host binding has no declaration".into());
         }
-        let open = Open {
-            editor: Editor::new(&list.operations, model, pack)?.with_sources(inputs),
-            revision: 1,
-            pack_revision: 1,
-            active: None,
-            next_request: 0,
-            close: CloseGuard::default(),
-            solved: BTreeMap::new(),
-        };
         let events = Arc::new(Mutex::new(Events {
-            model_revision: 1,
+            model_revision: open.revision,
             ..Events::default()
         }));
         let subscribers = Arc::clone(&events);
@@ -328,6 +407,29 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         result
     }
 
+    fn travel(
+        &self,
+        state: &mut Open<'a, D>,
+        writer: Author,
+        call: &Request,
+        action: Travel,
+    ) -> Result<Value, String> {
+        let documents = state.editor.affected(action)?;
+        state.expect(call, documents)?;
+        let versions = state.next_versions(documents)?;
+        let mut events = self.0.events.lock().unwrap();
+        let movement = state.editor.travel(writer, &call.request, action)?;
+        state.advance(&mut events, documents, versions);
+        let message = value(Event::History {
+            movement: &movement,
+            model: state.revision,
+            pack: state.pack_revision,
+        });
+        events.send(message.clone());
+        self.publish(&mut events, state, &[], documents);
+        Ok(message)
+    }
+
     fn edit(
         &self,
         state: &mut Open<'a, D>,
@@ -350,47 +452,38 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 model = true;
             }
         }
-        if model {
-            check_revision("model", call.expected.model, state.revision)?;
-        }
-        if pack {
-            check_revision("pack", call.expected.pack, state.pack_revision)?;
-        }
+        let documents = Documents { model, pack };
+        state.expect(call, documents)?;
         let raw = serde_json::to_string(steps).unwrap();
         if preview {
             let effects = state.editor.check(writer, &call.request, &raw)?;
             return Ok(value(Changes {
+                step: None,
                 changes: &effects,
                 model: state.revision,
                 pack: state.pack_revision,
             }));
         }
-        let revision = if model {
-            next(state.revision)?
-        } else {
-            state.revision
-        };
-        let pack_revision = if pack {
-            next(state.pack_revision)?
-        } else {
-            state.pack_revision
-        };
+        let versions = state.next_versions(documents)?;
         let mut events = self.0.events.lock().unwrap();
-        let changes = state.editor.apply(writer, &call.request, &raw)?;
-        state.revision = revision;
-        state.pack_revision = pack_revision;
-        events.model_revision = revision;
-        if model {
-            state.close.changed(Work::Model);
-        }
-        if pack {
-            state.close.changed(Work::Pack);
-        }
-        self.publish(&mut events, state, &changes, model, pack);
+        let changes = match writer {
+            Author::Person => state.editor.apply(writer, &call.request, &raw)?,
+            Author::Assistant => {
+                let key = state.active.as_ref().unwrap();
+                let scope = RequestScope {
+                    session: key.session.clone(),
+                    sequence: key.sequence,
+                };
+                state.editor.apply_assistant(scope, &call.request, &raw)?
+            }
+        };
+        state.advance(&mut events, documents, versions);
+        self.publish(&mut events, state, &changes, documents);
         Ok(value(Changes {
             changes: &changes,
-            model: revision,
-            pack: pack_revision,
+            model: state.revision,
+            pack: state.pack_revision,
+            step: Some(state.editor.steps().next_back().unwrap().step),
         }))
     }
 
@@ -399,8 +492,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         events: &mut Events,
         state: &Open<'a, D>,
         changes: &[Change],
-        model: bool,
-        pack: bool,
+        documents: Documents,
     ) {
         for change in changes {
             events.send(value(Event::Change {
@@ -409,12 +501,12 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 pack: state.pack_revision,
             }));
         }
-        if model {
+        if documents.model {
             events.send(value(Event::View {
                 view: views::model_view(state.editor.model(), state.revision),
             }));
         }
-        if pack {
+        if documents.pack {
             events.send(value(Event::Pack {
                 revision: state.pack_revision,
                 document: value(state.editor.other()),
@@ -438,6 +530,22 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     Author::Person => Layer::Window,
                 };
                 Ok(value(self.0.list.descriptions(layer)))
+            }
+            Handler::History => Ok(value(HistoryView {
+                model: open.revision,
+                pack: open.pack_revision,
+                steps: open.editor.steps().collect(),
+            })),
+            Handler::Undo => self.travel(open, writer, call, Travel::Undo),
+            Handler::Redo => self.travel(open, writer, call, Travel::Redo),
+            Handler::UndoChange => {
+                self.travel(open, writer, call, Travel::UndoStep(step_number(args)?))
+            }
+            Handler::RedoChange => {
+                self.travel(open, writer, call, Travel::RedoStep(step_number(args)?))
+            }
+            Handler::UndoRequest => {
+                self.travel(open, writer, call, Travel::UndoRequest(step_number(args)?))
             }
             Handler::Model => Ok(views::model_view(open.editor.model(), open.revision)),
             Handler::Pack => Ok(value(Pack {

@@ -18,7 +18,7 @@ async function observe(client, probe) {
   };
   const input = { id: "change", request: "visit", arguments: {}, expected: { model: 1 } };
   const bytes = (value) => new TextEncoder().encode(JSON.stringify(value));
-  const bridge = (name, value, session = "check", request = "visit") =>
+  const bridge = (name, value, session = "check", request = input.request) =>
     invoke("native_smoke_assistant", { session, request, name, input: value });
   // Why: The interim bridge carries JSON-RPC without contacting a provider.
   const send = client(async (url, options) => {
@@ -64,9 +64,25 @@ async function observe(client, probe) {
     const same = await call("read_model", input);
     check(view.state === same.state && same.revision === 1, "different open documents");
     await refuse(call("save_report_package", input), "Unknown or unavailable");
+    const packet = (model, args = {}) => ({ ...input, arguments: args, expected: { model } });
+    const windowCall = (name, value) => invoke(name, bytes(value));
+    const solveAt = async (invoke, revision) => {
+      const job = await invoke("solve", packet(revision, { mode: "sparse_interactive" }));
+      const solve = job.job_id;
+      check(job.revision === revision && !job.resource.received, "missing start");
+      const limit = Date.now() + 15000;
+      let status;
+      do {
+        status = await invoke("solve_status", packet(revision, { solve }));
+        if (status.report.result_available) break;
+        check(["queued", "running"].includes(status.report.state), JSON.stringify(status));
+        await new Promise(resolve => setTimeout(resolve, 25));
+      } while (Date.now() < limit);
+      check(status.report.result_available && status.solve === solve && status.current && status.revision === revision, "no result");
+      report.worker = status.report.resource.worker_pid;
+      return solve;
+    };
     if (plan.solve) {
-      const packet = (model, args) => ({ ...input, arguments: args, expected: { model } });
-      const windowCall = (name, value) => invoke(name, bytes(value));
       const changes = plan.solve.slice(0, -1);
       const edit = plan.solve.at(-1);
       const setup = await windowCall("apply_changes", packet(1, { changes }));
@@ -74,19 +90,7 @@ async function observe(client, probe) {
       const revised = await call(edit.operation, packet(2, edit.arguments));
       check(revised.model === 3, "load revision");
       await afterEdit(3);
-      const started = await windowCall("solve", packet(3, { mode: "sparse_interactive" }));
-      const solve = started.job_id;
-      check(started.revision === 3 && !started.resource.received, "missing start");
-      const limit = Date.now() + 15000;
-      let status;
-      do {
-        status = await windowCall("solve_status", packet(3, { solve }));
-        if (status.report.result_available) break;
-        check(["queued", "running"].includes(status.report.state), JSON.stringify(status));
-        await new Promise(resolve => setTimeout(resolve, 25));
-      } while (Date.now() < limit);
-      check(status.report.result_available && status.solve === solve && status.current && status.revision === 3, "no result");
-      report.worker = status.report.resource.worker_pid;
+      const solve = await solveAt(windowCall, 3);
       const result = packet(3, { solve, revision: 3 });
       const current = await call("read_results", result);
       const state = await windowCall("read_model", input);
@@ -112,6 +116,55 @@ async function observe(client, probe) {
       await refuse(call(plan.node.name, edit), "current model revision");
       report.node = node.id;
     }
+    let ending = started;
+    if (plan.history) {
+      const tools = await call("read_capabilities", input);
+      const commands = await windowCall("read_capabilities", input);
+      const service = handler => {
+        const entries = Object.values(tools).filter(row => row.handler === handler);
+        check(entries.length === 1 && commands[entries[0].name]?.handler === handler, "service " + handler);
+        return entries[0].name;
+      };
+      const edit = plan.history.at(-1);
+      const batch = service("batch");
+      const settings = await call(batch, packet(1, { changes: plan.history.slice(0, 3) }));
+      const setup = await call(batch, packet(2, { changes: plan.history.slice(3, -1) }));
+      check(settings.step === 1 && setup.step === 2 && setup.model === 3, "cantilever setup");
+      const before = await call("read_model", input);
+      const finished = await bridge("finish", "built");
+      check(finished.key.sequence === 1, "lost earlier request");
+      input.request = "revise";
+      ending = await bridge("begin", "");
+      check(ending.sequence === 2 && ending.request === input.request, "second request");
+      const first = await call(edit.operation, packet(3, edit.arguments));
+      const single = await call("read_model", input);
+      const changed = { ...edit.arguments, values: { force_y: { value: 2, unit: "kN" } } };
+      const last = await call(edit.operation, packet(4, changed));
+      const both = await call("read_model", input);
+      check(first.step === 3 && last.step === 4 && last.model === 5, "change identity");
+      const solve = await solveAt(call, 5);
+      const result = packet(5, { solve, revision: 5 });
+      check((await call("read_results", result)).current, "missing current result");
+      const compare = async (action, revision, steps, original, args) => {
+        const moved = await call(service(action), packet(revision, args));
+        check(moved.model === revision + 1 && moved.movement.author === "assistant"
+          && JSON.stringify(moved.movement.steps) === JSON.stringify(steps), "incorrect " + action);
+        for (const read of [call, windowCall]) {
+          const current = await read("read_model", input);
+          check(current.revision === moved.model && current.state === original.state
+            && JSON.stringify(current.document) === JSON.stringify(original.document), "records after " + action);
+        }
+        check(!(await call("read_results", result)).current, "revived stale result");
+      };
+      await compare("undo", 5, [4], single);
+      await compare("redo", 6, [4], both);
+      await compare("undo_request", 7, [3, 4], before, { step: first.step });
+      const history = await call(service("history"), input);
+      check(history.steps.length === 4 && history.steps.every((row, i) =>
+        row.applied === (i < 2) && row.author === "assistant" && row.scope.sequence === (i < 2 ? 1 : 2)
+        && row.request === (i < 2 ? "visit" : "revise")), "lost request groups");
+      report.revision = history.model;
+    }
     await refuse(bridge("finish", ""), "ending reason");
     const end = await bridge("finish", "trial complete");
     check(end.reason === "trial complete", "missing ending");
@@ -122,19 +175,25 @@ async function observe(client, probe) {
     const first = messages[0], last = messages.at(-1);
     check(first?.event === "started" && first.key.sequence === started.sequence && first.key.request === "visit",
       "missing request start");
-    check(last?.event === "ended" && last.reason === end.reason && last.key.sequence === started.sequence,
+    check(last?.event === "ended" && last.reason === end.reason && last.key.sequence === ending.sequence,
       "missing request ending");
     const edits = messages.filter(m => m.event === "change" && m.change.author === "assistant");
-    const count = plan.solve || plan.edit ? 1 : 0;
-    check(edits.length === count && edits.every(m => m.change.request === "visit"), "wrong assistant changes");
+    const count = plan.history ? plan.history.length + 1 : plan.solve || plan.edit ? 1 : 0;
+    check(edits.length === count && edits.every((m, i) =>
+      m.change.request === (plan.history && i >= count - 2 ? "revise" : "visit")), "wrong assistant changes");
     const views = messages.filter(m => m.event === "view").map(m => m.view);
-    check(views.length === (plan.solve ? 3 : count), "missing or unexpected view");
+    check(views.length === (plan.history ? 7 : plan.solve ? 3 : count), "missing or unexpected view");
     check(views.every((view, index) => view.revision === index + 2 && view.geometry.revision === view.revision),
       "view and geometry out of step");
-    if (plan.solve) {
+    if (plan.history) {
+      const changes = messages.filter(m => m.event === "history");
+      check(changes.length === 3 && changes.every((m, i) => m.model === i + 6), "missing history events");
+    }
+    if (plan.solve || plan.history) {
+      const revision = plan.history ? 5 : 3;
       const progress = messages.findIndex(m => m.event === "progress");
       const outcome = messages.findIndex(m => m.event === "outcome");
-      check(progress >= 0 && outcome > progress && messages[progress].revision === 3 && messages[outcome].revision === 3
+      check(progress >= 0 && outcome > progress && messages[progress].revision === revision && messages[outcome].revision === revision
         && messages[progress].solve === messages[outcome].report.job_id, "missing or unordered solve events");
     }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, eventId);

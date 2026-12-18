@@ -10,6 +10,7 @@ pub(super) enum Selection<'a> {
     Offer(&'a str),
 }
 
+#[derive(Clone)]
 pub(super) struct Selected {
     pub kind: String,
     pub values: Values,
@@ -261,8 +262,8 @@ impl<D: Document> Editor<'_, D> {
         source_record: &str,
         creation: &str,
     ) -> Result<Change, String> {
-        self.clone()
-            .import_record(author, request, file, source_record, creation)
+        self.prepare_import(author, request, file, source_record, creation)
+            .map(|(_, change, _, _)| change)
     }
 
     /// The personal import provider supplies a decoded row through a declared creation.
@@ -275,6 +276,20 @@ impl<D: Document> Editor<'_, D> {
         source_record: &str,
         creation: &str,
     ) -> Result<Change, String> {
+        let (staged, change, _, _) =
+            self.prepare_import(author, request, file, source_record, creation)?;
+        *self = staged;
+        Ok(change)
+    }
+
+    pub(super) fn prepare_import(
+        &self,
+        author: Author,
+        request: &str,
+        file: &str,
+        source_record: &str,
+        creation: &str,
+    ) -> Result<(Self, Change, Call, Origin), String> {
         if author != Author::Person {
             return Err("Only the person imports records".into());
         }
@@ -293,8 +308,7 @@ impl<D: Document> Editor<'_, D> {
             file: file.into(),
             record: source_record.into(),
         };
-        let change = staged.step(author, request, &call, Some(origin))?;
-        *self = staged;
-        Ok(change)
+        let (change, _) = staged.step(author, request, &call, Some(origin.clone()), None)?;
+        Ok((staged, change, call, origin))
     }
 }

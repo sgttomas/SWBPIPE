@@ -1,7 +1,7 @@
 # Native session
 
 The desktop and the assistant work on one open model. The native session
-owns that model, an independently revised working document, the solve jobs
+owns that model, an independently revised working document, change history, the solve jobs
 and the decision to close. The bootstrap page is deliberately small. The
 layout, result tables, project file and provider connection have their
 own callers.
@@ -53,6 +53,36 @@ match. The window can stop the active request with the full key from
 the start event, including its sequence. A delayed stop cannot end a
 later request with reused names. Completed edits remain in the model.
 For an ordinary finish, give the handle's `end` method the reason.
+
+## Undo a change or a request
+
+Keep the `step` number returned by an edit or batch. Both callers can
+inspect the original author, request, affected documents and applied
+state with `read_history`. Read the latest revision of each document
+that the move will affect. Supply both revisions for a mixed request.
+For example, to undo all remaining edits of the assistant request that
+included step 4, call `undo_request` with an input like this.
+
+```json
+{"id":"undo-1","request":"review","expected":{"model":5,"pack":2},"arguments":{"step":4}}
+```
+
+Use the same argument shape with `undo_change` and `redo_change` for one
+step. A plain `undo` or `redo` takes empty arguments. The latest undo can
+restore a group in one redo. If a later edit needs a value the move
+would remove, the session names the conflict and keeps both documents
+and their history intact.
+
+A successful move sends a `history` event and the updated views. Each
+affected revision advances once. Restoring the contents of a solved
+model leaves the earlier result stale. Moving only the pack leaves the
+model revision unchanged.
+
+The host can resume a private in-memory `Checkpoint` with a fresh job
+registry and bindings. It retains acknowledged edits, undo and redo
+groups, revisions and unsaved-work markers. A resumed session has no
+active request, pending close prompt or live solve. This interface
+does not write a project file or provide recovery after process loss.
 
 ## Follow a change or solve
 

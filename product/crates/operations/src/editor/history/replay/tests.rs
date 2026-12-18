@@ -1,0 +1,201 @@
+//! Compare what each retained edit reads and writes, independently of a whole-session replay.
+#![cfg(test)]
+use super::*;
+use crate::editor::{Catalogue, RecordProvider, Snapshot, Sources, Travel, Values};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Quantity};
+use serde_json::json;
+use std::path::Path;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+
+#[path = "../../../../tests/support/editor.rs"]
+mod fixture;
+
+fn catalogue() -> Catalogue {
+    Catalogue::discover(&Path::new(env!("CARGO_MANIFEST_DIR")).join("declarations")).unwrap()
+}
+
+fn pair(before: &Record, after: &Record) -> RecordChange {
+    let snapshot = |row: &Record| {
+        Some(Snapshot {
+            position: Some(0),
+            record: row.clone(),
+        })
+    };
+    RecordChange {
+        before: snapshot(before),
+        after: snapshot(after),
+    }
+}
+
+#[test]
+fn a_different_identity_kind_owner_or_kept_attribute_is_never_a_matching_snapshot() {
+    let data = fixture::document();
+    let row = data.get("pipe").unwrap();
+    let original = pair(row, row);
+    let mut moved = original.clone();
+    moved.before.as_mut().unwrap().position = Some(14);
+    assert!(equivalent(&original, &moved, "pipe"));
+    for kind in 0..4 {
+        let mut different = row.clone();
+        match kind {
+            0 => different.id.push('x'),
+            1 => different.kind = "valve".into(),
+            2 => different.source.note = Some("another row".into()),
+            _ => different.kept[0].bytes[1] = 12,
+        }
+        for altered in [pair(row, &different), pair(&different, row)] {
+            assert!(!equivalent(&original, &altered, "pipe"));
+        }
+        let mut created = original.clone();
+        created.before = None;
+        let mut other = pair(row, &different);
+        other.before = None;
+        assert!(!equivalent(&created, &other, "pipe"));
+        let mut deleted = original.clone();
+        deleted.after = None;
+        let mut other = pair(&different, row);
+        other.after = None;
+        assert!(!equivalent(&deleted, &other, "pipe"));
+    }
+}
+
+#[test]
+fn a_collateral_write_must_be_the_same_membership_change_with_surviving_items_in_order() {
+    let data = fixture::document();
+    let row = data.get("case").unwrap();
+    let members = |names: &str| {
+        let mut r = row.clone();
+        r.fields
+            .get_mut("loads")
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap()
+            .value = Datum::List(names.split_whitespace().map(String::from).collect());
+        r
+    };
+    let change = |from, to| pair(&members(from), &members(to));
+    let original = change("a b c", "a c d");
+    let retained = change("a x b c", "a x c d");
+    assert!(equivalent(&original, &retained, "load"));
+    assert!(!equivalent(&original, &retained, "case"));
+    for different in [
+        change("a x b c", "a x d c e"),
+        change("a x b c", "a c d"),
+        change("a x b c", "x a c d"),
+        change("a b c", "a b c"),
+        change("a x b c", "a x b c"),
+        change("a c b", "a c e"),
+    ] {
+        assert!(!equivalent(&original, &different, "load"));
+        assert!(!equivalent(&different, &original, "load"));
+    }
+    let mut before = row.clone();
+    let mut after = members("b");
+    for r in [&mut before, &mut after] {
+        let value = r.fields.remove("loads").unwrap();
+        r.fields.insert("extra".into(), value);
+    }
+    assert!(!equivalent(
+        &pair(&before, &after),
+        &pair(&after, &before),
+        "elsewhere"
+    ));
+}
+
+#[test]
+fn a_retained_write_cannot_gain_or_lose_related_rows() {
+    let list = catalogue();
+    let mut h = History::new(Editor::new(&list, fixture::document(), ()).unwrap());
+    let delete = list.operation("delete_line").unwrap();
+    let call = json!({"id":"line","operation":delete.name,"arguments":delete.example});
+    h.apply(Author::Assistant, "group", &call.to_string())
+        .unwrap();
+    let tx = &h.steps[0].transaction;
+    let original = &tx.changes[0];
+    assert_eq!(original.records.len(), 2);
+    for fewer in [true, false] {
+        let mut altered = original.clone();
+        if fewer {
+            altered.records.pop();
+        } else {
+            altered.records.push(original.records[0].clone());
+        }
+        let mut staged = (*h.opening).clone();
+        let reason = tx.inputs[0].apply(&mut staged, &altered).unwrap_err();
+        assert!(reason.contains("depends on the selected work"));
+    }
+}
+
+struct CountingSource(Arc<AtomicUsize>);
+impl RecordProvider for CountingSource {
+    fn select(&self, kind: &str, entry: &str) -> Result<(Values, Origin), String> {
+        assert_eq!(kind, "section");
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let size = if entry == "bad" { -1. } else { 12. };
+        let values = Values::from([(
+            "wall_thickness".to_owned(),
+            Datum::Quantity(Quantity {
+                value: size,
+                unit: "mm".into(),
+            }),
+        )]);
+        Ok((
+            values,
+            Origin::Library {
+                file: "test".into(),
+                version: "1".into(),
+                content_sha256: "a".repeat(64),
+                record: entry.into(),
+            },
+        ))
+    }
+}
+
+#[test]
+fn redo_uses_the_original_typed_selection_even_after_checkpointing() {
+    let list = catalogue();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut sources = Sources::default();
+    sources
+        .add_provider("sample", CountingSource(calls.clone()))
+        .unwrap();
+    let mut h = History::new(
+        Editor::new(&list, fixture::document(), ())
+            .unwrap()
+            .with_sources(sources),
+    );
+    let select = |entry: &str| {
+        json!({"id":"read","operation":"apply_library_record","arguments":{
+        "target":"section","provider":"sample","entry":entry}})
+        .to_string()
+    };
+    let before = h.model().stored().to_owned();
+    assert!(h
+        .apply(Author::Assistant, "request", &select("bad"))
+        .is_err());
+    assert_eq!(h.steps().count(), 0);
+    assert_eq!(h.model().stored(), before);
+    let change = h
+        .apply(Author::Assistant, "request", &select("size"))
+        .unwrap();
+    let after = h.model().stored().to_owned();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let mut checkpoint = h.clone();
+    checkpoint
+        .travel(Author::Person, "back", Travel::Undo)
+        .unwrap();
+    assert_eq!(checkpoint.model().stored(), before);
+    assert_eq!(
+        checkpoint
+            .travel(Author::Person, "restore", Travel::Redo)
+            .unwrap()
+            .changes,
+        change
+    );
+    assert_eq!(checkpoint.model().stored(), after);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
