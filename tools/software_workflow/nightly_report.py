@@ -394,19 +394,24 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
 
 def verdict() -> int:
     if __package__:
+        from . import assurance_outputs
         from . import reader_outputs
         from .numerical_outputs import matched
     else:
+        import assurance_outputs
         import reader_outputs
         from numerical_outputs import matched
 
     try:
-        needs = json.loads(os.environ.get("RESULTS", ""))
-    except ValueError:
+        needs = json.loads(os.environ.get("RESULTS", ""), object_pairs_hook=assurance_outputs.unique)
+    except (ValueError, RecursionError):
         needs = None
     failed, summary = outcome(needs)
     if not failed and not matched(needs["numerical"], os.environ.get("HEAD_SHA"), full=True):
         failed, summary = True, "missing or mismatched numerical observations"
+    if not failed and (os.environ.get("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch")
+                       or not assurance_outputs.complete(needs, os.environ)):
+        failed, summary = True, "missing or mismatched changed-code assurance results"
     if not failed and not reader_outputs.matched(needs["repository-regressions"], needs["declarations"], needs["numerical"]):
         failed, summary = True, "missing or mismatched reader jobs"
     print(("The full run did not pass: " if failed else "The full run passed: ") + summary + ".")

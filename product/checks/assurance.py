@@ -84,7 +84,7 @@ def coverage(source):
     return [Issue(p.kind, f"{source.path}:{p.line} {p.label}") for name, p in expected.items() if name not in found]
 
 
-def evaluate(suite, sources, mutation, results):
+def evaluate(suite, sources, mutation, results, *, selected=None):
     clean = suite.run("clean")
     issues = []
     if mutation:
@@ -125,7 +125,9 @@ def evaluate(suite, sources, mutation, results):
             file = suite.product.parent / source.path
             if not source.mutants:
                 raise ValueError(f"{source.path}: no applicable mutation evidence")
-            for mutant in source.mutants:
+            for index, mutant in enumerate(source.mutants):
+                if selected is not None and (source.path, index) not in selected:
+                    continue
                 site = f"{source.path}:{mutant.line}:{mutant.column}"
                 try:
                     changed = mutant.apply(source.data)
@@ -152,7 +154,7 @@ def require_success(issues):
         raise ValueError("\n".join(f"{i.kind}: {i.site}" for i in issues))
 
 
-def assess(root, event, base, head, *, changes=None):
+def assess(root, event, base, head, *, changes=None, assignment=None):
     base, head, target = policy.comparison(root, event, base, head)
     raw = None
     if changes is None:
@@ -231,11 +233,17 @@ def assess(root, event, base, head, *, changes=None):
                     "branches": [f"{p.line} {p.label}" for p in source.probes if p.kind == "branch"],
                 }
                 if mutation:
-                    for mutant in source.mutants:
+                    for index, mutant in enumerate(source.mutants):
+                        if assignment is not None:
+                            site = f"{source.path}:{mutant.line}:{mutant.column}"
+                            if not assignment.assign(source.path, index, site, mutant.description(source.data),
+                                                     mutant.interruption):
+                                continue
                         summary["interruptions" if mutant.interruption else "mutants"] += 1
             suites.append((suite, [s for _, s in entries]))
+        selected = assignment.selected if assignment is not None else None
         for suite, sources in suites:
-            issues.extend(evaluate(suite, sources, mutation, summary["results"]))
+            issues.extend(evaluate(suite, sources, mutation, summary["results"], selected=selected))
             summary["inherited"].extend(" ".join(key) for key in sorted(suite.excluded))
         if len(summary["results"]) != summary["mutants"] + summary["interruptions"]:
             raise ValueError("incomplete mutation results")
@@ -258,11 +266,21 @@ def main():
     parser.add_argument("--event", default="local")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--part", help="Hosted assignment. Omit to run the entire comparison.")
     args = parser.parse_args()
     try:
-        summary, issues = assess(Path(__file__).resolve().parents[2], **vars(args))
+        assignment = None
+        if args.part is not None:
+            from tools.software_workflow.assurance_outputs import Assignment
+            assignment = Assignment(args.event, args.part)
+        summary, issues = assess(Path(__file__).resolve().parents[2], args.event, args.base, args.head,
+                                 assignment=assignment)
+        if assignment is not None:
+            summary.update(part=args.part, total_sites=assignment.total)
         print(json.dumps(dict(summary, failures=len(issues)), sort_keys=True), flush=True)
         require_success(issues)
+        if assignment is not None:
+            assignment.publish(summary)
     except (ValueError, OSError, KeyError, IndexError, subprocess.SubprocessError) as exc:
         sys.exit(f"assurance failed: {exc}")
 

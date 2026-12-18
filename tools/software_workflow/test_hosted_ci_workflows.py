@@ -5,14 +5,17 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+from tempfile import TemporaryDirectory
 
 import pytest
 import yaml
 
+import assurance_outputs
 import documentation_ci
 import nightly_report
 import numerical_outputs
 import reader_outputs
+from test_assurance_outputs import MEMBER, PARTS, copy_publisher, outputs as assurance_reports
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
@@ -252,12 +255,14 @@ def test_harness_requires_every_job_it_waits_on(mode):
         assert jobs[name]["if"] == "needs.changes.outputs.mode == 'product'"
 
     def green(results):
-        env = {**os.environ, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40}
+        env = {**os.environ, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
+               "GITHUB_EVENT_NAME": "pull_request"}
         return subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env).returncode == 0
 
     expected = {name: {"result": "skipped" if name in PRODUCT_JOBS and mode == "documentation" else "success"}
                 for name in jobs["harness"]["needs"]}
     expected["changes"]["outputs"] = {"mode": mode}
+    expected["assurance"]["outputs"] = assurance_reports("pull_request", count=0 if mode == "documentation" else 9)
     expected["numerical"]["outputs"] = fingerprints()
     add_reader_records(expected, "readers", reader_records())
     assert green(expected)
@@ -308,6 +313,41 @@ def test_reference_generators_require_apple_silicon(workflow_name, job_name):
 
 PARSERS = "python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt"
 CANDIDATE = '--event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"'
+ASSURANCE = {"name": "Check changed code and tests", "id": "verify",
+             "env": {**ANALYSIS, "ASSURANCE_PART": "${{ matrix.part }}"},
+             "run": f'python3 -B -m product.checks.assurance {CANDIDATE} --part "$ASSURANCE_PART"'}
+
+
+def require_assignments(job, name):
+    matrix = list(PARTS)
+    slots = list(PARTS)
+    if name == HARNESS:
+        matrix = ("""${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') """
+                  """&& '["whole"]' || '["first","second","third","fourth"]') }}""")
+        slots.append("whole")
+    assert job.get("strategy") == {"fail-fast": "false", "matrix": {"part": matrix}}
+    assert job.get("outputs") == {key: "${{ steps.verify.outputs." + key + " }}" for key in slots}
+    assert job["steps"][-1] == ASSURANCE
+    assert job["timeout-minutes"] == "330" and "continue-on-error" not in job
+
+
+@pytest.mark.parametrize("name", [HARNESS, NIGHTLY])
+def test_removing_an_assignment_or_its_output_or_overriding_the_command_fails(name):
+    job = workflow(name)["jobs"]["assurance"]
+    require_assignments(job, name)
+    for slot in job["outputs"]:
+        changed = deepcopy(job)
+        del changed["outputs"][slot]
+        with pytest.raises(AssertionError):
+            require_assignments(changed, name)
+    for field in ("strategy", "outputs"):
+        with pytest.raises(AssertionError):
+            require_assignments({k: v for k, v in job.items() if k != field}, name)
+    for altered in ({"strategy": {"fail-fast": "false", "matrix": {"part": list(PARTS[:-1])}}},
+                    {"steps": [*job["steps"][:-1], {**ASSURANCE, "run": ASSURANCE["run"].split(" --part")[0]}]},
+                    {"steps": [*job["steps"][:-1], {**ASSURANCE, "env": {**ANALYSIS, "ASSURANCE_PART": "first"}}]}):
+        with pytest.raises(AssertionError):
+            require_assignments({**job, **altered}, name)
 
 
 def test_review_instructions_locate_the_hosted_assurance_step():
@@ -430,15 +470,18 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
     jobs = workflow(name)["jobs"]
     command = aggregate_command(jobs, verdict)
     results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    event = "pull_request" if name == HARNESS else "schedule"
     if name == HARNESS:
         results["changes"]["outputs"] = {"mode": "product"}
+    results["assurance"]["outputs"] = assurance_reports(event)
     results["numerical"]["outputs"] = fingerprints()
 
     def accepts(records, swap=False):
         add_reader_records(results, reader, records)
         if swap:
             results[reader], results["declarations"] = results["declarations"], results[reader]
-        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
+        env = {**os.environ, "GITHUB_EVENT_NAME": event, "BASE_SHA": "a" * 40 if name == HARNESS else "",
+               "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
         run = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
         assert b"Traceback" not in run.stderr
         return run.returncode == 0
@@ -465,11 +508,17 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
     if workflow_name == HARNESS:
         results["changes"]["outputs"] = {"mode": "product"}
 
-    def check(outputs, expected, event="pull_request"):
+    def check(outputs, expected, event=None):
+        event = event or ("pull_request" if workflow_name == HARNESS else "schedule")
         results["numerical"]["outputs"] = outputs
-        env = {**os.environ, "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
+        results["assurance"]["outputs"] = assurance_reports(event)
+        env = {**os.environ, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
+               "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
+        full = workflow_name == NIGHTLY or event not in ("pull_request", "merge_group")
+        assert numerical_outputs.matched(results["numerical"], env["HEAD_SHA"], full=full) == (expected == 0)
         completed = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
-        assert completed.returncode == expected, (outputs, completed.stderr)
+        permitted = workflow_name != NIGHTLY or event in ("schedule", "workflow_dispatch")
+        assert completed.returncode == (expected if permitted else 1), (outputs, completed.stderr)
 
     valid = fingerprints()
     check(valid, 0)
@@ -488,6 +537,50 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
     check({key: value.replace("a" * 40, "e" * 40) if key.endswith("head") else value
            for key, value in valid.items()}, 1)
     check(None, 1)
+
+
+@pytest.mark.parametrize("workflow_name,verdict,event", [
+    (HARNESS, "harness", "pull_request"), (HARNESS, "harness", "merge_group"),
+    (HARNESS, "harness", "push"), (HARNESS, "harness", "workflow_dispatch"),
+    (NIGHTLY, "verdict", "schedule"), (NIGHTLY, "verdict", "workflow_dispatch"),
+])
+def test_only_a_complete_matching_assurance_plan_can_pass_the_hosted_verdict(workflow_name, verdict, event):
+    jobs = workflow(workflow_name)["jobs"]
+    command = aggregate_command(jobs, verdict)
+    results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    reader = "readers" if workflow_name == HARNESS else "repository-regressions"
+    add_reader_records(results, reader, reader_records())
+    if workflow_name == HARNESS:
+        results["changes"]["outputs"] = {"mode": "product"}
+    results["numerical"]["outputs"] = fingerprints()
+    reports = assurance_reports(event)
+
+    def check(entries, *, repeated=False, succeeds=False):
+        results["assurance"]["outputs"] = entries
+        data = json.dumps(results)
+        if repeated:
+            data = '{"assurance": {},' + data[1:]
+        base = "" if event in ("workflow_dispatch", "schedule") else "a" * 40
+        env = {**os.environ, "HEAD_SHA": "b" * 40, "BASE_SHA": base, "RESULTS": data, "GITHUB_EVENT_NAME": event}
+        run = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
+        assert run.returncode == (0 if succeeds else 1) and b"Traceback" not in run.stderr
+
+    check(reports, succeeds=True)
+    check(reports, repeated=True)
+    check(assurance_reports(event, "e" * 40))
+    check(None)
+    for name in reports:
+        check({k: v for k, v in reports.items() if k != name})
+        check({**reports, name: reports[name][:-1]})
+    if "whole" not in reports:
+        check({**reports, "second": reports["first"]})
+    else:
+        check(assurance_reports(event, target="c" * 40))
+    # Why: All five readers may agree with each other and still describe a different change.
+    stale = {key: value.replace("a" * 40, "e" * 40) for key, value in reader_records().items()}
+    add_reader_records(results, reader, stale)
+    check(reports)
+    check(assurance_reports(event, "e" * 40))
 
 
 def test_three_jobs_publish_distinct_keys_even_without_a_worker(tmp_path, monkeypatch):
@@ -612,8 +705,7 @@ def require_protections(config, action, name, reader, route):
     assert checks[-3].get("run") == PARSERS
     assert checks[-2] == {"name": checks[-2]["name"], "env": {"GIT_NO_LAZY_FETCH": "1"},
                           "run": 'python3 -B -m product.checks.native_build --head "$HEAD_SHA"'}
-    assert checks[-1] == {"name": checks[-1]["name"], "env": ANALYSIS,
-                          "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
+    require_assignments(assurance, name)
     verify_reader_jobs(jobs, name)
 
 
@@ -624,6 +716,7 @@ def assurance_history(tmp_path_factory):
 
     root = tmp_path_factory.mktemp("assurance-events")
     trial.seed(ROOT, root)
+    copy_publisher(ROOT, root)
     shutil.copytree(ROOT / "product/checks", root / "product/checks", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
     scanner = Path("tools/validation/validate_run_record_leaks.py")
@@ -651,7 +744,8 @@ def assurance_history(tmp_path_factory):
 
 def test_assurance_history_carries_current_checks(assurance_history):
     root, _, _, _ = assurance_history
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/checks"], cwd=ROOT)
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/checks", MEMBER], cwd=ROOT)
+    assert bytes(MEMBER) in tracked.split(b"\0")
     for entry in tracked.split(b"\0")[:-1]:
         path = os.fsdecode(entry)
         assert (root / path).read_bytes() == (ROOT / path).read_bytes(), path
@@ -669,14 +763,14 @@ def require_event_report(report, event, base, head, mode):
         assert report["mutants"] == report["killed"] > 0
 
 
-def run_assurance_step(name, event, root, base, parent, head):
+def run_assurance_step(name, event, root, base, parent, head, *, part="whole", outputs=None):
     config = workflow(name)
     assert event in config["on"]
     job = config["jobs"]["assurance"]
     require_inherited_revisions(job)
     assert "if" not in job and job.get("needs") == ("changes" if name == HARNESS else None)
     [step] = [s for s in job["steps"] if "product.checks.assurance " in s.get("run", "")]
-    assert step == {"name": step["name"], "env": ANALYSIS, "run": f"python3 -B -m product.checks.assurance {CANDIDATE}"}
+    require_assignments(job, name)
 
     fields = {"github.sha": head}
     if event == "pull_request":
@@ -698,7 +792,23 @@ def run_assurance_step(name, event, root, base, parent, head):
                HEAD_SHA=resolve(config["env"]["HEAD_SHA"]), BASE_SHA=resolve(config["env"]["BASE_SHA"]))
     first_parent = event in {"schedule", "workflow_dispatch"}
     assert env["HEAD_SHA"] == head and env["BASE_SHA"] == ("" if first_parent else base)
-    return subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, text=True, capture_output=True)
+    with TemporaryDirectory() as folder:
+        output = Path(folder) / "part"
+        env.update(ASSURANCE_PART=part, GITHUB_OUTPUT=str(output))
+        result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=root, env=env, text=True, capture_output=True)
+        if result.returncode:
+            assert not output.exists()
+        else:
+            [line] = output.read_text().splitlines()
+            key, value = line.split("=", 1)
+            assert key == part
+            if outputs is not None:
+                assert key not in outputs
+                outputs[key] = value
+            elif part == "whole":
+                report = json.loads(result.stdout)
+                assert assurance_outputs.matched({"outputs": {key: value}}, event, report["base"], head, base)
+        return result
 
 
 @pytest.mark.parametrize("name,event,mode", [
@@ -710,13 +820,26 @@ def run_assurance_step(name, event, root, base, parent, head):
     (NIGHTLY, "workflow_dispatch", "coverage+mutation"),
 ])
 def test_hosted_assurance_modes(assurance_history, name, event, mode):
+    from product.checks import assurance
+
     root, base, parent, head = assurance_history
-    result = run_assurance_step(name, event, root, base, parent, head)
     first_parent = event in {"schedule", "workflow_dispatch"}
-    assert result.returncode == 0, result.stderr
-    report = json.loads(result.stdout)
     expected = (event, parent if first_parent else base, head, mode)
+    report = assurance.run(root, event, "" if first_parent else base, head)
+    report["failures"] = 0
     require_event_report(report, *expected)
+    outputs = {}
+    names = ("whole",) if event in ("pull_request", "merge_group") else PARTS
+    for offset, part in enumerate(names):
+        result = run_assurance_step(name, event, root, base, parent, head, part=part, outputs=outputs)
+        assert result.returncode == 0, result.stderr
+        portion = json.loads(result.stdout)
+        assigned = report["results"][offset::len(names)]
+        ordinary = sum(row["outcome"] == "killed" for row in assigned)
+        interrupted = len(assigned) - ordinary
+        assert portion == dict(report, part=part, total_sites=len(report["results"]), results=assigned,
+                               mutants=ordinary, killed=ordinary, interruptions=interrupted, interrupted=interrupted)
+    assert assurance_outputs.matched({"outputs": outputs}, event, expected[1], head, report["target"])
     for other in ("not-applicable", "coverage", "coverage+mutation"):
         if other != mode:
             with pytest.raises(AssertionError):
@@ -726,6 +849,30 @@ def test_hosted_assurance_modes(assurance_history, name, event, mode):
         require_event_report(report, *expected)
 
 
+def test_mixed_language_push_reassembles_the_ten_known_sites_once(tmp_path):
+    import shutil
+    from product.checks import test_assurance_trials as trial
+
+    trial.seed(ROOT, tmp_path)
+    copy_publisher(ROOT, tmp_path)
+    shutil.copytree(ROOT / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
+    base = trial.commit(tmp_path)
+    head = trial.fixture(tmp_path, "complete")
+    outputs = {}
+    ordered = [None] * 10
+    for offset, part in enumerate(PARTS):
+        result = run_assurance_step(HARNESS, "push", tmp_path, base, base, head, part=part, outputs=outputs)
+        assert result.returncode == 0, result.stderr
+        report = json.loads(result.stdout)
+        assert report["files"] == 2 and report["branches"] == 4 and report["total_sites"] == 10
+        assert report["mutants"] == report["killed"] == len(ordered[offset::4])
+        assert report["interruptions"] == report["interrupted"] == report["failures"] == 0
+        ordered[offset::4] = report["results"]
+    assert assurance_outputs.matched({"outputs": outputs}, "push", base, head, None)
+    trial.check_sites(dict(report, results=ordered, mutants=len(ordered)))
+
+
 def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monkeypatch):
     import shutil
     import sys
@@ -733,6 +880,7 @@ def test_ordinary_review_requires_effective_tests_on_the_whole_pr(tmp_path, monk
     from product.checks.test_assurance_trials import WINDOW, commit, seed
 
     seed(ROOT, tmp_path)
+    copy_publisher(ROOT, tmp_path)
     shutil.copytree(ROOT / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
     config = tmp_path / "product/tsconfig.json"
@@ -848,6 +996,7 @@ def test_analysis_needs_base_blobs_without_fetching(assurance_history, tmp_path)
         assert (f"?{old}" in missing) == partial
         for command in commands:
             env = dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", EVENT="pull_request",
+                       ASSURANCE_PART="whole", GITHUB_OUTPUT=str(tmp_path / "part"),
                        BASE_SHA=base, HEAD_SHA=head)
             env.pop("PYTHONPATH", None)
             result = subprocess.run(["bash", "-e", "-c", command], cwd=repo, env=env, text=True, capture_output=True)

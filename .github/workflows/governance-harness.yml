@@ -208,9 +208,18 @@ jobs:
   assurance:
     name: Changed-code assurance
     needs: changes
-    # The whole affected native suite runs unmodified, then with probes, then once per mutation where required.
     runs-on: macos-26
     timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["whole"]' || '["first","second","third","fourth"]') }}
+    outputs:
+      whole: ${{ steps.verify.outputs.whole }}
+      first: ${{ steps.verify.outputs.first }}
+      second: ${{ steps.verify.outputs.second }}
+      third: ${{ steps.verify.outputs.third }}
+      fourth: ${{ steps.verify.outputs.fourth }}
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
@@ -248,10 +257,12 @@ jobs:
         run: python3 -B -m product.checks.native_build --head "$HEAD_SHA"
       # Warrant: CON-04: Check changed lines and branches and reject surviving mutations on full runs and ordinary candidates.
       - name: Check changed code and tests
+        id: verify
         env:
+          ASSURANCE_PART: ${{ matrix.part }}
           EVENT: ${{ github.event_name }}
           GIT_NO_LAZY_FETCH: '1'
-        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --part "$ASSURANCE_PART"
 
   numerical:
     name: Numerical change and independent references (${{ matrix.part }})

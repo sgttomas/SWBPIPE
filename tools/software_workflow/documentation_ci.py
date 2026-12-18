@@ -197,12 +197,13 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
+        import assurance_outputs
         import reader_outputs
         from numerical_outputs import matched
 
         try:
             results = json.loads(os.environ["RESULTS"], object_pairs_hook=_unique)
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, RecursionError):
             print("Missing or malformed job results.", file=sys.stderr)
             return 1
         if not require_results(results):
@@ -211,6 +212,9 @@ def main() -> int:
         full = os.environ.get("GITHUB_EVENT_NAME") not in CANDIDATE_EVENTS
         if not matched(results["numerical"], os.environ.get("HEAD_SHA"), full=full):
             print("Missing or mismatched numerical observations.", file=sys.stderr)
+            return 1
+        if not assurance_outputs.complete(results, os.environ):
+            print("Missing or mismatched changed-code assurance results.", file=sys.stderr)
             return 1
         if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"]):
             print("Missing or mismatched reader jobs.", file=sys.stderr)

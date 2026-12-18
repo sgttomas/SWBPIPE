@@ -117,7 +117,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
 
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
-        "test_inherited.py", "test_assurance_throughput.py",
+        "test_inherited.py", "test_assurance_throughput.py", "test_assurance_outputs.py",
         "test_rust_inputs.py", "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
         "test_ordinary_requires_one_established_module_and_no_other_change",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
@@ -127,6 +127,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
         "test_unclassified_changes_do_not_drop_tests", "test_aggregate_requires_classification_and_exact_route_job_states",
         "test_document_input_runs_exactly_its_reader_and_holds_the_verdict", "test_the_real_guard_rejects_a_runnable_specification",
         "test_a_rename_is_routed_by_both_of_its_paths", "test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
+        "test_the_regressions_are_one_pytest_run_of_every_target",
         "test_a_changed_prd_fails_first_on_every_route_and_event", "test_the_verdict_step_fails_the_run_unless_it_passed",
         "test_mutation_failure_on_first_commit_of_push_reaches_main_report",
     }
@@ -154,6 +155,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     "tools/validation/execution_boundary.py", "tools/software_workflow/documentation_ci.py",
     "product/checks/hygiene.py", "product/checks/hygiene-requirements.txt", "product/checks/outside.json",
     "product/checks/assurance.py", "product/checks/changeset.py", "product/checks/policy.py",
+    "tools/software_workflow/assurance_outputs.py",
     "product/checks/selection.py", "product/checks/gate_trials.py", "product/reference/swbpipe-checks.json",
     "execution/PRODUCT_STRUCTURE.md", "AGENTS.md", "software-workflow.json",
     "execution/PKG-01/DEL-01-02/ScopeOfWork.md", "execution/PKG-01/DEL-01-02/deliverable.yaml",

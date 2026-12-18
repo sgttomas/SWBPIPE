@@ -154,9 +154,17 @@ jobs:
 
   assurance:
     name: Changed-code assurance
-    # The whole affected native suite runs unmodified, with probes and once per mutation.
     runs-on: macos-26
     timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [first, second, third, fourth]
+    outputs:
+      first: ${{ steps.verify.outputs.first }}
+      second: ${{ steps.verify.outputs.second }}
+      third: ${{ steps.verify.outputs.third }}
+      fourth: ${{ steps.verify.outputs.fourth }}
     steps:
       # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
       - uses: actions/checkout@v4
@@ -197,10 +205,12 @@ jobs:
         run: python3 -B -m product.checks.native_build --head "$HEAD_SHA"
       # Warrant: CON-04: Require changed line and branch coverage and reject surviving mutations on full runs.
       - name: Check changed code and tests
+        id: verify
         env:
+          ASSURANCE_PART: ${{ matrix.part }}
           EVENT: ${{ github.event_name }}
           GIT_NO_LAZY_FETCH: '1'
-        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA" --part "$ASSURANCE_PART"
 
   numerical:
     name: Numerical change and independent references (${{ matrix.part }})
