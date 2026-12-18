@@ -120,7 +120,8 @@ mod tests {
         let before = session.current().1.state_id();
         let edit = json!({"id":"name","request":"edit","expected":{"model":1},
             "arguments":{"target":"b","values":{"name":"Tip"}}});
-        session.window("rename_node", &edit.to_string()).unwrap();
+        let rename = list.operations.operation("rename_node").unwrap();
+        session.window(&rename.name, &edit.to_string()).unwrap();
         let undo =
             json!({"id":"take-back","request":"restore","expected":{"model":2},"arguments":{}});
         session.window("undo", &undo.to_string()).unwrap();
