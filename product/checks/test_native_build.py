@@ -127,14 +127,44 @@ def test_web_target_specific_dependencies_are_checked_transitively(product, pred
         build.build_units(product.parent, "HEAD", product, metadata(product), browser)
 
 
+@pytest.mark.parametrize("name,request_feature", [
+    ("wasm-bindgen", "dep:wasm-bindgen"),
+    ("browser-binding", "dep:browser-binding"),
+    ("binding", "binding/std"),
+])
+def test_an_unconditional_dependency_can_enable_a_browser_binding_by_feature(product, name, request_feature):
+    browser = metadata(product)
+    browser["packages"].extend([
+        {"id": "random", "name": "getrandom", "manifest_path": str(product.parent / "random/Cargo.toml"),
+         "features": {"wasm_js": [request_feature], "std": [name + "?/std"]}},
+        {"id": "binding", "name": "wasm-bindgen", "manifest_path": str(product.parent / "binding/Cargo.toml")},
+    ])
+    nodes = browser["resolve"]["nodes"]
+    nodes[0].update(dependencies=["random"], deps=[{"pkg": "random", "dep_kinds": [{"target": None}]}])
+    provider = {"id": "random", "features": ["wasm_js"], "dependencies": ["binding"],
+                "deps": [{"name": name.replace("-", "_"), "pkg": "binding"}]}
+    nodes.extend([provider, {"id": "binding", "dependencies": [], "deps": []}])
+    with pytest.raises(ValueError, match="wasm-bindgen"):
+        build.build_units(product.parent, "HEAD", product, metadata(product), browser)
+    provider["features"] = ["std"]
+    assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
+    provider["features"] = ["wasm_js"]
+    provider.update(dependencies=[], deps=[])
+    assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
+
+
 @pytest.mark.parametrize("path,entry", [
     ("package.json", {"dependencies": {"alias": "file:../app"}}),
     ("package.json", {"optionalDependencies": {"alias": "file:../host"}}),
+    ("package.json", {"devDependencies": {"alias": "npm:@local/app@0.0.0"}}),
+    ("package.json", {"dependencies": {"alias": "npm:@local/app"}}),
+    ("package.json", {"peerDependencies": {"alias": "npm:host@^1"}}),
     ("tsconfig.json", {"references": [{"path": "../app"}]}),
     ("tsconfig.json", {"references": [{"path": "../host/tsconfig.json"}]}),
 ])
 def test_aliases_and_project_references_identify_native_consumers(product, monkeypatch, path, entry):
     monkeypatch.setattr(build, "original", lambda *args: None)
+    put(product / "app/package.json", '{"name":"@local/app"}')
     put(product / "host/package.json", '{"name":"host","dependencies":{"external":"file:../app"}}')
     put(product / "panel/package.json", '{"name":"panel"}')
     put(product / "panel" / path, json.dumps(entry))
