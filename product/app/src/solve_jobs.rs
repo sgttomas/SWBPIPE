@@ -336,6 +336,39 @@ impl Drop for WorkerExit {
 }
 
 impl SolveJobRegistry {
+    #[cfg(feature = "native-smoke")]
+    pub(crate) fn supply_table(
+        &self,
+        revision: u64,
+        state: String,
+        result: Vec<u8>,
+    ) -> Result<SolveJobStatusReport, String> {
+        let lease = self.pool.acquire_resampling(result.capacity() as u64, LeasePurpose::Result, &|| false)
+            .map_err(|_| "No reservation for the supplied result")?;
+        // Why: Use the session's handles, limits and publication path but never schedule a solver for supplied rows.
+        let mut intake = self.clone();
+        intake.spawn = Arc::new(|_| Ok(()));
+        let receipt = intake.start(b"{}", revision, state, PreviewSolverMode::SparseInteractive)
+            .map_err(|error| error.message())?;
+        let id = receipt.job_id;
+        self.complete(id.clone(), revision, Ok(WorkerOutcome::Completed { revision, result, lease }));
+        self.supplied_report(&id)
+    }
+
+    #[cfg(feature = "native-smoke")]
+    fn supplied_report(&self, id: &str) -> Result<SolveJobStatusReport, String> {
+        let report = self.status(id).map_err(|error| error.message())?;
+        if !report.result_available {
+            return Err("The supplied result could not be published".into());
+        }
+        Ok(report)
+    }
+
+    #[cfg(feature = "native-smoke")]
+    pub(crate) fn notify_supplied(&self, report: SolveJobStatusReport) {
+        (self.delivered)(report);
+    }
+
     pub fn receive(mut self,ready:impl Fn(u64)+Send+Sync+'static)->Self{
         self.input_received=Arc::new(ready);
         self
