@@ -399,7 +399,7 @@ class ResultWindow(unittest.TestCase):
         number, unit = cells[8].rsplit(" ", 1)
         self.assertEqual((float(number), unit), (row["value"], row["unit"]))
 
-    def saved(self, report, parsed):
+    def saved(self, report, parsed, support="fixed"):
         key = report["identity"]
         self.assertEqual(parsed[:3], [["Solve",key["solve"]],["State",key["state"]],["Revision",str(key["revision"])]])
         self.assertEqual(parsed[3], COLUMNS)
@@ -433,7 +433,7 @@ class ResultWindow(unittest.TestCase):
             groups.setdefault(stored,[]).append((-abs(original),ordinal))
             if cells[1]=="b" and cells[9].startswith("global_nodal_displacement_"):
                 selected[cells[10].split(":")[-1]]=converted
-            if cells[1]=="fixed" and cells[9]=="support_reaction_component_v2":
+            if cells[1]==support and cells[9]=="support_reaction_component_v2":
                 selected[cells[5]]=converted
         self.assertEqual(list(groups),["mm","rad","N","N*m"])
         for members in groups.values():
@@ -494,6 +494,9 @@ class ResultWindow(unittest.TestCase):
             results = [run(app, name, work/name) for name in ("cantilever","inclined")]
             steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
             self.compare(*results,json.loads(steps.read_bytes()))
+            guarded = run(app, "guarded", work / "guarded")
+            with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
+                self.saved(guarded, list(csv.reader(stream, strict=True)), support="'-N1")
             observe_messages(product)
             watched=RUNNER.build(product,work/"target")
             destination=work/"traffic"

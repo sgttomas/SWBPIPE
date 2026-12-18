@@ -118,7 +118,8 @@ async function observe({ call, perform, plan, report, session }, client) {
     const list = [];
     for (const [index,{ordinal,row}] of native.rows.entries()) {
       const cells = drawn[index];
-      check(cells[10] === row.id && cells[1] === row.entity_ref && cells[9] === row.kind, "wrong displayed place");
+      const entity = row.entity_ref === "-N1" ? "'-N1" : row.entity_ref;
+      check(cells[10] === row.id && cells[1] === entity && cells[9] === row.kind, "wrong displayed place");
       check(cells[2] === row.basis_ref.ref_type + ":" + row.basis_ref.ref_id, "wrong displayed case");
       check(cells[4] === row.metadata.coordinate_system && cells[3] === row.metadata.location, "wrong displayed axes");
       list.push(ordinal);
@@ -139,10 +140,16 @@ async function observe({ call, perform, plan, report, session }, client) {
 
 const [directory, scenario] = process.argv.slice(2);
 const build = JSON.parse(readFileSync(0,"utf8"));
-assert.ok(["inclined", "cantilever"].includes(scenario));
+assert.ok(["inclined", "cantilever", "guarded"].includes(scenario));
 const reference = scenario === "inclined";
 const entry = new URL("./real-window/steps/DEL-07-01/" + (reference ? "inclined" : "cantilever") + ".json", import.meta.url);
 const {setup,steps} = JSON.parse(readFileSync(entry));
+if (scenario === "guarded") {
+  const anchors = setup.filter(change => change.operation === "create_support");
+  assert.equal(anchors.length, 1);
+  assert.equal(anchors[0].arguments.target, "fixed");
+  anchors[0].arguments.target = "-N1";
+}
 const start = reference ? steps : steps.slice(0,3);
 const {home,tmpdir} = createThrowawayHome(directory);
 const chosen = join(home,"Downloads","Beam Δ.csv");
