@@ -296,6 +296,18 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         s.window("read_result_page", &packet(query)).unwrap_err(),
         "Result belongs to a different model state"
     );
+    for (name, args) in [
+        (
+            "read_solved_record",
+            json!({"solve":id,"revision":2,"record":"a"}),
+        ),
+        ("read_results", json!({"solve":id,"revision":2})),
+    ] {
+        assert_eq!(
+            s.window(name, &packet(args)).unwrap_err(),
+            "Result belongs to a different model state"
+        );
+    }
     s.0.events.lock().unwrap().sources.remove(&id);
     let err = s
         .window("read_results", &packet(json!({"solve":id,"revision":2})))

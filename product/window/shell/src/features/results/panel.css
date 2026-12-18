@@ -38,7 +38,7 @@
 .result-count > div { display: flex; gap: var(--space-2); }
 .result-reading { display: inline-flex; gap: var(--space-3); align-items: baseline; overflow-wrap: anywhere; }
 .result-reading > span { color: var(--text-secondary); font-weight: normal; font-size: var(--type-size-chip); }
-.result-reading > output { font-weight: var(--type-weight-semibold); }
+.result-reading > output { font-weight: var(--type-weight-semibold); white-space: pre-wrap; }
 .results-grid {
   overflow: auto;
   border: 1px solid var(--border-hairline);
@@ -51,7 +51,7 @@
 .results-grid th button { background: transparent; border: 0; width: 100%; text-align: left; padding: 0 var(--space-4); }
 .results-grid th[aria-sort] button { color: var(--accent-text); font-weight: var(--type-weight-semibold); }
 .results-grid th button span { color: var(--text-muted); }
-.results-grid td { border-top: 1px solid var(--border-hairline); }
+.results-grid td { border-top: 1px solid var(--border-hairline); white-space: pre; }
 .results-grid [data-column=value], .results-grid [data-column=source_value] {
   font-family: var(--font-mono); text-align: right;
 }
@@ -71,7 +71,7 @@
 .result-selection p { color: var(--text-secondary); }
 .result-selection details summary { color: var(--text-link); cursor: pointer; }
 .result-selection .readings { margin-top: var(--space-4); overflow-wrap: anywhere; }
-.result-selection dd { margin-inline-start: var(--space-2); }
+.result-selection dd { margin-inline-start: var(--space-2); white-space: pre-wrap; }
 .result-save { padding-top: var(--space-4); border-top: 1px solid var(--border-hairline); }
 .csv-action { justify-content: end; overflow-wrap: anywhere; }
 .csv-action .primary { flex-shrink: 0; }
