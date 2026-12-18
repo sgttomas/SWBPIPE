@@ -441,8 +441,7 @@ class Suite:
                 if trial := self.rebuilds.get(tuple(original)):
                     yield self.product, trial
                 yield self.product, original
-            # Why: Only an inline test may reach a private error arm. Rebuilding every reader first
-            # can exhaust the comparison budget before the owning library runs.
+            # Why: Rebuilding readers can exhaust the budget before the only test of a private error path.
             if interruption and unit in own and "--lib" not in others and any(
                 name == package and ran and self.targets.get((name, path)) == ["--lib"]
                 for (name, path), (_, ran) in self.timings.items()
