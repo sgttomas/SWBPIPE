@@ -153,8 +153,49 @@ def test_an_unconditional_dependency_can_enable_a_browser_binding_by_feature(pro
     assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
 
 
+@pytest.mark.parametrize("forward,library", [(False, "adapter"), (True, "adapter"), (False, "other_lib")])
+def test_feature_forwarding_uses_the_resolved_libraries_and_packages(tmp_path, forward, library):
+    root = tmp_path / "product"
+
+    def crate(folder, name, body=""):
+        put(folder / "src/lib.rs", "")
+        put(folder / "Cargo.toml", f'[package]\nname="{name}"\nversion="1.0.0"\nedition="2021"\n' + body)
+
+    put(root / "Cargo.toml", '[workspace]\nresolver="2"\nmembers=["app","crates/*"]')
+    crate(root / build.EDITOR, "operations")
+    crate(root / build.PLAN, "plan")
+    crate(tmp_path / "binding", "wasm-bindgen")
+    crate(tmp_path / "adapter", "adapter",
+          f'[lib]\nname="{library}"\n[dependencies]\nwasm-bindgen={{path="../binding"}}')
+    crate(tmp_path / "provider", "provider", """
+[features]
+browser = ["dep:adapter"]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+adapter = {path = "../adapter", optional = true}
+""")
+    crate(tmp_path / "forwarder", "forwarder", """
+[features]
+browser = ["provider/browser"]
+[dependencies]
+provider = {path = "../provider"}
+""")
+    dependency = "forwarder" if forward else "provider"
+
+    def observe(features):
+        crate(root / "app", "app", f'[dependencies.{dependency}]\npath="../../{dependency}"\nfeatures={features}')
+        query = ["cargo", "metadata", "--offline", "--format-version=1", "--all-features", "--filter-platform"]
+        native, browser = [json.loads(subprocess.check_output([*query, platform], cwd=root))
+                           for platform in ("aarch64-apple-darwin", "wasm32-unknown-unknown")]
+        return build.build_units(tmp_path, "HEAD", root, native, browser)
+
+    assert observe("[]") == {}
+    with pytest.raises(ValueError, match="app: native unit or consumer uses wasm-bindgen"):
+        observe('["browser"]')
+
+
 @pytest.mark.parametrize("path,entry", [
     ("package.json", {"dependencies": {"alias": "file:../app"}}),
+    ("package.json", {"dependencies": {"alias": "file://../app"}}),
     ("package.json", {"optionalDependencies": {"alias": "file:../host"}}),
     ("package.json", {"devDependencies": {"alias": "npm:@local/app@0.0.0"}}),
     ("package.json", {"dependencies": {"alias": "npm:@local/app"}}),

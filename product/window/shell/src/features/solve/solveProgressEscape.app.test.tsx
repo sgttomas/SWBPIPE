@@ -12,10 +12,17 @@ test("Escape hides the activity without losing an outcome, and an edit makes it 
   assert.ok(screen.queryByRole("complementary") === null);
   act(() => emit({ event: "preview_discarded", solve: "earlier" }));
   assert.ok(screen.queryByRole("complementary") === null);
+  act(() => emit({ event: "outcome", revision: 1, report: outcome("previous"), current: true }));
   act(() => emit({ event: "progress", solve: "job-1", revision: 1, state: "queued" }));
   assert.ok(screen.getByText("Queued"));
   fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
   assert.ok(screen.queryByRole("complementary") === null);
+  const saved = session.snapshot();
+  act(() => emit({ event: "preview_discarded", solve: "missing" }));
+  assert.equal(session.snapshot(), saved);
+  assert.equal(screen.queryByRole("complementary"), null);
+  act(() => emit({ event: "preview_discarded", solve: "previous" }));
+  assert.equal(screen.queryByRole("complementary"), null);
   act(() => emit({ event: "outcome", revision: 1, report: outcome(), current: true }));
   assert.ok(screen.getByText("Current revision"));
   act(() => emit({ event: "view", view: view(2) }));
