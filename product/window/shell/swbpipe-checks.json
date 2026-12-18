@@ -59,6 +59,8 @@
         "product/checks/shell_extensions.py",
         "product/checks/shell_surfaces.tsx",
         "product/checks/real-window/**",
+        "product/checks/native_client.py",
+        "product/checks/window_assets.py",
         "product/checks/assurance_run.py",
         "product/checks/changeset.py",
         "product/checks/departures.py",
