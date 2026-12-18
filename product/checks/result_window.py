@@ -428,7 +428,7 @@ class ResultWindow(unittest.TestCase):
 
     def check_display(self, row, shown):
         kind = row["kind"]
-        declaration = ROOT / "product/crates/results/kinds" / (kind + ".json")
+        declaration = self.kind_files / (kind + ".json")
         definition = json.loads(declaration.read_bytes())
         self.assertEqual(definition["kind"], kind)
         self.assertEqual(shown["sign"], definition["sign"])
@@ -540,6 +540,7 @@ class ResultWindow(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="result-window-") as scratch:
             work=Path(scratch).resolve()
             product=assurance_run.export(ROOT,head,work,native_inputs=True)
+            self.kind_files = product / "crates/results/kinds"
             def run(app, name, destination):
                 build=dict(head=head,app=str(app),invocation=secrets.token_hex(16),sha256=sha256(app.read_bytes()).hexdigest())
                 destination.mkdir()

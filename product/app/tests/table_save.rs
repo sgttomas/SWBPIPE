@@ -79,7 +79,10 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
             &choose,
         )
     };
-    assert!(save(save_args(&first, json!(1))).is_err());
+    assert_eq!(
+        save(save_args(&first, json!(1))).unwrap_err(),
+        "Open a table before saving"
+    );
     let obsolete = prepare(&first, 2, None);
     let page = prepare(&first, 2, None);
     assert_eq!(page["rows"].as_array().unwrap().len(), 1);
@@ -97,7 +100,10 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
     let mut text = chosen.clone();
     text["csv"] = json!("forged file");
     assert!(save(text).is_err());
-    assert!(command(&s, None, "save_result_table", &request(chosen.clone(), 2)).is_err());
+    assert_eq!(
+        command(&s, None, "save_result_table", &request(chosen.clone(), 2)).unwrap_err(),
+        "Save results from the native window"
+    );
     let assistant = prepare(&other, 2, Some(&host));
     assert!(assistant["selection"].is_null());
     assert_eq!(assistant["rows"], page["rows"]);
