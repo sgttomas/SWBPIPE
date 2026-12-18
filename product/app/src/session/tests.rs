@@ -168,10 +168,26 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
 }
 
 #[test]
+fn only_the_result_export_uses_the_native_dialog() {
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    for name in list.descriptions(Layer::Window).keys() {
+        assert_eq!(
+            session.opens_file_dialog(name),
+            name == "save_result_table",
+            "{name}"
+        );
+    }
+    assert!(!session.opens_file_dialog("unlisted"));
+}
+
+#[test]
 fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     use crate::command_webview::{dispatch_with, main_webview_only};
     use crate::native_dispatch_tests::dispatch;
     use crate::native_result_download::choose;
+    use std::sync::OnceLock;
+    use std::thread::{self, ThreadId};
     use tauri::ipc::InvokeBody;
     use tauri::test::{mock_builder, mock_context, noop_assets};
     use tauri_plugin_dialog::FilePath;
@@ -199,10 +215,18 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         "The solve no longer matches the table"
     );
 
+    static DISPATCH: OnceLock<ThreadId> = OnceLock::new();
+    static PICKER: OnceLock<ThreadId> = OnceLock::new();
     let app = mock_builder()
         .plugin(tauri_plugin_dialog::init())
         .manage(session)
-        .invoke_handler(main_webview_only(|invoke| dispatch_with(invoke, |_| None)))
+        .invoke_handler(main_webview_only(|invoke| {
+            DISPATCH.set(thread::current().id()).unwrap();
+            dispatch_with(invoke, |_| {
+                PICKER.set(thread::current().id()).unwrap();
+                None
+            })
+        }))
         .build(mock_context(noop_assets()))
         .unwrap();
     let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -213,6 +237,9 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         dispatch(&window, "save_result_table", input).unwrap(),
         Value::Null
     );
+
+    // Waiting for the native chooser on the window thread would block that same window.
+    assert_ne!(DISPATCH.get().unwrap(), PICKER.get().unwrap());
 
     let selected = choose(app.handle(), |builder| {
         // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
