@@ -425,7 +425,7 @@ class Suite:
         except ValueError as error:
             raise ValueError(f"{inherited.package(command)} level 0 rebuild: {error}") from error
 
-    def stops(self, origin, *, interruption=False):
+    def stops(self, origin):
         """Prioritize the mutation's own unit and its direct and indirect readers."""
         own = self.owners(origin)
         affected = selection.dependents(self.graph, set(own)) if own else set(self.units)
@@ -441,13 +441,6 @@ class Suite:
                 if trial := self.rebuilds.get(tuple(original)):
                     yield self.product, trial
                 yield self.product, original
-            # Why: Rebuilding readers can exhaust the budget before the only test of a private error path.
-            if interruption and unit in own and "--lib" not in others and any(
-                name == package and ran and self.targets.get((name, path)) == ["--lib"]
-                for (name, path), (_, ran) in self.timings.items()
-            ):
-                yield self.product, argv
-                continue
             if previous and (flags := self.regression(unit, previous)):
                 remembered.append((self.product, [*argv, *flags]))
             if others:
@@ -533,11 +526,8 @@ class Suite:
                     return True
             if self.native and origin:
                 previous = self.feature_detectors.pop(origin, None)
-                for cwd, test in self.stops(origin, interruption=interruption):
-                    if test in self.defaults.values():
-                        detected = self.execute(cwd, test, mode, origin=origin)
-                        plan = [row for row in plan if row != (cwd, test)]
-                    elif test in self.rebuilds.values():
+                for cwd, test in self.stops(origin):
+                    if test in self.rebuilds.values():
                         detected = self.rebuild(test, mode, origin)
                     else:
                         detected = self.execute(cwd, test, mode, complete=False, origin=origin)
@@ -548,8 +538,15 @@ class Suite:
                     return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
-                plan = sorted(plan, key=lambda row: not (
-                    "--all-features" in row[1] and inherited.package(row[1]) in owners))
+
+                def priority(row):
+                    own = inherited.package(row[1]) in owners
+                    if own and "--all-features" in row[1]:
+                        return 0
+                    # Why: An interrupted error handler may be reached only by the owning library's tests.
+                    return 1 if own and interruption else 2
+
+                plan = sorted(plan, key=priority)
             return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
         counts = []
         for cwd, test in self.tests:

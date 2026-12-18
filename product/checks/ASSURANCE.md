@@ -321,14 +321,6 @@ It tests each occurrence individually, starting from the original bytes.
   failure can change the order but never supplies a verdict.
   Those targets run with default features.
 
-  An interruption in a private error path may reach only an inline test.
-  If the owning library ran tests but fell outside its quick group, run
-  the package's complete default command after its changed quick targets,
-  before rebuilding consumers. This moves one required command forward.
-  It keeps its configured profile, full result checks and time limits.
-  If it passes, continue through the consumers and every remaining
-  command. Ordinary mutations keep their order.
-
   A Rust file can contain code enabled only by a feature. When an
   all-features target detects a mutation, the next mutation of the same
   file can try that target in the same package and profile after the
@@ -345,10 +337,14 @@ It tests each occurrence individually, starting from the original bytes.
   over 20 seconds or half the mutation ceiling in either measurement
   is ineligible. A clean command failure stops the check.
 
-  The remaining full plan starts with the mutated unit's all-features
-  command when it has one. It retains
-  every selected command, including tests that read another unit's source
-  as data. Only a reported test failure can stop the search early.
+  The full plan starts with the mutated unit's all-features command
+  when it has one. For an interruption only, its remaining commands
+  come next. A private error path may be reached only by a library
+  test. All quick targets and remembered shortcuts still come before
+  the full plan, including those in consumers. They can catch a panic
+  that would leave a slower test waiting for its worker. The full plan
+  retains every selected command, including tests that read another
+  unit's source as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
 - The Node reporter can supply counts by file from the same successful
   clean run. For a changed TypeScript file such as `src/fee.ts`, the

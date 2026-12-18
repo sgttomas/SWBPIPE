@@ -914,11 +914,14 @@ def test_a_skipped_node_test_still_names_the_missing_clean_verdict(tmp_path, nam
         suite.run("clean")
 
 
-def test_private_error_interruption_runs_its_own_complete_command_before_rebuilding_readers(product, tmp_path, monkeypatch):
+def test_interruption_keeps_all_shortcuts_then_runs_its_own_complete_command_first(product, tmp_path, monkeypatch):
     from product.checks.assurance import evaluate
     from product.checks.assurance_source import Source
 
-    # Why: Only the library exercises the error arm. Its tests together exceed the quick group.
+    # Why: Alphabetical order used to rebuild the consumer before its dependency's library ran.
+    (product / "crates/b").rename(product / "crates/0-consumer")
+    manifest = product / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace("crates/b", "crates/0-consumer"))
     code = LIB + """pub fn check(s: Result<i32,i32>) -> Result<i32,String> { s.map_err(|e| e.to_string()) }
 #[test] fn failed_conversion() {
     std::thread::sleep(std::time::Duration::from_millis(600));
@@ -932,36 +935,81 @@ def test_private_error_interruption_runs_its_own_complete_command_before_rebuild
     origin = "product/crates/a/src/lib.rs"
     source = Source(origin, code.encode(), frozenset([2]), tmp_path / "hits", head="candidate")
     commands = Recorder()
-    changed = {"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"}
+    changed = {"product/crates/a/tests/quick.rs", "product/crates/0-consumer/tests/next.rs"}
     suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    execute = suite.execute
+    full = []
+
+    def observe(cwd, command, mode, **options):
+        if mode == "mutant" and options.get("complete", True):
+            full.append(command)
+        return execute(cwd, command, mode, **options)
+
+    monkeypatch.setattr(suite, "execute", observe)
     results = []
     assert evaluate(suite, [source], True, results) == []
     assert [r["outcome"] for r in results] == ["killed", "interrupted"]
     assert suite.timings["a", "src/lib.rs"][0] >= .5
     assert "src/lib.rs" not in suite.quick("a")
     plan = [test for _, test in suite.tests]
-    own, reader = plan
+    reader, own = plan
+    assert own[4] == "a" and reader[4] == "b"
     quick = [*own, "--test", "quick"]
     consumer = [*reader, "--test", "next"]
+    shortcuts = [quick, consumer, [*own, "--test", "slow"]]
     assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [
-        *plan, *plan, quick, quick, own]
+        *plan, *plan, quick, *shortcuts, own]
+    assert full == [own]
     assert (product / "crates/a/src/lib.rs").read_text() == code
-    commands.calls.clear()
-    assert not suite.run("mutant", origin=origin, interruption=True)
-    assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [quick, own, consumer, reader]
-    assert [cmd for _, cmd in suite.tests] == plan
-    commands.calls.clear()
-    assert not suite.run("mutant", origin=origin)
-    assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [
-        quick, consumer, [*own, "--test", "slow"], *plan]
+    for interruption, expected in [(True, [own, reader]), (False, plan)]:
+        commands.calls.clear()
+        full.clear()
+        assert not suite.run("mutant", origin=origin, interruption=interruption)
+        assert [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd] == [*shortcuts, *expected]
+        assert full == expected
+        assert [cmd for _, cmd in suite.tests] == plan
+
+    run = commands.run
+
+    def empty(cwd, argv, **options):
+        if argv == own:
+            return subprocess.CompletedProcess(argv, 0, b"running 0 tests\n\ntest result: ok. 0 passed; 0 failed; "
+                b"0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n", b"     Running unittests src/lib.rs (a)\n")
+        return run(cwd, argv, **options)
+
+    monkeypatch.setattr(commands, "run", empty)
+    with pytest.raises(ValueError, match="cargo mutation produced no valid test outcome"):
+        suite.run("mutant", origin=origin, interruption=True)
 
 
-def test_a_quick_or_empty_library_and_a_slow_consumer_keep_their_original_places(product):
-    suite = Suite(product, Commands(), True, {"crates/a"}, set())
+@pytest.mark.parametrize("early", ["crates/b/tests/next.rs", "crates/a/tests/slow.rs"])
+def test_quick_detection_precedes_a_library_waiting_for_an_interrupted_worker(product, monkeypatch, early):
+    # Why: A panic before signalling completion leaves a slower library test waiting for its worker.
+    code = LIB + """pub fn check(s: Result<i32,i32>) -> Result<i32,String> { s.map_err(|e| e.to_string()) }
+#[test] fn worker_reports() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+    std::thread::sleep(Duration::from_millis(600));
+    let (send, receive) = channel();
+    let child = send.clone();
+    std::thread::spawn(move || { let _ = check(Err(7)); child.send(()).unwrap(); });
+    receive.recv_timeout(Duration::from_secs(30)).unwrap();
+}
+"""
+    write(product, {"crates/a/src/lib.rs": code,
+                    early: '#[test] fn reject() { assert_eq!(a::check(Err(7)), Err(String::from("7"))); }\n'})
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", .4)
+    commands = Recorder(mutant=12)
     origin = "product/crates/a/src/lib.rs"
-    for duration, ran in [(0., 1), (100., 0)]:
-        suite.timings = {("a", "src/lib.rs"): (duration, ran), ("a", "tests/quick.rs"): (1., 1),
-                         ("b", "src/lib.rs"): (90., 1), ("b", "tests/next.rs"): (1., 1)}
-        expected = list(suite.stops(origin))
-        assert len(expected) == 2 and all(cmd not in suite.defaults.values() for _, cmd in expected)
-        assert list(suite.stops(origin, interruption=True)) == expected
+    changed = {"product/crates/a/tests/quick.rs", "product/crates/b/tests/next.rs"}
+    suite = Suite(product, commands, True, {"crates/a"}, set(), changed_paths=changed)
+    suite.run("clean")
+    suite.prepare_mutations()
+    assert "src/lib.rs" not in suite.quick("a")
+    broken = code.replace("e.to_string()", '{ if std::hint::black_box(true) { panic!("interrupted") } e.to_string() }')
+    write(product, {"crates/a/src/lib.rs": broken})
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin, interruption=True)
+    calls = [cmd for cmd in cargo_runs(commands) if "--no-run" not in cmd]
+    assert all("--test" in cmd for cmd in calls)
+    assert calls[-1][-2:] == ["--test", Path(early).stem]
