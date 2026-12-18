@@ -137,8 +137,9 @@ account, scope ledger, scopes or needs select the matching register checks unles
 full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
 The hosted ordinary group divides the selected work among five parallel
-jobs. Each has a 75-minute limit. The checks job runs the selected
-repository, register and gate tests. The reference job takes declarations
+jobs. Each has a 75-minute limit. The original regression job keeps its
+name and runs the selected repository, register and gate tests. Four new
+jobs run the declared checks. The reference job takes declarations
 under `product/reference/`. The panels job exercises panel additions,
 commands and surfaces. The window job takes the other window declarations,
 the real-window runner and the presentation comparison. The native job
@@ -429,7 +430,7 @@ Stage the desktop’s built web assets inside its app package before
 embedding them. The check does not grant a reverse dependency on a
 window source tree or another package’s output.
 
-The readers job also checks explicit Rust source inclusion in native
+The reader jobs also check explicit Rust source inclusion in native
 parts with the existing parser, including test files and inactive branches.
 Use file-level literal module paths to Rust source files with the `.rs`
 extension. Keep directory overrides off inline modules. Native product parts may not splice

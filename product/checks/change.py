@@ -201,8 +201,9 @@ def main():
     arguments(parser)
     parser.add_argument("--external", action="store_true", required=True)
     parser.add_argument("--group", choices=("all", "readers", "numerical"), default="all")
-    parser.add_argument("--numerical-part", choices=numerical_outputs.PARTS)
-    parser.add_argument("--reader-part", choices=reader_outputs.PARTS)
+    parts = parser.add_mutually_exclusive_group()
+    parts.add_argument("--numerical-part", choices=numerical_outputs.PARTS)
+    parts.add_argument("--reader-part", choices=reader_outputs.PARTS)
     args = parser.parse_args()
     if args.reader_part and args.group != "readers":
         parser.error("--reader-part requires --group readers")

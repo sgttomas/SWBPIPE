@@ -13,15 +13,22 @@ def publish(part, base, head, digest):
     if (part not in PARTS or not all(isinstance(sha, str) and COMMIT.fullmatch(sha) for sha in (base, head))
             or base == head or not isinstance(digest, str) or not DIGEST.fullmatch(digest)):
         raise ValueError("Invalid reader job, revisions or selection fingerprint")
-    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+    destination = os.environ.get("GITHUB_OUTPUT")
+    if not destination:
+        raise ValueError("A hosted reader part requires GITHUB_OUTPUT")
+    with Path(destination).open("a", encoding="utf-8") as output:
         output.write(f"{part}={part}:{base}:{head}:{digest}\n")
 
 
-def matched(job, numerical):
-    """Check every matrix member against the validated numerical pair, even on an empty selection."""
-    outputs = job.get("outputs") if isinstance(job, dict) else None
-    if not isinstance(outputs, dict) or set(outputs) != set(PARTS):
+def matched(regressions, declarations, numerical):
+    """Check both sources against the validated numerical pair, even on an empty selection."""
+    checks = regressions.get("outputs") if isinstance(regressions, dict) else None
+    if not isinstance(checks, dict) or set(checks) != {"checks"}:
         return False
+    readers = declarations.get("outputs") if isinstance(declarations, dict) else None
+    if not isinstance(readers, dict) or set(readers) != set(PARTS) - {"checks"}:
+        return False
+    outputs = {**checks, **readers}
     _, base, head, _ = numerical["outputs"]["clean_base"].split(":")
     first = outputs["checks"]
     if not isinstance(first, str):

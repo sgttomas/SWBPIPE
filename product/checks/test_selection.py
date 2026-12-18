@@ -644,6 +644,10 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
     for group in ("all", "numerical"):
         with pytest.raises(SystemExit):
             invoke(group, "checks")
+    monkeypatch.setattr(sys, "argv", ["change", "--external", "--group", "readers",
+                                      "--reader-part", "checks", "--numerical-part", "head"])
+    with pytest.raises(SystemExit):
+        change.main()
     assert not output.exists() and not calls
     for part in reader_outputs.PARTS:
         invoke("readers", part)
@@ -651,7 +655,9 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
     records = output.read_text().splitlines()
     assert len(records) == len(reader_outputs.PARTS)
     outputs = dict(line.split("=") for line in records)
-    assert reader_outputs.matched({"outputs": outputs}, {"outputs": {"clean_base": f"base:{base}:{head}:no-worker"}})
+    checks_job = {"outputs": {"checks": outputs.pop("checks")}}
+    assert reader_outputs.matched(checks_job, {"outputs": outputs},
+                                  {"outputs": {"clean_base": f"base:{base}:{head}:no-worker"}})
     output.unlink()
     def fail(*args):
         raise ValueError("trial failed")

@@ -107,7 +107,53 @@ jobs:
       - uses: ./.github/actions/check-workspace
 
   readers:
-    name: External readers, generators and check regressions (${{ matrix.part }})
+    name: External readers, generators and check regressions
+    needs: changes
+    # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
+    runs-on: macos-26
+    timeout-minutes: 75
+    outputs:
+      checks: ${{ steps.verify.outputs.checks }}
+    steps:
+      # Explicit readers can need a document even if no product test applies.
+      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+      # Warrant: Defect: Reproduce the reference generators on their original Apple silicon platform.
+      - name: Check reference generation platform
+        shell: bash
+        run: |
+          echo "Runner $RUNNER_OS $RUNNER_ARCH"
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+      # Warrant: CON-04: Use the Python version required by the check and reader APIs.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # Warrant: CON-04: Resolve the Rust workspace for the gate trials and readers with the pinned compiler.
+      - uses: dtolnay/rust-toolchain@1.97.1
+      # Warrant: CON-04: Run regression and declaration checks with their required parsers.
+      - name: Install check dependencies
+        run: python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
+      # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
+      - name: Install source parsers
+        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
+      # Warrant: CON-04: Run the selected gate, repository and register checks and report the full assignment.
+      - name: Exercise the gate and selected regressions
+        id: verify
+        env:
+          READER_PART: checks
+        run: python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" --reader-part "$READER_PART"
+
+  declarations:
+    name: Declared readers (${{ matrix.part }})
     needs: changes
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
@@ -115,9 +161,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [checks, native, reference, window, panels]
+        part: [native, reference, window, panels]
     outputs:
-      checks: ${{ steps.verify.outputs.checks }}
       native: ${{ steps.verify.outputs.native }}
       reference: ${{ steps.verify.outputs.reference }}
       window: ${{ steps.verify.outputs.window }}
@@ -153,8 +198,8 @@ jobs:
       # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
       - name: Install source parsers
         run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
-      # Warrant: CON-04: Run the selected gate trials, regressions and readers and compare generated files.
-      - name: Exercise the gate and verify selected readers and generated files
+      # Warrant: CON-04: Run this part of the selected readers and generators and report the full assignment.
+      - name: Verify the assigned readers and generated files
         id: verify
         env:
           READER_PART: ${{ matrix.part }}
@@ -264,7 +309,7 @@ jobs:
 
   harness:
     name: harness
-    needs: [changes, safety, workspace, readers, assurance, numerical]
+    needs: [changes, safety, workspace, readers, declarations, assurance, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

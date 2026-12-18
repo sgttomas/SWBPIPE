@@ -248,6 +248,7 @@ def test_cli_reads_git_objects_and_rejects_unavailable_input(tmp_path):
 
 @pytest.mark.parametrize("name, job", [
     ("governance-harness", "readers"), ("nightly-full-ci", "repository-regressions"),
+    ("governance-harness", "declarations"), ("nightly-full-ci", "declarations"),
 ])
 def test_parsers_installed_before_regressions(name, job):
     path = Path(__file__).resolve().parents[2] / ".github/workflows" / (name + ".yml")
