@@ -218,7 +218,7 @@ async function observe(client, probe) {
       check(kept.revision === 2 && kept.document.records[0].id === report.node, "discarded despite cancel");
     }
     if (plan.observeNetwork) {
-      report.closingRevision = await displayedRevision(report.revision);
+      report.closingRevision = await displayedRevision(views.at(-1).revision);
       await new Promise(resolve => setTimeout(resolve, 3100));
     }
     report.completed = true;
