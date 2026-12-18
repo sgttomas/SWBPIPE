@@ -87,8 +87,23 @@ def reachable(edges, unit):
     return found
 
 
+def enables_binding(package, node, bindings):
+    """Detect an active Cargo feature that selects a resolved binding, including a renamed one."""
+    names = {edge["name"] for edge in node["deps"] if edge["pkg"] in bindings}
+    if not names:
+        return False
+    for feature in node["features"]:
+        for entry in package["features"][feature]:
+            dependency, slash, _ = entry.partition("/")
+            # Why: A weak feature reference such as lib?/std does not enable the optional dependency.
+            if (slash and not dependency.endswith("?")) or entry.startswith("dep:"):
+                if dependency.removeprefix("dep:").replace("-", "_") in names:
+                    return True
+    return False
+
+
 def browser_bindings(product, metadata):
-    """Trace the target-specific dependency choices of local units on WebAssembly."""
+    """Trace target-specific dependencies and features selected in the browser graph."""
     product = product.resolve()
     packages = {p["id"]: p for p in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
@@ -100,7 +115,9 @@ def browser_bindings(product, metadata):
             continue
         # Why: Third-party libraries can support other targets without the desktop selecting those bindings.
         for dep in node["deps"]:
-            if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, dep["pkg"]) & bindings:
+            target = dep["pkg"]
+            gated = any(kind["target"] for kind in dep["dep_kinds"])
+            if (gated and reachable(graph, target) & bindings) or enables_binding(packages[target], nodes[target], bindings):
                 yield folder.relative_to(product).as_posix()
                 break
 
@@ -136,12 +153,16 @@ def window_dependencies(product, clients, edges):
     for unit, info in clients.items():
         for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
             for name, value in info.get(group, {}).items():
-                if name in names:
-                    edges[unit].add(names[name])
+                if value.startswith("npm:"):
+                    package = value.removeprefix("npm:")
+                    version = package.find("@", 1)
+                    name = package if version < 0 else package[:version]
                 if value.startswith(("file:", "link:")):
                     local_dependency(product, unit, unquote(value.partition(":")[2]), edges)
                 elif value.removeprefix("workspace:").startswith(("./", "../", "/")):
                     local_dependency(product, unit, value.removeprefix("workspace:"), edges)
+                elif name in names:
+                    edges[unit].add(names[name])
         config = product / unit / "tsconfig.json"
         if config.is_file():
             for reference in json.loads(config.read_bytes(), object_pairs_hook=unique).get("references", []):
