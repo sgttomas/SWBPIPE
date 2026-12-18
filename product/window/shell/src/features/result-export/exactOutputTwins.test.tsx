@@ -1,6 +1,24 @@
 import { example, assert, client, render, screen, ready, page, row, fireEvent, click } from "../results/test/window.js";
 import { ResultsPanel } from "../results/ResultsPanel.js";
 
+example("CSV text markers are visible and filters keep the original identifiers", async () => {
+  const cells = [...row().cells];
+  cells[1] = "'-N1";
+  cells[2] = "'@type:case";
+  cells[9] = "''kind";
+  const {props, calls} = await client(() => page({rows: [{...row(), cells}]}));
+  render(<ResultsPanel {...props}/>);
+  await ready();
+  assert.equal(screen.getByLabelText("Entity").textContent, "'-N1");
+  assert.ok(screen.getByText(/initial apostrophe/));
+  for (const label of ["This entity", "This case", "This quantity"]) {
+    click(label);
+    await ready();
+  }
+  assert.deepEqual(calls.at(-1)?.args.query.filter,
+    {entities: ["-N1"], case: "@type:case", kinds: ["'kind"]});
+});
+
 example("two signed readings sharing a local id keep their own case and source", async () => {
   const first = { ...row(6), sources:["base load"] };
   const other = { ...row(7), sources:["base load","wind"],
@@ -8,6 +26,7 @@ example("two signed readings sharing a local id keep their own case and source",
   const {props, calls}=await client(()=>page({total:2,rows:[first,other]}));
   render(<ResultsPanel {...props}/>);
   await ready();
+  assert.equal(screen.queryByText(/initial apostrophe/), null);
   assert.equal(screen.getByText("Sources", {selector:"dt"}).nextElementSibling?.textContent,"base load");
   fireEvent.click(screen.getByText("N-7"));
   assert.equal(screen.getByLabelText("Case").textContent,"combination:W1");

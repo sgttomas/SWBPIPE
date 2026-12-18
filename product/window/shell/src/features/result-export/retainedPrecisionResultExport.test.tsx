@@ -1,6 +1,26 @@
 import { example, assert, client, render, screen, ready, page, row, fireEvent, click } from "../results/test/window.js";
 import { ResultsPanel } from "../results/ResultsPanel.js";
 
+example("discarding a unit sort returns to the first page while a value sort keeps the current page", async () => {
+  const {props, calls} = await client((_, {query, units}) => page({
+    columns: page().columns.map(([key, title]) => [units === "si" && key === "unit" ? "si_unit" : key, title]),
+    offset: query.offset, total: 10,
+    rows: Array.from({length: Math.min(query.limit, 10 - query.offset)}, (_, i) => row(query.offset + i)),
+  }));
+  render(<ResultsPanel {...props}/>);
+  await ready();
+  for (const [column, units, expected] of [["Unit", "si", 0], ["Value", "stored", 8]] as const) {
+    click("Sort by " + column);
+    await ready();
+    click("Next");
+    await ready();
+    assert.equal(calls.at(-1)?.args.query.offset, 8);
+    fireEvent.change(screen.getByLabelText("Display units"), {target: {value: units}});
+    await ready();
+    assert.equal(calls.at(-1)?.args.query.offset, expected);
+  }
+});
+
 example("the exact source stays visible as filters, units and displayed precision change", async () => {
   const {props,calls}=await client((_, {units}) => {
     const si = units === "si";

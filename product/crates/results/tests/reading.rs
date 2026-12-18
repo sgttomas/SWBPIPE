@@ -961,16 +961,68 @@ fn a_csv_write_never_contains_multiple_data_rows_and_stops_at_the_first_io_failu
 
 #[test]
 fn csv_quotes_identifiers_without_turning_a_negative_quantity_into_text() {
-    for leading in ["=", "+", "-", "@", "\t", "\n", "\r", "＝", "＋", "－", "＠"] {
+    for leading in [
+        "-",
+        "+",
+        "=",
+        "@",
+        "\t",
+        "\n",
+        "\r",
+        "＝",
+        "＋",
+        "－",
+        "＠",
+        "'",
+        "  =",
+        "\u{feff}+",
+    ] {
         let mut row = value(2);
         row.entity_ref = format!("{leading}one,\"Δ\"\nnext");
         row.value = Some(-12.875);
-        let data = table(vec![row], ("run", "state", 4));
+        let data = table(vec![row.clone()], ("run", "state", 4));
+        let view = data.table(&page(), DisplayUnits::Stored).unwrap();
+        assert_eq!(view.rows[0].cells[1], format!("'{}", row.entity_ref));
+        assert_eq!(view.rows[0].cells[6], "-12.8750");
+        assert_eq!(data.page(&page()).unwrap().rows[0].row, row);
         let mut bytes = Vec::new();
         data.write_csv(&page(), DisplayUnits::Stored, &mut bytes)
             .unwrap();
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.contains(&format!("\"'{leading}one,\"\"Δ\"\"\nnext\"")));
         assert!(text.contains("\"-12.8750\""));
+    }
+}
+
+#[test]
+fn displayed_and_exported_names_remain_distinct_and_filter_by_the_original_key() {
+    let names = ["-N1", "'-N1", "+10", "N1", "  N"];
+    let rows = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Row {
+            entity_ref: name.to_string(),
+            ..value(i)
+        })
+        .collect();
+    let data = table(rows, ("@run", "=state", 2));
+    let mut bytes = Vec::new();
+    data.write_csv(&page(), DisplayUnits::Stored, &mut bytes)
+        .unwrap();
+    let saved = String::from_utf8(bytes).unwrap();
+    assert!(saved.starts_with("\u{feff}\"Solve\",\"'@run\"\r\n\"State\",\"'=state\"\r\n"));
+    let shown = data.table(&page(), DisplayUnits::Stored).unwrap();
+    for (index, expected) in ["'-N1", "''-N1", "'+10", "N1", "  N"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(shown.rows[index].cells[1], expected);
+        let line = saved.lines().nth(index + 4).unwrap();
+        assert_eq!(line.split("\",\"").nth(1), Some(expected));
+        let mut matched = page();
+        matched.filter.entities.push(names[index].into());
+        let result = data.table(&matched, DisplayUnits::Stored).unwrap();
+        assert_eq!(result.total, 1);
+        assert_eq!(result.rows[0].ordinal, index);
     }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultTable, type View } from "../result-export/csvTable.js";
-import { cell, displayed } from "../result-export/csvValues.js";
+import { cell, displayed, filterKey } from "../result-export/csvValues.js";
 import { resultAge } from "../result-export/csvProvenance.js";
 import { ResultExportPanel } from "../result-export/ResultExportPanel.js";
 import { prepareTable } from "../result-export/resultExportAdapter.js";
@@ -75,7 +75,8 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
         <select aria-label="Display units" value={units} onChange={e => {
           const sort = view.sort;
           const reset = sort?.column === "unit" || sort?.column === "si_unit";
-          request({ ...view, units: e.currentTarget.value === "si" ? "si" : "stored", sort: reset ? undefined : sort });
+          request({ ...view, units: e.currentTarget.value === "si" ? "si" : "stored",
+            sort: reset ? undefined : sort, offset: reset ? 0 : view.offset });
         }}>
           <option value="stored">Stored</option><option value="si">SI</option>
         </select>
@@ -121,6 +122,8 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
             </tr>)}</tbody>
         </table>
       </div>
+      {page.rows.some(item => item.cells.some(text => text.startsWith("'"))) &&
+        <small>An initial apostrophe marks text in the table and CSV. Filters use the original label.</small>}
       {row && <div className="result-selection">
         <div className="result-summary">
           <Reading label="Quantity" value={cell(page, row, "quantity")} />
@@ -130,13 +133,14 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
           <Reading label="Entity" value={cell(page, row, "entity")} />
           <Reading label="Case" value={cell(page, row, "case")} />
           <Reading label="Frame" value={cell(page, row, "frame")} />
+          <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
-        <p>{row.sign}</p>
+        <p><Reading label="Sign convention" value={row.sign} /></p>
         <div className="result-filters">
-          <button type="button" onClick={() => filter({ entities: [cell(page, row, "entity")] })}>This entity</button>
-          <button type="button" onClick={() => filter({ case: cell(page, row, "case") })}>This case</button>
-          <button type="button" onClick={() => filter({ kinds: [cell(page, row, "kind")] })}>This quantity</button>
+          <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>
+          <button type="button" onClick={() => filter({ case: filterKey(page, row, "case") })}>This case</button>
+          <button type="button" onClick={() => filter({ kinds: [filterKey(page, row, "kind")] })}>This quantity</button>
         </div>
         <details>
           <summary>Source and identity</summary>

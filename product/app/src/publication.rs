@@ -81,15 +81,11 @@ struct Reading<T> {
 
 pub(crate) fn read(
     saved: &SolveBytes,
-    state: &str,
     current: bool,
     kinds: &Arc<Kinds>,
     handler: Handler,
     arguments: &Value,
 ) -> Result<Value, String> {
-    if saved.state != state {
-        return Err("Result belongs to a different model state".into());
-    }
     saved.with_reader(kinds.clone(), |table| {
         if handler == Handler::ResultPage {
             let query =
