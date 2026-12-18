@@ -238,7 +238,7 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         Value::Null
     );
 
-    // Waiting for the native chooser on the window thread would block that same window.
+    // Why: Waiting for the chooser on the dispatch thread can freeze the window.
     assert_ne!(DISPATCH.get().unwrap(), PICKER.get().unwrap());
 
     let selected = choose(app.handle(), |builder| {
