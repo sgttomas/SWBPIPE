@@ -952,6 +952,43 @@ fn state_of_both(session: &Session<'_, Pack>) -> Value {
 
 #[test]
 fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruction() {
+    let mut draft = properties().records().clone();
+    let section = draft
+        .records
+        .iter_mut()
+        .find(|row| row.id == "section")
+        .unwrap();
+    for field in ["wall_thickness", "outside_diameter"] {
+        let source = &mut section
+            .fields
+            .get_mut(field)
+            .unwrap()
+            .entered
+            .as_mut()
+            .unwrap()
+            .source;
+        source.author = Author::Assistant;
+        source.origin = Origin::EnteredByAssistant {};
+        source.pending = true;
+        source.note = Some(format!("Invented {field}"));
+    }
+    let opening = Model::from_records(draft).unwrap();
+    let check_section = |model: &Model| {
+        let fields = &model.get("section").unwrap().fields;
+        let wall = &fields["wall_thickness"].entered.as_ref().unwrap().source;
+        let diameter = &fields["outside_diameter"].entered.as_ref().unwrap().source;
+        assert_eq!(wall.author, Author::Assistant);
+        assert_eq!(wall.origin, Origin::EnteredByAssistant {});
+        assert_eq!(wall.note.as_deref(), Some("Invented wall_thickness"));
+        assert!(!wall.pending);
+        let confirmation = wall.confirmation.as_ref().unwrap();
+        assert_eq!(confirmation.by, Author::Person);
+        assert_eq!(confirmation.change, "checked-wall");
+        assert_eq!(diameter.author, Author::Assistant);
+        assert_eq!(diameter.origin, Origin::EnteredByAssistant {});
+        assert!(diameter.pending);
+        assert!(diameter.confirmation.is_none());
+    };
     for conflict in [false, true] {
         let inputs = Temporary::new();
         let rule: Value = serde_json::from_str(include_str!(
@@ -962,7 +999,7 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
         let list = inputs.list().unwrap();
         let s = Session::open(
             &list,
-            properties(),
+            opening.clone(),
             Pack::default(),
             Default::default(),
             jobs(),
@@ -976,7 +1013,7 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
         )
         .unwrap();
         let mut expected =
-            open_pipe_stress_operation_applier::editor::Editor::new(&direct, properties(), ())
+            open_pipe_stress_operation_applier::editor::Editor::new(&direct, opening.clone(), ())
                 .unwrap();
         expected
             .apply(
@@ -1018,8 +1055,18 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
             (fourth["model"].as_u64(), fourth["pack"].as_u64()),
             (Some(4), Some(2))
         );
-        let last = json!({"id":"edit","operation":"rename_support","arguments":{"target":"anchor","values":{"name":"Base"}}});
-        assert_eq!(send(&last, None, 4)["model"], 5);
+        let last = json!([
+            {"id":"edit","operation":"rename_support","arguments":{"target":"anchor","values":{"name":"Base"}}},
+            {"id":"checked-wall","operation":"confirm_value","arguments":{"target":"section","field":"wall_thickness"}}
+        ]);
+        let reply = s
+            .window(
+                "apply_changes",
+                &request(json!({"changes":last}), 4).to_string(),
+            )
+            .unwrap();
+        assert_eq!(reply["model"], 5);
+        check_section(&s.current().1);
         expected
             .apply(Author::Person, "R", &last.to_string())
             .unwrap();
@@ -1035,6 +1082,7 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
         assert_eq!(saved["history"]["steps"][3]["scope"]["session"], "room");
         let resumed = Session::resume(s.checkpoint(), jobs(), Bindings::new()).unwrap();
         assert_eq!(state_of_both(&resumed), saved);
+        check_section(&resumed.current().1);
         let next = resumed.begin("room", "R").unwrap();
         assert_eq!(next.key().sequence, 2);
         assert!(resumed.window("stop_request", &stop).is_err());
@@ -1099,6 +1147,7 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
         assert!(pack["document"]["entry"].is_null());
         assert!(events.try_recv().is_err());
         assert_eq!(resumed.current().1.stored(), expected.model().stored());
+        check_section(&resumed.current().1);
         let redo = resumed
             .window("redo", &packet(json!({"model":m,"pack":3}), json!({})))
             .unwrap();
@@ -1110,6 +1159,7 @@ fn request_undo_preserves_independent_edits_after_stop_and_in_memory_reconstruct
         let restored = state_of_both(&resumed);
         assert_eq!(restored["model"], prior["model"]);
         assert_eq!(restored["pack"]["document"], prior["pack"]["document"]);
+        check_section(&resumed.current().1);
         assert_eq!(restored["history"]["steps"], prior["history"]["steps"]);
         let selected = next
             .call("undo_change", &packet(json!({"pack":4}), anchor.clone()))
