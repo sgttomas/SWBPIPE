@@ -108,7 +108,12 @@ fn a_field_must_identify_the_case_component_frame_and_sign() {
     for row in [&local, &global] {
         let mut wrong = row.clone();
         wrong.metadata = None;
-        assert!(!accepts(wrong));
+        let data = table(vec![wrong], ("solve", "state", 1));
+        assert_eq!(
+            data.retain_member_basis(0, Box::new([piece(3., [2.; 3])]))
+                .unwrap_err(),
+            "Missing member field metadata"
+        );
         for field in [
             "component",
             "coordinate_system",
@@ -116,7 +121,7 @@ fn a_field_must_identify_the_case_component_frame_and_sign() {
             "basis",
             "sign_convention",
         ] {
-            for missing in ["", " TBD ", "\u{feff}"] {
+            for missing in ["", " TBD ", "\u{feff}", "\u{feff}tbd "] {
                 let mut wrong = serde_json::to_value(row).unwrap();
                 wrong["metadata"][field] = missing.into();
                 assert!(

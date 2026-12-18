@@ -29,10 +29,8 @@ pub struct MemberBasis<'a> {
     spans: Box<[MemberSpan]>,
 }
 
-fn named(value: &str) -> bool {
-    !value
-        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
-        .is_empty()
+fn trimmed(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 fn field_section(declared: Section, basis: &str) -> Result<Section, String> {
@@ -68,10 +66,10 @@ impl Held {
                 .physical()
                 .is_some_and(|dimension| dimensions.contains(&dimension))
             || row.value.is_none()
-            || !named(&row.entity_ref)
+            || trimmed(&row.entity_ref).is_empty()
             || !row.basis_ref.as_ref().is_some_and(|basis| {
                 ["load_case", "combination"].contains(&basis.ref_type.as_str())
-                    && named(&basis.ref_id)
+                    && !trimmed(&basis.ref_id).is_empty()
             })
         {
             return Err("Expected a member value for a named case or combination".into());
@@ -86,7 +84,8 @@ impl Held {
             &metadata.basis,
             &metadata.sign_convention,
         ] {
-            if !named(field) || field.trim().eq_ignore_ascii_case("TBD") {
+            let text = trimmed(field);
+            if text.is_empty() || text.eq_ignore_ascii_case("TBD") {
                 return Err("Incomplete member field metadata".into());
             }
         }
