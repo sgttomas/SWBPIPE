@@ -33,13 +33,11 @@ fn reading_fields_and_checking_the_entire_document_have_distinct_meanings() {
     swbpipe_model_records::model::Model::open(&correct).unwrap();
     let events = held.subscribe();
     for actor in [None, Some(&host)] {
-        let run = |name: &str, arguments: Value| {
-            let wire = packet(arguments);
-            match actor {
-                None => held.window(name, &wire),
-                Some(tool) => tool.call(name, &wire),
-            }
+        let send = |name: &str, wire: &str| match actor {
+            None => held.window(name, wire),
+            Some(tool) => tool.call(name, wire),
         };
+        let run = |name: &str, arguments: Value| send(name, &packet(arguments));
         let check = |text: &str, scope: &str| {
             run("check_document", json!({"text":text,"scope":scope})).unwrap()
         };
@@ -114,10 +112,9 @@ fn reading_fields_and_checking_the_entire_document_have_distinct_meanings() {
         }
         let stale = json!({"id":"read","request":"trial","expected":{"model":7},"arguments":{}})
             .to_string();
-        assert!(
-            held.window("preview_conditions", &stale)
-                .unwrap_err()
-                .contains("revision")
+        assert_eq!(
+            send("preview_conditions", &stale).unwrap_err(),
+            "Expected the current model revision 1"
         );
         let earlier = run("preview_condition_source", json!({"text":"{}"})).unwrap();
         assert_eq!(earlier["resolved"], false);
