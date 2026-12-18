@@ -1,6 +1,7 @@
 """Exercise the installed native client and the reference comparison, including altered controls."""
 from collections import Counter
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -27,15 +28,15 @@ class EarlierReadings(unittest.TestCase):
 
         def compare(job, definitions, index):
             reply = dict(context=header, identity=dict(solve=job, state="source", revision=1),
-                         entries=[[7, quantity, index]], definitions=definitions)
-            return readback.compare(header, [[7, quantity, 0]], 1, reply, [(encoded, encoded)], observed, jobs)
+                         entries=[[7, quantity, index]], definitions=definitions, arrays=[])
+            return readback.compare(header, [[7, quantity, 0]], 1, reply, [(encoded, encoded)], observed, jobs, {7: None})
 
         for unused in [answer, {"numerical_health": "unused"}, {"report_standing": "unused"}]:
             with self.subTest(unused=unused), self.assertRaisesRegex(ValueError, "unused"):
                 compare("A", [answer, unused], 0)
             self.assertEqual((observed, jobs), ([], set()))
-        self.assertEqual(compare("A", [answer], 0), Counter(rows=1, sources=1))
-        self.assertEqual(compare("B", [], 0), Counter(rows=1, sources=1))
+        self.assertEqual(compare("A", [answer], 0), Counter(rows=1, sources=1, unindexed=1))
+        self.assertEqual(compare("B", [], 0), Counter(rows=1, sources=1, unindexed=1))
         with self.assertRaisesRegex(ValueError, "unused"):
             compare("C", [answer], 0)
         with self.assertRaisesRegex(ValueError, "unknown"):
@@ -165,7 +166,8 @@ class NativeAnswers(unittest.TestCase):
 
     def test_every_captured_result_through_the_native_page_command(self):
         self.assertEqual(readback.replay(self.binary), Counter(
-            publications=8294, sources=8292, rows=3608320, refused_rows=1644, no_source=143))
+            publications=8294, sources=8292, rows=3608320, refused_rows=1644, no_source=143,
+            arrays=285390, indexed=3605139, unindexed=3181))
 
     def test_the_result_comparison_detects_wrong_values_places_and_bindings(self):
         readings = list(readback.answers(DATA))
@@ -174,7 +176,7 @@ class NativeAnswers(unittest.TestCase):
         refused, values = unsupported.pop("values"), source.pop("values")
         with readback.window_pages(self.binary, DATA) as read:
             refusal = read(unsupported, refused)
-            check = readback.compare
+            check = partial(readback.compare, keys=list(readback.array_keys()))
             self.assertEqual(check(unsupported, refused, 1, refusal, readings, [], set()), Counter(refused_rows=822))
             for invalid in [{**refusal, "entries": []}, {**refusal, "refusal": {"ok": True}},
                             {**refusal, "native_error": "SOURCE_SCHEMA_VERSION_UNSUPPORTED"},
@@ -191,7 +193,7 @@ class NativeAnswers(unittest.TestCase):
             definitions = []
             jobs = set()
             self.assertEqual(check(source, values, 2, answer, readings, definitions, jobs),
-                             Counter(sources=1, rows=len(values)))
+                             Counter(sources=1, rows=len(values), arrays=26, indexed=len(values)))
             with self.assertRaisesRegex(ValueError, "repeated"):
                 check(source, values, 2, answer, readings, [], jobs)
             for key in ("state", "revision", "solve"):
@@ -229,6 +231,58 @@ class NativeAnswers(unittest.TestCase):
                 response = read(source, changed)
                 with self.assertRaisesRegex(ValueError, "row count|changed place"):
                     check(source, values, revision, response, readings, definitions.copy(), jobs.copy())
+
+    def test_a_recorded_case_cannot_take_another_cases_array_or_change_the_sign_of_zero(self):
+        keys = list(readback.array_keys())
+        readings = list(readback.answers(DATA))
+        source = next(row for row in lines(DATA / "solves.jsonl.gz")
+                      if "request" in row and row.get("binding") and len(row["values"]) > 1000
+                      and any(number == bits(-0.0) for _, number, _ in row["values"])
+                      and len({keys[slot][:2] for slot, _, _ in row["values"] if keys[slot]}) > 1)
+        values = source.pop("values")
+        with readback.window_pages(self.binary, DATA) as read:
+            answer = read(source, values)
+        self.assertEqual(answer["identity"]["state"], source["request"])
+
+        def check(reply):
+            return readback.compare(source, values, 1, reply, readings, [], set(), keys)
+
+        totals = check(answer)
+        self.assertGreater(totals["arrays"], 1)
+        self.assertEqual(totals["indexed"] + totals["unindexed"], len(values))
+        self.assertNotEqual(source["source"], source["request"])
+        with self.assertRaisesRegex(ValueError, "misbound"):
+            check(dict(answer, identity={**answer["identity"], "state": source["source"]}))
+        wrong = deepcopy(answer)
+        entries = wrong["entries"]
+        entries[999], entries[1000] = entries[1000], entries[999]
+        with self.assertRaisesRegex(ValueError, "row 999"):
+            check(wrong)
+        zero = next(i for i, (_, number, _) in enumerate(values) if number == bits(-0.0) and keys[values[i][0]])
+        wrong = deepcopy(answer)
+        wrong["entries"][zero][1] = bits(0.0)
+        with self.assertRaisesRegex(ValueError, "binary64"):
+            check(wrong)
+        arrays = answer["arrays"]
+        other = next(row for row in arrays if row[:2] != arrays[0][:2] and row[2] == arrays[0][2])
+        with self.assertRaisesRegex(ValueError, "wrong array count"):
+            check(dict(answer, arrays=arrays[1:]))
+        for defect in ["case", "duplicated", "dropped", "reordered", "zero", "ordinal"]:
+            altered = deepcopy(arrays)
+            if defect == "case":
+                altered[0][:2] = other[:2]
+            elif defect == "duplicated":
+                altered[0] = altered[1]
+            elif defect == "dropped":
+                altered[0][3].pop()
+            elif defect == "reordered":
+                next(row[3] for row in altered if len(row[3]) > 1).reverse()
+            elif defect == "zero":
+                next(pair for row in altered for pair in row[3] if pair[0] == zero)[1] = bits(0.0)
+            else:
+                altered[0][3][0][0] = len(values)
+            with self.subTest(defect=defect), self.assertRaisesRegex(ValueError, "changed array"):
+                check(dict(answer, arrays=altered))
 
     def test_wrong_answers_are_observable(self):
         texts = text_index(DATA)

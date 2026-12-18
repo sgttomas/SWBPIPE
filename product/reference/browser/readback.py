@@ -1,4 +1,4 @@
-"""Check the row, value and reading of each source supplied to the earlier window."""
+"""Check both native ways to read the rows and values supplied to the earlier window."""
 from collections import Counter
 from contextlib import contextmanager
 import gzip
@@ -68,7 +68,31 @@ def window_pages(binary, folder):
                 child.kill()
 
 
-def compare(header, values, revision, response, readings, observed, jobs):
+def array_keys(folder=DATA):
+    for row in indices(folder / "rows.jsonl.gz"):
+        basis = row.get("basis_ref")
+        yield (basis["ref_type"], basis["ref_id"], row["kind"]) if basis else None
+
+
+def check_arrays(source, values, arrays, keys):
+    """Group the captured input independently of the native index and its order of traversal."""
+    expected = {}
+    indexed = 0
+    for ordinal, (slot, bits, _) in enumerate(values):
+        key = keys[slot]
+        if key is not None:
+            expected.setdefault(key, []).append([ordinal, bits])
+            indexed += 1
+    require(isinstance(arrays, list) and len(arrays) == len(expected), f"{source}: wrong array count")
+    for ty, name, kind, entries in arrays:
+        key = ty, name, kind
+        require(key in expected and entries == expected.pop(key)
+                and all(type(ordinal) is int for ordinal, _ in entries),
+                f"{source}: changed array, ordinal or binary64 value for {key}")
+    return Counter(arrays=len(arrays), indexed=indexed, unindexed=len(values) - indexed)
+
+
+def compare(header, values, revision, response, readings, observed, jobs, keys):
     source = header["origin"]
     require(response.get("context") == header, f"{source}: wrong source or binding")
     if header["binding"] is None:
@@ -82,7 +106,8 @@ def compare(header, values, revision, response, readings, observed, jobs):
                     and response["refusal"]["ok"] is False,
                     f"{source}: changed refusal")
         return Counter(refused_rows=len(values))
-    require(set(response) == {"context", "identity", "entries", "definitions"}, f"{source}: unexpected reader output")
+    require(set(response) == {"context", "identity", "entries", "definitions", "arrays"},
+            f"{source}: unexpected reader output")
     identity = response["identity"]
     job = identity["solve"]
     require(type(identity["revision"]) is int and isinstance(job, str) and job and job not in jobs
@@ -108,9 +133,11 @@ def compare(header, values, revision, response, readings, observed, jobs):
             raise ValueError(f"{source}: changed metadata, signature or refusal at row {ordinal}")
     # Why: No unexamined data, including an excluded standing, may enter the vocabulary of later pages.
     require(len(used) == len(added), f"{source}: unused reading definition")
+    counts = check_arrays(source, values, response["arrays"], keys)
     observed.extend(added)
     jobs.add(job)
-    return Counter(sources=1, rows=len(values))
+    counts.update(sources=1, rows=len(values))
+    return counts
 
 
 def answers(folder):
@@ -125,6 +152,7 @@ def answers(folder):
 def replay(binary, folder=DATA):
     pinned(folder)
     readings = list(answers(folder))
+    keys = list(array_keys(folder))
     observed, jobs, totals = [], set(), Counter()
     with window_pages(binary, folder) as invoke:
         for call in lines(folder / "solves.jsonl.gz"):
@@ -135,5 +163,5 @@ def replay(binary, folder=DATA):
             values = call.pop("values")
             totals["publications"] += 1
             response = invoke(call, values)
-            totals.update(compare(call, values, totals["publications"], response, readings, observed, jobs))
+            totals.update(compare(call, values, totals["publications"], response, readings, observed, jobs, keys))
     return totals

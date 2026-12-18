@@ -1,10 +1,10 @@
-//! Exercise the window's normal result-page command on earlier publications.
+//! Exercise the window's page and array commands on earlier publications.
 //! Only this test translates the returned rows to the earlier vocabulary.
 #![cfg(test)]
 use super::{Bindings, Capabilities, Checkpoint, Held, Open, Session, SolveJobRegistry};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, Write};
 use swbpipe_results::reader::{Builder, MAX_PAGE_ROWS, Row};
 use swbpipe_results::semantic_contract as vocabulary;
@@ -118,6 +118,53 @@ fn only_the_native_refusal_for_the_retired_format_has_the_earlier_row_meaning() 
     }
 }
 
+fn arrays(
+    session: &Session<'_, ()>,
+    identity: &Value,
+    templates: &[Row],
+    values: &[(usize, String)],
+) -> Vec<Value> {
+    // Why: A page can be correct even when a case or quantity points at the wrong rows in the index.
+    let mut groups = BTreeSet::new();
+    for (slot, _) in values {
+        let row = &templates[*slot];
+        if let Some(basis) = &row.basis_ref {
+            groups.insert((&basis.ref_type, &basis.ref_id, &row.kind));
+        }
+    }
+    let revision = identity["revision"].as_u64().unwrap();
+    let mut arrays = Vec::with_capacity(groups.len());
+    for (ty, id, kind) in groups {
+        let read = |requested: u64| {
+            let packet = json!({"id":"array","request":"comparison","expected":{"model":revision},
+                "arguments":{"solve":identity["solve"],"revision":requested,
+                    "basis":{"ref_type":ty,"ref_id":id},"kind":kind}});
+            session.window("read_result_array", &packet.to_string())
+        };
+        if arrays.is_empty() {
+            assert_eq!(
+                read(revision + 1).unwrap_err(),
+                "Solve and revision disagree"
+            );
+        }
+        let mut answer = read(revision).unwrap();
+        assert_eq!(answer.as_object().unwrap().len(), 3);
+        assert_eq!(&answer["identity"], identity);
+        assert_eq!(answer["current"], true);
+        let mut rows = Vec::new();
+        for item in answer["entries"].as_array_mut().unwrap() {
+            assert_eq!(item.as_object().unwrap().len(), 2);
+            let ordinal = item["ordinal"].as_u64().unwrap() as usize;
+            let mut row: Row = serde_json::from_value(item["row"].take()).unwrap();
+            let bits = row.value.take().unwrap().to_bits();
+            assert_eq!(row, templates[values[ordinal].0]);
+            rows.push((ordinal, format!("{bits:016x}")));
+        }
+        arrays.push(json!([ty, id, kind, rows]));
+    }
+    arrays
+}
+
 fn observe(
     list: &Capabilities,
     templates: &[Row],
@@ -139,7 +186,7 @@ fn observe(
         return refusal;
     };
     assert!(input.unbound.is_none());
-    // Why: The three embedded witnesses supply the publication alone, with no separate input request.
+    // Why: The bound embedded witness has a source digest but no separate request.
     let state = header
         .get("request")
         .unwrap_or(&header["source"])
@@ -214,7 +261,8 @@ fn observe(
             break;
         }
     }
-    json!({"identity":identity,"context":context,"entries":entries,"definitions":definitions})
+    let arrays = arrays(&session, &identity, templates, &input.values);
+    json!({"identity":identity,"context":context,"entries":entries,"definitions":definitions,"arrays":arrays})
 }
 
 #[test]

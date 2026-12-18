@@ -85,9 +85,15 @@ The result trial supplies each earlier publication to a test-only,
 read-only session. Its state key is the archived request digest, or
 the source digest for an embedded witness with no request. It retains
 the source identity, takes a result reservation and uses the normal
-window page command. No solve runs in this trial. The test rejects a
-wrong revision and checks each page's identity, row order, location,
-metadata, references and exact binary64 values.
+window page and array commands. No solve runs in this trial. The test
+rejects a wrong revision and checks each reply's identity, row order,
+location, metadata, references and exact binary64 values.
+
+The test groups the captured inputs by basis type, case or combination
+and result kind independently of the native index. All 3,608,320 rows
+must appear in pages. The 285,390 arrays must preserve the 3,605,139
+rows with a basis, including the sign of zero. The remaining 3,181
+rows have no basis and appear only in pages.
 
 After reading the page, the test applies the source's pinned vocabulary
 to its returned rows and compares the answers with both live and recorded
