@@ -19,7 +19,7 @@ export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
-const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select"]);
+const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
 /** Every step file under `stepsDir`, found by walking it: one folder per piece, named for that piece. */
@@ -80,10 +80,13 @@ function validSteps(file, document) {
       !["revision", "job", "progress", "outcome"].every(key => nonempty(step.solve?.[key])))) {
       throw Error(`${file} ${step.id}: a solve observation needs its control and labels`);
     }
-    const actions = ["click", "enter", "select"].filter(key => Object.hasOwn(step, key));
+    const actions = ["click", "enter", "select", "scroll"].filter(key => Object.hasOwn(step, key));
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
     const action = actions[0];
     if (Object.hasOwn(step, "choose")) validateChoice(step, saved);
+    if (action === "scroll" && (!nonempty(step.scroll) || step.scroll !== step.read)) {
+      throw new Error(`${file} ${step.id}: scroll must name the label being read`);
+    }
     if (action === "click" && !nonempty(step.click)) throw new Error(`${file} ${step.id}: missing button name`);
     if (action === "enter" || action === "select") {
       const target = step[action];
@@ -133,8 +136,8 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, read, call, solve }) {
-  return { id, click, enter, select, read, call, solve };
+export function actionOf({ id, click, enter, select, scroll, read, call, solve }) {
+  return { id, click, enter, select, scroll, read, call, solve };
 }
 
 export function judgeRead(step, done, pid, failures) {

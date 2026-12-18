@@ -17,6 +17,13 @@ from . import changeset, hash_corpus, inherited, rust_inputs, selection, verdict
 # Why: Targets this quick in total in the clean run cost little to try before the whole plan.
 FIRST_STOP = 20
 
+# Why: A worker can report elevated pressure as the cause of a failed request for a larger grant.
+PRESSURE_OBJECT = rb'(?:Object\s*)?\{\s*"kind"\s*:\s*(?:String\(\s*)?"pressure_elevated"'
+HOST_PRESSURE = re.compile(
+    rb'(?:Memory unavailable|resource_refusal|queue_reason|last_refusal|refusal|cause):\s*(?:Some\(\s*)?PressureElevated\b'
+    rb'|"(?:resource_refusal|queue_reason|last_refusal|refusal|cause)"\s*:\s*' + PRESSURE_OBJECT
+)
+
 
 class Commands:
     def __init__(self, budget=18000, *, build=1800, test=1800, mutant=1800):
@@ -129,6 +136,58 @@ def outcome(result, admitted=None, *, complete=True, failure=False):
                                  complete=complete, failure=failure)
 
 
+def window_files(cwd, result):
+    """Separate the file counts from the normal verdict of the same successful Node run."""
+    first, _, verdict_text = result.stdout.partition(b"\n")
+    if not verdict_text:
+        # Why: A rejected run writes just the verdict. The standard reader must diagnose that line.
+        return {}
+    try:
+        rows = json.loads(first)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("invalid Node file population") from error
+    if not isinstance(rows, list):
+        raise ValueError("invalid Node file population")
+    files = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str) or not Path(row[0]).is_absolute():
+            raise ValueError("invalid Node file population")
+        name, tests = row
+        path = Path(name).resolve().relative_to(cwd.resolve()).as_posix()
+        if path in files or type(tests) is not int or tests < 0:
+            raise ValueError("invalid Node file population")
+        files[path] = tests
+    result.stdout = verdict_text
+    return files
+
+
+def pressure_refusal(result):
+    """Inspect the failed Cargo target, excluding compiler diagnostics and earlier targets."""
+    stdout = re.split(rb"(?m)^test result: ok\. .*finished in [\d.]+s\r?$", result.stdout)[-1]
+    stderr = re.split(rb"(?m)^[ \t]*(?:Running |Doc-tests ).*$", result.stderr)[-1]
+    for stream in (stdout, stderr):
+        if b"PressureElevated" not in stream and b"pressure_elevated" not in stream:
+            continue
+        for failure in re.split(rb"(?m)^---- .* stdout ----\r?$", stream):
+            text = re.sub(rb'\\+"', b'"', failure)
+            # Why: An equality test can require a refusal. Its expected value is not a report from the host.
+            sides = re.search(rb"(?m)^[ \t]+left: (.*)\r?\n[ \t]+right: (.*)$", text)
+            if sides and b"assertion `left == right` failed" in text[:sides.start()]:
+                expected = sides[2].strip()
+                if b"PressureElevated" in expected or b"pressure_elevated" in expected:
+                    continue
+                text = text[:sides.end(1)]
+                if expected in (b'"refused"', b'String("refused")', b'Some("refused")', b'Refused'):
+                    text = sides[1]
+                if re.match(rb"Some\(\s*PressureElevated\b", sides[1]):
+                    return True
+                if expected in (b"Null", b"None") and re.match(PRESSURE_OBJECT, sides[1]):
+                    return True
+            if HOST_PRESSURE.search(text):
+                return True
+    return False
+
+
 def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
     if result is None or result.stdout is None:
         raise ValueError(f"{kind}: missing mutation report")
@@ -142,6 +201,8 @@ def killed(result, kind, admitted=None, *, complete=True, on_failure=None):
         except ValueError:
             report = None
         if report and result.returncode and report.failed:
+            if pressure_refusal(result):
+                raise ValueError("host memory pressure during Rust mutation test")
             if on_failure is not None and report.failed_harness is not None:
                 on_failure(report.failed_harness)
             return True
@@ -189,12 +250,19 @@ class Suite:
         if missing := changed - graph.keys():
             raise ValueError(f"{self.kind} sources outside workspace membership: {sorted(missing)}")
         self.graph = graph
+        self.changed = frozenset(changed)
         self.units = sorted(selection.dependents(graph, changed) - (planned - changed))
         self.tests = []
         self.defaults = {}
         self.timings = {}
         self.detectors = {}
         self.rebuilds = {}
+        self.feature_runs = {}
+        self.feature_targets = {}
+        self.feature_detectors = {}
+        self.window_sources = {}
+        self.window_counts = {}
+        self.window_stops = {}
         self.excluded = set()
         self.durations = {}
         if native:
@@ -225,8 +293,10 @@ class Suite:
         results = json.loads(self.commands.require(self.product, ["node", helper, path]))
         if set(results) != {file for files in request.values() for file in files}:
             raise ValueError("incomplete TypeScript analysis")
-        for _, source in entries:
+        for unit, source in entries:
             source.refine(results[source.path.removeprefix("product/")])
+            if source.mutants:
+                self.window_sources[source.path] = unit
 
     def build(self, mode):
         extra = ["--noCheck"] if mode == "instrumented" else []
@@ -269,11 +339,69 @@ class Suite:
                 others.extend(flags)
         return expected, changed, others
 
+    def prepare_window_stops(self):
+        """Only try sibling tests that passed both in the full run and as this exact file group."""
+        self.window_stops.clear()
+        commands = dict(self.tests)
+        for origin, unit in self.window_sources.items():
+            cwd = self.product / unit
+            counts = self.window_counts[cwd]
+            source = Path(origin).relative_to(Path("product") / unit)
+            folder = Path("dist") / source.parent
+            expected = {}
+            for file, ran in counts.items():
+                target = Path(file)
+                if (ran and target.parent == folder and re.fullmatch(r"[a-zA-Z0-9_./-]+", file)
+                        and target.name.startswith(source.stem + ".")
+                        and target.name.endswith((".test.js", ".test.mjs", ".test.cjs"))):
+                    expected[file] = ran
+            if not expected or sum(expected.values()) == sum(counts.values()):
+                continue
+            command = [*commands[cwd], *sorted(expected)]
+            confirmed = {}
+            start = time.monotonic()
+            self.execute(cwd, command, "window control", inventory=confirmed)
+            elapsed = time.monotonic() - start
+            if confirmed != expected:
+                raise ValueError(f"{origin}: changed Node test population in the separate control")
+            if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
+                self.window_stops[origin] = cwd, command
+
+    def prepare_feature_targets(self):
+        """Check individual targets against the clean all-features run before any fault is inserted."""
+        self.feature_targets.clear()
+        self.feature_detectors.clear()
+        qualified = {}
+        for unit in sorted(self.changed):
+            default = self.defaults[unit]
+            package = inherited.package(default)
+            harnesses = self.feature_runs.get(package, ())
+            spent = 0.0
+            for name, seconds, ran in sorted(harnesses, key=lambda item: item[1]):
+                flags = self.targets.get((package, name))
+                if not ran or not flags:
+                    continue
+                changed_test = flags[0] == "--test" and f"product/{unit}/{name}" in self.changed_paths
+                if flags != ["--lib"] and not changed_test:
+                    continue
+                if spent + seconds > FIRST_STOP or 2 * seconds > self.commands.mutant:
+                    break
+                spent += seconds
+                command = [*default, "--all-features", *flags]
+                report, elapsed = self.execute(self.product, command, "feature control", complete=False)
+                if [(target, count) for target, _, count in report.harnesses] != [(name, ran)]:
+                    raise ValueError(f"{unit}: changed test population for all-features target {name}")
+                if elapsed <= FIRST_STOP and 2 * elapsed <= self.commands.mutant:
+                    qualified[package, name] = command
+        self.feature_targets = qualified
+
     def prepare_mutations(self):
-        """Qualify a cheaper rebuild of the same changed integration tests on unmodified source."""
+        """Check the time margin and any additional commands against the unmodified program."""
         self.require_margin()
         if not self.native:
+            self.prepare_window_stops()
             return
+        self.prepare_feature_targets()
         self.rebuilds.clear()
         for unit in self.units:
             default = self.defaults[unit]
@@ -321,7 +449,7 @@ class Suite:
         yield from remaining
         yield from remembered
 
-    def execute(self, cwd, test, mode, *, complete=True, origin=None):
+    def execute(self, cwd, test, mode, *, complete=True, origin=None, inventory=None):
         argv = test
         if self.native:
             # Why: A cold build of many test targets must not consume the limit for running them.
@@ -334,7 +462,10 @@ class Suite:
                 rust_inputs.feature_inputs(cwd, self.target, self.detached)
         else:
             reporter = "tap" if mode == "mutant" else Path(__file__).with_name("node-reporter.mjs").as_uri()
-            argv = [*test, "--test-reporter=" + reporter]
+            if inventory is not None:
+                reporter += "?files"
+            first = test.index("--test") + 1
+            argv = [*test[:first], "--test-reporter=" + reporter, *test[first:]]
         started = time.monotonic()
         result = self.commands.run(cwd, argv, limit=self.commands.mutant if mode == "mutant" else self.commands.test)
         if mode == "clean":
@@ -346,16 +477,25 @@ class Suite:
         if mode == "mutant":
             def remember(harness):
                 package = inherited.package(test)
+                if "--all-features" in test:
+                    target = self.feature_targets.get((package, harness))
+                    owners = (inherited.package(self.defaults[unit]) for unit in self.owners(origin))
+                    if target and package in owners:
+                        self.feature_detectors[origin] = target
                 for unit in self.units:
                     if inherited.package(self.defaults[unit]) == package and self.regression(unit, harness):
                         self.detectors[origin, package] = harness
                         break
             return killed(result, self.kind, admitted, complete=complete, on_failure=remember if origin else None)
+        if inventory is not None and not result.returncode:
+            inventory.update(window_files(cwd, result))
         passed = count(result, self.kind, mode, admitted, complete=complete)
+        if inventory is not None and sum(inventory.values()) != passed:
+            raise ValueError("incomplete Node test population")
         if not passed:
             unit = test[test.index("-p") + 1] if self.native else cwd.name
             raise ValueError(f"{self.kind}: no tests passed for {unit}")
-        if mode == "rebuild":
+        if mode in ("rebuild", "feature control"):
             return outcome(result, admitted, complete=complete), time.monotonic() - started
         if mode == "clean" and self.native:
             report = outcome(result, admitted)
@@ -363,6 +503,8 @@ class Suite:
             if test in self.defaults.values():
                 for harness, seconds, ran in report.harnesses:
                     self.timings[inherited.package(test), harness] = seconds, ran
+            elif test[-2:] == ["--all-features", "--all-targets"]:
+                self.feature_runs[inherited.package(test)] = report.harnesses
         return passed
 
     def require_margin(self):
@@ -378,7 +520,12 @@ class Suite:
             self.build(mode)
         if mode == "mutant":
             plan = self.tests
+            if not self.native and origin in self.window_stops:
+                cwd, command = self.window_stops[origin]
+                if self.execute(cwd, command, mode):
+                    return True
             if self.native and origin:
+                previous = self.feature_detectors.pop(origin, None)
                 for cwd, test in self.stops(origin):
                     if test in self.rebuilds.values():
                         detected = self.rebuild(test, mode, origin)
@@ -386,12 +533,20 @@ class Suite:
                         detected = self.execute(cwd, test, mode, complete=False, origin=origin)
                     if detected:
                         return True
+                # Why: A default test can detect a change on which the remembered feature target would hang.
+                if previous and self.execute(self.product, previous, mode, complete=False, origin=origin):
+                    return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
                 plan = sorted(plan, key=lambda row: not (
                     "--all-features" in row[1] and inherited.package(row[1]) in owners))
             return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
-        counts = [self.execute(cwd, test, mode) for cwd, test in self.tests]
+        counts = []
+        for cwd, test in self.tests:
+            inventory = None
+            if self.window_sources and mode == "clean":
+                self.window_counts[cwd] = inventory = {}
+            counts.append(self.execute(cwd, test, mode, inventory=inventory))
         if not counts:
             raise ValueError(f"{self.kind}: empty test plan")
         return counts

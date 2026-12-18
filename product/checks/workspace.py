@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import tomllib
 
 from . import departures, model_projections, order, rust_inputs, structure, verdict
@@ -20,7 +21,21 @@ def npm() -> str:
 
 def query(product: Path, *command: str):
     env = verdict.isolate_cargo(dict(os.environ), list(command)) if command[0] == "cargo" else None
-    return json.loads(subprocess.check_output(command, cwd=product, env=env))
+    # Why: A full stdout pipe must not block a child while we forward its lock notices.
+    with tempfile.TemporaryFile() as output:
+        with (open(2, "wb", closefd=False) as diagnostics,
+              subprocess.Popen(command, cwd=product, env=env, stdout=output, stderr=subprocess.PIPE) as child):
+            # Why: Keep the original diagnostic bytes on lines separate from unittest's progress dots.
+            for index, line in enumerate(child.stderr):
+                if index == 0:
+                    diagnostics.write(b"\n")
+                diagnostics.write(line.removesuffix(b"\n") + b"\n")
+                diagnostics.flush()
+        output.seek(0)
+        data = output.read()
+    if child.returncode:
+        raise subprocess.CalledProcessError(child.returncode, command, output=data)
+    return json.loads(data)
 
 
 def combined(native: dict[str, set[str]], window: dict[str, set[str]]) -> dict[str, set[str]]:

@@ -136,6 +136,13 @@ requirements file. Changes to the decomposition, objectives, earlier-version
 account, scope ledger, scopes or needs select the matching register checks unless the
 full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
 
+When the full repository regression suite and ordinary readers are both
+selected, the regression command runs alongside the readers. The readers
+and generators still run one at a time in declaration order. Both must
+succeed before the coverage and mutation controls run. A local command
+that also includes the numerical comparison keeps the original serial
+order.
+
 ## Before publishing commits
 
 From a clean checkout with complete history, run the publication check
@@ -316,7 +323,11 @@ For example, two independent checks could share a declaration like this.
 
 - Use a unique stable ID. The names in `selection.KINDS` and their dotted
   suffixes identify the scope's kinds in the report. Discovery and test
-  selection do not depend on that list.
+  selection do not depend on that list. The report also recognises the
+  application core's `native-client` generator under `capability-client`. It checks
+  availability against all declarations, including checks that the current
+  change does not select. Publication safeguards belong to the hosted
+  safety job on both routes.
 - Commands run from the repository root without a shell. Include the reader,
   its helpers and every file it reads in `inputs`. Patterns use repository
   paths with `/`, `*` for one component and `**` for recursive matching.

@@ -545,6 +545,56 @@ def support_rebuild(product, name="quick"):
         manifest.write('[package.metadata.swbpipe]\nordinary-rebuild = ' + json.dumps([name]) + '\n')
 
 
+def test_pressure_in_a_build_warning_does_not_displace_a_level_zero_detection(product):
+    support_rebuild(product)
+    origin = "product/crates/a/src/lib.rs"
+    source = LIB + 'fn example() { let _ = "Memory unavailable: PressureElevated { level: Warning }"; }\n'
+    write(product, {"crates/a/src/lib.rs": source,
+                    "crates/a/tests/quick.rs": "#[test] fn exact() { assert_eq!(a::value(), 1); }\n"})
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths={"product/crates/a/tests/quick.rs"})
+    assert suite.run("clean") == [2, 1]
+    suite.prepare_mutations()
+    assert suite.rebuilds
+    write(product, {"crates/a/src/lib.rs": source.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+
+
+def test_only_the_failed_target_can_report_pressure(product):
+    origin = "product/crates/a/src/lib.rs"
+    first = '''#[test] fn sample() {
+        use std::io::Write;
+        std::io::stderr().write_all(b"Memory unavailable: PressureElevated { level: Warning }\\n").unwrap();
+    }'''
+    second = '''#[test] fn response() {
+        if a::value() == 3 {
+            panic!("{}", "resource_refusal: Some(WorkerGrowthRefused { cause: PressureElevated { level: Warning } })");
+        }
+        assert_eq!(a::value(), 1);
+    }'''
+    write(product, {"crates/a/tests/quick.rs": first, "crates/a/tests/slow.rs": second})
+    changed = {f"product/crates/a/tests/{name}.rs" for name in ("quick", "slow")}
+    suite = Suite(product, Commands(), True, {"crates/a"}, set(), changed_paths=changed)
+    assert suite.run("clean") == [2, 1]
+    suite.timings["a", "tests/quick.rs"] = (1., 1)
+    suite.timings["a", "tests/slow.rs"] = (2., 1)
+    first_group = next(iter(suite.stops(origin)))[1]
+    assert first_group[-4:] == ["--test", "quick", "--test", "slow"]
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "3 }")})
+    with pytest.raises(ValueError, match="memory pressure"):
+        suite.run("mutant", origin=origin)
+    assert not suite.detectors
+    suite.timings["a", "tests/slow.rs"] = (assurance_run.FIRST_STOP, 1)
+    assert suite.regression("crates/a", "tests/slow.rs")
+    with pytest.raises(ValueError, match="memory pressure"):
+        suite.run("mutant", origin=origin)
+    assert not suite.detectors
+    write(product, {"crates/a/src/lib.rs": LIB.replace("1 }", "2 }")})
+    assert suite.run("mutant", origin=origin) is True
+    assert suite.detectors[origin, "a"] == "tests/slow.rs"
+
+
 def test_an_optimised_regression_can_detect_with_a_checked_ordinary_rebuild(product):
     support_rebuild(product)
     commands = Recorder()
@@ -755,3 +805,110 @@ def test_an_unreported_mutation_in_a_declared_group_fails_at_the_named_profile(p
     runs = cargo_runs(commands)
     assert len(runs) == 2 and runs[-1] == next(iter(suite.rebuilds.values()))
     assert not suite.detectors
+
+
+def window_plan(tmp_path):
+    from product.checks.assurance_source import Source
+    from product.checks.test_assurance_trials import commit, seed
+
+    root = tmp_path / "source"
+    root.mkdir()
+    seed(Path(__file__).resolve().parents[2], root)
+    unit = "window/tables"
+    origin = "product/" + unit + "/fee.ts"
+    body = "export const fee = (x:number) => x+1;\n"
+    write(root / "product" / unit, {
+        "fee.ts": body,
+        "fee.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                       'test("sign",()=>{if(fee(0)<0)throw Error("sign")});\n',
+        "fee.limit.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                             'test("limit",()=>{if(fee(0)>5)throw Error("limit")});\n',
+        "fees.test.ts": 'import {test} from "node:test";import {fee} from "./fee.js";\n'
+                        'test("exact",()=>{if(fee(0)!==1)throw Error("exact")});\n',
+    })
+    head = commit(root)
+    product = assurance_run.export(root, head, tmp_path / "build")
+    commands = Recorder()
+    suite = Suite(product, commands, False, {unit}, {"window/shell"}, changed_paths={origin})
+    source = Source(origin, body.encode(), frozenset([1]), tmp_path/"hits", head=head)
+    suite.types([(unit, source)])
+    return suite, commands, origin
+
+
+def window_runs(commands):
+    return [argv for argv, _ in commands.calls if "--test" in argv]
+
+
+def test_window_regressions_run_first_only_after_an_independent_control_and_keep_the_full_fallback(tmp_path):
+    suite, commands, origin = window_plan(tmp_path)
+    assert suite.run("clean") == [3]
+    commands.calls.clear()
+    suite.prepare_mutations()
+    checks = window_runs(commands)
+    assert len(checks) == 1
+    targets = ["dist/fee.limit.test.js", "dist/fee.test.js"]
+    assert checks[0][-2:] == targets
+    assert suite.run("instrumented") == [3]
+
+    for value, killed, runs in [(-1, True, 1), (7, True, 1), (2, True, 2), (1, False, 2)]:
+        (suite.product.parent / origin).write_text(f"export const fee = (x:number) => x+({value});\n")
+        commands.calls.clear()
+        assert suite.run("mutant", origin=origin) is killed
+        calls = window_runs(commands)
+        assert len(calls) == runs and calls[0][-2:] == targets
+        assert all("--test-reporter=tap" in call for call in calls)
+        if runs == 2:
+            assert calls[1] == ["node", "--no-experimental-strip-types", "--test", "--test-reporter=tap"]
+        assert commands.calls[0][0][:3] == ["node", "node_modules/typescript/bin/tsc", "--build"]
+        assert "--noCheck" not in commands.calls[0][0]
+    commands.calls.clear()
+    assert suite.run("mutant", origin="product/window/tables/other.ts") is False
+    assert len(window_runs(commands)) == 1
+    assert window_runs(commands)[0][-1] == "--test-reporter=tap"
+
+
+def test_extra_window_proof_refuses_population_drift_and_does_not_use_a_slow_control(tmp_path, monkeypatch):
+    suite, commands, origin = window_plan(tmp_path)
+    assert suite.run("clean") == [3]
+    first = suite.product / "window/tables/dist/fee.test.js"
+    original = first.read_text()
+    first.write_text(original + '\ntest("additional",()=>{});\n')
+    with pytest.raises(ValueError, match="population"):
+        suite.prepare_mutations()
+    first.write_text(original)
+    monkeypatch.setattr(assurance_run, "FIRST_STOP", 0)
+    suite.prepare_mutations()
+    commands.calls.clear()
+    assert suite.run("mutant", origin=origin) is False
+    assert len(window_runs(commands)) == 1 and window_runs(commands)[0][-1] == "--test-reporter=tap"
+
+def test_node_file_evidence_requires_unique_local_paths_and_counts(tmp_path):
+    def read(data):
+        result = subprocess.CompletedProcess([], 0, json.dumps(data).encode() + b"\nSWBPIPE node 3\n", b"")
+        files = assurance_run.window_files(tmp_path, result)
+        assert result.stdout == b"SWBPIPE node 3\n"
+        return files
+
+    name = str(tmp_path / "dist/fee.test.js")
+    pair = [name, 3]
+    assert read([pair]) == {"dist/fee.test.js": 3}
+    for broken in (b"not-json", b"\xff\xfe"):
+        result = subprocess.CompletedProcess([], 0, broken + b"\nSWBPIPE node 1\n", b"")
+        with pytest.raises(ValueError, match="invalid Node file population"):
+            assurance_run.window_files(tmp_path, result)
+    for data in [{}, [1], [[name]], [[None, 3]], [["relative", 1]], [pair, pair],
+                 [[name, True]], [[name, -1]], [[str(tmp_path.parent / "other.test.js"), 1]]]:
+        with pytest.raises(ValueError):
+            read(data)
+
+
+@pytest.mark.parametrize("name, reason", [
+    ("balance", "missing or unsuccessful node result"),
+    ("skipped", "unexpected additional test result: skipped skipped or pending"),
+])
+def test_a_skipped_node_test_still_names_the_missing_clean_verdict(tmp_path, name, reason):
+    suite, _, _ = window_plan(tmp_path)
+    test = suite.product / "window/tables/fee.test.ts"
+    test.write_text(test.read_text() + f'\ntest.skip("{name}",()=>{{}});\n')
+    with pytest.raises(ValueError, match=reason):
+        suite.run("clean")

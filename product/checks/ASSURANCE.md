@@ -209,6 +209,17 @@ It tests each occurrence individually, starting from the original bytes.
   An optional receiver can be treated as missing. For a record with a
   Boolean tag, a replacement can construct the other member of the union
   with its required fields.
+- A TypeScript nullish choice normally tries logical OR, grouped to
+  keep a surrounding chain legal. When OR would keep the same present
+  values, the trial evaluates the left operand once but supplies
+  `undefined` to the choice, forcing its fallback. A generic argument
+  preserves the context for literal tags and callback parameters. The
+  compiler checks each object type, intersection of object types, literal
+  or template literal for whether it admits zero, empty text, false or
+  zero BigInt. For example, `{}` can accept all four but `object` does
+  not. The trial also forces the fallback for booleans defaulting to
+  false and strings defaulting to empty text. A trial still has to
+  compile and fail a test.
 - A strict TypeScript equality or inequality can narrow a two-member union
   by a required property with distinct string tags. The same rule covers
   `typeof` on a simple identifier whose type is exactly `string | number`.
@@ -231,14 +242,57 @@ It tests each occurrence individually, starting from the original bytes.
   a default element. For results with one of these success types it
   substitutes a successful default value. The check records interruption
   trials separately when a value replacement
-  is unavailable. Rust closure interruptions retain the original expression
-  for type inference. A panic or throw establishes execution
+  is unavailable. Rust and TypeScript expression interruptions retain
+  the original expression for type inference. In TypeScript a fresh
+  single-element array supplies a true condition at runtime. A single
+  statement under a conditional or loop gets its own block. This lets
+  the compiler check the original branch and narrow values after guards
+  even though the interruption always throws first. Calls that catch the
+  exception and still pass cannot establish detection. A panic or throw establishes execution
   only. It cannot show that a caller checked the returned value.
+- When all changed executable sites in a TypeScript file are imports
+  and no other mutation applies, exercise each changed named function
+  binding. Changing the module path selects all such bindings in the
+  declaration. The trial keeps the real import under a fresh local name
+  and supplies a hoisted function with the same parameter and return
+  types. First run a control forwarding every argument to the original.
+  The full tests must still pass with the same counts. For example, a
+  test observing function identity can reject the forwarding control.
+  A failed control earns no detection.
+
+  The mutation returns a simple replacement value or omits the action
+  for a void call. Single literal returns, null, undefined, records
+  with only required single-valued fields and types with no supported
+  replacement get an interruption only. This
+  requires one call signature without type parameters, an explicit
+  receiver, a type predicate, constructors, index signatures or extra
+  properties. A simple type or namespace sharing the function name
+  keeps its type bindings. Constructors, generic classes, enums and
+  records with symbol keys cannot be replaced by plain object literals.
+
+  A trial of one function cannot supply evidence for a neighbouring
+  default import, constant or other unsupported runtime binding.
+  Every selected runtime binding in every changed declaration must
+  qualify. Otherwise this fallback supplies no evidence, the ordinary
+  review gate remains unavailable and a full mutation run fails.
+  The normal compile and test verdicts apply to every trial.
 - A mutation must cause a real test failure. Every survivor fails the run,
   including a suspected equivalent. A compiler rejection or timeout after
   selection is a check failure. A failing child test with its reported
   parent failure counts as a detection. Process exits and Rust doctest
-  compilation failures cannot earn detection credit.
+  compilation failures cannot earn detection credit. A failing Cargo
+  target that reports the desktop's elevated memory pressure refusal at
+  command admission, in the queue or in a worker outcome also stops the
+  check. This includes the cause of a refused request to grow a worker's
+  memory grant. The host may have refused a solve independently of the
+  change. The checker stops before crediting a detection or remembering
+  the failed target. Ignore build warnings and earlier completed targets.
+  In the desktop's equality checks the left operand is the observed
+  value. If the right operand specifies elevated pressure, a difference
+  in the level or grant is still a test failure. When the test expects
+  a refused job, its explanatory message alone is no evidence of host
+  pressure. Check each failure separately. A job state or a wait timeout
+  alone cannot identify the cause.
 - For a Rust mutant the first targets are whole targets in its unit
   and that unit's direct and indirect Cargo consumers, up to 20 seconds
   of unmodified test time per unit. Cargo runs the changed integration
@@ -265,11 +319,39 @@ It tests each occurrence individually, starting from the original bytes.
   to detect a fault in the same source file during this comparison.
   Each group starts with the mutated unit. A previous
   failure can change the order but never supplies a verdict.
-  Those targets run with default features. Next the full plan starts
-  with the mutated unit's all-features command when it has one. It retains
+  Those targets run with default features.
+
+  A Rust file can contain code enabled only by a feature. When an
+  all-features target detects a mutation, the next mutation of the same
+  file can try that target in the same package and profile after the
+  default shortcuts. The default tests keep priority because they may
+  catch a fault that hangs the feature test. A pass discards the hint
+  and continues to the full plan.
+
+  The candidates are the package's library tests and changed integration
+  tests that ran in its clean all-features command. The checker takes
+  the quickest whole targets with passing tests, up to 20 seconds in
+  total per changed package. Before mutating anything it runs each
+  separately on unchanged code with all features. The target name,
+  passing count and registered exclusions must match. A target taking
+  over 20 seconds or half the mutation ceiling in either measurement
+  is ineligible. A clean command failure stops the check.
+
+  The full plan starts with the mutated unit's all-features command
+  when it has one. It retains
   every selected command, including tests that read another unit's source
   as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
+- The Node reporter can supply counts by file from the same successful
+  clean run. For a changed TypeScript file such as `src/fee.ts`, the
+  checker can first run `dist/src/fee.test.js` and tests like
+  `dist/src/fee.limit.test.js` in the same unit. It uses only literal
+  paths to files that passed tests in that run. It also checks the
+  exact group separately on unchanged code. File membership and counts
+  must agree. The group must run within 20 seconds and half the mutant
+  ceiling. The mutation still gets the normal TypeScript build.
+  A valid test failure can stop the search. A pass continues into
+  every original command until a test fails or the whole plan finishes.
 
 The two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,

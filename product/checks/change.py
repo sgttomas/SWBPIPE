@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 import subprocess
@@ -87,8 +88,27 @@ def interpreter(root: Path, requirements: str, directory: Path) -> str:
 
 
 def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
+    checks = selected.checks
     if selected.regressions and not selected.workspace_target:
-        verdict.run([sys.executable, "tools/ci/repository_checks.py", "--regressions"], root, "pytest")
+        command = [sys.executable, "tools/ci/repository_checks.py", "--regressions"]
+        print("Checking repository regressions", flush=True)
+        if checks and not any(check.id == NUMERICAL for check in checks):
+            # Why: The full regression suite and the ordered readers otherwise consume the hosted budget in series.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                regressions = worker.submit(verdict.run, command, root, "pytest")
+                try:
+                    declared(root, checks, regressions)
+                except Exception as error:
+                    if not regressions.done():
+                        print(f"Reader failed. Waiting for repository regressions.\n{error}", file=sys.stderr, flush=True)
+                    other = regressions.exception()
+                    if other is not None and other is not error:
+                        raise ValueError(f"{error}\n{other}") from error
+                    raise
+                regressions.result()
+            checks = ()
+        else:
+            verdict.run(command, root, "pytest")
         if trials:
             gate_trials.controls(root)
     elif trials:
@@ -96,15 +116,25 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
     focused = ([selected.workspace_target] if selected.workspace_target else []) + list(selected.register_targets)
     if focused:
         verdict.run([sys.executable, "-m", "pytest", "-q", *focused], root, "pytest")
+    if checks:
+        declared(root, checks)
+
+
+def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Future | None = None) -> None:
+    """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
         environments = {}
-        for check in selected.checks:
+        for check in checks:
+            if regressions is not None and regressions.done():
+                regressions.result()
             print(f"Checking {check.id} from {check.declaration}", flush=True)
             argv = list(check.argv)
             if requirements := check.requirements:
                 if requirements not in environments:
                     directory = Path(temp) / str(len(environments))
                     environments[requirements] = interpreter(root, requirements, directory)
+                    if regressions is not None and regressions.done():
+                        regressions.result()
                 argv[0] = environments[requirements]
             if check.output:
                 generation.compare(root, tuple(argv), check.output)

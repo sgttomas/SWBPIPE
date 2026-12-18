@@ -1,9 +1,12 @@
 """Exercise each reporting contract with real child processes."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import subprocess
 import sys
 
 import pytest
 
+from product.checks import workspace
 from product.checks.verdict import run
 
 
@@ -70,6 +73,109 @@ def test_external(tmp_path):
         file.write("    @unittest.skip('not run')\n    def test_skip(self): pass\n")
     with pytest.raises(ValueError):
         run(command, tmp_path, "external")
+
+
+def test_nested_metadata_keeps_diagnostics_separate_from_unittest_progress():
+    root = Path(__file__).resolve().parents[2]
+    reader = [sys.executable, "-c", """
+from pathlib import Path
+import sys
+import unittest
+from product.checks import workspace
+
+class Reader(unittest.TestCase):
+    def test_first(self):
+        self.assertTrue(Path("product").is_dir())
+
+    def test_metadata(self):
+        self.assertEqual(workspace.query(Path("product"), *sys.argv[2:]), {"packages": []})
+
+unittest.main(argv=["reader"], verbosity=int(sys.argv[1]))
+"""]
+    notice = "    Blocking waiting for file lock on package cache"
+    query = [sys.executable, "-c",
+             "import sys\nprint(sys.argv[1])\nsys.stderr.buffer.write(sys.argv[2].encode())", '{"packages": []}']
+    for message in (notice, notice + "\n", notice + "\r\n"):
+        command = [*reader, "1", *query, message]
+        report = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
+        assert report.stderr.splitlines()[:3] == [".", notice, "."]
+        run(command, root, "external")
+        run([*reader, "0", *query, message], root, "external")
+    with pytest.raises(ValueError, match="unexpected additional test result"):
+        run([*reader, "1", *query, "FAILED (errors=1)"], root, "external")
+    with pytest.raises(ValueError, match=r"(?m)^metadata failed\r?$"):
+        run([*reader, "1", *emit('{"packages": []}', "metadata failed", 1)], root, "external")
+
+
+def test_carried_benchmark_graph_keeps_a_package_cache_wait_between_progress_dots():
+    root = Path(__file__).resolve().parents[2]
+    reader = [sys.executable, "-c", """
+import json
+import subprocess
+import sys
+import unittest
+from product.reference.carriage.test_support import SupportTests
+
+start = subprocess.Popen
+def waiting(command, **kwargs):
+    assert list(command) == ["cargo", "metadata", "--locked", "--format-version=1"]
+    package = dict(id="app", name="app", manifest_path=str(kwargs["cwd"] / "app/Cargo.toml"))
+    graph = dict(packages=[package], workspace_members=["app"], resolve=dict(nodes=[dict(id="app", dependencies=[])]))
+    return start([sys.executable, "-c", "import sys;print(sys.argv[1]);print(sys.argv[2],file=sys.stderr)",
+                  json.dumps(graph), "    Blocking waiting for file lock on package cache"], **kwargs)
+
+subprocess.Popen = waiting
+suite = unittest.TestSuite([unittest.FunctionTestCase(lambda: None),
+                            unittest.defaultTestLoader.loadTestsFromTestCase(SupportTests)])
+unittest.TextTestRunner().run(suite)
+"""]
+    report = subprocess.run(reader, cwd=root, capture_output=True, text=True, check=True)
+    assert report.stderr.splitlines()[:3] == [".", "    Blocking waiting for file lock on package cache", "."]
+    run(reader, root, "external")
+
+
+@pytest.mark.parametrize("code", [0, 101])
+def test_query_forwards_diagnostic_bytes_without_changing_the_command_result(tmp_path, capfdbinary, code):
+    command = [sys.executable, "-c", """
+import sys
+sys.stderr.buffer.write(b"first\\r\\nsecond \\xff")
+print("{}")
+sys.exit(int(sys.argv[1]))
+""", str(code)]
+    if code:
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            workspace.query(tmp_path, *command)
+        assert failure.value.returncode == code
+        assert failure.value.output.strip() == b"{}"
+    else:
+        assert workspace.query(tmp_path, *command) == {}
+    assert capfdbinary.readouterr().err == b"\nfirst\r\nsecond \xff\n"
+
+
+def test_query_reports_a_wait_before_the_child_can_finish():
+    root = Path(__file__).resolve().parents[2]
+    child = """
+import sys
+sys.stderr.buffer.write(b"waiting\\n")
+sys.stderr.flush()
+sys.stdin.read()
+print("{}")
+"""
+    reader = """
+from pathlib import Path
+import sys
+from product.checks import workspace
+workspace.query(Path("product"), sys.executable, "-c", sys.argv[1])
+"""
+    with (ThreadPoolExecutor(max_workers=1) as pool,
+          subprocess.Popen([sys.executable, "-c", reader, child], cwd=root,
+                           stdin=subprocess.PIPE, stderr=subprocess.PIPE) as process):
+        try:
+            notice = b"\nwaiting\n"
+            assert pool.submit(process.stderr.read, len(notice)).result(timeout=10) == notice
+        finally:
+            process.stdin.close()
+        assert process.wait(timeout=10) == 0
 
 
 def test_pytest(tmp_path):

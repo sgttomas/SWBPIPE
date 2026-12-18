@@ -558,6 +558,118 @@ def test_export_ignores_replacement_objects_and_local_git_overrides(tmp_path, mo
         assert (tmp_path / "copy" / path).read_bytes() == (trial / path).read_bytes()
 
 
+def test_host_pressure_is_not_a_mutation_detection(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="grant"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    command = ["cargo", "test", "--offline", "--lib"]
+    commands = Commands()
+    lib.write_text('#[test] fn solve() { assert_eq!(2 + 1, 3); }')
+    assert count(commands.run(tmp_path, command), "cargo") == 1
+    lib.write_text('#[test] fn solve() { Err::<(), _>("Memory unavailable: PressureElevated { level: Warning }").unwrap(); }')
+    refused = commands.run(tmp_path, command)
+    assert refused.returncode == 101 and b"solve ... FAILED" in refused.stdout
+    remembered = []
+    for complete in (True, False):
+        with pytest.raises(ValueError, match="memory pressure"):
+            killed(refused, "cargo", complete=complete, on_failure=remembered.append)
+    assert not remembered
+    lib.write_text('''#[test] fn solve() {
+        let expected = r#"PressureElevated { level: Warning } or {"kind":"pressure_elevated"}"#;
+        println!("PressureElevated control {expected}");
+        assert_eq!(2 - 1, 3);
+    }''')
+    changed = commands.run(tmp_path, command)
+    assert killed(changed, "cargo", on_failure=remembered.append)
+    assert len(remembered) == 1
+
+
+@pytest.mark.parametrize("detail", [
+    b'Memory unavailable: PressureElevated { level: Critical }',
+    b'resource_refusal: Some(PressureElevated { level: Warning })',
+    b'"resource_refusal":{"kind":"pressure_elevated","level":"warning"}',
+    b'"resource_refusal": Object {"kind": String("pressure_elevated"), "level": String("critical")}',
+    br'\"resource_refusal\":{\"kind\":\"pressure_elevated\",\"level\":\"critical\"}',
+    b'resource_refusal: Some(WorkerGrowthRefused { granted_bytes: 4, requested_bytes: 6, '
+    b'cause: PressureElevated { level: Warning } })',
+    b'"resource_refusal":{"cause":{"kind":"pressure_elevated","level":"critical"},'
+    b'"granted_bytes":4,"kind":"worker_growth_refused","requested_bytes":6}',
+    b'"resource_refusal": Object {"cause": Object {"kind": String("pressure_elevated"), '
+    b'"level": String("warning")}, "kind": String("worker_growth_refused")}',
+    b'ResourceUnavailable { refusal: PressureElevated { level: Critical }, pool: PoolStatus { ... } }',
+    b'"refusal":{"kind":"pressure_elevated","level":"warning"}',
+    b'queue_reason: Some(PressureElevated { level: Warning })',
+    b'"queue_reason":{"kind":"pressure_elevated","level":"warning"}',
+    b'last_refusal: Some(PressureElevated { level: Critical })',
+    b'assertion `left == right` failed\n  left: Object {"kind": String("pressure_elevated")}\n right: Null',
+    br'\\\"resource_refusal\\\":{\\\"kind\\\":\\\"pressure_elevated\\\",\\\"level\\\":\\\"warning\\\"}',
+    b'assertion `left == right` failed\n  left: Some(PressureElevated { level: Warning })\n right: None',
+])
+def test_worker_pressure_refusal_invalidates_a_failing_cargo_report(detail):
+    report = (b"running 1 test\ntest solve ... FAILED\n\nfailures:\n"
+              b"test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    launch = b"     Running tests/session.rs (session)\n"
+    assert killed(subprocess.CompletedProcess([], 101, report, launch), "cargo")
+    for out, err in ((report.replace(b"failures:\n", b"failures:\n" + detail + b"\n"), launch),
+                     (report, launch + detail + b"\n")):
+        remembered = []
+        with pytest.raises(ValueError, match="memory pressure"):
+            killed(subprocess.CompletedProcess([], 101, out, err), "cargo", on_failure=remembered.append)
+        assert not remembered
+
+
+@pytest.mark.parametrize("check", [
+    'assert_eq!("unknown", "Memory unavailable: PressureElevated { level: Warning }");',
+    'assert_eq!("failed", "refused", "{}", "resource_refusal: Some(PressureElevated { level: Warning })");',
+    'assert_eq!("failed", "refused", "{}", r#"{"resource_refusal":{"kind":"pressure_elevated"}}"#);',
+    'assert_eq!(Some(PressureElevated { level: Critical }), Some(PressureElevated { level: Warning }));',
+    'assert_eq!(None, Some(PressureElevated { level: Warning }), "{status}");',
+    'assert_eq!(Some("failed"), Some("refused"), "{status}");',
+    'assert_eq!(State::Failed, State::Refused, "{status}");',
+    'assert_eq!(growth(1), growth(2));',
+    'assert_eq!(r#"{"cause":{"kind":"pressure_elevated"},"value":1}"#, '
+    'r#"{"cause":{"kind":"pressure_elevated"},"value":2}"#);',
+    'assert_eq!("Memory unavailable: PressureElevated { level: Critical }", '
+    '"Memory unavailable: PressureElevated { level: Warning }");',
+])
+def test_a_test_expecting_pressure_can_still_detect_a_wrong_answer(tmp_path, check):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="scripted"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/lib.rs").write_text('''
+        #[derive(Debug, PartialEq)] enum State { Failed, Refused }
+        #[derive(Debug, PartialEq)] enum Level { Critical, Warning }
+        #[derive(Debug, PartialEq)] struct PressureElevated { level: Level }
+        #[derive(Debug, PartialEq)] struct WorkerGrowthRefused { cause: PressureElevated, granted_bytes: u64 }
+        #[test] fn scripted() {
+            use Level::*;
+            let status = "queue_reason: Some(PressureElevated { level: Warning })";
+            let growth = |granted_bytes| WorkerGrowthRefused { cause: PressureElevated { level: Warning }, granted_bytes };
+        ''' + check + " }")
+    result = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+    assert b"assertion `left == right` failed" in result.stdout
+    assert killed(result, "cargo")
+
+
+def test_one_expected_refusal_cannot_mask_pressure_on_another_failure(tmp_path):
+    (tmp_path / "Cargo.toml").write_text('[package]\nname="pair"\nversion="0.0.0"\nedition="2024"\n')
+    (tmp_path / "src").mkdir()
+    lib = tmp_path / "src/lib.rs"
+    scripted = '''#[test] fn middle() {
+        assert_eq!("unknown", "Memory unavailable: PressureElevated { level: Warning }");
+    }'''
+    unrelated = '#[test] fn b() { assert_eq!(1,2); }'
+    refused = '#[test] fn b() { Err::<(), _>("Memory unavailable: PressureElevated { level: Critical }").unwrap(); }'
+    for body in [unrelated, refused, refused.replace("fn b()", "fn z()")]:
+        lib.write_text(scripted + body)
+        report = Commands().run(tmp_path, ["cargo", "test", "--offline", "--lib"])
+        assert b"2 failed" in report.stdout
+        if body == unrelated:
+            assert killed(report, "cargo")
+        else:
+            with pytest.raises(ValueError, match="memory pressure"):
+                killed(report, "cargo")
+
+
 def test_rustdoc_compile_failure_is_not_a_detection(tmp_path):
     (tmp_path / "Cargo.toml").write_text('[package]\nname="example"\nversion="0.0.0"\nedition="2024"\n')
     (tmp_path / "src").mkdir()
