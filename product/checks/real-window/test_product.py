@@ -164,7 +164,8 @@ class Product(unittest.TestCase):
                 if unit in {"window/view3d", "window/tables"}:
                     edit = changeset.Change(path, path, b"export const x = 1;", b"export const x = 2;", frozenset({1}))
                     self.assertFalse(policy._check_input(path, edit, checks))
-        for name in ("changeset", "structure", "verdict", "workspace", "order", "assurance_run", "selection",
+        for name in ("changeset", "structure", "verdict", "workspace", "window_assets", "native_client",
+                     "order", "assurance_run", "selection",
                      "model_projections", "hash_corpus", "departures", "rust_inputs", "hygiene", "policy", "lineage", "inherited"):
             with self.subTest(name=name):
                 path = "product/checks/" + name + ".py"

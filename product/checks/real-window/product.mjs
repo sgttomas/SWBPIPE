@@ -33,6 +33,16 @@ export function productFailures(plan, report, pid) {
   if (plan.setup && (!Number.isSafeInteger(report?.opened) || report.opened < 2)) {
     reasons.push("PRODUCT-SETUP: missing opening revision");
   }
+  if (plan.supplied || report?.supplied) {
+    const sample = report?.supplied;
+    const job = sample?.identity?.solve;
+    if (plan.supplied !== "cantilever" || !job || sample.visible !== job ||
+        sample.status?.report?.job_id !== job || sample.status.report.resource?.worker_pid !== null ||
+        ![sample.page, sample.stored, sample.si].every(page => page?.current === true &&
+          isDeepStrictEqual(page.identity, sample.identity))) {
+      reasons.push("PRODUCT-SUPPLIED: the displayed job and native readings disagree");
+    }
+  }
   let changed;
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
@@ -86,6 +96,14 @@ function solutionMatches({ native, job, revision, progress, outcome }, pid) {
 }
 
 export function challenge(plan, report, pid) {
+  if (plan.supplied) {
+    for (const change of [sample => { sample.visible += "-other"; }, sample => { sample.page.identity.state += "-other"; },
+      sample => { sample.status.report.resource.worker_pid = pid; }]) {
+      const trial = structuredClone(report);
+      change(trial.supplied);
+      if (!productFailures(plan, trial, pid).length) throw Error("Falsified supplied result passed");
+    }
+  }
   for (const [index, step] of plan.steps.entries()) {
     const reject = change => {
       const trial = structuredClone(report);
