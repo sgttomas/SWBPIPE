@@ -29,20 +29,23 @@ def earlier_operations():
 
 
 def check_assets(product, binary, messages):
+    product = product.resolve()
     dependencies = set(rust_inputs._dependencies(product, binary.with_suffix(".d")))
-    folder = product.parent / native_client.OPERATIONS
-    operations = {p.name: p.read_bytes().decode("utf8") for p in folder.glob("*.json")}
-    if any(path.is_relative_to(folder) for path in dependencies):
-        raise ValueError("The application compiled another package's operation declarations")
     package, = [r["package_id"] for r in messages if r.get("executable") == str(binary)]
-    output, = [Path(r["out_dir"]) for r in messages
+    output, = [Path(r["out_dir"]).resolve() for r in messages
                if r["reason"] == "build-script-executed" and r["package_id"] == package]
-    asset = output / "operations.json"
-    inputs = {product / "app/tauri.conf.json", asset, *(product.parent / native_client.SERVICES).glob("*.json")}
+    inputs = {product / "app/tauri.conf.json", *(product.parent / native_client.SERVICES).glob("*.json")}
+    for name, source in native_client.PACKAGED.items():
+        folder = product.parent / source
+        if any(path.is_relative_to(folder) for path in dependencies):
+            raise ValueError(f"The application compiled another package's declarations under {folder}")
+        texts = {p.name: p.read_bytes().decode("utf8") for p in folder.glob("*.json")}
+        asset = output / name
+        inputs.add(asset)
+        if not texts or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != texts:
+            raise ValueError(f"Stale or altered declaration in the application asset {name}")
     if missing := inputs - dependencies:
         raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
-    if not operations or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != operations:
-        raise ValueError("Stale or altered operation declaration in the application asset")
 
 
 def compile_session(product, cache, incremental, *, application=False):
@@ -163,6 +166,11 @@ class InstalledClient(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate application asset"):
                 native_client.generate(source, work / "collision")
             collision.unlink()
+            shadow = source / native_client.RESULTS / "READ_MODEL.json"
+            shadow.write_bytes(next((source / native_client.RESULTS).glob("*.json")).read_bytes())
+            with self.assertRaisesRegex(ValueError, "duplicate application asset"):
+                native_client.generate(source, work / "shadow")
+            shadow.unlink()
             generated = source / OUTPUT / "read_model.d.ts"
             generated.write_text("declare const stale: number;\n")
             with self.assertRaisesRegex(ValueError, "Stale generated file .*read_model"):

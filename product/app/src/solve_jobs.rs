@@ -150,6 +150,7 @@ impl SolveJobError {
 struct SolveJobRecord {
     number: u64,
     revision: u64,
+    source_state: String,
     cancellation_token: String,
     state: JobState,
     cancellation_requested: bool,
@@ -167,7 +168,9 @@ struct SolveJobRecord {
 #[derive(Debug)]
 pub struct SolveBytes {
     pub revision:u64,
-    pub text:String,
+    pub state: String,
+    pub(crate) job: String,
+    pub(crate) frame: Arc<swbpipe_results::reader::Frame>,
     reservation: Lease,
 }
 
@@ -253,6 +256,8 @@ pub struct SolveJobRegistry {
     issue_tag: Arc<str>,
     input_received:Arc<dyn Fn(u64) + Send + Sync>,
     delivered:Arc<dyn Fn(SolveJobStatusReport)+Send+Sync>,
+    #[cfg(test)]
+    pub(crate) reference_output: bool,
 }
 
 fn thread_spawn(job: Box<dyn FnOnce() + Send + 'static>) -> std::io::Result<()> {
@@ -375,6 +380,8 @@ impl SolveJobRegistry {
             issue_tag: "".into(),
             input_received:Arc::new(|_|{}),
             delivered:Arc::new(|_|{}),
+            #[cfg(test)]
+            reference_output: false,
         }
     }
 
@@ -422,7 +429,7 @@ impl SolveJobRegistry {
     }
 
     pub(crate) fn start(
-        &self, body:&[u8], revision:u64, mode:PreviewSolverMode,
+        &self, body:&[u8], revision:u64, source_state: String, mode:PreviewSolverMode,
     ) -> Result<SolveJobStartReceipt, SolveJobError> {
         let bound = ingress::prescan(body).map_err(|invalid| {
             self.unavailable(ResourceRefusal::IngressInvalid {
@@ -486,7 +493,7 @@ impl SolveJobRegistry {
             table.records.insert(
                 job_id.clone(),
                 SolveJobRecord {
-                    number,revision,
+                    number,revision,source_state,
                     cancellation_token: token.clone(),
                     state: JobState::Queued,
                     cancellation_requested: false,
@@ -620,6 +627,16 @@ impl SolveJobRegistry {
         self.complete(job_id, revision, outcome);
     }
 
+    fn decode(&self, bytes: Vec<u8>) -> Result<swbpipe_results::reader::Frame, String> {
+        #[cfg(test)]
+        if self.reference_output {
+            let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
+            let frame = swbpipe_results::reader::Builder::with_context(0, usize::MAX, text)?;
+            return swbpipe_results::reader::Frame::open(frame.finish()?);
+        }
+        crate::publication::receive(bytes)
+    }
+
     fn complete(&self, job_id: String, revision: u64, outcome: std::thread::Result<WorkerOutcome<Lease>>) {
         match outcome {
             Err(payload) => {
@@ -631,17 +648,17 @@ impl SolveJobRegistry {
                 });
             }
 
-            Ok(WorkerOutcome::Completed { result, lease, revision:solved }) => match String::from_utf8(result) {
+            Ok(WorkerOutcome::Completed { result, lease, revision:solved }) => match self.decode(result) {
                 Ok(result) if solved==revision => self.publish(&job_id, result, lease),
                 Ok(_) => self.finish(&job_id, |record| {
                     record.state=JobState::Failed;
                     record.error_message=Some("The solve revision changed in transit".into());
                 }),
-                Err(_) => {
+                Err(reason) => {
                     drop(lease);
                     self.finish(&job_id, |record| {
                         record.state = JobState::Failed;
-                        record.error_message = Some("SOLVE_WORKER_PROTOCOL: the result is not UTF-8".into());
+                        record.error_message = Some(format!("SOLVE_WORKER_PROTOCOL: {reason}"));
                     });
                 }
             },
@@ -676,7 +693,7 @@ impl SolveJobRegistry {
     fn publish(
         &self,
         job_id: &str,
-        result: String,
+        result: swbpipe_results::reader::Frame,
         lease: Lease,
 
     ) {
@@ -708,9 +725,12 @@ impl SolveJobRegistry {
         record.error_message = None;
         record.worker = None;
         record.resource.worker_grant_bytes = None;
-        record.result_bytes = Some(result.len() as u64);
+        record.result_bytes = Some(result.bytes().len() as u64);
 
-        record.result=Some(Arc::new(SolveBytes{revision:record.revision,text:result,reservation:lease}));
+        record.result=Some(Arc::new(SolveBytes{
+            revision:record.revision, state:std::mem::take(&mut record.source_state),
+            job:job_id.to_owned(),frame:Arc::new(result),reservation:lease,
+        }));
         table.prune();
     }
 

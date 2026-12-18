@@ -35,6 +35,7 @@ struct Open<'a, D> {
     next_request: u64,
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
+    table: crate::native_csv_stream::Preview,
 }
 
 impl<D> Open<'_, D> {
@@ -138,6 +139,7 @@ struct Core<'a, D> {
     events: Arc<Mutex<Events>>,
     jobs: SolveJobRegistry,
     bindings: Bindings,
+    csv: crate::native_result_download::SaveAdmission,
 }
 
 impl<D> Drop for Core<'_, D> {
@@ -183,6 +185,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             next_request: 0,
             close: CloseGuard::default(),
             solved: BTreeMap::new(),
+            table: Default::default(),
         };
         Self::resume(Checkpoint { list, state }, jobs, bindings)
     }
@@ -199,6 +202,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 next_request: held.next_request,
                 close: held.close.reopened(),
                 solved: BTreeMap::new(),
+                table: Default::default(),
             },
         }
     }
@@ -247,6 +251,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             events,
             jobs,
             bindings,
+            csv: Default::default(),
         })))
     }
 
@@ -349,7 +354,24 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub fn window(&self, name: &str, raw: &str) -> Result<Value, String> {
-        self.invoke(None, name, raw)
+        self.invoke(None, name, raw, None)
+    }
+
+    pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
+        match self.0.list.resolve(Layer::Window, name) {
+            Ok(Capability::Service(service)) => service.handler == Handler::SaveTable,
+            _ => false,
+        }
+    }
+
+    /// The trusted native window supplies the chooser. Its destination never comes from the caller's JSON.
+    pub fn window_with_chooser(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &dyn Fn() -> Result<Option<std::path::PathBuf>, String>,
+    ) -> Result<Value, String> {
+        self.invoke(None, name, raw, Some(choose))
     }
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -373,6 +395,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
+        choose: Option<&dyn Fn() -> Result<Option<std::path::PathBuf>, String>>,
     ) -> Result<Value, String> {
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
@@ -399,6 +422,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     arguments: &call.arguments,
                 });
                 self.edit(&mut open, writer, &call, &[step], false)
+            }
+            Capability::Service(service) if service.handler == Handler::SaveTable => {
+                let plan = open.table.selected(&call.arguments)?;
+                let (job, revision) = plan.solve();
+                let held = self.result_at(job, revision)?;
+                drop(open);
+                let choose = choose.ok_or("Save results from the native window")?;
+                return plan.save(&held, self.0.list.kinds.clone(), &self.0.csv, choose);
             }
             Capability::Service(service) => self.service(&mut open, writer, service, &call),
         };
@@ -594,6 +625,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let receipt = solve_command::start_preview_mechanics_job(
                     jobs,
                     open.revision,
+                    open.editor.model().state_id(),
                     &input,
                     text(args, "mode")?,
                 )?;
@@ -619,7 +651,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 }
                 Ok(value(receipt))
             }
-            Handler::Status | Handler::Result | Handler::SolvedRecord | Handler::DiscardPreview => {
+            Handler::Status
+            | Handler::Result
+            | Handler::ResultPage
+            | Handler::ResultArray
+            | Handler::PrepareTable
+            | Handler::SolvedRecord
+            | Handler::DiscardPreview => {
                 let id = text(args, "solve")?;
                 let revision = open.solved.get(id).ok_or("Unknown solve")?;
                 let status = solve_command::poll_preview_mechanics_job(jobs, id)?;
@@ -656,7 +694,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     events.send(discarded.clone());
                     return Ok(discarded);
                 }
-                let _held = self.result_at(id, *revision)?;
+                let held = self.result_at(id, *revision)?;
                 let events = self.0.events.lock().unwrap();
                 let source = events
                     .sources
@@ -667,6 +705,22 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());
                     return Ok(detail);
+                }
+                if service.handler == Handler::PrepareTable {
+                    return held.with_reader(self.0.list.kinds.clone(), |table| {
+                        open.table
+                            .prepare(table, current, writer == Author::Person, args)
+                    });
+                }
+                if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
+                    return crate::publication::read(
+                        &held,
+                        &source.state_id(),
+                        current,
+                        &self.0.list.kinds,
+                        service.handler,
+                        args,
+                    );
                 }
                 Ok(value(Outcome {
                     solve: id,
@@ -708,7 +762,7 @@ impl<D: Document + Serialize> Assistant<'_, D> {
         Ok(self.session.0.list.descriptions(Layer::Assistant))
     }
     pub fn call(&self, name: &str, raw: &str) -> Result<Value, String> {
-        self.session.invoke(Some(&self.key), name, raw)
+        self.session.invoke(Some(&self.key), name, raw, None)
     }
     pub fn end(&self, reason: &str) -> Result<Value, String> {
         let mut state = self.session.state();

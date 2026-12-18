@@ -340,6 +340,21 @@ mod strict_chooser_tests {
         }
     }
 }
+#[test]
+fn a_queued_result_destination_is_taken_once_before_the_dialog() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    let state = SmokeState::default();
+    let destination = PathBuf::from(std::env::var_os("HOME").unwrap()).join("selected.csv");
+    state.chosen.lock().unwrap().push_back(destination.clone());
+    let app = mock_builder()
+        .manage(state)
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let chosen = crate::native_result_download::choose(app.handle(), |_| panic!("unexpected dialog"));
+    assert_eq!(chosen.unwrap(), Some(destination));
+    assert!(app.state::<SmokeState>().chosen.lock().unwrap().is_empty());
+}
+
 #[tauri::command]
 pub fn native_smoke_choose(app: AppHandle, path: String) -> Result<(), String> {
     app.state::<SmokeState>()

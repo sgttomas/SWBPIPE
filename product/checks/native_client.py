@@ -7,7 +7,9 @@ import sys
 
 
 SERVICES = "product/app/services/"
+RESULTS = "product/crates/results/kinds/"
 OPERATIONS = "product/crates/operations/declarations/"
+PACKAGED = {"operations.json": OPERATIONS, "kinds.json": RESULTS}
 OUTPUT = "product/app/generated/client/"
 
 
@@ -47,16 +49,18 @@ def fragment(data, operation):
 def generate(root, folder):
     files = {}
     asset_names = set()
-    for source in (OPERATIONS, SERVICES):
+    for source in (OPERATIONS, SERVICES, RESULTS):
         for path in sorted((root / source).iterdir()):
             if path.name == ".DS_Store":
                 continue
             if path.suffix != ".json" or not path.is_file() or path.is_symlink():
                 raise ValueError(f"invalid capability input {path}")
-            # Why: Tauri embeds these directories into one namespace.
+            # Why: Installed declarations must also be unambiguous on a case-insensitive volume.
             if path.name.casefold() in asset_names:
                 raise ValueError(f"duplicate application asset {path.name}")
             asset_names.add(path.name.casefold())
+            if source == RESULTS:
+                continue
             name, data = fragment(path.read_bytes(), source == OPERATIONS)
             file = folder / (name + ".d.ts")
             if file in files:

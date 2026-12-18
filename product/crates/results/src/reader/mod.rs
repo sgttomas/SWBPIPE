@@ -3,6 +3,7 @@
 mod frame;
 mod kinds;
 mod query;
+mod table;
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, Unit};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
+pub use table::{DisplayUnits, TablePage, TableRow, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
 
@@ -26,15 +28,15 @@ pub struct ComponentBody {
 pub struct Row {
     pub id: String,
     pub kind: String,
+    pub value: Option<f64>,
     pub unit: String,
     pub entity_ref: String,
-    pub value: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub basis_ref: Option<Basis>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<Metadata>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub source_result_refs: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Metadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component_body: Option<ComponentBody>,
 }
@@ -61,18 +63,22 @@ pub struct Array<'a> {
 #[derive(Debug)]
 pub struct Held {
     identity: Identity,
-    frame: Frame,
+    frame: Arc<Frame>,
     kinds: Arc<Kinds>,
 }
 
 impl Held {
-    pub fn new(identity: Identity, frame: Frame, kinds: Arc<Kinds>) -> Result<Self, String> {
+    pub fn new(
+        identity: Identity,
+        frame: impl Into<Arc<Frame>>,
+        kinds: Arc<Kinds>,
+    ) -> Result<Self, String> {
         if identity.solve.trim().is_empty() || identity.state.trim().is_empty() {
             return Err("Name the solve and the state it solved".into());
         }
         Ok(Self {
             identity,
-            frame,
+            frame: frame.into(),
             kinds,
         })
     }
@@ -97,9 +103,15 @@ impl Held {
         &self.kinds
     }
 
-    fn published(&self, ordinal: usize) -> Result<Published, String> {
+    fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = self.frame.row(ordinal)?;
-        self.kinds.get(&row.kind)?.unit(&row.unit)?;
+        let declaration = self.kinds.get(&row.kind)?;
+        let unit = declaration.unit(&row.unit)?;
+        Ok((row, declaration, unit))
+    }
+
+    fn published(&self, ordinal: usize) -> Result<Published, String> {
+        let (row, _, _) = self.checked_row(ordinal)?;
         Ok(Published { ordinal, row })
     }
 

@@ -132,6 +132,16 @@ The independent reference readings and raw responses
 must agree with the uninstrumented head. Repeated reads in these comparisons
 do not measure production storage or memory use.
 
+When the application uses binary result transport, the test host also
+runs a comparison worker on each regular request. That test-only worker
+retains the earlier full publication. The production executable receives
+the same request and mode. Its result pages and arrays must reproduce
+every original result byte in order, and its model identifier, status,
+diagnostics and any refusal must agree. Only the test host inserts the
+verified rows into the original envelope to run the existing comparisons.
+The earlier typed entry remains separate for requests the public entry
+refuses.
+
 For the first transfer the base has empty solver units. Only then can
 the first complete product build at `4fb5dfe376` serve as the other build.
 That commit must be in the change. The local comparison below ties that

@@ -123,11 +123,21 @@ class NativeHistory(unittest.TestCase):
             self.assertEqual(transfer[target], self.prior[EARLIER + relative], relative)
             self.assertNotIn(EARLIER + relative, transfer, relative)
         remaining = {p[len(EARLIER):] for p in self.present if p.startswith(EARLIER)}
-        self.assertEqual(remaining, self.keep)
+        csv = {name for name in self.keep if re.fullmatch(RESERVED["P-36b"], name)}
+        self.assertEqual(len(csv), 3)
+        csv_moves = {moved(self.root, BASELINE, self.head, EARLIER + name, APP + name, self.prior[EARLIER + name][2])
+                     for name in csv}
+        self.assertEqual(len(csv_moves), 1)
+        at_move = tree(self.root, csv_moves.pop())
+        for name in csv:
+            self.assertIn(APP + name, self.present)
+            self.assertEqual(at_move[APP + name], self.prior[EARLIER + name])
+            self.assertNotIn(EARLIER + name, at_move)
+        self.assertEqual(remaining, self.keep - csv)
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | csv), 138)
 
     def test_no_worker_release_protocol_or_inherited_source(self):
         forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}

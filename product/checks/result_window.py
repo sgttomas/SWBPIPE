@@ -1,0 +1,420 @@
+"""Compare native CSV bytes, displayed cells and the values behind the two window trials."""
+import copy
+from contextlib import redirect_stdout
+import csv
+from hashlib import sha256
+from importlib import import_module
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from product.checks import assurance_run
+from product.checks import verdict
+from product.reference.archive import inventory
+from product.reference.comparison import compare_expected
+from product.runner.verification import straight
+from product.runner.verification.expected.systems import t3
+from product.runner.verification.expected.systems.system_common import ref
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNNER = import_module("product.checks.real-window.product_window")
+REFERENCE = "13fbd1a8bd2535ed3dc1eb336993fdfba220692dddf42cb93b0dfb4371b09a26"
+COLUMNS = ["Quantity", "Entity", "Case", "Location", "Frame", "Component", "Value", "Unit", "Entered source", "Kind", "ID"]
+UNITS = {"mm": ("m", .001), "N": ("N", 1.), "N*m": ("N*m", 1.), "rad": ("rad", 1.)}
+
+
+def displayed(value):
+    rounded, power = format(value, ".5e").split("e")
+    exponent = int(power)
+    if -4 <= exponent < 6:
+        return format(value, f".{5 - exponent}f")
+    return rounded + "e" + str(exponent)
+
+
+def digest(rows):
+    return sha256(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def insert(path, marker, replacement):
+    if path.resolve().is_relative_to(ROOT / "product"):
+        raise ValueError("The observation build needs a separate source export")
+    text = path.read_text()
+    if text.count(marker) != 1:
+        raise ValueError(f"Cannot instrument {path.name} at {marker}")
+    path.write_text(text.replace(marker, replacement))
+
+
+def after(path, marker, source):
+    insert(path, marker, marker + "\n" + source)
+
+
+def observe_messages(product):
+    app = product / "app/src"
+    after(app / "lib.rs", "mod command_webview;", '#[path = "../tests/support/window_transfers.rs"] mod transfers;')
+    after(app / "lib.rs", "session.connect(move |event| {",
+          'transfers::record(serde_json::json!({"notice":&event}));')
+    insert(app / "command_webview.rs", "    match reply{",
+           "    crate::transfers::window(&invoke, &reply);\n    match reply{")
+    insert(app / "native_smoke.rs", "    handle.call(&name,&input)",
+           """    let result = handle.call(&name,&input);
+    crate::transfers::tool(&name,&input,&result);
+    result""")
+
+
+def storage_report(name, answer):
+    # Why: The reader has one terminal verdict. Check the nested Rust test before reporting its observations.
+    lines = [line for line in answer.splitlines() if line]
+    if (len(lines) != 4 or lines[0] != "running 1 test" or lines[2] != f"test {name} ... ok"
+            or not re.fullmatch(r"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; "
+                                r"[0-9]+ filtered out; finished in [0-9]+(?:\.[0-9]+)?s", lines[3])):
+        raise ValueError(f"Missing result access observations at {name}: {answer[-1000:]}")
+    observation = re.fullmatch(r"Observed one worker frame, ([1-9][0-9]*) rows, [1-9][0-9]* arrays "
+                               r"and streams of ([1-9][0-9]*) and \1 rows", lines[1])
+    if not observation or int(observation[2]) >= int(observation[1]):
+        raise ValueError(f"Invalid result access counts at {name}: {lines[1]}")
+    return lines[1]
+
+
+def storage_probe(name, args, product, env):
+    # Why: Rust uses a line of three dots for omitted code. unittest reserves dots for completed tests.
+    answer = subprocess.check_output(args, cwd=product, env=env, text=True, stderr=sys.stdout)
+    print(storage_report(name, answer))
+
+
+def observe_storage(product, target):
+    """Add passive recorders to a fresh export only, after the ordinary product trials."""
+    reader = product / "crates/results/src/reader"
+    app = product / "app/src"
+    frame = reader / "frame.rs"
+    after(frame, "use Field::*;", '#[path = "../../tests/support/observed.rs"] pub mod observed;')
+    after(reader / "mod.rs", "mod frame;", "pub use frame::observed;")
+    after(reader / "mod.rs", "pub fn identity(&self) -> &Identity {",
+          "let Self { identity: _, frame, kinds: _ } = self; observed::sample(frame);")
+    after(frame, "fn symbol(&self, ordinal: usize, field: Field) -> u32 {",
+          "observed::field(self, ordinal, field);")
+    after(frame, "fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {",
+          "observed::read(self, observed::Read::Number(ordinal));")
+    after(frame, "fn row(&self, ordinal: usize) -> Result<Row, String> {",
+          "observed::read(self, observed::Read::Row(ordinal));")
+    after(app / "publication.rs", "fn receive(bytes: Vec<u8>) -> Result<Frame, String> {",
+          "swbpipe_results::reader::observed::receive(&bytes);")
+    after(app / "solve_jobs.rs", "impl SolveBytes {", """
+        pub fn check_storage(&self) {
+            let Self { revision: _, state: _, job: _, frame, reservation: _ } = self;
+            swbpipe_results::reader::observed::sample(frame);
+            swbpipe_results::reader::observed::challenge(frame);
+        }""")
+    after(product / "app/tests/table_save.rs", "pub mod support;",
+          '#[path = "support/reading_access.rs"] mod reading_access;')
+    name = "reading_access::one_worker_frame_supplies_limited_reads_and_a_bounded_stream"
+    args = ["cargo", "test", "--locked", "--offline", "-p", "swbpipe-app", "--test", "table_save",
+            "--config", "profile.test.debug=false", "--config", "profile.test.opt-level=0",
+            "--features", "native-smoke", "--", "--exact", name, "--nocapture"]
+    env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(target)), args)
+    storage_probe(name, args, product, env)
+
+
+class StorageObservation(unittest.TestCase):
+    def test_only_the_observation_of_the_one_named_passing_test_is_reported(self):
+        observation = "Observed one worker frame, 137 rows, 26 arrays and streams of 14 and 137 rows"
+        report = ("running 1 test\n" + observation + "\ntest sample ... ok\n\n"
+                  "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.32s\n")
+        self.assertEqual(storage_report("sample", report), observation)
+        child = [sys.executable, "-c", "import sys; print('...', file=sys.stderr); print(sys.argv[1])", report]
+        with tempfile.TemporaryFile("w+") as messages, redirect_stdout(messages):
+            storage_probe("sample", child, ROOT, None)
+            messages.seek(0)
+            self.assertEqual(messages.read().splitlines(), ["...", observation])
+        for old, new in [("running 1 test", ""), ("test sample", "test other"), ("... ok", "... FAILED"),
+                         ("1 passed", "0 passed"), ("0 failed", "1 failed"), ("0 ignored", "1 ignored"),
+                         ("26 arrays", "0 arrays"), ("14 and", "137 and"), ("and 137 rows", "and 136 rows"),
+                         (observation, ""), (observation, observation + "\n" + observation), ("1.32s", "1.32s\nOK")]:
+            with self.subTest(old=old, new=new), self.assertRaises(ValueError):
+                storage_report("sample", report.replace(old, new))
+
+
+class ResultWindow(unittest.TestCase):
+    def channel(self, messages, report):
+        """Compare each transfer with the selection made in the cantilever window."""
+        identity = report["identity"]
+        target = {name: identity[name] for name in ("solve", "revision")}
+        order = {"column":"value", "direction":"descending"}
+        plans = []
+        arrays = []
+        comparisons = []
+        saves = []
+        notices = []
+        selection = None
+
+        def no_table(value):
+            if isinstance(value, dict):
+                self.assertFalse(set(value) & {"rows", "results", "csv", "cells"})
+                if "entries" in value:
+                    self.assertIsInstance(value["entries"], dict)
+                    self.assertIn("operation", value)
+                for part in value.values():
+                    no_table(part)
+            elif isinstance(value, list):
+                for part in value:
+                    no_table(part)
+
+        for item in messages:
+            if "notice" in item:
+                self.assertEqual(set(item), {"notice"})
+                no_table(item)
+                notices.append(item["notice"]["event"])
+                continue
+            self.assertEqual(set(item), {"layer", "command", "input", "reply"})
+            layer, name = item["layer"], item["command"]
+            self.assertIn(layer, ("window","assistant"))
+            packet = item["input"]
+            args = packet["arguments"]
+            no_table(packet)
+            if name == "save_result_table" and layer == "assistant":
+                self.assertEqual(set(item["reply"]), {"Err"})
+                self.assertIn("Unknown or unavailable", item["reply"]["Err"])
+                saves.append(layer)
+                continue
+            self.assertEqual(set(item["reply"]), {"Ok"})
+            reply = item["reply"]["Ok"]
+            if name not in {"prepare_result_table","read_result_page","read_result_array","save_result_table"}:
+                self.assertIn(name, {"read_capabilities","read_model","read_pack","apply_changes","solve","solve_status"})
+                no_table(reply)
+                continue
+            self.assertEqual(set(packet), {"id","expected","arguments","request"})
+            self.assertEqual(packet["expected"]["model"], identity["revision"])
+            self.assertEqual(reply["identity"], identity)
+            if name == "save_result_table":
+                self.assertEqual(layer, "window")
+                self.assertIsNotNone(selection)
+                self.assertEqual(args, dict(target,selection=selection))
+                self.assertEqual(set(reply), {"outcome","file_name","byte_count","identity","rows"})
+                self.assertEqual(reply["rows"], report["total"])
+                saves.append(layer)
+                continue
+            self.assertIs(reply["current"], True)
+            if name == "read_result_array":
+                self.assertEqual(set(reply), {"current","identity","entries"})
+                basis = {"ref_type":"load_case","ref_id":"tip-load"}
+                self.assertEqual(args, dict(target,basis=basis,kind="global_nodal_displacement_y"))
+                self.assertCountEqual([e["row"]["entity_ref"] for e in reply["entries"]], ["a","b"])
+                for e in reply["entries"]:
+                    self.assertEqual(e["row"]["kind"], args["kind"])
+                    self.assertEqual(e["row"]["basis_ref"], basis)
+                    no_table(e)
+                arrays.append(layer)
+                continue
+            query = args["query"]
+            prepared = name == "prepare_result_table"
+            expected = dict(target, query=query)
+            shape = {"current","identity","offset","total","located","rows"}
+            if prepared:
+                shape.update({"selection","columns"})
+                expected["units"] = args["units"]
+            self.assertEqual(set(reply), shape)
+            self.assertEqual(args, expected)
+            self.assertEqual(query["limit"], 8)
+            self.assertEqual(reply["offset"], query["offset"])
+            self.assertEqual(len(reply["rows"]), min(query["limit"],reply["total"]-query["offset"]))
+            for entry in reply["rows"]:
+                self.assertEqual(set(entry), {"ordinal","cells","value","sign","sources"} if prepared
+                                 else {"ordinal","row"})
+                if prepared:
+                    self.assertEqual(len(entry["cells"]), len(COLUMNS))
+                else:
+                    no_table(entry)
+            if not prepared:
+                self.assertEqual(layer,"window")
+                self.assertEqual(query["filter"], {"text":"global"})
+                self.assertEqual(query["sort"],order)
+                comparisons.append((query["offset"], [r["ordinal"] for r in reply["rows"]]))
+            else:
+                if layer == "window":
+                    selection = reply["selection"]
+                    self.assertIs(type(selection),int)
+                else:
+                    self.assertIsNone(reply["selection"])
+                    self.assertEqual(digest([r["cells"] for r in reply["rows"]]),report["assistant"])
+                plans.append((layer,expected["units"],query))
+        self.assertIn("progress",notices)
+        self.assertEqual(notices.count("outcome"),1)
+        self.assertEqual(saves,["assistant","window"])
+        self.assertEqual(arrays,["window"])
+        opening = dict(offset=0,limit=8,filter={})
+        filtered = dict(opening,filter={"text":"global"})
+        sorted_page = dict(filtered,sort=order)
+        wanted = [("window","stored",opening), ("window","stored",filtered),
+                  ("window","si",filtered), ("window","si",sorted_page), ("assistant","si",sorted_page)]
+        pages = [(index*8, p["ordinals"]) for index,p in enumerate(report["pages"])]
+        wanted.extend(("window","si",dict(sorted_page,offset=offset)) for offset,_ in pages[1:])
+        self.assertEqual(plans,wanted)
+        self.assertEqual(comparisons,pages)
+
+    def challenge_channel(self, directory, report):
+        messages = [json.loads(line) for line in (directory/"transfers.jsonl").read_bytes().splitlines()]
+        self.channel(messages, report)
+        def indices(command):
+            return [i for i,row in enumerate(messages) if row.get("command") == command and row["layer"]=="window"]
+        save, = indices("save_result_table")
+        array, = indices("read_result_array")
+        pages = indices("prepare_result_table")
+        for reason in ("extra row","extra array member","unsolicited result","CSV from the window","preload pages"):
+            changed = copy.deepcopy(messages)
+            if reason == "extra row":
+                rows = changed[pages[0]]["reply"]["Ok"]["rows"]
+                rows.append(rows[0])
+            elif reason == "extra array member":
+                entries = changed[array]["reply"]["Ok"]["entries"]
+                entries.append(entries[0])
+            elif reason == "unsolicited result":
+                notice = next(r["notice"] for r in changed if "notice" in r and r["notice"]["event"]=="outcome")
+                notice["report"]["rows"] = changed[pages[0]]["reply"]["Ok"]["rows"]
+            elif reason == "CSV from the window":
+                changed[save]["input"]["arguments"]["csv"] = Path(report["file"]).read_text()
+            else:
+                changed[save:save] = [changed[i] for i in pages[3:]]
+            with self.subTest(reason=reason), self.assertRaises(AssertionError):
+                self.channel(changed,report)
+
+    def inclined(self, evidence, steps):
+        item, = (r for r in inventory() if r["id"] == REFERENCE)
+        self.assertIn("t3_r1", item["packages"])
+        model = item["request"]["model"]
+        self.assertEqual(model["project"]["id"], "invented:j7-census:RF-ZERO-TORSION")
+        settings = [x["arguments"]["values"] for x in steps["setup"] if x["arguments"]["target"] == "project"]
+        self.assertEqual(settings, [{"up": "+Z"}, {"pressure_treatment": model["pressure_contract"]["mode"]},
+                                    {"shear_model": model["pressure_contract"]["shear_model"]}])
+        inputs = {x["arguments"]["target"]: x["arguments"] for x in steps["setup"]}
+        for node in model["nodes"]:
+            self.assertEqual(inputs[node["id"]]["values"], {k: {"value": v, "unit": "m"} for k, v in node["position"].items()})
+        material, = model["materials"]
+        self.assertEqual(inputs[material["id"]]["values"], {k: material[k] for k in (
+            "elastic_modulus", "poisson_ratio", "constitutive_basis")})
+        pipe, = model["pipe_segments"]
+        self.assertEqual(inputs["size"]["values"], pipe["section"])
+        self.assertEqual(inputs[pipe["id"]]["values"], {
+            "from_node":pipe["from"], "to_node":pipe["to"], "material":pipe["material"], "section":"size",
+            **{"local_y_" + k: {"value": v, "unit": "1"} for k,v in pipe["y_reference"].items()}})
+        fixed, = model["supports"]
+        self.assertEqual(inputs[fixed["id"]]["values"], {k: fixed[k] for k in ("family", "node", "restraints")})
+        case, = model["load_cases"]
+        for load in case["primitive_loads"]:
+            actual = inputs[load["id"]]
+            self.assertEqual(actual["case"],case["id"])
+            self.assertEqual(actual["values"], {
+                "node":load["target"]["node"], "axes":"model", "moment_" + load["direction"][-1].lower():load["magnitude"]})
+        source = ref("t3_r1/REFERENCES")["cases"]["RF-ZERO-TORSION"]
+        mark, = (value for value in t3.expected(source) if value["id"] == "th.N1.RX")
+        page = evidence["reading"]
+        self.assertIs(page["current"], True)
+        self.assertEqual((page["offset"], page["total"]), (0, 1))
+        entry, = page["rows"]
+        row = entry["row"]
+        self.assertEqual(row["basis_ref"], {"ref_type":"load_case", "ref_id":case["id"]})
+        self.assertEqual((row["entity_ref"], row["unit"], row["kind"]), ("N1", "rad", "global_nodal_rotation_x"))
+        self.assertEqual((row["metadata"]["coordinate_system"], row["metadata"]["location"]), ("global", "node"))
+        self.assertIn("right-hand-rule", row["metadata"]["sign_convention"])
+        expected = dict(reference="t3_r1/RF-ZERO-TORSION",request=REFERENCE,case=case["id"],solved=True,states={},values=[mark])
+        reading = dict(expected, values=[dict(mark, value=row["value"])])
+        trial = compare_expected(expected, reading)
+        self.assertTrue(trial.passed, trial.failures)
+        self.assertEqual(len(trial.measurements),1)
+        self.assertEqual(evidence["columns"],COLUMNS)
+        shown, = evidence["visible"]
+        self.assertEqual(shown[:8], ["Nodal rotation X","N1","load_case:case","node","global","nodal_rotation_x",
+                                    displayed(row["value"]),"rad"])
+        self.assertEqual(shown[9:], [row["kind"],row["id"]])
+        self.assertEqual(float(shown[8].removesuffix(" rad")),row["value"])
+
+    def saved(self, report, parsed):
+        key = report["identity"]
+        self.assertEqual(parsed[:3], [["Solve",key["solve"]],["State",key["state"]],["Revision",str(key["revision"])]])
+        self.assertEqual(parsed[3], COLUMNS)
+        self.assertEqual(report["columns"], COLUMNS)
+        rows = parsed[4:]
+        self.assertEqual(len(rows),report["total"])
+        self.assertEqual(report["message"], f"Saved {len(rows)} rows to Beam Δ.csv")
+        self.assertGreater(len(report["pages"]), 2)
+        self.assertEqual(report["assistant"],report["pages"][0]["digest"])
+        offset = 0
+        positions = []
+        for page in report["pages"]:
+            end = offset + page["count"]
+            self.assertEqual(page["digest"],digest(rows[offset:end]))
+            self.assertEqual(len(page["ordinals"]),page["count"])
+            positions.extend(page["ordinals"])
+            offset = end
+        self.assertEqual(offset,len(rows))
+        self.assertEqual(len(set(positions)),len(rows))
+        self.assertGreater(max(positions) - min(positions) + 1,len(rows))
+        groups = {}
+        selected = {}
+        for ordinal, cells in zip(positions, rows, strict=True):
+            self.assertEqual(len(cells),len(COLUMNS))
+            self.assertEqual(cells[2], "load_case:tip-load")
+            number, stored = cells[8].rsplit(" ",1)
+            unit, scale = UNITS[stored]
+            original = float(number)
+            converted = original * scale
+            self.assertEqual(cells[6:8],[displayed(converted),unit])
+            groups.setdefault(stored,[]).append((-abs(original),ordinal))
+            if cells[1]=="b" and cells[9].startswith("global_nodal_displacement_"):
+                selected[cells[10].split(":")[-1]]=converted
+            if cells[1]=="fixed" and cells[9]=="support_reaction_component_v2":
+                selected[cells[5]]=converted
+        self.assertEqual(list(groups),["mm","rad","N","N*m"])
+        for members in groups.values():
+            self.assertEqual(members,sorted(members))
+        self.assertEqual(set(selected),set(straight.NAMES))
+        check=straight.comparison(key["state"],-1,[selected[name] for name in straight.NAMES])
+        self.assertTrue(check.passed,check.failures)
+        self.assertEqual(len(check.measurements),9)
+        direct, = report["measurements"]
+        self.assertEqual((direct["id"],direct["unit"],direct["symbol"]),("result:disp:b:uy","mm","m"))
+        self.assertEqual(direct["value"]*.001,selected["uy"])
+        self.assertEqual(direct["shown"],displayed(selected["uy"]))
+
+    def compare(self, file, reference, steps):
+        self.inclined(reference,steps)
+        for name,value in [("value", -1.), ("unit","deg"), ("entity_ref","N0")]:
+            changed=copy.deepcopy(reference)
+            changed["reading"]["rows"][0]["row"][name]=value
+            with self.subTest(changed=name), self.assertRaises(AssertionError):
+                self.inclined(changed,steps)
+        contents = Path(file["file"]).read_bytes()
+        self.assertTrue(contents.startswith(b"\xef\xbb\xbf"))
+        rows = list(csv.reader(io.StringIO(contents.decode("utf-8-sig"),newline=""),strict=True))
+        self.saved(file,rows)
+        for changed in [rows[:-1], rows[:4]+rows[12:20]+rows[4:12]+rows[20:], rows[:3]+[["Other table"]]+rows[4:]]:
+            with self.assertRaises(AssertionError):
+                self.saved(file, changed)
+
+    def test_person_saves_what_both_clients_read(self):
+        head = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+        with tempfile.TemporaryDirectory(prefix="result-window-") as scratch:
+            work=Path(scratch).resolve()
+            product=assurance_run.export(ROOT,head,work,native_inputs=True)
+            def run(app, name, destination):
+                build=dict(head=head,app=str(app),invocation=secrets.token_hex(16),sha256=sha256(app.read_bytes()).hexdigest())
+                destination.mkdir()
+                subprocess.run(["node","checks/result_window.mjs",str(destination),name],cwd=product,
+                               text=True,input=json.dumps(build),check=True)
+                return json.loads((destination/"table.json").read_bytes())
+
+            app=RUNNER.build(product,work/"target")
+            results = [run(app, name, work/name) for name in ("cantilever","inclined")]
+            steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
+            self.compare(*results,json.loads(steps.read_bytes()))
+            observe_messages(product)
+            watched=RUNNER.build(product,work/"target")
+            destination=work/"traffic"
+            report=run(watched,"cantilever",destination)
+            self.challenge_channel(destination,report)
+            observe_storage(product, work / "target")
