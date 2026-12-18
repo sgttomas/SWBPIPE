@@ -15,6 +15,6 @@ export async function start(host: HTMLElement, additions: readonly Panel[], invo
     flushSync(() => root.render(<Window session={session} additions={additions} surfaces={surfaces} />));
     document.body.dataset.ready = "true";
   } catch (error) {
-    root.render(<p role="alert">Could not open the native session. {String(error)}</p>);
+    root.render(<p role="alert">Could not open the window. {String(error)}</p>);
   }
 }

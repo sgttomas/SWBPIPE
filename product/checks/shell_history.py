@@ -2,7 +2,9 @@
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from product.checks import changeset, structure
 from product.checks.lineage import BASELINE
@@ -49,7 +51,11 @@ def population(earlier, rows):
 def sources(root, head, path):
     records = changeset.git(root, "log", "--follow", "--name-status", "-z", "--format=",
                             f"{BASELINE}..{head}", "--", path).decode().split("\0")
-    return {name for name in records if name.startswith(DESKTOP)}
+    names = {name for name in records if name.startswith(DESKTOP)}
+    # Why: Git can follow a reused path past a deletion to a move that belonged to an earlier file.
+    if names and path.startswith(SHELL) and {"A", "D", "T"}.intersection(records):
+        raise ValueError(f"Interrupted shell history at {path}")
+    return names
 
 
 def check_mapping(required, excluded, traces):
@@ -69,6 +75,35 @@ def check_mapping(required, excluded, traces):
 
 
 class ShellHistory(unittest.TestCase):
+    def test_a_recreated_path_does_not_continue_the_carried_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return changeset.git(root, "-c", "user.name=Trial", "-c", "user.email=trial@example.invalid",
+                                     "-c", "commit.gpgsign=false", *args).decode().strip()
+
+            original = DESKTOP + "src/design/tokens.json"
+            current = SHELL + "src/design/tokens.json"
+            git("init", "-q")
+            (root / original).parent.mkdir(parents=True)
+            (root / original).write_text("original\n")
+            git("add", original)
+            git("commit", "-qm", "Original")
+            with patch(__name__ + ".BASELINE", git("rev-parse", "HEAD")):
+                (root / current).parent.mkdir(parents=True)
+                git("mv", original, current)
+                git("commit", "-qm", "Move")
+                self.assertEqual(sources(root, "HEAD", current), {original})
+                git("rm", "-q", current)
+                git("commit", "-qm", "Remove")
+                (root / current).parent.mkdir(parents=True, exist_ok=True)
+                (root / current).write_text("original\n")
+                git("add", current)
+                git("commit", "-qm", "Recreate")
+                with self.assertRaisesRegex(ValueError, "tokens.json"):
+                    sources(root, "HEAD", current)
+
     def test_carried_files_and_exclusions(self):
         root = Path(__file__).resolve().parents[2]
         head = changeset.git(root, "rev-parse", "HEAD").decode().strip()

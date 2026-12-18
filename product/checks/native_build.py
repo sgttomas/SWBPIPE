@@ -87,19 +87,16 @@ def reachable(edges, unit):
     return found
 
 
-def enables_binding(package, node, bindings):
-    """Detect an active Cargo feature that selects a resolved binding, including a renamed one."""
-    names = {edge["name"] for edge in node["deps"] if edge["pkg"] in bindings}
-    if not names:
-        return False
-    for feature in node["features"]:
+def selected_dependencies(package, node):
+    """Use resolved features, including those enabled through another package."""
+    selected = set()
+    for feature in node.get("features", ()):
         for entry in package["features"][feature]:
             dependency, slash, _ = entry.partition("/")
             # Why: A weak feature reference such as lib?/std does not enable the optional dependency.
             if (slash and not dependency.endswith("?")) or entry.startswith("dep:"):
-                if dependency.removeprefix("dep:").replace("-", "_") in names:
-                    return True
-    return False
+                selected.add(dependency.removeprefix("dep:").replace("-", "_"))
+    return selected
 
 
 def browser_bindings(product, metadata):
@@ -109,17 +106,29 @@ def browser_bindings(product, metadata):
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     graph = {key: node["dependencies"] for key, node in nodes.items()}
     bindings = {key for key, p in packages.items() if p["name"] == "wasm-bindgen"}
+    local = {}
+    enabled = set()
     for key, node in nodes.items():
-        folder = Path(packages[key]["manifest_path"]).parent.resolve()
-        if not folder.is_relative_to(product):
-            continue
-        # Why: Third-party libraries can support other targets without the desktop selecting those bindings.
+        package = packages[key]
+        folder = Path(package["manifest_path"]).parent.resolve()
+        if folder.is_relative_to(product):
+            local[key] = folder.relative_to(product).as_posix()
+        selected = selected_dependencies(package, node)
         for dep in node["deps"]:
             target = dep["pkg"]
-            gated = any(kind["target"] for kind in dep["dep_kinds"])
-            if (gated and reachable(graph, target) & bindings) or enables_binding(packages[target], nodes[target], bindings):
-                yield folder.relative_to(product).as_posix()
+            # Why: The manifest feature names a dependency, which can differ from the Rust library name.
+            active = dep.get("name") in selected or packages[target]["name"].replace("-", "_") in selected
+            if key not in local and not active:
+                continue
+            if active and target in bindings:
+                enabled.add(key)
                 break
+            if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, target) & bindings:
+                enabled.add(key)
+                break
+    for key, unit in local.items():
+        if reachable(graph, key) & enabled:
+            yield unit
 
 
 def local_dependency(product, unit, target, edges):
@@ -158,7 +167,7 @@ def window_dependencies(product, clients, edges):
                     version = package.find("@", 1)
                     name = package if version < 0 else package[:version]
                 if value.startswith(("file:", "link:")):
-                    local_dependency(product, unit, unquote(value.partition(":")[2]), edges)
+                    local_dependency(product, unit, unquote(value.partition(":")[2].removeprefix("//")), edges)
                 elif value.removeprefix("workspace:").startswith(("./", "../", "/")):
                     local_dependency(product, unit, value.removeprefix("workspace:"), edges)
                 elif name in names:

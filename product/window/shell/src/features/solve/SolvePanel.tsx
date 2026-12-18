@@ -46,5 +46,5 @@ export function SolvePanel({ session, snapshot }: PanelProps) {
 export default {
   ...registration,
   content: SolvePanel,
-  reveal: (before, after) => before.runs !== after.runs && after.runs.length > 0,
+  reveal: (before, after) => before.runs !== after.runs && after.runs.length >= before.runs.length,
 } satisfies Panel;

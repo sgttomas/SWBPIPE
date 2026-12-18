@@ -74,7 +74,11 @@ the installed hook, the title and the native list. It never uses
 compares the invocation, executable, launches and every reported reading
 with the committed steps. It checks each scripted edit and each solve
 again, including their authorship, revision, displayed progress and
-the separate worker process. It rejects repeated launch process IDs.
+the separate worker process. For each solve the driver also reads the
+rendered panel text, accessible labels and tooltips around the progress
+list. Both checks require the job and outcome there and reject the
+earlier numerical standing labels. The reader rejects repeated launch
+process IDs.
 Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
