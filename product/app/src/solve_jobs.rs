@@ -355,7 +355,7 @@ impl SolveJobRegistry {
         self.supplied_report(&id)
     }
 
-    #[cfg(feature = "native-smoke")]
+    #[cfg(any(test, feature = "native-smoke"))]
     fn supplied_report(&self, id: &str) -> Result<SolveJobStatusReport, String> {
         let report = self.status(id).map_err(|error| error.message())?;
         if !report.result_available {

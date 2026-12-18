@@ -24,7 +24,6 @@ fn queued() -> (SolveJobRegistry, Receiver<Task>) {
     (registry, take)
 }
 
-#[cfg(feature = "native-smoke")]
 #[test]
 fn supplying_a_table_never_enqueues_a_worker_or_announces_invalid_bytes() {
     let (jobs, tasks) = queued();
