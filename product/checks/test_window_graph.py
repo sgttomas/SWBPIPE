@@ -2,14 +2,49 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 
 import pytest
 
-from product.checks import order, structure, workspace
+from product.checks import order, structure, verdict, workspace
 
 VIEW = "window/view3d"
 TABLES = "window/tables"
 SHELL = "window/shell"
+
+
+def test_nested_window_install_preserves_both_test_results_and_diagnostics(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    (tmp_path / "package-lock.json").write_text("{}")
+    command = [sys.executable, "-c", """
+from pathlib import Path
+import sys
+import unittest
+from product.checks import workspace
+
+workspace.npm = lambda: sys.executable
+stage = Path(sys.argv.pop())
+class Reader(unittest.TestCase):
+    def test_first(self):
+        self.assertTrue(stage.is_dir())
+    def test_install(self):
+        workspace.install_window(stage)
+
+unittest.main()
+""", str(tmp_path)]
+    for stage in ("ci", "install"):
+        (tmp_path / stage).write_text(f"import sys\nprint('npm warn {stage}', file=sys.stderr)")
+    report = subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+    assert report.stderr.splitlines()[0] == ".."
+    assert report.stdout.splitlines() == ["npm warn ci", "npm warn install"]
+    verdict.run(command, root, "external")
+    (tmp_path / "ci").write_text('import sys\nprint("FAILED (errors=1)", file=sys.stderr)')
+    with pytest.raises(ValueError, match="unexpected additional test result"):
+        verdict.run(command, root, "external")
+    (tmp_path / "ci").write_text("raise SystemExit(1)")
+    with pytest.raises(ValueError, match="exit status 1"):
+        verdict.run(command, root, "external")
 
 
 @pytest.fixture(scope="module")

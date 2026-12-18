@@ -1,0 +1,294 @@
+"""Exercise the panel and surface inputs in the real product window."""
+from hashlib import sha256
+from importlib import import_module
+from itertools import batched
+import json
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from product.checks import assurance_run, workspace
+
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNNER = import_module("product.checks.real-window.product_window")
+SHELL = Path("window/shell")
+OPEN = [["region", "3D view"], ["region", "Layout table"]]
+BUTTONS = [["button", "Commands"], ["button", "Solve"]]
+PICKER = ["button", "Panels"]
+
+
+def read(name, label, value, **action):
+    return dict(id=name, requirements=[], items=[], read=label, expect=value, **action)
+
+
+def variant(directory, tag):
+    title = "Inspection " + secrets.token_hex(4)
+    content = "Observation " + secrets.token_hex(4)
+    example = "Walkthrough " + secrets.token_hex(4)
+    directory.mkdir()
+    spec = dict(id=tag, title=title, example=example, entry="Inspect.tsx")
+    (directory / "panel.json").write_text(json.dumps(spec), encoding="utf8")
+    (directory / "Inspect.tsx").write_text(f"""
+import registration from "./panel.json" with {{type: "json"}};
+export default {{
+  ...registration,
+  content: () => <div><span id="caption-{tag}">Inspection result</span>
+    <output aria-labelledby="caption-{tag}">{content}</output></div>
+}};
+""", encoding="utf8")
+    return title, content, example
+
+
+def shell_inputs(product):
+    folder = product / SHELL
+    return {p.relative_to(folder): sha256(p.read_bytes()).digest() for p in folder.rglob("*")
+            if p.is_file() and not {"dist", "node_modules"}.intersection(p.relative_to(folder).parts)}
+
+
+def panel_steps(features, panels):
+    titles = [json.loads(path.read_bytes())["title"] for path in sorted(features.glob("*/panel.json"))]
+    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS]
+    steps = [
+        read("regions", {"list": "regions"}, OPEN),
+        read("controls", {"list": "controls"}, buttons, click="Panels"),
+        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS], click="Panels"),
+    ]
+    for i, (title, content, _) in enumerate(panels):
+        steps.extend([
+            read(f"choose-{i}", {"list": "controls"}, buttons, click="Panels"),
+            read(f"enter-{i}", "Inspection result", content, click=title),
+            read(f"visible-{i}", {"list": "regions"}, [*OPEN, ["complementary", title]]),
+            read(f"leave-{i}", {"list": "regions"}, OPEN, click="Close panel"),
+        ])
+    return steps
+
+
+class WindowTrial(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        temporary = tempfile.TemporaryDirectory(prefix="window-extensions-")
+        cls.addClassCleanup(temporary.cleanup)
+        cls.work = Path(temporary.name).resolve()
+        cls.product = assurance_run.export(ROOT, cls.head, cls.work, native_inputs=True)
+        cls.shell = cls.product / SHELL
+        cls.steps = cls.product / "checks/real-window/steps"
+        cls.original = cls.work / "examples"
+        cls.steps.rename(cls.original)
+        (cls.steps / "DEL-10-06").mkdir(parents=True)
+        cls.base = shell_inputs(cls.product)
+
+    def drive(self, target, actions, setup=None, solve=False):
+        example = {"window": "product", "steps": actions}
+        if setup:
+            example["setup"] = setup
+        (self.steps / "DEL-10-06/opening.json").write_text(json.dumps(example), encoding="utf8")
+        solve_file = self.steps / "DEL-10-06/solve.json"
+        solve_file.unlink(missing_ok=True)
+        length = sum("restart" not in step for step in actions)
+        if solve:
+            scenario = self.original / "DEL-10-06/solve.json"
+            shutil.copyfile(scenario, solve_file)
+            length += len(json.loads(scenario.read_bytes())["steps"])
+        invocation = secrets.token_hex(16)
+        program = RUNNER.build(self.product, target)
+        digest = sha256(program.read_bytes()).hexdigest()
+        supplied = dict(head=self.head, invocation=invocation, app=str(program), sha256=digest)
+        record = self.work / (invocation + ".json")
+        command = ["node", "checks/real-window/product-check.mjs", self.head, invocation, str(record)]
+        result = subprocess.run(command, text=True, input=json.dumps(supplied), cwd=self.product, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        data = json.loads(record.read_bytes())
+        self.assertEqual(RUNNER.verify(data, supplied, self.steps), length)
+        return data
+
+
+class Extensions(WindowTrial):
+    def test_panel_additions_and_removals(self):
+        features = self.shell / "src/features"
+        panels = {}
+        outside = self.shell / "src/other"
+        variant(outside, "outside")
+        self.addCleanup(shutil.rmtree, outside)
+        first = "trial_first"
+        second = "trial_second"
+        sequence = [(first,), (first, second), (second,), (first, second), (first,), ()]
+        for names in sequence:
+            for tag in set(panels) - set(names):
+                shutil.rmtree(features / tag)
+                del panels[tag]
+            for tag in names:
+                if tag not in panels:
+                    panels[tag] = variant(features / tag, tag)
+            actual = shell_inputs(self.product)
+            self.assertEqual(self.base, {name: actual.get(name) for name in self.base})
+            for name in actual.keys() - self.base.keys():
+                self.assertIn(name.parts[:2], [("src", "other"), ("src", "features")])
+            active = [panels[tag] for tag in names]
+            for clean in (False, True):
+                target = self.work / ("clean" if clean else "incremental")
+                if clean:
+                    if target.exists():
+                        workspace.build_step(self.product, ["cargo", "clean", "--target-dir", str(target),
+                                                            "-p", "swbpipe-app"])
+                    for item in (self.shell / "dist", self.product / "app/bootstrap"):
+                        if item.exists():
+                            shutil.rmtree(item)
+                self.drive(target, panel_steps(features, active), solve=not clean and names == (second,))
+                bundle = (self.product / "app/bootstrap/window.js").read_text(encoding="utf8")
+                for _, _, example in active:
+                    self.assertIn(example, bundle)
+        self.assertEqual(self.base.keys(), {name for name in shell_inputs(self.product) if name.parts[:2] != ("src", "other")})
+
+
+def insert(path, marker, replacement):
+    source = path.read_text(encoding="utf8")
+    if source.count(marker) != 1:
+        raise ValueError(f"Recheck the window trial against {path}")
+    path.write_text(source.replace(marker, replacement), encoding="utf8")
+
+
+def observe_native(product, assistant):
+    native = product / "app/src"
+    insert(native / "capabilities.rs", "spec.validate()?;", f'''spec.validate()?;
+            let mut spec = spec;
+            if spec.name == "{assistant}" {{
+                spec.layers.retain(|layer| layer == &Layer::Assistant);
+            }}''')
+    insert(native / "command_webview.rs", "    let desktop=view.state::<crate::Desktop>();", """
+    crate::native_smoke::WINDOW_CALLS.lock().unwrap().push(invoke.message.command().to_owned());
+    let desktop=view.state::<crate::Desktop>();""")
+    insert(native / "native_smoke.rs", "#[tauri::command]\npub fn native_smoke_finish",
+           """pub(crate) static WINDOW_CALLS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+#[tauri::command]
+pub fn native_smoke_finish""")
+    insert(native / "native_smoke.rs", "    let text = serde_json::to_string_pretty(&report)",
+           """    let mut report = report;
+    report["identity"]["native_calls"] = serde_json::json!(&*WINDOW_CALLS.lock().unwrap());
+    let text = serde_json::to_string_pretty(&report)""")
+
+
+def caption(name):
+    return name.replace("_", " ").capitalize()
+
+
+def command_steps(names, actions):
+    commands = [PICKER, ["button", "Commands"]]
+    choices = [*commands]
+    if "solve" in names:
+        choices.append(["button", "Solve"])
+    choices.extend(["menuitem", caption(name)] for name in sorted(names - {"solve"}))
+    return [read("available", {"list": "controls"}, choices, click="Commands"),
+            read("return", {"list": "regions"}, OPEN, click="Commands"), *actions]
+
+
+class Commands(WindowTrial):
+    def test_native_list_and_invocations(self):
+        services = self.product / "app/services"
+        operations = self.product / "crates/operations/declarations"
+        target = self.work / "commands"
+        window = "trial_" + secrets.token_hex(6)
+        assistant = "private_" + secrets.token_hex(6)
+        sample = json.loads((services / "read_model.json").read_bytes())
+        for name in (window, assistant):
+            item = dict(sample, name=name, description="Read " + name)
+            (services / (name + ".json")).write_text(json.dumps(item), encoding="utf8")
+        observe_native(self.product, assistant)
+        names = {json.loads(path.read_bytes())["name"] for root in (services, operations) for path in root.glob("*.json")}
+        names.remove(assistant)
+        self.assertIn("solve", names)
+        self.assertIn(window, names)
+        direct = {path.stem for path in services.glob("*.json") if not json.loads(path.read_bytes())["arguments"]}
+        actions = []
+        groups = list(batched(sorted(names - {"solve"}), 3))
+        for group in groups:
+            if actions:
+                actions.append({"restart": "quit"})
+            for name in group:
+                actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
+                actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name)))
+                if name not in direct:
+                    actions.append(read("submit-" + name, {"list": "regions"}, OPEN, click="Run"))
+                    actions.append(read("dismiss-" + name, {"list": "regions"}, OPEN, click="Dismiss"))
+                    actions.append(read("close-" + name, {"list": "regions"}, OPEN, click="Cancel"))
+                actions.append(read("frame-" + name, {"list": "unclassified"}, [
+                    ["main", "Workspace"], ["header", "Workspace toolbar"], ["footer", "Session status"]]))
+        actions.extend([read("blank-solve", {"list": "regions"}, OPEN, click="Solve"),
+                        read("blank-reason", {"list": "regions"}, OPEN, click="Dismiss")])
+        data = self.drive(target, command_steps(names, actions))
+        groups[-1] += ("solve",)
+        for launch, group in zip(data["launches"], groups, strict=True):
+            identity = launch["identity"]
+            self.assertEqual(identity["capabilities"], sorted(names))
+            self.assertEqual(identity["native_calls"], ["read_capabilities", "read_model", "read_pack",
+                                                        "read_capabilities", *group])
+        self.assertEqual(self.base, shell_inputs(self.product))
+        operations_by_file = {path: json.loads(path.read_bytes()) for path in operations.glob("*.json")}
+        create, = (item for item in operations_by_file.values()
+                   if item["effect"] == {"action": "create", "record": "node"})
+        edit = create["name"]
+        names = {"read_capabilities", "read_model", edit, window}
+        for directory in (operations, services):
+            for path in directory.glob("*.json"):
+                if json.loads(path.read_bytes())["name"] not in names | {assistant}:
+                    path.unlink()
+        text = json.dumps(create["example"], separators=(",", ":"))
+        actions = [
+            read("opening", {"list": "controls"}, [PICKER, ["button", "Commands"]]),
+            read("panels", {"list": "regions"}, OPEN, click="Panels"),
+            read("activity", {"list": "regions"}, [*OPEN, ["complementary", "Solve activity"]], click="Solve activity"),
+            read("close", {"list": "regions"}, OPEN, click="Close panel"),
+            read("open-edit", {"list": "regions"}, OPEN, click="Commands"),
+            read("choose-edit", "Arguments (JSON)", "{}", click=caption(edit)),
+            read("cancel", {"list": "regions"}, OPEN, click="Cancel"),
+            read("open-again", {"list": "regions"}, OPEN, click="Commands"),
+            read("edit", "Arguments (JSON)", "{}", click=caption(edit)),
+            read("enter", "Arguments (JSON)", text, enter={"label": "Arguments (JSON)", "text": text}),
+            read("run", "Revision", "2", click="Run"),
+            read("after-edit", {"list": "regions"}, OPEN),
+            {"restart": "quit"},
+            read("empty-again", "Revision", "1"),
+        ]
+        reads = sorted(names - {edit})
+        for name in reads:
+            actions.append(read("open-" + name, {"list": "regions"}, OPEN, click="Commands"))
+            actions.append(read("run-" + name, {"list": "regions"}, OPEN, click=caption(name)))
+        data = self.drive(target, command_steps(names, actions))
+        for launch, tasks in zip(data["launches"], [[edit], reads], strict=True):
+            listing = launch["identity"]
+            self.assertEqual(listing["capabilities"], sorted(names))
+            self.assertEqual(listing["native_calls"], ["read_capabilities", "read_model", "read_capabilities", *tasks])
+        self.assertEqual(self.base, shell_inputs(self.product))
+
+
+class Surfaces(WindowTrial):
+    def test_menu_and_selection_inputs_and_named_colour(self):
+        script = self.shell / "scripts/window.mjs"
+        insert(script, '    \'import "./src/styles.css";\',',
+               '''    'import "./src/styles.css";',
+    'import { surfaces } from "./src/probe.tsx";',''')
+        insert(script, '], invoke, listen);', '], invoke, listen, surfaces);')
+        css = self.shell / "src/styles.css"
+        original = css.read_text(encoding="utf8")
+        module = (self.product / "checks/shell_surfaces.tsx").read_text(encoding="utf8")
+        setup = json.loads((self.original / "DEL-10-06/solve.json").read_bytes())["setup"]
+        for label, colour in [("Choose", "rgb(5, 74, 138)"), ("Change", "rgb(0, 116, 90)")]:
+            (self.shell / "src/probe.tsx").write_text(module.replace("ACTION_LABEL", label), encoding="utf8")
+            css.write_text(original + f"""
+.surfaces {{ --selection-bar: {colour}; }}
+.surface-trial {{ border-top: 2px solid var(--selection-bar); }}
+""", encoding="utf8")
+            actions = [read("revision", "Revision", "2")]
+            for name, before, after in [("View", "node a", "node b"), ("Table", "support fixed", "pipe span")]:
+                actions.extend([
+                    read(name + "-in", name + " input", before),
+                    read(name + "-style", name + " colour", colour),
+                    read(name + "-open", name + " reply", "Waiting", click=name + " actions"),
+                    read(name + "-choice", name + " reply", after, click=name + " " + label),
+                ])
+            self.drive(self.work / "surface-target", actions, setup=setup)
