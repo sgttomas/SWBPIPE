@@ -117,7 +117,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
 
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
-        "test_inherited.py", "test_assurance_throughput.py",
+        "test_inherited.py", "test_assurance_throughput.py", "test_assurance_outputs.py",
         "test_rust_inputs.py", "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
         "test_ordinary_requires_one_established_module_and_no_other_change",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
@@ -154,6 +154,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     "tools/validation/execution_boundary.py", "tools/software_workflow/documentation_ci.py",
     "product/checks/hygiene.py", "product/checks/hygiene-requirements.txt", "product/checks/outside.json",
     "product/checks/assurance.py", "product/checks/changeset.py", "product/checks/policy.py",
+    "tools/software_workflow/assurance_outputs.py",
     "product/checks/selection.py", "product/checks/gate_trials.py", "product/reference/swbpipe-checks.json",
     "execution/PRODUCT_STRUCTURE.md", "AGENTS.md", "software-workflow.json",
     "execution/PKG-01/DEL-01-02/ScopeOfWork.md", "execution/PKG-01/DEL-01-02/deliverable.yaml",

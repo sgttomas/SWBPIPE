@@ -353,13 +353,32 @@ It tests each occurrence individually, starting from the original bytes.
   A valid test failure can stop the search. A pass continues into
   every original command until a test fails or the whole plan finishes.
 
-The two languages share a 300-minute command budget. Each build,
+Within one invocation the two languages share a 300-minute command budget. Each build,
 including a mutant's rebuild, and each test command, including a mutant's,
 has a 30-minute ceiling. When mutation runs, a command whose unmodified
 run takes more than half the mutant ceiling fails before any mutant, so
 a timeout is never a detection. Exhaustion fails the run. No subset can
 stand for the whole change. The limits apply to cold builds too. The
-hosted assurance job allows 330 minutes.
+hosted assurance job allows 330 minutes per runner.
+
+Local checks run the complete comparison in one invocation. Pull requests
+and merge groups use a single hosted job (`whole`). On a push to main,
+schedule or dispatch, four isolated runners each enumerate the complete
+change, run the unmodified tests and controls, and check all lines and
+branches. After language-specific refinement, the first runner takes
+the first mutation and every fourth one thereafter. The other three
+start at the second, third and fourth mutations. Each mutation still
+runs alone. A runner with no assigned sites must still finish its
+controls and report its assignment.
+
+The hosted command's `--part` names its assignment. Its JSON includes
+`total_sites` across all assignments and the counts and results for its
+own part. Only after successful execution does it publish the ordered
+result fingerprint, the plan for every part and the coverage fingerprint.
+The final verdict requires every part to agree on the comparison, mode,
+coverage and plan. It checks the counts of ordinary mutations and
+interruptions separately and matches each ordered result to its
+assignment. A missing or failed part fails the comparison.
 
 The JSON result includes effective revisions, mode, coverage sites, counts
 and per-mutation location, change and verdict. Locations use a one-based

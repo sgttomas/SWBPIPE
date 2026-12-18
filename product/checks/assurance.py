@@ -241,9 +241,9 @@ def assess(root, event, base, head, *, changes=None, assignment=None):
                                 continue
                         summary["interruptions" if mutant.interruption else "mutants"] += 1
             suites.append((suite, [s for _, s in entries]))
+        selected = assignment.selected if assignment is not None else None
         for suite, sources in suites:
-            selection = {} if assignment is None else {"selected": assignment.selected}
-            issues.extend(evaluate(suite, sources, mutation, summary["results"], **selection))
+            issues.extend(evaluate(suite, sources, mutation, summary["results"], selected=selected))
             summary["inherited"].extend(" ".join(key) for key in sorted(suite.excluded))
         if len(summary["results"]) != summary["mutants"] + summary["interruptions"]:
             raise ValueError("incomplete mutation results")
@@ -266,7 +266,7 @@ def main():
     parser.add_argument("--event", default="local")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
-    parser.add_argument("--part")
+    parser.add_argument("--part", help="Hosted assignment. Omit to run the entire comparison.")
     args = parser.parse_args()
     try:
         assignment = None

@@ -27,6 +27,7 @@ TRIALS = (
     "product/checks/test_inherited.py",
     "product/checks/test_assurance_throughput.py",
     "tools/software_workflow/test_hosted_ci_workflows.py",
+    "tools/software_workflow/test_assurance_outputs.py",
     "tools/software_workflow/test_documentation_ci.py::test_aggregate_requires_classification_and_exact_route_job_states",
     "tools/software_workflow/test_documentation_ci.py::test_document_input_runs_exactly_its_reader_and_holds_the_verdict",
     "tools/software_workflow/test_documentation_ci.py::test_the_real_guard_rejects_a_runnable_specification",
