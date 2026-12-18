@@ -14,6 +14,35 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_csv_bytes_match_the_displayed_table_and_the_latest_solve(self):
+        from base64 import b64encode
+        from hashlib import sha256
+
+        name = "Selected.csv"
+        step = dict(choose={"csv":name}, click="Save CSV", read="CSV save", expect="Saved 2 rows to Selected.csv")
+        doc = dict(revision=7, state="a"*64, range="1–2 of 2", columns=["Quantity","Value","Unit"],
+                   rows=[["Force, Y","-12.0000","N"],["Force, Z","4.00000","N"]])
+        csv = ('\ufeffSolve,job-2\r\nState,' + doc["state"] + '\r\nRevision,7\r\nQuantity,Value,Unit\r\n'
+               '"Force, Y",-12.0000,N\r\n"Force, Z",4.00000,N\r\n')
+
+        def read(text=csv, table=doc, solve=("job-2",7), digest=None, plan=step):
+            data = text.encode()
+            receipt = dict(kind="csv", name=name, remaining=0, csv=b64encode(data).decode(),
+                           sha256=digest or sha256(data).hexdigest())
+            reader.check_choice(plan, dict(choice=receipt, table=table), Path(), {}, solved=solve)
+
+        read()
+        for before, after in (("\ufeff",""), ("job-2","other"), ("a"*64,"b"*64), ("Revision,7","Revision,8"),
+                              ("Quantity","Kind"), ("-12.0000","12.0000"), (",N\r",",kN\r"),
+                              ('"Force, Z",4.00000,N\r\n',''), ("4.00000","4")):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                read(csv.replace(before,after))
+        for change in (dict(table={**doc, "rows":doc["rows"][::-1]}), dict(table={**doc, "range":"1–2 of 4"}),
+                       dict(digest="0"*64), dict(solve=None), dict(solve=("other",7)), dict(solve=("job-2",6)),
+                       dict(plan={**step, "click":"Save"}), dict(plan={**step, "expect":"Saved"})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                read(**change)
+
     def test_exact_fixture_name_and_nonempty_bytes(self):
         from hashlib import sha256
         with tempfile.TemporaryDirectory() as folder:

@@ -101,7 +101,9 @@ A product `click` can supply one file choice. A step with
 from `product/app/tests/fixtures/`. Use `{"save": "Study 2.json"}` to
 choose a fresh destination and `{"reopen": "Study 2.json"}` to select
 that saved file later in the same scenario, including after restart.
-Names are single JSON file names starting with a letter or digit.
+For a `Save CSV` click use `{"csv": "Tip SI.csv"}` and read `CSV save`.
+Only that click may choose a CSV file. A CSV cannot be opened as a model.
+Each name starts with a letter or digit and ends in `.json` or `.csv`.
 Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
 
 The runner checks each choice path inside the scenario's private Downloads
@@ -109,7 +111,11 @@ folder before its launch. It requires the exact name on disk, including
 capitalization, and rejects stale queue entries, unconsumed answers, links,
 empty files and missing output. The independent reader checks the fixture
 name and bytes, refuses the empty digest and compares each reopen with
-the recorded save.
+the recorded save. The CSV step captures the complete selection on one
+page before the click and checks the saved solve, revision, state, column
+headings and cells. The separate presentation check compares a selection
+spanning several pages, including the assistant's preparation and refused
+write.
 
 The parent hashes selected files after the launch. A save and reopen
 in one launch therefore attest the same final bytes. The visible reading

@@ -24,6 +24,30 @@ function scenario(t) {
   return {root, home, samples, supplied};
 }
 
+test("only Save CSV can select a new results file in this launch's private home", t => {
+  const { home, samples } = scenario(t);
+  const step = {id:"csv", click:"Save CSV", read:"CSV save", choose:{csv:"Tip force.csv"}};
+  const files = choices(home, samples, [step]);
+  const path = join(home, "Downloads", "Tip force.csv");
+  assert.deepEqual(files.action(step.id), {kind:"csv", name:"Tip force.csv", path});
+  const data = Buffer.from('\uFEFFSolve,job\r\nQuantity,Value\r\n"Force, Y",-1200\r\n');
+  const observed = {kind:"csv", name:"Tip force.csv", remaining:0};
+  assert.throws(() => files.receipt(step.id, observed), /ENOENT/);
+  writeFileSync(path, data);
+  assert.deepEqual(files.receipt(step.id, observed), {
+    ...observed, sha256:createHash("sha256").update(data).digest("hex"), csv:data.toString("base64"),
+  });
+  assert.throws(() => choices(home, samples, [step]), /absent destination/);
+  for (const invalid of [
+    { click:"Save" }, { read:"File name" }, { call:{} }, { choose:{save:"Table.csv"} },
+    { choose:{csv:"../../Table.csv"} }, { choose:{csv:"Data.json"} }, { choose:{csv:"other.CSV"} },
+  ]) assert.throws(() => validateChoice({...step, ...invalid}, new Map()), /file choice/);
+  const saved = new Map();
+  validateChoice(step, saved);
+  assert.throws(() => validateChoice(step, saved), /own name/);
+  assert.throws(() => validateChoice({...read, choose:{reopen:"Tip force.csv"}}, saved), /file choice/);
+});
+
 test("model steps may only choose a named fixture or a scenario-local save", t => {
   const {root}=scenario(t);
   const dir=join(root,"steps");

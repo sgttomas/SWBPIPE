@@ -96,6 +96,37 @@ test("each product action waits for its own native progress message before touch
   assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log"));
 });
 
+test("the CSV witness reads the displayed values before the save click changes them", async () => {
+  const trial = page();
+  trial.add.textContent = "Save CSV";
+  trial.all[0].textContent = "Result rows";
+  trial.count.textContent = "1–1 of 1";
+  const status = element({ id: "message", text: "CSV save" });
+  const saved = element({ id: "saved", labelledBy: "message" });
+  status.position = 50;
+  saved.position = 60;
+  trial.all.push(status, saved);
+  const table = element({ tag: "table" });
+  const value = element({ text: "-2.00000" });
+  const header = { ...element({ tag: "button" }), firstChild: { textContent: "Value" } };
+  const row = { ...element({ tag: "tr" }), cells: [value] };
+  table.querySelectorAll = key => key === "th button" ? [header] : key === "tbody tr" ? [row] : [];
+  const query = trial.document.querySelectorAll;
+  trial.document.querySelectorAll = key => key === 'table[aria-label="Solved results"]' ? [table] : query(key);
+  trial.add.onclick = () => {
+    value.textContent = "other";
+    saved.textContent = "Saved 1 row to Tip.csv";
+  };
+  const choice = { kind: "csv", name: "Tip.csv", path: "/home/Downloads/Tip.csv" };
+  const { report } = await drive(plan([{ id:"save", click:"Save CSV", choice, read:"CSV save" }]), trial, name =>
+    name === "read_model" ? { revision:3, state:"d".repeat(64) } : 0);
+  assert.equal(report.completed, true);
+  assert.deepEqual(report.steps[0].table, {
+    revision:3, state:"d".repeat(64), columns:["Value"], rows:[["-2.00000"]], range:"1–1 of 1",
+  });
+  assert.equal(report.steps[0].observed[0].value, "Saved 1 row to Tip.csv");
+});
+
 test("check the queue before the click and after its asynchronous file work settles", async () => {
   const choice = { kind: "save", name: "Beam.json", path: "/home/Downloads/Beam.json" };
   for (const mode of ["consumed", "stale", "unused"]) {

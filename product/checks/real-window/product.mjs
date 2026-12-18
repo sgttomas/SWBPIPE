@@ -39,6 +39,9 @@ export function productFailures(plan, report, pid) {
     const choice = step.choice;
     const wanted = choice && {kind: choice.kind, name: choice.name, remaining: 0};
     if (!isDeepStrictEqual(reply?.choice, wanted)) reasons.push("PRODUCT-CHOICE: missing or wrong choice for " + step.id);
+    if (choice?.kind === "csv" ? !reply?.table?.rows?.length || !reply.table.columns?.length : reply?.table !== undefined) {
+      reasons.push("PRODUCT-TABLE: missing or unexpected displayed results for " + step.id);
+    }
     if (step.call) {
       const tool = reply?.tool;
       if (!tool || tool.route !== "interim" || tool.name !== step.call.tool || tool.request !== step.call.arguments.request
@@ -90,6 +93,7 @@ export function challenge(plan, report, pid) {
       if (!productFailures(plan, trial, pid).length) throw Error("Falsified evidence passed for " + step.id);
     };
     if (step.choice) {
+      if (step.choice.kind === "csv") reject(entry => { delete entry.table; });
       reject(entry => { delete entry.choice; });
       reject(entry => { entry.choice.remaining = 1; });
       reject(entry => { entry.choice.name += ".other"; });

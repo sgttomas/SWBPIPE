@@ -22,6 +22,15 @@ for each row, without decoding the readings. An incomplete directory
 prevents array reads. Each array lookup checks the entire directory for
 invalid labels or a second match, even at a different string offset.
 Pages can still read undamaged rows independently.
+
+The table and CSV use one set of cells. A leading apostrophe marks a text
+label that a spreadsheet might otherwise evaluate. A label that already
+begins with an apostrophe gets a second one. For example, the node `-N1`
+appears as `'-N1` in both places. Filtering uses the original identifier.
+Result pages and arrays retain the unmodified source names. The numeric
+column and the entered number with its declared unit keep their signs.
+`TableRow.value` holds the original number in the stored unit even when
+the displayed cells show the converted number and SI unit.
 The reader checks optional groups of fields together. An empty label in
 a present group is distinct from an absent group.
 

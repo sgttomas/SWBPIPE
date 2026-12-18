@@ -334,7 +334,22 @@ test("an inconsistent or unlinked declaration earns nothing and is named", () =>
     [{ item: "SOW-999", reason: "declared item not linked to a requirement" }]);
 });
 
-test("the coverage declarations start empty, so nothing is yet proved", () => {
-  const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
-  assert.deepEqual(declared, { items: {} });
+test("CSV coverage needs the filtered table and the save receipts in both unit systems", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const coverage = { "SOW-112": items["SOW-112"] };
+  const { steps } = JSON.parse(readFileSync(new URL("./steps/DEL-07-01/cantilever.json", import.meta.url), "utf8"));
+  const samples = steps.filter(s => s.requirements.includes("REQ-043")).map(s => ({
+    ...s, piece:"DEL-07-01", status:"passed", falsified:"failed", observed:[observation(s.read, s.expect)],
+  }));
+  const gaps = supplied => check(supplied, {...real, coverage}).unproved.map(row => row.id);
+  const missing = gaps([]);
+  assert.deepEqual(missing, [...realIds]);
+  assert.deepEqual(gaps(samples), missing.filter(id => id !== "REQ-043"));
+  for (const dropped of samples) assert.deepEqual(gaps(samples.filter(s => s !== dropped)), missing, dropped.id);
+  const saves = samples.filter(s => s.choose);
+  assert.deepEqual(saves.map(s => s.choose.csv), ["Tip SI.csv", "Tip stored.csv"]);
+  for (const save of saves) {
+    assert.ok(save.requirements.includes("REQ-076"));
+    assert.ok(save.items.some(item => item.item === "SOW-154"));
+  }
 });

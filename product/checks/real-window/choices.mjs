@@ -7,11 +7,13 @@ export function validateChoice(step, saved) {
   const choice = step.choose;
   const keys = Object.keys(choice ?? {});
   const kind = keys[0], name = choice?.[kind];
+  const csv = kind === "csv";
   if (typeof step.click !== "string" || !step.click.trim() || keys.length !== 1 ||
       ["call", "solve", "enter", "select", "scroll"].some(key => Object.hasOwn(step, key)) ||
-      !["fixture", "save", "reopen"].includes(kind) || typeof name !== "string" ||
-      !/^[A-Za-z0-9][A-Za-z0-9 _-]*\.json$/.test(name)) {
-    throw Error("A file choice needs a click and one model file name");
+      !["fixture", "save", "reopen", "csv"].includes(kind) || typeof name !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9 _-]*\.(json|csv)$/.test(name) || name.endsWith(".csv") !== csv ||
+      (csv && (step.click !== "Save CSV" || step.read !== "CSV save"))) {
+    throw Error("A file choice needs a click and one matching file name");
   }
   const key = name.toLowerCase();
   if (kind === "reopen") {
@@ -65,7 +67,7 @@ export function choices(home, fixtures, steps) {
       const data = regular(join(fixtures, name));
       writeFileSync(path, data, {flag:"wx"});
       known.set(name, digest(data));
-    } else if (kind === "save") checkDestination(path);
+    } else if (kind === "save" || kind === "csv") checkDestination(path);
     actions.set(step.id, {kind, name, path});
   }
   return {
@@ -86,6 +88,10 @@ export function choices(home, fixtures, steps) {
       if (!action) return undefined;
       const {kind, name, path} = action;
       checkFolder();
+      if (kind === "csv") {
+        const data = regular(path);
+        return {...observed, sha256:digest(data), csv:data.toString("base64")};
+      }
       const sha256 = kind === "save" ? digest(regular(path)) : checkContents(name, path);
       if (kind === "save") known.set(name, sha256);
       return {...observed, sha256};
