@@ -153,7 +153,11 @@
     const panel = list.closest('aside,[role="complementary"]');
     if (!panel || !drawn(panel)) throw Error("Progress outside the solve panel");
     const labels = panel.querySelectorAll("[aria-label],[aria-labelledby],[title],[alt]");
-    return [text(panel), labelOf(panel), ...[...labels].filter(drawn).flatMap(element =>
+    // Why: A badge can be drawn by the stylesheet without appearing in the panel's innerText.
+    const generated = [panel, ...panel.querySelectorAll("*")].filter(drawn).flatMap(element =>
+      ["::before", "::after"].map(pseudo => window.getComputedStyle(element, pseudo).content)
+        .filter(value => value && value !== "none" && value !== "normal"));
+    return [text(panel), labelOf(panel), ...generated, ...[...labels].filter(drawn).flatMap(element =>
       [labelOf(element), element.getAttribute("title"), element.getAttribute("alt")])].filter(Boolean).join("\n");
   }
 

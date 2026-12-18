@@ -73,7 +73,7 @@ export function productFailures(plan, report, pid) {
 }
 
 function observedPanel({panel, job, outcome}) {
-  const standing = /\b(standing|checks passed|checks found no problem|needs recompute|published solve quality|eligible|approved|qualified|compliant)\b/i;
+  const standing = /\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|checks passed|checks found no problem|needs recompute|published solve quality|eligible|approved|qualified|compliant)\b/i;
   return typeof panel === "string" && panel.includes(job) && panel.includes(outcome)
     && !standing.test(panel.replace(/[\s_-]+/g, " "));
 }
@@ -128,6 +128,7 @@ export function challenge(plan, report, pid) {
       reject(entry => { entry.solve.outcome = "Failed"; });
       reject(entry => { delete entry.solve.panel; });
       reject(entry => { entry.solve.panel += "\nNumerical standing: solver checks found no problem"; });
+      reject(entry => { entry.solve.panel += "\nNumerical health: 1 sensitive"; });
       reject(entry => { entry.solve.native.status.current = false; });
     }
   }
