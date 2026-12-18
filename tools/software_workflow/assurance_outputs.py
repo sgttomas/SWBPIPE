@@ -126,7 +126,7 @@ def matched(job, event, base, head, target):
         outputs = job["outputs"]
         if not isinstance(outputs, dict) or not set(names).issubset(outputs):
             return False
-        # A workflow can declare outputs for both routes. Only unused slots may be empty.
+        # Why: The workflow declares slots for both routes. An unused slot can arrive empty.
         for unused in outputs.keys() - set(names):
             if unused not in (*PARTS, "whole") or outputs[unused] != "":
                 return False

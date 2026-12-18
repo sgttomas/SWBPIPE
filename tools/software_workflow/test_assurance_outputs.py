@@ -132,12 +132,12 @@ def test_malformed_inconsistent_and_stale_reports_do_not_complete_the_matrix():
             assert not matches({**good, name: json.dumps({**entry, **changes})})
         other = PARTS[(PARTS.index(name) + 1) % len(PARTS)]
         assert not matches({**good, name: json.dumps({**json.loads(good[other]), "part": name})})
-        # Each runner must include the other runners' plan, even if its own work agrees.
+        # Why: Two runners can agree on their own results while disagreeing about a third assignment.
         entry["plan"][other][2] = "2" * 64
         assert not matches({**good, name: json.dumps(entry)})
     for malformed in ([True, 0, "f" * 64], [1.0, 0, "f" * 64], [1, 0, None], [1, 0, "f" * 63], [1, -1, "e" * 64],
                       [0, 0, "e" * 64], [1, 0, fingerprint([])], [1, 0], [1, 0, "f" * 64, 4], "123"):
-        # Even unanimous malformed reports must fail. True and 1 compare equal in Python.
+        # Why: True and 1 compare equal in Python but only the integer is a valid count.
         reports = {key: json.loads(value) for key, value in outputs("push", count=1).items()}
         for part in reports.values():
             part["plan"]["first"] = malformed
