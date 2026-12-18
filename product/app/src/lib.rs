@@ -74,9 +74,13 @@ fn desktop(
     catalogue
         .set(list)
         .map_err(|_| "Application already started")?;
+    #[cfg(feature = "native-smoke")]
+    let initial = native_smoke::opening_model()?;
+    #[cfg(not(feature = "native-smoke"))]
+    let initial = blank();
     Session::open(
         catalogue.get().unwrap(),
-        blank(),
+        initial,
         (),
         Default::default(),
         jobs?,
@@ -116,6 +120,7 @@ fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         native_smoke::native_smoke_choose,
         native_smoke::native_smoke_clear_choices,
         native_smoke::native_smoke_plan,
+        native_smoke::native_smoke_supplied,
         native_smoke::native_smoke_log,
         native_smoke::native_smoke_request_close,
         native_smoke::native_smoke_assistant,

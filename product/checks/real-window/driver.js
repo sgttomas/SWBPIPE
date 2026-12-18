@@ -210,6 +210,11 @@
         report.steps.push(outcome);
         if (outcome.error) break;
       }
+      if (report.supplied && !report.steps.some(step => step.error)) {
+        const job = single(elements(".result-state span[title]"), "the job above the table");
+        exposed(job, "the job above the table");
+        report.supplied.visible = text(job);
+      }
       report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);
     } catch (error) {
       report.error = String(error?.message ?? error);

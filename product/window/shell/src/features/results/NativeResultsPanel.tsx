@@ -130,6 +130,7 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
           <Reading label="Entity" value={cell(page, row, "entity")} />
           <Reading label="Case" value={cell(page, row, "case")} />
           <Reading label="Frame" value={cell(page, row, "frame")} />
+          <Reading label="Component" value={cell(page, row, "component")} />
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
         <p>{row.sign}</p>
