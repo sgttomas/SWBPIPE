@@ -159,9 +159,11 @@ def observe_native(product, assistant):
             if spec.name == "{assistant}" {{
                 spec.layers.retain(|layer| layer == &Layer::Assistant);
             }}''')
-    insert(native / "command_webview.rs", "    let desktop=view.state::<crate::Desktop>();", """
-    crate::native_smoke::WINDOW_CALLS.lock().unwrap().push(invoke.message.command().to_owned());
-    let desktop=view.state::<crate::Desktop>();""")
+    # Why: The dispatcher and the reply both look up the desktop. Only the reply reads the payload.
+    insert(native / "command_webview.rs", "invoke.message.payload()", """{
+        crate::native_smoke::WINDOW_CALLS.lock().unwrap().push(invoke.message.command().to_owned());
+        invoke.message.payload()
+    }""")
     insert(native / "native_smoke.rs", "#[tauri::command]\npub fn native_smoke_finish",
            """pub(crate) static WINDOW_CALLS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -175,6 +177,29 @@ pub fn native_smoke_finish""")
 
 def caption(name):
     return name.replace("_", " ").capitalize()
+
+
+class CommandObserver(unittest.TestCase):
+    def test_dialog_dispatch_and_reply_share_one_observed_input(self):
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder)
+            native = product / "app/src"
+            native.mkdir(parents=True)
+            source = ROOT / "product/app/src"
+            for name in ("capabilities.rs", "native_smoke.rs", "command_webview.rs"):
+                shutil.copyfile(source / name, native / name)
+            entry = native / "command_webview.rs"
+            observe_native(product, "private_trial")
+            text = entry.read_text(encoding="utf8")
+            before, after = text.split("WINDOW_CALLS.lock()")
+            self.assertIn("fn respond", before)
+            self.assertNotIn("invoke.message.payload()", before)
+            self.assertIn("invoke.message.payload()", after)
+            for count in (0, 2):
+                shutil.copyfile(source / "capabilities.rs", native / "capabilities.rs")
+                entry.write_text("invoke.message.payload()\n" * count, encoding="utf8")
+                with self.subTest(calls=count), self.assertRaisesRegex(ValueError, "command_webview"):
+                    observe_native(product, "private_trial")
 
 
 def command_steps(names, actions):
