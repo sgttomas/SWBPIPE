@@ -1,0 +1,167 @@
+{
+  "state": "a935af4d91a8c9e3dc4999b6b3124dafd914f3d929b0a70a785093a98cae8bd1",
+  "rows": [
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "b",
+      "id": "result:disp:b:ux",
+      "kind": "global_nodal_displacement_x",
+      "metadata": {
+        "basis": "solved_from_global_linear_system",
+        "component": "nodal_displacement_x",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "positive value follows the global cartesian X axis displacement of the node"
+      },
+      "unit": "mm",
+      "value": 0.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "b",
+      "id": "result:disp:b:uy",
+      "kind": "global_nodal_displacement_y",
+      "metadata": {
+        "basis": "solved_from_global_linear_system",
+        "component": "nodal_displacement_y",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "positive value follows the global cartesian Y axis displacement of the node"
+      },
+      "unit": "mm",
+      "value": 0.49364720160324205
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "b",
+      "id": "result:disp:b:uz",
+      "kind": "global_nodal_displacement_z",
+      "metadata": {
+        "basis": "solved_from_global_linear_system",
+        "component": "nodal_displacement_z",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "positive value follows the global cartesian Z axis displacement of the node"
+      },
+      "unit": "mm",
+      "value": -0.19745888064129685
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:Fx",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "Fx",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N",
+      "value": 0.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:Fy",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "Fy",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N",
+      "value": -1000.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:Fz",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "Fz",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N",
+      "value": 400.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:Mx",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "Mx",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N*m",
+      "value": 0.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:My",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "My",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N*m",
+      "value": -800.0
+    },
+    {
+      "basis_ref": {
+        "ref_id": "tip-load",
+        "ref_type": "load_case"
+      },
+      "entity_ref": "fixed",
+      "id": "result:support-action:8:tip-load:5:fixed:Mz",
+      "kind": "support_reaction_component_v2",
+      "metadata": {
+        "basis": "recovered_from_assembled_support_law",
+        "component": "Mz",
+        "coordinate_system": "global",
+        "location": "node",
+        "sign_convention": "support-on-pipe; positive global force and right-hand couple about attached node; force and moment norms remain separate"
+      },
+      "unit": "N*m",
+      "value": -2000.0
+    }
+  ]
+}

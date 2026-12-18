@@ -7,6 +7,17 @@ function adapter(client) {
     const payload = (args, expected) => ({ id: "runner", request: "fixture", arguments: args, expected });
     const command = (name, input) => invoke(name, new TextEncoder().encode(JSON.stringify(input)));
     const revision = async () => (await command("read_model", payload({}))).revision;
+    if (plan.supplied) {
+      const model = await command("read_model", payload({}));
+      const solve = await invoke("native_smoke_supplied");
+      const identity = {solve, revision: model.revision, state: model.state};
+      const args = {solve, revision: model.revision, query: {offset: 0, limit: 10}};
+      const status = await command("solve_status", payload({solve}));
+      const page = await command("read_result_page", payload(args));
+      const table = units => command("prepare_result_table", payload({...args, units}));
+      report.supplied = {identity, status, page, stored: await table("stored"), si: await table("si")};
+      await pause();
+    }
     if (plan.setup) {
       await command("apply_changes", payload({ changes: plan.setup }, { model: await revision() }));
       report.opened = await revision();

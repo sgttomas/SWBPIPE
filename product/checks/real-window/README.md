@@ -82,6 +82,18 @@ process IDs.
 Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
+The `"supplied": "cantilever"` trial opens a fixed model and supplies
+nine native result rows through the test hook. It checks that no worker
+ran, then reads the job above the table and each selected component,
+its sign convention and its value in stored and SI units. The independent
+reader checks the revision, model state and case against the native
+pages. It reads the span, section, modulus and two transverse forces
+from the opening model and calculates the signed displacements and
+reactions. Changing both the force and the model hash cannot preserve
+credit for the original readings. For each unit choice compare the
+drawn row, column keys, headings and rounding rule with the native page
+and the calculation. Only the 18 value readings contribute to REQ-040.
+
 Before each product step, the driver waits for the native hook to log
 the step identifier. The log marks the start of an attempt. Only checked
 observations count toward coverage. The hook also supplies the driver's

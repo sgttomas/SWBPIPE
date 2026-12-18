@@ -19,7 +19,7 @@ if (mode === "default") {
   }
   process.exit(0);
 }
-for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_assistant", "native_smoke_finish"]) {
+for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_assistant", "native_smoke_finish", "native_smoke_supplied"]) {
   assert.ok(program.includes(marker), "Test hook missing: " + marker);
 }
 const operations = realpathSync(new URL("../crates/operations/declarations", import.meta.url));

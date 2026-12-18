@@ -27,6 +27,43 @@ function files(t) {
   return {root, app, stepsDir, add, options: {head, invocation, build, stepsDir, homeRoot: root}};
 }
 
+test("a supplied table cannot double as a fresh solve or a scripted edit", t => {
+  const {stepsDir, add} = files(t);
+  add("DEL-10-09/supplied", "product");
+  const file = join(stepsDir, "DEL-10-09/supplied.json");
+  const plan = {window: "product", supplied: "cantilever", steps: [{...step, read: "Shown value"}]};
+  writeFileSync(file, JSON.stringify(plan));
+  assert.equal(discover(stepsDir)[0].supplied, "cantilever");
+  for (const invalid of [{supplied: "other"}, {setup: [{}]}, {steps: [{...step, click: "Solve"}]},
+    {steps: [step, {restart: "quit"}, {...step, id: "second"}]}]) {
+    writeFileSync(file, JSON.stringify({...plan, ...invalid}));
+    assert.throws(() => discover(stepsDir), /supplied results/);
+  }
+  const identity = {solve: "supplied", revision: 1, state: "original"};
+  const page = {identity, current: true};
+  const sample = {identity, page, stored: page, si: page, visible: identity.solve,
+    drawn: [{id: "first", job: identity.solve}],
+    status: {solve: identity.solve, revision: 1, current: true, report: {
+      job_id: identity.solve, revision: 1, state: "completed", result_available: true,
+      resource: {worker_pid: null, received: false},
+    }}};
+  const good = {identity: {title: "SWBPIPE", capabilities: ["read_capabilities"]},
+    steps: [{id: "first"}], supplied: JSON.parse(JSON.stringify(sample))};
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  challenge(plan, good, 20);
+  assert.deepEqual(productFailures(plan, good, 20), []);
+  assert.match(productFailures({...plan, supplied: undefined}, good, 20)[0], /PRODUCT-SUPPLIED/);
+  assert.match(productFailures(plan, {...good, supplied: undefined}, 20)[0], /PRODUCT-SUPPLIED/);
+  for (const change of [{visible: "another"}, {status: {}}, {page: {...page, current: false}},
+    {drawn: []}, {drawn: [{id: "other", job: identity.solve}]}, {drawn: null},
+    {status: {...sample.status, revision: 2}}, {status: {...sample.status, current: false}},
+    {status: {...sample.status, report: {...sample.status.report, result_available: false}}},
+    {status: {...sample.status, report: {...sample.status.report, resource: {worker_pid: null, received: true}}}},
+    {stored: {identity: {...identity, revision: 2}}}, {si: {...page, identity: {...identity, solve: "another"}}}]) {
+    assert.match(productFailures(plan, {...good, supplied: {...good.supplied, ...change}}, 20)[0], /PRODUCT-SUPPLIED/);
+  }
+});
+
 test("a product file never runs in the purpose-built window, even with the same labels", async t => {
   const {app, stepsDir, add} = files(t);
   add("DEL-10-06/opening", "product");
@@ -77,7 +114,8 @@ test("each launch needs the real title and native list and exactly its own plann
 });
 
 test("the independent result reader rejects stale, missing, wrong or misattributed evidence", () => {
-  execFileSync("python3", ["-B", "-m", "unittest", "product.checks.real-window.test_product"], {cwd: ROOT});
+  execFileSync("python3", ["-B", "-m", "unittest", "product.checks.real-window.test_product",
+    "product.checks.real-window.test_supplied"], {cwd: ROOT});
 });
 
 test("the script runs in sequence and the displayed result must agree with the worker and current revision", () => {
