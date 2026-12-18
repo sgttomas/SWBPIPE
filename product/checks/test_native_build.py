@@ -22,7 +22,7 @@ def metadata(product):
     }.items():
         packages.append({"id": name, "name": name, "manifest_path": str(product / name / "Cargo.toml"),
                          "dependencies": [], "targets": [{"crate_types": ["lib"]}], "features": {}})
-        nodes.append({"id": name, "dependencies": dependencies})
+        nodes.append({"id": name, "dependencies": dependencies, "deps": []})
     return {"packages": packages, "workspace_members": [p["id"] for p in packages], "resolve": {"nodes": nodes}}
 
 
@@ -35,7 +35,7 @@ def product(tmp_path):
 
 
 def check(product, data=None):
-    return build.build_units(product.parent, "HEAD", product, data or metadata(product))
+    return build.build_units(product.parent, "HEAD", product, data or metadata(product), metadata(product))
 
 
 @pytest.mark.parametrize("unit", [build.EDITOR, build.PLAN])
@@ -96,6 +96,53 @@ def test_local_consumers_include_target_gated_rust_and_indirect_window_imports(p
         check(product)
 
 
+@pytest.mark.parametrize("section", ["", "[dev-dependencies]", "[build-dependencies]",
+                                      "[target.'cfg(windows)'.dependencies]"])
+def test_a_binding_before_a_native_dependency_cannot_hide_it(product, monkeypatch, section):
+    monkeypatch.setattr(build, "original", lambda *args: None)
+    put(product / "extra/Cargo.toml",
+        f"[dependencies]\nwasm-bindgen='1'\n{section}\nnative={{path='../app'}}")
+    with pytest.raises(ValueError, match="extra: native unit or consumer"):
+        check(product)
+
+
+@pytest.mark.parametrize("predicate", ['target_arch = "wasm32"', 'target_family = "wasm"'])
+def test_web_target_specific_dependencies_are_checked_transitively(product, predicate):
+    target = f"cfg({predicate})"
+    put(product / build.EDITOR / "Cargo.toml", f"[target.'{target}'.dependencies]\njs-sys='1'")
+    browser = metadata(product)
+    for name, dependencies in [("js-sys", ["wasm-bindgen"]), ("wasm-bindgen", [])]:
+        browser["packages"].append({"id": name, "name": name,
+                                    "manifest_path": str(product.parent / name / "Cargo.toml")})
+        browser["resolve"]["nodes"].append({"id": name, "dependencies": dependencies, "deps": []})
+    node = browser["resolve"]["nodes"][0]
+    node["deps"].append({"pkg": "js-sys", "dep_kinds": [{"target": target}]})
+    node["dependencies"].append("js-sys")
+    with pytest.raises(ValueError, match="wasm-bindgen"):
+        build.build_units(product.parent, "HEAD", product, metadata(product), browser)
+    node["deps"][0]["dep_kinds"][0]["target"] = None
+    assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
+    browser["workspace_members"].remove(build.EDITOR)
+    with pytest.raises(ValueError, match="workspace members"):
+        build.build_units(product.parent, "HEAD", product, metadata(product), browser)
+
+
+@pytest.mark.parametrize("path,entry", [
+    ("package.json", {"dependencies": {"alias": "file:../app"}}),
+    ("package.json", {"optionalDependencies": {"alias": "file:../host"}}),
+    ("tsconfig.json", {"references": [{"path": "../app"}]}),
+    ("tsconfig.json", {"references": [{"path": "../host/tsconfig.json"}]}),
+])
+def test_aliases_and_project_references_identify_native_consumers(product, monkeypatch, path, entry):
+    monkeypatch.setattr(build, "original", lambda *args: None)
+    put(product / "host/package.json", '{"name":"host","dependencies":{"external":"file:../app"}}')
+    put(product / "panel/package.json", '{"name":"panel"}')
+    put(product / "panel" / path, json.dumps(entry))
+    put(product / "panel/build.mjs", "spawn('wasm-pack', ['build'])")
+    with pytest.raises(ValueError, match="panel: native unit or consumer"):
+        check(product)
+
+
 def test_metadata_follows_the_physical_path_of_a_linked_temporary_directory(product):
     alias = product.parent / "short"
     alias.symlink_to(product, target_is_directory=True)
@@ -109,6 +156,12 @@ def test_metadata_follows_the_physical_path_of_a_linked_temporary_directory(prod
     ("runner/build.rs", 'fn build() { command.arg("wasm64-unknown-unknown"); }'),
     ("adapter/package.json", '{"scripts":{"build":"cargo build --target=wasm32-wasip1"}}'),
     ("app/compile.mjs", 'spawn("wasm-pack", ["build"])'),
+    ("app/tauri.conf.json", '{"build":{"beforeBuildCommand":"wasm-pack build ../crates/operations"}}'),
+    ("app/tauri.macos.conf.json", '{"build":{"beforeDevCommand":{"script":"wasm-pack build"}}}'),
+    ("app/scripts/build.ts", 'spawn("wasm-pack", ["build"])'),
+    ("app/scripts/build.mts", 'spawn("wasm-pack", ["build"])'),
+    ("app/scripts/build.cts", 'spawn("wasm-pack", ["build"])'),
+    ("app/scripts/build.py", 'command = ["cargo", "build", "--target", "wasm32-unknown-unknown"]'),
 ])
 def test_build_targets_include_transitive_consumers(product, path, source):
     put(product / path, source)
@@ -135,6 +188,15 @@ def test_a_renamed_source_is_still_native_and_an_independent_unit_is_listed(prod
     git("commit", "-qm", "Moved module")
     with pytest.raises(ValueError, match=old):
         check(product)
+
+
+def test_the_native_history_check_distinguishes_earlier_editor_state_from_the_window_menu(product, monkeypatch):
+    prefix = "apps/desktop/src/features/workspace/"
+    for name in ("operationsSessionState.ts", "sessionModel.ts", "workspaceSession.ts", "contextMenu/ContextMenu.tsx"):
+        original = prefix + name
+        monkeypatch.setattr(build.changeset, "git", lambda *args: original.encode() + b"\0")
+        expected = None if name.startswith("contextMenu/") else original
+        assert build.original(product.parent, "HEAD", "product/helper/view.ts") == expected
 
 
 HEADER = b"\x00asm\x01\x00\x00\x00"
@@ -190,6 +252,20 @@ def test_platform_assets_are_scanned_alongside_the_default_window(product):
     put(override, '{"build":{"frontendDist":"../../elsewhere"}}')
     with pytest.raises(ValueError, match="outside"):
         window_assets.inspect(product)
+
+
+def test_window_assets_can_use_a_sibling_directory_but_cannot_traverse_a_link_or_leave_the_product(product):
+    window(product, "clean")
+    destination = product / "window/shell/dist/index.html"
+    put(destination, "<title>Shell</title>")
+    config = product / "app/tauri.conf.json"
+    put(config, '{"build":{"frontendDist":"../window/shell/dist"}}')
+    assert list(window_assets.assets(product / "app")) == [destination]
+    (product / "link").symlink_to(destination.parent, target_is_directory=True)
+    for path in ("../link", "../link/../dist", "../../product/window/shell/dist"):
+        put(config, json.dumps({"build": {"frontendDist": path}}))
+        with pytest.raises(ValueError, match="outside|link"):
+            window_assets.inspect(product)
 
 
 def test_an_asset_added_by_the_packager_must_be_identified_before_the_application_build(product, monkeypatch):

@@ -1,10 +1,12 @@
 """Adverse controls for the scoped macOS network observer."""
 import json
+import shutil
 
 import pytest
 
 from product.checks import native_network as net
 from product.checks import native_packets as packets
+from product.checks import window_assets
 
 
 ROLES = {"app": 12, "worker": 13, "content": 14, "networking": 15, "gpu": 16}
@@ -135,3 +137,29 @@ def test_only_the_disposable_browser_control_expands_the_connection_policy():
         assert (changed.index("trial_connection();") < changed.index("std::process::exit")) == (role == "worker")
     same, changed = net.variant(body, policy, "web")
     assert same == body and changed.replace(" https://example.com", "") == policy
+
+
+def test_every_network_trial_build_includes_the_assembled_window(tmp_path, monkeypatch):
+    product = tmp_path / "source/product"
+    for name in ("app/src/main.rs", "app/tauri.conf.json", "app/bootstrap/index.html"):
+        (product / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(net.ROOT / "product" / name, product / name)
+    built = []
+
+    def assemble(stage):
+        assert stage == product
+        (stage / "app/bootstrap/window.js").write_bytes(b"assembled shell")
+
+    def compile_app(command, *, cwd, **kwargs):
+        assert command[:2] == ["cargo", "build"]
+        built.append((cwd / "app/bootstrap/window.js").read_bytes())
+        target = tmp_path / "target/debug"
+        target.mkdir(parents=True, exist_ok=True)
+        for file in ("swbpipe-app", "THIRD_PARTY_NOTICES.md"):
+            (target / file).touch()
+
+    monkeypatch.setattr(net.assurance_run, "export", lambda *args, **kwargs: product)
+    monkeypatch.setattr(window_assets, "assemble", assemble)
+    monkeypatch.setattr(net.subprocess, "run", compile_app)
+    net.build(tmp_path, "HEAD")
+    assert built == [b"assembled shell"] * 4

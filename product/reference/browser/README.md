@@ -18,9 +18,23 @@ python3 -B -m product.reference.browser.reproduce
 
 This builds the earlier desktop engines and headless runner in a private
 checkout of `a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1`. It checks all
-seven compressed files byte for byte. To retain the comparison, supply
+eight compressed files byte for byte. To retain the comparison, supply
 `--scratch` and the path of a new directory outside this repository.
 The command never rewrites the tracked answers.
+
+The original seven members include 274 material pairs with an explicit
+quantity or a file-level unit, plus 45 shear controls. `material-shear`
+adds 1,211 pairs from 81 files without changing those bytes. Each record
+names both source fields, including a shared ratio for several temperature
+points. The inventory reads those fields again from the original JSON
+and checks each input's binary64 bits before comparing the browser answer.
+
+The additional inputs include section and reference records, selected
+and derived values, and fields named `elastic_modulus_Pa`, `E_pa` or
+`E`. The unsuffixed pairs use the SI conventions in the source cases
+and the annular bend reference's section grid. The ratio is dimensionless.
+For exact text the comparison uses the binary64 input the browser can take.
+It never infers a missing ratio from a stored shear modulus.
 
 ## Compare native answers
 
@@ -38,6 +52,34 @@ Only the test adds both earlier hash profiles to its observations. The
 product exposes one engineering form. A refusal under an old profile
 remains in the capture. The comparison accounts separately for signed
 zero and rounding at the limits of exactly represented integers.
+
+The earlier window inspected the known fields of a JSON value. The
+`earlier_fields` scope reproduces that inspection. Empty diagnostics
+can mean that no such fields were present. The separate `model` scope
+checks a complete current document with the native model reader. Only
+the former answers are compared with the historical field inspection.
+
+For condition previews the test observes diagnostics from lowering and
+profile validation directly in the admission, sparse and dense paths.
+An empty list of generated loads can mean that there was nothing to do
+or that resolution failed. The comparison checks that decision, the
+diagnostics and the applied loads separately. A later mechanics failure
+can follow a successful condition resolution.
+
+### Earlier result-reader exports
+
+The capture uses `reader_dispatch_json` for the binding and the live
+and recorded batches `reader_row_semantics_each_json` and
+`reader_recorded_row_semantics_each_json` for the readings.
+`reader_row_semantics_json` is the single-row form of the live batch.
+
+The other eight exports serve excluded uses in P-37d and P-38f.
+`reader_validate_json`, `reader_transport_json` and `reader_recorded_json`
+return validation outcomes. `validate_retained_precision_json`,
+`validate_retained_precision_transport_json` and
+`retained_precision_semantics_json` concern retained precision.
+`reader_report_standing_json` and `numerical_health_json` supply the
+earlier report and health presentations.
 
 The result trial supplies each earlier publication to a test-only,
 read-only session. Its state key is the archived request digest, or
@@ -59,8 +101,12 @@ are available to the installed product. Use the numerical comparison
 to check what the solver itself produces through the replacement reader.
 
 The second command checks earlier file histories and operation ownership.
-The last command checks the selected macOS Cargo graph, declared browser
-bindings, build targets and the actual window assets. Once the shell is
+The last command checks the macOS Cargo graph and follows target-specific
+dependencies of local units in Cargo's WebAssembly graph. This distinguishes
+a product unit selecting a browser binding from a third-party package with
+its own support for other platforms. It follows local paths, npm aliases
+and TypeScript project references and checks build targets, including
+Tauri commands, and the actual window assets. Once the shell is
 present it also bundles a fresh window. The check looks for the
 WebAssembly header in bytes, base64 strings and data URLs. An unidentified
 module fails the check. Every reported supplier still needs someone to
