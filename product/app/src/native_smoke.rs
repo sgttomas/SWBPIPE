@@ -416,7 +416,13 @@ fn cantilever(text: &str) -> Result<crate::Model, String> {
 }
 
 pub(crate) fn opening_model() -> Result<crate::Model, String> {
-    let plan = native_smoke_plan().unwrap_or(Value::Null);
+    if std::env::var_os("SWBPIPE_NATIVE_SMOKE_PLAN").is_none() {
+        return Ok(crate::blank());
+    }
+    let plan = native_smoke_plan()?;
+    if !plan.is_object() {
+        return Err("Expected a window trial object".into());
+    }
     match plan.get("supplied") {
         None => Ok(crate::blank()),
         Some(value) if value == "cantilever" => cantilever(CANTILEVER),
