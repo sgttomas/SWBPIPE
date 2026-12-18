@@ -12,6 +12,7 @@
   "section": "published_basis",
   "sign": "Positive axial normal stress is tension along the pipe at the stated station.",
   "combine": "signed_component",
+  "station_sign": "section_value",
   "example": {
     "id": "reading-1",
     "kind": "pipe_section_pressure_longitudinal_stress",

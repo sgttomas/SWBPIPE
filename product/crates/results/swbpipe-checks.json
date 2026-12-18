@@ -13,6 +13,7 @@
         "product/app/**",
         "product/window/shell/**",
         "product/crates/results/**",
+        "product/crates/solver-kernel/src/**",
         "product/Cargo.toml",
         "product/Cargo.lock",
         "product/tsconfig.json",

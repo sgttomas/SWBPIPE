@@ -10,8 +10,9 @@
   "axes": "member",
   "place": "member",
   "section": "not_applicable",
-  "sign": "Positive right-hand moment about local Y on the member. Use the named end vector at i or j and the stated cut face at an interior station. Local X points toward j.",
+  "sign": "Positive right-hand moment about local Y on the member. At each end the node acts on the member. At a cut the j-side acts on the i-side. Local X points toward j.",
   "combine": "signed_component",
+  "station_sign": "j_side_action",
   "example": {
     "id": "reading-1",
     "kind": "element_local_bending_moment_y",
