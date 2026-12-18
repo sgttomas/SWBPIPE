@@ -28,16 +28,42 @@ async function observe({ call, perform, plan, report, session }, client) {
   const read = async (label, action = {}) => act({ ...action, read:label });
   const original = await windowCall("read_model", packet({}));
   const result = { state:original.state, pages:[], measurements:[] };
+  const drawn = element => {
+    const box = element.getBoundingClientRect();
+    check(box.width > 0 && box.height > 0 && element.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}),
+      "hidden result column or cell");
+    return element;
+  };
   const headers = () => [...document.querySelectorAll('table[aria-label="Solved results"] th button')]
-    .map(e => e.firstChild.textContent.trim());
+    .map(e => drawn(e).firstChild.textContent.trim());
   const rows = () => [...document.querySelectorAll('table[aria-label="Solved results"] tbody tr')]
-    .map(row => [...row.cells].map(cell => cell.textContent));
+    .map(row => [...drawn(row).cells].map(cell => drawn(cell).innerText));
   if (plan.reference) {
-    const text = document.querySelector('[aria-label="Search results"]').value;
-    const query = {offset:0,limit:1,filter:{text}};
-    result.reading = await windowCall("read_result_page", packet({...target,query}));
+    const ids = [];
+    for (const node of ["N0", "N1"]) {
+      for (const dof of ["ux", "uy", "uz", "rx", "ry", "rz"]) ids.push("result:disp:" + node + ":" + dof);
+    }
+    for (const component of ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]) {
+      ids.push("result:support-action:4:case:8:rigid:N0:" + component);
+    }
+    ids.push("result:force:M1:axial:end-j", "result:moment:M1:torsion:end-j");
+    for (const axis of ["y", "z"]) {
+      const end = "result:moment:M1:bending-" + axis;
+      ids.push(end, "result:moment:M1:midspan:bending-" + axis, end + ":end-j");
+    }
     result.columns = headers();
-    result.visible = rows();
+    result.identity = {...target, state:original.state};
+    result.phase = job.phase;
+    result.sources = [];
+    for (const id of ids) {
+      await read("Result rows", {enter:{label:"Search results",text:id}});
+      const query = {offset:0, limit:1, filter:{ids:[id]}};
+      const page = await windowCall("read_result_page", packet({...target,query}));
+      const [visible] = rows();
+      check(visible?.[10] === id, "wrong displayed reference row " + id);
+      const sign = await read("Sign convention", {scroll:"Sign convention"});
+      result.sources.push({id, page, visible, sign});
+    }
     report.table = result;
     return;
   }
@@ -92,7 +118,8 @@ async function observe({ call, perform, plan, report, session }, client) {
     const list = [];
     for (const [index,{ordinal,row}] of native.rows.entries()) {
       const cells = drawn[index];
-      check(cells[10] === row.id && cells[1] === row.entity_ref && cells[9] === row.kind, "wrong displayed place");
+      const entity = row.entity_ref === "-N1" ? "'-N1" : row.entity_ref;
+      check(cells[10] === row.id && cells[1] === entity && cells[9] === row.kind, "wrong displayed place");
       check(cells[2] === row.basis_ref.ref_type + ":" + row.basis_ref.ref_id, "wrong displayed case");
       check(cells[4] === row.metadata.coordinate_system && cells[3] === row.metadata.location, "wrong displayed axes");
       list.push(ordinal);
@@ -113,10 +140,16 @@ async function observe({ call, perform, plan, report, session }, client) {
 
 const [directory, scenario] = process.argv.slice(2);
 const build = JSON.parse(readFileSync(0,"utf8"));
-assert.ok(["inclined", "cantilever"].includes(scenario));
+assert.ok(["inclined", "cantilever", "guarded"].includes(scenario));
 const reference = scenario === "inclined";
 const entry = new URL("./real-window/steps/DEL-07-01/" + (reference ? "inclined" : "cantilever") + ".json", import.meta.url);
 const {setup,steps} = JSON.parse(readFileSync(entry));
+if (scenario === "guarded") {
+  const anchors = setup.filter(change => change.operation === "create_support");
+  assert.equal(anchors.length, 1);
+  assert.equal(anchors[0].arguments.target, "fixed");
+  anchors[0].arguments.target = "-N1";
+}
 const start = reference ? steps : steps.slice(0,3);
 const {home,tmpdir} = createThrowawayHome(directory);
 const chosen = join(home,"Downloads","Beam Δ.csv");
@@ -140,9 +173,9 @@ for (const [i, step] of start.entries()) {
 }
 if (reference) {
   assert.deepEqual(readdirSync(join(home,"Downloads")),[]);
-  assert.equal(report.table.reading.identity.solve,report.steps[0].solve.job);
-  assert.equal(report.table.reading.identity.state,report.table.state);
-  assert.equal(report.table.reading.identity.revision,report.opened);
+  assert.equal(report.table.identity.solve,report.steps[0].solve.job);
+  assert.equal(report.table.identity.revision,report.opened);
+  assert.equal(report.table.identity.state,report.table.state);
   writeFileSync(join(directory,"table.json"),JSON.stringify(report.table),{flag:"wx"});
 } else {
   assert.deepEqual(readdirSync(join(home,"Downloads")),["Beam Δ.csv"]);

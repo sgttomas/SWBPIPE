@@ -349,7 +349,6 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     assert_eq!(
         crate::publication::read(
             &result,
-            &result.state,
             true,
             &list.kinds,
             Handler::ResultArray,
@@ -385,6 +384,13 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         .sources
         .insert(id.clone(), Held::Records(blank()));
     let query = json!({"solve":id,"revision":2,"query":{"offset":0,"limit":1}});
+    let mut table = query.clone();
+    table["units"] = json!("si");
+    assert_eq!(
+        s.window("prepare_result_table", &packet(table))
+            .unwrap_err(),
+        "Result belongs to a different model state"
+    );
     assert_eq!(
         s.window("read_result_page", &packet(query)).unwrap_err(),
         "Result belongs to a different model state"

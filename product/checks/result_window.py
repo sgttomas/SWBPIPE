@@ -15,13 +15,12 @@ import sys
 import tempfile
 import unittest
 
-from product.checks import assurance_run
-from product.checks import verdict
+from product.checks import assurance_run, hygiene, verdict
 from product.reference.archive import inventory
 from product.reference.comparison import compare_expected
 from product.runner.verification import straight
 from product.runner.verification.expected.systems import t3
-from product.runner.verification.expected.systems.system_common import ref
+from product.runner.verification.expected.systems.system_common import Observations, ref
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = import_module("product.checks.real-window.product_window")
@@ -53,6 +52,64 @@ def insert(path, marker, replacement):
 
 def after(path, marker, source):
     insert(path, marker, marker + "\n" + source)
+
+
+def count_member_solves(product):
+    """Instrument the linked kernel in a private build of the public reading tests."""
+    if product.resolve().is_relative_to(ROOT / "product"):
+        raise ValueError("The solve observation needs a separate source export")
+    kernel = product / "crates/solver-kernel/src"
+    observed = set()
+    for path in kernel.rglob("*.rs"):
+        source = path.read_bytes()
+        if b"solve" not in source:
+            continue
+        sites = []
+        for node in hygiene._walk(hygiene.parse_source(str(path), source).root_node):
+            if node.type != "function_item":
+                continue
+            name = node.child_by_field_name("name").text
+            if name == b"solve" or name.startswith(b"solve_"):
+                observed.add(name)
+                sites.append(node.child_by_field_name("body").start_byte + 1)
+        if sites:
+            for offset in sorted(sites, reverse=True):
+                count = b"crate::OBSERVED_SOLVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);"
+                source = source[:offset] + count + source[offset:]
+            path.write_bytes(source)
+    required = {b"solve_dense", b"solve_structural_dense", b"solve_structural_sparse", b"solve_active_set_frame"}
+    if not required <= observed:
+        raise ValueError(f"Missing kernel solve observations: {required - observed}")
+    with (kernel / "lib.rs").open("a") as stream:
+        stream.write("\npub static OBSERVED_SOLVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);\n")
+    # Why: The positive control and the field queries must see the same linked kernel counter.
+    after(product / "crates/results/tests/reading/member.rs",
+          "fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {", """
+        use open_pipe_stress_frame_kernel::{OBSERVED_SOLVES, solve_dense};
+        use std::sync::atomic::Ordering::SeqCst;
+        solve_dense(&[vec![2.]], &[6.]).unwrap();
+        assert_eq!(OBSERVED_SOLVES.swap(0, SeqCst), 1);
+        read_both_fields();
+        assert_eq!(OBSERVED_SOLVES.load(SeqCst), 0, "Reading a supplied field started a solve");
+    }
+    fn read_both_fields() {""")
+
+
+class MemberObservation(unittest.TestCase):
+    def test_reading_common_stations_starts_no_solve(self):
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        with tempfile.TemporaryDirectory(prefix="member-readings-") as scratch:
+            work = Path(scratch).resolve()
+            product = assurance_run.export(ROOT, head, work, native_inputs=True)
+            count_member_solves(product)
+            args = ["cargo", "test", "--locked", "--offline", "-p", "open_pipe_stress_result_export",
+                    "--test", "reading", "--config", "profile.test.debug=false", "--config", "profile.test.opt-level=0"]
+            env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(work / "target"), RUST_TEST_THREADS="1"), args)
+            result = subprocess.run(args, cwd=product, env=env, capture_output=True)
+            self.assertEqual(result.returncode, 0, (result.stderr[-2000:] + result.stdout[-2000:]).decode(errors="replace"))
+            assurance_run.count(result, "cargo", complete=False)
+            self.assertIn(b"test member::two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump ... ok",
+                          result.stdout.splitlines())
 
 
 def observe_messages(product):
@@ -104,7 +161,7 @@ def observe_storage(product, target):
     after(frame, "use Field::*;", '#[path = "../../tests/support/observed.rs"] pub mod observed;')
     after(reader / "mod.rs", "mod frame;", "pub use frame::observed;")
     after(reader / "mod.rs", "pub fn identity(&self) -> &Identity {",
-          "let Self { identity: _, frame, kinds: _ } = self; observed::sample(frame);")
+          "let Self { identity: _, frame, kinds: _, member_fields } = self; assert!(member_fields.is_empty()); observed::sample(frame);")
     after(frame, "fn symbol(&self, ordinal: usize, field: Field) -> u32 {",
           "observed::field(self, ordinal, field);")
     after(frame, "fn amount(&self, ordinal: usize) -> Result<Option<f64>, String> {",
@@ -332,29 +389,74 @@ class ResultWindow(unittest.TestCase):
             self.assertEqual(actual["values"], {
                 "node":load["target"]["node"], "axes":"model", "moment_" + load["direction"][-1].lower():load["magnitude"]})
         source = ref("t3_r1/REFERENCES")["cases"]["RF-ZERO-TORSION"]
-        mark, = (value for value in t3.expected(source) if value["id"] == "th.N1.RX")
-        page = evidence["reading"]
-        self.assertIs(page["current"], True)
-        self.assertEqual((page["offset"], page["total"]), (0, 1))
-        entry, = page["rows"]
-        row = entry["row"]
-        self.assertEqual(row["basis_ref"], {"ref_type":"load_case", "ref_id":case["id"]})
-        self.assertEqual((row["entity_ref"], row["unit"], row["kind"]), ("N1", "rad", "global_nodal_rotation_x"))
-        self.assertEqual((row["metadata"]["coordinate_system"], row["metadata"]["location"]), ("global", "node"))
-        self.assertIn("right-hand-rule", row["metadata"]["sign_convention"])
-        expected = dict(reference="t3_r1/RF-ZERO-TORSION",request=REFERENCE,case=case["id"],solved=True,states={},values=[mark])
-        reading = dict(expected, values=[dict(mark, value=row["value"])])
+        self.assertEqual(evidence["columns"], COLUMNS)
+        self.assertEqual(evidence["identity"]["state"], evidence["state"])
+        self.assertEqual(evidence["phase"], "completed")
+        rows = []
+        positions = set()
+        for shown in evidence["sources"]:
+            page = shown["page"]
+            self.assertEqual(page["identity"], evidence["identity"])
+            self.assertIs(page["current"], True)
+            self.assertEqual((page["offset"], page["total"]), (0, 1))
+            entry, = page["rows"]
+            self.assertIs(type(entry["ordinal"]), int)
+            self.assertNotIn(entry["ordinal"], positions)
+            positions.add(entry["ordinal"])
+            row = entry["row"]
+            self.assertEqual(row["id"], shown["id"])
+            self.assertEqual(row["basis_ref"], {"ref_type":"load_case", "ref_id":case["id"]})
+            self.check_display(row, shown)
+            rows.append(row)
+        # Why: Twist and extension use both nodes. Each bending magnitude needs two signed components.
+        # Why: The native worker's completed phase names the solved outcome used by the reference reader.
+        observed = Observations({"status": {"mechanics": "MECHANICS_SOLVED"}, "results": rows})
+        marks = list(t3.expected(source))
+        self.assertEqual(len(marks), 25)
+        values = [observed.observed(mark["id"], mark["kind"],
+                                    lambda data: t3.observation(data, case["id"], model, mark["id"]))
+                  for mark in marks]
+        used = {item["id"] for value in values for item in value["published"]}
+        self.assertEqual(len(used), 26)
+        self.assertCountEqual(used, [row["id"] for row in rows])
+        expected = dict(reference="t3_r1/RF-ZERO-TORSION", request=REFERENCE, case=case["id"],
+                        solved=True, states={}, values=marks)
+        reading = dict(expected, states=observed.states[case["id"]], values=values)
         trial = compare_expected(expected, reading)
         self.assertTrue(trial.passed, trial.failures)
-        self.assertEqual(len(trial.measurements),1)
-        self.assertEqual(evidence["columns"],COLUMNS)
-        shown, = evidence["visible"]
-        self.assertEqual(shown[:8], ["Nodal rotation X","N1","load_case:case","node","global","nodal_rotation_x",
-                                    displayed(row["value"]),"rad"])
-        self.assertEqual(shown[9:], [row["kind"],row["id"]])
-        self.assertEqual(float(shown[8].removesuffix(" rad")),row["value"])
+        self.assertEqual(len(trial.measurements), len(marks))
 
-    def saved(self, report, parsed):
+    def check_display(self, row, shown):
+        kind = row["kind"]
+        declaration = ROOT / "product/crates/results/kinds" / (kind + ".json")
+        definition = json.loads(declaration.read_bytes())
+        self.assertEqual(definition["kind"], kind)
+        self.assertEqual(shown["sign"], definition["sign"])
+        self.assertIn(row["unit"], definition["units"])
+        meta = row["metadata"]
+        if kind.startswith("element_local_"):
+            self.assertEqual(definition["axes"], "member")
+            self.assertEqual(meta["coordinate_system"], "element_local")
+            self.assertIn(meta["location"], ("end_i", "midspan", "end_j"))
+            self.assertEqual(meta["component"], kind.removeprefix("element_local_"))
+        else:
+            self.assertEqual(definition["axes"], "model")
+            self.assertEqual((meta["coordinate_system"], meta["location"]), ("global", "node"))
+            if kind.startswith("global_nodal_"):
+                self.assertEqual(meta["component"], kind.removeprefix("global_"))
+                if "rotation" in kind:
+                    self.assertIn("right-hand-rule", meta["sign_convention"])
+            else:
+                self.assertEqual(kind, "support_reaction_component_v2")
+                self.assertIn("support-on-pipe", meta["sign_convention"])
+        cells = shown["visible"]
+        self.assertEqual(cells[:8], [definition["label"], row["entity_ref"], "load_case:case", meta["location"],
+                                    meta["coordinate_system"], meta["component"], displayed(row["value"]), row["unit"]])
+        self.assertEqual(cells[9:], [kind, row["id"]])
+        number, unit = cells[8].rsplit(" ", 1)
+        self.assertEqual((float(number), unit), (row["value"], row["unit"]))
+
+    def saved(self, report, parsed, support="fixed"):
         key = report["identity"]
         self.assertEqual(parsed[:3], [["Solve",key["solve"]],["State",key["state"]],["Revision",str(key["revision"])]])
         self.assertEqual(parsed[3], COLUMNS)
@@ -388,7 +490,7 @@ class ResultWindow(unittest.TestCase):
             groups.setdefault(stored,[]).append((-abs(original),ordinal))
             if cells[1]=="b" and cells[9].startswith("global_nodal_displacement_"):
                 selected[cells[10].split(":")[-1]]=converted
-            if cells[1]=="fixed" and cells[9]=="support_reaction_component_v2":
+            if cells[1]==support and cells[9]=="support_reaction_component_v2":
                 selected[cells[5]]=converted
         self.assertEqual(list(groups),["mm","rad","N","N*m"])
         for members in groups.values():
@@ -404,11 +506,27 @@ class ResultWindow(unittest.TestCase):
 
     def compare(self, file, reference, steps):
         self.inclined(reference,steps)
-        for name,value in [("value", -1.), ("unit","deg"), ("entity_ref","N0")]:
+        for name,value in [("value", -1.), ("unit","deg"), ("entity_ref","wrong")]:
             changed=copy.deepcopy(reference)
-            changed["reading"]["rows"][0]["row"][name]=value
+            changed["sources"][0]["page"]["rows"][0]["row"][name]=value
             with self.subTest(changed=name), self.assertRaises(AssertionError):
                 self.inclined(changed,steps)
+        for name in ("sign", "state", "digits", "physical"):
+            changed = copy.deepcopy(reference)
+            sample = next(s for s in changed["sources"] if s["id"] == "result:disp:N1:rx")
+            if name == "sign":
+                sample["sign"] = "Positive by the left-hand rule about model X."
+            elif name == "state":
+                sample["page"]["identity"]["state"] = "wrong"
+            elif name == "digits":
+                sample["visible"][6] = "0.00000"
+            else:
+                # Why: A plausible display of an incorrect native value must still fail the independent reference.
+                sample["page"]["rows"][0]["row"]["value"] = 1.
+                sample["visible"][6] = "1.00000"
+                sample["visible"][8] = "1 rad"
+            with self.subTest(changed=name), self.assertRaises(AssertionError):
+                self.inclined(changed, steps)
         contents = Path(file["file"]).read_bytes()
         self.assertTrue(contents.startswith(b"\xef\xbb\xbf"))
         rows = list(csv.reader(io.StringIO(contents.decode("utf-8-sig"),newline=""),strict=True))
@@ -433,6 +551,9 @@ class ResultWindow(unittest.TestCase):
             results = [run(app, name, work/name) for name in ("cantilever","inclined")]
             steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
             self.compare(*results,json.loads(steps.read_bytes()))
+            guarded = run(app, "guarded", work / "guarded")
+            with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
+                self.saved(guarded, list(csv.reader(stream, strict=True)), support="'-N1")
             observe_messages(product)
             watched=RUNNER.build(product,work/"target")
             destination=work/"traffic"

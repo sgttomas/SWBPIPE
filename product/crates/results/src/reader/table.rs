@@ -71,25 +71,28 @@ fn rounded(value: f64) -> String {
     }
 }
 
-fn csv_field(line: &mut String, cell: &str, numeric: bool) {
-    if !numeric && cell.starts_with(['=', '+', '-', '@', '\t', '\n', '\r', '＝', '＋', '－', '＠'])
+fn text_label(mut label: String) -> String {
+    // Why: A spreadsheet can interpret a label as a formula. Quote a literal leading apostrophe too.
+    let content = label.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if label.starts_with(['\'', '\t', '\n', '\r'])
+        || content.starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
     {
-        line.push('\'');
+        label.insert(0, '\'');
     }
-    line.push_str(&cell.replace('"', "\"\""));
+    label
 }
 
 fn write_line(
     output: &mut impl Write,
-    fields: impl IntoIterator<Item = (bool, impl AsRef<str>)>,
+    fields: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> Result<(), String> {
     let mut line = String::new();
-    for (numeric, cell) in fields {
+    for cell in fields {
         if !line.is_empty() {
             line.push(',');
         }
         line.push('"');
-        csv_field(&mut line, cell.as_ref(), numeric);
+        line.push_str(&cell.as_ref().replace('"', "\"\""));
         line.push('"');
     }
     line.push_str("\r\n");
@@ -157,17 +160,17 @@ impl Held {
         Ok(TableRow {
             ordinal,
             cells: [
-                definition.label.clone(),
-                row.entity_ref,
-                case,
-                location,
-                axes_label(axes).to_owned(),
-                component,
+                text_label(definition.label.clone()),
+                text_label(row.entity_ref),
+                text_label(case),
+                text_label(location),
+                text_label(axes_label(axes).to_owned()),
+                text_label(component),
                 value.map(rounded).unwrap_or_default(),
-                symbol.to_owned(),
+                text_label(symbol.to_owned()),
                 source,
-                row.kind,
-                row.id,
+                text_label(row.kind),
+                text_label(row.id),
             ],
             value: row.value,
             sign: definition.sign.clone(),
@@ -202,26 +205,14 @@ impl Held {
             ("Solve", &self.identity.solve),
             ("State", &self.identity.state),
         ] {
-            write_line(output, [(false, key), (false, value)])?;
+            write_line(output, [key, &text_label(value.clone())])?;
         }
-        write_line(
-            output,
-            [
-                (false, "Revision"),
-                (true, &self.identity.revision.to_string()),
-            ],
-        )?;
-        let labels = headers(units);
-        write_line(output, labels.iter().map(|(_, label)| (false, *label)))?;
+        write_line(output, ["Revision", &self.identity.revision.to_string()])?;
+        write_line(output, headers(units).map(|(_, label)| label))?;
         let mut written = 0;
         for ordinal in order.iter() {
             let row = self.display_row(ordinal, units)?;
-            write_line(
-                output,
-                labels.iter().zip(&row.cells).map(|((column, _), value)| {
-                    ([Column::Value, Column::SourceValue].contains(column), value)
-                }),
-            )?;
+            write_line(output, row.cells)?;
             written += 1;
         }
         Ok(written)

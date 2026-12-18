@@ -22,6 +22,15 @@ for each row, without decoding the readings. An incomplete directory
 prevents array reads. Each array lookup checks the entire directory for
 invalid labels or a second match, even at a different string offset.
 Pages can still read undamaged rows independently.
+
+The table and CSV use one set of cells. A leading apostrophe marks a text
+label that a spreadsheet might otherwise evaluate. A label that already
+begins with an apostrophe gets a second one. For example, the node `-N1`
+appears as `'-N1` in both places. Filtering uses the original identifier.
+Result pages and arrays retain the unmodified source names. The numeric
+column and the entered number with its declared unit keep their signs.
+`TableRow.value` holds the original number in the stored unit even when
+the displayed cells show the converted number and SI unit.
 The reader checks optional groups of fields together. An empty label in
 a present group is distinct from an absent group.
 
@@ -42,12 +51,21 @@ the directory. A row with no basis remains available through pages.
 
 ## Read a supplied member field
 
-For a producer that supplies piecewise quadratic data, pass the source
-row's ordinal and its ordered spans to `Held::retain_member_basis`. The
-producer is responsible for providing the coefficients for that row in
-its stated unit, axes, section and sign convention. The returned basis
-owns the supplied allocation and borrows the original table. The source
+For a signed force, moment or stress component, pass the source row's
+ordinal, the member length in metres and the producer's ordered quadratic
+spans to `Held::retain_member_basis`. The source must
+name a member, a load case or combination, a component, a location,
+the axes, the basis and the sign convention. The reader matches global
+coordinates to model axes and local element and pipe section coordinates
+to member axes. A stress with a row-specific section must name the
+nominal or reduced section. `section()` returns the resolved section.
+The producer supplies coefficients for that row in the stated unit and
+direction. The spans must end at the member length and agree bit for bit
+with the named end of the source row. The holding takes the allocation
+once per source ordinal. Retrieve a borrowed field with
+`Held::member_basis` using the ordinal from a page or array. The source
 row and its declaration remain available with the solve identity.
+Recovered magnitudes need their signed operands and a recovery rule.
 
 Stations increase in metres from end i. Each span ends at `end_m` and
 starts at the preceding end, initially zero. The three Bernstein
@@ -55,12 +73,18 @@ controls describe the quadratic over that interval. Use `at` with
 `StationSide::Left` or `StationSide::Right` for the limit from smaller
 or larger stations. At a jump the two answers may differ. A side outside
 the member has no value. The spans themselves remain available for
-consumers that need the complete function.
+consumers that need the complete function. The reader uses the distances
+to both ends of a span so a small distance survives near either end.
 
 This entry works in process on supplied data. It does not fit curves to
 samples, recover stresses, form combinations or call a solver. Existing
 worker frames still carry their original row data. Transport of a solver's
 continuous basis needs the corresponding producer.
+
+Run `python3 -B -m unittest product.checks.result_window.MemberObservation`
+from the repository root to exercise both sides of a jump in a temporary
+build. A dense solve checks the counter before the reader exercise. The
+reader must make zero calls to the instrumented kernel solve functions.
 
 ## Adding a kind
 

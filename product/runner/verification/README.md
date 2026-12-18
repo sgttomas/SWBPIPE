@@ -109,14 +109,14 @@ of completion order. Each worker executable must be inside its own
 release directory. The base and head cannot share an application
 or a comparison binary.
 
-In the isolated result reader, the complete component, load, hanger
-and fitting populations can have two value commands in flight. Each
-command still starts a new process. Responses are checked and recorded
-in input order. If a comparison stops early, it waits for any outstanding
-command before leaving that population. A caller requesting one sample
-runs only that sample.
-The application observations and historical two-build comparisons
-keep their original request order.
+In the isolated result reader and the application comparisons, the
+complete component, load, hanger and fitting populations can have two
+value commands in flight. Each command still starts a new process.
+The application uses its two ordinary hosts and a separate pool for
+their direct calls. Responses are checked and recorded in input order.
+If a comparison stops early, it waits for any outstanding command
+before leaving that population. A caller requesting one sample runs
+only that sample. Historical two-build comparisons remain sequential.
 
 The parent waits for every required report and compares the
 reader's report against the clean head. Only this
@@ -150,8 +150,9 @@ the worker and require that exact error from both workers. That route
 cannot publish results. An admitted input that fails to open in the
 session fails the comparison.
 
-When the application uses binary result transport, the test host also
-runs a comparison worker on each regular request. That test-only worker
+When the application uses binary result transport, the test host starts
+the comparison worker and the application worker before waiting for
+either answer on each regular request. The test-only comparison worker
 retains the earlier full publication. The production executable receives
 the same request and mode. Its result pages and arrays must reproduce
 every original result byte in order, and its model identifier, status,

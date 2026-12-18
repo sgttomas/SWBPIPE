@@ -149,6 +149,15 @@
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
   }
 
+  async function displayedTable() {
+    const packet = new TextEncoder().encode(JSON.stringify({ id: "csv", request: "table", arguments: {} }));
+    const { state, revision } = await call("read_model", packet);
+    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
+    const columns = [...grid.querySelectorAll("th button")].filter(drawn).map(cell => cell.firstChild.textContent.trim());
+    const rows = [...grid.querySelectorAll("tbody tr")].filter(drawn).map(row => [...row.cells].filter(drawn).map(text));
+    return { state, revision, columns, rows, range: read("Result rows").value };
+  }
+
   function solvePanel(list) {
     const panel = list.closest('aside,[role="complementary"]');
     if (!panel || !drawn(panel)) throw Error("Progress outside the solve panel");
@@ -167,6 +176,7 @@
       if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
       if (step.choice) {
+        if (step.choice.kind === "csv") outcome.table = await displayedTable();
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
         await call("native_smoke_choose", {path: step.choice.path});
       }

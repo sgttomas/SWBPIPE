@@ -506,7 +506,7 @@ fn translated_request_comparison() {
         assert_eq!(revision, messages + 1);
         let request = Arc::new(request);
         // Why: The oracle must not share the session's projection of the model.
-        let comparison_worker = |mut jobs: SolveJobRegistry| {
+        let start_comparison = |mut jobs: SolveJobRegistry| {
             let (finished, reader) = mpsc::channel();
             jobs.notify(move |status| finished.send(status).unwrap());
             let started = start_preview_mechanics_job(
@@ -517,33 +517,36 @@ fn translated_request_comparison() {
                 &mode,
             )
             .unwrap();
-            let report = reader
-                .recv_timeout(std::time::Duration::from_secs(600))
-                .unwrap();
-            assert_eq!(started.job_id, report.job_id);
-            assert_eq!(report.revision, revision);
-            assert!(report.resource.received);
-            assert_ne!(
-                report.resource.worker_pid.unwrap(),
-                std::process::id() as i32
-            );
-            if report.result_available {
-                let saved = jobs.result(&report.job_id).unwrap();
-                assert_eq!(saved.revision, revision);
-                assert!(jobs.dispose_result(&report.job_id).unwrap());
-                Ok(saved)
-            } else {
-                assert!(
-                    !typed,
-                    "Typed comparison did not produce an envelope: {report:?}"
+            move || {
+                let report = reader
+                    .recv_timeout(std::time::Duration::from_secs(600))
+                    .unwrap();
+                assert_eq!(started.job_id, report.job_id);
+                assert_eq!(report.revision, revision);
+                assert!(report.resource.received);
+                assert_ne!(
+                    report.resource.worker_pid.unwrap(),
+                    std::process::id() as i32
                 );
-                assert_eq!(report.state, "failed", "{report:?}");
-                Err(report.error_message.unwrap())
+                if report.result_available {
+                    let saved = jobs.result(&report.job_id).unwrap();
+                    assert_eq!(saved.revision, revision);
+                    assert!(jobs.dispose_result(&report.job_id).unwrap());
+                    Ok(saved)
+                } else {
+                    assert!(
+                        !typed,
+                        "Typed comparison did not produce an envelope: {report:?}"
+                    );
+                    assert_eq!(report.state, "failed", "{report:?}");
+                    Err(report.error_message.unwrap())
+                }
             }
         };
         let reply = if let Some(oracle) = &reference {
             let check =
                 LinearStaticPreviewRequest::solve_input_checks_value(request.as_ref().clone());
+            let original = start_comparison(oracle.clone());
             let actual = public_solve(
                 &check,
                 || {
@@ -552,9 +555,9 @@ fn translated_request_comparison() {
                             .unwrap();
                     solve_open_model(&session, revision, &mode)
                 },
-                || comparison_worker(native.clone()),
+                || start_comparison(native.clone())(),
             );
-            let published = match (actual, comparison_worker(oracle.clone())) {
+            let published = match (actual, original()) {
                 (Ok(saved), Ok(prior)) => {
                     let text = published::compare(&saved, prior.context(), kinds.clone());
                     format!("{{\"Ok\":{text}}}")
@@ -572,7 +575,7 @@ fn translated_request_comparison() {
                 published
             )
         } else {
-            comparison_worker(native.clone())
+            start_comparison(native.clone())()
                 .unwrap()
                 .context()
                 .to_owned()
