@@ -117,6 +117,7 @@ fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         native_smoke::native_smoke_clear_choices,
         native_smoke::native_smoke_plan,
         native_smoke::native_smoke_log,
+        native_smoke::native_smoke_pause,
         native_smoke::native_smoke_request_close,
         native_smoke::native_smoke_assistant,
         native_smoke::native_smoke_finish

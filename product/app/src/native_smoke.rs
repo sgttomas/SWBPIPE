@@ -406,6 +406,18 @@ pub fn native_smoke_log(line: String) {
 }
 
 #[tauri::command]
+pub async fn native_smoke_pause() -> tauri::Result<()> {
+    tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(25))).await
+}
+
+#[test]
+fn the_hook_replies_only_after_the_driver_wait_has_elapsed() {
+    let started = std::time::Instant::now();
+    tauri::async_runtime::block_on(native_smoke_pause()).unwrap();
+    assert!(started.elapsed() >= std::time::Duration::from_millis(25));
+}
+
+#[tauri::command]
 pub fn native_smoke_finish(app: AppHandle, report: Value, hold: Option<bool>) -> Result<(), String> {
     let path = std::env::var("SWBPIPE_NATIVE_SMOKE_REPORT").map_err(|_| "SWBPIPE_NATIVE_SMOKE_REPORT unset".to_string())?;
     let text = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;

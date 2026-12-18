@@ -83,9 +83,11 @@ Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
 Before each product step, the driver waits for the native hook to log
-the step identifier. This keeps long sequences of timers moving when
-the window is covered. The log marks the start of an attempt. Only the
-checked observations count toward coverage.
+the step identifier. The log marks the start of an attempt. Only checked
+observations count toward coverage. The hook also supplies the driver's
+25 ms waits on a background thread because WebKit can delay timers while
+the window is covered. The driver still checks readiness and waits for
+the window to settle within the same time limits.
 
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup
