@@ -105,7 +105,9 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
   let sequence = 0;
   const watchers = new Set<() => void>();
   const update = (event: Notice) => {
-    snapshot = project(snapshot, event);
+    const next = project(snapshot, event);
+    if (next === snapshot) return;
+    snapshot = next;
     for (const watch of watchers) watch();
   };
   const send = async (name: string, args: string, expected = revisions(snapshot)) => {
@@ -116,7 +118,9 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     // Why: Reprinting arguments would round large integers before native validation.
     return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}");
   };
-  const close = await observeSession(listen, event => update(event as Notice));
+  const close = await observeSession(listen, event => {
+    if (event != null) update(event as Notice);
+  });
   try {
     if (offered.has("read_model")) update({ event: "view", view: await send("read_model", "{}") as View });
     if (offered.has("read_pack")) {

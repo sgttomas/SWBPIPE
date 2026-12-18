@@ -64,10 +64,21 @@ test("a completed job cannot gain later progress or a replacement outcome", asyn
   emit(completed);
   emit({event: "progress", revision: 1, solve: "second", state: "running"});
   const before = session.snapshot();
+  let updates = 0;
+  const unsubscribe = session.subscribe(() => { updates++; });
   emit({event: "progress", revision: 1, solve: "first", state: "queued"});
   assert.equal(session.snapshot(), before);
   emit({...completed, current: false});
   assert.equal(session.snapshot(), before);
+  emit({event: "preview_discarded", solve: "absent"});
+  emit({event: "view", view: view(1)});
+  emit({event: "started"});
+  assert.equal(updates, 0);
+  emit(null);
+  assert.equal(updates, 0);
+  emit({event: "preview_discarded", solve: "second"});
+  assert.equal(updates, 1);
+  unsubscribe();
   assert.throws(() => emit({...completed, revision: 2}), /solve revision/);
 });
 
