@@ -399,6 +399,8 @@ pub fn native_smoke_plan() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
 
+// Why: The session gains this receiver only with the feature. The startup control builds the page loader alone.
+#[cfg(feature = "native-smoke")]
 #[tauri::command]
 pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Result<String, String> {
     if native_smoke_plan()?["supplied"] != "cantilever" {
