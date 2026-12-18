@@ -1,5 +1,7 @@
 //! In-process readings of a supplied piecewise quadratic member result.
 use super::{Declaration, Held, Identity, Place, Published, Section};
+use crate::section_basis;
+use open_pipe_stress_units::Dimension;
 
 /// A span runs from the preceding end (initially zero) to `end_m` along the member from i to j.
 /// The three binary64 values are degree-two Bernstein controls in the source row's unit.
@@ -23,7 +25,33 @@ pub struct MemberBasis<'a> {
     table: &'a Held,
     ordinal: usize,
     kind: &'a Declaration,
+    section: Section,
     spans: Box<[MemberSpan]>,
+}
+
+fn named(value: &str) -> bool {
+    !value
+        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .is_empty()
+}
+
+fn field_section(declared: Section, basis: &str) -> Result<Section, String> {
+    if declared == Section::NotApplicable {
+        return Ok(declared);
+    }
+    let token = section_basis::split_token(basis).map_or(basis, |(_, section)| section);
+    let published = match token {
+        "nominal" | section_basis::NOMINAL => Section::Nominal,
+        "reduced" | section_basis::REDUCED => Section::Reduced,
+        _ if declared == Section::PublishedBasis => {
+            return Err("Missing the published section basis".into())
+        }
+        _ => return Ok(declared),
+    };
+    if declared != Section::PublishedBasis && declared != published {
+        return Err("Section basis disagrees with the result declaration".into());
+    }
+    Ok(published)
 }
 
 impl Held {
@@ -33,25 +61,45 @@ impl Held {
         ordinal: usize,
         spans: Box<[MemberSpan]>,
     ) -> Result<MemberBasis<'_>, String> {
-        let (row, kind, _) = self.checked_row(ordinal)?;
+        let (row, kind, unit) = self.checked_row(ordinal)?;
         if kind.place != Place::Member
+            || !matches!(
+                unit.physical(),
+                Some(Dimension::Force | Dimension::Moment | Dimension::Stress)
+            )
             || row.value.is_none()
-            || row.entity_ref.trim().is_empty()
-            || !row
-                .basis_ref
-                .as_ref()
-                .is_some_and(|basis| basis.is_complete())
+            || !named(&row.entity_ref)
+            || !row.basis_ref.as_ref().is_some_and(|basis| {
+                matches!(basis.ref_type.as_str(), "load_case" | "combination")
+                    && named(&basis.ref_id)
+            })
         {
             return Err("Expected a member value for a named case or combination".into());
         }
-        if kind.section == Section::PublishedBasis
-            && !row
-                .metadata
-                .as_ref()
-                .is_some_and(|m| !m.basis.trim().is_empty())
-        {
-            return Err("Missing the published section basis".into());
+        let metadata = row
+            .metadata
+            .as_ref()
+            .ok_or("Missing member field metadata")?;
+        for field in [
+            &metadata.component,
+            &metadata.location,
+            &metadata.basis,
+            &metadata.sign_convention,
+        ] {
+            if !named(field) || field.trim().eq_ignore_ascii_case("TBD") {
+                return Err("Incomplete member field metadata".into());
+            }
         }
+        // Why: The published frame distinguishes section stresses from local element actions.
+        let axes = match metadata.coordinate_system.as_str() {
+            "element_local" | "pipe_section" => "member",
+            "global" => "model",
+            other => other,
+        };
+        if axes != kind.axes {
+            return Err("Member field axes disagree with the result declaration".into());
+        }
+        let section = field_section(kind.section, &metadata.basis)?;
         if spans.is_empty() {
             return Err("Missing member spans".into());
         }
@@ -69,6 +117,7 @@ impl Held {
             table: self,
             ordinal,
             kind,
+            section,
             spans,
         })
     }
@@ -85,6 +134,11 @@ impl MemberBasis<'_> {
 
     pub fn declaration(&self) -> &Declaration {
         self.kind
+    }
+
+    /// The actual section selected for this field, including a row-specific stress basis.
+    pub fn section(&self) -> Section {
+        self.section
     }
 
     pub fn spans(&self) -> &[MemberSpan] {
@@ -114,14 +168,13 @@ impl MemberBasis<'_> {
         if metres == span.end_m {
             return Some(c);
         }
-        let u = (metres - start) / (span.end_m - start);
+        // Why: Subtracting a rounded fraction from one loses the load close to the far end.
+        let length = span.end_m - start;
+        let u = (metres - start) / length;
+        let v = (span.end_m - metres) / length;
         let blend = |left: f64, right: f64| {
-            // Why: Splitting a constant subnormal into two weighted terms can round both to zero.
-            if left.to_bits() == right.to_bits() {
-                left
-            } else {
-                (1. - u) * left + u * right
-            }
+            // Why: Each convex blend lies between its controls even when rounded products underflow or overflow.
+            (v * left + u * right).clamp(left.min(right), left.max(right))
         };
         Some(blend(blend(a, b), blend(b, c)))
     }

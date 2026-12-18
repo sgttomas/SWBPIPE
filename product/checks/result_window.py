@@ -15,8 +15,7 @@ import sys
 import tempfile
 import unittest
 
-from product.checks import assurance_run
-from product.checks import verdict
+from product.checks import assurance_run, hygiene, verdict
 from product.reference.archive import inventory
 from product.reference.comparison import compare_expected
 from product.runner.verification import straight
@@ -53,6 +52,64 @@ def insert(path, marker, replacement):
 
 def after(path, marker, source):
     insert(path, marker, marker + "\n" + source)
+
+
+def count_member_solves(product):
+    """Instrument the linked kernel in a private build of the public reading tests."""
+    if product.resolve().is_relative_to(ROOT / "product"):
+        raise ValueError("The solve observation needs a separate source export")
+    kernel = product / "crates/solver-kernel/src"
+    observed = set()
+    for path in kernel.rglob("*.rs"):
+        source = path.read_bytes()
+        if b"solve" not in source:
+            continue
+        sites = []
+        for node in hygiene._walk(hygiene.parse_source(str(path), source).root_node):
+            if node.type != "function_item":
+                continue
+            name = node.child_by_field_name("name").text
+            if name == b"solve" or name.startswith(b"solve_"):
+                observed.add(name)
+                sites.append(node.child_by_field_name("body").start_byte + 1)
+        if sites:
+            for offset in sorted(sites, reverse=True):
+                count = b"crate::OBSERVED_SOLVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);"
+                source = source[:offset] + count + source[offset:]
+            path.write_bytes(source)
+    required = {b"solve_dense", b"solve_structural_dense", b"solve_structural_sparse", b"solve_active_set_frame"}
+    if not required <= observed:
+        raise ValueError(f"Missing kernel solve observations: {required - observed}")
+    with (kernel / "lib.rs").open("a") as stream:
+        stream.write("\npub static OBSERVED_SOLVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);\n")
+    # Why: The positive control and the field queries must see the same linked kernel counter.
+    after(product / "crates/results/tests/reading/member.rs",
+          "fn two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump() {", """
+        use open_pipe_stress_frame_kernel::{OBSERVED_SOLVES, solve_dense};
+        use std::sync::atomic::Ordering::SeqCst;
+        solve_dense(&[vec![2.]], &[6.]).unwrap();
+        assert_eq!(OBSERVED_SOLVES.swap(0, SeqCst), 1);
+        read_both_fields();
+        assert_eq!(OBSERVED_SOLVES.load(SeqCst), 0, "Reading a supplied field started a solve");
+    }
+    fn read_both_fields() {""")
+
+
+class MemberObservation(unittest.TestCase):
+    def test_reading_common_stations_starts_no_solve(self):
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        with tempfile.TemporaryDirectory(prefix="member-readings-") as scratch:
+            work = Path(scratch).resolve()
+            product = assurance_run.export(ROOT, head, work, native_inputs=True)
+            count_member_solves(product)
+            args = ["cargo", "test", "--locked", "--offline", "-p", "open_pipe_stress_result_export",
+                    "--test", "reading", "--config", "profile.test.debug=false", "--config", "profile.test.opt-level=0"]
+            env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(work / "target"), RUST_TEST_THREADS="1"), args)
+            result = subprocess.run(args, cwd=product, env=env, capture_output=True)
+            self.assertEqual(result.returncode, 0, (result.stderr[-2000:] + result.stdout[-2000:]).decode(errors="replace"))
+            assurance_run.count(result, "cargo", complete=False)
+            self.assertIn(b"test member::two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump ... ok",
+                          result.stdout.splitlines())
 
 
 def observe_messages(product):
