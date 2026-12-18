@@ -88,17 +88,28 @@ def compare(header, values, revision, response, readings, observed, jobs):
     require(type(identity["revision"]) is int and isinstance(job, str) and job and job not in jobs
             and identity == dict(solve=job, state=header.get("request", header["source"]), revision=revision),
             f"{source}: missing, repeated or misbound solve")
-    jobs.add(job)
-    observed.extend(exact(answer) for answer in response["definitions"])
-    require(len(response["entries"]) == len(values), f"{source}: wrong row count")
+    require(isinstance(response["entries"], list) and len(response["entries"]) == len(values),
+            f"{source}: wrong row count")
+    require(isinstance(response["definitions"], list), f"{source}: expected a list of definitions")
+    added = [exact(answer) for answer in response["definitions"]]
+    used = set()
+    first = len(observed)
     for ordinal, ((slot, bits, expected), (place, actual, result)) in enumerate(zip(values, response["entries"], strict=True)):
         if type(place) is not int or slot != place or actual != bits:
             raise ValueError(f"{source}: changed place or binary64 value at row {ordinal}")
-        if type(result) is not int or not 0 <= result < len(observed):
+        if type(result) is not int or not 0 <= result < first + len(added):
             raise ValueError(f"{source}: unknown row vocabulary at row {ordinal}")
-        answer = observed[result]
+        if result < first:
+            answer = observed[result]
+        else:
+            used.add(result)
+            answer = added[result - first]
         if readings[expected] != (answer, answer):
             raise ValueError(f"{source}: changed metadata, signature or refusal at row {ordinal}")
+    # Why: No unexamined data, including an excluded standing, may enter the vocabulary of later pages.
+    require(len(used) == len(added), f"{source}: unused reading definition")
+    observed.extend(added)
+    jobs.add(job)
     return Counter(sources=1, rows=len(values))
 
 

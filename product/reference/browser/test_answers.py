@@ -18,6 +18,30 @@ from .compare import DATA, bits, compare_document, compare_numbers, compare_shea
 
 
 class EarlierReadings(unittest.TestCase):
+    def test_the_reader_cannot_append_an_unreferenced_answer_or_reuse_it_later(self):
+        header = {"source": "source", "origin": ["trial", "row"], "binding": {"id": "test"}}
+        answer = {"ok": True, "complete_metadata": True}
+        encoded = readback.exact(answer)
+        quantity = bits(-1.25)
+        observed, jobs = [], set()
+
+        def compare(job, definitions, index):
+            reply = dict(context=header, identity=dict(solve=job, state="source", revision=1),
+                         entries=[[7, quantity, index]], definitions=definitions)
+            return readback.compare(header, [[7, quantity, 0]], 1, reply, [(encoded, encoded)], observed, jobs)
+
+        for unused in [answer, {"numerical_health": "unused"}, {"report_standing": "unused"}]:
+            with self.subTest(unused=unused), self.assertRaisesRegex(ValueError, "unused"):
+                compare("A", [answer, unused], 0)
+            self.assertEqual((observed, jobs), ([], set()))
+        self.assertEqual(compare("A", [answer], 0), Counter(rows=1, sources=1))
+        self.assertEqual(compare("B", [], 0), Counter(rows=1, sources=1))
+        with self.assertRaisesRegex(ValueError, "unused"):
+            compare("C", [answer], 0)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            compare("C", [], 1)
+        self.assertEqual((observed, jobs), ([encoded], {"A", "B"}))
+
     def test_the_reader_runs_on_each_imported_input(self):
         name = "product/reference/browser/swbpipe-checks.json"
         checks = selection.parse(name, (ROOT / name).read_text())
@@ -193,6 +217,9 @@ class NativeAnswers(unittest.TestCase):
             for retired in ("verdict", "retained_precision", "numerical_health", "report_standing"):
                 with self.assertRaisesRegex(ValueError, "unexpected reader output"):
                     check(source, values, 2, {**answer, retired: True}, readings, [], set())
+                padded = [*answer["definitions"], {retired: True}]
+                with self.assertRaisesRegex(ValueError, "unused reading definition"):
+                    check(source, values, 2, {**answer, "definitions": padded}, readings, [], set())
 
             flipped = deepcopy(values)
             index = next(i for i, row in enumerate(flipped) if int(row[1], 16) & ((1 << 63) - 1))

@@ -91,7 +91,9 @@ metadata, references and exact binary64 values.
 
 After reading the page, the test applies the source's pinned vocabulary
 to its returned rows and compares the answers with both live and recorded
-readings. For the two producer-less witnesses, the check retrieves the
+readings. Every new definition must describe a row in this publication.
+Only a checked publication can add definitions for later rows to reuse.
+For the two producer-less witnesses, the check retrieves the
 original headers from Git. The native metadata reader must reject each
 as a retired mechanics result. Only that reason maps to the earlier
 browser's unsupported-contract response, checked on all 1,644 rows.
