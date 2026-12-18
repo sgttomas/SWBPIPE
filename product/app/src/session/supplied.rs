@@ -131,6 +131,24 @@ mod tests {
     }
 
     #[test]
+    fn publishing_a_valid_sample_never_schedules_a_worker() {
+        use crate::memory_pool::{MemoryPool, test_host::ScriptedHost};
+        use std::sync::Arc;
+        use swbpipe_solve_process::CurrentExeLauncher;
+
+        // Why: A missing PID in the outcome cannot rule out a worker that has yet to start.
+        let jobs = SolveJobRegistry::with_hooks(
+            MemoryPool::new(ScriptedHost::normal()),
+            Arc::new(CurrentExeLauncher),
+            Arc::new(|_| panic!("Scheduled a worker for supplied results")),
+        );
+        let list = Capabilities::installed().unwrap();
+        let session = start(&list, jobs);
+        let job = session.supply_cantilever().unwrap();
+        assert!(session.solved(&job, 1).is_ok());
+    }
+
+    #[test]
     fn the_supplied_table_has_custody_but_no_worker_or_solve_request() {
         let list = Capabilities::installed().unwrap();
         let session = start(&list, SolveJobRegistry::native().unwrap());
