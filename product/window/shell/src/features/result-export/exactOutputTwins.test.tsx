@@ -26,7 +26,7 @@ example("two signed readings sharing a local id keep their own case and source",
   const {props, calls}=await client(()=>page({total:2,rows:[first,other]}));
   render(<ResultsPanel {...props}/>);
   await ready();
-  assert.equal(screen.queryByText(/initial apostrophe/), null);
+  assert.equal(screen.queryAllByText(/initial apostrophe/).length, 0);
   assert.equal(screen.getByText("Sources", {selector:"dt"}).nextElementSibling?.textContent,"base load");
   fireEvent.click(screen.getByText("N-7"));
   assert.equal(screen.getByLabelText("Case").textContent,"combination:W1");
