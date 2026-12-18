@@ -8,6 +8,7 @@ import sys
 import pytest
 
 import documentation_ci as docs
+from test_assurance_outputs import outputs as assurance_reports
 
 
 def git(root, *args):
@@ -289,6 +290,7 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
                "assurance": {"result": "success"}, "numerical": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
+    results["assurance"]["outputs"] = assurance_reports("pull_request", count=0)
     results["numerical"]["outputs"] = {
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
         for source in ("clean", "worker") for side in ("base", "head")
@@ -296,7 +298,7 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     for extra in ("failure", "skipped", "cancelled", None, "success"):
         results["extra"] = {"result": extra}
         result = subprocess.run([sys.executable, docs.__file__, "aggregate"],
-                                env={**os.environ, "HEAD_SHA": head, "GITHUB_EVENT_NAME": "pull_request",
+                                env={**os.environ, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "pull_request",
                                      "RESULTS": json.dumps(results)}, capture_output=True)
         assert result.returncode == (0 if extra == "success" else 1)
         assert b"Traceback" not in result.stderr
