@@ -495,9 +495,10 @@ class ResultWindow(unittest.TestCase):
             results = [run(app, name, work/name) for name in ("cantilever","inclined")]
             steps=product/"checks/real-window/steps/DEL-07-01/inclined.json"
             self.compare(*results,json.loads(steps.read_bytes()))
-            guarded = run(app, "guarded", work / "guarded")
-            with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
-                self.saved(guarded, list(csv.reader(stream, strict=True)), support="'-N1")
+            for scenario, label in [("guarded", "'-N1"), ("spaced", "'-N  1")]:
+                guarded = run(app, scenario, work / scenario)
+                with Path(guarded["file"]).open(encoding="utf-8-sig", newline="") as stream:
+                    self.saved(guarded, list(csv.reader(stream, strict=True)), support=label)
             observe_messages(product)
             watched=RUNNER.build(product,work/"target")
             destination=work/"traffic"
