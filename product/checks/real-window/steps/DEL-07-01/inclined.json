@@ -262,7 +262,9 @@
     },
     {
       "id": "results",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -275,7 +277,9 @@
     },
     {
       "id": "search",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -291,7 +295,9 @@
     },
     {
       "id": "quantity",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -303,7 +309,9 @@
     },
     {
       "id": "tip",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -315,7 +323,9 @@
     },
     {
       "id": "case",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -327,7 +337,9 @@
     },
     {
       "id": "frame",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -339,7 +351,9 @@
     },
     {
       "id": "stored",
-      "requirements": [],
+      "requirements": [
+        "REQ-040"
+      ],
       "items": [
         {
           "item": "SOW-104",
@@ -348,6 +362,21 @@
       ],
       "read": "Shown value",
       "expect": "6.94191e-7 rad"
+    },
+    {
+      "id": "sign",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "rotation convention"
+        }
+      ],
+      "read": "Sign convention",
+      "expect": "Positive by the right-hand rule about model X.",
+      "scroll": "Sign convention"
     }
   ]
 }

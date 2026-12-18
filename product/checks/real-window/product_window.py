@@ -1,7 +1,10 @@
 """Build and drive the checked revision in a private, disposable product installation."""
 import argparse
+from base64 import b64decode
 from collections import defaultdict
+import csv
 from hashlib import sha256
+import io
 import json
 import os
 import re
@@ -39,7 +42,32 @@ def build(product: Path, target: Path) -> Path:
     return executable(output, target)
 
 
-def check_choice(step, action, fixtures, known):
+def check_export(step, receipt, table, solved):
+    if (not solved or step["click"] != "Save CSV" or step.get("read") != "CSV save"
+            or not isinstance(table, dict) or not isinstance(receipt["csv"], str)):
+        raise ValueError("A CSV save must follow a solve and display its receipt")
+    solve, revision = solved
+    state = table.get("state")
+    if (not isinstance(state, str) or not re.fullmatch(r"[0-9a-f]{64}", state)
+            or type(table.get("revision")) is not int or table["revision"] != revision):
+        raise ValueError("CSV comes from another model revision")
+    columns, rows = table.get("columns"), table.get("rows")
+    if (not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c for c in columns)
+            or not isinstance(rows, list) or not rows or table.get("range") != f"1–{len(rows)} of {len(rows)}"
+            or not all(isinstance(row, list) and len(row) == len(columns) for row in rows)):
+        raise ValueError("The complete selected page must be visible before saving")
+    message = f"Saved {len(rows)} {'row' if len(rows) == 1 else 'rows'} to {receipt['name']}"
+    data = b64decode(receipt["csv"], validate=True)
+    if (step.get("expect") != message or not data.startswith(b"\xef\xbb\xbf")
+            or sha256(data).hexdigest() != receipt["sha256"]):
+        raise ValueError("Wrong CSV file receipt")
+    metadata = [["Solve", solve], ["State", state], ["Revision", str(revision)]]
+    records = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
+    if list(records) != [*metadata, columns, *rows]:
+        raise ValueError("CSV differs from the solved table on screen")
+
+
+def check_choice(step, action, fixtures, known, *, solved=None):
     if ("choose" in step) != ("choice" in action):
         raise ValueError("Missing or unexpected chooser answer")
     if "choose" not in step:
@@ -50,11 +78,15 @@ def check_choice(step, action, fixtures, known):
             or {"call", "solve", "enter", "select", "scroll"}.intersection(step)):
         raise ValueError("Invalid chooser request")
     (kind, name), = selection.items()
-    if kind not in {"fixture", "save", "reopen"} or not isinstance(name, str) or not re.fullmatch(
-            r"[A-Za-z0-9][A-Za-z0-9 _-]*\.json", name):
+    extension = "csv" if kind == "csv" else "json"
+    if kind not in {"fixture", "save", "reopen", "csv"} or not isinstance(name, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9 _-]*\." + extension, name):
         raise ValueError("Invalid chooser file name or operation")
     receipt = action["choice"]
-    if (not isinstance(receipt, dict) or set(receipt) != {"kind","name","remaining","sha256"}
+    keys = {"kind","name","remaining","sha256"}
+    if kind == "csv":
+        keys.add("csv")
+    if (not isinstance(receipt, dict) or set(receipt) != keys
             or receipt["kind"] != kind or receipt["name"] != name
             or type(receipt["remaining"]) is not int or receipt["remaining"] != 0
             or not isinstance(receipt["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", receipt["sha256"])
@@ -67,7 +99,10 @@ def check_choice(step, action, fixtures, known):
         return
     if key in known:
         raise ValueError("Reused model destination")
-    if kind == "fixture":
+    if kind == "csv":
+        check_export(step, receipt, action.get("table"), solved)
+        known[key] = None
+    elif kind == "fixture":
         path = fixtures / name
         if (path.resolve() != path.absolute() or not path.is_file() or path.stat().st_nlink != 1
                 or name not in os.listdir(fixtures)):
@@ -84,6 +119,7 @@ def check_actions(launch, expected, setup, fixtures, known):
     if setup and (type(opened) is not int or opened < 2):
         raise ValueError("Missing opening model revision")
     changed = None
+    solved = None
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
@@ -92,7 +128,9 @@ def check_actions(launch, expected, setup, fixtures, known):
                                  or step["scroll"] != step.get("read")
                                  or {"call", "click", "enter", "select", "solve", "choose"}.intersection(step)):
             raise ValueError("Scroll must name only the value being read")
-        check_choice(step, action, fixtures, known)
+        if "table" in action and not (isinstance(step.get("choose"), dict) and "csv" in step["choose"]):
+            raise ValueError("Missing or unexpected results table")
+        check_choice(step, action, fixtures, known, solved=solved)
         if "call" in step:
             call = step["call"]
             request = call["arguments"]["request"]
@@ -109,6 +147,7 @@ def check_actions(launch, expected, setup, fixtures, known):
             solve = action["solve"]
             native = solve["native"]
             revision = native["revision"]
+            solved = solve["job"], revision
             worker = native["worker"]
             if type(worker) is not int or worker < 1 or worker == launch["pid"]:
                 raise ValueError("The solve did not use a separate process")

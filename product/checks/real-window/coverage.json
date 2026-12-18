@@ -1,3 +1,24 @@
 {
-  "items": {}
+  "items": {
+    "SOW-112": {
+      "parts": {
+        "Filtered and sorted results": [
+          "Table status",
+          "Result rows",
+          "Quantity",
+          "Entity",
+          "Case",
+          "Frame"
+        ],
+        "Save in SI": [
+          "Shown value",
+          "CSV save"
+        ],
+        "Save in stored units": [
+          "Shown value",
+          "CSV save"
+        ]
+      }
+    }
+  }
 }
