@@ -1,64 +1,26 @@
-# Which changes require independent review?
+# Independent review of every pull request
 
-Independent review is the default. Only an ordinary code change that meets
-all the conditions below may omit the separate review of its diff. No
-report approves a change or authorizes a merge.
+Review the exact committed change and its effect on users. The policy
+report identifies ownership and five reasons for particular attention.
+A clean report with no reasons still requires independent review. The
+report never approves, arms or merges a change.
 
-## When the exception applies
+Read the author’s trial and run the decisive comparison at the reviewed
+head. Where the change bears on quantities or their interpretation,
+preserve the comparison with retained answers and the independent
+references. Check signs, units, state and the revision that supplied a
+reading. Check relevant permission refusals, failure paths, recovery
+and the behaviour in the installed application. Keep the negative control
+for a reproduced defect. An expected result changes only on independent
+grounds under its governing authority.
 
-1. In the `safety` job, `product.checks.policy` reports an
-   `ordinary_candidate` with no triggers.
-   The whole change adds or edits regular, non-executable TypeScript source
-   (`.ts` or `.tsx`) under `src/` in **one** window module. On both sides it
-   must be built, low consequence and publish no interface. Under the
-   current structure only the 3D view and tables can qualify once built.
-   New standalone `.test.ts` or `.test.tsx` files alongside the
-   implementation may accompany it, including names with several dots.
-   TSX needs a built part that already compiles it. A failed build blocks
-   the change. Existing checks, declared check inputs, fixtures, generated files,
-   entry points, configuration, moves, deletions and mode changes stay
-   under review. So do skips and suppressions, even with a reason. A diff
-   hunk that removes more lines than it adds cannot qualify.
-   A companion test must call its locally imported functions directly.
-   Passing a function as a value, converting it to text or inspecting its
-   source requires review. The check accepts static local imports and
-   Node’s test and assertion modules. It also routes file reads,
-   `toString` and `import.meta` to review. The integrator still checks what
-   the assertions establish.
-2. In the hosted [`assurance` job](../../.github/workflows/governance-harness.yml),
-   find `product.checks.assurance` in **Check changed code and tests**.
-   It must report the **same** module, implementation paths and new tests in
-   `ordinary_review_gate` for the same base and head. In both reports
-   `target` must equal `base` and still be the target branch tip at integration.
-   Each changed implementation file needs coverage probes and an ordinary
-   mutation. The affected suites must pass, cover
-   the changed executable lines and branches, and detect every mutation.
-   The static report keeps `review_required: true` because it runs no
-   product tests. A missing or null result, disagreement or stale evidence
-   requires independent review. A failed check blocks the change.
-3. Agent 0 checks the author's trial at the head and reads the changed
-   lines and the tests that cover them. Confirm that the tests check
-   observable results. Matching source text can detect a mutation without
-   checking the result. Check what each removed line protected, even in a
-   replacement of equal length. Loss of behaviour or a check, effects on
-   callers through re-exports, selection keys or window hooks, and any
-   required reviewer judgment or doubt require independent examination.
-   Changes to numerical meaning, persistence, permissions, export controls
-   or destructive operations always require it. Record the basis for using
-   the exception on the pull request. No agent approves its own work.
-   A pull request written by Agent 0 goes to independent review.
-
-Keep independent examination at both ends of a deliverable, even when
-these checks pass. Before other work relies on its checks, an independent
-reader asks whether they could pass with a criterion unmet and whether
-they test what the owner intended. At completion a reader compares the
-exercised product with the scope and declared needs. Record each verdict
-on the activating or closing pull request using the standing review rules.
-
-Use this exception only under the owner-approved gate and consequence
-flags after the permanent adverse trials pass. Changes to the gate itself
-require review. All standing merge conditions still apply, including
-`harness` on the exact head, main health, holds and serialization.
+Use [compiler and runtime coverage](COVERAGE.md) to see where a missing
+test might matter. Look for meaningful assertions even when every line
+ran. A targeted fault can test a disputed assertion. An uncovered line
+alone is advisory. Missing required evidence, a failed required check
+or an untested applicable criterion blocks the change. Follow the
+[standing review and integration rules](../../AGENTS.md), including
+the independent examinations before reliance and at completion.
 
 ## Run the report
 
@@ -78,15 +40,14 @@ history and correct missing or ambiguous ownership before relying on it.
 Run the hygiene command separately for source violations.
 
 For a pull request or merge group the comparison starts at the unique merge
-base. If the head lacks the supplied target commit, both reports withhold
-the exception. Checks still cover the whole branch from its merge base.
+base. Checks cover the whole branch from its merge base.
 For a push use the revision before the entire push. A local comparison
 also needs an explicit base. A schedule or dispatch without a base uses the
 head's first parent. The reader uses committed objects. Staged, unstaged and
-untracked edits do not enter the comparison. Review routing sees a move at
+untracked edits do not enter the comparison. The report sees a move at
 both paths and considers every destination line, including moved suppressions.
 
-Only hygiene enforcement, coverage and mutation use a narrower line comparison
+Only source hygiene uses a narrower line comparison
 for proven historical relocations. The original must come from `core/` or
 `apps/` at `a47e75ffc9` and keep its bytes and mode until a unique move into
 `product/` in the same language. The check follows Git history across every
@@ -135,7 +96,7 @@ file once even when several deliverables use it.
 
 | Number | Reason |
 | --- | --- |
-| 1 | An existing check, fixture, expected value, declared input or configuration changed, or source analysis found a new suppression or skip. This includes justified suppressions. Test paths trigger review except for the new companion tests described above. |
+| 1 | An existing check, fixture, expected value, declared input or configuration changed, or source analysis found a new suppression or skip. This includes justified suppressions. New test files, including companion tests, are included. |
 | 2 | The structure, a published interface, dependency record or a departure changed. Changes anywhere in a publishing module are included while its interface has no narrower file mapping. |
 | 3 | A scope changed, including its acceptance or verification text. The check includes the whole scope file. |
 | 4 | The path belongs to a high-consequence module. |

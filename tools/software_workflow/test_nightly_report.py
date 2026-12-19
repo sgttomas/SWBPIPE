@@ -46,9 +46,9 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     complete = needs()
-    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:selected:" + "e" * 64}
+    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:{A}:selected:" + "e" * 64}
     complete["declarations"]["outputs"] = {
-        part: f"{part}:{A}:{B}:selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        part: f"{part}:{A}:{B}:{A}:selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
     }
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
@@ -192,17 +192,19 @@ def test_large_histories_report_failures_on_both_sides_of_the_search_split(monke
         assert nightly_report.run_marker(key, 1) in payload["body"]
 
 
-def test_three_failures_at_one_commit_are_all_reported_to_its_one_issue(monkeypatch):
+def test_same_commit_groups_failures_separately_from_incomplete_full_runs(monkeypatch):
     history = History(runs=[run(1, finished=9), run(2, "cancelled", workflow="nightly-full-ci", event="schedule", finished=8),
                             run(3, "timed_out", event="workflow_dispatch", finished=7)])
     done = reconcile(monkeypatch, history)
-    assert [path for path, _ in history.writes] == ["/repos/o/r/issues", "/repos/o/r/issues/101/comments",
-                                                    "/repos/o/r/issues/101/comments"]
+    assert [path for path, _ in history.writes] == ["/repos/o/r/issues", "/repos/o/r/issues",
+                                                    "/repos/o/r/issues/102/comments"]
     bodies = [payload["body"] for _, payload in history.writes]
     for key, body in zip(((1, 1), (2, 1), (3, 1)), bodies):
         assert nightly_report.run_marker(*key) in body and f"- Commit: {A}" in body
     assert history.writes[0][1]["labels"] == ["nightly"] and history.writes[0][1]["title"].startswith("harness on main")
-    assert done == {"opened": [((1, 1), 101)], "commented": [((2, 1), 101), ((3, 1), 101)], "left_closed": []}
+    assert done == {"opened": [((1, 1), 101), ((2, 1), 102)], "commented": [((3, 1), 102)], "left_closed": []}
+    assert nightly_report.EXTRA not in bodies[0]
+    assert all(nightly_report.EXTRA in item for item in bodies[1:])
 
 
 def test_a_re_run_of_the_observer_writes_nothing_new(monkeypatch):
@@ -445,7 +447,7 @@ def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, mon
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
     def verdict(before, selected=True):
-        record = f"{before}:{head}:selected:" + "e" * 64
+        record = f"{before}:{head}:{before}:selected:" + "e" * 64
         results["readers"]["outputs"] = {"checks": "checks:" + record}
         results["declarations"]["outputs"] = {
             part: f"{part}:{record}" for part in ("native", "reference", "window", "panels")
@@ -479,3 +481,75 @@ def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, mon
     assert not allowed and issue["title"] in explanation
     labels.update(totalCount=1, nodes=[{"name": "repairs-main"}])
     assert main_first.decide(answer)[0]
+
+def gate_issue(body, *, comments=None):
+    return {"number": 73, "title": "Check the run", "body": body, "lastEditedAt": None,
+            "author": {"__typename": "Bot", "login": "github-actions"}, "comments": {"nodes": comments or []}}
+
+
+def gate_decision(issues, base=A, head=B):
+    from tools.ci import main_first
+    return main_first.decide({"data": {"repository": {
+        "issues": {"totalCount": len(issues), "nodes": issues},
+        "pullRequest": {"baseRefOid": base, "headRefOid": head, "labels": {"totalCount": 0, "nodes": []}},
+    }}})[0]
+
+
+@pytest.mark.parametrize("order", [(1, 2), (2, 1)])
+def test_unfinished_supplementary_work_never_hides_a_product_failure(monkeypatch, order):
+    failed = job("Product workspace", "failure", [("Build and test workspace", "failure")])
+    stopped = job("Declared readers (native)", "cancelled", [("Compare", "cancelled")])
+    aggregate = job("Full run verdict", "failure", [("Check results", "failure")])
+    earlier = run(1, "cancelled", workflow="nightly-full-ci", event="schedule", finished=order[0])
+    later = run(2, workflow="nightly-full-ci", event="schedule", finished=order[1])
+    history = History(runs=[earlier, later], jobs={(1, 1): [stopped, aggregate], (2, 1): [failed, stopped, aggregate]})
+    reconcile(monkeypatch, history)
+    reconcile(monkeypatch, history)
+    assert len(history.writes) == 2 and len(history.issues) == 2
+    issues = [gate_issue(i["body"]) for i in history.issues]
+    extra, = [i for i in issues if nightly_report.EXTRA in i["body"]]
+    assert gate_decision([extra])
+    assert not gate_decision(issues)
+    for patch in [{"author": {"__typename": "User", "login": "github-actions"}},
+                  {"lastEditedAt": at(1)}, {"author": None}, {"body": "note " + extra["body"]}]:
+        assert not gate_decision([{**extra, **patch}])
+
+
+def test_a_required_interruption_needs_the_same_retry_and_an_exact_unaffected_pair(monkeypatch):
+    first = run(8, "cancelled", finished=10)
+    second = run(8, "timed_out", finished=9, attempt=2)
+    history = History(runs=[second], attempts={(8, 1): first})
+    reconcile(monkeypatch, history)
+    original = history.issues[0]["body"]
+    repeat = history.comments[101][0]["body"]
+    assert nightly_report.REQUIRED in original and "Retry once" in original
+    assert nightly_report.REQUIRED in repeat and "still missing" in repeat
+    retry = gate_issue(repeat)
+    decision = {"lastEditedAt": None, "authorAssociation": "OWNER",
+                "body": f"Unaffected {A} {B}\nOnly the unrelated window fixture was interrupted."}
+    def accepts(*comments, base=A, head=B):
+        return gate_decision([gate_issue(original, comments=list(comments))], base, head)
+
+    assert not accepts() and not accepts(retry) and not accepts(decision)
+    assert accepts(retry, decision)
+    assert not accepts(retry, decision, base="d" * 40)
+    assert not accepts(retry, decision, head="e" * 40)
+    for wrong in [repeat.replace(A, B), repeat.replace("8/2", "9/2"), repeat.replace("8/2", "8/3"),
+                  repeat.replace(nightly_report.REQUIRED, nightly_report.EXTRA)]:
+        assert not accepts(gate_issue(wrong), decision)
+    for patch in [{"authorAssociation": "NONE"}, {"lastEditedAt": at(1)}, {"body": f"Unaffected {A} {B}"}]:
+        assert not accepts(retry, {**decision, **patch})
+    history.runs.append(run(9))
+    reconcile(monkeypatch, history)
+    assert len(history.issues) == 2
+    assert not gate_decision([gate_issue(original, comments=[retry, decision]), gate_issue(history.issues[1]["body"])])
+
+
+def test_unknown_job_history_never_identifies_a_supplementary_interruption(monkeypatch):
+    event = run(1, "cancelled", workflow="nightly-full-ci", event="schedule")
+    history = History(runs=[event], fail={"/jobs"})
+    reconcile(monkeypatch, history)
+    assert not gate_decision([gate_issue(history.issues[0]["body"])])
+    for entry in [job("Unit tests", "cancelled", [("Check", "failure")]), job("Unit tests", "unknown"),
+                  job("Unit tests", "cancelled", status="in_progress")]:
+        assert nightly_report.interruption(event, [entry]) is None

@@ -238,7 +238,8 @@ def main():
         print(f"Gate trials passed at {head}")
     if args.reader_part:
         reader_outputs.publish(args.reader_part, base, head, digest,
-                               numerical=any(check.id == NUMERICAL for check in selected.checks))
+                               numerical=any(check.id == NUMERICAL for check in selected.checks),
+                               target=args.base if event in ("pull_request", "merge_group") else base)
 
 
 if __name__ == "__main__":

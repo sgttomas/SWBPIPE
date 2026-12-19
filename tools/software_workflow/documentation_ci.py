@@ -110,7 +110,7 @@ def _unique(pairs):
 
 
 def structure_problems(root: Path, paths: list[str], *, revision=None) -> list[str]:
-    """Parse each changed declarative JSON, YAML and CSV file as it stands in the checkout."""
+    """Parse changed JSON, YAML and CSV from the checked revision or the full working tree."""
     problems = []
     for path in paths:
         target = root / path
@@ -220,7 +220,8 @@ def main() -> int:
         if not consistent(results["numerical"], os.environ, nightly=False):
             print("Missing or mismatched numerical observations.", file=sys.stderr)
             return 1
-        if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"]):
+        target = os.environ.get("BASE_SHA") if os.environ.get("GITHUB_EVENT_NAME") in CANDIDATE_EVENTS else None
+        if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"], target=target):
             print("Missing or mismatched reader jobs.", file=sys.stderr)
             return 1
         return 0

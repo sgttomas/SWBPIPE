@@ -29,20 +29,20 @@ def test_export_ignores_replacement_objects_and_local_git_overrides(tmp_path, mo
     trial = tmp_path / "repo"
     trial.mkdir()
     paths = ["product/crates/units/src/lib.rs", "product/window/tables/index.ts"]
-    strong = seed(Path(__file__).resolve().parents[2], trial)
+    original = seed(Path(__file__).resolve().parents[2], trial)
     for path in paths:
         write(trial, path, path.encode())
-    weak = save(trial)
+    changed = save(trial)
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=trial).decode().strip()
 
     for path in paths:
-        git("replace", git("rev-parse", f"{weak}:{path}"), git("rev-parse", f"{strong}:{path}"))
-        assert git("show", f"{weak}:{path}") != (trial / path).read_text().strip()
+        git("replace", git("rev-parse", f"{changed}:{path}"), git("rev-parse", f"{original}:{path}"))
+        assert git("show", f"{changed}:{path}") != (trial / path).read_text().strip()
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "absent"))
     monkeypatch.setenv("GIT_GRAFT_FILE", str(tmp_path / "unused"))
-    export(trial, weak, tmp_path / "copy")
+    export(trial, changed, tmp_path / "copy")
     for path in paths:
         assert (tmp_path / "copy" / path).read_bytes() == (trial / path).read_bytes()
 

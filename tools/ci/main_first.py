@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""A failing `main` comes first: while an issue labelled `nightly` is open, a pull request passes this check only
-when it carries the label `repairs-main`.
+"""Check blocking incidents on main against the live pull request.
 
-`main-watch.yml` (`tools/software_workflow/nightly_report.py`) opens a `nightly` issue when a run of `main` fails.
-The `changes` job of `.github/workflows/governance-harness.yml` runs this script on pull-request events only, on both
-routes. It asks GitHub one question when it runs: how many issues labelled `nightly` are open, which they are, and
-which labels the pull request carries. The answer is read live through the `gh` command, so re-running the job after
-labelling the pull request or closing the issue takes effect without a new push. If GitHub cannot be asked, or
-answers in a form this script cannot read, the check fails as unavailable; a failed query is never taken for "no
-open issue".
-
-The question counts issues, not pull requests, and takes the count from GitHub (`totalCount`), so any open issue
-blocks however many there are: nothing is paged, and nothing is filtered here.
-
-It catches a merge made without noticing that main is failing. It does not catch a pull request labelled to pass,
-or an issue opened after the job last ran.
-
-The decision (`decide`) is a pure function of the answer. From the repository root, with `gh` signed in:
-
-    python3 tools/ci/main_first.py --repository OWNER/NAME --pull-request NUMBER
+A failed job or an unreadable disposition blocks unrelated work. A trusted
+interrupted supplementary run reports a gap without blocking. Missing
+required evidence needs a retry on the same commit. A scope decision
+after that retry applies only to the exact base and head examined.
+Agent 0 still checks the latest runs, open issues and actual impact at merge.
 """
 from __future__ import annotations
 
@@ -33,8 +20,9 @@ REPAIR = "repairs-main"
 SHOWN = 100
 QUERY = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){"
          f'issues(states:OPEN,labels:["{ALARM}"],first:{SHOWN},orderBy:{{field:CREATED_AT,direction:ASC}})'
-         "{totalCount nodes{number title}} "
-         f"pullRequest(number:$number){{labels(first:{SHOWN}){{totalCount nodes{{name}}}}}}}}}}")
+         "{totalCount nodes{number title body lastEditedAt author{__typename login} "
+         "comments(last:2){nodes{author{__typename login} authorAssociation body lastEditedAt}}}} "
+         f"pullRequest(number:$number){{baseRefOid headRefOid labels(first:{SHOWN}){{totalCount nodes{{name}}}}}}}}}}")
 REPOSITORY = re.compile(r"([A-Za-z0-9-]+)/((?!\.\.?$)[A-Za-z0-9._-]+)")
 NUMBER = re.compile(r"[1-9][0-9]{0,9}")
 
@@ -59,6 +47,45 @@ def connection(found, what: str, field: str, kind) -> tuple[int, list]:
     return total, nodes
 
 
+REPORT = re.compile(r"<!-- nightly-full-run ([0-9a-f]{40}|[0-9a-f]{64}) -->\r?\n"
+                    r"<!-- nightly-run ([1-9][0-9]*)/([1-9][0-9]*) -->\r?\n"
+                    r"<!-- incomplete-(full|required)-run -->\r?\n")
+
+
+def interrupted(item):
+    author = item.get("author")
+    if (not isinstance(author, dict) or author.get("__typename") != "Bot"
+            or author.get("login") not in ("github-actions", "github-actions[bot]")
+            or item.get("lastEditedAt", True) is not None or not isinstance(item.get("body"), str)):
+        return None
+    return REPORT.match(item["body"])
+
+
+def unaffected(issue, pull):
+    report = interrupted(issue)
+    if not report:
+        return False
+    if report[4] == "full":
+        return True
+    # Why: Only the owner can record an unaffected pair after the reporter confirms the same failed retry.
+    comments = issue.get("comments")
+    nodes = comments.get("nodes") if isinstance(comments, dict) else None
+    if (report[3] != "1" or not isinstance(nodes, list) or len(nodes) != 2
+            or not all(isinstance(node, dict) for node in nodes) or not isinstance(pull, dict)):
+        return False
+    retry, decision = nodes
+    second = interrupted(retry)
+    if not second or second.groups() != (report[1], report[2], "2", "required"):
+        return False
+    base, head = pull.get("baseRefOid"), pull.get("headRefOid")
+    if not all(isinstance(ref, str) and re.fullmatch("[0-9a-f]{40}", ref) for ref in (base, head)):
+        return False
+    body = decision.get("body")
+    return (decision.get("authorAssociation") == "OWNER" and decision.get("lastEditedAt", True) is None
+            and isinstance(body, str) and body.splitlines()[:1] == [f"Unaffected {base} {head}"]
+            and bool(body.partition("\n")[2].strip()))
+
+
 def decide(answer) -> tuple[bool, str]:
     """(passes, message) from GitHub's answer to QUERY. Raises Unavailable when the answer cannot be read. The pull
     request's labels are read only when an issue is open."""
@@ -73,10 +100,14 @@ def decide(answer) -> tuple[bool, str]:
     for issue in issues:
         if not isinstance(issue.get("title"), str):
             raise Unavailable(f"an entry of the open `{ALARM}` issues has no title")
-    named = "\n".join(f"  #{issue['number']}: {issue['title']}" for issue in sorted(issues, key=lambda i: i["number"]))
-    if total > len(issues):
-        named += f"\n  and {total - len(issues)} more"
     pull_request = repository.get("pullRequest")
+    unseen = total - len(issues)
+    issues = [i for i in issues if not unaffected(i, pull_request)]
+    if not issues and not unseen:
+        return True, "No reported incident blocks this comparison. Check the latest evidence at integration."
+    named = "\n".join(f"  #{issue['number']}: {issue['title']}" for issue in sorted(issues, key=lambda i: i["number"]))
+    if unseen:
+        named += f"\n  and {unseen} more"
     if not isinstance(pull_request, dict):
         raise Unavailable("the pull request is missing from the answer")
     labelled, labels = connection(pull_request.get("labels"), "the pull request's labels", "name", str)

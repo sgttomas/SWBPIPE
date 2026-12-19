@@ -9,7 +9,7 @@ code. It lists completed attempts of both checks on main and of the watch itself
 (`window_start`). It reports unsuccessful attempts missing from the `nightly` issues and comments (`run_marker`),
 except for intentionally skipped and superseded runs of the watch. So it is
 idempotent, and a run whose own event was lost, or a waiting run GitHub replaced, is reported by the next
-reconciliation. A failure goes to its commit's open issue as a comment, or opens one. Where every issue of that
+reconciliation. Group failures separately from interruptions so a later failure on the same commit always blocks. Where every issue of that
 commit is closed, an attempt that finished before the latest closure is left alone (the matter was closed), and one
 that finished after it opens a new issue.
 
@@ -56,6 +56,9 @@ RUN_MARKER = re.compile(r"<!-- nightly-run (\d+)/(\d+) -->")
 COMMIT_MARKER = re.compile(r"<!-- nightly-full-run ([0-9a-f]{40}|[0-9a-f]{64}) -->")
 # The identity of the workflow's GITHUB_TOKEN, which writes every report.
 REPORTER = "github-actions[bot]"
+EXTRA = "<!-- incomplete-full-run -->"
+REQUIRED = "<!-- incomplete-required-run -->"
+
 
 
 def outcome(needs) -> tuple[bool, str]:
@@ -185,6 +188,8 @@ def run_jobs(repository: str, run_id: int, attempt: int) -> list:
         jobs += batch
         if len(batch) < 100:
             break
+    else:
+        raise ValueError("Incomplete job list")
     return jobs
 
 
@@ -312,11 +317,44 @@ def recorded(writing: dict) -> tuple[str, int, int] | None:
     return (commit.group(1), int(run.group(1)), int(run.group(2))) if commit and run else None
 
 
-def place(attempt: dict, issues: list[dict]) -> tuple[str, int | None]:
+def interruption(attempt, jobs):
+    """Classify only a known interruption. A failed test anywhere takes precedence."""
+    if attempt["name"] == WATCHED[OBSERVER]:
+        return None
+    stopped = {"cancelled", "timed_out"}
+    incomplete = attempt["conclusion"] in stopped
+    verdict = "Full run verdict" if attempt["name"] == "nightly-full-ci" else "harness"
+    for job in jobs:
+        if job.get("status") != "completed" or not isinstance(job.get("steps", []), list):
+            return None
+        result = job.get("conclusion")
+        # Why: The final job rejects a cancelled dependency even if no test failed.
+        if result == "failure" and job.get("name") == verdict:
+            continue
+        if result not in PASSED | stopped or any(
+                step.get("conclusion") not in PASSED | stopped for step in job.get("steps", [])):
+            return None
+        incomplete |= result in stopped
+    if not incomplete:
+        return None
+    if attempt["event"] in {"schedule", "workflow_dispatch"}:
+        return EXTRA
+    return REQUIRED
+
+
+def disposition(issue):
+    lines = (issue.get("body") or "").splitlines()
+    if len(lines) > 2 and lines[2] in (EXTRA, REQUIRED) and recorded(issue):
+        return lines[2]
+    return None
+
+
+def place(attempt: dict, issues: list[dict], kind=None) -> tuple[str, int | None]:
     """("comment", n) on the commit's oldest open issue; ("open", None) when it has none and no closed one, or the
     attempt finished after its latest closure; ("closed", n) when it finished before that closure."""
     sha = attempt["head_sha"]
-    mine = [issue for issue in issues if marker(sha) in (issue.get("body") or "")]
+    mine = [issue for issue in issues if (issue.get("body") or "").startswith(marker(sha) + "\n")
+            and disposition(issue) == kind]
     open_ones = [issue["number"] for issue in mine if issue.get("state") == "open"]
     if open_ones:
         return "comment", min(open_ones)
@@ -336,6 +374,7 @@ def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, st
     run_url = f"{server}/{repository}/actions/runs/{run_id}/attempts/{number}"
     conclusion = attempt.get("conclusion")
     notes, lines, kinds = [], [], Counter()
+    kind = None
     try:
         jobs = run_jobs(repository, run_id, number)
     except Exception as exc:  # the issue is still filed, with the run link
@@ -344,6 +383,7 @@ def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, st
         # A new watch can supersede a waiting one in its single concurrency group.
         if attempt["name"] == WATCHED[OBSERVER] and conclusion == "cancelled" and not jobs:
             return None
+        kind = interruption(attempt, jobs)
         lines, kinds = job_lines(
             jobs, lambda job: api("GET", f"/repos/{repository}/check-runs/{int(job['id'])}/annotations?per_page=50"),
             f"{server}/{repository}/")
@@ -357,6 +397,12 @@ def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, st
         pass
     title, body = render(sha, attempt.get("event", ""), pull, f"the run concluded {text(conclusion)}", run_url,
                          lines, kinds, notes, attempt["name"], run_id, number)
+    if kind:
+        guidance = ("Supplementary verification was interrupted. This alone does not block a merge."
+                    if kind == EXTRA else
+                    "Required evidence is missing. Retry once on this commit." if number == 1 else
+                    "Required evidence is still missing. Block affected changes and all merges if impact is uncertain.")
+        body = body.replace(run_marker(run_id, number), run_marker(run_id, number) + "\n" + kind + "\n\n" + guidance, 1)
     return title, body, sha
 
 
@@ -371,14 +417,15 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
                and (attempt["head_sha"], int(attempt["id"]), int(attempt.get("run_attempt", 1))) not in reported]
     for attempt in sorted(pending, key=lambda entry: (moment(entry["updated_at"]), entry["id"], entry.get("run_attempt", 1))):
         key = (int(attempt["id"]), int(attempt.get("run_attempt", 1)))
-        action, number = place(attempt, issues)
-        if action == "closed":
-            done["left_closed"].append((key, number))
-            continue
         report = report_attempt(repository, attempt, server)
         if report is None:
             continue
         title, body, sha = report
+        writing = {"body": body, "user": {"login": REPORTER}}
+        action, number = place(attempt, issues, disposition(writing))
+        if action == "closed":
+            done["left_closed"].append((key, number))
+            continue
         if action == "comment":
             api("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
             done["commented"].append((key, number))
@@ -386,7 +433,7 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
             created = api("POST", f"/repos/{repository}/issues", {"title": title, "body": body, "labels": [LABEL]})
             if not isinstance(created, dict) or LABEL not in label_names(created):
                 raise RuntimeError(f"The issue was created without the {LABEL} label")
-            issues.append({**created, "state": "open", "body": body, "reported": {(sha, *key)}})
+            issues.append({**created, "state": "open", **writing, "reported": {(sha, *key)}})
             done["opened"].append((key, created.get("number")))
         reported.add((sha, *key))
     return done

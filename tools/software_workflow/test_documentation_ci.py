@@ -289,9 +289,9 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
                "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
-    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:not-selected:" + "e" * 64}
+    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:not-selected:" + "e" * 64}
     results["declarations"]["outputs"] = {
-        part: f"{part}:{base}:{head}:not-selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        part: f"{part}:{base}:{head}:{base}:not-selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
     }
     results["numerical"]["outputs"] = {
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"

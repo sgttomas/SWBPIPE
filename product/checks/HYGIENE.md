@@ -43,8 +43,7 @@ The Rust grammar can also group a range endpoint with an enclosing
 operator without reporting a syntax error. The shared reader reparses
 these bounds with an unambiguous unary prefix in the parser input. It
 restores the original byte positions and text before reporting sites.
-The temporary prefix is absent from the source sent to the compiler,
-including coverage and mutation builds.
+The temporary prefix is absent from the source sent to the compiler.
 
 Ordinary additions and moves are checked in full. The shared lineage
 check identifies exact historical moves and supplies only changed lines

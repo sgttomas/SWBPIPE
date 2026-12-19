@@ -502,7 +502,7 @@ READER_PARTS = ["checks", "native", "reference", "window", "panels"]
 
 
 def reader_records(selected="selected"):
-    return {part: f"{part}:{'a' * 40}:{'b' * 40}:{selected}:{'f' * 64}" for part in READER_PARTS}
+    return {part: f"{part}:{'a' * 40}:{'b' * 40}:{'a' * 40}:{selected}:{'f' * 64}" for part in READER_PARTS}
 
 
 def add_reader_records(results, reader, records):
@@ -544,11 +544,11 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
         results["changes"]["outputs"] = {"mode": "product"}
     results["numerical"]["outputs"] = fingerprints()
 
-    def accepts(records, swap=False):
+    def accepts(records, swap=False, target="a" * 40):
         add_reader_records(results, reader, records)
         if swap:
             results[reader], results["declarations"] = results["declarations"], results[reader]
-        env = {**os.environ, "GITHUB_EVENT_NAME": event, "BASE_SHA": "a" * 40 if name == HARNESS else "",
+        env = {**os.environ, "GITHUB_EVENT_NAME": event, "BASE_SHA": target if name == HARNESS else "",
                "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
         run = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
         assert b"Traceback" not in run.stderr
@@ -558,6 +558,13 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
     assert accepts(valid)
     assert not accepts(valid, swap=True)
     assert not accepts(reader_records("not-selected"))
+    if name == HARNESS:
+        tip = "e" * 40
+        assert not accepts(valid, target=tip)
+        advanced = {key: value.replace(":" + "a" * 40 + ":selected", f":{tip}:selected")
+                    for key, value in valid.items()}
+        assert accepts(advanced, target=tip)
+        assert not accepts(advanced)
     for missing in (None, {}, [], {**valid, "other": "unplanned"}):
         assert not accepts(missing)
     for part, entry in valid.items():
@@ -580,14 +587,12 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
     def check(outputs, expected, event=None):
         event = event or ("pull_request" if workflow_name == HARNESS else "schedule")
         results["numerical"]["outputs"] = outputs
+        unselected = outputs and all(v.endswith(":not-selected") for v in outputs.values())
+        records = reader_records("not-selected" if unselected else "selected")
+        add_reader_records(results, "readers" if workflow_name == HARNESS else "repository-regressions", records)
         env = {**os.environ, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
                "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
         full = workflow_name == NIGHTLY or event not in ("pull_request", "merge_group", "push")
-        if outputs and all(v.endswith(":not-selected") for v in outputs.values()):
-            add_reader_records(results, "readers" if workflow_name == HARNESS else "repository-regressions",
-                               reader_records("not-selected"))
-            env["RESULTS"] = json.dumps(results)
-        add_reader_records(results, "readers" if workflow_name == HARNESS else "repository-regressions", reader_records())
         assert numerical_outputs.matched(results["numerical"], env["HEAD_SHA"], full=full) == (expected == 0)
         completed = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
         permitted = event in ("schedule", "workflow_dispatch") if workflow_name == NIGHTLY else event != "schedule"

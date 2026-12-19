@@ -6,7 +6,6 @@ import pytest
 from product.checks import verdict, workspace
 
 LIB = "pub fn value() -> i32 { 1 }\n"
-SLOW = "#[test] fn exact() { "
 
 
 def write(root, files):
@@ -24,7 +23,7 @@ def product(tmp_path):
         "crates/a/Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2021"\n',
         "crates/a/src/lib.rs": LIB,
         "crates/a/tests/quick.rs": "#[test] fn sign() { assert!(a::value() > 0); }\n",
-        "crates/a/tests/slow.rs": SLOW + "assert_eq!(a::value(), 1); }\n",
+        "crates/a/tests/slow.rs": "#[test] fn exact() { assert_eq!(a::value(), 1); }\n",
         "crates/b/Cargo.toml": ('[package]\nname = "b"\nversion = "0.0.0"\nedition = "2021"\n'
                                 '[package.metadata.swbpipe]\ntest-optimised = false\n'
                                 '[dependencies]\na = { path = "../a" }\n'),
