@@ -5,7 +5,7 @@ A failed job or an unreadable disposition blocks unrelated work. A trusted
 interrupted supplementary run reports a gap without blocking. Missing
 required evidence needs a retry on the same commit. A scope decision
 after that retry applies only to the exact base and head examined.
-Agent 0 still checks the latest runs, open issues and actual impact at merge.
+The integrator checks the latest runs, open issues and actual impact at merge.
 """
 from __future__ import annotations
 
