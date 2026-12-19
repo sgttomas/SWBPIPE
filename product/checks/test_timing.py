@@ -56,6 +56,6 @@ def test_classification_requires_the_recorded_selection_and_the_right_attempt(tm
         timing.report([tmp_path, tmp_path])
     (tmp_path / "jobs.json").write_text(json.dumps({"total_count": 4, "jobs": jobs(300)}))
     assert timing.report([tmp_path])["medians"] == [
-        {"numerical": True, "attempts": 1, "target_minutes": 60, "median_active_seconds": 300}]
+        {"numerical": True, "attempts": 1, "target_minutes": 60, "median_active_minutes": 5}]
     (tmp_path / "run.json").write_text(json.dumps(dict(RUN, conclusion="failure")))
     assert timing.report([tmp_path])["medians"] == []

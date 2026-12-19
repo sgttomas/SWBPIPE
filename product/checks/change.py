@@ -207,6 +207,8 @@ def main():
         parser.error("--reader-part requires --group readers")
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
+    if args.reader_part and event in ("pull_request", "merge_group"):
+        args.base = changeset.commit(root, args.base)
     head, candidate = gate_trials.comparison(root, event, args.base, args.head)
     product = root / "product"
     with tempfile.TemporaryDirectory() as scratch:

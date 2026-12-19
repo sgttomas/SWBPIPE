@@ -71,7 +71,7 @@ def report(directories):
         sample = [r for r in rows if r.get("numerical") is chosen and r["outcome"] == "success"]
         if sample:
             summary.append({"numerical": chosen, "attempts": len(sample), "target_minutes": 60 if chosen else 20,
-                            "median_active_seconds": median(r["active"] for r in sample)})
+                            "median_active_minutes": median(r["active"] for r in sample) / 60})
     dates = [r["started"] for r in rows if r["started"]]
     return {"first": min(dates, default=None), "last": max(dates, default=None), "attempts": rows, "medians": summary}
 

@@ -32,7 +32,7 @@ Every pull request also needs [independent review](POLICY.md).
   python3 -B -m product.checks.policy --event pull_request --base origin/main --head HEAD
   python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
   python3 tools/ci/repository_checks.py --route "$route" --event pull_request --base origin/main --head HEAD
-  python3 -B -m product.checks.native_build --head "$(git rev-parse HEAD)"
+  python3 -B -S -m product.checks.native_build --head "$(git rev-parse HEAD)"
   if [ "$route" = product ]; then
     python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
   fi
@@ -320,11 +320,14 @@ failure separate from an incomplete attempt on the same commit.
   possibly truncated annotations, an unexplained skip or an unreadable
   issue list keeps the block. Check the logs for signs of a regression
   even when the report shows only a timeout.
-* For missing mandatory evidence Agent 0 disarms affected PRs and retries
-  the original run once at the same commit. Keep the first outcome visible.
-  Check what actually completed before closing the incident. If recovery
-  needs a fix, compare the repaired head and cover the missed work, including
-  any required comparison ranges. Leave other exposed changes blocked.
+* When mandatory evidence is missing, the live check initially admits
+  only a labelled repair or revert. Agent 0 disarms pending merges and
+  reruns the original workflow once at the same commit. A separate manual
+  dispatch has a new run ID and cannot count as the retry. Keep the first
+  outcome visible. Check what actually completed before closing the
+  incident. If recovery needs a fix, compare the repaired head and cover
+  the missed work, including any required comparison ranges. Leave other
+  exposed changes blocked.
 * If a second interruption leaves a provably limited gap, Agent 0
   identifies the affected inputs and consumers and checks the proposed
   change against them. After the reporter records the matching retry,
@@ -337,10 +340,11 @@ failure separate from an incomplete attempt on the same commit.
   matching retry still visible among the last ten. A later comment,
   a different revision or another blocker prevents reuse. If the account
   or retry cannot be verified, keep the block until recovery. Rerun the
-  PR check and confirm its decision for the same pair. This does not
-  authorize affected work, satisfy a missing test, lift a hold or replace
-  Agent 0’s live check of every open issue and recent run. When in doubt
-  block all.
+  PR check and confirm its decision for the same pair. Check the incident
+  again at merge. A later comment does not rerun the check on an armed
+  or queued PR. This assessment does not authorize affected work,
+  satisfy a missing test, lift a hold or replace Agent 0’s live check of
+  every open issue and recent run. When in doubt block all.
 
 ## Time and cost
 
@@ -357,10 +361,11 @@ python3 -B -m product.checks.timing "$window"/*
 ```
 
 The report lists retries, failures, missing observations and exclusions.
-Each successful product attempt contributes to the median for its
-selection. The active path adds routing, the longest parallel job and
-the final verdict. Elapsed time includes scheduling. The difference
-estimates waiting, while the sum of job durations measures runner use.
+Job and attempt times use seconds. Each successful product attempt
+contributes to the median in minutes for its selection. The active path
+adds routing, the longest parallel job and the final verdict. Elapsed
+time includes scheduling. The difference estimates waiting, while the
+sum of job durations measures runner use.
 Review the window at phase close and the individual attempt as soon as
 a budget is exceeded. Follow the escalation rule in [AGENTS.md](../../AGENTS.md).
 No target changes a verdict or a job timeout.

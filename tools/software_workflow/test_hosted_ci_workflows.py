@@ -473,6 +473,12 @@ def test_safety_and_native_build_environment(name, reader, route):
     with pytest.raises(AssertionError):
         require_protections(changed, action, name, reader, route)
 
+    for command in ("python3 -m pip install pyyaml==6.0.3", PARSERS):
+        changed = deepcopy(config)
+        changed["jobs"]["native-build"]["steps"].insert(-1, {"run": command})
+        with pytest.raises(AssertionError):
+            require_protections(changed, action, name, reader, route)
+
     def require_removal_detected(step, candidate, composite):
         try:
             require_protections(candidate, composite, name, reader, route)
@@ -735,10 +741,9 @@ def require_protections(config, action, name, reader, route):
     assert_apple_silicon(checks[1])
     if name == NIGHTLY:
         assert checks[2:4] == [PYTHON, {"name": "Check changed paths", "run": PATH_CHECK}]
-    assert checks[-3].get("run") == "python3 -m pip install pyyaml==6.0.3"
-    assert checks[-2].get("run") == PARSERS
+    assert len(checks) == (7 if name == NIGHTLY else 6)
     assert checks[-1] == {"name": checks[-1]["name"], "env": {"GIT_NO_LAZY_FETCH": "1"},
-                          "run": 'python3 -B -m product.checks.native_build --head "$HEAD_SHA"'}
+                          "run": 'python3 -B -S -m product.checks.native_build --head "$HEAD_SHA"'}
     assert "strategy" not in assets and "continue-on-error" not in assets
     assert "assurance" not in jobs
     verify_reader_jobs(jobs, name)

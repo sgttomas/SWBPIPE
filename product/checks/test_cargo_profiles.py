@@ -1,4 +1,6 @@
 """Check release-independent Cargo test settings in the workspace."""
+import os
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -82,3 +84,31 @@ def test_workspace_reader_drops_inherited_overrides(product, monkeypatch):
     for unit in ("crates/a", "crates/b"):
         for argv in workspace.cargo_tests(product, unit, all_features=False):
             verdict.run(argv, product, "cargo")
+
+
+def test_each_command_compiles_at_its_declared_level_over_any_override(product, monkeypatch):
+    inherit_overrides(product, monkeypatch)
+    for unit, level in (("crates/a", "2"), ("crates/b", "0")):
+        [argv] = workspace.cargo_tests(product, unit, all_features=False)
+        env = verdict.isolate_cargo(dict(os.environ), argv)
+        log = subprocess.run([*argv, "--no-run", "-v"], cwd=product, env=env, capture_output=True, check=True, text=True).stderr
+        crate = unit.rsplit("/", 1)[-1]
+        [line] = [line for line in log.splitlines() if f"--crate-name {crate} " in line and "--test" in line]
+        assert "-C debuginfo=2" in line
+        assert line.rstrip("`").endswith(f"-Cdebug-assertions=on -Coverflow-checks=on -Cdebuginfo=0 -Copt-level={level}")
+    assert verdict.isolate_cargo({}, ["node", Path("helper.mjs")])["CARGO_ENCODED_RUSTFLAGS"] == (
+        "-Cdebug-assertions=on\x1f-Coverflow-checks=on\x1f-Cdebuginfo=0")
+    with pytest.raises(ValueError, match="ambiguous"):
+        verdict.isolate_cargo({}, [Path("cargo"), "--config", "profile.test.opt-level=2",
+                                   "profile.test.opt-level=0"])
+
+
+@pytest.mark.parametrize("metadata", [
+    "metadata = 1", "[package.metadata]\nswbpipe = 1",
+    '[package.metadata.swbpipe]\nordinary-rebuild = ["quick"]',
+])
+def test_unknown_package_options_are_rejected(product, metadata):
+    with (product / "crates/a/Cargo.toml").open("a") as manifest:
+        manifest.write(metadata + "\n")
+    with pytest.raises(ValueError, match="unknown package.metadata.swbpipe"):
+        workspace.cargo_tests(product, "crates/a", all_features=False)

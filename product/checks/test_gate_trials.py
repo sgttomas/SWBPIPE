@@ -624,8 +624,8 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
     calls = []
     paths = {path} if path else None
     command = ["change", "--external"]
-    events = (("pull_request", "HEAD^"), ("merge_group", "HEAD^")) if path else (
-        ("push", "HEAD^"), ("schedule", ""), ("workflow_dispatch", ""), ("local", ""))
+    events = (("pull_request", "HEAD^"), ("merge_group", "HEAD^"), ("push", "HEAD^")) if path else (
+        ("schedule", ""), ("workflow_dispatch", ""), ("local", ""))
     monkeypatch.setattr(selection, "candidate", lambda *args: ("HEAD^", paths))
     parts, locations = structure.read(ROOT)
     for name in ("MOD-03", "MOD-07"):

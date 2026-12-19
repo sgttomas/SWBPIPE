@@ -610,6 +610,7 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
 
     base, head = "a" * 40, "b" * 40
     comparison = head, (base, {"product/checks/change.py"})
+    monkeypatch.setattr(change.changeset, "commit", lambda root, ref: {base: base}[ref])
     monkeypatch.setattr(gate_trials, "comparison", lambda *args: comparison)
     for name in ("stage_window", "install_window", "native_graph", "window_graph"):
         monkeypatch.setattr(change.workspace, name, lambda *args: {})
@@ -695,6 +696,13 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         head = commit(tmp_path)
         tip = git(tmp_path, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "other branch")
         args = ("--event", "pull_request", "--base", tip, "--head", "HEAD")
+        git(tmp_path, "update-ref", "refs/heads/target", tip)
+        for event in ("pull_request", "merge_group"):
+            witness = tmp_path / ".git" / "reader-output"
+            witness.write_text("")
+            monkeypatch.setenv("GITHUB_OUTPUT", str(witness))
+            execute("readers", "--event", event, "--base", "target", "--head", "HEAD", "--reader-part", "native")
+            assert witness.read_text().startswith(f"native=native:{base}:{head}:{tip}:")
         numeric, output = execute("numerical", *args)
         readers, _ = execute("readers", *args)
         both, _ = execute("all", *args)
