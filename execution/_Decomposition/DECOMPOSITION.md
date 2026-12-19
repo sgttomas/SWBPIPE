@@ -510,8 +510,8 @@ speed, 4 capability, 5 release.
 | DEL-01-06 | The earlier version retired | M | 5 |
 | DEL-01-07 | The required check and its adverse trials | L | 1 |
 | DEL-01-08 | Source hygiene | M | 1 |
-| DEL-01-09 | Coverage and mutation on changed product code | L | 1 |
-| DEL-01-10 | Tracked paths and review triggers | L | 1 |
+| DEL-01-09 | Advisory coverage for independent review | L | 1 |
+| DEL-01-10 | Tracked paths and review evidence | L | 1 |
 | DEL-02-01 | The earlier version's results, recorded | L | 1 |
 | DEL-02-02 | Reference packages and benchmark models carried | L | 1 |
 | DEL-02-03 | New expected values: how supports behave | L | 3 |
@@ -1177,7 +1177,7 @@ code land in none.
 | DEL-01-06 | none (removes the earlier version's code, which is outside the new structure) |
 | DEL-01-07 | none (hosted checks and trials) |
 | DEL-01-08 | none (source checks) |
-| DEL-01-09 | none (tests of changed product code) |
+| DEL-01-09 | none (advisory coverage reports) |
 | DEL-01-10 | none (change, ownership and review checks) |
 | DEL-02-01 | none (reference data, the translator, and the list of misses the owner has let stand) |
 | DEL-02-02 | none (reference data) |
@@ -1466,18 +1466,15 @@ with a defined plane and side from an overlong chord. DEL-03-03 also
 releases nothing. A support held in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
-**Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
-change, then the comparison for moved source, including the planned
-entry files under DEL-01-01/VER-005. DEL-01-08 uses both for
-source hygiene and installs the pinned parsers. DEL-01-09 can then run
-alongside the rest of DEL-01-10, which reads hygiene findings for the
-review report. DEL-01-07 integrates these checks and exercises them
-together. Complete all four before dependent implementation.
+**Checks for changes (DL-54, amended by DL-71).** DEL-01-10 supplies
+the committed change and the source history for planned moves. DEL-01-08
+uses both for hygiene and informs the review report. DEL-01-02 selects
+tests using the build graph and declared inputs. DEL-01-07 exercises
+the required checks. DEL-01-09 supplies coverage information to reviewers.
 
 Use the complete change for safety, ownership, review and test selection.
-Only hygiene, coverage and mutation compare a verified relocation with
-the original source to identify changed lines (DEL-01-10). Every edit
-still counts. The history, build, generated-file and numerical checks
+Only source hygiene discounts unchanged lines on a verified move. Every
+edit still counts. The history, build, generated-file and numerical checks
 stand, including DEL-03-01's examination of every moved hunk.
 
 **Shared things outside the product.** They are not parts of the product, but
@@ -1638,8 +1635,8 @@ residual fails the rule. The original ten alone cannot show that.
 | DEL-01-06 | No new part imports the earlier version's code; each carried part's history reaches its old location; what the account gives this piece to remove is gone, code, data, schemas and tools of the earlier version among it, while the repository's own tooling, and every file `AGENTS.md` or `harness` uses, stays; README current, live checks and their inputs preserved. Account for every earlier queue caller and its real-window check before retiring its files | build and history check | yes |
 | DEL-01-07 | Each required step has a warrant. Both routes reject an unsafe candidate. A clean change passes and each planted defect fails at the intended check or produces its required review reason. Removing that control breaks the trial. The representative client rejects stale evidence and stale generated bindings fail | hosted verdict, selected checks, review reasons and head of the evidence | bounded trials on relevant changes and full runs |
 | DEL-01-08 | Distinguish source comments from literals. A clean change passes, each forbidden change fails, and even a justified suppression reaches review | paths, lines, rules and review reasons | yes |
-| DEL-01-09 | Real Rust and TypeScript changes with effective tests pass. A missed line or branch fails. An exercised but unchecked result leaves a surviving mutation. Missing or incomplete evidence fails | changed lines and branches, mutations tried and detected | coverage on changes, mutation locally before submission, on main and for the ordinary code exception |
-| DEL-01-10 | Compare coverage of the tree with Git. Missing or ambiguous ownership fails. Each of five triggers names its path and reason, including overlapping triggers. Only a positively identified ordinary change can proceed to the review exception check | revisions, tracked paths, owners and review reasons | yes |
+| DEL-01-09 | Compare compiler and runtime coverage on a known example. A missing report gives no execution evidence. A gap informs review without determining the verdict | revision, tests, reached and unmeasured code | advisory, outside the required path |
+| DEL-01-10 | Compare the inventory with Git. Missing or ambiguous ownership fails. Report affected checks, contracts, consequences and governing text for independent review on every pull request | revisions, tracked paths, owners and review reasons | yes |
 | DEL-02-01 | The one comparison applies CON-01's test to recorded results and CON-02's rule to expected values, passes against the earlier version itself and fails on a deliberately perturbed value under each; inventory every raw attempt in the named suites at `a47e75ffc9`, write out every captured typed request with the serializer, retain incidental calls separately and sort each sparse value-entry solve into its group (G1 to G4, or declaring none); every request of the bound set (G1 to G3, section 11) is solved in sparse mode through the earlier version's value entry, as its product and its runner `openpipestress-runner` solve, case by case as its tests solve it, and recorded if it solves and listed if it refuses, and its translation solves there with the same results; each bound request is also solved through the typed entry its tests may use, and every request where the two differ is listed by name with how they differ: values, rows, or whether the case solves; no other request has a CON-01 record. List G4 and undeclared sparse solves as expected only. List dense-only solves and refusals by outcome and original entry, with typed replay as in section 11; the comparison tests the owner’s list separately from §15’s exact-preservation proof. An unlisted miss earns no list decision. New or larger misses fail. Keep each unmet result visible under DL-66; raw inventory before parsing, including the 29 gate refusals | CON-01's four clauses per recorded case; CON-02's rule per expected value; the list | no (one full run of the earlier version); the comparison itself is cheap |
 | DEL-02-02 | Each carried package is moved with its history and its checksums hold; where the earlier version solved a request for it, its model is translated from the captured request; its generator reproduces its values; the carried references credited with showing an effect are named, each by a case meeting CON-02's hundred-times test; the never-solved packages and the direct-kernel benchmarks keep their own inputs; the sets whose stated criterion is the certifying machinery's own bound are named (those known today: `kd5_nonlinear`, `kd5_nonlinear_preload`, `w16_nonlinear_motion`, `w16_nonlinear_motion_preload`), and a further one found is added. Nothing here runs against product parts: each package is run, held to CON-02's rule, by the piece of work that first makes it solvable; current manifests verify the current files, including archived bytes. Historical digests such as the three in t3_r1 revision 1 describe their own revision | generator output; checksums; translation | yes |
 | DEL-02-03 | Each new package's values reproduced by its own generator, independent of product code; each physical effect a package shows is shown by a case in which leaving the effect out changes at least one compared response by at least a hundred times the error CON-02 allows for it; same-kind springs set differently, a single friction override, an acting snubber with a distinguishing moment, and independently resolved support axes including inclined directions. Supply section 15's friction evidence as needed | generator output | yes |
@@ -1721,7 +1718,7 @@ DEL-11-03, DEL-12-01 to DEL-12-05.
 | OBJ-010 | Two scores of 4 or more on each criterion, then the owner's trial | DEL-12-04; the owner |
 | OBJ-011 | No default, proposal or support behaviour entered silently (real-window checks); no compliance wording (repository scan) | DEL-10-02, DEL-10-05, DEL-04-03 (real window); DEL-01-05 (scan) |
 | OBJ-012 | Containment checks; no outbound connection from the application but to the provider | DEL-10-01, DEL-11-02 |
-| OBJ-013 | A change runs the tests of the parts it touches and of every part that depends on them, directly or through others, and no other part's tests; a change that touches no part runs the tests that read what it changed; a test that belongs to no part runs on a change to any part it reads; a stale generated file fails. Reject a forbidden dependency and, in phase 2, a failed real-window step or stale runner result. Verify ownership, hygiene, changed lines and branches, mutation sensitivity and all five review reasons against clean and adverse changes | DEL-01-02, DEL-01-03, DEL-01-04 and DEL-01-07 to DEL-01-10 |
+| OBJ-013 | A change runs the tests of the parts it touches and of every part that depends on them, directly or through others, and no other part's tests; a change that touches no part runs the tests that read what it changed; a test that belongs to no part runs on a change to any part it reads; a stale generated file fails. Reject a forbidden dependency and, in phase 2, a failed real-window step or stale runner result. Verify ownership, hygiene and all five review reasons against clean and adverse changes. Report the limits of advisory coverage and require independent review | DEL-01-02, DEL-01-03, DEL-01-04 and DEL-01-07 to DEL-01-10 |
 | OBJ-014 | A signed and notarized build on macOS 15; the guide and notes reviewed | DEL-12-01 to DEL-12-03 |
 | OBJ-015 | Repository scans on every change | DEL-01-05 |
 | OBJ-016 | Each refusal the earlier version made and the PRD overturns, shown happening against expected values | DEL-03-02, DEL-03-04, DEL-03-05, DEL-03-10, DEL-03-15, DEL-05-02; integration owner PKG-03 |
@@ -2354,24 +2351,39 @@ Three pieces grow from medium to large without changing phase (section 20).
 How a deliberately left-out support enters arithmetic and extrema remains
 for discussion with the owner.
 
-**Phase 1 checks (DL-54).** The original selection
-check did not cover the whole development environment. Four additional
-pieces exercise the required check, identify every file and reason for
-review, check source changes, and show where tests miss changed behaviour.
-Run coverage before merge. Run mutation locally before submission and
-on every push to main, including the whole pushed change. A failure on
-main invokes the standing repair rule.
+**Verification after activation (DL-71).** The owner approved the change
+in direction on 2026-12-19. This amends DL-54 and supersedes the review
+exception in DL-60. It is a project decision under Library 3.11.0.
+It departs from the verification and failing-main provisions of
+`software-activation.md` and `project-entry.md` in that edition’s
+`project-setup` workflow. It replaces mandatory coverage and mutation,
+ends reduced review, changes the response to incomplete runs on main
+and adds a cost review before repeated repairs. Adopt the scopes first.
+The existing checks and standing rule remain in force until their
+reviewed replacements merge together. No pending check becomes a pass.
 
-The phase 1 client proves only that the check detects a broken path or
-wrong evidence. DEL-01-04 brings the same examination to the real-window
-runner in phase 2. The product path still requires its own demonstration.
-Independent review remains the default. Under the owner’s direction (DL-60)
-use the exception in `product/checks/POLICY.md` only after the permanent
-adverse trials pass and the owner explicitly accepts the implemented gate
-and the consequence flags. Implementation alone grants no exception. DEL-01-10 identifies the part and paths.
-DEL-01-09 must confirm coverage and mutation on the same comparison.
-Keep the independent examination of the checks before reliance and of
-the exercised product at completion, recording each on its pull request.
+Every pull request has independent review. Keep examination of the checks
+before reliance and of the exercised product at completion. Keep the
+author’s trial and the reviewer’s decisive comparison on the reviewed head.
+The real-window demonstration in §16 remains separate from a trial of the
+runner. A missing decisive test or an untested acceptance criterion blocks
+the pull request that bears on it.
+
+Before merge and on each push to main, verify the complete change with
+the same selection rules. Preserve the affected consumer tests, generated
+outputs, safety, dependencies, permissions, numerical comparisons under
+§15 and adverse controls. Use the installed application where the change
+bears on its behaviour. Run the full suite nightly and on dispatch.
+Read compiler and runtime coverage as evidence of execution, with its
+limits. A reviewer or author may test a specific fault. Neither coverage
+nor an exhaustive mutation run is a condition of merge.
+
+DEL-01-07 defines the time budgets and intervention points. No time
+limit grants a pass. A confirmed material regression blocks wherever
+found. Report incomplete extra work without stopping unrelated changes.
+For missing required evidence on main retry once at that commit, then
+block what it affects until recovered. When its reach is uncertain,
+block every merge except a repair or revert until recovery.
 
 **Open issues the work carries** (no decision asked now):
 
@@ -2481,6 +2493,7 @@ the exercised product at completion, recording each on its pull request.
 | DL-68 | Assign ordinary representation limits in the kernel to DEL-03-15 after DEL-03-12. DEL-03-09 checks the public entry. | HELP_HUMAN under the owner’s delegation of implementation decisions, subject to independent review and passing checks | The original direct entries expose four causes outside the removals. Preserve all earlier attempts and measure immediately when possible. Correct shared kernel causes on the related controls here. Investigate other measured misses before a removal affects them. Scaling and wider intermediate arithmetic serve the ordinary calculations without certification. This adds one step in MOD-03. DEL-03-09 waits for it in that order and retains its existing place in MOD-07. No product limit or release waiver follows. The changes to the account are for the owner to accept. |
 | DL-69 | Measure the available cases and operands of the seven packages without recorded solves. Resolve the diameter at DEL-03-15 and check it publicly at DEL-03-09. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | An absent capture says nothing about whether an input runs. Keep test calculations separate from product combinations. The represented diameter has a unique semicircle when the plane and side are given. Under PRD/CON-09 this supersedes the earlier constructor’s refusal on that example alone. An overlong chord still fails. Preserve all outcomes at transfer and all independent expected values. The owner retains acceptance of the account. |
 | DL-70 | Make the ordinary corrections required by the 29 requests and the 1e80 companions between DEL-03-02 steps (a) and (b). This advances part of DL-68. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | Replacing the number gate alone leaves missing and inaccurate results. Fix each cause once for direct and request entries. Equal concentrated moments can cancel even when distributed loads form unequal end moments. Land independent comparisons of both before changing either calculation. One earlier typed answer fails where source recovery succeeds. Correct the ordinary calculation separately and require exact identity with it across (b). Preserve the original comparison at the base, owner referrals, exact replay through its deletion, recorded results and the order of changes to each part. No expected value, limit or release changes. Acceptance of the account remains with the owner. |
+| DL-71 | Require independent review on every pull request. Keep affected checks before merge and on main, with a separate full suite. Use advisory native coverage, retire compulsory mutation and the custom engines, and review cost and distinct protection together. | Owner approved this direction on 2026-12-19, with implementation through the project’s scope change and independent review process | DL-54 and DL-60 are amended as specified in §19. Preserve CON-01, CON-02, CON-04, DL-66, the owner’s reservations and release checks. An incomplete extra run and a failed required check have different consequences. |
 
 ## 22. Files of this decomposition
 

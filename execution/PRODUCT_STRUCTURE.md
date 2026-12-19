@@ -306,7 +306,7 @@ code land in none.
 | DEL-01-06 | none (removes the earlier version's code, which is outside the new structure) |
 | DEL-01-07 | none (hosted checks and trials) |
 | DEL-01-08 | none (source checks) |
-| DEL-01-09 | none (tests of changed product code) |
+| DEL-01-09 | none (advisory coverage reports) |
 | DEL-01-10 | none (change, ownership and review checks) |
 | DEL-02-01 | none (reference data, the translator, and the list of misses the owner has let stand) |
 | DEL-02-02 | none (reference data) |
@@ -595,18 +595,15 @@ with a defined plane and side from an overlong chord. DEL-03-03 also
 releases nothing. A support held in a test case already gave no movement and no cold load in the earlier
 version, as a locked support does, so its recorded values stay held.
 
-**Checks before phase 2 (DL-54).** DEL-01-10 first supplies the committed
-change, then the comparison for moved source, including the planned
-entry files under DEL-01-01/VER-005. DEL-01-08 uses both for
-source hygiene and installs the pinned parsers. DEL-01-09 can then run
-alongside the rest of DEL-01-10, which reads hygiene findings for the
-review report. DEL-01-07 integrates these checks and exercises them
-together. Complete all four before dependent implementation.
+**Checks for changes (DL-54, amended by DL-71).** DEL-01-10 supplies
+the committed change and the source history for planned moves. DEL-01-08
+uses both for hygiene and informs the review report. DEL-01-02 selects
+tests using the build graph and declared inputs. DEL-01-07 exercises
+the required checks. DEL-01-09 supplies coverage information to reviewers.
 
 Use the complete change for safety, ownership, review and test selection.
-Only hygiene, coverage and mutation compare a verified relocation with
-the original source to identify changed lines (DEL-01-10). Every edit
-still counts. The history, build, generated-file and numerical checks
+Only source hygiene discounts unchanged lines on a verified move. Every
+edit still counts. The history, build, generated-file and numerical checks
 stand, including DEL-03-01's examination of every moved hunk.
 
 **Shared things outside the product.** They are not parts of the product, but
