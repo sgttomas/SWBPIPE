@@ -36,7 +36,9 @@ PASSED = frozenset({"success", "skipped", "neutral"})
 # GitHub's annotation on a job stopped by `timeout-minutes`. Such a job's
 # conclusion is `cancelled`, as for a cancelled run, so the conclusion alone
 # cannot tell the two apart.
-TIMEOUT_ANNOTATION = "exceeded the maximum execution time"
+TIMEOUT_ANNOTATION = re.compile(r"The job has exceeded the maximum execution time of (?:[0-9]+[hms])+")
+ANNOTATION_LIMIT = 100
+STOPPED = frozenset({"cancelled", "timed_out"})
 TRIGGERS = {"schedule": "schedule", "workflow_dispatch": "manual dispatch", "push": "push to main",
             "workflow_run": "completion of a watched workflow"}
 OBSERVER = "main-watch.yml"
@@ -109,7 +111,7 @@ def describe(job: dict, annotations) -> tuple[str, str]:
     after = "" if took is None else f" after {took:.1f} min"
     step_note = f"; failed in step {', '.join(failed_steps)}" if failed_steps else "; no step failed"
     timed_out = conclusion == "timed_out" or any(
-        isinstance(note, dict) and TIMEOUT_ANNOTATION in str(note.get("message")) for note in annotations or [])
+        isinstance(note, dict) and TIMEOUT_ANNOTATION.fullmatch(str(note.get("message"))) for note in annotations or [])
     if timed_out:
         return "timed out", f"timed out{after}: the job reached its time limit{step_note}"
     if conclusion == "cancelled":
@@ -121,9 +123,25 @@ def describe(job: dict, annotations) -> tuple[str, str]:
     return "other", f"ended as {text(conclusion)}{after}{step_note}"
 
 
-def job_lines(jobs: list, annotations_of, link_prefix: str) -> tuple[list[str], Counter]:
-    """One Markdown line per completed job that did not succeed, and a count by kind."""
-    lines, kinds = [], Counter()
+def only_interruption(annotations) -> bool:
+    """A full page could hide more failures. GitHub marks even the time limit as a failure."""
+    if annotations is None or len(annotations) >= ANNOTATION_LIMIT:
+        return False
+    for note in annotations:
+        if not isinstance(note, dict) or not isinstance(note.get("message"), str):
+            return False
+        if note.get("annotation_level") in ("notice", "warning"):
+            continue
+        message = note["message"]
+        if note.get("annotation_level") != "failure" or not (
+                message == "The operation was canceled." or TIMEOUT_ANNOTATION.fullmatch(message)):
+            return False
+    return True
+
+
+def job_lines(jobs: list, annotations_of, link_prefix: str) -> tuple[list[str], Counter, bool]:
+    """Describe unsuccessful jobs and flag stopped jobs that may also have failed."""
+    lines, kinds, investigate = [], Counter(), False
     for job in jobs:
         if not isinstance(job, dict) or job.get("status") != "completed" or job.get("conclusion") in PASSED:
             continue
@@ -133,14 +151,17 @@ def job_lines(jobs: list, annotations_of, link_prefix: str) -> tuple[list[str], 
                 annotations = annotations_of(job)
                 if not isinstance(annotations, list):
                     annotations = None
-            except Exception:  # the reason is detail; its absence is stated in the line
+            except Exception:  # still report the job and keep it blocking
                 annotations = None
         kind, sentence = describe(job, annotations)
+        if job.get("conclusion") in STOPPED and not only_interruption(annotations):
+            sentence += ". Check annotations are incomplete or report another failure. Please investigate"
+            investigate = True
         kinds[kind] += 1
         url = job.get("html_url")
         link = f" ([job]({url}))" if isinstance(url, str) and url.startswith(link_prefix) and not re.search(r"[\s()<>]", url) else ""
         lines.append(f"- {text(job.get('name'))} {sentence}{link}")
-    return lines, kinds
+    return lines, kinds, investigate
 
 
 def merged_pull_request(pulls, sha: str) -> int | None:
@@ -324,30 +345,48 @@ def recorded(writing: dict) -> tuple[str, int, int] | None:
     return (commit.group(1), int(run.group(1)), int(run.group(2))) if commit and run else None
 
 
-def interruption(attempt, jobs):
+def interruption(attempt, jobs, investigate):
     """Classify only a known interruption. A failed test anywhere takes precedence."""
-    if attempt["name"] == WATCHED[OBSERVER]:
+    if investigate or attempt["name"] == WATCHED[OBSERVER]:
         return None
-    stopped = {"cancelled", "timed_out"}
-    incomplete = attempt["conclusion"] in stopped
+    run_stopped = attempt["conclusion"] in STOPPED
+    incomplete = run_stopped
     full = attempt["name"] == "nightly-full-ci"
     verdict = "Full run verdict" if full else "harness"
     aggregate = ("Require every job of the full run to have passed" if full else
                  "Require every job of the route to have run and passed")
+    skipped = []
+    route_stopped = documents = aggregate_failed = False
     for job in jobs:
-        if job.get("status") != "completed" or not isinstance(job.get("steps", []), list):
+        steps = job.get("steps", [])
+        if (job.get("status") != "completed" or not isinstance(steps, list)
+                or not all(isinstance(step, dict) for step in steps)):
             return None
         result = job.get("conclusion")
+        if result == "skipped":
+            skipped.append(job.get("name"))
+        if not full and job.get("name") == "Route and document checks":
+            route_stopped = result in STOPPED
+            documents = result == "success" and any(
+                step.get("name") == "Verify the route and parse changed specifications"
+                and step.get("conclusion") == "success" for step in steps)
         # Why: The final job rejects a cancelled dependency even if no test failed.
         if result == "failure" and job.get("name") == verdict:
-            failed = [step.get("name") for step in job.get("steps", []) if step.get("conclusion") == "failure"]
-            if failed == [aggregate]:
+            failed = [step.get("name") for step in steps if step.get("conclusion") == "failure"]
+            if failed == [aggregate] and all(
+                    step.get("conclusion") in PASSED | {"failure"} for step in steps):
+                aggregate_failed = True
                 continue
-        if result not in PASSED | stopped or any(
-                step.get("conclusion") not in PASSED | stopped for step in job.get("steps", [])):
+        if result not in PASSED | STOPPED or any(
+                step.get("conclusion") not in PASSED | STOPPED for step in steps):
             return None
-        incomplete |= result in stopped
+        incomplete |= result in STOPPED
+    # Each harness job depends on route selection. Only documentation skips the workspace.
+    if skipped and not route_stopped and not (documents and skipped == ["Product workspace"]):
+        return None
     if not incomplete:
+        return None
+    if not run_stopped and not (attempt["conclusion"] == "failure" and aggregate_failed):
         return None
     if attempt["event"] in {"schedule", "workflow_dispatch"}:
         return EXTRA
@@ -398,10 +437,11 @@ def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, st
         # A new watch can supersede a waiting one in its single concurrency group.
         if attempt["name"] == WATCHED[OBSERVER] and conclusion == "cancelled" and not jobs:
             return None
-        kind = interruption(attempt, jobs)
-        lines, kinds = job_lines(
-            jobs, lambda job: api("GET", f"/repos/{repository}/check-runs/{int(job['id'])}/annotations?per_page=50"),
+        lines, kinds, investigate = job_lines(
+            jobs, lambda job: api("GET", f"/repos/{repository}/check-runs/{int(job['id'])}/annotations"
+                                  f"?per_page={ANNOTATION_LIMIT}"),
             f"{server}/{repository}/")
+        kind = interruption(attempt, jobs, investigate)
         if not any(isinstance(job, dict) and job.get("status") == "completed" and job.get("conclusion") != "skipped"
                    for job in jobs):
             notes.append("No job ran: the run ended before any job started.")

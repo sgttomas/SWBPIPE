@@ -312,28 +312,35 @@ approve a merge. Inspect the failed job and its logs before deciding what
 is missing. A timeout never proves a test passed or failed. Keep a real
 failure separate from an incomplete attempt on the same commit.
 
-* A failed test or a possible regression blocks while investigated.
-  Only the labelled repair or revert can proceed on a blocking issue.
-* A stopped extra full run without a failed check is reported separately.
-  The main-first check recognizes the unedited report from GitHub Actions.
-  It still blocks on another failure, incomplete data or an unreadable issue list.
+* For a failed test or suspected regression, disarm every armed PR
+  and investigate. Only the labelled repair or revert can proceed.
+* A time limit or cancellation alone in an extra full run opens an
+  issue. The main-first check recognizes the unedited report from
+  GitHub Actions. A second failure in the same job, unreadable or
+  possibly truncated annotations, an unexplained skip or an unreadable
+  issue list keeps the block. Check the logs for signs of a regression
+  even when the report shows only a timeout.
 * For missing mandatory evidence Agent 0 disarms affected PRs and retries
   the original run once at the same commit. Keep the first outcome visible.
   Check what actually completed before closing the incident. If recovery
   needs a fix, compare the repaired head and cover the missed work, including
   any required comparison ranges. Leave other exposed changes blocked.
-* If a second interruption leaves a provably limited gap, record the
-  affected inputs and consumers, and check the proposed change against them.
-  An unaffected pair requires the reporter’s matching second interruption
-  followed by an unedited comment from the repository owner’s account on
-  that issue. Its first line is `Unaffected BASE_SHA HEAD_SHA` with the
+* If a second interruption leaves a provably limited gap, Agent 0
+  identifies the affected inputs and consumers and checks the proposed
+  change against them. After the reporter records the matching retry,
+  Agent 0 records the assessment in a fresh, unedited comment on the
+  issue using the already authorized repository owner account. GitHub
+  verifies the account. Agent 0 remains responsible for the judgment.
+  The first line is `Unaffected BASE_SHA HEAD_SHA` with the
   full target tip and PR head. Explain the disjoint work on following lines.
   The check requires that decision to be the latest comment, with the
   matching retry still visible among the last ten. A later comment,
   a different revision or another blocker prevents reuse. If the account
-  or the retry cannot be verified, keep the block until recovery. This does not authorize
-  affected work, satisfy a missing test, lift a hold or replace Agent 0’s
-  live check of every open issue and recent run. When in doubt block all.
+  or retry cannot be verified, keep the block until recovery. Rerun the
+  PR check and confirm its decision for the same pair. This does not
+  authorize affected work, satisfy a missing test, lift a hold or replace
+  Agent 0’s live check of every open issue and recent run. When in doubt
+  block all.
 
 ## Time and cost
 

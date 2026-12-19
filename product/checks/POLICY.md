@@ -17,7 +17,7 @@ grounds under its governing authority.
 Use [compiler and runtime coverage](COVERAGE.md) to see where a missing
 test might matter. Look for meaningful assertions even when every line
 ran. A targeted fault can test a disputed assertion. An uncovered line
-alone is advisory. Missing required evidence, a failed required check
+alone is advisory. Missing required evidence, a failed check
 or an untested applicable criterion blocks the change. Follow the
 [standing review and integration rules](../../AGENTS.md), including
 the independent examinations before reliance and at completion.

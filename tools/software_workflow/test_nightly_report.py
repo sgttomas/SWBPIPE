@@ -361,11 +361,12 @@ def test_job_lines_list_only_completed_unsuccessful_jobs_and_survive_unread_anno
         return TIMED_OUT
     jobs = [job("a", "success"), job("b", "skipped"), job("c", None, status="in_progress"), "x",
             job("d `e`\n@f", "failure", [("s", "failure")], job_id=2), job("g", "cancelled", job_id=3), job("h", "cancelled", job_id=4)]
-    lines, kinds = nightly_report.job_lines(jobs, annotations, f"https://github.com/{REPO}/")
+    lines, kinds, investigate = nightly_report.job_lines(jobs, annotations, f"https://github.com/{REPO}/")
     assert [line.split(" ", 2)[1] for line in lines] == ["`d", "`g`", "`h`"]
     # A name cannot leave its code span, so it can neither format nor mention.
     assert lines[0].startswith("- `d 'e' @f` failed in step `s` after 10.5 min ([job](https://github.com/o/r/actions/runs/7/job/2))")
     assert "timed out" in lines[1] and "was cancelled or timed out" in lines[2]
+    assert investigate
     assert kinds == {"failed": 1, "timed out": 1, "cancelled or timed out": 1}
     # A link outside the repository is dropped.
     assert "[job]" not in nightly_report.job_lines([job("d", "failure")], annotations, "https://github.com/other/")[0][0]
@@ -541,8 +542,20 @@ def test_a_required_interruption_needs_the_same_retry_and_an_exact_unaffected_pa
     for wrong in [repeat.replace(A, B), repeat.replace("8/2", "9/2"), repeat.replace("8/2", "8/3"),
                   repeat.replace(nightly_report.REQUIRED, nightly_report.EXTRA)]:
         assert not accepts(gate_issue(wrong), decision)
-    for patch in [{"authorAssociation": "NONE"}, {"lastEditedAt": at(1)}, {"body": f"Unaffected {A} {B}"}]:
+    for association in ("NONE", "MEMBER", "COLLABORATOR", None):
+        assert not accepts(retry, {**decision, "authorAssociation": association})
+    for field in ("author", "lastEditedAt", "authorAssociation", "body"):
+        assert not accepts(retry, {k: v for k, v in decision.items() if k != field})
+    for patch in [{"lastEditedAt": at(1)}, {"body": f"Unaffected {A} {B}"}]:
         assert not accepts(retry, {**decision, **patch})
+    issue = gate_issue(original, comments=[retry, decision])
+    for patch in [{"body": repeat}, {"lastEditedAt": at(1)}, {"author": None}, {"comments": {}}]:
+        assert not gate_decision([{**issue, **patch}])
+    assert not accepts({**retry, "lastEditedAt": at(1)}, decision)
+    assert not accepts(decision, retry)
+    assert not accepts(retry, gate_issue(repeat.replace("8/2", "8/3")), decision)
+    assert not accepts(retry, decision, base=None)
+    assert not accepts(retry, decision, head=None)
     history.runs.append(run(9))
     reconcile(monkeypatch, history)
     assert len(history.issues) == 2
@@ -556,14 +569,15 @@ def test_unknown_job_history_never_identifies_a_supplementary_interruption(monke
     assert not gate_decision([gate_issue(history.issues[0]["body"])])
     for entry in [job("Unit tests", "cancelled", [("Check", "failure")]), job("Unit tests", "unknown"),
                   job("Unit tests", "cancelled", status="in_progress")]:
-        assert nightly_report.interruption(event, [entry]) is None
+        assert nightly_report.interruption(event, [entry], investigate=False) is None
+
 
 def test_ambiguous_or_independent_failure_is_never_an_advisory_timeout(monkeypatch):
     attempt = run(17, "cancelled", workflow="nightly-full-ci", event="schedule")
     stopped = job("Unit tests", "cancelled")
     for label in ("actions/checkout", "Run assertion"):
         broken = job("Full run verdict", "failure", [(label, "failure")])
-        assert nightly_report.interruption(attempt, [stopped, broken]) is None
+        assert nightly_report.interruption(attempt, [stopped, broken], investigate=False) is None
     history = History(runs=[attempt], jobs={(17, 1): [stopped]})
     def short(method, path, payload=None):
         response = history(method, path, payload)
@@ -580,3 +594,55 @@ def test_different_interrupted_required_runs_have_their_own_recovery(monkeypatch
     reconcile(monkeypatch, history)
     assert len(history.issues) == 2
     assert all(nightly_report.REQUIRED in item["body"] for item in history.issues)
+
+
+@pytest.mark.parametrize("annotations,advisory", [
+    (TIMED_OUT, True), (CANCELLED, True), ([], True),
+    (TIMED_OUT + [{"annotation_level": "warning", "message": "Deprecated runtime"}] + CANCELLED, True),
+    (TIMED_OUT + [{"annotation_level": "failure", "message": "Expected MPa but found psi"}], False),
+    ([{"annotation_level": "failure", "message": "Assertion failed: exceeded the maximum execution time"}], False),
+    (None, False), ({}, False), ([{}], False), ([None], False), (CANCELLED * 100, False),
+])
+def test_only_an_interruption_without_another_failure_is_advisory(monkeypatch, annotations, advisory):
+    class WithAnnotations(History):
+        def __call__(self, method, path, payload=None):
+            response = super().__call__(method, path, payload)
+            if "/annotations?" in path:
+                if annotations is None:
+                    raise OSError("unavailable")
+                return annotations
+            return response
+
+    attempt = run(17, "cancelled", workflow="nightly-full-ci", event="schedule")
+    stopped = job("Unit tests", "cancelled", [("Compare units", "cancelled")])
+    aggregate = job("Full run verdict", "failure", [("Require every job of the full run to have passed", "failure")])
+    history = WithAnnotations(runs=[attempt], jobs={(17, 1): [stopped, aggregate]})
+    reconcile(monkeypatch, history)
+    assert sum("/annotations?" in url for url in history.reads) == 1
+    issue, = history.issues
+    assert gate_decision([gate_issue(issue["body"])]) is advisory
+    assert (nightly_report.EXTRA in issue["body"]) is advisory
+    if annotations == TIMED_OUT:
+        assert "timed out" in issue["body"]
+    if not advisory:
+        assert "investigate" in issue["body"]
+
+
+def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch):
+    event = run(1, "cancelled", workflow="nightly-full-ci", event="schedule")
+    halted = job("Unit tests", "cancelled")
+    skipped = job("Safety scans and Python syntax", "skipped")
+    for attempt, jobs, expected in [
+        (event, [halted, skipped], None),
+        ({**event, "conclusion": "failure"}, [halted], None),
+        (run(1, "cancelled"), [halted, skipped], None),
+        (run(1, "cancelled"), [job("Route and document checks", "cancelled"), skipped], nightly_report.REQUIRED),
+        (run(1, "cancelled"), [job("Route and document checks", "success", [
+            ("Verify the route and parse changed specifications", "success")]),
+            halted, job("Product workspace", "skipped")], nightly_report.REQUIRED),
+    ]:
+        history = History(runs=[attempt], jobs={(1, 1): jobs})
+        reconcile(monkeypatch, history)
+        issue, = history.issues
+        assert nightly_report.disposition(issue) == expected
+        assert not gate_decision([gate_issue(issue["body"])])

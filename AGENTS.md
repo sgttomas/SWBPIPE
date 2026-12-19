@@ -137,7 +137,7 @@ Examine the behaviour and the tests that would detect a wrong result.
 Use native coverage where available and identify what it misses.
 A coverage gap alone is advisory. An author or reviewer may challenge
 a test with a specific fault. No routine mutation run is required.
-A failed required check, a missing decisive test or an untested acceptance
+A failed check, a missing decisive test or an untested acceptance
 criterion blocks the pull request that bears on it. A timeout never passes.
 Complete every required examination before merging or arming.
 
@@ -186,10 +186,11 @@ the open `nightly` issues and the latest runs of `main`. Preserve the
 outcome of every attempt. A confirmed regression anywhere stops all
 merges and arming except its repair or revert. Treat a failed test,
 reported violation or unexplained crash the same way while investigating.
-Disarm all affected pull requests, including those depending on them.
+Disarm every armed pull request.
 
-If required evidence is missing, block affected work immediately. Block
-all when its reach is uncertain. Agent 0 retries once on the same commit.
+If required evidence is missing, immediately block and disarm affected
+pull requests and those that depend on them. Block and disarm all when
+its reach is uncertain. Agent 0 retries once on the same commit.
 If still missing, diagnose the cause and record the exposure on the issue.
 Keep exposed work blocked until the missing checks, inputs and comparison
 are recovered. An unrelated green run cannot supply them. A reviewed repair
@@ -198,11 +199,12 @@ run alone needs an issue and creates no merge block. Judge each check by
 its obligation and result regardless of schedule. All release checks remain due.
 
 Follow [the incident procedure](product/checks/README.md#recovering-evidence-on-main)
-when a second interruption has limited reach. Record why the exact PR
-base and head are unaffected on the incident before relying on that
-distinction. The live check requires a report of the same-commit retry
-and an unedited assessment from the repository owner’s account. This
-records limited impact only. It cannot waive a test or clear a failure.
+when a second interruption has limited reach. Agent 0 determines the
+impact and records why the exact PR base and head are unaffected on
+the incident. The live check verifies the same-commit retry and the
+repository owner account used to record the assessment. Use only
+existing authority. This neither requires personal sign-off from the
+owner nor authorizes a waiver, risk acceptance or release of a hold.
 
 Where a change merged to `main` since a pull request's base touched the same
 numerical, storage or permission module, the pull request takes `main`, and
