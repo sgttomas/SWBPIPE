@@ -1,5 +1,5 @@
 id: DEL-01-09
-name: Coverage and mutation on changed product code
+name: Advisory coverage for independent review
 code_paths:
   - product/checks/assurance.py
   - product/checks/assurance_*.py
@@ -13,43 +13,17 @@ code_paths:
 needs:
   - from: DEL-01-10
     condition: >-
-      Use the shared reader and line comparison (OUT-001, OUT-003, AC-001, AC-006)
-      and their effective base, paths, adjusted changed line numbers and move
-      report. For the ordinary code exception use the completed classification
-      of the raw change (OUT-002, AC-005) on those same revisions.
-  - from: DEL-01-08
-    condition: >-
-      Install the same hash-pinned parser inputs (AC-005) before coverage,
-      mutation or their regression tests. No separate helper workspace is
-      required.
+      Identify the committed pair and files through the shared change reader
+      and ownership inventory (AC-001, AC-002). Report their identity with
+      the measurement. The review obligation is unconditional.
   - from: DEL-01-01
     condition: >-
-      Run disposable product changes under the locked native and window workspaces
-      (AC-002 to AC-004), with their normal build and test tools.
+      Use the locked native and window workspaces and their normal tools
+      (AC-002 to AC-004). Keep measurements out of the required verdict.
   - from: DEL-01-02
     condition: >-
-      Run the tests selected for the changed units and consumers (AC-001 to
-      AC-003), including the checks of the checks when applicable, using
-      the shared result readers. For a changed window source, per-file
-      counts from the full successful Node run may identify a group to
-      try first on mutations. Require the same files and passing counts
-      in a separate unmodified run taking at most 20 seconds and at most
-      half the mutation time limit. A pass on a mutation continues to
-      the original plan. Use the shared Cargo commands. Keep each package's
-      configured profile in every full run. For mutation, a package can
-      also name default integration tests it supports at level 0. Try a
-      changed quick group at level 0 only if every target in it is named
-      and the same command has passed on the unmodified source within the
-      quick test limits, with matching target names and passing counts.
-      A pass on a mutation continues to the configured commands. After the
-      default shortcuts, the next mutation of the same Rust file may try
-      the all-features target that detected the preceding mutation in that
-      file. Use only the changed package's library or changed integration
-      tests at the configured profile. Require the same target and passing
-      count in a separate unmodified run, with both measurements within
-      the quick test limits. A pass continues to the full plan. In every
-      run admit no ignored test but the registered inherited exclusions
-      (REQ-001).
+      Identify the measured tests within the affected units and consumers
+      (AC-001 to AC-003). The required tests run independently of coverage.
   - from: DEL-01-03
     condition: >-
       Locate product code by the independent roots and the separate
@@ -57,4 +31,4 @@ needs:
   - from: doc:execution/PRODUCT_STRUCTURE.md#13
     condition: >-
       The authoritative parts, roots, outside locations and active departures
-      determine the population independent of what the tests observed.
+      distinguish product sources from tooling and reference data.

@@ -51,10 +51,9 @@ needs:
       to AC-005).
   - from: DEL-01-09
     condition: >-
-      Run coverage, mutation and their Rust and TypeScript trials on the revisions
-      and events specified in AC-001 to AC-005. Preserve the distinction between
-      inapplicable checks and success. Only matching coverage and mutation
-      results can support the ordinary code exception.
+      Keep the advisory reports of AC-001 to AC-003 separate from required
+      outcomes. Readers distinguish missing measurements from test failures.
+    gating: false
   - from: DEL-01-10
     condition: >-
       Use the raw change for safety and review and include the move trials
@@ -63,6 +62,6 @@ needs:
       including multiple reasons for a path (AC-001 to AC-005).
   - from: doc:AGENTS.md
     condition: >-
-      Exercise the review exception in product/checks/POLICY.md. Retain all
-      required reviews, the failing-main response, standing Git boundaries
-      and owner reservations.
+      Require independent review on every pull request. Retain the
+      main-first response under DL-71, standing Git boundaries and owner
+      reservations. Use the approved budgets for escalation only.
