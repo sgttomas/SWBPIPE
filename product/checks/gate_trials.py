@@ -13,7 +13,7 @@ TRIALS = (
     "product/checks/test_safeguards_wording.py",
     "product/checks/test_gate_trials.py",
     "product/checks/test_rust_inputs.py",
-    "product/checks/test_policy.py::test_ordinary_requires_one_established_module_and_no_other_change",
+    "product/checks/test_policy.py::test_independent_review_includes_internal_changes_and_companion_tests",
     "product/checks/test_lineage.py",
     "product/checks/test_planned_moves.py",
     "product/checks/test_thin_trial.py",
@@ -25,9 +25,10 @@ TRIALS = (
     "product/checks/test_selection.py::test_unclassified_changes_do_not_drop_tests",
     "product/checks/test_verdict.py",
     "product/checks/test_inherited.py",
-    "product/checks/test_assurance_throughput.py",
+    "product/checks/test_cargo_profiles.py",
+    "product/checks/test_desktop_assets.py",
+    "product/checks/test_export.py",
     "tools/software_workflow/test_hosted_ci_workflows.py",
-    "tools/software_workflow/test_assurance_outputs.py",
     "tools/software_workflow/test_documentation_ci.py::test_aggregate_requires_classification_and_exact_route_job_states",
     "tools/software_workflow/test_documentation_ci.py::test_document_input_runs_exactly_its_reader_and_holds_the_verdict",
     "tools/software_workflow/test_documentation_ci.py::test_the_real_guard_rejects_a_runnable_specification",
@@ -38,10 +39,8 @@ TRIALS = (
     "tools/software_workflow/test_repository_checks.py::test_the_regressions_are_one_pytest_run_of_every_target",
     "tools/software_workflow/test_repository_checks.py::test_a_changed_prd_fails_first_on_every_route_and_event",
     "tools/software_workflow/test_nightly_report.py::test_the_verdict_step_fails_the_run_unless_it_passed",
-    "tools/software_workflow/test_nightly_report.py::test_mutation_failure_on_first_commit_of_push_reaches_main_report",
+    "tools/software_workflow/test_nightly_report.py::test_failing_check_on_first_commit_of_push_reaches_main_report",
 )
-ASSURANCE = {f"{language}_{kind}" for language in ("rust", "typescript")
-             for kind in ("line", "branch", "mutation")}
 
 
 def selected(paths: set[str] | None) -> bool:
@@ -83,14 +82,6 @@ def plan(root, event, base, head):
     return head, selected(paths)
 
 
-def require_assurance(counts):
-    if not isinstance(counts, dict) or not ASSURANCE.issubset(counts):
-        raise ValueError("missing coverage or mutation trial")
-    for name, count in counts.items():
-        if type(count) is not int or count <= 0:
-            raise ValueError(f"no passing trial for {name}")
-
-
 def pytest_collection_finish(session):
     import pytest
 
@@ -103,18 +94,9 @@ def pytest_collection_finish(session):
         raise pytest.UsageError(f"missing gate trials: {sorted(missing)}")
 
 
-def controls(root: Path) -> None:
-    from . import test_assurance_trials
-
-    counts = test_assurance_trials.drill(root)
-    require_assurance(counts)
-    print("Coverage and mutation controls:", counts)
-
-
 def drill(root: Path) -> None:
     verdict.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                  "-p", "product.checks.gate_trials", *TRIALS], root, "pytest")
-    controls(root)
 
 
 def main() -> int:

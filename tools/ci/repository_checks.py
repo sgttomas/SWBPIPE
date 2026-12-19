@@ -57,7 +57,6 @@ REGRESSION_TARGETS = (
     "tools/software_workflow/test_documentation_ci.py",
     "tools/software_workflow/test_hosted_ci.py",
     "tools/software_workflow/test_hosted_ci_workflows.py",
-    "tools/software_workflow/test_assurance_outputs.py",
     "tools/software_workflow/test_main_first.py",
     "tools/software_workflow/test_nightly_report.py",
     "tools/software_workflow/test_repository_checks.py",

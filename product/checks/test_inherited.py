@@ -6,7 +6,6 @@ import subprocess
 import pytest
 
 from product.checks import inherited, structure, verdict
-from product.checks.assurance_run import Commands, killed
 
 ROOT = Path(__file__).resolve().parents[2]
 REASON = "measured only on request"
@@ -247,54 +246,10 @@ def test_real_cargo_run(tmp_path, monkeypatch):
         verdict.run(command, crate, "cargo")
 
 
-def test_mutant_report_admits_only_the_failing_harness_exclusions(tmp_path):
-    crate = tmp_path / "crate"
-    crate.mkdir()
-    cargo_crate(crate, PASSING.replace("fn pass() {}", "fn check() { assert_eq!(1, 2); }"))
-    result = Commands().run(crate, ["cargo", "test", "--offline", "--lib"])
-    assert result.returncode == 101
-    assert killed(result, "cargo", {("src/lib.rs", "long_census"): REASON})
-    for admitted in (None, {("src/lib.rs", "long_census"): "other"}, {("tests/x.rs", "long_census"): REASON},
-                     {("src/lib.rs", "long_census"): REASON, ("src/lib.rs", "absent"): REASON}):
-        with pytest.raises(ValueError, match="no valid test outcome"):
-            killed(result, "cargo", admitted)
-
-
 def test_command_package_is_unambiguous():
     assert inherited.package(["cargo", "test", "-p", "a"]) == "a"
     assert inherited.package(["cargo", "test", "-p", "a", "-p", "b"]) is None
     assert inherited.package(["cargo", "test"]) is None
-
-
-def mutant_report(tmp_path, lib, integration):
-    crate = tmp_path / "crate"
-    crate.mkdir()
-    cargo_crate(crate, lib)
-    (crate / "tests").mkdir()
-    (crate / "tests/t.rs").write_text(integration)
-    result = Commands().run(crate, ["cargo", "test", "--offline"])
-    assert result.returncode == 101
-    return result
-
-
-def test_a_detection_still_requires_every_earlier_harness_in_full(tmp_path):
-    failing = "#[test] fn fails() { assert_eq!(1, 2); }\n"
-    result = mutant_report(tmp_path, '#[test] fn ok() {}\n#[test] #[ignore = "unregistered"] fn sneaky() {}\n', failing)
-    with pytest.raises(ValueError, match="no valid test outcome"):
-        killed(result, "cargo", {})
-    assert killed(result, "cargo", {("src/lib.rs", "sneaky"): "unregistered"})
-    with pytest.raises(ValueError, match="no valid test outcome"):
-        killed(result, "cargo", {("src/lib.rs", "sneaky"): "unregistered", ("src/lib.rs", "absent"): "r"})
-
-
-def test_a_failing_harness_cannot_borrow_another_harness_s_exclusion(tmp_path):
-    shared = f'#[test]\n#[ignore = "{REASON}"]\nfn shared_name() {{}}\n'
-    result = mutant_report(tmp_path, shared, '#[test] fn fails() { assert_eq!(1, 2); }\n'
-                                             '#[test] #[ignore = "wrong"] fn other() {}\n')
-    admitted = {("src/lib.rs", "shared_name"): REASON, ("tests/t.rs", "shared_name"): REASON}
-    with pytest.raises(ValueError, match="no valid test outcome"):
-        killed(result, "cargo", admitted)
-    assert killed(result, "cargo", {("src/lib.rs", "shared_name"): REASON, ("tests/t.rs", "other"): "wrong"})
 
 
 @pytest.mark.parametrize("extra", [

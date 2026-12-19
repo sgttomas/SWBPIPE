@@ -53,7 +53,7 @@ def native_graph(product: Path, *, detached=None) -> dict[str, set[str]]:
         path = Path(p["manifest_path"]).resolve().parent
         if p["id"] in data["workspace_members"]:
             rust_inputs.targets(product.resolve(), path, p, detached=detached)
-            cargo_profiles(p)
+            test_optimised(p)
             roots[p["id"]] = path.relative_to(product.resolve()).as_posix()
         elif order.is_engine(p["name"], p.get("source")):
             roots[p["id"]] = order.ENGINE
@@ -74,27 +74,15 @@ OPTIMISED = ("--config", "profile.test.opt-level=2")
 ORDINARY = ("--config", "profile.test.opt-level=0")
 
 
-def cargo_profiles(package: dict) -> tuple[bool, frozenset[str]]:
-    """Read the full profile and any integration tests also supported at level 0."""
+def test_optimised(package: dict) -> bool:
     metadata = package.get("metadata")
     if metadata is None:
-        return True, frozenset()
+        return True
     declared = metadata.get("swbpipe", {}) if isinstance(metadata, dict) else None
-    allowed = {"test-optimised", "ordinary-rebuild"}
-    if not isinstance(declared, dict) or set(declared) - allowed or type(declared.get("test-optimised", True)) is not bool:
+    if (not isinstance(declared, dict) or set(declared) - {"test-optimised"}
+            or type(declared.get("test-optimised", True)) is not bool):
         raise ValueError(f"{package['name']}: unknown package.metadata.swbpipe setting {declared!r}")
-    optimised = declared.get("test-optimised", True)
-    names = declared.get("ordinary-rebuild", [])
-    if (not isinstance(names, list) or any(not isinstance(name, str) or not name for name in names)
-            or len(set(names)) != len(names) or ("ordinary-rebuild" in declared and (not names or not optimised))):
-        raise ValueError(f"{package['name']}: invalid ordinary-rebuild setting {names!r}")
-    # Why: Only Cargo's resolved metadata includes the target names, kinds and feature requirements.
-    if names and "targets" in package:
-        tests = {t["name"] for t in package["targets"] if t["kind"] == ["test"] and t["test"]
-                 and not t.get("required-features")}
-        if unknown := set(names) - tests:
-            raise ValueError(f"{package['name']}: ordinary-rebuild needs default integration tests: {sorted(unknown)}")
-    return optimised, frozenset(names)
+    return declared.get("test-optimised", True)
 
 
 def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[str]]:
@@ -105,8 +93,7 @@ def cargo_tests(product: Path, unit: str, *, all_features: bool) -> list[list[st
     """
     manifest = tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8"))
     package = manifest["package"]
-    optimised, _ = cargo_profiles(package)
-    profile = [*CHECKED, *(OPTIMISED if optimised else ORDINARY)]
+    profile = [*CHECKED, *(OPTIMISED if test_optimised(package) else ORDINARY)]
     command = ["cargo", "test", "--locked", "-p", package["name"], *profile]
     commands = [command]
     # Why: Cargo skips targets with required features in a default build.

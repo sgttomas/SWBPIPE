@@ -100,26 +100,12 @@ def test_selection_includes_each_consumer_and_no_unrelated_unit(monkeypatch):
         verify()
 
 
-@pytest.mark.parametrize("control", sorted(gate_trials.ASSURANCE))
-def test_coverage_and_mutation_must_each_have_evidence(control):
-    counts = dict.fromkeys(gate_trials.ASSURANCE, 1)
-    gate_trials.require_assurance(counts)
-    for missing in (0, -1, None, True):
-        with pytest.raises(ValueError, match=control):
-            gate_trials.require_assurance({**counts, control: missing})
-    del counts[control]
-    with pytest.raises(ValueError, match="missing"):
-        gate_trials.require_assurance(counts)
-
-
 def test_drill_runs_every_required_suite_and_target(monkeypatch):
-    from product.checks import test_assurance_trials
-
     required = {
         "test_safeguards.py", "test_safeguards_wording.py",
-        "test_inherited.py", "test_assurance_throughput.py", "test_assurance_outputs.py",
+        "test_inherited.py", "test_cargo_profiles.py", "test_desktop_assets.py", "test_export.py",
         "test_rust_inputs.py", "test_gate_trials.py", "test_lineage.py", "test_planned_moves.py", "test_thin_trial.py",
-        "test_ordinary_requires_one_established_module_and_no_other_change",
+        "test_independent_review_includes_internal_changes_and_companion_tests",
         "test_warrants.py", "test_verdict.py", "test_hosted_ci_workflows.py", "test_main_first.py",
         "test_run_record_leaks.py", "test_resolved_reverse_edge_even_if_renamed_or_test_only",
         "test_combined_graph_checks_declared_and_undeclared_imports",
@@ -129,11 +115,10 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
         "test_a_rename_is_routed_by_both_of_its_paths", "test_the_steps_run_in_the_route_s_order_with_their_names_and_output_files",
         "test_the_regressions_are_one_pytest_run_of_every_target",
         "test_a_changed_prd_fails_first_on_every_route_and_event", "test_the_verdict_step_fails_the_run_unless_it_passed",
-        "test_mutation_failure_on_first_commit_of_push_reaches_main_report",
+        "test_failing_check_on_first_commit_of_push_reaches_main_report",
     }
     calls = []
     monkeypatch.setattr(gate_trials.verdict, "run", lambda command, root, kind: calls.append(command))
-    monkeypatch.setattr(test_assurance_trials, "drill", lambda root: dict.fromkeys(gate_trials.ASSURANCE, 1))
     gate_trials.drill(ROOT)
     [command] = calls
 
@@ -154,8 +139,8 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     ".github/workflows/required.yml", ".github/actions/test/action.yml", "tools/ci/repository_checks.py",
     "tools/validation/execution_boundary.py", "tools/software_workflow/documentation_ci.py",
     "product/checks/hygiene.py", "product/checks/hygiene-requirements.txt", "product/checks/outside.json",
-    "product/checks/assurance.py", "product/checks/changeset.py", "product/checks/policy.py",
-    "tools/software_workflow/assurance_outputs.py",
+    "product/checks/desktop_assets.py", "product/checks/changeset.py", "product/checks/policy.py",
+    "tools/software_workflow/reader_outputs.py",
     "product/checks/selection.py", "product/checks/gate_trials.py", "product/reference/swbpipe-checks.json",
     "execution/PRODUCT_STRUCTURE.md", "AGENTS.md", "software-workflow.json",
     "execution/PKG-01/DEL-01-02/ScopeOfWork.md", "execution/PKG-01/DEL-01-02/deliverable.yaml",
@@ -167,8 +152,8 @@ def test_gate_input_runs_the_drill(path):
     assert not gate_trials.selected({"product/app/index.ts"})
 
 
-def test_typescript_helper_edit_selects_the_drill_and_check_tests(tmp_path):
-    path = "product/checks/assurance_types.mjs"
+def test_window_helper_edit_selects_the_drill_and_check_tests(tmp_path):
+    path = "product/checks/node-reporter.mjs"
     git(tmp_path, "init", "-q")
     helper = tmp_path / path
     helper.parent.mkdir(parents=True)
@@ -178,7 +163,7 @@ def test_typescript_helper_edit_selects_the_drill_and_check_tests(tmp_path):
     base = revision(tmp_path)
     helper.write_text("export const value = 2;\n")
     git(tmp_path, "commit", "-qam", "edit helper")
-    for event in ("pull_request", "merge_group"):
+    for event in ("pull_request", "merge_group", "push"):
         head, required = gate_trials.plan(tmp_path, event, base, "HEAD")
         assert required and head == revision(tmp_path)
         _, paths = selection.candidate(tmp_path, event, base, head)
@@ -208,9 +193,9 @@ def test_change_to_drill_cannot_route_itself_away(tmp_path):
             gate_trials.plan(tmp_path, event, base, base)
     (tmp_path / "README.md").write_text("Read me.\n")
     git(tmp_path, "commit", "-qam", "text")
-    for event in ("pull_request", "merge_group"):
+    for event in ("pull_request", "merge_group", "push"):
         assert not gate_trials.plan(tmp_path, event, "HEAD^", "HEAD")[1]
-    for event in ("push", "schedule", "workflow_dispatch"):
+    for event in ("schedule", "workflow_dispatch"):
         assert gate_trials.plan(tmp_path, event, "HEAD^", "HEAD")[1]
 
 
@@ -484,7 +469,7 @@ def test_review_report_on_committed_changes(candidate):
     clean = json.loads(result.stdout)
     assert_triggers(clean, base, head, set())
     assert clean["triggers"] == []
-    assert clean["ordinary_candidate"] is None
+    assert "ordinary_candidate" not in clean
 
     scope = "execution/PKG-01/DEL-01-02/ScopeOfWork.md"
     kernel = "product/crates/solver-kernel/src/lib.rs"
@@ -507,7 +492,7 @@ def test_review_report_on_committed_changes(candidate):
         report = json.loads(result.stdout)
         required = [(number, path, reason) for number, reason in expected]
         assert_triggers(report, base, head, required)
-        assert report["ordinary_candidate"] is None
+        assert "ordinary_candidate" not in report
         for number, reason in expected:
             remaining = [entry for entry in report["triggers"]
                          if not (entry["trigger"] == number and reason in entry["reason"])]
@@ -621,16 +606,16 @@ def test_full_collection_must_cover_every_trial_selector(monkeypatch):
 
 
 @pytest.mark.parametrize("path, expected", [
-    (None, ["regressions", "controls"]),
-    ("product/checks/selection.py", ["regressions", "controls"]),
-    ("product/reference/unclassified.input", ["regressions", "controls"]),
-    ("docs/PRD.md", ["trials", "controls"]),
-    ("product/app/package.json", ["trials", "controls", "workspace"]),
+    (None, ["regressions"]),
+    ("product/checks/selection.py", ["regressions"]),
+    ("product/reference/unclassified.input", ["regressions"]),
+    ("docs/PRD.md", ["trials"]),
+    ("product/app/package.json", ["trials", "workspace"]),
     ("product/app/index.ts", ["workspace"]),
     ("docs/note.md", []),
 ])
 def test_external_command_runs_each_required_suite_once(path, expected, monkeypatch):
-    from product.checks import change, test_assurance_trials
+    from product.checks import change
 
     calls = []
     paths = {path} if path else None
@@ -660,33 +645,21 @@ def test_external_command_runs_each_required_suite_once(path, expected, monkeypa
             assert argv[-1].startswith("tools/software_workflow/test_crate_check.py")
             calls.append("workspace")
 
-    def control(root):
-        calls.append("controls")
-        return dict.fromkeys(gate_trials.ASSURANCE, 1)
-
     monkeypatch.setattr(change.verdict, "run", observe)
-    monkeypatch.setattr(test_assurance_trials, "drill", control)
     for event, base in events:
         calls.clear()
         monkeypatch.setattr(sys, "argv", [*command, "--event", event, "--base", base])
         change.main()
         assert calls == expected
-    if "controls" in expected:
-        monkeypatch.setattr(test_assurance_trials, "drill", lambda root: {})
-        with pytest.raises(ValueError, match="missing coverage"):
-            change.main()
 
 
 def test_standalone_drill_refuses_an_empty_control_file(tmp_path, monkeypatch):
-    from product.checks import test_assurance_trials
-
     for target in gate_trials.TRIALS:
         path, _, function = target.partition("::")
         file = tmp_path / path
         file.parent.mkdir(parents=True, exist_ok=True)
         with file.open("a") as output:
             output.write(f"def {function or 'test_present'}(): pass\n")
-    monkeypatch.setattr(test_assurance_trials, "drill", lambda root: dict.fromkeys(gate_trials.ASSURANCE, 1))
     gate_trials.drill(tmp_path)
     (tmp_path / "product/checks/test_warrants.py").write_text("")
 

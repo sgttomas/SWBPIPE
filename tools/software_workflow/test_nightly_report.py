@@ -7,7 +7,6 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 import nightly_report
-from test_assurance_outputs import PARTS, copy_publisher, outputs as assurance_reports
 
 A, B = "a" * 40, "b" * 40
 REPO = "o/r"
@@ -47,10 +46,9 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     complete = needs()
-    complete["assurance"]["outputs"] = assurance_reports("schedule")
-    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:" + "e" * 64}
+    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:selected:" + "e" * 64}
     complete["declarations"]["outputs"] = {
-        part: f"{part}:{A}:{B}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        part: f"{part}:{A}:{B}:selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
     }
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
@@ -411,93 +409,67 @@ def test_a_marker_in_another_commit_s_issue_or_an_issue_by_someone_else_does_not
     assert history.writes == []
 
 
-def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, monkeypatch):
+def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, monkeypatch):
     import os
     from pathlib import Path
-    import shutil
     import subprocess
 
     import yaml
-    from product.checks import test_assurance_trials as trial
+    from product.checks import selection
+    from product.checks.test_lineage import git, save, write
     from tools.ci import main_first
 
     root = Path(__file__).resolve().parents[2]
     workflow = yaml.load((root / ".github/workflows/governance-harness.yml").read_bytes(), Loader=yaml.BaseLoader)
     jobs = workflow["jobs"]
-    assurance = jobs["assurance"]
-    assert "env" not in assurance
-    [step] = [s for s in assurance["steps"] if "product.checks.assurance " in s.get("run", "")]
-    assert step["env"] == {"EVENT": "${{ github.event_name }}", "GIT_NO_LAZY_FETCH": "1",
-                           "ASSURANCE_PART": "${{ matrix.part }}"}
     assert workflow["env"]["BASE_SHA"].endswith("|| github.event.before }}")
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "RUSTUP_HOME", "CARGO_HOME", "TMPDIR") if k in os.environ}
-    env.update(EVENT="push", GIT_NO_LAZY_FETCH=step["env"]["GIT_NO_LAZY_FETCH"])
-    base = trial.seed(root, tmp_path)
-    copy_publisher(root, tmp_path)
-    shutil.copytree(root / "product/checks", tmp_path / "product/checks", dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("__pycache__", "node_modules", "target", "dist"))
-    earlier = trial.fixture(tmp_path, "mutation")
-    (tmp_path / "README.md").write_text("Second commit\n")
-    head = trial.commit(tmp_path)
+    git(tmp_path, "init", "-q")
+    write(tmp_path, "README.md", b"old")
+    base = save(tmp_path)
+    path = "product/crates/units/src/lib.rs"
+    write(tmp_path, path, b"pub fn amount() -> u8 { 40 }")
+    earlier = save(tmp_path)
+    write(tmp_path, "README.md", b"later")
+    head = save(tmp_path)
+    check = selection.Check("numerical-comparison", "read.json", ("verify",), ("product/crates/units/**",))
 
-    def check(before):
-        from tempfile import TemporaryDirectory
-        outputs, errors = {}, []
-        with TemporaryDirectory() as folder:
-            for part in PARTS:
-                output = Path(folder) / part
-                result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, text=True,
-                                        env={**env, "BASE_SHA": before, "HEAD_SHA": head, "ASSURANCE_PART": part,
-                                             "GITHUB_OUTPUT": str(output)}, capture_output=True)
-                if result.returncode:
-                    assert "survivor" in result.stderr and not output.exists(), result.stderr
-                    errors.append(result.stderr)
-                else:
-                    [line] = output.read_text().splitlines()
-                    key, value = line.split("=", 1)
-                    assert key == part and json.loads(value)["part"] == part
-                    outputs[part] = value
-                if before == earlier:
-                    assert result.returncode == 0, result.stderr
-                    assert json.loads(result.stdout)["mode"] == "not-applicable"
-        return outputs, "\n".join(errors)
+    def plan(before):
+        previous, paths = selection.candidate(tmp_path, "push", before, head)
+        assert previous == before
+        return selection.select({"crates/units": set()}, [check], {path}, paths, locations=set())
 
-    last_only, errors = check(earlier)
-    assert not errors and set(last_only) == set(PARTS)
-    full, errors = check(base)
-    assert "product/crates/units/" in errors and "product/window/tables/" in errors
-    assert len(full) < len(PARTS)
+    assert plan(base).checks == (check,) and plan(base).units == {"crates/units"}
+    assert not plan(earlier).checks and not plan(earlier).units
     results = {name: {"result": "success"} for name in jobs["harness"]["needs"]}
     results["changes"]["outputs"] = {"mode": "product"}
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
-    def verdict(before, reports):
-        # Why: The last commit alone and the full push have different starting revisions.
-        results["readers"]["outputs"] = {"checks": f"checks:{before}:{head}:" + "e" * 64}
+    def verdict(before, selected=True):
+        record = f"{before}:{head}:selected:" + "e" * 64
+        results["readers"]["outputs"] = {"checks": "checks:" + record}
         results["declarations"]["outputs"] = {
-            part: f"{part}:{before}:{head}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+            part: f"{part}:{record}" for part in ("native", "reference", "window", "panels")
         }
-        results["assurance"]["outputs"] = reports
         results["numerical"]["outputs"] = {
-            kind + "_" + side: f"{side}:{before}:{head}:" + value
+            kind + "_" + side: f"{side}:{before}:{head}:" + (value if selected else "not-selected")
             for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
         }
         return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
-                              env={**env, "HEAD_SHA": head, "BASE_SHA": before, "GITHUB_EVENT_NAME": "push",
+                              env={**os.environ, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "push",
                                    "RESULTS": json.dumps(results)}, capture_output=True).returncode
 
-    assert verdict(earlier, last_only) == 0
-    assert verdict(base, last_only) == 1
-    assert verdict(base, full) == 1
-    results["assurance"]["result"] = "failure"
-    assert verdict(earlier, last_only) == 1
-    assert verdict(base, full) == 1
-    failed = job(assurance["name"], "failure", [(step["name"], "failure")])
+    assert verdict(base) == 0
+    assert verdict(earlier) == 1
+    assert verdict(base, selected=False) == 1
+    results["numerical"]["result"] = "failure"
+    assert verdict(base) == 1
+    step = jobs["numerical"]["steps"][-1]
+    failed = job("Numerical change and independent references (comparison)", "failure", [(step["name"], "failure")])
     history = History(runs=[run(9, sha=head)], jobs={(9, 1): [failed]})
     reconcile(monkeypatch, history)
     [(path, payload)] = history.writes
     assert path == "/repos/o/r/issues" and payload["labels"] == ["nightly"]
-    assert head in payload["body"] and step["name"] in payload["body"] and assurance["name"] in payload["body"]
+    assert head in payload["body"] and step["name"] in payload["body"] and "Numerical change" in payload["body"]
     issue = {"number": history.issues[0]["number"], "title": payload["title"]}
     labels = {"totalCount": 0, "nodes": []}
     answer = {"data": {"repository": {

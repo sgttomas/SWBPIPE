@@ -111,8 +111,6 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
             checks = ()
         else:
             verdict.run(command, root, "pytest")
-        if trials:
-            gate_trials.controls(root)
     elif trials:
         gate_trials.drill(root)
     focused = ([selected.workspace_target] if selected.workspace_target else []) + list(selected.register_targets)
@@ -239,7 +237,8 @@ def main():
     if required:
         print(f"Gate trials passed at {head}")
     if args.reader_part:
-        reader_outputs.publish(args.reader_part, base, head, digest)
+        reader_outputs.publish(args.reader_part, base, head, digest,
+                               numerical=any(check.id == NUMERICAL for check in selected.checks))
 
 
 if __name__ == "__main__":
