@@ -614,6 +614,69 @@ def test_crossed_history_traces_a_rename_against_an_independent_removal(repo, bi
     assert observed(inspect(binary, base)) == expected
 
 
+def test_crossed_merges_reuse_the_raw_diff_but_examine_every_restoration(repo, binary, monkeypatch):
+    root, _ = repo
+    start = save(root, "before", b"OPS_SYNTHETIC_" + b"PROTECTED_TABLE")
+    (root / "before").unlink()
+    left = save(root, "left", b"ordinary")
+    git(root, "switch", "--detach", "-q", start)
+    right = save(root, "right", b"ordinary")
+    git(root, "mv", "before", "after")
+    renamed = save(root)
+    later = save(root, "extra", b"ordinary")
+    base = merge_tree(root, left, right, left)
+    first = merge_tree(root, renamed, left, renamed)
+    second = merge_tree(root, later, left, later)
+    both = merge_tree(root, first, second, left)
+    merge_tree(root, base, both, base)
+    original = history.git
+    reads = []
+
+    def record(*args):
+        if args[0] == "diff-tree" and "--raw" in args and "--no-renames" in args:
+            reads.append(args[-3:-1])
+        return original(*args)
+
+    monkeypatch.setattr(history, "git", record)
+    for _ in range(2):
+        reads.clear()
+        assert observed(inspect(binary, base)) == {(commit, 1, "protected-standards") for commit in (first, second)}
+        assert reads.count((right, renamed)) == 1
+
+
+def test_move_history_recomputes_origins_and_keeps_reading_when_space_runs_out(repo, monkeypatch):
+    root, start = repo
+    first = save(root, "source", b"example")
+    git(root, "mv", "source", "destination")
+    second = save(root)
+    oid = git(root, "rev-parse", first + ":source").encode()
+    with history.Blobs() as blobs:
+        diff = blobs.edge(first, second)
+        original = {"source": {"earlier"}}
+        moved = history._moved_paths(diff, original, {})
+        assert moved == {"destination": {"earlier"}}
+        moved["destination"].clear()
+        assert history._moved_paths(blobs.edge(first, second), {}, {oid: {"other"}}) == {
+            "destination": {"source", "other"}}
+        assert history._side_origins(second, first, {}, blobs) == {"destination": {"source"}}
+        assert history._side_origins(second, first, {oid: {"fork"}}, blobs) == {
+            "destination": {"source", "fork"}}
+        blobs._diff_bytes_left = 0
+        # Why: A rename has an observable destination even when the edge cannot be stored.
+        assert history._moved_paths(blobs.edge(second, first), {}, {}) == {"source": {"destination"}}
+        expected = blobs.edge(start, first)
+        assert history._moved_paths(expected, {}, {}) == {}
+        with monkeypatch.context() as patch:
+            def fail(*args):
+                raise subprocess.CalledProcessError(1, "git")
+            patch.setattr(history, "git", fail)
+            assert blobs.edge(first, second) == diff
+            for pair in ((start, first), (second, first), (start, second)):
+                with pytest.raises(subprocess.CalledProcessError):
+                    blobs.edge(*pair)
+        assert blobs.edge(start, first) == expected
+
+
 @pytest.mark.parametrize("resolution", ["restore", "line", "discard", "credential", "inherited"])
 def test_merge_against_published_history(repo, resolution):
     root, start = repo
