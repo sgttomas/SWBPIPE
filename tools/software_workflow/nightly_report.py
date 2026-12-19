@@ -151,7 +151,7 @@ def job_lines(jobs: list, annotations_of, link_prefix: str) -> tuple[list[str], 
                 annotations = annotations_of(job)
                 if not isinstance(annotations, list):
                     annotations = None
-            except Exception:  # still report the job and keep it blocking
+            except Exception:
                 annotations = None
         kind, sentence = describe(job, annotations)
         if job.get("conclusion") in STOPPED and not only_interruption(annotations):
@@ -381,7 +381,7 @@ def interruption(attempt, jobs, investigate):
                 step.get("conclusion") not in PASSED | STOPPED for step in steps):
             return None
         incomplete |= result in STOPPED
-    # Each harness job depends on route selection. Only documentation skips the workspace.
+    # Why: All checks depend on route selection. Only the document route skips the workspace.
     if skipped and not route_stopped and not (documents and skipped == ["Product workspace"]):
         return None
     if not incomplete:

@@ -40,6 +40,10 @@ TRIALS = (
     "tools/software_workflow/test_repository_checks.py::test_a_changed_prd_fails_first_on_every_route_and_event",
     "tools/software_workflow/test_nightly_report.py::test_the_verdict_step_fails_the_run_unless_it_passed",
     "tools/software_workflow/test_nightly_report.py::test_failing_check_on_first_commit_of_push_reaches_main_report",
+    "tools/software_workflow/test_nightly_report.py::test_unfinished_supplementary_work_never_hides_a_product_failure",
+    "tools/software_workflow/test_nightly_report.py::test_a_required_interruption_needs_the_same_retry_and_an_exact_unaffected_pair",
+    "tools/software_workflow/test_nightly_report.py::test_only_an_interruption_without_another_failure_is_advisory",
+    "tools/software_workflow/test_nightly_report.py::test_an_unexplained_skip_is_not_excused_by_another_job_stopping",
 )
 
 

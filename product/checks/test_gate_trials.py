@@ -116,6 +116,10 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
         "test_the_regressions_are_one_pytest_run_of_every_target",
         "test_a_changed_prd_fails_first_on_every_route_and_event", "test_the_verdict_step_fails_the_run_unless_it_passed",
         "test_failing_check_on_first_commit_of_push_reaches_main_report",
+        "test_unfinished_supplementary_work_never_hides_a_product_failure",
+        "test_a_required_interruption_needs_the_same_retry_and_an_exact_unaffected_pair",
+        "test_only_an_interruption_without_another_failure_is_advisory",
+        "test_an_unexplained_skip_is_not_excused_by_another_job_stopping",
     }
     calls = []
     monkeypatch.setattr(gate_trials.verdict, "run", lambda command, root, kind: calls.append(command))
