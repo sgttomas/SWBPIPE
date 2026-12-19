@@ -2354,17 +2354,20 @@ for discussion with the owner.
 **Verification after activation (DL-71).** The owner approved the change
 in direction on 2026-12-19. This amends DL-54 and supersedes the review
 exception in DL-60. It is a project decision under Library 3.11.0.
-It replaces that edition’s software activation rules for mandatory
-coverage and mutation, reduced review and the response to incomplete
-runs on main. It also adds a cost review before repeated repairs. The existing checks and standing rule remain in force
-until their reviewed replacements merge. No pending check becomes a pass.
+It departs from the verification and failing-main provisions of
+`software-activation.md` and `project-entry.md` in that edition’s
+`project-setup` workflow. It replaces mandatory coverage and mutation,
+ends reduced review, changes the response to incomplete runs on main
+and adds a cost review before repeated repairs. Adopt the scopes first.
+The existing checks and standing rule remain in force until their
+reviewed replacements merge together. No pending check becomes a pass.
 
 Every pull request has independent review. Keep examination of the checks
 before reliance and of the exercised product at completion. Keep the
 author’s trial and the reviewer’s decisive comparison on the reviewed head.
 The real-window demonstration in §16 remains separate from a trial of the
-runner. A missing decisive test or untested acceptance criterion blocks
-the claim it would have supported.
+runner. A missing decisive test or an untested acceptance criterion blocks
+the pull request that bears on it.
 
 Before merge and on each push to main, verify the complete change with
 the same selection rules. Preserve the affected consumer tests, generated
@@ -2380,7 +2383,7 @@ limit grants a pass. A confirmed material regression blocks wherever
 found. Report incomplete extra work without stopping unrelated changes.
 For missing required evidence on main retry once at that commit, then
 block what it affects until recovered. When its reach is uncertain,
-block all unrelated merges until repair or recovery.
+block every merge except a repair or revert until recovery.
 
 **Open issues the work carries** (no decision asked now):
 
