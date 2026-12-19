@@ -183,14 +183,21 @@ def api(method: str, path: str, payload: dict | None = None):
 
 def run_jobs(repository: str, run_id: int, attempt: int) -> list:
     jobs = []
+    total = None
     for page in range(1, MAX_JOB_PAGES + 1):
-        batch = api("GET", f"/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")["jobs"]
+        data = api("GET", f"/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        batch = data["jobs"]
+        count = data["total_count"]
+        if (not isinstance(batch, list) or type(count) is not int or count < 0
+                or total not in (None, count) or not all(isinstance(j, dict) for j in batch)):
+            raise ValueError("Malformed job list")
+        total = count
         jobs += batch
-        if len(batch) < 100:
+        if len(jobs) == total:
+            return jobs
+        if len(jobs) > total or len(batch) < 100:
             break
-    else:
-        raise ValueError("Incomplete job list")
-    return jobs
+    raise ValueError("Incomplete job list")
 
 
 def read(path: str):
@@ -323,14 +330,19 @@ def interruption(attempt, jobs):
         return None
     stopped = {"cancelled", "timed_out"}
     incomplete = attempt["conclusion"] in stopped
-    verdict = "Full run verdict" if attempt["name"] == "nightly-full-ci" else "harness"
+    full = attempt["name"] == "nightly-full-ci"
+    verdict = "Full run verdict" if full else "harness"
+    aggregate = ("Require every job of the full run to have passed" if full else
+                 "Require every job of the route to have run and passed")
     for job in jobs:
         if job.get("status") != "completed" or not isinstance(job.get("steps", []), list):
             return None
         result = job.get("conclusion")
         # Why: The final job rejects a cancelled dependency even if no test failed.
         if result == "failure" and job.get("name") == verdict:
-            continue
+            failed = [step.get("name") for step in job.get("steps", []) if step.get("conclusion") == "failure"]
+            if failed == [aggregate]:
+                continue
         if result not in PASSED | stopped or any(
                 step.get("conclusion") not in PASSED | stopped for step in job.get("steps", [])):
             return None
@@ -355,6 +367,9 @@ def place(attempt: dict, issues: list[dict], kind=None) -> tuple[str, int | None
     sha = attempt["head_sha"]
     mine = [issue for issue in issues if (issue.get("body") or "").startswith(marker(sha) + "\n")
             and disposition(issue) == kind]
+    if kind == REQUIRED:
+        # Why: Evidence for retrying one required run cannot clear another run on the same commit.
+        mine = [issue for issue in mine if recorded(issue)[1] == attempt["id"]]
     open_ones = [issue["number"] for issue in mine if issue.get("state") == "open"]
     if open_ones:
         return "comment", min(open_ones)

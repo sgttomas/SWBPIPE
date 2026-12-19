@@ -122,7 +122,8 @@ class History:
             return self.attempts[(int(match.group(1)), int(match.group(2)))]
         match = re.fullmatch(rf"/repos/{REPO}/actions/runs/(\d+)/attempts/(\d+)/jobs", url.path)
         if match:
-            return {"jobs": self.jobs.get((int(match.group(1)), int(match.group(2))), [])}
+            jobs = self.jobs.get((int(match.group(1)), int(match.group(2))), [])
+            return {"jobs": jobs, "total_count": len(jobs)}
         if url.path == f"/repos/{REPO}/issues":
             assert query["state"] == "all" and query["labels"] == "nightly"
             return [entry for entry in self.issues if entry.get("updated_at", at(0)) >= query["since"]][
@@ -499,7 +500,7 @@ def gate_decision(issues, base=A, head=B):
 def test_unfinished_supplementary_work_never_hides_a_product_failure(monkeypatch, order):
     failed = job("Product workspace", "failure", [("Build and test workspace", "failure")])
     stopped = job("Declared readers (native)", "cancelled", [("Compare", "cancelled")])
-    aggregate = job("Full run verdict", "failure", [("Check results", "failure")])
+    aggregate = job("Full run verdict", "failure", [("Require every job of the full run to have passed", "failure")])
     earlier = run(1, "cancelled", workflow="nightly-full-ci", event="schedule", finished=order[0])
     later = run(2, workflow="nightly-full-ci", event="schedule", finished=order[1])
     history = History(runs=[earlier, later], jobs={(1, 1): [stopped, aggregate], (2, 1): [failed, stopped, aggregate]})
@@ -525,13 +526,16 @@ def test_a_required_interruption_needs_the_same_retry_and_an_exact_unaffected_pa
     assert nightly_report.REQUIRED in original and "Retry once" in original
     assert nightly_report.REQUIRED in repeat and "still missing" in repeat
     retry = gate_issue(repeat)
-    decision = {"lastEditedAt": None, "authorAssociation": "OWNER",
+    decision = {"lastEditedAt": None, "authorAssociation": "OWNER", "author": {"__typename": "User"},
                 "body": f"Unaffected {A} {B}\nOnly the unrelated window fixture was interrupted."}
     def accepts(*comments, base=A, head=B):
         return gate_decision([gate_issue(original, comments=list(comments))], base, head)
 
     assert not accepts() and not accepts(retry) and not accepts(decision)
     assert accepts(retry, decision)
+    assert accepts(retry, decision, {**decision, "body": decision["body"].replace(B, "e" * 40)}, head="e" * 40)
+    assert not accepts(retry, decision, {"body": "new comment"})
+    assert not accepts(retry, {**decision, "author": {"__typename": "Bot"}})
     assert not accepts(retry, decision, base="d" * 40)
     assert not accepts(retry, decision, head="e" * 40)
     for wrong in [repeat.replace(A, B), repeat.replace("8/2", "9/2"), repeat.replace("8/2", "8/3"),
@@ -553,3 +557,26 @@ def test_unknown_job_history_never_identifies_a_supplementary_interruption(monke
     for entry in [job("Unit tests", "cancelled", [("Check", "failure")]), job("Unit tests", "unknown"),
                   job("Unit tests", "cancelled", status="in_progress")]:
         assert nightly_report.interruption(event, [entry]) is None
+
+def test_ambiguous_or_independent_failure_is_never_an_advisory_timeout(monkeypatch):
+    attempt = run(17, "cancelled", workflow="nightly-full-ci", event="schedule")
+    stopped = job("Unit tests", "cancelled")
+    for label in ("actions/checkout", "Run assertion"):
+        broken = job("Full run verdict", "failure", [(label, "failure")])
+        assert nightly_report.interruption(attempt, [stopped, broken]) is None
+    history = History(runs=[attempt], jobs={(17, 1): [stopped]})
+    def short(method, path, payload=None):
+        response = history(method, path, payload)
+        if "/jobs?" in path:
+            response["total_count"] += 1
+        return response
+    monkeypatch.setattr(nightly_report, "api", short)
+    nightly_report.reconcile(REPO, NOW)
+    assert not gate_decision([gate_issue(history.issues[0]["body"])])
+
+
+def test_different_interrupted_required_runs_have_their_own_recovery(monkeypatch):
+    history = History(runs=[run(17, "cancelled"), run(18, "timed_out")])
+    reconcile(monkeypatch, history)
+    assert len(history.issues) == 2
+    assert all(nightly_report.REQUIRED in item["body"] for item in history.issues)

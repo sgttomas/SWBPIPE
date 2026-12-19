@@ -21,7 +21,7 @@ SHOWN = 100
 QUERY = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){"
          f'issues(states:OPEN,labels:["{ALARM}"],first:{SHOWN},orderBy:{{field:CREATED_AT,direction:ASC}})'
          "{totalCount nodes{number title body lastEditedAt author{__typename login} "
-         "comments(last:2){nodes{author{__typename login} authorAssociation body lastEditedAt}}}} "
+         "comments(last:10){nodes{author{__typename login} authorAssociation body lastEditedAt}}}} "
          f"pullRequest(number:$number){{baseRefOid headRefOid labels(first:{SHOWN}){{totalCount nodes{{name}}}}}}}}}}")
 REPOSITORY = re.compile(r"([A-Za-z0-9-]+)/((?!\.\.?$)[A-Za-z0-9._-]+)")
 NUMBER = re.compile(r"[1-9][0-9]{0,9}")
@@ -67,21 +67,23 @@ def unaffected(issue, pull):
         return False
     if report[4] == "full":
         return True
-    # Why: Only the owner can record an unaffected pair after the reporter confirms the same failed retry.
+    # Why: A later interruption or a different pair cannot reuse a prior impact assessment.
     comments = issue.get("comments")
     nodes = comments.get("nodes") if isinstance(comments, dict) else None
-    if (report[3] != "1" or not isinstance(nodes, list) or len(nodes) != 2
+    if (report[3] != "1" or not isinstance(nodes, list) or len(nodes) < 2
             or not all(isinstance(node, dict) for node in nodes) or not isinstance(pull, dict)):
         return False
-    retry, decision = nodes
-    second = interrupted(retry)
-    if not second or second.groups() != (report[1], report[2], "2", "required"):
+    decision = nodes[-1]
+    attempts = [seen.groups() for item in nodes[:-1] if (seen := interrupted(item))]
+    if attempts != [(report[1], report[2], "2", "required")]:
         return False
     base, head = pull.get("baseRefOid"), pull.get("headRefOid")
     if not all(isinstance(ref, str) and re.fullmatch("[0-9a-f]{40}", ref) for ref in (base, head)):
         return False
     body = decision.get("body")
-    return (decision.get("authorAssociation") == "OWNER" and decision.get("lastEditedAt", True) is None
+    author = decision.get("author")
+    return (isinstance(author, dict) and author.get("__typename") == "User"
+            and decision.get("authorAssociation") == "OWNER" and decision.get("lastEditedAt", True) is None
             and isinstance(body, str) and body.splitlines()[:1] == [f"Unaffected {base} {head}"]
             and bool(body.partition("\n")[2].strip()))
 

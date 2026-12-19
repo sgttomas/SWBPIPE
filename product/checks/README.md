@@ -328,8 +328,10 @@ failure separate from an incomplete attempt on the same commit.
   followed by an unedited comment from the repository owner’s account on
   that issue. Its first line is `Unaffected BASE_SHA HEAD_SHA` with the
   full target tip and PR head. Explain the disjoint work on following lines.
-  The check reads the last two comments, so a later comment, another
-  revision or another blocker prevents reuse. This does not authorize
+  The check requires that decision to be the latest comment, with the
+  matching retry still visible among the last ten. A later comment,
+  a different revision or another blocker prevents reuse. If the account
+  or the retry cannot be verified, keep the block until recovery. This does not authorize
   affected work, satisfy a missing test, lift a hold or replace Agent 0’s
   live check of every open issue and recent run. When in doubt block all.
 

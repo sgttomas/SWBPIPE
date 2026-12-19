@@ -144,10 +144,11 @@ Complete every required examination before merging or arming.
 For product changes, track median active time separately from waiting,
 using the actual numerical selection. Target 20 minutes without that
 comparison and 60 with it. Take any attempt over 30 or 75 minutes
-respectively to the owner. One bounded fix for measured duplication or
-a concrete defect is permitted. Before a second cost or reliability repair
-of the same control in 30 days, report what failure it protects against,
-unique findings, execution, waiting, maintenance, risk and cheaper options.
+respectively to the owner. While the owner considers that report,
+one bounded fix for measured duplication or a concrete defect is allowed.
+Before a second cost or reliability repair of the same control within
+30 days, report the failure it protects against, unique findings,
+execution, waiting, maintenance, risk and cheaper options.
 The owner decides whether to narrow, move, replace, retire or fund it.
 Reassess controls with no demonstrated additional protection at phase
 close. Zero catches alone does not retire a safety boundary.
@@ -193,8 +194,15 @@ If still missing, diagnose the cause and record the exposure on the issue.
 Keep exposed work blocked until the missing checks, inputs and comparison
 are recovered. An unrelated green run cannot supply them. A reviewed repair
 or revert may proceed under the standing grant. An incomplete supplementary
-run alone needs an issue and creates no merge block. Judge each check by its obligation
-and result regardless of schedule. All release checks remain due.
+run alone needs an issue and creates no merge block. Judge each check by
+its obligation and result regardless of schedule. All release checks remain due.
+
+Follow [the incident procedure](product/checks/README.md#recovering-evidence-on-main)
+when a second interruption has limited reach. Record why the exact PR
+base and head are unaffected on the incident before relying on that
+distinction. The live check requires a report of the same-commit retry
+and an unedited assessment from the repository owner’s account. This
+records limited impact only. It cannot waive a test or clear a failure.
 
 Where a change merged to `main` since a pull request's base touched the same
 numerical, storage or permission module, the pull request takes `main`, and
