@@ -149,6 +149,18 @@
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
   }
 
+  function solvePanel(list) {
+    const panel = list.closest('aside,[role="complementary"]');
+    if (!panel || !drawn(panel)) throw Error("Progress outside the solve panel");
+    const labels = panel.querySelectorAll("[aria-label],[aria-labelledby],[title],[alt]");
+    // Why: A badge can be drawn by the stylesheet without appearing in the panel's innerText.
+    const generated = [panel, ...panel.querySelectorAll("*")].filter(drawn).flatMap(element =>
+      ["::before", "::after"].map(pseudo => window.getComputedStyle(element, pseudo).content)
+        .filter(value => value && value !== "none" && value !== "normal"));
+    return [text(panel), labelOf(panel), ...generated, ...[...labels].filter(drawn).flatMap(element =>
+      [labelOf(element), element.getAttribute("title"), element.getAttribute("alt")])].filter(Boolean).join("\n");
+  }
+
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
@@ -175,7 +187,7 @@
         const list = single(elements("ol,ul,[role=list]").filter(e => nameOf(e) === labels.progress), "progress list");
         exposed(list, "progress list");
         const job = read(labels.job).value;
-        outcome.solve = { native, job, revision: read(labels.revision).value,
+        outcome.solve = { native, job, panel: solvePanel(list), revision: read(labels.revision).value,
           progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };
       }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");

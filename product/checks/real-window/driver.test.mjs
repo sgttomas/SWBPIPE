@@ -58,7 +58,8 @@ function drive(plan, { document }, reply = () => null) {
         return reply(command, args);
       },
     };
-    vm.runInNewContext(DRIVER, { window: { __TAURI_INTERNALS__: ipc }, document, setTimeout, Date, Promise,
+    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
+    vm.runInNewContext(DRIVER, { window, document, setTimeout, Date, Promise,
       Error, String, JSON, TextEncoder, productSession:async()=>({}) });
   });
 }

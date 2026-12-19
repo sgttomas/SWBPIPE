@@ -1,0 +1,57 @@
+{
+  "window": "product",
+  "steps": [
+    {
+      "id": "opening-workspace",
+      "requirements": [],
+      "items": [{"item": "SOW-001", "part": "desktop workspace"}],
+      "read": {"list": "regions"},
+      "expect": [["region", "3D view"], ["region", "Layout table"]]
+    },
+    {
+      "id": "outside-the-work-areas",
+      "requirements": [],
+      "items": [{"item": "SOW-209", "part": "window frame"}],
+      "read": {"list": "unclassified"},
+      "expect": [["main", "Workspace"], ["header", "Workspace toolbar"], ["footer", "Session status"]]
+    },
+    {
+      "id": "native-revision",
+      "requirements": [],
+      "items": [{"item": "SOW-001", "part": "open session"}],
+      "read": "Revision",
+      "expect": "1"
+    },
+    {
+      "id": "direct-solve-control",
+      "requirements": [],
+      "items": [{"item": "SOW-016", "part": "solve offered at opening"}],
+      "read": {"list": "controls"},
+      "expect": [["button", "Panels"], ["button", "Commands"], ["button", "Solve"]]
+    },
+    {
+      "id": "choose-panel",
+      "requirements": [],
+      "items": [{"item": "SOW-209", "part": "choose an installed panel"}],
+      "click": "Panels",
+      "read": {"list": "regions"},
+      "expect": [["region", "3D view"], ["region", "Layout table"]]
+    },
+    {
+      "id": "open-activity",
+      "requirements": [],
+      "items": [{"item": "SOW-208", "part": "open the adapted solve panel"}],
+      "click": "Solve activity",
+      "read": {"list": "regions"},
+      "expect": [["region", "3D view"], ["region", "Layout table"], ["complementary", "Solve activity"]]
+    },
+    {
+      "id": "close-activity",
+      "requirements": [],
+      "items": [{"item": "SOW-208", "part": "close the adapted solve panel"}],
+      "click": "Close panel",
+      "read": {"list": "regions"},
+      "expect": [["region", "3D view"], ["region", "Layout table"]]
+    }
+  ]
+}

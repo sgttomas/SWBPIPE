@@ -159,7 +159,8 @@ class Product(unittest.TestCase):
             status = dict(id="job", current=True, revision=3, phase="completed")
             native = dict(status, solved=3, worker=55, available=True, status=status,
                           progress=[dict(revision=3, state="queued")])
-            displayed = dict(native=native, job="job", revision="3", progress=["Queued"], outcome="Completed")
+            displayed = dict(native=native, job="job", revision="3", progress=["Queued"], outcome="Completed",
+                             panel="Job job\nQueued\nOutcome for job\nCompleted")
             opening = dict(file=key, executable="test", failures=[], launch=1, pid=34, ending="quit", status=0, signal=None,
                            identity=dict(title="SWBPIPE", capabilities=["read_capabilities"]), opened=2,
                            actions=[dict(id="edit", tool=receipt), dict(id="solve", solve=displayed)])
@@ -183,6 +184,15 @@ class Product(unittest.TestCase):
                 ([0, "actions", 1, "solve", "native", "status", "revision"], 1),
                 ([0, "actions", 1, "solve", "native", "progress", 0, "revision"], 2),
                 ([0, "actions", 1, "solve", "outcome"], "Failed"),
+                *[([0, "actions", 1, "solve", "panel"], panel) for panel in (
+                    None, "", 1, "Completed", "job", "job Completed Result standing",
+                    "job Completed Solver checks found no problem", "job Completed NEEDS\nRECOMPUTE",
+                    "job Completed numerical standing", "job Completed not numerically eligible",
+                    "job Completed Numerical health: 1 sensitive",
+                    "job Completed Numerical health", "job Completed Sensitive", "job Completed Not assessed",
+                    "job Completed Quality unresolved", "job Completed Solve failed",
+                    "job Completed published solve quality", "job Completed checks passed",
+                    "job Completed Approved", "job Completed compliant", "job Completed qualified")],
             ]:
                 forged = deepcopy(data)
                 item = forged["launches"]

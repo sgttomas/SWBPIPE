@@ -45,7 +45,7 @@ WATCHED = {"governance-harness.yml": "governance-harness", "nightly-full-ci.yml"
 RUN_KINDS = {"nightly-full-ci": "Full run of main", "governance-harness": "harness on main",
              "main-watch": "main-watch on main"}
 # Every job of nightly-full-ci.yml the verdict requires to have succeeded.
-FULL_RUN_JOBS = frozenset({"safety", "workspace", "repository-regressions", "assurance", "numerical"})
+FULL_RUN_JOBS = frozenset({"safety", "workspace", "repository-regressions", "declarations", "assurance", "numerical"})
 # GitHub lets a run be re-run up to 30 days after it began, so an attempt can complete that long after its run
 # was created; the window covers that.
 WINDOW = timedelta(days=30)
@@ -395,9 +395,11 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
 def verdict() -> int:
     if __package__:
         from . import assurance_outputs
+        from . import reader_outputs
         from .numerical_outputs import matched
     else:
         import assurance_outputs
+        import reader_outputs
         from numerical_outputs import matched
 
     try:
@@ -410,6 +412,8 @@ def verdict() -> int:
     if not failed and (os.environ.get("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch")
                        or not assurance_outputs.complete(needs, os.environ)):
         failed, summary = True, "missing or mismatched changed-code assurance results"
+    if not failed and not reader_outputs.matched(needs["repository-regressions"], needs["declarations"], needs["numerical"]):
+        failed, summary = True, "missing or mismatched reader jobs"
     print(("The full run did not pass: " if failed else "The full run passed: ") + summary + ".")
     return 1 if failed else 0
 

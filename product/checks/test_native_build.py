@@ -127,14 +127,92 @@ def test_web_target_specific_dependencies_are_checked_transitively(product, pred
         build.build_units(product.parent, "HEAD", product, metadata(product), browser)
 
 
+@pytest.mark.parametrize("name,request_feature", [
+    ("wasm-bindgen", "dep:wasm-bindgen"),
+    ("browser-binding", "dep:browser-binding"),
+    ("binding", "binding/std"),
+])
+def test_an_unconditional_dependency_can_enable_a_browser_binding_by_feature(product, name, request_feature):
+    browser = metadata(product)
+    browser["packages"].extend([
+        {"id": "random", "name": "getrandom", "manifest_path": str(product.parent / "random/Cargo.toml"),
+         "features": {"wasm_js": [request_feature], "std": [name + "?/std"]}},
+        {"id": "binding", "name": "wasm-bindgen", "manifest_path": str(product.parent / "binding/Cargo.toml")},
+    ])
+    nodes = browser["resolve"]["nodes"]
+    nodes[0].update(dependencies=["random"], deps=[{"pkg": "random", "dep_kinds": [{"target": None}]}])
+    provider = {"id": "random", "features": ["wasm_js"], "dependencies": ["binding"],
+                "deps": [{"name": name.replace("-", "_"), "pkg": "binding"}]}
+    nodes.extend([provider, {"id": "binding", "dependencies": [], "deps": []}])
+    with pytest.raises(ValueError, match="wasm-bindgen"):
+        build.build_units(product.parent, "HEAD", product, metadata(product), browser)
+    provider["features"] = ["std"]
+    assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
+    provider["features"] = ["wasm_js"]
+    provider.update(dependencies=[], deps=[])
+    assert build.build_units(product.parent, "HEAD", product, metadata(product), browser) == {}
+
+
+@pytest.mark.parametrize("forward,library", [(False, "adapter"), (True, "adapter"), (False, "other_lib")])
+@pytest.mark.parametrize("gate_adapter", [True, False])
+@pytest.mark.parametrize("feature", ["dep:adapter", "adapter/std"])
+def test_feature_forwarding_uses_the_resolved_libraries_and_packages(tmp_path, forward, library, gate_adapter, feature):
+    root = tmp_path / "product"
+
+    def crate(folder, name, body=""):
+        put(folder / "src/lib.rs", "")
+        put(folder / "Cargo.toml", f'[package]\nname="{name}"\nversion="1.0.0"\nedition="2021"\n' + body)
+
+    put(root / "Cargo.toml", '[workspace]\nresolver="2"\nmembers=["app","crates/*"]')
+    crate(root / build.EDITOR, "operations")
+    crate(root / build.PLAN, "plan")
+    crate(tmp_path / "binding", "wasm-bindgen")
+    gated = """[target.'cfg(target_arch = "wasm32")'.dependencies]"""
+    crate(tmp_path / "adapter", "adapter",
+          f'[lib]\nname="{library}"\n[features]\nstd = []\n' + ("[dependencies]" if gate_adapter else gated)
+          + '\nwasm-bindgen={path="../binding"}')
+    crate(tmp_path / "provider", "provider", f"""
+[features]
+browser = ["{feature}"]
+weak = ["adapter?/std"]
+{gated if gate_adapter else "[dependencies]"}
+adapter = {{path = "../adapter", optional = true}}
+""")
+    crate(tmp_path / "forwarder", "forwarder", """
+[features]
+browser = ["provider/browser"]
+[dependencies]
+provider = {path = "../provider"}
+""")
+    dependency = "forwarder" if forward else "provider"
+
+    def observe(features):
+        crate(root / "app", "app", f'[dependencies.{dependency}]\npath="../../{dependency}"\nfeatures={features}')
+        query = ["cargo", "metadata", "--offline", "--format-version=1", "--all-features", "--filter-platform"]
+        native, browser = [json.loads(subprocess.check_output([*query, platform], cwd=root))
+                           for platform in ("aarch64-apple-darwin", "wasm32-unknown-unknown")]
+        return build.build_units(tmp_path, "HEAD", root, native, browser)
+
+    assert observe("[]") == {}
+    if not forward:
+        assert observe('["weak"]') == {}
+    with pytest.raises(ValueError, match="app: native unit or consumer uses wasm-bindgen"):
+        observe('["browser"]')
+
+
 @pytest.mark.parametrize("path,entry", [
     ("package.json", {"dependencies": {"alias": "file:../app"}}),
+    ("package.json", {"dependencies": {"alias": "file://../app"}}),
     ("package.json", {"optionalDependencies": {"alias": "file:../host"}}),
+    ("package.json", {"devDependencies": {"alias": "npm:@local/app@0.0.0"}}),
+    ("package.json", {"dependencies": {"alias": "npm:@local/app"}}),
+    ("package.json", {"peerDependencies": {"alias": "npm:host@^1"}}),
     ("tsconfig.json", {"references": [{"path": "../app"}]}),
     ("tsconfig.json", {"references": [{"path": "../host/tsconfig.json"}]}),
 ])
 def test_aliases_and_project_references_identify_native_consumers(product, monkeypatch, path, entry):
     monkeypatch.setattr(build, "original", lambda *args: None)
+    put(product / "app/package.json", '{"name":"@local/app"}')
     put(product / "host/package.json", '{"name":"host","dependencies":{"external":"file:../app"}}')
     put(product / "panel/package.json", '{"name":"panel"}')
     put(product / "panel" / path, json.dumps(entry))

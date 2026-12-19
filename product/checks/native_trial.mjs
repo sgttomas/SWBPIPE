@@ -7,6 +7,18 @@ async function observe(client, probe) {
   const plan = await invoke("native_smoke_plan");
   const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, completed: false };
   const check = (answer, what) => { if (!answer) throw new Error(what); };
+  const displayedRevision = async expected => {
+    const limit = Date.now() + 5000;
+    const selector = 'main[aria-label="Workspace"] [aria-labelledby="revision-label"]';
+    do {
+      const field = document.querySelector(selector);
+      if (document.body.dataset.ready === "true" && field?.textContent === String(expected)) {
+        return Number(field.textContent);
+      }
+      await new Promise(resolve => setTimeout(resolve, 25));
+    } while (Date.now() < limit);
+    throw new Error("The product window did not show revision " + expected);
+  };
   const refuse = async (operation, text) => {
     try {
       await operation;
@@ -49,6 +61,7 @@ async function observe(client, probe) {
         && m.change.author === "assistant" && m.change.request === "visit"), "missing change at next reply");
     };
     report.title = document.title;
+    if (plan.observeNetwork) report.openingRevision = await displayedRevision(1);
     if (probe) report.observation = await probe();
     const view = await invoke("read_model", bytes(input));
     check(view.revision === 1 && view.document.records.length === 0, "opening view");
@@ -204,7 +217,10 @@ async function observe(client, probe) {
       const kept = await invoke("read_model", bytes(input));
       check(kept.revision === 2 && kept.document.records[0].id === report.node, "discarded despite cancel");
     }
-    if (plan.observeNetwork) await new Promise(resolve => setTimeout(resolve, 3100));
+    if (plan.observeNetwork) {
+      report.closingRevision = await displayedRevision(views.at(-1).revision);
+      await new Promise(resolve => setTimeout(resolve, 3100));
+    }
     report.completed = true;
   } catch (error) {
     report.error = String(error);

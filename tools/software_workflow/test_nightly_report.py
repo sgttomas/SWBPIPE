@@ -48,6 +48,10 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
     complete = needs()
     complete["assurance"]["outputs"] = assurance_reports("schedule")
+    complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:" + "e" * 64}
+    complete["declarations"]["outputs"] = {
+        part: f"{part}:{A}:{B}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+    }
     complete["numerical"]["outputs"] = {
         kind + "_" + side: f"{side}:{A}:{B}:" + value
         for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
@@ -468,6 +472,11 @@ def test_mutation_failure_on_first_commit_of_push_reaches_main_report(tmp_path, 
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
     def verdict(before, reports):
+        # Why: The last commit alone and the full push have different starting revisions.
+        results["readers"]["outputs"] = {"checks": f"checks:{before}:{head}:" + "e" * 64}
+        results["declarations"]["outputs"] = {
+            part: f"{part}:{before}:{head}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        }
         results["assurance"]["outputs"] = reports
         results["numerical"]["outputs"] = {
             kind + "_" + side: f"{side}:{before}:{head}:" + value

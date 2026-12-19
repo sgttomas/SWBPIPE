@@ -86,7 +86,8 @@ test("the script runs in sequence and the displayed result must agree with the w
   const native = {revision: 3, solved: 3, id: "S", worker: 52, current: true, available: true, phase: "completed",
     status: {id: "S", revision: 3, current: true, phase: "completed"}, progress: [{revision: 3, state: "queued"}]};
   const tool = {route: "interim", name: "edit", request: "R", recorded: "R", author: "assistant", model: 3, changed: 3};
-  const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed"};
+  const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed",
+    panel: "Job S\nQueued\nOutcome for S\nCompleted"};
   const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities"] },
     steps: [{id: "one", tool}, {id: "two", solve}]};
   assert.deepEqual(productFailures(plan, good, 20), []);
@@ -103,7 +104,17 @@ test("the script runs in sequence and the displayed result must agree with the w
   const inactive = structuredClone(later);
   inactive.steps[1].solve.native.progress[0].state = "not_started";
   inactive.steps[1].solve.progress[0] = "Not started";
+  inactive.steps[1].solve.panel = inactive.steps[1].solve.panel.replace("Queued", "Not started");
   assert.deepEqual(productFailures(plan, inactive, 20), []);
+  for (const panel of [undefined, null, "", "A different job", "Completed",
+    ...["Result standing", "Numerical STANDING", "Numerical health: 1 sensitive", "Numerical health",
+      "Not assessed", "Quality unresolved", "Solve failed", "Sensitive", "solver checks found no problem", "Checks passed",
+      "needs\nrecompute", "Published solve quality", "not numerically eligible", "Qualified", "approved",
+      "Compliant"].map(text => solve.panel + "\n" + text)]) {
+    const altered = structuredClone(good);
+    altered.steps[1].solve.panel = panel;
+    assert.match(productFailures(plan, altered, 20)[0], /PRODUCT-SOLVE/, String(panel));
+  }
   const opening = { ...good, steps: [], opened: undefined };
   assert.match(productFailures({setup: [{}], steps: []}, opening, 20)[0], /PRODUCT-SETUP/);
   for (const edit of [

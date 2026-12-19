@@ -54,10 +54,18 @@ export function productFailures(plan, report, pid) {
       if (!solve || !solutionMatches(solve, pid) || (changed !== undefined && !followsEdit(solve.native, changed))
         || (plan.setup && changed !== undefined && !(changed > report.opened))) {
         reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
+      } else if (!observedPanel(solve)) {
+        reasons.push("PRODUCT-SOLVE: missing panel evidence or retained standing display for " + step.id);
       }
     }
   }
   return reasons;
+}
+
+function observedPanel({panel, job, outcome}) {
+  const standing = /\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|checks passed|checks found no problem|needs recompute|published solve quality|eligible|approved|qualified|compliant)\b/i;
+  return typeof panel === "string" && panel.includes(job) && panel.includes(outcome)
+    && !standing.test(panel.replace(/[\s_-]+/g, " "));
 }
 
 function followsEdit(native, changed) {
@@ -100,6 +108,9 @@ export function challenge(plan, report, pid) {
       reject(entry => { entry.solve.progress = []; });
       reject(entry => { entry.solve.progress[0] = "Missing"; });
       reject(entry => { entry.solve.outcome = "Failed"; });
+      reject(entry => { delete entry.solve.panel; });
+      reject(entry => { entry.solve.panel += "\nNumerical standing: solver checks found no problem"; });
+      reject(entry => { entry.solve.panel += "\nNumerical health: 1 sensitive"; });
       reject(entry => { entry.solve.native.status.current = false; });
     }
   }

@@ -87,22 +87,90 @@ def reachable(edges, unit):
     return found
 
 
+def selected_dependencies(package, node):
+    """Use resolved features, including those enabled through another package."""
+    selected = set()
+    for feature in node.get("features", ()):
+        for entry in package["features"][feature]:
+            dependency, slash, _ = entry.partition("/")
+            # Why: A weak feature reference such as lib?/std does not enable the optional dependency.
+            if (slash and not dependency.endswith("?")) or entry.startswith("dep:"):
+                selected.add(dependency.removeprefix("dep:").replace("-", "_"))
+    return selected
+
+
+def requested_adapters(packages, nodes, local):
+    """Follow explicit native feature requests through forwarding and feature aliases."""
+    def targets(key, dependency):
+        name = dependency.replace("-", "_")
+        return [edge["pkg"] for edge in nodes[key]["deps"]
+                if edge.get("name") == name or packages[edge["pkg"]]["name"].replace("-", "_") == name]
+
+    pending = [(key, feature) for key in local for feature in nodes[key].get("features", ())]
+    for key in local:
+        for spec in packages[key].get("dependencies", ()):
+            for target in targets(key, spec.get("rename") or spec["name"]):
+                pending.extend((target, feature) for feature in spec.get("features", ()))
+    seen = set()
+    while pending:
+        key, feature = pending.pop()
+        if (key, feature) in seen or feature not in nodes[key].get("features", ()):
+            continue
+        seen.add((key, feature))
+        for entry in packages[key]["features"][feature]:
+            dependency, slash, child = entry.partition("/")
+            if not slash and not dependency.startswith("dep:"):
+                pending.append((key, entry))
+                continue
+            if dependency.endswith("?"):
+                continue
+            name = dependency.removeprefix("dep:")
+            # Why: Both dep:adapter and adapter/std can switch on an optional adapter.
+            activates = not slash or any(
+                spec["optional"] and (spec.get("rename") or spec["name"]) == name
+                for spec in packages[key].get("dependencies", ())
+            )
+            for target in targets(key, name):
+                if activates:
+                    yield key, target
+                if slash:
+                    pending.append((target, child))
+
+
 def browser_bindings(product, metadata):
-    """Trace the target-specific dependency choices of local units on WebAssembly."""
+    """Trace target-specific dependencies and features selected in the browser graph."""
     product = product.resolve()
     packages = {p["id"]: p for p in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     graph = {key: node["dependencies"] for key, node in nodes.items()}
     bindings = {key for key, p in packages.items() if p["name"] == "wasm-bindgen"}
+    local = {}
+    enabled = set()
     for key, node in nodes.items():
-        folder = Path(packages[key]["manifest_path"]).parent.resolve()
-        if not folder.is_relative_to(product):
-            continue
-        # Why: Third-party libraries can support other targets without the desktop selecting those bindings.
+        package = packages[key]
+        folder = Path(package["manifest_path"]).parent.resolve()
+        if folder.is_relative_to(product):
+            local[key] = folder.relative_to(product).as_posix()
+        selected = selected_dependencies(package, node)
         for dep in node["deps"]:
-            if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, dep["pkg"]) & bindings:
-                yield folder.relative_to(product).as_posix()
+            target = dep["pkg"]
+            # Why: The manifest feature names a dependency, which can differ from the Rust library name.
+            active = dep.get("name") in selected or packages[target]["name"].replace("-", "_") in selected
+            if key not in local and not active:
+                continue
+            if active and target in bindings:
+                enabled.add(key)
                 break
+            if any(kind["target"] for kind in dep["dep_kinds"]) and reachable(graph, target) & bindings:
+                enabled.add(key)
+                break
+    # Why: An explicitly requested adapter can put the target condition on its own browser binding.
+    for key, target in requested_adapters(packages, nodes, local):
+        if reachable(graph, target) & bindings:
+            enabled.add(key)
+    for key, unit in local.items():
+        if reachable(graph, key) & enabled:
+            yield unit
 
 
 def local_dependency(product, unit, target, edges):
@@ -136,12 +204,16 @@ def window_dependencies(product, clients, edges):
     for unit, info in clients.items():
         for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
             for name, value in info.get(group, {}).items():
-                if name in names:
-                    edges[unit].add(names[name])
+                if value.startswith("npm:"):
+                    package = value.removeprefix("npm:")
+                    version = package.find("@", 1)
+                    name = package if version < 0 else package[:version]
                 if value.startswith(("file:", "link:")):
-                    local_dependency(product, unit, unquote(value.partition(":")[2]), edges)
+                    local_dependency(product, unit, unquote(value.partition(":")[2].removeprefix("//")), edges)
                 elif value.removeprefix("workspace:").startswith(("./", "../", "/")):
                     local_dependency(product, unit, value.removeprefix("workspace:"), edges)
+                elif name in names:
+                    edges[unit].add(names[name])
         config = product / unit / "tsconfig.json"
         if config.is_file():
             for reference in json.loads(config.read_bytes(), object_pairs_hook=unique).get("references", []):

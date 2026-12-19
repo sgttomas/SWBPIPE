@@ -151,7 +151,8 @@ PRODUCT_JOBS = ("workspace",)
 
 def require_results(results: dict) -> bool:
     """Require the route and every result in GitHub's complete needs object."""
-    if not isinstance(results, dict) or not all(name in results for name in (*PRODUCT_JOBS, "readers", "assurance", "safety", "numerical")):
+    required = (*PRODUCT_JOBS, "readers", "declarations", "assurance", "safety", "numerical")
+    if not isinstance(results, dict) or not all(name in results for name in required):
         return False
     changes_job = results.get("changes")
     if not isinstance(changes_job, dict):
@@ -197,6 +198,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.command == "aggregate":
         import assurance_outputs
+        import reader_outputs
         from numerical_outputs import matched
 
         try:
@@ -213,6 +215,9 @@ def main() -> int:
             return 1
         if not assurance_outputs.complete(results, os.environ):
             print("Missing or mismatched changed-code assurance results.", file=sys.stderr)
+            return 1
+        if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"]):
+            print("Missing or mismatched reader jobs.", file=sys.stderr)
             return 1
         return 0
     if args.command == "verify":
