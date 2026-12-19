@@ -514,7 +514,7 @@ class Suite:
                 raise ValueError(f"{command}: an unmodified run of {seconds:.0f}s leaves no margin within the "
                                  f"{self.commands.mutant:g}s mutant limit")
 
-    def run(self, mode, *, origin=None):
+    def run(self, mode, *, origin=None, interruption=False):
         """Run the whole plan; a mutant stops at its first detection, trying fast first stops before the plan."""
         if not self.native:
             self.build(mode)
@@ -538,8 +538,15 @@ class Suite:
                     return True
                 # Why: The quick targets use the default build, which can omit the mutated code.
                 owners = {inherited.package(self.defaults[unit]) for unit in self.owners(origin)}
-                plan = sorted(plan, key=lambda row: not (
-                    "--all-features" in row[1] and inherited.package(row[1]) in owners))
+
+                def priority(row):
+                    own = inherited.package(row[1]) in owners
+                    if own and "--all-features" in row[1]:
+                        return 0
+                    # Why: An interrupted error handler may be reached only by the owning library's tests.
+                    return 1 if own and interruption else 2
+
+                plan = sorted(plan, key=priority)
             return any(self.execute(cwd, test, mode, origin=origin) for cwd, test in plan)
         counts = []
         for cwd, test in self.tests:

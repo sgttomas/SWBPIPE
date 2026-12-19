@@ -132,7 +132,7 @@ def evaluate(suite, sources, mutation, results, *, selected=None):
                 try:
                     changed = mutant.apply(source.data)
                     file.write_bytes(changed)
-                    detected = suite.run("mutant", origin=source.path)
+                    detected = suite.run("mutant", origin=source.path, interruption=mutant.interruption)
                     if file.read_bytes() != changed:
                         raise ValueError("source drift under mutation")
                     if not isinstance(detected, bool):

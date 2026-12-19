@@ -338,9 +338,13 @@ It tests each occurrence individually, starting from the original bytes.
   is ineligible. A clean command failure stops the check.
 
   The full plan starts with the mutated unit's all-features command
-  when it has one. It retains
-  every selected command, including tests that read another unit's source
-  as data. Only a reported test failure can stop the search early.
+  when it has one. For an interruption only, its remaining commands
+  come next. A private error path may be reached only by a library
+  test. All quick targets and remembered shortcuts still come before
+  the full plan, including those in consumers. They can catch a panic
+  that would leave a slower test waiting for its worker. The full plan
+  retains every selected command, including tests that read another
+  unit's source as data. Only a reported test failure can stop the search early.
   Only the whole plan can leave a survivor.
 - The Node reporter can supply counts by file from the same successful
   clean run. For a changed TypeScript file such as `src/fee.ts`, the
