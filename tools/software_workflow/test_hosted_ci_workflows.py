@@ -92,6 +92,17 @@ def test_triggers_and_checkouts_keep_the_candidate_and_every_verdict_on_main():
                 assert "harness" not in job.get("name", name).lower()
 
 
+def test_a_stalled_route_fetch_leaves_time_for_checkouts_own_retries():
+    job = workflow(HARNESS)["jobs"]["changes"]
+    checkout(job)
+    step = job["steps"][0]
+    assert step["uses"] == "actions/checkout@v4"
+    assert job["timeout-minutes"] == "5"
+    assert step.get("env") == {"GIT_HTTP_LOW_SPEED_LIMIT": "1", "GIT_HTTP_LOW_SPEED_TIME": "45"}
+    # Why: checkout v4 retries a failed fetch twice, waiting up to 20 seconds before each retry.
+    assert 3 * int(step["env"]["GIT_HTTP_LOW_SPEED_TIME"]) + 2 * 20 < int(job["timeout-minutes"]) * 60
+
+
 def test_main_route_checks_names_outside_the_sparse_tree_on_both_sides(tmp_path, monkeypatch):
     from test_run_record_leaks import MARKER, commit, git, require_name_block
 

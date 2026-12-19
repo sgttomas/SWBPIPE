@@ -33,6 +33,10 @@ jobs:
     steps:
       # Warrant: CON-04: Check out the exact candidate and its history for the complete diff.
       - uses: actions/checkout@v4
+        # Give checkout time to retry if the initial Git transfer stalls.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '45'
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
