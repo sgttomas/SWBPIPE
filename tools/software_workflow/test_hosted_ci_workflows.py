@@ -218,13 +218,57 @@ def test_main_watch_reconciles_only_from_the_default_branch_without_triggering_i
     job = watch["jobs"]["reconcile"]
     assert "concurrency" not in job
     assert job["if"] == "github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main'"
-    assert checkout(job)["ref"] == "${{ github.sha }}"
+    assert checkout(job) == {
+        "ref": "${{ github.sha }}", "fetch-depth": "1", "filter": "blob:limit=32768",
+        "sparse-checkout": "/tools/software_workflow/nightly_report.py", "sparse-checkout-cone-mode": "false",
+    }
+    assert job["steps"][0]["env"] == {"GIT_NO_LAZY_FETCH": "1"}
     _, reporter = job["steps"]
     assert reporter == {"name": reporter["name"], "env": {"GH_TOKEN": "${{ github.token }}"},
                         "run": "python3 tools/software_workflow/nightly_report.py reconcile"}
     assert nightly_report.WATCHED == {f"{name}.yml": name for name in (HARNESS, NIGHTLY, WATCH)}
     text = (GITHUB / "workflows" / f"{WATCH}.yml").read_text()
     assert "head_sha" not in text and "secrets." not in text and "write-all" not in text
+
+
+def test_main_watch_can_check_out_its_reporter_after_the_initial_fetch(tmp_path, monkeypatch):
+    from test_run_record_leaks import commit, git
+
+    job = workflow(WATCH)["jobs"]["reconcile"]
+    options = checkout(job)
+    reporter = "tools/software_workflow/nightly_report.py"
+    origin, work = tmp_path / "origin", tmp_path / "runner"
+    origin.mkdir()
+    git(origin, "init", "-q")
+    git(origin, "config", "uploadpack.allowFilter", "true")
+    (origin / reporter).parent.mkdir(parents=True)
+    for name in (".gitattributes", reporter):
+        (origin / name).write_bytes((ROOT / name).read_bytes())
+    (origin / "tools/software_workflow/unrelated").write_bytes(b"x" * 65536)
+    head = commit(origin)
+    work.mkdir()
+    git(work, "init", "-q")
+    git(work, "remote", "add", "origin", origin.as_uri())
+    git(work, "fetch", "--no-tags", "--depth=" + options["fetch-depth"],
+        "--filter=" + options.get("filter", "blob:none"), "origin", head)
+    # Why: The previous checkout needed a second connection for a missing root attributes file.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "")
+    monkeypatch.setenv("GIT_NO_LAZY_FETCH", "1")
+    if options.get("sparse-checkout-cone-mode", "true") == "true":
+        git(work, "sparse-checkout", "set", options["sparse-checkout"])
+    else:
+        git(work, "config", "core.sparseCheckout", "true")
+        (work / ".git/info").mkdir(exist_ok=True)
+        (work / ".git/info/sparse-checkout").write_text(options["sparse-checkout"] + "\n")
+    git(work, "checkout", "--force", "--detach", head)
+    assert git(work, "rev-parse", "HEAD") == head
+    git(work, "cat-file", "-e", head + ":.gitattributes")
+    assert (work / reporter).read_bytes() == (origin / reporter).read_bytes()
+    assert not (work / ".gitattributes").exists()
+    assert not (work / "tools/software_workflow/unrelated").exists()
+    large = git(origin, "rev-parse", head + ":tools/software_workflow/unrelated")
+    assert "?" + large in git(work, "rev-list", "--objects", "--missing=print", head).splitlines()
+    subprocess.run(["python3", "-I", "-B", reporter, "--help"], cwd=work, check=True, capture_output=True)
 
 
 def test_both_routes_keep_their_safety_scans_and_check_main_on_every_pull_request():
