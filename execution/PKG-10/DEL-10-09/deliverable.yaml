@@ -5,6 +5,13 @@ code_paths:
   - product/crates/operations/**
   - product/crates/self-weight-plan/**
   - product/reference/browser/**
+  - product/checks/native_build.py
+  - product/checks/operation_transfer.py
+  - product/checks/window_assets.py
+  - product/checks/test_native_build.py
+  - .github/workflows/governance-harness.yml
+  - .github/workflows/nightly-full-ci.yml
+  - tools/software_workflow/test_hosted_ci_workflows.py
   - product/checks/real-window/steps/DEL-10-09/**
 needs:
   - from: DEL-10-01

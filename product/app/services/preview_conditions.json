@@ -1,0 +1,10 @@
+{
+  "name": "preview_conditions",
+  "description": "Preview condition resolution on the open model at the requested revision.",
+  "handler": "preview_conditions",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {}
+}

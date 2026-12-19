@@ -114,6 +114,11 @@ def sync(source, files, stage):
         raise ValueError("adding a capability changed other declarations")
 
 
+def install_inputs(product):
+    workspace.build_step(product, ["cargo", "fetch", "--locked"])
+    workspace.install_window(product)
+
+
 class InstalledClient(unittest.TestCase):
     def test_desktop_trials_follow_build_dependencies_and_actual_check_inputs(self):
         name = "product/app/swbpipe-checks.json"
@@ -170,9 +175,7 @@ class InstalledClient(unittest.TestCase):
             generated.write_bytes(initial[generated.name])
             generation.compare(source, CLIENT, OUTPUT.as_posix())
 
-            subprocess.run(["cargo", "fetch", "--locked"], cwd=product, check=True)
-            subprocess.run([workspace.npm(), "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-                           cwd=product, check=True)
+            install_inputs(product)
             compiler = ["node", "node_modules/typescript/bin/tsc", "--build", "app"]
             output = app / "dist"
             previous = work / "incremental-js"
@@ -181,10 +184,10 @@ class InstalledClient(unittest.TestCase):
                 for incremental in (True, False):
                     if previous.exists() and incremental:
                         previous.rename(output)
-                    subprocess.run(compiler, cwd=product, check=True)
+                    workspace.build_step(product, compiler)
                     binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
-                    subprocess.run(["node", "checks/native_examples.mjs", binary, required],
-                                   cwd=product, check=True, timeout=90)
+                    workspace.build_step(product, ["node", "checks/native_examples.mjs", binary, required],
+                                         timeout=90)
                     if incremental:
                         output.rename(previous)
                     else:

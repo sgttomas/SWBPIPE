@@ -1,0 +1,13 @@
+{
+  "name": "check_document",
+  "description": "Use model to validate a complete current model. Use earlier_fields only to inspect historical fields. Empty diagnostics there can mean no fields were present. Neither scope opens the document.",
+  "handler": "check_document",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "text": "text",
+    "scope": "text"
+  }
+}

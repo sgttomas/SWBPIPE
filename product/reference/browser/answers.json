@@ -1,0 +1,13 @@
+{
+  "revision": "a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1",
+  "files": {
+    "display.jsonl.gz": "49c1e17281f2f548e630747c463cbe4ce9f3273e86f53814fdcc054863e8ff2b",
+    "documents.jsonl.gz": "42096881f8f86a960a0b2235bbaba96ba9b2265c93ad961685383729710581e6",
+    "material-shear.jsonl.gz": "5f9b7ffbe4cd07c0ac4ad59bfec7af173e03da1e3523784ee00cc45833cdf86f",
+    "readings.jsonl.gz": "496798983b67a9eba5a0a69aceee7e6a4d963779c0692cfbb86d02cb6f1ec749",
+    "rows.jsonl.gz": "ae557343a23d9686a2f168eb3df004f0201959eaf3ef07cb55406b1efb9c695f",
+    "shear.jsonl.gz": "541676b3db708707f056fa4851b5d4369f30df1f3f7cbcf999d200adde10de62",
+    "solves.jsonl.gz": "7bc619b6b2f58f89cd74cbbc26d84415d5ca6bf45eeae0af0f76af97866e3a3a",
+    "texts.jsonl.gz": "549709551ceca9f1798e8272c31d8d19c2810788b334d71710bdc946d4c7e4b2"
+  }
+}

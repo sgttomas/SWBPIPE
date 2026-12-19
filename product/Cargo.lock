@@ -2139,7 +2139,6 @@ dependencies = [
  "open_pipe_stress_product_physics",
  "serde_json",
  "sha2",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -3132,7 +3131,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "wasm-bindgen",
 ]
 
 [[package]]
