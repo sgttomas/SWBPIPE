@@ -9,6 +9,99 @@ python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0
 python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 ```
 
+## Local feedback
+
+Run these commands from the repository root with current local refs.
+The default target is `origin/main`. Use `--base REF` to compare with a
+different branch, including the parent of a stacked change. With no
+changes, default focus reports that no tests ran and exits successfully.
+An explicit unit or integration run still requires a change.
+
+```sh
+python3 -B -m product.checks.local
+python3 -B -m product.checks.local plan --worktrees --consider DEL-10-03
+python3 -B -m product.checks.local plan --against my-other-branch
+python3 -B -m product.checks.local focus --unit window/shell
+python3 -B -m product.checks.local integration
+```
+
+**Focus** uses the shared build graph and selector. It includes the
+committed change since the merge base, both sides of renames, staged and
+unstaged changes, and nonignored untracked names. The working tree is a
+preview. It reads new and removed check declarations. Removing a
+generator while keeping its output still fails, with the affected
+output named after the preview. Commit before relying on an exact plan. Focus runs directly
+touched units, matching local Python tests and selected register tests.
+It keeps the register tests even when hosted verification includes them
+in a larger regression suite. Python matching uses companion test files
+and a few shared entry points. Integration covers the wider suite.
+Use `--unit` to try just one affected unit. A change with no direct test
+is reported as such. For a shared file with no direct tests, choose an
+affected unit or run integration. As in the hosted workspace, only
+planned units may report zero tests. A zero count supplies no evidence.
+Always read what ran. In particular the numerical
+comparison and external readers in the plan are integration work.
+
+**Plan** reports the selected units and readers, full-suite triggers,
+numerical work and cost without running tests. It resolves locked
+dependencies and can install them in temporary storage. A product change
+alongside a structure or tooling change gets a reminder to check that the
+two belong together. Keep a correction with the check proving it.
+
+While a PR runs, compare its branch to other local refs with `--against`,
+include branch worktrees and their edits with `--worktrees`, or supply
+possible next deliverables with `--consider`. Repeat either named option
+as needed. The comparison uses shared files, resolved build dependencies,
+declared paths and transitive gating needs. A shared file, supplier or
+consumer is a reason to examine the work together. The paths can be broad.
+An uncommitted assignment or an owner hold may be invisible. Check the
+actual needs, availability, active assignments and merge restrictions.
+Detached worktrees, shared external readers and non-gating needs are
+outside this comparison. The tool never declares a prerequisite
+satisfied or a change cleared.
+
+**Integration** requires a clean, committed change. It runs the local
+sequence below at the pinned head in its own checkout, including selected
+consumers, the native build, external readers and numerical work when
+selected. Allow time for the full workspace build on the product route.
+A local result grants no merge or release credit. The required hosted
+verdict, reviewer comparisons and applicable installed trial still apply.
+
+The [local profile](../../software-workflow.json) defaults to repository
+safety and focus. The affected-check query still selects repository
+regressions for tooling changes. Request `--check workspace` explicitly
+through the registered runner for its full workspace run. Keep its JSON
+output in an ignored path such as `.pytest_cache/local.json` so later
+previews do not treat the report as new work.
+
+**Costs.** Each plan displays the applicable budget and, where measured,
+the median for the same numerical selection. Run
+`python3 -B -m product.checks.local costs --refresh` for a read-only
+sample of the latest 12 completed PR runs and their earlier attempts.
+Use existing read access via `GH_TOKEN` for Actions logs. Only the timing
+summary is cached. Set `SWBPIPE_REFRESH_TIMES=1` to refresh automatically
+when the sample is missing or a day old. Otherwise the estimates use the
+local cache. Use `--history DIRECTORY` to read the saved attempts described
+in [Time and cost](#time-and-cost). Failures, missing data, cancellations
+and the earlier assurance job are excluded from the automatic estimate.
+A historical median is a guide, not a duration guarantee. Surface budget
+overruns to the owner under the standing rule.
+
+**Scratch.** Each run has a private temporary directory under
+`~/.cache/swbpipe-checks` or `SWBPIPE_CHECK_CACHE` outside the checkout.
+Use `--log /absolute/new/file` for a private console log that survives
+cleanup. Use a fresh path outside the checkout. Keep any app or other
+output needed by a later trial outside scratch as well. Local temporary
+files, compiler targets and the integration checkout are discarded after
+success, failure, a terminal hang-up or an ordinary interruption.
+A concurrent or abruptly killed trial may leave an owner marker. After
+a forced kill the worker can outlive the parent. Check both the parent
+PID and worker process group, open files, unique work and evidence
+references before reclaiming anything. A later run does
+not remove another run's files.
+
+## Individual integration commands
+
 On a committed branch, run the following from the repository root on
 Apple silicon. The planner prints the selected route and changed paths.
 Use the same base and head for the plan and the checks. Use a full checkout.

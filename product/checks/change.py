@@ -64,9 +64,13 @@ def layout(root):
 
 
 def plan(root: Path, args, native, window, *, candidate=None) -> selection.Plan:
-    graph = workspace.combined(native, window)
     base, paths = candidate or selection.candidate(root, args.event, args.base, args.head)
     checks, tracked = selection.inventory(root, base, paths)
+    return plan_from_inventory(root, native, window, paths, checks, tracked)
+
+
+def plan_from_inventory(root, native, window, paths, checks, tracked) -> selection.Plan:
+    graph = workspace.combined(native, window)
     parts, locations, live = layout(root)
     separate = {row.unit for row in live.values() if row.operation == "separate" and row.caller in NUMERICAL_PARTS}
     require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
