@@ -31,7 +31,14 @@ source.read(request[-2])
 os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
 assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
 frame=struct.pack('<8sIIQI4s',b'SWBROW02',0,8,32,2,b'{}')
-os.write(1,struct.pack('<4s3Q',b'RSLT',len(frame),0,revision)+frame)
+action=sys.argv[1] if len(sys.argv)>1 else 'empty'
+if action!='empty':
+    import json
+    frame=bytes(json.loads(sys.argv[2]))
+size=request[3]+1 if action=='oversize' else len(frame)
+if action=='truncated': frame=frame[:-1]
+if action=='revision': revision+=1
+os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
 "#,
         ]);
         Ok(cmd)
@@ -123,6 +130,89 @@ fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
     assert_eq!(end["current"], true);
     assert!(rx.try_recv().is_err());
     end["report"].clone()
+}
+
+#[test]
+fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_intact() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use swbpipe_results::reader::{Basis, Builder, Row};
+
+    struct Sequence(AtomicUsize);
+    impl WorkerLauncher for Sequence {
+        fn command(&self) -> std::io::Result<Command> {
+            let action = ["valid", "truncated", "revision", "oversize"]
+                [self.0.fetch_add(1, Ordering::Relaxed)];
+            let mut frame = Builder::with_context(1, 1024, "{}".into()).unwrap();
+            frame
+                .push(Row {
+                    id: "signed".into(),
+                    kind: "global_nodal_displacement_y".into(),
+                    value: Some(-0.25),
+                    unit: "mm".into(),
+                    entity_ref: "tip".into(),
+                    basis_ref: Some(Basis::new("load_case", "case")),
+                    metadata: None,
+                    component_body: None,
+                    source_result_refs: vec![],
+                })
+                .unwrap();
+            let mut command = Reply.command()?;
+            command
+                .arg(action)
+                .arg(json!(frame.finish().unwrap()).to_string());
+            Ok(command)
+        }
+    }
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone())
+        .unwrap()
+        .process(Arc::new(Sequence(AtomicUsize::new(0))));
+    let session = build(&list, jobs);
+    let rx = session.subscribe();
+    let first = solve(&session);
+    let receipt = outcome(&rx, &first);
+    assert_eq!(receipt["state"], "completed", "{receipt}");
+    let reserved = session.solved(&first, 2).unwrap().reserved();
+    assert!(reserved >= receipt["result_bytes"].as_u64().unwrap());
+    let expected = json!({"solve": first, "revision": 2, "state": session.current().1.state_id()});
+    let check = || {
+        let read = |name: &str, args| session.window(name, &packet(args)).unwrap();
+        let page = read(
+            "read_result_page",
+            json!({"solve":first,"revision":2,"query":{"offset":0,"limit":1}}),
+        );
+        let array = read(
+            "read_result_array",
+            json!({"solve":first,"revision":2,"kind":"global_nodal_displacement_y",
+            "basis":{"ref_type":"load_case","ref_id":"case"}}),
+        );
+        for (response, entries) in [(page, "rows"), (array, "entries")] {
+            assert_eq!(response["identity"], expected);
+            assert_eq!(response[entries][0]["row"]["value"], -0.25);
+        }
+        assert_eq!(pool.reserved_total(), reserved);
+    };
+    check();
+    for reason in [
+        "truncated",
+        "another revision",
+        "exceeds the worker's grant",
+    ] {
+        let id = solve(&session);
+        let report = outcome(&rx, &id);
+        assert_eq!(report["state"], "failed", "{report}");
+        assert_eq!(report["result_available"], false);
+        assert!(
+            report["error_message"].as_str().unwrap().contains(reason),
+            "{report}"
+        );
+        assert!(session.solved(&id, 2).is_err());
+        check();
+    }
+    drop(session);
+    assert_eq!(pool.reserved_total(), 0);
 }
 
 #[test]

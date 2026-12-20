@@ -734,10 +734,17 @@ impl SolveJobRegistry {
         table.prune();
     }
 
-    pub(crate) fn result(&self,job_id:&str)->Result<Arc<SolveBytes>,SolveJobError>{
-        let table=self.table();
-        table.records.get(job_id).and_then(|record|record.result.clone())
-          .ok_or_else(|| SolveJobError::invalid(format!("No results held for {job_id}")))
+    pub(crate) fn result(&self, job_id: &str) -> Result<Arc<SolveBytes>, SolveJobError> {
+        let table = self.table();
+        let result = table
+            .records
+            .get(job_id)
+            .and_then(|record| record.result.as_ref())
+            .ok_or_else(|| SolveJobError::invalid(format!("No results held for {job_id}")))?;
+        if result.job != job_id {
+            return Err(SolveJobError::invalid("Result belongs to a different solve"));
+        }
+        Ok(Arc::clone(result))
     }
 
     pub(crate) fn dispose_result(&self,job_id:&str)->Result<bool,SolveJobError>{

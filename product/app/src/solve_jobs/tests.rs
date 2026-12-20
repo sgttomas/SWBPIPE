@@ -357,3 +357,22 @@ fn the_session_tag_is_in_every_issued_identifier_and_reset_drops_held_bytes() {
     take.recv().unwrap()();
     assert_eq!(pool.reserved_total(), 0);
 }
+
+#[test]
+fn a_frame_cannot_be_read_under_a_different_job_at_the_same_revision() {
+    let (jobs, queue) = queued();
+    let first = submit(&jobs, 9).job_id;
+    let second = submit(&jobs, 9).job_id;
+    for id in [&first, &second] {
+        drop(queue.recv().unwrap());
+        jobs.complete(id.clone(), 9, Ok(response(&jobs, 9, id.as_bytes())));
+        assert_eq!(jobs.result(id).unwrap().job, *id);
+    }
+    let misplaced = jobs.result(&first).unwrap();
+    jobs.table().records.get_mut(&second).unwrap().result = Some(misplaced);
+    assert_eq!(
+        jobs.result(&second).unwrap_err().message(),
+        "Result belongs to a different solve"
+    );
+    assert_eq!(jobs.result(&first).unwrap().context(), first);
+}
