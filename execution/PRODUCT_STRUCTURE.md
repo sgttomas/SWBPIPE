@@ -54,7 +54,7 @@ several trust boundaries, so a shorter form would hide what matters.
 | MOD-15 | CAEPIPE exchange | Writes and reads CAEPIPE 15.10 model files, and reads CAEPIPE's printed results for the side-by-side. | CAEPIPE's formats | PKG-09 | MOD-01, MOD-02, MOD-04, MOD-09 | native | yes | P-41a, P-42; P-43a (written again) | accepted |
 | MOD-16 | PCF import | Reads the layout of a line, or of several, from PCF files. | The PCF format, read from its facts (REQ-066) | PKG-09 | MOD-01, MOD-02, MOD-09 | native | yes | none (new) | accepted |
 | MOD-17 | Report | Composes the report the person chooses, including the hanger schedule and rule outcomes, and writes it as a PDF. | Report content and the PDF writer | PKG-07 | MOD-01, MOD-02, MOD-04, MOD-08, MOD-12, MOD-13, MOD-14 | native | no | P-38a, P-38d; P-38b (written again) | accepted |
-| MOD-18 | Solve process | Runs case solving in its own process, bound to one revision of the model, within a memory grant. | The protocol between the application and the solve process | PKG-10 | MOD-07 | solve process | no | P-47 (solve worker) | accepted |
+| MOD-18 | Solve process | Runs case solving in its own process, bound to one revision of the model, within a memory grant. | The protocol between the application and the solve process | PKG-10 | MOD-07 | solve process | yes | P-47 (solve worker) | accepted |
 | MOD-19 | Application core | Holds the open model, its history and results; declares every capability once; serves the window; makes every file act the person asks for; lets nothing leave the application but the provider connection. | The boundary between window and native side | PKG-10 | MOD-01, MOD-02, MOD-04, MOD-05, MOD-07 to MOD-18 | native | yes | P-47, P-28c | accepted |
 | MOD-20 | Chirality Engine | Supplies the harnesses, their install and launch, and the path by which SWBPIPE's tools reach them. | Everything about the harnesses | PKG-11 (answers for the pinned revision) | none | Engine processes | yes | another project | external |
 | MOD-21 | Assistant tools | Serves the tools a harness may call from the one capability list, acting on the open model. | Which capabilities the assistant may use, and their limits | PKG-11 | MOD-19, MOD-20 | native | yes | P-58 | accepted |
@@ -271,8 +271,8 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-18 | MOD-16 | stored format | PCF file, read | Reads what REQ-066 names: the geometry, ends' nominal sizes as labels, supports and ends, four values marked as from the file, every other attribute kept unchanged; what is not brought in is listed by name; no nominal size becomes a dimension and nothing is put in place of a missing value | DEL-09-04 | in step | accepted |
 | IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
 | IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views, selection keys and details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
-| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called | DEL-10-01 | free | accepted |
-| IF-23 | MOD-18 | process boundary | The solve process | Bound to one revision; its memory counted toward the 8 GiB | DEL-10-01 | free | accepted |
+| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again. Each service supplies its own implementation and explicit authority. Reject an absent or conflicting classification or binding. An unlisted capability cannot be called | DEL-10-01 | free | accepted |
+| IF-23 | MOD-18 | process boundary | Solve request, progress, result or refusal across the worker boundary | Bind the reply to the requested revision and the issuing job. Accept only a complete, valid result within the memory grant. Count child and retained memory toward the 8 GiB. Preserve signed values, states, sources and reasons through publication | DEL-10-01 | free | accepted |
 | IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The Engine commit chosen at DEL-11-01 and rechecked at DEL-11-03 | in step | exists |
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
 | IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
@@ -328,7 +328,7 @@ code land in none.
 | DEL-03-13 | MOD-03 changes (the gate that refuses an inclined direction on the exact route, `restraint_basis.rs:456`); MOD-07 changes |
 | DEL-03-14 | MOD-07 changes (the admission check: it refuses a model with an unclassified component or an undefined support, and run alone gives every refusal a solve makes from the model and its cases) |
 | DEL-03-15 | MOD-03 changes (large-system conditioning and bend geometry, recheck the short-span and range corrections) |
-| DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-09 adds (through IF-08); MOD-19 changes (after a solve, dispatch through IF-07 for the three sums and their reasons for refusal) |
+| DEL-04-01 | MOD-08 changes, defines IF-07; MOD-07 changes (combination forming moves out); MOD-02 removes the interim sum request if present; MOD-18 removes the interim worker dispatch if present; MOD-09 adds (through IF-08); MOD-19 changes (after a solve, dispatch through IF-07 for the three sums and their reasons for refusal) |
 | DEL-04-02 | MOD-08 changes; MOD-04 adds (through IF-05); MOD-09 adds (through IF-08); MOD-19 changes (dispatch and read envelopes) |
 | DEL-04-03 | MOD-08 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-05-01 | MOD-02 changes, defines IF-02 (with the records' validator, moved from the operation engine); MOD-07 changes (the records move out) |
@@ -349,12 +349,12 @@ code land in none.
 | DEL-09-02 | MOD-15 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-03 | MOD-15 changes; MOD-04 adds (through IF-05); MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-04 | MOD-16 adds, defines IF-18; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
-| DEL-10-01 | MOD-19 adds, defines IF-22, IF-29; MOD-18 adds, defines IF-23 |
+| DEL-10-01 | MOD-19 adds, defines IF-22, IF-29 and supplies shared dispatch and result publication; MOD-18 adds, defines IF-23 |
 | DEL-10-02 | MOD-24 adds |
 | DEL-10-03 | MOD-23 adds (with the view's binding of the selection it is given) |
 | DEL-10-04 | MOD-24 adds (the tables that list the model by kind); MOD-25 changes |
 | DEL-10-05 | MOD-25 adds (through IF-28), changes (the case and load forms DEL-10-08 moves, and the two controls in them that enter a load) |
-| DEL-10-06 | MOD-25 adds, defines IF-28 |
+| DEL-10-06 | MOD-25 adds, defines IF-28 and supplies the shared workspace and panel lifecycle |
 | DEL-10-07 | none (measurement) |
 | DEL-10-08 | MOD-19 changes; MOD-24 changes; MOD-25 changes |
 | DEL-10-09 | MOD-19 changes; MOD-09 removes (its browser build); MOD-05 removes (the self-weight plan's browser build) |
@@ -373,7 +373,7 @@ code land in none.
 that more than one piece of work changes is contended: they would write the
 same code. Treatments:
 
-- **MOD-02 Model records: one definition, then an order.** MOD-02 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-02. DEL-05-01
+- **MOD-02 Model records: one definition, then an order.** MOD-02 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-02 > DEL-04-01. The last step concerns only the interim solve adapter if present. DEL-05-01
   defines every field the accepted requirements name, including:
   - which way is up, visible in the model. Preserve an established import
     convention and ask if the direction is needed and missing. Use it
@@ -437,9 +437,22 @@ same code. Treatments:
 - **MOD-12 Rules:** MOD-12 order: DEL-08-01 > DEL-08-02
 - **MOD-14 Project store:** MOD-14 order: DEL-06-04 > DEL-06-01 > DEL-06-02 > DEL-09-01 > DEL-09-03
 - **MOD-15 CAEPIPE exchange:** MOD-15 order: DEL-09-01 > DEL-09-02 > DEL-09-03
-- **MOD-19 Application core:** three orders, each over code the others do
-  not touch. The core's own code, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
-  Forming after a solve, order: DEL-10-01 > DEL-04-01 > DEL-04-02. The file acts, order: DEL-10-01 > DEL-06-02.
+- **MOD-18 Solve process:** MOD-18 order: DEL-10-01 > DEL-04-01.
+  DEL-10-01 owns the protocol and enforces the worker grant. The later
+  change removes any interim sum dispatch. Review that change against
+  IF-23 with PKG-10. MOD-18 still depends only on MOD-07.
+- **MOD-19 Application core:** keep one session and one public client.
+  Four decisions meet here. The session owns revisions, currency and the
+  close guard, using MOD-09 for history. Capability dispatch checks who
+  may call what. Solve coordination owns the job, reservation and binding
+  of the reply to the solved state. File coordination checks
+  the person's choice and authorizes each file act, using MOD-14 for
+  model and project storage.
+  The core order is DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
+  Forming after a solve, order: DEL-10-01 > DEL-04-01 > DEL-04-02.
+  File acts, order: DEL-10-01 > DEL-06-02. These orders share the
+  session. Integrate edits to the same dispatch, revision or reservation
+  code one at a time and repeat the affected checks on the combined tree.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
 - **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
@@ -453,6 +466,10 @@ same code. Treatments:
   The forms, order: DEL-10-08 > DEL-10-05 > DEL-05-05. DEL-10-08 removes
   the load prefill at the move. DEL-10-05 retests the changed forms.
   The conversation panel, order: DEL-11-04 > DEL-11-03.
+  DEL-10-06 owns mounting the view and tables and passing solve identity
+  and revision changes to panels. A change to that shared behaviour
+  precedes the panel that needs it and is tested with existing panels. DEL-10-04 owns shared selection.
+  Keep panel content and registration in the panel's own files.
 
 In phase 2 DEL-10-01 publishes the selection keys in IF-22. The shell
 passes them to the view and tables and receives selections back. Test
@@ -481,6 +498,23 @@ method find the maximum and its place from the combined values along
 the member, including both sides of jumps. The operand peaks and
 sample stations alone do not suffice. Use IF-04 and IF-05 without solving
 again or copying stress formulas.
+
+If a phase 2 build carries direct algebraic sums, their formation still
+belongs to D-3. Track the temporary request adapter in MOD-02 and the
+call from MOD-18 as well as the calculation in MOD-07. Record the
+temporary Rust definitions on D-3 when introduced, using named items
+in shared files. Give any remaining call sites, including MOD-19's
+publication of rows and reasons, to DEL-04-01's removal check. This
+grants no dependency. Keep checking the sums through route changes
+and removal of certifying machinery. They do not establish IF-07.
+
+DEL-04-01 first transfers the supported calculation to IF-07. Close D-3
+with the removal of the interim request, worker call and sum publication
+path. Compare like-for-like results before extending the methods and
+operands. Keep case results byte-identical. Check intended differences
+in sums against REQ-018 and independent values. Use the combination
+records of the solved state and account for working memory wherever
+formation runs. MOD-19 and the runner call IF-07 without another solve.
 
 **Weights and balance (REQ-094).** DEL-05-05 uses IF-31 for weight and
 centre of gravity of the empty system, with each operating condition's
@@ -523,9 +557,34 @@ still needs before it can be solved (REQ-004). The earlier operation engine's on
 that part together with the document validator, are not carried: the audit
 gives that reading.
 
-Additions through an extension point (IF-05, IF-08, IF-28, IF-29) are not
-contention. Each is relied on by many later pieces of work, so the piece of
-work that defines it shows a second, synthetic addition in its own check.
+**Adding through a published entry.** IF-05, IF-08, IF-28 and IF-29
+each require a second, synthetic addition. Count an addition as independent
+only if it writes its own files and leaves shared code alone. Regenerate
+derived files. A shared edit is a change even when the same pull request
+also adds a declaration. Identify the supplier and examine its change
+separately before relying on the addition.
+
+DEL-10-01 supplies the reusable registration, authorization and dispatch
+mechanism once. Each new IF-29 service brings its implementation and
+declaration together. It adds no name, exception or branch to shared
+code. Reject a binding that disagrees with the declaration. A missing
+classification must never grant assistant access. Check authority before
+invoking a handler or chooser. Exercise a new read and a person-only
+file act without a path argument through both callers. Show this mechanism
+working before adding table preparation and CSV saving (DEL-07-01) or
+opening and saving models (DEL-06-04). Apply the same test to later
+additions. Operations added through IF-08 need no second declaration.
+The host binds the tools at startup without a reverse dependency on the
+tools or host.
+
+**Publishing a solve.** DEL-10-01 supplies IF-23 and the publication
+hook in MOD-19. MOD-18 calls the hook inside the child under its grant.
+MOD-04 supplies the representation and reader through DEL-07-01. Check
+the returned frame against the job and its reservation before exposing
+pages and arrays through IF-22. Never rebind a retained result to a
+different model. Test a wrong revision, a damaged or oversized reply and
+a valid older solve. Hold each result once. A failed publication releases
+its reservation without displacing another solve.
 
 **Numerical changes.** Run DEL-02-01's CON-01 comparison and CON-02
 references through every changed path that can affect the values, states or

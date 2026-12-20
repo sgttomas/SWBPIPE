@@ -121,7 +121,7 @@ Claims that define the piece of work and its boundary:
 - **CLM-002** — What waits on this piece of work (`DECOMPOSITION.md` §11, §13, §15, §20; `EarlierVersionAccount.csv`):
   - DEL-05-03, undo and redo, comes next in MOD-09's order and defines IF-09, the change history.
   - DEL-10-09 follows in phase 2. Once the operation engine moves, the window's browser copy of the core stops building, and the window cannot apply an edit until DEL-10-09 answers it natively.
-  - DEL-10-01, the native side holds the open model, comes after this piece in phase 2's longest sequence, because the native side holds the operations (§20; §21, DL-49 (C)).
+  - DEL-10-01, the native side holds the open model, follows this piece because the native side holds the operations (§16 and DL-49 (C)).
   - DEL-06-03 moves library apply out to MOD-11, libraries, and removes D-7's record that this piece makes (REQ-015) with the paths it names.
   - DEL-10-02, DEL-10-03 and DEL-10-04 move layout, view and kind-table callers. DEL-10-08 moves the rest and removes the screens when the moved callers pass. DEL-06-03 and DEL-03-10 arrive queue-free. Each demonstrates direct apply and undo in the real window at its move. DEL-01-06 checks the complete inventory before retirement.
   - DEL-11-01 serves tools from the assistant layer of IF-29 with IF-02 schemas, including IF-08 operations (P-58).
