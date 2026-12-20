@@ -49,7 +49,7 @@ def matched(job, head, *, full):
         fields = clean.split(":")
         if len(fields) != 4 or fields[0] != side or fields[2] != head:
             return False
-        if not COMMIT.fullmatch(fields[1]) or fields[1] == head or base not in (None, fields[1]):
+        if not COMMIT.fullmatch(fields[1]) or fields[1] in (head, "0" * 40) or base not in (None, fields[1]):
             return False
         base = fields[1]
         values.append(fields[3])
@@ -60,3 +60,25 @@ def matched(job, head, *, full):
     # Why: The fingerprints include different side labels even for identical solver answers.
     return bool(values[0] != values[1] and DIGEST.fullmatch(values[1]) and
                 (values[0] == NO_WORKER or DIGEST.fullmatch(values[0])))
+
+
+def consistent(job, env, *, nightly):
+    """The push comparison must begin at the before commit, even across several merges."""
+    event = env.get("GITHUB_EVENT_NAME")
+    if event not in (("schedule", "workflow_dispatch") if nightly else
+                     ("pull_request", "merge_group", "push", "workflow_dispatch")):
+        return False
+    if not matched(job, env.get("HEAD_SHA"), full=event in ("schedule", "workflow_dispatch")):
+        return False
+    supplied = env.get("BASE_SHA")
+    if event in ("pull_request", "merge_group"):
+        return bool(supplied and COMMIT.fullmatch(supplied) and supplied != "0" * 40)
+    base = job["outputs"]["clean_base"].split(":")[1]
+    return base == supplied if event == "push" or supplied else True
+
+
+def unique(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("Repeated field in job evidence")
+    return result

@@ -1,4 +1,4 @@
-"""Distinguish inert desktop assets from unmeasured executable source."""
+"""Distinguish inert desktop assets from executable content."""
 import re
 from struct import unpack_from
 from zlib import crc32

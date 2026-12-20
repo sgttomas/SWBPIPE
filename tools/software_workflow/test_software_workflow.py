@@ -1,9 +1,13 @@
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 from software_workflow_common import contained_path, matches
 from compare_structured import flatten
@@ -209,3 +213,60 @@ def test_registered_check_stops_service_after_check_failure(tmp_path: Path) -> N
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.5)
         assert probe.connect_ex(("127.0.0.1", result["service"]["port"])) != 0
+
+
+def test_registered_defaults_include_safety_and_leave_full_run_explicit(tmp_path):
+    profile = tmp_path / "software-workflow.json"
+    output = tmp_path / "observed.json"
+    data = {
+        "schema": "chirality-software-workflow/v1",
+        "checks": {name: {"command": [sys.executable, "-c", f"print('{name}')"]}
+                   for name in ("safety", "focus", "full")},
+        "default_checks": ["safety", "focus"], "always_checks": ["safety"],
+    }
+    cli = [sys.executable, str(Path(__file__).with_name("run_registered_checks.py")), str(profile),
+           "--output", str(output)]
+    for defaults, options, expected in [
+        (["safety", "focus"], [], ["safety", "focus"]),
+        (["safety", "focus"], ["--check", "full"], ["full"]),
+        (["focus"], [], None), ([], ["--check", "full"], None), ([], [], None), (["safety", "unknown"], [], None),
+    ]:
+        profile.write_text(json.dumps(dict(data, default_checks=defaults)))
+        output.unlink(missing_ok=True)
+        result = subprocess.run(cli + options, capture_output=True)
+        if expected is None:
+            assert result.returncode and not output.exists()
+        else:
+            assert result.returncode == 0
+            assert [r["id"] for r in json.loads(output.read_text())["results"]] == expected
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP])
+def test_registered_check_stops_when_supervisor_or_terminal_exits(tmp_path, stop):
+    marker = tmp_path / "ready"
+    profile = tmp_path / "software-workflow.json"
+    check = ("import os, pathlib, time; pathlib.Path('ready').write_text(str(os.getpid())); "
+             "time.sleep(15)")
+    profile.write_text(json.dumps({"schema": "chirality-software-workflow/v1",
+                                   "checks": {"trial": {"command": [sys.executable, "-c", check]}}}))
+    script = Path(__file__).with_name("run_registered_checks.py")
+    # Why: Exercise a foreground runner even if the test suite itself was started under nohup.
+    foreground = ("import os, signal, sys; signal.signal(signal.SIGHUP, signal.SIG_DFL); "
+                  "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])")
+    runner = subprocess.Popen([sys.executable, "-c", foreground, str(script), str(profile), "--output", "result.json"],
+                              cwd=tmp_path, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists() or not marker.read_text():
+            assert runner.poll() is None and time.monotonic() < deadline
+            time.sleep(0.03)
+        pid = int(marker.read_text())
+        os.killpg(runner.pid, stop)
+        assert runner.wait(timeout=10) == 130
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+        assert not (tmp_path / "result.json").exists()
+    finally:
+        if runner.poll() is None:
+            runner.terminate()
+            runner.wait(timeout=10)

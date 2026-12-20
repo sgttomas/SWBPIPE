@@ -33,10 +33,21 @@
         "tools/ci/crate_check.py",
         "--run"
       ]
+    },
+    "focus": {
+      "cwd": ".",
+      "command": [
+        "python3",
+        "-B",
+        "-m",
+        "product.checks.local",
+        "focus"
+      ]
     }
   },
   "always_checks": [
-    "repository-checks"
+    "repository-checks",
+    "focus"
   ],
   "path_rules": [
     {
@@ -52,21 +63,10 @@
       "checks": [
         "repository-regressions"
       ]
-    },
-    {
-      "paths": [
-        "product/**",
-        "execution/PRODUCT_STRUCTURE.md",
-        "docs/THIRD_PARTY_NOTICES.md",
-        ".gitattributes",
-        ".github/**",
-        "tools/ci/**",
-        "tools/software_workflow/**",
-        "software-workflow.json"
-      ],
-      "checks": [
-        "workspace"
-      ]
     }
+  ],
+  "default_checks": [
+    "repository-checks",
+    "focus"
   ]
 }

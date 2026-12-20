@@ -195,7 +195,10 @@ needs:
       that cross IF-22 are those this reader serves (this piece's CLM-001,
       REQ-003). Verify current and stale readings, navigation of A after
       deletion in B, and filtered table preparation in both layers with
-      saving by the person alone. The reader uses IF-29 and does not gate
+      saving by the person alone. Exercise IF-23 publication under the
+      worker grant with the IF-04 binding supplied by DEL-07-01 in
+      MOD-19, including rejection and retained
+      ownership (VER-011). The reader uses IF-29 and does not gate
       the core's implementation.
   - from: DEL-06-04
     gating: false

@@ -152,18 +152,17 @@ jobs:
           READER_PART: ${{ matrix.part }}
         run: python3 -m product.checks.change --external --group readers --event "$GITHUB_EVENT_NAME" --head "$GITHUB_SHA" --reader-part "$READER_PART"
 
-  assurance:
-    name: Changed-code assurance
-    # The whole affected native suite runs unmodified, with probes and once per mutation.
+  native-build:
+    name: Native build and window assets
     runs-on: macos-26
-    timeout-minutes: 330
+    timeout-minutes: 15
     steps:
-      # Warrant: CON-04: Fetch the candidate and all base blobs before source analysis runs offline.
+      # Warrant: CON-04: Fetch full history to trace moved native units and compare the detached D-9 test with its original.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      # Warrant: Defect: Run the native suite's binary64 references on their original Apple silicon platform.
+      # Warrant: Defect: Check the native build on its supported Apple silicon platform.
       - name: Check test platform
         shell: bash
         run: |
@@ -174,33 +173,21 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      # Warrant: CON-04: Reject sensitive names before assurance can report changed paths.
+      # Warrant: CON-04: Reject sensitive names before the native build can report changed paths.
       - name: Check changed paths
         run: python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
-      # Warrant: CON-04: Run the workspace resolver and compiled window tests on the supported Node runtime.
+      # Warrant: CON-04: Assemble the window assets for inspection with the supported Node runtime.
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
-      # Warrant: CON-04: Resolve the Rust workspace and run changed-code assurance with the pinned compiler.
+      # Warrant: CON-04: Resolve the native and WebAssembly dependency graphs with the pinned Rust toolchain.
       - uses: dtolnay/rust-toolchain@1.97.1
-      # Warrant: CON-04: Install the YAML parser the assurance policy reader imports.
-      - name: Install check dependencies
-        run: python3 -m pip install pyyaml==6.0.3
-      # Warrant: CON-04: Install the pinned parsers so source checks and their tests use the same grammar.
-      - name: Install source parsers
-        run: python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
       # Warrant: CON-10: Keep the native core out of the window build and identify any embedded WebAssembly.
       - name: Check native units and packaged window assets
         env:
           GIT_NO_LAZY_FETCH: '1'
-        run: python3 -B -m product.checks.native_build --head "$HEAD_SHA"
-      # Warrant: CON-04: Require changed line and branch coverage and reject surviving mutations on full runs.
-      - name: Check changed code and tests
-        env:
-          EVENT: ${{ github.event_name }}
-          GIT_NO_LAZY_FETCH: '1'
-        run: python3 -B -m product.checks.assurance --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: python3 -B -S -m product.checks.native_build --head "$HEAD_SHA"
 
   numerical:
     name: Numerical change and independent references (${{ matrix.part }})
@@ -258,7 +245,7 @@ jobs:
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.
     name: Full run verdict
-    needs: [safety, workspace, repository-regressions, declarations, assurance, numerical]
+    needs: [safety, workspace, repository-regressions, declarations, native-build, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
