@@ -36,11 +36,10 @@ def check(name, *inputs):
     return selection.Check(name, DECL, ("python3", "test.py"), inputs)
 
 
-@pytest.mark.parametrize("failure", [None, "regressions", "controls", "reader", "generator", "both"])
+@pytest.mark.parametrize("failure", [None, "regressions", "reader", "generator", "both"])
 def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(monkeypatch, failure):
     meeting = Barrier(2, timeout=5)
     tests, checks = [], []
-    regressions_finished = Event()
     generator_finished = Event()
     generation = replace(check("next"), argv=("python3", "write.py", "{output}"), output=OUTPUT)
     plan = selection.Plan(set(), (check("first"), generation), True, ())
@@ -58,18 +57,11 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
             if failure in ("regressions", "both"):
                 assert generator_finished.wait(5)
             finish("regressions")
-            regressions_finished.set()
         else:
             assert kind == "external" and argv == list(plan.checks[0].argv)
             checks.append("reader")
             meeting.wait()
             finish("reader")
-
-    def controls(root):
-        assert root == ROOT
-        tests.append("controls")
-        assert regressions_finished.is_set() and generator_finished.is_set()
-        finish("controls")
 
     def compare(root, argv, output):
         assert (root, argv, output) == (ROOT, plan.checks[1].argv, OUTPUT)
@@ -78,7 +70,6 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
         finish("generator")
 
     monkeypatch.setattr(change.verdict, "run", command)
-    monkeypatch.setattr(change.gate_trials, "controls", controls)
     monkeypatch.setattr(change.generation, "compare", compare)
     if failure == "both":
         with pytest.raises(ValueError) as exc:
@@ -91,7 +82,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     else:
         change.external(ROOT, plan, trials=True)
     assert checks == (["reader"] if failure == "reader" else ["reader", "generator"])
-    assert tests == (["regressions", "controls"] if failure in (None, "controls") else ["regressions"])
+    assert tests == ["regressions"]
 
 
 def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch):
@@ -101,10 +92,9 @@ def test_a_combined_numerical_run_keeps_the_repository_checks_first(monkeypatch)
         calls.append(kind)
 
     monkeypatch.setattr(change.verdict, "run", command)
-    monkeypatch.setattr(change.gate_trials, "controls", lambda root: calls.append("controls"))
     plan = selection.Plan(set(), (check("first"), check(selection.NUMERICAL)), True, ())
     change.external(ROOT, plan, trials=True)
-    assert calls == ["pytest", "controls", "external", "external"]
+    assert calls == ["pytest", "external", "external"]
 
 
 def test_carried_benchmark_reader_is_selected_for_each_imported_helper():
@@ -492,7 +482,7 @@ def test_numerical_job_receives_fixed_commits_even_on_full_runs(generated, event
     prior = "" if event in {"workflow_dispatch", "schedule"} else "supplier"
     head, (previous, paths) = gate_trials.comparison(root, event, prior, "HEAD")
     assert (previous, head) == (base, current)
-    assert paths == ({INPUT} if event in {"pull_request", "merge_group"} else None)
+    assert paths == ({INPUT} if event in {"pull_request", "merge_group", "push"} else None)
     git(root, "branch", "-f", "supplier", "HEAD")
     reader = check("numerical-comparison", "product/reference/**")
     selected = selection.select({}, [reader], set(), paths, locations=set())
@@ -620,6 +610,7 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
 
     base, head = "a" * 40, "b" * 40
     comparison = head, (base, {"product/checks/change.py"})
+    monkeypatch.setattr(change.changeset, "commit", lambda root, ref: {base: base}[ref])
     monkeypatch.setattr(gate_trials, "comparison", lambda *args: comparison)
     for name in ("stage_window", "install_window", "native_graph", "window_graph"):
         monkeypatch.setattr(change.workspace, name, lambda *args: {})
@@ -634,7 +625,6 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
     def run(argv, root, kind):
         calls.append(kind if kind == "pytest" else argv[0])
     monkeypatch.setattr(change.verdict, "run", run)
-    monkeypatch.setattr(gate_trials, "controls", lambda root: calls.append("controls"))
 
     def invoke(group, part):
         monkeypatch.setattr(sys, "argv", ["change", "--external", "--group", group, "--reader-part", part,
@@ -651,7 +641,7 @@ def test_reader_job_reports_only_after_its_commands_succeed(tmp_path, monkeypatc
     assert not output.exists() and not calls
     for part in reader_outputs.PARTS:
         invoke("readers", part)
-    assert calls == ["pytest", "controls", "read-one", "read-two", "real-window", "extensions.window-panels"]
+    assert calls == ["pytest", "read-one", "read-two", "real-window", "extensions.window-panels"]
     records = output.read_text().splitlines()
     assert len(records) == len(reader_outputs.PARTS)
     outputs = dict(line.split("=") for line in records)
@@ -683,7 +673,6 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
     calls = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: calls.append((kind, argv)))
     monkeypatch.setattr(gate_trials, "drill", lambda root: calls.append(("gate", "drill")))
-    monkeypatch.setattr(gate_trials, "controls", lambda root: calls.append(("gate", "controls")))
     declaration = tmp_path / reader.declaration
     declaration.parent.mkdir(parents=True)
     declaration.write_text(json.dumps(dict(checks=[
@@ -707,6 +696,13 @@ def test_reader_command_on_populated_project(tmp_path, monkeypatch, capsys, nume
         head = commit(tmp_path)
         tip = git(tmp_path, "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "other branch")
         args = ("--event", "pull_request", "--base", tip, "--head", "HEAD")
+        git(tmp_path, "update-ref", "refs/heads/target", tip)
+        for event in ("pull_request", "merge_group"):
+            witness = tmp_path / ".git" / "reader-output"
+            witness.write_text("")
+            monkeypatch.setenv("GITHUB_OUTPUT", str(witness))
+            execute("readers", "--event", event, "--base", "target", "--head", "HEAD", "--reader-part", "native")
+            assert witness.read_text().startswith(f"native=native:{base}:{head}:{tip}:")
         numeric, output = execute("numerical", *args)
         readers, _ = execute("readers", *args)
         both, _ = execute("all", *args)

@@ -111,8 +111,6 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
             checks = ()
         else:
             verdict.run(command, root, "pytest")
-        if trials:
-            gate_trials.controls(root)
     elif trials:
         gate_trials.drill(root)
     focused = ([selected.workspace_target] if selected.workspace_target else []) + list(selected.register_targets)
@@ -209,6 +207,8 @@ def main():
         parser.error("--reader-part requires --group readers")
     root = Path(__file__).resolve().parents[2]
     event = None if args.event == "local" and not args.base else args.event
+    if args.reader_part and event in ("pull_request", "merge_group"):
+        args.base = changeset.commit(root, args.base)
     head, candidate = gate_trials.comparison(root, event, args.base, args.head)
     product = root / "product"
     with tempfile.TemporaryDirectory() as scratch:
@@ -239,7 +239,9 @@ def main():
     if required:
         print(f"Gate trials passed at {head}")
     if args.reader_part:
-        reader_outputs.publish(args.reader_part, base, head, digest)
+        reader_outputs.publish(args.reader_part, base, head, digest,
+                               numerical=any(check.id == NUMERICAL for check in selected.checks),
+                               target=args.base if event in ("pull_request", "merge_group") else base)
 
 
 if __name__ == "__main__":

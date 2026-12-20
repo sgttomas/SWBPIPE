@@ -210,14 +210,14 @@ def test_the_regressions_are_one_pytest_run_of_every_target(repo):
     assert targets == {
         'product/checks', 'tools/deliverables/test_cli.py', 'tools/validation/test_execution_boundary.py',
         *(f'tools/software_workflow/test_{name}.py' for name in (
-            'assurance_outputs', 'crate_check', 'documentation_ci', 'hosted_ci', 'hosted_ci_workflows',
+            'crate_check', 'documentation_ci', 'hosted_ci', 'hosted_ci_workflows',
             'main_first', 'nightly_report', 'repository_checks', 'run_record_leaks', 'software_workflow')),
     }
     assert all((ROOT / item).is_file() for item in targets - {"product/checks"})
     assert (ROOT / "product/checks").is_dir()
     # A failing retained regression must fail the job.
     assert checks.regressions(repo, PY, Recorder(repo, fail='tools/validation/test_execution_boundary.py')) == 1
-    assert checks.regressions(repo, PY, Recorder(repo, fail='tools/software_workflow/test_assurance_outputs.py')) == 1
+    assert checks.regressions(repo, PY, Recorder(repo, fail='tools/software_workflow/test_hosted_ci_workflows.py')) == 1
 
 
 def test_the_head_must_be_the_checked_out_commit(monkeypatch):
@@ -244,8 +244,8 @@ def test_the_registry_names_the_documented_commands():
     for path in ('docs/note.md', 'README.md', 'AGENTS.md', '.gitignore'):
         assert 'repository-checks' in select_checks(profile, [path])['checks']
     for path in ('tools/ci/repository_checks.py', '.github/workflows/governance-harness.yml',
-                 'tools/software_workflow/hosted_ci.py', 'tools/software_workflow/assurance_outputs.py',
-                 'tools/software_workflow/test_assurance_outputs.py', 'tools/deliverables/test_cli.py',
+                 'tools/software_workflow/hosted_ci.py',
+                 'tools/deliverables/test_cli.py',
                  'tools/validation/test_execution_boundary.py', 'software-workflow.json'):
         assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, [path])['checks'])
     for path in ('product/crates/units/Cargo.toml', 'product/window/new/index.ts', 'product/app/src/lib.rs',

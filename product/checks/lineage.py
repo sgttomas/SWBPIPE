@@ -198,7 +198,7 @@ def for_source_checks(root: Path, base: str, head: str, changes: list[Change]) -
     for change in changes:
         if source := matches.get(change.path):
             prior = sources[source]
-            added, _ = changeset._line_changes(root, trees[base][source][1], trees[head][change.path][1], change.new)
+            added = changeset._line_changes(root, trees[base][source][1], trees[head][change.path][1], change.new)
             change = replace(change, old_path=source, old_mode=prior.old_mode, old=prior.old, added=added)
         result.append(change)
     return result

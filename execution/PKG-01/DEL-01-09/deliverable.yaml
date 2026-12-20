@@ -1,15 +1,7 @@
 id: DEL-01-09
 name: Advisory coverage for independent review
 code_paths:
-  - product/checks/assurance.py
-  - product/checks/assurance_*.py
-  - product/checks/assurance_types.mjs
-  - product/checks/node-reporter.mjs
-  - product/checks/test_assurance*.py
-  - product/checks/ASSURANCE.md
-  - tools/software_workflow/assurance_outputs.py
-  - tools/software_workflow/test_assurance_outputs.py
-  - tools/validation/execution_boundary.py
+  - product/checks/COVERAGE.md
 needs:
   - from: DEL-01-10
     condition: >-

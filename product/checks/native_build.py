@@ -10,7 +10,7 @@ import tempfile
 import tomllib
 from urllib.parse import unquote
 
-from . import assurance_run, changeset, departures, lineage, structure, window_assets, workspace
+from . import assurance_run, changeset, departures, desktop_assets, lineage, structure, window_assets, workspace
 from .native_client import unique
 
 
@@ -298,6 +298,10 @@ def check(root: Path, head: str):
         raise ValueError("Requested native build is not checked out")
     with tempfile.TemporaryDirectory() as name:
         product = assurance_run.export(root, head, Path(name).resolve())
+        for extension in ("*.html", "*.icns"):
+            for asset in (product / "app").rglob(extension):
+                desktop_assets.verify(asset.relative_to(product.parent), asset.read_bytes(),
+                                      "100755" if asset.stat().st_mode & 0o111 else "100644")
         check_plan(root, head, product)
         metadata = ("cargo", "metadata", "--locked", "--format-version=1", "--all-features", "--filter-platform")
         native = workspace.query(product, *metadata, "aarch64-apple-darwin")

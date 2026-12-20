@@ -79,9 +79,8 @@ them. Whoever owns a result owns its repair. When the owner's steering changes
 an undertaking's scope or how it fits with other work, a Type 1 tells Agent 0
 and whoever integrates the affected work.
 
-No agent approves its own work. Every pull request is reviewed before it
-merges; the only exception is the one the project's verification rules state
-for ordinary within-boundary code pull requests under an owner-accepted gate.
+No agent approves its own work. Every pull request receives independent
+review before merge. Routing selects checks only.
 The owner's steering says how many reviewers. A review has up to two rounds,
 and its reviewers are kept across them, each a Type 2 agent in its own thread,
 continued by message. Each reviewer starts as a fresh agent that did not write
@@ -128,17 +127,31 @@ transfer here.
 
 ## Verification
 
-Use `product/checks/POLICY.md` for the ordinary code exception. Agent 0
-checks the hosted policy and assurance results for the exact comparison,
-the actual scope of the change and the author's trial before using it.
-The exception takes effect only after the owner accepts the implemented
-gate and consequence flags and the permanent adverse trials pass. Until
-then review every pull request. For the standing Git grant, review is
-complete when all required examinations are complete. The exception
-removes only the separate diff examination of a qualifying change.
-An empty trigger list alone never suffices. Keep independent examination
-at deliverable activation and completion. Missing or uncertain evidence
-requires review. A failed check always blocks merge.
+The owner’s DL-71 replaces the coverage, mutation, review exception and
+failing-main provisions in the selected Library’s software activation
+and project entry guidance. Use `product/checks/POLICY.md` to read the
+comparison and review reasons. No change is exempt. Keep independent
+examination at deliverable activation and completion.
+
+Examine the behaviour and the tests that would detect a wrong result.
+Use native coverage where available and identify what it misses.
+A coverage gap alone is advisory. An author or reviewer may challenge
+a test with a specific fault. No routine mutation run is required.
+A failed check, a missing decisive test or an untested acceptance
+criterion blocks the pull request that bears on it. A timeout never passes.
+Complete every required examination before merging or arming.
+
+For product changes, track median active time separately from waiting,
+using the actual numerical selection. Target 20 minutes without that
+comparison and 60 with it. Take any attempt over 30 or 75 minutes
+respectively to the owner. While the owner considers that report,
+one bounded fix for measured duplication or a concrete defect is allowed.
+Before a second cost or reliability repair of the same control within
+30 days, report the failure it protects against, unique findings,
+execution, waiting, maintenance, risk and cheaper options.
+The owner decides whether to narrow, move, replace, retire or fund it.
+Reassess controls with no demonstrated additional protection at phase
+close. Zero catches alone does not retire a safety boundary.
 
 Before a pull request merges, its author uses the product the way the change
 bears on, at the head commit, and records in the pull request what was run and
@@ -168,10 +181,30 @@ merge commit unless the pull request chooses otherwise. Not granted: force
 pushes, history rewrites, protection bypasses, changes to settings or
 permissions, and releases.
 
-A failing `main` comes first. Before merging or arming, read the open
-`nightly` issues and the latest runs of `main`; if either shows a failure,
-disarm every armed pull request and repair or revert it before anything else
-merges or is armed.
+A failing `main` comes first. Before merging or arming, Agent 0 reads
+the open `nightly` issues and the latest runs of `main`. Preserve the
+outcome of every attempt. A confirmed regression anywhere stops all
+merges and arming except its repair or revert. Treat a failed test,
+reported violation or unexplained crash the same way while investigating.
+Disarm every armed pull request.
+
+If required evidence is missing, immediately block and disarm affected
+pull requests and those that depend on them. Block and disarm all when
+its reach is uncertain. Agent 0 retries once on the same commit.
+If still missing, diagnose the cause and record the exposure on the issue.
+Keep exposed work blocked until the missing checks, inputs and comparison
+are recovered. An unrelated green run cannot supply them. A reviewed repair
+or revert may proceed under the standing grant. An incomplete supplementary
+run alone needs an issue and creates no merge block. Judge each check by
+its obligation and result regardless of schedule. All release checks remain due.
+
+Follow [the incident procedure](product/checks/README.md#recovering-evidence-on-main)
+when a second interruption has limited reach. Agent 0 determines the
+impact and records why the exact PR base and head are unaffected on
+the incident. The live check verifies the same-commit retry and the
+repository owner account used to record the assessment. Use only
+existing authority. This neither requires personal sign-off from the
+owner nor authorizes a waiver, risk acceptance or release of a hold.
 
 Where a change merged to `main` since a pull request's base touched the same
 numerical, storage or permission module, the pull request takes `main`, and

@@ -77,11 +77,12 @@ def plan(root: Path, event: str, base: str, head: str) -> dict:
     resolved = git(root, "rev-parse", "--verify", head + "^{commit}").strip()
     result = {"schema": "swbpipe-documentation-ci/v2", "head": resolved,
               "base": None, "paths": [], "mode": "product",
-              "reason": "No pull-request diff (push, dispatch or an unavailable diff) takes the product route"}
-    if event not in CANDIDATE_EVENTS or not base:
+              "reason": "Manual dispatch or an unavailable diff takes the product route"}
+    if event not in CANDIDATE_EVENTS | {"push"} or not base:
         return result
     try:
-        previous = git(root, "merge-base", base, resolved).strip()
+        previous = (git(root, "rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip()
+                    if event == "push" else git(root, "merge-base", base, resolved).strip())
         changed = changes(root, previous, resolved)
         paths = sorted(changed)
         result.update(base=previous, paths=paths)
@@ -108,15 +109,23 @@ def _unique(pairs):
     return dict(pairs)
 
 
-def structure_problems(root: Path, paths: list[str]) -> list[str]:
-    """Parse each changed declarative JSON, YAML and CSV file as it stands in the checkout."""
+def structure_problems(root: Path, paths: list[str], *, revision=None) -> list[str]:
+    """Parse changed JSON, YAML and CSV from the checked revision or the full working tree."""
     problems = []
     for path in paths:
         target = root / path
-        if not declarative(path) or not target.is_file() or target.is_symlink():
+        if not declarative(path):
             continue
         try:
-            text = target.read_text(encoding="utf-8")
+            if revision:
+                # Why: The main routing checkout includes only tools. Deletions have no file at the head.
+                if not git(root, "ls-tree", "--name-only", revision, "--", ":(literal)" + path):
+                    continue
+                text = git(root, "cat-file", "blob", f"{revision}:{path}")
+            elif target.is_file() and not target.is_symlink():
+                text = target.read_text(encoding="utf-8")
+            else:
+                continue
             if path.endswith(".json"):
                 json.loads(text, object_pairs_hook=_unique)
             elif path.endswith((".yaml", ".yml")):
@@ -136,9 +145,9 @@ def boundary_check(root: Path) -> None:
     subprocess.run([sys.executable, str(ROOT / BOUNDARY), "--root", str(root)], cwd=root, check=True)
 
 
-def document_checks(root: Path, paths: list[str], *, guard: bool) -> None:
+def document_checks(root: Path, paths: list[str], *, guard: bool, revision=None) -> None:
     """Both routes run the guard through the safety scans, even with no changed specifications."""
-    problems = structure_problems(root, paths)
+    problems = structure_problems(root, paths, revision=revision)
     if problems:
         raise ValueError("Invalid declarative specification:\n" + "\n".join(problems))
     if guard:
@@ -151,7 +160,7 @@ PRODUCT_JOBS = ("workspace",)
 
 def require_results(results: dict) -> bool:
     """Require the route and every result in GitHub's complete needs object."""
-    required = (*PRODUCT_JOBS, "readers", "declarations", "assurance", "safety", "numerical")
+    required = (*PRODUCT_JOBS, "readers", "declarations", "native-build", "safety", "numerical")
     if not isinstance(results, dict) or not all(name in results for name in required):
         return False
     changes_job = results.get("changes")
@@ -169,10 +178,10 @@ def require_results(results: dict) -> bool:
 
 def verify(root: Path, selected: dict) -> None:
     """Revalidate the exact candidate and parse changed specifications."""
-    expected = plan(root, "pull_request", selected.get("base", ""), "HEAD")
+    expected = plan(root, "push", selected.get("base", ""), "HEAD")
     if expected != selected or selected["mode"] != "documentation":
         raise ValueError("Documentation plan differs from the checked-out complete diff")
-    document_checks(root, selected["paths"], guard=False)
+    document_checks(root, selected["paths"], guard=False, revision=selected["head"])
 
 
 def check_paths(root: Path, event: str, base: str, head: str) -> int:
@@ -197,9 +206,8 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
-        import assurance_outputs
         import reader_outputs
-        from numerical_outputs import matched
+        from numerical_outputs import consistent
 
         try:
             results = json.loads(os.environ["RESULTS"], object_pairs_hook=_unique)
@@ -209,14 +217,11 @@ def main() -> int:
         if not require_results(results):
             print("Selected verification did not succeed.", file=sys.stderr)
             return 1
-        full = os.environ.get("GITHUB_EVENT_NAME") not in CANDIDATE_EVENTS
-        if not matched(results["numerical"], os.environ.get("HEAD_SHA"), full=full):
+        if not consistent(results["numerical"], os.environ, nightly=False):
             print("Missing or mismatched numerical observations.", file=sys.stderr)
             return 1
-        if not assurance_outputs.complete(results, os.environ):
-            print("Missing or mismatched changed-code assurance results.", file=sys.stderr)
-            return 1
-        if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"]):
+        target = os.environ.get("BASE_SHA") if os.environ.get("GITHUB_EVENT_NAME") in CANDIDATE_EVENTS else None
+        if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"], target=target):
             print("Missing or mismatched reader jobs.", file=sys.stderr)
             return 1
         return 0

@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 
-from . import model_projections, structure
+from . import changeset, model_projections, structure
 
 DECLARATION = "swbpipe-checks.json"
 NUMERICAL = "numerical-comparison"
@@ -102,16 +102,14 @@ def git(root: Path, *args: str) -> str:
 
 
 def candidate(root: Path, event: str, base: str, head: str) -> tuple[str | None, set[str] | None]:
-    """Use the entire merge-base diff, with a rename represented on both sides."""
-    actual = git(root, "rev-parse", "HEAD").strip()
-    if git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip() != actual:
-        raise ValueError("The requested head is not checked out")
-    if event not in {"pull_request", "merge_group"}:
-        return None, None  # Full verification on main, nightly and manual runs.
-    if not base:
-        raise ValueError("No candidate base")
-    previous = git(root, "merge-base", base, actual).strip()
-    names = git(root, "diff", "--name-only", "--no-renames", "-z", previous, actual, "--")
+    """Compare the whole push to its before commit and candidates to their unique merge base."""
+    if event not in {"pull_request", "merge_group", "push"}:
+        if changeset.commit(root, head) != changeset.commit(root, "HEAD"):
+            raise ValueError("The requested head is not checked out")
+        return None, None
+    previous, actual = changeset.revisions(root, event, base, head)
+    names = changeset.git(root, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z",
+                          previous, actual, "--").decode("utf-8")
     return previous, set(names.split("\0")) - {""}
 
 

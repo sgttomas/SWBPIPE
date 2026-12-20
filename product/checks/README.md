@@ -11,8 +11,8 @@ python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.t
 
 On a committed branch, run the following from the repository root on
 Apple silicon. The planner prints the selected route and changed paths.
-Use the same base and head for the plan and the checks. Local assurance
-includes mutation testing and takes the merge base explicitly.
+Use the same base and head for the plan and the checks. Use a full checkout.
+Every pull request also needs [independent review](POLICY.md).
 
 ```sh
 (
@@ -32,7 +32,7 @@ includes mutation testing and takes the merge base explicitly.
   python3 -B -m product.checks.policy --event pull_request --base origin/main --head HEAD
   python3 -B -m product.checks.hygiene --event pull_request --base origin/main --head HEAD
   python3 tools/ci/repository_checks.py --route "$route" --event pull_request --base origin/main --head HEAD
-  python3 -B -m product.checks.assurance --event local --base "$base" --head HEAD
+  python3 -B -S -m product.checks.native_build --head "$(git rev-parse HEAD)"
   if [ "$route" = product ]; then
     python3 tools/ci/crate_check.py --run --event pull_request --base origin/main --head HEAD
   fi
@@ -78,8 +78,8 @@ to that input alone. A separate build unit of a numerical part also needs
 its own input pattern in the numerical comparison, including the self-weight
 plan while it is part of loads under D-5.
 
-When the results unit is built and selected, the workspace and assurance
-commands supply its retained hash test with the JSON and JSONL files
+When the results unit is built and selected, the workspace command
+supplies its retained hash test with the JSON and JSONL files
 walked at `a47e75ffc9`. The original tree determines names and order.
 Each file must have one location in the checked commit, with the original
 bytes and mode. The check looks at its original path, its corresponding
@@ -105,9 +105,11 @@ the same 45-minute limit. The comparison job runs the clean pair and the
 isolated result reader when selected. The base and head jobs each repeat
 their side through the application where it has landed. Both the pull
 request and nightly verdicts require the application reports to match
-their own clean reports. Only pull requests and merge groups can report
-an unselected comparison, and all three jobs must agree. Pushes to main,
-dispatches and scheduled runs require the full selection.
+their own clean reports. Pull requests, merge groups and pushes to main
+may report an unselected comparison. All three jobs and every ordinary
+reader must agree on that selection and the comparison pair. A push
+uses the explicit before commit, even across several commits. Dispatches
+and scheduled runs require the full selection.
 The ordinary group executes all other selected readers. Both groups
 must pass. Local runs include both groups unless
 `--group numerical` or `--group readers` is specified. The solver move
@@ -134,7 +136,7 @@ A registered comparison never narrows that selection. The numerical
 command uses the installed interpreter without a reader-specific
 requirements file. Changes to the decomposition, objectives, earlier-version
 account, scope ledger, scopes or needs select the matching register checks unless the
-full regression suite already includes them. Scheduled runs and pushes to main always run all suites.
+full regression suite already includes them. Scheduled and manual full runs always run all suites.
 
 The hosted ordinary group divides the selected work among five parallel
 jobs. Each has a 75-minute limit. The original regression job keeps its
@@ -153,8 +155,7 @@ revision pair as the numerical group. An absent result fails the run.
 
 Locally, `--group readers` runs the whole ordinary selection. When
 the full regression suite and readers are both selected they run
-alongside one another. Both must succeed before the coverage and
-mutation controls run. A local command that also includes the
+alongside one another. Both must succeed. A local command that also includes the
 numerical comparison keeps the original serial order.
 
 ## Before publishing commits
@@ -223,16 +224,15 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job, both reader groups and the assurance job. Only
+route decision, the safety job, both reader groups and the native build check. Only
 the workspace job is skipped on the document route. A cancelled, failed or missing job
 cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, checks inherited exclusions against their sources on
-every head, and runs the repository scans. An empty trigger list alone cannot
-qualify a change for the [ordinary code exception](POLICY.md).
+every head, and runs the repository scans. The [review report](POLICY.md) never grants an exception.
 
-Safety, all reader jobs and assurance fetch full history and file contents
-during checkout. Policy, hygiene and assurance run with `GIT_NO_LAZY_FETCH=1`
+Safety, all readers and the native build fetch full history and file contents
+during checkout. Policy, hygiene and the native check run with `GIT_NO_LAZY_FETCH=1`
 so missing comparison inputs fail the check. For a local offline run,
 make the required Git objects available before starting analysis. The
 route classifier and isolated workspace keep their narrower checkouts.
@@ -267,26 +267,21 @@ When adding a step, include an assertion for its required behavior in
 `require_protections` and run the removal test.
 
 ```sh
-python3 -B -m pytest -q tools/software_workflow/test_hosted_ci_workflows.py::test_safety_and_assurance_environment
+python3 -B -m pytest -q tools/software_workflow/test_hosted_ci_workflows.py::test_safety_and_native_build_environment
 ```
 
 The change check uses the merge base for pull requests and
 merge groups. A push to main uses its complete before-to-after range.
-Dispatches and schedules compare to the first parent. Coverage includes
-changed lines and branches. Mutation runs locally before a pull request,
-on each push to main, on dispatch and on schedule. The hosted `assurance`
-job also runs mutation for ordinary candidates with applicable sites in every
-changed implementation file. A failed run of main
-goes to the existing nightly reporter. The main-first check blocks other
-pull requests while its issue is open. Follow the standing disarm rule.
+A scheduled or manual full run uses the first parent when no base is
+given. The document route checks both revisions in Git even where the
+routing job checks out only tools. A missing or ambiguous comparison
+cannot yield a passing verdict.
 
 The external reader command also runs the selected gate trials. When the
 whole regression suite is selected, pytest checks that it collected every
 gate target. One successful run covers both. A narrower workspace audit or
 document change still runs the separate trial suite when gate inputs change.
-Both paths check every trial selector and run the Rust and TypeScript
-coverage and mutation controls. The full fallback for unclassified paths
-includes those controls too.
+The full fallback for unclassified paths includes the trials too.
 
 To exercise just the complete drill locally, run
 
@@ -298,7 +293,7 @@ On a candidate, gate inputs include the checkers, workflow and tool
 configuration (including Cargo, Clippy and ESLint settings), the
 structure, the policy trial's scope and needs, and
 reader declarations. Full runs exercise the trials inside the regression
-suite and run the paired controls separately. The trials compare passing
+suite. The trials compare passing
 and adverse changes through real checks, including each review
 trigger, a two-commit push and the loss of individual protections.
 The separate fixture client enters a signed tip force, saves, reopens
@@ -308,6 +303,72 @@ reopen, and the deterministic signed value. Replaying an observation
 from the same commit also fails. This tests the evidence
 contract only. Real window and solver behavior still require their own
 runners. Trial artifacts stay in disposable directories.
+
+## Recovering evidence on main
+
+The default-branch watcher reports unsuccessful attempts as `nightly`
+issues. It can read Actions and write issues. It cannot rerun Actions or
+approve a merge. Inspect the failed job and its logs before deciding what
+is missing. A timeout never proves a test passed or failed. Keep a real
+failure separate from an incomplete attempt on the same commit.
+
+* For a failed test or suspected regression, disarm every armed PR
+  and investigate. Only the labelled repair or revert can proceed.
+* A time limit or cancellation alone in an extra full run opens an
+  issue. The main-first check recognizes the unedited report from
+  GitHub Actions. A second failure in the same job, unreadable or
+  possibly truncated annotations, an unexplained skip or an unreadable
+  issue list keeps the block. Check the logs for signs of a regression
+  even when the report shows only a timeout.
+* When mandatory evidence is missing, the live check initially admits
+  only a labelled repair or revert. Agent 0 disarms pending merges and
+  reruns the original workflow once at the same commit. A separate manual
+  dispatch has a new run ID and cannot count as the retry. Keep the first
+  outcome visible. Check what actually completed before closing the
+  incident. If recovery needs a fix, compare the repaired head and cover
+  the missed work, including any required comparison ranges. Leave other
+  exposed changes blocked.
+* If a second interruption leaves a provably limited gap, Agent 0
+  identifies the affected inputs and consumers and checks the proposed
+  change against them. After the reporter records the matching retry,
+  Agent 0 records the assessment in a fresh, unedited comment on the
+  issue using the already authorized repository owner account. GitHub
+  verifies the account. Agent 0 remains responsible for the judgment.
+  The first line is `Unaffected BASE_SHA HEAD_SHA` with the
+  full target tip and PR head. Explain the disjoint work on following lines.
+  The check requires that decision to be the latest comment, with the
+  matching retry still visible among the last ten. A later comment,
+  a different revision or another blocker prevents reuse. If the account
+  or retry cannot be verified, keep the block until recovery. Rerun the
+  PR check and confirm its decision for the same pair. Check the incident
+  again at merge. A later comment does not rerun the check on an armed
+  or queued PR. This assessment does not authorize affected work,
+  satisfy a missing test, lift a hold or replace Agent 0’s live check of
+  every open issue and recent run. When in doubt block all.
+
+## Time and cost
+
+For each attempt save the Actions run JSON as `run.json`, its complete
+job listing as `jobs.json` and the numerical comparison job log as
+`JOB_ID.log` in a private directory outside the checkout. Use the
+attempt-specific endpoints and the same attempt’s job ID. The selection
+comes from the logged comparison command or its explicit unselected
+message. Never classify by job name or elapsed time. Use one directory
+per attempt and give the reporting command the full measurement window.
+
+```sh
+python3 -B -m product.checks.timing "$window"/*
+```
+
+The report lists retries, failures, missing observations and exclusions.
+Job and attempt times use seconds. Each successful product attempt
+contributes to the median in minutes for its selection. The active path
+adds routing, the longest parallel job and the final verdict. Elapsed
+time includes scheduling. The difference estimates waiting, while the
+sum of job durations measures runner use.
+Review the window at phase close and the individual attempt as soon as
+a budget is exceeded. Follow the escalation rule in [AGENTS.md](../../AGENTS.md).
+No target changes a verdict or a job timeout.
 
 ## External tests and generators
 
@@ -406,7 +467,7 @@ replay the historical pressure-free inputs. D-9 names each detached
 test separately. The workspace rejects a detached file in a declared
 target or source module even when the feature is off. It checks the
 compiler input lists as well. Before feature-enabled tests run, the
-workspace and assurance jobs check their builds for detached files
+workspace job checks the builds for detached files
 pulled in by macros.
 
 The [unit vocabulary reader](../runner/verification/schema_vocabulary.py)

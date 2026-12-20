@@ -290,3 +290,9 @@ def test_every_target_and_required_feature_sets(product):
     assert test in commands
     assert [*test, "--all-targets", "--features", "cli"] in commands
     assert not any("--all-features" in command for command in commands)
+
+    with (product / "crates/probe/Cargo.toml").open("a") as stream:
+        stream.write('[features]\ncli=[]\nother=[]\n')
+    commands = [cmd for _, _, cmd in crate_check.tests(product, {"crates/probe"}, {}, {"crates/probe"})]
+    assert commands == [test, [*test, "--all-targets", "--features", "cli"],
+                        [*test, "--all-features", "--all-targets"]]

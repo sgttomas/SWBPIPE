@@ -8,7 +8,6 @@ import sys
 import pytest
 
 import documentation_ci as docs
-from test_assurance_outputs import outputs as assurance_reports
 
 
 def git(root, *args):
@@ -268,7 +267,7 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                    "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"},
-                   "assurance": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
+                   "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
         assert docs.require_results(results)
         for name in results:
             for state in ("success", "failure", "cancelled", "skipped", None):
@@ -288,12 +287,11 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
-               "assurance": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
+               "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
-    results["assurance"]["outputs"] = assurance_reports("pull_request", count=0)
-    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:" + "e" * 64}
+    results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:not-selected:" + "e" * 64}
     results["declarations"]["outputs"] = {
-        part: f"{part}:{base}:{head}:" + "e" * 64 for part in ("native", "reference", "window", "panels")
+        part: f"{part}:{base}:{head}:{base}:not-selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
     }
     results["numerical"]["outputs"] = {
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
@@ -430,7 +428,7 @@ def test_the_real_guard_rejects_a_runnable_specification(tmp_path):
         docs.boundary_check(tmp_path)
 
 
-@pytest.mark.parametrize("event", ["pull_request", "merge_group"])
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_document_input_runs_exactly_its_reader_and_holds_the_verdict(repo, event):
     from product.checks import change, selection
 
@@ -467,3 +465,18 @@ def test_document_input_runs_exactly_its_reader_and_holds_the_verdict(repo, even
             reason = "expected terminal" if status == "absent" else "invalid or unsuccessful"
             with pytest.raises(ValueError, match=reason):
                 change.external(root, selected)
+
+def test_sparse_push_classifies_and_parses_both_sides_of_the_whole_change(repo):
+    root, base = repo
+    spec = root / "execution/_Coordination/data.json"
+    spec.write_text("{")
+    middle = commit(root)
+    (root / "README.md").write_text("later")
+    head = commit(root)
+    git(root, "sparse-checkout", "set", "--no-cone", "/tools/")
+    assert not spec.exists()
+    complete = docs.plan(root, "push", base, head)
+    assert complete["mode"] == "documentation" and complete["base"] == base
+    with pytest.raises(ValueError, match="data.json"):
+        docs.verify(root, complete)
+    docs.verify(root, docs.plan(root, "push", middle, head))

@@ -11,6 +11,8 @@ code_paths:
   - product/checks/change.py
   - product/checks/gate_trials.py
   - product/checks/test_gate_trials.py
+  - product/checks/timing.py
+  - product/checks/test_timing.py
   - product/checks/thin_trial.py
   - product/checks/test_thin_trial.py
   - product/checks/README.md
@@ -20,8 +22,6 @@ code_paths:
   - tools/validation/execution_boundary.py
   - tools/software_workflow/documentation_ci.py
   - tools/software_workflow/numerical_outputs.py
-  - tools/software_workflow/assurance_outputs.py
-  - tools/software_workflow/test_assurance_outputs.py
   - tools/software_workflow/reader_outputs.py
   - tools/software_workflow/test_documentation_ci.py
   - tools/software_workflow/test_hosted_ci_workflows.py
