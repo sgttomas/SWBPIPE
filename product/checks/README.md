@@ -13,7 +13,9 @@ python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.t
 
 Run these commands from the repository root with current local refs.
 The default target is `origin/main`. Use `--base REF` to compare with a
-different branch, including the parent of a stacked change.
+different branch, including the parent of a stacked change. With no
+changes, default focus reports that no tests ran and exits successfully.
+An explicit unit or integration run still requires a change.
 
 ```sh
 python3 -B -m product.checks.local
@@ -82,9 +84,11 @@ Use `--log /absolute/new/file` for a private console log that survives
 cleanup. Use a fresh path outside the checkout. Keep any app or other
 output needed by a later trial outside scratch as well. Local temporary
 files, compiler targets and the integration checkout are discarded after
-success, failure or an ordinary interruption. A concurrent or abruptly
-killed trial may leave an owner marker. Check its PID, open files, unique
-work and evidence references before reclaiming anything. A later run does
+success, failure, a terminal hang-up or an ordinary interruption.
+A concurrent or abruptly killed trial may leave an owner marker. After
+a forced kill the worker can outlive the parent. Check both the parent
+PID and worker process group, open files, unique work and evidence
+references before reclaiming anything. A later run does
 not remove another run's files.
 
 ## Individual integration commands

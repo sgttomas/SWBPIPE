@@ -31,6 +31,8 @@ def options(argv):
     inputs.add_argument("--history", type=Path, help="Read saved Actions attempt directories under this path")
     inputs.add_argument("--refresh", action="store_true", help="Refresh private timing summary from GitHub Actions")
     args = parser.parse_args(argv)
+    if args.mode == "costs" and args.log:
+        parser.error("--log is available for plan, focus and integration")
     if args.unit and args.mode != "focus":
         parser.error("--unit is only available with focus")
     return args
@@ -130,7 +132,10 @@ def examine(root, args, scratch, rows):
     if args.mode == "integration" and dirty:
         raise ValueError("Integration needs a clean checkout. Use focus for working edits.")
     if not paths:
-        raise ValueError("No changes against the target. Use --base to name an earlier revision.")
+        if args.mode == "integration" or args.unit:
+            raise ValueError("No changes against the target. Use --base to name an earlier revision.")
+        print("No changes against the target. No tests or overlap checks ran. Use --base to compare an earlier revision.")
+        return
     if any(sensitive_path(path) or credential_container(path) for path in paths):
         raise ValueError("A changed path may contain sensitive data. Check the names locally.")
     print(f"Local {args.mode}: {base}..{head} against {target}")

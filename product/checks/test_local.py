@@ -1,4 +1,5 @@
 """Exercise local change selection, isolation, timing and work boundaries."""
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -152,7 +153,8 @@ def test_disposable_trial_keeps_external_log_and_other_runs(tmp_path, monkeypatc
         local_trial.trial(root, cache, root / "bad", [], [])
 
 
-def test_interrupted_trial_removes_only_its_private_scratch(tmp_path):
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])
+def test_interrupted_trial_removes_only_its_private_scratch(tmp_path, stop):
     cache = tmp_path / "cache"
     cache.mkdir()
     code = """
@@ -162,7 +164,7 @@ from product.checks import local_trial
 cache=Path(sys.argv[1])
 original=local_trial.run
 def run(command, root, scratch, output):
-    child='import time,pathlib,sys; pathlib.Path(sys.argv[1]).touch(); time.sleep(60)'
+    child='import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(15)'
     return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output)
 local_trial.run=run
 sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
@@ -170,11 +172,16 @@ sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
     child = subprocess.Popen([sys.executable, "-B", "-c", code, str(cache)], cwd=local.ROOT)
     try:
         until = time.monotonic() + 15
-        while not (cache / "ready").exists():
+        while not (cache / "ready").exists() or not (cache / "ready").read_text():
             assert child.poll() is None and time.monotonic() < until
             time.sleep(0.03)
-        child.send_signal(signal.SIGTERM)
+        worker = int((cache / "ready").read_text())
+        marker, = cache.glob("trial-*/owner")
+        assert marker.read_text().splitlines() == [str(child.pid), f"worker group {worker}"]
+        child.send_signal(stop)
         assert child.wait(timeout=10) == 130
+        with pytest.raises(ProcessLookupError):
+            os.kill(worker, 0)
         assert not list(cache.glob("trial-*"))
     finally:
         if child.poll() is None:
@@ -184,7 +191,8 @@ sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
 
 def test_cost_refresh_is_opt_in_cached_and_never_turns_a_failed_run_into_an_estimate(tmp_path, monkeypatch, capsys):
     calls = []
-    rows = [{"run": 1, "attempt": 1, "outcome": "failure", "numerical": True,
+    rows = [{"run": 1, "attempt": 1, "outcome": "failure", "numerical": True, "older_gate": False,
+             "started": "2026-12-20T00:00:00Z",
              "active": 200, "wait": 5, "decision": False}]
 
     def sample():
@@ -203,6 +211,24 @@ def test_cost_refresh_is_opt_in_cached_and_never_turns_a_failed_run_into_an_esti
     with pytest.raises(ValueError, match="No measurable"):
         local_cost.history(tmp_path, True)
     assert local_cost.history(tmp_path, False) == rows
+
+
+@pytest.mark.parametrize("broken", ["{", "{}", '[{"run":1,"attempt":1,"numerical":true}]'])
+def test_advisory_cache_cannot_block_local_checks(broken, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("SWBPIPE_REFRESH_TIMES", raising=False)
+    (tmp_path / "times.json").write_text(broken)
+    assert local_cost.history(tmp_path, False) == []
+    assert "unavailable" in capsys.readouterr().out
+
+
+def test_no_change_is_explicit_and_cannot_satisfy_integration(tmp_path, capsys):
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    local.examine(tmp_path, local.options(["--base", "HEAD"]), tmp_path, [])
+    assert "No tests or overlap checks ran" in capsys.readouterr().out
+    for args in (["integration"], ["focus", "--unit", "window/shell"]):
+        with pytest.raises(ValueError, match="No changes"):
+            local.examine(tmp_path, local.options([*args, "--base", "HEAD"]), tmp_path, [])
 
 
 def test_registered_security_boundary_and_worktree_advice(tmp_path, capsys):

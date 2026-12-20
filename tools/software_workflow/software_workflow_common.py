@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -12,6 +13,26 @@ from typing import Any
 
 
 SCHEMA = "chirality-software-workflow/v1"
+
+
+@contextmanager
+def handle_stops():
+    """Let both local entry points wind down their private process groups on a terminal or supervisor stop."""
+    stopping = False
+
+    def interrupt(signum, frame):
+        nonlocal stopping
+        if not stopping:
+            stopping = True
+            raise KeyboardInterrupt
+
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    previous = {sig: signal.signal(sig, interrupt) for sig in signals}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def stop_group(process: subprocess.Popen, timeout_seconds: float) -> tuple[bool, int | None]:

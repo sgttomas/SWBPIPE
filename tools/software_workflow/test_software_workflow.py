@@ -1,9 +1,13 @@
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 from software_workflow_common import contained_path, matches
 from compare_structured import flatten
@@ -235,3 +239,31 @@ def test_registered_defaults_include_safety_and_leave_full_run_explicit(tmp_path
         else:
             assert result.returncode == 0
             assert [r["id"] for r in json.loads(output.read_text())["results"]] == expected
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP])
+def test_registered_check_stops_when_supervisor_or_terminal_exits(tmp_path, stop):
+    marker = tmp_path / "ready"
+    profile = tmp_path / "software-workflow.json"
+    check = ("import os, pathlib, time; pathlib.Path('ready').write_text(str(os.getpid())); "
+             "time.sleep(15)")
+    profile.write_text(json.dumps({"schema": "chirality-software-workflow/v1",
+                                   "checks": {"trial": {"command": [sys.executable, "-c", check]}}}))
+    script = Path(__file__).with_name("run_registered_checks.py")
+    runner = subprocess.Popen([sys.executable, str(script), str(profile), "--output", "result.json"],
+                              cwd=tmp_path, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists() or not marker.read_text():
+            assert runner.poll() is None and time.monotonic() < deadline
+            time.sleep(0.03)
+        pid = int(marker.read_text())
+        os.killpg(runner.pid, stop)
+        assert runner.wait(timeout=10) == 130
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+        assert not (tmp_path / "result.json").exists()
+    finally:
+        if runner.poll() is None:
+            runner.terminate()
+            runner.wait(timeout=10)

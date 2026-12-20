@@ -1,5 +1,6 @@
 """Estimate verification costs from completed attempts, independently of the verdict."""
 import json
+from math import isfinite
 import os
 from statistics import median
 import tempfile
@@ -76,6 +77,17 @@ def saved(directory):
     return rows
 
 
+def valid_row(row):
+    if not isinstance(row, dict) or not all(type(row.get(k)) is int for k in ("run", "attempt")):
+        return False
+    if "unmeasured" in row or "excluded" in row:
+        return "numerical" not in row
+    return (all(type(row.get(k)) is bool for k in ("numerical", "decision", "older_gate"))
+            and all(isinstance(row.get(k), str) for k in ("outcome", "started"))
+            and all(type(row.get(k)) in (int, float) and isfinite(row[k]) and row[k] >= 0
+                    for k in ("active", "wait")))
+
+
 def history(directory, refresh):
     cache = directory / "times.json"
     if not refresh and os.environ.get("SWBPIPE_REFRESH_TIMES") == "1" and (
@@ -93,8 +105,16 @@ def history(directory, refresh):
         os.replace(output.name, cache)
         return rows
     if cache.is_file():
-        print(f"Cached Actions sample updated {time.strftime('%Y-%m-%d', time.gmtime(cache.stat().st_mtime))} UTC.")
-        return json.loads(cache.read_bytes())
+        try:
+            rows = json.loads(cache.read_bytes())
+            if not isinstance(rows, list) or not all(valid_row(row) for row in rows):
+                raise ValueError("Invalid cost summary")
+            updated = time.strftime("%Y-%m-%d", time.gmtime(cache.stat().st_mtime))
+        except (OSError, ValueError, OverflowError, RecursionError):
+            print("Cached timing summary unavailable. Use costs --refresh to replace it.")
+            return []
+        print(f"Cached Actions sample updated {updated} UTC.")
+        return rows
     return []
 
 

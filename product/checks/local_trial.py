@@ -2,13 +2,12 @@
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 
-from tools.software_workflow.software_workflow_common import stop_group
+from tools.software_workflow.software_workflow_common import handle_stops, stop_group
 
 
 def run(command, root, scratch, log):
@@ -21,6 +20,8 @@ def run(command, root, scratch, log):
     child = subprocess.Popen(command, cwd=root, env=env, start_new_session=True, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace")
     try:
+        with (scratch / "owner").open("a") as owner:
+            owner.write(f"worker group {child.pid}\n")
         with child.stdout:
             for line in child.stdout:
                 print(line, end="", flush=True)
@@ -42,12 +43,8 @@ def trial(root, cache, output, rows, argv):
     if output:
         log = open(output, "x", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600))
 
-    def interrupt(signum, frame):
-        raise KeyboardInterrupt
-
-    previous = signal.signal(signal.SIGTERM, interrupt)
     try:
-        with tempfile.TemporaryDirectory(prefix="trial-", dir=cache) as name:
+        with handle_stops(), tempfile.TemporaryDirectory(prefix="trial-", dir=cache) as name:
             scratch = Path(name)
             (scratch / "owner").write_text(f"{os.getpid()}\n")
             (scratch / "history.json").write_text(json.dumps(rows))
@@ -57,7 +54,6 @@ def trial(root, cache, output, rows, argv):
         print("Local verification interrupted. No result.", file=sys.stderr)
         return 130
     finally:
-        signal.signal(signal.SIGTERM, previous)
         if log:
             log.close()
         print(f"Local elapsed: {time.monotonic()-start:.1f}s", flush=True)

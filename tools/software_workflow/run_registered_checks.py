@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -13,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from software_workflow_common import load_profile, stop_group
+from software_workflow_common import handle_stops, load_profile, stop_group
 
 
 def interpolate(value: str, port: int) -> str:
@@ -280,4 +281,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        with handle_stops():
+            raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("Registered checks interrupted. No result.", file=sys.stderr)
+        raise SystemExit(130) from None
