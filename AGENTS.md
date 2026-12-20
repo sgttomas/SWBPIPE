@@ -129,7 +129,10 @@ transfer here.
 
 The owner’s DL-71 replaces the coverage, mutation, review exception and
 failing-main provisions in the selected Library’s software activation
-and project entry guidance. Use `product/checks/POLICY.md` to read the
+and project entry guidance. For local feedback run `python3 -B -m product.checks.local` from the
+repository root. See [local checks](product/checks/README.md#local-feedback)
+for planning, overlapping work, costs and integration. Use
+`product/checks/POLICY.md` to read the
 comparison and review reasons. No change is exempt. Keep independent
 examination at deliverable activation and completion.
 

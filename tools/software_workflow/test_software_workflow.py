@@ -209,3 +209,29 @@ def test_registered_check_stops_service_after_check_failure(tmp_path: Path) -> N
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.5)
         assert probe.connect_ex(("127.0.0.1", result["service"]["port"])) != 0
+
+
+def test_registered_defaults_include_safety_and_leave_full_run_explicit(tmp_path):
+    profile = tmp_path / "software-workflow.json"
+    output = tmp_path / "observed.json"
+    data = {
+        "schema": "chirality-software-workflow/v1",
+        "checks": {name: {"command": [sys.executable, "-c", f"print('{name}')"]}
+                   for name in ("safety", "focus", "full")},
+        "default_checks": ["safety", "focus"], "always_checks": ["safety"],
+    }
+    cli = [sys.executable, str(Path(__file__).with_name("run_registered_checks.py")), str(profile),
+           "--output", str(output)]
+    for defaults, options, expected in [
+        (["safety", "focus"], [], ["safety", "focus"]),
+        (["safety", "focus"], ["--check", "full"], ["full"]),
+        (["focus"], [], None), ([], [], None), (["safety", "unknown"], [], None),
+    ]:
+        profile.write_text(json.dumps(dict(data, default_checks=defaults)))
+        output.unlink(missing_ok=True)
+        result = subprocess.run(cli + options, capture_output=True)
+        if expected is None:
+            assert result.returncode and not output.exists()
+        else:
+            assert result.returncode == 0
+            assert [r["id"] for r in json.loads(output.read_text())["results"]] == expected

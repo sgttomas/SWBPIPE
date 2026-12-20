@@ -239,8 +239,11 @@ def test_the_registry_names_the_documented_commands():
         'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--regressions']}
     assert profile['checks']['workspace'] == {
         'cwd': '.', 'command': ['python3', 'tools/ci/crate_check.py', '--run']}
-    assert set(profile['checks']) == {'repository-checks', 'repository-regressions', 'workspace'}
-    assert select_checks(profile, [])['checks'] == ['repository-checks']
+    assert profile['checks']['focus'] == {
+        'cwd': '.', 'command': ['python3', '-B', '-m', 'product.checks.local', 'focus']}
+    assert set(profile['checks']) == {'repository-checks', 'repository-regressions', 'workspace', 'focus'}
+    assert profile['default_checks'] == ['repository-checks', 'focus']
+    assert select_checks(profile, [])['checks'] == ['focus', 'repository-checks']
     for path in ('docs/note.md', 'README.md', 'AGENTS.md', '.gitignore'):
         assert 'repository-checks' in select_checks(profile, [path])['checks']
     for path in ('tools/ci/repository_checks.py', '.github/workflows/governance-harness.yml',
@@ -250,7 +253,9 @@ def test_the_registry_names_the_documented_commands():
         assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, [path])['checks'])
     for path in ('product/crates/units/Cargo.toml', 'product/window/new/index.ts', 'product/app/src/lib.rs',
                  'docs/THIRD_PARTY_NOTICES.md', 'tools/ci/crate_check.py', 'product/checks/workspace.py'):
-        assert {'repository-checks', 'workspace'} <= set(select_checks(profile, [path])['checks'])
+        selected = select_checks(profile, [path])['checks']
+        assert {'repository-checks', 'focus'} <= set(selected)
+        assert 'workspace' not in selected
 
 
 def test_a_local_run_leaves_its_output_file_ignored():
