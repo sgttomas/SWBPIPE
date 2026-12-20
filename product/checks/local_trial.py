@@ -1,5 +1,4 @@
 """Keep a local verification invocation and its children inside one disposable workspace."""
-from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -9,15 +8,7 @@ import sys
 import tempfile
 import time
 
-
-def stop(child):
-    with suppress(ProcessLookupError):
-        os.killpg(child.pid, signal.SIGTERM)
-    with suppress(subprocess.TimeoutExpired):
-        child.wait(timeout=3)
-    with suppress(ProcessLookupError):
-        os.killpg(child.pid, signal.SIGKILL)
-    child.wait()
+from tools.software_workflow.software_workflow_common import stop_group
 
 
 def run(command, root, scratch, log):
@@ -37,7 +28,7 @@ def run(command, root, scratch, log):
                     log.write(line)
         return child.wait()
     except BaseException:
-        stop(child)
+        stop_group(child, 3)
         raise
 
 

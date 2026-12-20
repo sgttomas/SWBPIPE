@@ -42,7 +42,7 @@ def test_direct_work_is_distinct_from_affected_consumers(tmp_path):
     affected = selection.select(graph, [], paths, paths, locations=set())
     assert affected.units == set(graph)
     with pytest.raises(ValueError, match="affected"):
-        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, "unknown", "HEAD")
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, "unknown", "HEAD", set())
     assert local.direct_tests(local.ROOT, {"tools/ci/crate_check.py", "product/checks/timing.py"}) == [
         "product/checks/test_timing.py", "tools/software_workflow/test_crate_check.py"]
 
@@ -256,3 +256,53 @@ def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, 
         call, = [c for c in calls if module in c]
         assert call[-6:] == ("--event", "pull_request", "--base", base, "--head", head)
     assert any("product.checks.native_build" in c for c in calls)
+
+
+def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, capsys):
+    window = {"window/drawing": set(), "window/shell": set()}
+    plan = selection.Plan(set(window), (), True, ("product/tsconfig.json",))
+    monkeypatch.setattr(local.workspace, "build_step", lambda *a: None)
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *a: None)
+    monkeypatch.setattr(local.crate_check, "tests",
+                        lambda product, native, window, units: [(p, "node", [p]) for p in units])
+
+    def empty(command, cwd, kind, *, empty_ok=False, corpus=None):
+        if not empty_ok:
+            raise ValueError("no tests passed")
+
+    monkeypatch.setattr(local.verdict, "run", empty)
+    args = (tmp_path, tmp_path, tmp_path, {"product/tsconfig.json"}, {}, window, plan)
+    local.focus(*args, "window/drawing", "HEAD", {"window/drawing"})
+    assert "zero count" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="no tests passed"):
+        local.focus(*args, "window/shell", "HEAD", {"window/drawing"})
+    selection.report(plan, [])
+    local.focus(*args, None, "HEAD", {"window/drawing"})
+    report = capsys.readouterr().out
+    assert "all tests selected" in report and "No tests ran" in report and "focus --unit" in report
+
+
+def test_late_group_signal_must_confirm_disappearance(monkeypatch):
+    from tools.software_workflow import software_workflow_common as common
+
+    class Exited:
+        pid = 987654
+        returncode = -signal.SIGTERM
+
+        def wait(self, timeout):
+            return self.returncode
+
+    def send(group, sig):
+        assert group == Exited.pid
+        if sig == signal.SIGKILL:
+            raise PermissionError("group exiting")
+        if not sig and gone:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(common.os, "killpg", send)
+    monkeypatch.setattr(common.time, "sleep", lambda *_: None)
+    gone = True
+    assert common.stop_group(Exited(), 1) == (True, -signal.SIGTERM)
+    gone = False
+    with pytest.raises(PermissionError, match="group exiting"):
+        common.stop_group(Exited(), 1)

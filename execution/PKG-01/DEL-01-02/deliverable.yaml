@@ -19,6 +19,7 @@ code_paths:
   - tools/deliverables/test_cli.py
   - software-workflow.json
   - tools/software_workflow/run_registered_checks.py
+  - tools/software_workflow/software_workflow_common.py
   - tools/software_workflow/test_software_workflow.py
 needs:
   - from: DEL-01-01

@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import signal
 import socket
 import subprocess
 import tempfile
@@ -14,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from software_workflow_common import load_profile
+from software_workflow_common import load_profile, stop_group
 
 
 def interpolate(value: str, port: int) -> str:
@@ -83,24 +82,6 @@ def wait_for_service(process: subprocess.Popen[str], ready_url: str, timeout_sec
             last_error = str(error)
         time.sleep(0.1)
     raise TimeoutError(f"service readiness timed out after {timeout_seconds} seconds: {last_error}")
-
-
-def stop_service(process: subprocess.Popen[str], timeout_seconds: float) -> tuple[bool, int | None]:
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    try:
-        process.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        pass
-    # Why: A child may keep a pipe open even after its parent exits.
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.wait(timeout=timeout_seconds)
-    return process.poll() is not None, process.returncode
 
 
 def run_check(
@@ -197,12 +178,12 @@ def run_check(
                 stdout, stderr = child.communicate(timeout=float(timeout_seconds))
                 exit_code = child.returncode
             except subprocess.TimeoutExpired:
-                stop_service(child, 5)
+                stop_group(child, 5)
                 stdout, stderr = child.communicate()
                 exit_code = 124
                 stderr += f"\ncheck timed out after {timeout_seconds} seconds"
             except BaseException:
-                stop_service(child, 5)
+                stop_group(child, 5)
                 raise
     except (OSError, RuntimeError, TimeoutError, ValueError) as error:
         exit_code = 125
@@ -211,7 +192,7 @@ def run_check(
             service_record["status"] = "FAIL"
     finally:
         if process is not None and service_record is not None:
-            stopped, service_exit = stop_service(process, float(service_record["shutdown_timeout_seconds"]))
+            stopped, service_exit = stop_group(process, float(service_record["shutdown_timeout_seconds"]))
             service_record["stopped_after_run"] = stopped
             service_record["exit_code"] = service_exit
             if service_stdout is not None:

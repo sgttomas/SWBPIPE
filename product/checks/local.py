@@ -57,7 +57,7 @@ def direct_tests(root, paths):
     return sorted(targets)
 
 
-def focus(root, scratch, stage, paths, native, window, plan, unit, head):
+def focus(root, scratch, stage, paths, native, window, plan, unit, head, planned):
     touched = local_work.units(workspace.combined(native, window), paths)
     if unit and unit not in plan.units:
         raise ValueError("Choose a unit from the reported affected set.")
@@ -67,15 +67,19 @@ def focus(root, scratch, stage, paths, native, window, plan, unit, head):
     tests += [t for t in plan.register_targets if not unit and t.split("::")[0] not in tests]
     if tests:
         verdict.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q", *tests], root, "pytest")
+    if planned & selected:
+        print("Planned units may have no tests. A zero count gives no test evidence:", *sorted(planned & selected))
     projects = sorted(selected & window.keys())
     if projects:
         workspace.build_step(stage, ["node", "node_modules/typescript/bin/tsc", "--build", *projects])
     corpus = hash_corpus.prepare(root, head, selected, scratch)
     for path, kind, command in crate_check.tests(root / "product", native, window, selected):
         cwd = root / "product" if kind == "cargo" else stage
-        verdict.run(command, cwd, kind, corpus=corpus)
+        verdict.run(command, cwd, kind, empty_ok=path in planned, corpus=corpus)
     if not tests and not selected:
-        print("No direct unit or Python test identified. Only the local planning and diff checks ran.")
+        print("No direct unit or Python test identified. No tests ran.")
+        if plan.units:
+            print("Use focus --unit UNIT with an affected unit above, or run integration on a clean commit.")
     print("Focused feedback only. Use integration on a clean commit. Hosted checks and review remain due.")
 
 
@@ -162,7 +166,8 @@ def examine(root, args, scratch, rows):
     local_work.advice(root, graph, paths, target, checks, tracked, outside, plan.fallback,
                       args.against, args.consider, args.worktrees)
     if args.mode == "focus":
-        focus(root, scratch, stage, paths, native, window, plan, args.unit, head)
+        planned = {part.path for part in parts.values() if part.planned}
+        focus(root, scratch, stage, paths, native, window, plan, args.unit, head, planned)
     elif args.mode == "integration":
         integration(root, scratch, target, head)
         if changeset.commit(root, args.base) != target:

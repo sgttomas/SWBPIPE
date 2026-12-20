@@ -29,7 +29,10 @@ unstaged changes, and nonignored untracked names. The working tree is a
 preview. Commit before relying on an exact plan. Focus runs directly
 touched units, matching local Python tests and selected register tests.
 Use `--unit` to try just one affected unit. A change with no direct test
-is reported as such. Always read what ran. In particular the numerical
+is reported as such. For a shared file with no direct tests, choose an
+affected unit or run integration. As in the hosted workspace, only
+planned units may report zero tests. A zero count supplies no evidence.
+Always read what ran. In particular the numerical
 comparison and external readers in the plan are integration work.
 
 **Plan** reports the selected units and readers, full-suite triggers,

@@ -258,7 +258,7 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
 
 def report(plan: Plan, checks: list[Check]) -> None:
     if plan.fallback:
-        print("Unclassified paths, running all tests:", *plan.fallback)
+        print("Unclassified paths, all tests selected:", *plan.fallback)
     print("Test units:", *sorted(plan.units))
     print("External checks:", *(c.id for c in plan.checks))
     print("The hosted safety job requires publication safeguards on both routes.")

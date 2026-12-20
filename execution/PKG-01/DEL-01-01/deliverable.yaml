@@ -43,6 +43,7 @@ code_paths:
   - tools/software_workflow/wasm_cache.py
   - tools/software_workflow/result_cache.py
   - tools/software_workflow/run_registered_checks.py
+  - tools/software_workflow/software_workflow_common.py
   - tools/software_workflow/test_software_workflow.py
   - product/checks/local_trial.py
   - product/checks/test_local.py
