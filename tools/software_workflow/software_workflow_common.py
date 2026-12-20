@@ -32,7 +32,6 @@ def stop_group(process: subprocess.Popen, timeout_seconds: float) -> tuple[bool,
         if process.returncode is None:
             raise
         # Why: macOS can deny the last signal while group members are exiting.
-        # Accept that only if the group actually disappears after TERM.
         for _ in range(20):
             time.sleep(0.025)
             try:

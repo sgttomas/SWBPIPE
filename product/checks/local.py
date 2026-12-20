@@ -143,7 +143,10 @@ def examine(root, args, scratch, rows):
         print("Hosted route:", route)
     if route != "documentation":
         print("The product route builds the whole workspace. Test selection follows.")
-    changeset.git(root, "diff", "--check", base, "--")
+    try:
+        changeset.git(root, "diff", "--check", base, "--")
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Check whitespace and conflict markers locally with git diff --check {base} --") from error
     stage = scratch / "window"
     workspace.stage_window(root / "product", stage)
     workspace.install_window(stage)

@@ -33,6 +33,9 @@ def test_working_preview_includes_every_source_of_change(tmp_path):
     assert local_work.edits(tmp_path) == {"change", "untracked", "gone"}
     with pytest.raises(ValueError, match="clean"):
         local.examine(tmp_path, local.options(["integration", "--base", base]), tmp_path, [])
+    (tmp_path / "change").write_text("revision  \n")
+    with pytest.raises(ValueError, match=f"git diff --check {base}"):
+        local.examine(tmp_path, local.options(["plan", "--base", base]), tmp_path, [])
 
 
 def test_direct_work_is_distinct_from_affected_consumers(tmp_path):
