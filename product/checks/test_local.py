@@ -343,17 +343,20 @@ def test_mixed_and_broad_changes_keep_focused_register_checks(tmp_path, monkeypa
     calls = []
     monkeypatch.setattr(local.verdict, "run", lambda argv, cwd, kind: calls.append(argv))
     monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
-    document = "execution/PKG-01/DEL-01-01/deliverable.yaml"
+    register = "tools/deliverables/test_cli.py::test_solver_kernel_order_in_scopes_and_needs_matches_structure"
+    original = selection.register_tests
+
+    def registered(paths, readers=()):
+        return (register, *original(paths, readers))
+
+    monkeypatch.setattr(selection, "register_tests", registered)
     reader = selection.Check("model-types", "source", (), ("product/app/**",))
-    for paths, expected in [
-        ({document}, "solver_kernel_order_in_scopes_and_needs_matches_structure"),
-        ({document, "software-workflow.json"}, "solver_kernel_order_in_scopes_and_needs_matches_structure"),
-        ({"execution/PRODUCT_STRUCTURE.md"}, "application_core_order_is_readable_and_has_direct_needs"),
-    ]:
+    for paths in ({"docs/scope.md"}, {"docs/scope.md", "software-workflow.json"}, {"product/tsconfig.json"}):
         plan = selection.select({}, [reader], set(), paths, locations=set())
+        assert bool(plan.register_targets) == (not plan.regressions)
         local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, None, "HEAD", set())
         argv, = calls
-        assert "tools/deliverables/test_cli.py::test_" + expected in argv
+        assert argv.count(register) == 1
         assert ("product/checks/test_model_projections.py" in argv) == bool(plan.fallback)
         calls.clear()
 
