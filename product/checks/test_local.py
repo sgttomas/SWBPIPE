@@ -159,8 +159,10 @@ def test_interrupted_trial_removes_only_its_private_scratch(tmp_path, stop):
     cache.mkdir()
     code = """
 from pathlib import Path
+import signal
 import sys
 from product.checks import local_trial
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
 cache=Path(sys.argv[1])
 original=local_trial.run
 def run(command, root, scratch, output):
@@ -389,3 +391,17 @@ def test_working_declaration_move_or_deletion_preserves_strict_committed_invento
     git(tmp_path, "add", "-u")
     with pytest.raises(ValueError, match="No generator"):
         selection.inventory(tmp_path, "HEAD", paths)
+
+
+def test_nohup_preserves_the_callers_choice_to_survive_terminal_closure():
+    code = """
+import signal
+from tools.software_workflow.software_workflow_common import handle_stops
+
+assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+with handle_stops():
+    signal.raise_signal(signal.SIGHUP)
+assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+"""
+    subprocess.run(["nohup", sys.executable, "-B", "-c", code], cwd=local.ROOT, stdin=subprocess.DEVNULL,
+                   capture_output=True, check=True, timeout=10)

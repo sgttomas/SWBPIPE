@@ -26,7 +26,9 @@ def handle_stops():
             stopping = True
             raise KeyboardInterrupt
 
-    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGQUIT)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signals += (signal.SIGHUP,)
     previous = {sig: signal.signal(sig, interrupt) for sig in signals}
     try:
         yield

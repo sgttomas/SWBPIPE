@@ -250,7 +250,10 @@ def test_registered_check_stops_when_supervisor_or_terminal_exits(tmp_path, stop
     profile.write_text(json.dumps({"schema": "chirality-software-workflow/v1",
                                    "checks": {"trial": {"command": [sys.executable, "-c", check]}}}))
     script = Path(__file__).with_name("run_registered_checks.py")
-    runner = subprocess.Popen([sys.executable, str(script), str(profile), "--output", "result.json"],
+    # Why: Exercise a foreground runner even if the test suite itself was started under nohup.
+    foreground = ("import os, signal, sys; signal.signal(signal.SIGHUP, signal.SIG_DFL); "
+                  "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])")
+    runner = subprocess.Popen([sys.executable, "-c", foreground, str(script), str(profile), "--output", "result.json"],
                               cwd=tmp_path, start_new_session=True)
     try:
         deadline = time.monotonic() + 10
