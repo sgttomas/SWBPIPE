@@ -202,7 +202,7 @@ in the same change.
 | --- | --- | --- | --- | --- |
 | D-1 | Case solving reads the model records from MOD-02. Its case preparation keeps derived state separate from the supplied records. | DEL-05-01 | - | closed |
 | D-2 | DEL-03-01 replaces the empty combinations unit's dependency on result records (MOD-08 on MOD-04) with the reverse dependency. Only the earlier arithmetic is in MOD-08 then. The result verifiers use it through DEL-03-02's measurement. | DEL-03-12 removes the verifiers and restores the forward dependency in the same change, before DEL-04-01 uses IF-05 | reverse MOD-04 > MOD-08 | {"paths":["product/crates/results/src/combination_certificate.rs","product/crates/results/src/combination_graph.rs","product/crates/results/src/exact_combination_evidence.rs","product/crates/results/src/preview_combination_gates.rs"]} |
-| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). | DEL-04-01 | add MOD-07 > MOD-08 | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/combination_plan.rs","product/crates/case-solving/src/exact_combinations.rs","product/crates/case-solving/src/combination_certificate.rs","product/crates/case-solving/src/preview_physics.rs","product/crates/case-solving/src/validation.rs","product/crates/case-solving/src/document_members.rs"],"shared":{"product/crates/case-solving/src/lib.rs":["item:CombinationExpression","item:ABSOLUTE_SUM_SIGN","item:SRSS_SIGN","item:MECHANICS_SIGN","item:SOLVED_STATE_PLUS_INCREMENTS_SIGN","item:OperandRows","item:derived_magnitude_metadata","item:append_combined_vector_magnitude","item:combination_source_identity_matches","item:algebra_dimension","item:combination_diag","item:qualified_combination_result_id","item:append_combination_modulus_basis_records"],"product/crates/case-solving/src/preview_physics.rs":["item:SUBTRACTION_SIGN","item:withheld_operands","item:operand_withheld_message","item:gate_reason","item:gate_message","item:combination_row","item:along_combination_row","item:combined_kind","item:nested_source_identity_matches","item:append_combination_results","item:combination_derivation","item:reported_state","item:same_state","item:append_operand_standing","item:operand_states_diagnostic","item:state_operand_standing"],"product/crates/case-solving/src/document_members.rs":["item:interim_exact_combination_refusals","item:interim_reasons","item:withhold_interim_combinations"],"product/crates/case-solving/src/validation.rs":["item:validate_combinations","item:combination_shape_diag","item:expect_known_combination_load_case","item:validate_mechanics_combination","item:validate_subtraction_combination","item:validate_range_envelope_combination"]}} |
+| D-3 | Combinations are formed inside case solving (MOD-07), which depends on the combination arithmetic (MOD-08). Any separately authorized temporary adapter in MOD-02 and worker dispatch in MOD-18 are removed with this departure (§15). The permission covers only the stated dependency. | DEL-04-01 | add MOD-07 > MOD-08 | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/combination_plan.rs","product/crates/case-solving/src/exact_combinations.rs","product/crates/case-solving/src/combination_certificate.rs","product/crates/case-solving/src/preview_physics.rs","product/crates/case-solving/src/validation.rs","product/crates/case-solving/src/document_members.rs"],"shared":{"product/crates/case-solving/src/lib.rs":["item:CombinationExpression","item:ABSOLUTE_SUM_SIGN","item:SRSS_SIGN","item:MECHANICS_SIGN","item:SOLVED_STATE_PLUS_INCREMENTS_SIGN","item:OperandRows","item:derived_magnitude_metadata","item:append_combined_vector_magnitude","item:combination_source_identity_matches","item:algebra_dimension","item:combination_diag","item:qualified_combination_result_id","item:append_combination_modulus_basis_records"],"product/crates/case-solving/src/preview_physics.rs":["item:SUBTRACTION_SIGN","item:withheld_operands","item:operand_withheld_message","item:gate_reason","item:gate_message","item:combination_row","item:along_combination_row","item:combined_kind","item:nested_source_identity_matches","item:append_combination_results","item:combination_derivation","item:reported_state","item:same_state","item:append_operand_standing","item:operand_states_diagnostic","item:state_operand_standing"],"product/crates/case-solving/src/document_members.rs":["item:interim_exact_combination_refusals","item:interim_reasons","item:withhold_interim_combinations"],"product/crates/case-solving/src/validation.rs":["item:validate_combinations","item:combination_shape_diag","item:expect_known_combination_load_case","item:validate_mechanics_combination","item:validate_subtraction_combination","item:validate_range_envelope_combination"]}} |
 | D-4 | The pressure-free route and its load-case condition reader stay in case solving (MOD-07). Model records (MOD-02) keep the original setting reader for replay. The modal module and its dependency stay detached. | DEL-03-02, after measurement. DEL-05-01 keeps the original inputs readable for tests. DEL-03-11 isolates the whole route for replay, including the held solve, and updates the recorded paths. DEL-03-13 keeps it runnable. | - | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/preview_physics.rs","product/crates/case-solving/src/pf_timoshenko.rs","product/crates/case-solving/src/difference_basis.rs","product/crates/case-solving/src/held_status.rs","product/crates/case-solving/src/model_format.rs","product/crates/case-solving/src/imposed_motion.rs","product/crates/case-solving/src/joint.rs","product/crates/model-records/src/records/model_settings.rs","product/crates/case-solving/src/operating_conditions/resolution.rs","product/crates/case-solving/src/operating_conditions/resolution_tests.rs"],"shared":{"product/crates/case-solving/src/lib.rs":["item:pf_timoshenko","item:held_status","item:difference_basis","item:preview_formulation_basis"],"product/crates/case-solving/src/model_format.rs":["item:is_pressure_free"],"product/crates/case-solving/src/imposed_motion.rs":["item:validate_pressure_free"],"product/crates/case-solving/src/joint.rs":["item:disclose_annotation_joints"],"product/crates/case-solving/src/preview_physics.rs":["item:formulation_basis","item:empty_evidence","item:MemberRecord","item:Slot","item:CaseRecord","item:Rendered","item:MemberRender","item:render","item:render_members","item:published_support_rows","item:support_rows_of","item:support_dispositions","item:SupportDisposition","item:SupportRows","item:append_operand_standing","item:state_operand_standing","item:operand_states_diagnostic"],"product/crates/model-records/src/records/model_settings.rs":["item:ShearModelSetting","item:deserialize_shear_model","item:shear_model","item:shear_model_refusal","item:SHEAR_MODEL_PATH","item:SHEAR_MODEL_EULER_BERNOULLI","item:SHEAR_MODEL_TIMOSHENKO","item:MODEL_SETTING_SHEAR_MODEL_UNKNOWN","item:MODEL_SETTING_SHEAR_MODEL_WITH_PRESSURE_CONTRACT","item:shear_model_unknown_message","item:shear_model_with_pressure_contract_message"]}} |
 | D-5 | Load generation sits inside case solving (MOD-07). DEL-03-01 moves the self-weight plan as a build unit of its own in loads (MOD-05), as at `a47e75ffc9`. Only that plan unit may depend on case solving. Nothing on the solve path depends on the plan unit. | DEL-03-07 | separate MOD-05 > MOD-07 | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/self_weight.rs","product/crates/case-solving/src/seismic_component.rs","product/crates/case-solving/src/seismic_warning.rs","product/crates/self-weight-plan/Cargo.toml","product/crates/self-weight-plan/src/lib.rs"],"unit":"product/crates/self-weight-plan","shared":{"product/crates/case-solving/src/lib.rs":["item:build_load_case_primitive_loads","item:SYNTHESIZED_PREFIXES","item:SYNTHESIZED_KINDS","item:compute_pipe_mass_per_length","item:generation_mass_per_length","item:is_generated_equivalent_static_load","item:exact_equivalent_static_record","item:equivalent_static_diag_id","item:SeismicGeneration","item:append_seismic_generated_loads","item:append_equivalent_static_generated_loads","item:refuse_generated_id_collisions","item:refuse_load_state_generated_collisions","item:refuse_document_generated_collisions","item:is_generated_in_effective_case","item:wind_span_replaced"]}} |
 | D-6 | Stress quantities and the bend maximum sit in case solving (MOD-07) and the kernel (MOD-03). | DEL-03-08 | - | {"paths":["product/crates/case-solving/src/lib.rs","product/crates/case-solving/src/u4b_rows.rs","product/crates/solver-kernel/src/structural/arc_maximum.rs","product/crates/case-solving/src/preview_physics.rs"],"shared":{"product/crates/case-solving/src/lib.rs":["item:same_stress_section","item:exact_basis_section","item:exact_straight_summary_extrema","item:straight_summary_extrema","item:recover_section_stress","item:open_formula_summary_mpa","item:append_component_stress_multiplier_results","item:ComponentStressModifier","item:component_stress_modifier_for_pipe","item:bend_stress_modifier","item:branch_stress_modifier_for_pipe","item:append_component_stress_multiplier_result","item:endpoint_stress_source_refs","item:append_endpoint_stress_results","item:append_station_stress_results","item:append_endpoint_stress_result","item:append_station_stress_result"],"product/crates/case-solving/src/preview_physics.rs":["item:ARC_STRESS_KINDS","item:from_arc_maximum","item:maximum_row","item:extrema_evidence","item:user_sif","item:intensification_model_diagnostics","item:endpoint_bending_refs"]}} |
@@ -340,7 +340,7 @@ code land in none.
 | DEL-06-02 | MOD-14 changes; MOD-19 adds (through IF-29), changes (every act that writes over a file keeps a backup through MOD-14 first); MOD-25 adds (through IF-28) |
 | DEL-06-03 | MOD-11 adds, defines IF-11; MOD-09 changes (library apply moves out); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-06-04 | MOD-14 adds, defines IF-15; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28; the model file's panels) |
-| DEL-07-01 | MOD-04 changes, defines IF-04, IF-05, IF-19; MOD-19 adds (through IF-29, prepare a table and save CSV); MOD-25 adds (through IF-28; the carried results table) |
+| DEL-07-01 | MOD-04 changes, defines IF-04, IF-05, IF-19; MOD-19 changes (bind IF-04 to publication, job storage and IF-22), adds (through IF-29, prepare a table and save CSV); MOD-25 adds (through IF-28; the carried results table) |
 | DEL-07-02 | MOD-04 changes (support tables); MOD-25 adds (through IF-28), changes (the carried results table) |
 | DEL-07-03 | MOD-17 adds, defines IF-20; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-08-01 | MOD-12 adds, defines IF-12; MOD-09 adds (through IF-08, pack edits in IF-09); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
@@ -448,8 +448,8 @@ same code. Treatments:
   of the reply to the solved state. File coordination checks
   the person's choice and authorizes each file act, using MOD-14 for
   model and project storage.
-  The core order is DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
-  Forming after a solve, order: DEL-10-01 > DEL-04-01 > DEL-04-02.
+  The core, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
+  Result publication and formation, order: DEL-10-01 > DEL-07-01 > DEL-04-01 > DEL-04-02.
   File acts, order: DEL-10-01 > DEL-06-02. These orders share the
   session. Keep their changes in separate files where possible.
   DEL-04-01 uses the solved snapshot and DEL-06-02 protects file
@@ -509,13 +509,19 @@ introduce an interim sum path. D-3 permits the existing dependency and
 does not authorize another change to case solving. Before adopting such
 a path, name its introducing work in Allocation, place each change in the
 orders of MOD-02, MOD-07, MOD-18 and MOD-19, and reconcile the scopes,
-needs, paths and checks. Extending the accepted MOD-07 order requires
+needs, paths and checks. An introduction must include checks with
+DEL-03-11 and DEL-03-13 at route changes and with DEL-03-02 and
+DEL-03-12 at measurement and each removal. Compare signed case and
+sum readings, omissions and reasons without relying on the machinery
+being removed. Extending the accepted MOD-07 order requires
 the owner's decision. Until then keep that work out of integration.
 
 If separately authorized, record temporary Rust definitions on D-3 when
 introduced, including the adapter in MOD-02 and the worker in MOD-18.
-Use named items in shared files. Check the call sites and MOD-19's
-publication of rows and reasons separately. Preserve the required
+Use named definitions in shared crate files. Check inline calls,
+fields, re-exports and MOD-19's publication of rows and reasons
+separately. A permanent type or function that carries one temporary
+field or call must survive removal of that field or call. Preserve the required
 results and refusals through route changes and removal of certifying
 machinery. The interim path cannot establish IF-07.
 
@@ -576,17 +582,20 @@ work that defines it shows a second, synthetic addition in its own check.
 
 Count an addition as independent only if it writes its own files and
 leaves shared code alone. Regenerate derived files. A shared edit is a
-change even when the same pull request also adds a declaration. Identify the supplier and examine its change
-separately before relying on the addition.
+change even when the same pull request also adds a declaration. Identify
+the supplier and examine its change separately before relying on the
+addition.
 
 DEL-10-01 supplies the reusable registration, authorization and dispatch
-mechanism once. Where the core already exists, complete this provider
-work on that core before integrating dependent services. Recheck the
-native replacements and both calling layers. No new dependency on a
-later consumer is needed. Each new IF-29 service brings its
-implementation and declaration together. It adds no name, exception or
-branch to shared code. Reject a binding that disagrees with the declaration. A missing
-classification must never grant assistant access. Check authority before
+mechanism once. Complete the provider on the existing core with the
+native replacements already landed by DEL-10-09. Rerun the checks of
+those replacements and both callers before integrating dependent
+services. This does not wait for DEL-10-09's later window demonstration.
+
+Each new IF-29 service brings its implementation and declaration together.
+It adds no name, exception or branch to shared code. Reject a binding
+that disagrees with the declaration. A missing classification must never
+grant assistant access. Check authority before
 invoking a handler or chooser. Exercise a new read and a person-only
 file act without a path argument through both callers. Show this mechanism
 working before adding table preparation and CSV saving (DEL-07-01) or
@@ -595,11 +604,15 @@ additions. Operations added through IF-08 need no second declaration.
 The host binds the tools at startup without a reverse dependency on the
 tools or host.
 
-**Publishing a solve.** DEL-10-01 supplies IF-23 and the publication
-hook in MOD-19. MOD-18 calls the hook inside the child under its grant.
-MOD-04 supplies the representation and reader through DEL-07-01. Check
-the returned frame against the job and its reservation before exposing
-pages and arrays through IF-22. Never rebind a retained result to a
+**Publishing a solve.** DEL-10-01 supplies IF-23, the publication
+hook in MOD-19 and the job and reservation checks. MOD-18 calls the
+hook inside the child under its grant. DEL-07-01 supplies the IF-04
+representation and reader in MOD-04. It changes MOD-19 to encode and
+receive that representation, attach it to the checked job and serve
+its pages and arrays through IF-22. This binding is a shared change,
+separate from the IF-29 additions. Examine it against IF-22 and IF-23
+in the same review. Check the frame against the job and its reservation
+before exposing any page or array. Never rebind a retained result to a
 different model. Test a wrong revision, a damaged or oversized reply and
 a valid older solve. Hold each result once. A failed publication releases
 its reservation without displacing another solve.
@@ -615,7 +628,9 @@ their interpretation, for every case it can affect. This includes:
 - loads (MOD-05);
 - stress recovery (MOD-06);
 - case solving (MOD-07);
-- the solve process and how it publishes results (MOD-18; DEL-10-01);
+- the solve process and how it publishes results (MOD-18; DEL-10-01),
+  including the application hook, job storage and binding to the reader
+  (MOD-19, DEL-10-01 and DEL-07-01);
 - the project file, which saves and reads results (MOD-14; DEL-06-01);
 - hanger sizing, which builds solves from the model (DEL-03-10).
 

@@ -3,7 +3,7 @@ name: Combinations by REQ-018
 code_paths:
   - product/crates/combinations/**
   - product/crates/case-solving/**
-  - product/crates/model-records/src/model/solve.rs
+  - product/crates/model-records/**
   - product/crates/solve-process/**
   - product/crates/operations/**
   - product/app/**
@@ -69,7 +69,8 @@ needs:
       IF-04 solved records and IF-05 declarations with common-station data,
       both sides of jumps and independent extension files. Form sums from
       those declarations without re-solving or changing MOD-08 for new kinds
-      (AC-023).
+      (AC-023). Use the IF-04 binding to publication, job storage and
+      IF-22 in MOD-19 for post-solve dispatch (AC-018, AC-020).
   - from: DEL-03-09
     condition: >-
       Member forces and moments and support loads given in the member's and
