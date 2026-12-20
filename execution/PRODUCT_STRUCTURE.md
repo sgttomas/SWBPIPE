@@ -271,13 +271,13 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-18 | MOD-16 | stored format | PCF file, read | Reads what REQ-066 names: the geometry, ends' nominal sizes as labels, supports and ends, four values marked as from the file, every other attribute kept unchanged; what is not brought in is listed by name; no nominal size becomes a dimension and nothing is put in place of a missing value | DEL-09-04 | in step | accepted |
 | IF-20 | MOD-17 | stored format | The report PDF | Identifies version, model and solve; says it is not a statement of code compliance | DEL-07-03 | free | accepted |
 | IF-22 | MOD-19 | process and runtime boundary | Window to native side: capabilities called with the revision expected; separate model and open pack revisions, read-only views, selection keys and details; pages and arrays; solve progress and outcomes; the assistant's session and changes. Stop targets a session and request regardless of model revision | The window holds no model of its own; what the window sends is checked before it is acted on; an old result is never presented as current. The native close guard covers all acknowledged unsaved work, even with a clean model | DEL-10-01 | free | accepted |
-| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again. Each service supplies its own implementation and explicit authority. Reject an absent or conflicting classification or binding. An unlisted capability cannot be called | DEL-10-01 | free | accepted |
+| IF-29 | MOD-19 | extension point | The one capability list: each capability declared once with which layers may serve it (window command, assistant tool); file acts and provider and key setup for the person only. Either layer may prepare a filtered table. The host supplies the assistant bindings to the list without a dependency from MOD-19 back to MOD-21 or MOD-22 | Commands and tools are served from the list, never declared again; a capability not on the list cannot be called. Each service supplies its own implementation and explicit authority. Reject an absent or conflicting classification or binding | DEL-10-01 | free | accepted |
 | IF-23 | MOD-18 | process boundary | Solve request, progress, result or refusal across the worker boundary | Bind the reply to the requested revision and the issuing job. Accept only a complete, valid result within the memory grant. Count child and retained memory toward the 8 GiB. Preserve signed values, states, sources and reasons through publication | DEL-10-01 | free | accepted |
 | IF-24 | MOD-20 | cross-repository | The Engine's embedding and tool path at a pinned revision | SWBPIPE pins one revision and changes it deliberately | The Engine commit chosen at DEL-11-01 and rechecked at DEL-11-03 | in step | exists |
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
 | IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
 | IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | accepted |
-| IF-28 | MOD-25 | extension point | Adding a panel to the window | A new panel needs no change to the shell | DEL-10-06 | free | accepted |
+| IF-28 | MOD-25 | extension point | Adding a panel to the window | A new panel needs no change to the shell. The shell supplies the current revision and, when requested, the identity of the selected solve. A progress update must not silently switch that selection or make an earlier solve current | DEL-10-06 | free | accepted |
 
 IF-21 of the draft (report sections) is dropped: the report's sections are all
 written by DEL-07-03.
@@ -451,8 +451,13 @@ same code. Treatments:
   The core order is DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
   Forming after a solve, order: DEL-10-01 > DEL-04-01 > DEL-04-02.
   File acts, order: DEL-10-01 > DEL-06-02. These orders share the
-  session. Integrate edits to the same dispatch, revision or reservation
-  code one at a time and repeat the affected checks on the combined tree.
+  session. Keep their changes in separate files where possible.
+  DEL-04-01 uses the solved snapshot and DEL-06-02 protects file
+  replacement. Neither needs the other's implementation. Keep solve
+  dispatch independent of file replacement. If they need a common
+  session change, land and check that provider change first. Integrate
+  edits to the same code one at a time and repeat affected checks on
+  the combined tree. Independent additions need no place in those orders.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
 - **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
@@ -499,14 +504,20 @@ the member, including both sides of jumps. The operand peaks and
 sample stations alone do not suffice. Use IF-04 and IF-05 without solving
 again or copying stress formulas.
 
-If a phase 2 build carries direct algebraic sums, their formation still
-belongs to D-3. Track the temporary request adapter in MOD-02 and the
-call from MOD-18 as well as the calculation in MOD-07. Record the
-temporary Rust definitions on D-3 when introduced, using named items
-in shared files. Give any remaining call sites, including MOD-19's
-publication of rows and reasons, to DEL-04-01's removal check. This
-grants no dependency. Keep checking the sums through route changes
-and removal of certifying machinery. They do not establish IF-07.
+**Interim sums.** DL-72 allocates removal only. It grants no authority to
+introduce an interim sum path. D-3 permits the existing dependency and
+does not authorize another change to case solving. Before adopting such
+a path, name its introducing work in Allocation, place each change in the
+orders of MOD-02, MOD-07, MOD-18 and MOD-19, and reconcile the scopes,
+needs, paths and checks. Extending the accepted MOD-07 order requires
+the owner's decision. Until then keep that work out of integration.
+
+If separately authorized, record temporary Rust definitions on D-3 when
+introduced, including the adapter in MOD-02 and the worker in MOD-18.
+Use named items in shared files. Check the call sites and MOD-19's
+publication of rows and reasons separately. Preserve the required
+results and refusals through route changes and removal of certifying
+machinery. The interim path cannot establish IF-07.
 
 DEL-04-01 first transfers the supported calculation to IF-07. Close D-3
 with the removal of the interim request, worker call and sum publication
@@ -557,17 +568,24 @@ still needs before it can be solved (REQ-004). The earlier operation engine's on
 that part together with the document validator, are not carried: the audit
 gives that reading.
 
-**Adding through a published entry.** IF-05, IF-08, IF-28 and IF-29
-each require a second, synthetic addition. Count an addition as independent
-only if it writes its own files and leaves shared code alone. Regenerate
-derived files. A shared edit is a change even when the same pull request
-also adds a declaration. Identify the supplier and examine its change
+**Adding through a published entry.**
+
+Additions through an extension point (IF-05, IF-08, IF-28, IF-29) are not
+contention. Each is relied on by many later pieces of work, so the piece of
+work that defines it shows a second, synthetic addition in its own check.
+
+Count an addition as independent only if it writes its own files and
+leaves shared code alone. Regenerate derived files. A shared edit is a
+change even when the same pull request also adds a declaration. Identify the supplier and examine its change
 separately before relying on the addition.
 
 DEL-10-01 supplies the reusable registration, authorization and dispatch
-mechanism once. Each new IF-29 service brings its implementation and
-declaration together. It adds no name, exception or branch to shared
-code. Reject a binding that disagrees with the declaration. A missing
+mechanism once. Where the core already exists, complete this provider
+work on that core before integrating dependent services. Recheck the
+native replacements and both calling layers. No new dependency on a
+later consumer is needed. Each new IF-29 service brings its
+implementation and declaration together. It adds no name, exception or
+branch to shared code. Reject a binding that disagrees with the declaration. A missing
 classification must never grant assistant access. Check authority before
 invoking a handler or chooser. Exercise a new read and a person-only
 file act without a path argument through both callers. Show this mechanism

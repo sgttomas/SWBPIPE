@@ -27,7 +27,17 @@ needs:
       solve requested through the shell's command, after a change made since
       the model was opened, is recorded by the native side as a solve of its
       current revision (this piece's REQ-003, REQ-006, AC-005, AC-010,
-      VER-005, VER-010).
+      VER-005, VER-010). Use the IF-22 solve identity, progress and
+      revision to check the same selection in the synthetic panels across
+      another job's updates and an edit (AC-002, VER-002).
+  - from: DEL-07-01
+    gating: false
+    when: Repeat VER-002 when the real results panel is available.
+    condition: >-
+      The panel added through IF-28 displays the requested solve with
+      its identity and state. Exercise progress on another job and an
+      edit with that panel. The initial shell check uses synthetic
+      panels and does not depend on the real table.
   - from: DEL-01-04
     condition: >-
       The real-window test runner (DEL-01-04), complete on a window of its own

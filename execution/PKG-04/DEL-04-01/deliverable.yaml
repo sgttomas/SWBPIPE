@@ -4,7 +4,6 @@ code_paths:
   - product/crates/combinations/**
   - product/crates/case-solving/**
   - product/crates/model-records/src/model/solve.rs
-  - product/crates/model-records/tests/static_sums.rs
   - product/crates/solve-process/**
   - product/crates/operations/**
   - product/app/**
