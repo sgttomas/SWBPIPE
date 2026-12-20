@@ -242,14 +242,16 @@ def test_registered_security_boundary_and_worktree_advice(tmp_path, capsys):
     git(root, "add", ".")
     git(root, "commit", "-qm", "base")
     target = git(root, "rev-parse", "HEAD")
+    git(root, "branch", "untouched", target)
     other = tmp_path / "other"
     git(root, "worktree", "add", "-qb", "other", str(other))
     (other / "product/example/a").write_text("other")
     local_work.advice(root, {"example": set()}, {"product/example/a", "software-workflow.json"}, target,
-                      [], {"product/example/a"}, set(), (), [], ["DEL-01-01"], True)
+                      [], {"product/example/a"}, set(), (), ["untouched"], ["DEL-01-01"], True)
     output = capsys.readouterr().out
     assert "Mixed product" in output and "Against other — shared files" in output
     assert "Consider DEL-01-01 — shared files" in output
+    assert "Against untouched — no changes against target" in output
 
 
 def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, monkeypatch):
@@ -335,3 +337,52 @@ def test_late_group_signal_must_confirm_disappearance(monkeypatch):
     gone = False
     with pytest.raises(PermissionError, match="group exiting"):
         common.stop_group(Exited(), 1)
+
+
+def test_mixed_and_broad_changes_keep_focused_register_checks(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(local.verdict, "run", lambda argv, cwd, kind: calls.append(argv))
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
+    document = "execution/PKG-01/DEL-01-01/deliverable.yaml"
+    reader = selection.Check("model-types", "source", (), ("product/app/**",))
+    for paths, expected in [
+        ({document}, "solver_kernel_order_in_scopes_and_needs_matches_structure"),
+        ({document, "software-workflow.json"}, "solver_kernel_order_in_scopes_and_needs_matches_structure"),
+        ({"execution/PRODUCT_STRUCTURE.md"}, "application_core_order_is_readable_and_has_direct_needs"),
+    ]:
+        plan = selection.select({}, [reader], set(), paths, locations=set())
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, None, "HEAD", set())
+        argv, = calls
+        assert "tools/deliverables/test_cli.py::test_" + expected in argv
+        assert ("product/checks/test_model_projections.py" in argv) == bool(plan.fallback)
+        calls.clear()
+
+
+def test_working_declaration_move_or_deletion_preserves_strict_committed_inventory(tmp_path):
+    git(tmp_path, "init", "-q")
+    source = tmp_path / "product/shell"
+    (source / "generated").mkdir(parents=True)
+    declaration = source / selection.DECLARATION
+    declaration.write_text('{"checks":[{"id":"tokens","argv":["node","{output}"],'
+                           '"inputs":["product/shell/**"],"output":"product/shell/generated"}]}')
+    (source / "generated/tokens.css").touch()
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    moved = source / "tools" / selection.DECLARATION
+    moved.parent.mkdir()
+    declaration.rename(moved)
+    paths = local_work.edits(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        selection.inventory(tmp_path, "HEAD", paths)
+    issues = []
+    checks, tracked = selection.inventory(tmp_path, "HEAD", paths, preview_issues=issues)
+    assert not issues and checks[0].declaration == moved.relative_to(tmp_path).as_posix()
+    assert selection.select({}, checks, tracked, paths, locations=set()).fallback
+    moved.unlink()
+    paths = local_work.edits(tmp_path)
+    checks, tracked = selection.inventory(tmp_path, "HEAD", paths, preview_issues=issues)
+    assert not checks and issues == ["No generator for product/shell/generated/tokens.css"]
+    assert selection.select({}, checks, tracked, paths, locations=set()).fallback
+    git(tmp_path, "add", "-u")
+    with pytest.raises(ValueError, match="No generator"):
+        selection.inventory(tmp_path, "HEAD", paths)

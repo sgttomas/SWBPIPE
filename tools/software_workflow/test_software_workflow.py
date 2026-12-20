@@ -229,7 +229,7 @@ def test_registered_defaults_include_safety_and_leave_full_run_explicit(tmp_path
     for defaults, options, expected in [
         (["safety", "focus"], [], ["safety", "focus"]),
         (["safety", "focus"], ["--check", "full"], ["full"]),
-        (["focus"], [], None), ([], [], None), (["safety", "unknown"], [], None),
+        (["focus"], [], None), ([], ["--check", "full"], None), ([], [], None), (["safety", "unknown"], [], None),
     ]:
         profile.write_text(json.dumps(dict(data, default_checks=defaults)))
         output.unlink(missing_ok=True)

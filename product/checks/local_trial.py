@@ -13,7 +13,7 @@ from tools.software_workflow.software_workflow_common import handle_stops, stop_
 def run(command, root, scratch, log):
     env = dict(os.environ, TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch),
                NODE_COMPILE_CACHE=str(scratch / "node"), CARGO_TARGET_DIR=str(scratch / "target"),
-               PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
+               PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", GIT_NO_LAZY_FETCH="1")
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "PYTHONPATH",
                  "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"):
         env.pop(name, None)

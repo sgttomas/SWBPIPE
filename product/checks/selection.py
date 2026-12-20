@@ -72,7 +72,7 @@ class Plan:
     register_targets: tuple[str, ...] = ()
 
 
-def register_tests(paths):
+def register_tests(paths, readers=()):
     """Run each register check when a document it reads changes."""
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
@@ -99,6 +99,8 @@ def register_tests(paths):
         "execution/PKG-03/DEL-03-15/deliverable.yaml",
     }:
         tests.append(prefix + "direct_input_handoffs_agree_with_the_solver_order")
+    if any(c.id in model_projections.OUTPUTS for c in readers):
+        tests.append("product/checks/test_model_projections.py")
     return tuple(tests)
 
 
@@ -161,8 +163,13 @@ def parse(path: str, text: str) -> list[Check]:
     return checks
 
 
-def inventory(root: Path, base: str | None, changed: set[str] | None) -> tuple[list[Check], set[str]]:
+def inventory(root: Path, base: str | None, changed: set[str] | None, *,
+              preview_issues: list[str] | None = None) -> tuple[list[Check], set[str]]:
     tracked = set(git(root, "ls-files", "-z", "--", "product").split("\0")) - {""}
+    if preview_issues is not None:
+        # Why: Only a local preview reads unstaged removals and new files outside the index.
+        tracked -= set(git(root, "ls-files", "--deleted", "-z", "--", "product").split("\0"))
+        tracked |= set(git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", "product").split("\0")) - {""}
     checks = []
     for path in sorted(tracked):
         if path.endswith("/" + DECLARATION):
@@ -186,7 +193,9 @@ def inventory(root: Path, base: str | None, changed: set[str] | None) -> tuple[l
     for path in tracked:
         if "/generated/" in path or any(path.startswith(p + "/") for p in previous):
             if not any(path.startswith(p + "/") for p in outputs):
-                raise ValueError(f"No generator for {path}")
+                if preview_issues is None:
+                    raise ValueError(f"No generator for {path}")
+                preview_issues.append(f"No generator for {path}")
     return checks, tracked
 
 
@@ -250,9 +259,7 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
         workspace_target = "tools/software_workflow/test_crate_check.py"
         if not any(PurePosixPath(p).name in {"Cargo.toml", "package.json", "tsconfig.json"} for p in paths):
             workspace_target += "::test_audit_uses_the_record_and_resolved_graphs"
-    registers = () if regressions else register_tests(paths)
-    if not regressions and any(c.id in model_projections.OUTPUTS for c in selected):
-        registers += ("product/checks/test_model_projections.py",)
+    registers = () if regressions else register_tests(paths, selected)
     return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 

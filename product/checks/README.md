@@ -28,8 +28,13 @@ python3 -B -m product.checks.local integration
 **Focus** uses the shared build graph and selector. It includes the
 committed change since the merge base, both sides of renames, staged and
 unstaged changes, and nonignored untracked names. The working tree is a
-preview. Commit before relying on an exact plan. Focus runs directly
+preview. It reads new and removed check declarations. Removing a
+generator while keeping its output still fails, with the affected
+output named after the preview. Commit before relying on an exact plan. Focus runs directly
 touched units, matching local Python tests and selected register tests.
+It keeps the register tests even when hosted verification includes them
+in a larger regression suite. Python matching uses companion test files
+and a few shared entry points. Integration covers the wider suite.
 Use `--unit` to try just one affected unit. A change with no direct test
 is reported as such. For a shared file with no direct tests, choose an
 affected unit or run integration. As in the hosted workspace, only
@@ -51,7 +56,9 @@ declared paths and transitive gating needs. A shared file, supplier or
 consumer is a reason to examine the work together. The paths can be broad.
 An uncommitted assignment or an owner hold may be invisible. Check the
 actual needs, availability, active assignments and merge restrictions.
-The tool never declares a prerequisite satisfied or a change cleared.
+Detached worktrees, shared external readers and non-gating needs are
+outside this comparison. The tool never declares a prerequisite
+satisfied or a change cleared.
 
 **Integration** requires a clean, committed change. It runs the local
 sequence below at the pinned head in its own checkout, including selected
@@ -63,7 +70,9 @@ verdict, reviewer comparisons and applicable installed trial still apply.
 The [local profile](../../software-workflow.json) defaults to repository
 safety and focus. The affected-check query still selects repository
 regressions for tooling changes. Request `--check workspace` explicitly
-through the registered runner for its full workspace run.
+through the registered runner for its full workspace run. Keep its JSON
+output in an ignored path such as `.pytest_cache/local.json` so later
+previews do not treat the report as new work.
 
 **Costs.** Each plan displays the applicable budget and, where measured,
 the median for the same numerical selection. Run

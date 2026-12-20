@@ -235,12 +235,15 @@ def main() -> int:
     workspace_root = (profile_path.parent / profile.get("workspace_root", profile.get("project_root", "."))).resolve()
     project_root.relative_to(workspace_root)
     checks = profile.get("checks", {})
-    selected = args.check or profile.get("default_checks", list(checks))
-    if not isinstance(selected, list) or not selected or not all(isinstance(name, str) for name in selected):
-        parser.error("expected a nonempty list of registered check names")
-    if not args.check and not set(profile.get("always_checks", [])).issubset(selected):
-        parser.error("default checks must include every always check")
-    unknown = sorted(set(selected) - set(checks))
+    defaults = profile.get("default_checks", list(checks))
+    always = profile.get("always_checks", [])
+    for names in (defaults, always):
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            parser.error("expected a list of registered check names")
+    if not defaults or not set(always).issubset(defaults):
+        parser.error("default checks must be nonempty and include every always check")
+    selected = args.check or defaults
+    unknown = sorted((set(defaults) | set(selected)) - set(checks))
     if unknown:
         parser.error(f"unknown check(s): {', '.join(unknown)}")
     results = []

@@ -31,8 +31,8 @@ def options(argv):
     inputs.add_argument("--history", type=Path, help="Read saved Actions attempt directories under this path")
     inputs.add_argument("--refresh", action="store_true", help="Refresh private timing summary from GitHub Actions")
     args = parser.parse_args(argv)
-    if args.mode == "costs" and args.log:
-        parser.error("--log is available for plan, focus and integration")
+    if args.mode == "costs" and (args.log or args.against or args.consider or args.worktrees):
+        parser.error("Logging and overlap options are available for plan, focus and integration")
     if args.unit and args.mode != "focus":
         parser.error("--unit is only available with focus")
     return args
@@ -47,9 +47,12 @@ def direct_tests(root, paths):
         source = Path(path)
         name = source.name if source.name.startswith("test_") else "test_" + source.name
         target = source.with_name(name)
+        if path == "product/checks/change.py":
+            target = source.with_name("test_selection.py")
         if source.parent == Path("product/checks") and source.name.startswith("local_"):
             target = source.with_name("test_local.py")
-        if path in ("tools/software_workflow/select_affected_checks.py",
+        if path in ("tools/software_workflow/software_workflow_common.py",
+                    "tools/software_workflow/select_affected_checks.py",
                     "tools/software_workflow/run_registered_checks.py"):
             target = source.with_name("test_software_workflow.py")
         if target.parent == Path("tools/ci"):
@@ -66,7 +69,9 @@ def focus(root, scratch, stage, paths, native, window, plan, unit, head, planned
     selected = {unit} if unit else touched
     print("Focused units:", *sorted(selected) or ["none"])
     tests = [] if unit else direct_tests(root, paths)
-    tests += [t for t in plan.register_targets if not unit and t.split("::")[0] not in tests]
+    if not unit:
+        # Why: Integration folds register tests into a full regression run. Focus must still run them directly.
+        tests += [t for t in selection.register_tests(paths, plan.checks) if t.split("::")[0] not in tests]
     if tests:
         verdict.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q", *tests], root, "pytest")
     if planned & selected:
@@ -80,8 +85,8 @@ def focus(root, scratch, stage, paths, native, window, plan, unit, head, planned
         verdict.run(command, cwd, kind, empty_ok=path in planned, corpus=corpus)
     if not tests and not selected:
         print("No direct unit or Python test identified. No tests ran.")
-        if plan.units:
-            print("Use focus --unit UNIT with an affected unit above, or run integration on a clean commit.")
+    if not selected and plan.units:
+        print("Use focus --unit UNIT with an affected unit above, or run integration on a clean commit.")
     print("Focused feedback only. Use integration on a clean commit. Hosted checks and review remain due.")
 
 
@@ -111,11 +116,11 @@ def integration(root, scratch, target, head):
         run(*router, "verify", "--plan", str(plan))
     elif route != "product":
         raise ValueError("Unknown check route")
-    run(*py, "tools/ci/repository_checks.py", "--route", route, *event)
     run(*py, "-m", "product.checks.warrants")
     for name in ("safeguards", "policy", "hygiene"):
         run(*py, "-m", "product.checks." + name, *event)
     run(*py, "-m", "product.checks.inherited", "--head", head)
+    run(*py, "tools/ci/repository_checks.py", "--route", route, *event)
     run(*py, "-S", "-m", "product.checks.native_build", "--head", head)
     if route == "product":
         run(*py, "tools/ci/crate_check.py", "--run", *event)
@@ -161,7 +166,9 @@ def examine(root, args, scratch, rows):
     parts, outside, live = change.layout(root)
     order.graph_check(parts, outside, graph, list(live.values()))
     print("Integration selection follows. Only integration runs that full selection.")
-    plan = change.plan(root, args, native, window, candidate=(base, paths))
+    issues = [] if dirty else None
+    checks, tracked = selection.inventory(root, base, paths, preview_issues=issues)
+    plan = change.plan_from_inventory(root, native, window, paths, checks, tracked)
     print("Direct units:", *sorted(local_work.units(graph, paths)) or ["none"])
     print("Gate trials:", gate_trials.selected(paths) or bool(plan.fallback))
     numerical = any(c.id == selection.NUMERICAL for c in plan.checks)
@@ -170,9 +177,10 @@ def examine(root, args, scratch, rows):
         local_cost.describe(rows, numerical)
     else:
         print("Document route skips workspace compilation and is outside the product timing cohorts.")
-    checks, tracked = selection.inventory(root, base, paths) if args.against or args.worktrees else ([], set())
     local_work.advice(root, graph, paths, target, checks, tracked, outside, plan.fallback,
                       args.against, args.consider, args.worktrees)
+    if issues:
+        raise ValueError("Working change cannot pass integration. " + "\n".join(issues))
     if args.mode == "focus":
         planned = {part.path for part in parts.values() if part.planned}
         focus(root, scratch, stage, paths, native, window, plan, args.unit, head, planned)

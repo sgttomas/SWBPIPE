@@ -113,9 +113,11 @@ def advice(root, graph, paths, target, checks, tracked, locations, fallback, ref
                 if changeset.commit(directory, "HEAD") != changeset.commit(root, ref):
                     raise ValueError("Worktree moved")
                 other |= edits(directory)
-            if not other and ref not in refs:
-                continue
-            if fallback or not paths or not other or selection.select(
+            if not other:
+                if ref not in refs:
+                    continue
+                reason = "no changes against target"
+            elif fallback or not paths or selection.select(
                     graph, checks, tracked, other, locations=locations).fallback:
                 reason = "broad or unknown impact"
             else:
@@ -132,7 +134,7 @@ def advice(root, graph, paths, target, checks, tracked, locations, fallback, ref
         rules = doc.get("code_paths", [])
         potential = {path for path in known if any(fnmatchcase(path, rule) for rule in rules)}
         reason = overlaps(documents, graph, paths, potential, left, {key})
-        if fallback or not potential or not paths:
+        if fallback or not paths or (not potential and not reason):
             reason = "broad or unknown impact"
         print("Consider", key, "—", reason or "no overlap found")
         print("  Verify prerequisites:", *sorted({n["from"] for n in doc["needs"] if n.get("gating", True)}))
