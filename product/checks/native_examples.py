@@ -39,6 +39,7 @@ def check_assets(product, binary, messages):
                if r["reason"] == "build-script-executed" and r["package_id"] == package]
     asset = output / "operations.json"
     inputs = {product / "app/tauri.conf.json", asset, *(product.parent / native_client.SERVICES).glob("*.json")}
+    inputs.update((product / "app/src/services").glob("*.rs"))
     if missing := inputs - dependencies:
         raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
     if not operations or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != operations:
@@ -75,9 +76,52 @@ def declarations(folder):
     return {p.name: p.read_bytes() for p in generation._files(folder)}
 
 
+READ = """
+use super::*;
+
+#[derive(Default)]
+struct Calls(u64);
+inventory::submit! {
+    Registration { module: module_path!(), implementation: Implementation::Read(read), integers: &[] }
+}
+fn read(ctx: Context<'_>, request: &Request) -> Answer {
+    let count = &mut ctx.state.get::<Calls>().0;
+    *count += 1;
+    Ok(serde_json::json!({"answer": ANSWER, "count": *count, "layer": ctx.layer,
+                          "arguments": request.arguments, "revision": ctx.revision}))
+}
+"""
+
+SAVE = """
+use super::*;
+
+inventory::submit! {
+    Registration {
+        module: module_path!(),
+        implementation: Implementation::ChooseSave(
+            Dialog { title: "Test export", file: "sample.txt", filter: "Text", extension: "txt" }, prepare),
+        integers: &[&["selection", "ordinal"]],
+    }
+}
+
+fn prepare(ctx: Context<'_>, request: &Request) -> Result<Save, String> {
+    assert_eq!(ctx.layer, Layer::Window);
+    let n = request.arguments["selection"]["ordinal"].as_u64().ok_or("Missing ordinal")?;
+    if n != 7 { return Err("Unknown selection".into()); }
+    let revision = ctx.revision;
+    Ok(Box::new(move |choose| {
+        let path = choose()?.ok_or("Cancelled")?;
+        std::fs::write(path, format!("row {n} at {revision}")).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({"saved":n}))
+    }))
+}
+"""
+
+
 def additions(source):
     a, b = ("sample_alpha", "sample_beta")
-    service = {name: {"name": name, "description": "An independent host contribution", "handler": "read",
+    modules = source / "product/app/src/services"
+    service = {name: {"name": name, "description": "An independent session service", "handler": "session_read",
                       "layers": ["window", "assistant"], "arguments": {"origin": "text", "amount": "number",
                                                                       "active": "flag"}} for name in (a, b)}
     operations = source / native_client.OPERATIONS
@@ -85,9 +129,15 @@ def additions(source):
              if doc["effect"] == {"action": "create", "record": "node"})
     node["name"] = "sample_node"
     return {
-        a: [(source / native_client.SERVICES / (a + ".json"), service[a])],
+        a: [(source / native_client.SERVICES / (a + ".json"), service[a]),
+            (modules / (a + ".rs"), READ.replace("ANSWER", "11"))],
         b: [(source / native_client.SERVICES / (b + ".json"), service[b]),
-            (operations / "sample_node.json", node)],
+            (operations / "sample_node.json", node),
+            (modules / (b + ".rs"), READ.replace("ANSWER", "29")),
+            (source / native_client.SERVICES / "sample_save.json",
+             {"name": "sample_save", "description": "Save a selection", "handler": "choose_save",
+              "layers": ["window"], "arguments": {"selection": "object"}}),
+            (modules / "sample_save.rs", SAVE)],
     }
 
 
@@ -95,7 +145,7 @@ def sync(source, files, stage):
     for key, rows in files.items():
         for path, data in rows:
             if key in stage and not path.exists():
-                path.write_text(json.dumps(data))
+                path.write_text(data if isinstance(data, str) else json.dumps(data))
             elif key not in stage:
                 path.unlink(missing_ok=True)
     folder = source / OUTPUT
@@ -104,6 +154,8 @@ def sync(source, files, stage):
         current = declarations(Path(temp))
     for rows in files.values():
         for _, data in rows:
+            if isinstance(data, str):
+                continue
             name = data["name"] + ".d.ts"
             part = folder / name
             if name in current and not part.exists():

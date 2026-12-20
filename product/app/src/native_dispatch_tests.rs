@@ -201,6 +201,43 @@ impl Binding for Echo {
     }
 }
 
+fn check_personal_declaration() {
+    let context = crate::context();
+    let assets = context.assets();
+    let keys: Vec<_> = assets.iter().map(|(key, _)| key).collect();
+    let key = keys
+        .iter()
+        .find(|key| key.ends_with("sample_save.json"))
+        .unwrap();
+    let original: Value =
+        serde_json::from_slice(&assets.get(&key.as_ref().into()).unwrap()).unwrap();
+    let load = |entry: Value| {
+        Capabilities::from_assets(keys.clone(), |name| {
+            if name == key.as_ref() {
+                Some(serde_json::to_vec(&entry).unwrap().into())
+            } else {
+                assets.get(&name.into())
+            }
+        })
+    };
+    load(original.clone()).unwrap();
+    let mut missing = original.clone();
+    missing.as_object_mut().unwrap().remove("handler");
+    assert!(load(missing).is_err());
+    let mut conflict = original.clone();
+    conflict["layers"] = json!(["window", "assistant"]);
+    assert!(load(conflict.clone()).is_err());
+    conflict["handler"] = json!("session_read");
+    assert!(
+        load(conflict)
+            .unwrap_err()
+            .contains("incompatible service declaration")
+    );
+    let mut path = original;
+    path["arguments"]["path"] = json!("path");
+    assert!(load(path).is_err());
+}
+
 #[test]
 fn installed_client() {
     use std::io::{BufRead, Write};
@@ -212,7 +249,23 @@ fn installed_client() {
             (service.name.to_string(), echo)
         })
         .collect();
-    let app = register(mock_builder())
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static PICKS: AtomicUsize = AtomicUsize::new(0);
+    let with_save = supplied
+        .descriptions(Layer::Window)
+        .contains_key("sample_save");
+    if with_save {
+        check_personal_declaration();
+    }
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(command_webview::main_webview_only(|invoke| {
+            command_webview::dispatch_with(invoke, |_| {
+                PICKS.fetch_add(1, Ordering::SeqCst);
+                std::env::var_os("SWBPIPE_TEST_CHOICE")
+                    .map(|p| tauri_plugin_dialog::FilePath::Path(p.into()))
+            })
+        }))
         .build(mock_context(noop_assets()))
         .unwrap();
     let shell = WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -247,6 +300,7 @@ fn installed_client() {
             count += 1;
         }
         assert!(count > 0);
+        assert_eq!(PICKS.load(Ordering::SeqCst), usize::from(with_save));
     }
     disconnect(app.handle());
     disconnect(app.handle());

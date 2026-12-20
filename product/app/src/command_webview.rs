@@ -168,18 +168,54 @@ mod tests {
     }
 }
 
-pub(crate) fn dispatch<R:Runtime>(invoke:Invoke<R>)->bool {
+pub(crate) fn dispatch<R: Runtime>(invoke: Invoke<R>) -> bool {
+    dispatch_with(invoke, tauri_plugin_dialog::FileDialogBuilder::blocking_save_file)
+}
+
+type Show<R> = fn(tauri_plugin_dialog::FileDialogBuilder<R>) -> Option<tauri_plugin_dialog::FilePath>;
+
+pub(crate) fn dispatch_with<R: Runtime>(invoke: Invoke<R>, show: Show<R>) -> bool {
     use tauri::Manager;
-    let view=invoke.message.webview_ref();
-    let desktop=view.state::<crate::Desktop>();
-    let input=match invoke.message.payload(){
-        tauri::ipc::InvokeBody::Raw(raw)=>std::str::from_utf8(raw).map_err(|e|e.to_string()),
-        _=>Err("Submit the original UTF-8 request bytes".to_string()),
-    };
-    let reply=input.and_then(|raw|desktop.window(invoke.message.command(),raw));
-    match reply{
-        Ok(value)=>invoke.resolver.resolve(value),
-        Err(reason)=>invoke.resolver.reject(reason),
+    let view = invoke.message.webview_ref();
+    let desktop = view.state::<crate::Desktop>();
+    if desktop.opens_file_dialog(invoke.message.command()) {
+        tauri::async_runtime::spawn_blocking(move || respond(invoke, show));
+    } else {
+        respond(invoke, show);
     }
     true
+}
+
+fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>) {
+    use tauri::Manager;
+    let view = invoke.message.webview_ref();
+    let desktop = view.state::<crate::Desktop>();
+    let input = match invoke.message.payload() {
+        tauri::ipc::InvokeBody::Raw(raw) => std::str::from_utf8(raw).map_err(|e| e.to_string()),
+        _ => Err("Submit the original UTF-8 request bytes".to_string()),
+    };
+    let reply = input.and_then(|raw| {
+        desktop.window_with_dialog(invoke.message.command(), raw, &|dialog| {
+            choose(view.app_handle(), dialog, show)
+        })
+    });
+    match reply {
+        Ok(value) => invoke.resolver.resolve(value),
+        Err(reason) => invoke.resolver.reject(reason),
+    }
+}
+
+pub(crate) fn choose<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    dialog: crate::services::Dialog,
+    show: Show<R>,
+) -> crate::services::Choice {
+    use tauri_plugin_dialog::DialogExt;
+    #[cfg(feature = "native-smoke")]
+    if let Some(path) = crate::native_smoke::take_chosen_path(app, dialog.title) {
+        return Ok(Some(path));
+    }
+    let builder = app.dialog().file().set_title(dialog.title)
+        .add_filter(dialog.filter, &[dialog.extension]).set_file_name(dialog.file);
+    show(builder).map(|file| file.into_path().map_err(|error| error.to_string())).transpose()
 }

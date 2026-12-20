@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
@@ -21,8 +22,10 @@ for (const folder of ["app/services", "crates/operations/declarations"]) {
       : entry;
   }
 }
+const folder = mkdtempSync(join(tmpdir(), "native-save-"));
+const chosen = join(folder, "selected.txt");
 const child = spawn(program, ["--exact", "native_dispatch_tests::installed_client", "--nocapture", "--test-threads=1"], {
-  env: { ...process.env, SWBPIPE_TEST_CLIENT: "1" },
+  env: { ...process.env, SWBPIPE_TEST_CLIENT: "1", SWBPIPE_TEST_CHOICE: chosen },
   stdio: ["pipe", "pipe", "inherit"], timeout: 60000,
 });
 const done = once(child, "exit");
@@ -63,13 +66,22 @@ try {
       assert.equal(!response.startsWith("Unknown or unavailable"), present, name);
     }
   }
-  for (const name of ["sample_alpha", "sample_beta", "sample_node", "save_report_package"]) {
+  for (const name of ["sample_alpha", "sample_beta", "sample_save", "sample_node", "save_report_package"]) {
     const exists = Object.hasOwn(descriptions, name);
     assert.equal(types.includes(" " + name + ": Send;"), exists, "client type for " + name);
     if (!exists) {
       for (const layer of ["window", "assistant"]) {
         await assert.rejects(invoke(layer, name, request({})), /Unknown or unavailable/);
       }
+    } else if (name === "sample_save") {
+      const input = request({ selection: { ordinal: 7 } });
+      await assert.rejects(tool(name, input), /Unknown or unavailable/);
+      await assert.rejects(commands[name](request({ selection: { ordinal: 2 } })), /Unknown selection/);
+      await assert.rejects(commands[name](input.replace('"ordinal":7', '"ordinal":7.0000000000000001')));
+      await assert.rejects(commands[name](request({ selection: { ordinal: 7 }, path: chosen })));
+      assert.ok(!existsSync(chosen));
+      assert.deepEqual(await commands[name](input), { saved: 7 });
+      assert.equal(readFileSync(chosen, "utf8"), "row 7 at 1");
     } else if (name === "sample_node") {
       const args = descriptions[name].example;
       const exact = request(args).replace('"model":1', '"model":1.0000000000000001');
@@ -85,8 +97,9 @@ try {
       assert.deepEqual(view, await tool("read_model", request({})));
     } else {
       const args = { origin: name, amount: 1e80, active: false };
-      assert.deepEqual(await commands[name](request(args)), args);
-      assert.deepEqual(await tool(name, request(args)), args);
+      const expected = { answer: name === "sample_alpha" ? 11 : 29, arguments: args, revision: 1 };
+      assert.deepEqual(await commands[name](request(args)), { ...expected, layer: "window", count: 1 });
+      assert.deepEqual(await tool(name, request(args)), { ...expected, layer: "assistant", count: 2 });
       for (const bad of [{ ...args, extra: [] }, { ...args, amount: "one" }, { ...args, active: 0 }, { origin: "" }]) {
         await assert.rejects(commands[name](request(bad)));
         await assert.rejects(tool(name, request(bad)));
@@ -95,5 +108,7 @@ try {
   }
 } finally {
   child.stdin.end();
-  assert.deepEqual(await done, [0, null]);
+  const result = await done;
+  rmSync(folder, { recursive: true, force: true });
+  assert.deepEqual(result, [0, null]);
 }

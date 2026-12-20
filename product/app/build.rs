@@ -4,6 +4,8 @@ const CARGO_OUTPUT: &str = "OUT_DIR";
 const ASSET: &str = "operations.json";
 
 fn main() {
+    // Why: A new Rust file has no compiler dependency entry until module discovery runs again.
+    println!("cargo:rerun-if-changed=src/services");
     // Why: Cargo must notice additions and removals as well as changes to the existing files.
     println!("cargo:rerun-if-changed=../crates/operations/declarations");
     let mut operations = BTreeMap::new();

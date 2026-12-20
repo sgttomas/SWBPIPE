@@ -69,7 +69,16 @@ pub(crate) struct Request {
 }
 
 impl Request {
+    #[cfg(test)]
     pub fn parse(capability: &Capability<'_>, input: &str) -> Result<Self, String> {
+        Self::parse_with_integers(capability, input, &[])
+    }
+
+    pub fn parse_with_integers(
+        capability: &Capability<'_>,
+        input: &str,
+        integers: &[&[&str]],
+    ) -> Result<Self, String> {
         let checked = Canonical::declared(input, |path| match path {
             [group, key] if group == "expected" && (key == "model" || key == "pack") => {
                 Some(0..=u64::MAX as i128)
@@ -88,6 +97,11 @@ impl Request {
                     && changes == "changes"
                     && nested == "arguments"
                     && key == "position" =>
+            {
+                Some(0..=usize::MAX as i128)
+            }
+            [group, nested @ ..]
+                if group == "arguments" && integers.iter().any(|p| nested == *p) =>
             {
                 Some(0..=usize::MAX as i128)
             }
