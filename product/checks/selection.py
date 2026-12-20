@@ -77,6 +77,11 @@ def register_tests(paths):
     tests = []
     prefix = "tools/deliverables/test_cli.py::test_"
     decomposition = "execution/_Decomposition/DECOMPOSITION.md" in paths
+    if decomposition or paths & {
+        "execution/PRODUCT_STRUCTURE.md", "execution/PKG-10/DEL-10-09/deliverable.yaml",
+        "execution/PKG-10/DEL-10-08/deliverable.yaml", "execution/PKG-12/DEL-12-01/deliverable.yaml",
+    }:
+        tests.append(prefix + "application_core_order_is_readable_and_has_direct_needs")
     if decomposition or "execution/_Decomposition/Deliverables.csv" in paths:
         tests.append(prefix + "objectives_and_deliverables_agree_in_both_directions")
     if decomposition or "execution/_Decomposition/EarlierVersionAccount.csv" in paths:

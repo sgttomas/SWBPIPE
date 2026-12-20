@@ -56,8 +56,8 @@ needs:
       the list not callable (DEL-10-01: AC-008). This piece adds undo, redo
       and the undo of one request's changes together to it, for the window
       and for the assistant (OUT-003, REQ-008, AC-008, VER-008). DEL-10-01
-      lands before this piece (CLM-001: phase 2's longest sequence, DL-49
-      (C)). Exercise dispatch through both layers at landing.
+      lands before this piece on the path through undo (CLM-001, §16
+      and DL-49 (C)). Exercise dispatch through both layers at landing.
   - from: DEL-10-01
     condition: >-
       IF-22 holds separate model and open pack revisions and validates

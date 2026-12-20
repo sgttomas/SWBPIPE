@@ -745,8 +745,9 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
     order = "solver_kernel_order_in_scopes_and_needs_matches_structure"
     timing = "ordinary_kernel_corrections_precede_the_number_gate_change"
     handoffs = "direct_input_handoffs_agree_with_the_solver_order"
+    core = "application_core_order_is_readable_and_has_direct_needs"
     expected = {
-        "_Decomposition/DECOMPOSITION.md": {objectives, account, order, handoffs},
+        "_Decomposition/DECOMPOSITION.md": {objectives, account, order, handoffs, core},
         "_Decomposition/Deliverables.csv": {objectives, timing},
         "_Decomposition/EarlierVersionAccount.csv": {account, timing},
         "_Decomposition/ScopeLedger.csv": {timing},
@@ -759,6 +760,10 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
         "PKG-05/DEL-05-01/ScopeOfWork.md": {order},
         "PKG-01/DEL-01-01/deliverable.yaml": {order},
     }
+    for name in ("PKG-10/DEL-10-09/deliverable.yaml", "PKG-10/DEL-10-08/deliverable.yaml",
+                 "PKG-12/DEL-12-01/deliverable.yaml"):
+        expected[name] = {order, core}
+    assert "tools/deliverables/test_cli.py::test_" + core in selection.register_tests({"execution/PRODUCT_STRUCTURE.md"})
     commands = []
     monkeypatch.setattr(change.verdict, "run", lambda argv, root, kind: commands.append((argv, kind)))
     for name, targets in expected.items():
@@ -772,7 +777,7 @@ def test_document_edits_reach_the_checks_of_their_registers(monkeypatch):
         full = selection.select({}, [], set(), paths | {"product/checks/change.py"}, locations=set())
         assert full.regressions and not full.register_targets
     combined = selection.select({}, [], set(), {records[name] for name in expected}, locations=set())
-    assert len(set(combined.register_targets)) == len(combined.register_targets) == 5
+    assert len(set(combined.register_targets)) == len(combined.register_targets) == 6
     change.external(ROOT, combined)
     assert commands == [([sys.executable, "-m", "pytest", "-q", *combined.register_targets], "pytest")]
 
