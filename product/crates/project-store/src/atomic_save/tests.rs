@@ -3,7 +3,7 @@
 use super::*;
 use crate::{FileError, model_document_save::save_bytes, open};
 use std::{
-    os::unix::fs::{MetadataExt, symlink},
+    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     sync::atomic::AtomicU64,
 };
 use swbpipe_model_records::model::Model;
@@ -98,6 +98,7 @@ enum Point {
     Create,
     Write,
     Flush,
+    Permissions,
     Sync,
     Rename,
     Directory,
@@ -141,6 +142,7 @@ impl AtomicSaveIo for Trial {
         SystemAtomicSaveIo.create(path)
     }
     fn write_all(&mut self, target: &mut File, bytes: &[u8]) -> io::Result<()> {
+        assert_eq!(target.metadata()?.mode() & 0o077, 0);
         let (start, end) = bytes.split_at(bytes.len() / 2);
         target.write_all(start)?;
         self.at(Point::Write)?;
@@ -149,6 +151,10 @@ impl AtomicSaveIo for Trial {
     fn flush(&mut self, target: &mut File) -> io::Result<()> {
         self.at(Point::Flush)?;
         SystemAtomicSaveIo.flush(target)
+    }
+    fn permissions(&mut self, target: &File, prior: Option<&fs::Metadata>) -> io::Result<()> {
+        self.at(Point::Permissions)?;
+        SystemAtomicSaveIo.permissions(target, prior)
     }
     fn sync_temp(&mut self, target: &File) -> io::Result<()> {
         self.at(Point::Sync)?;
@@ -177,10 +183,57 @@ fn input() -> Vec<u8> {
 }
 
 #[test]
+fn new_files_are_private_and_a_replacement_keeps_the_chosen_read_and_write_bits() {
+    let _serial = SYSTEM_SAVE.lock().unwrap();
+    let folder = Folder::new();
+    let path = folder.path();
+    let model = Model::open(MODEL).unwrap();
+    let mode = || fs::metadata(&path).unwrap().mode() & 0o777;
+    assert!(!crate::save(&path, &model).unwrap().replaced);
+    assert_eq!(mode(), 0o600);
+    for access in [0o640, 0o600, 0o660, 0o644] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(access)).unwrap();
+        let saved = crate::save(&path, &model).unwrap();
+        assert!(saved.replaced);
+        assert_eq!(mode(), access);
+        assert_eq!(open(&path).unwrap().file, saved.file);
+    }
+    assert_eq!(folder.entries(), 1);
+}
+
+#[test]
+fn a_read_only_file_cannot_be_replaced_in_a_writable_folder() {
+    let folder = Folder::new();
+    let path = folder.path();
+    fs::write(&path, b"earlier file").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    let before = fs::metadata(&path).unwrap();
+    let mut trial = Trial::default();
+    let err = write(&path, &input(), &mut trial, &mut Vec::new()).unwrap_err();
+    assert_eq!(err.stage, Stage::Destination);
+    assert_eq!(err.cause.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(trial.events, [Point::Inspect, Point::Inspect]);
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!(before.ino(), after.ino());
+    assert_eq!(before.mode(), after.mode());
+    assert_eq!(fs::read(&path).unwrap(), b"earlier file");
+    assert_eq!(folder.entries(), 1);
+}
+
+#[test]
 fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_rename() {
     use Point::*;
     let steps = [
-        Inspect, Inspect, Entropy, Create, Write, Flush, Sync, Rename, Directory,
+        Inspect,
+        Inspect,
+        Entropy,
+        Create,
+        Write,
+        Flush,
+        Permissions,
+        Sync,
+        Rename,
+        Directory,
     ];
     let model = input();
     for replace in [false, true] {
@@ -190,9 +243,10 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
             (3, Stage::Create),
             (4, Stage::Write),
             (5, Stage::Flush),
-            (6, Stage::FileSync),
-            (7, Stage::Rename),
+            (6, Stage::Permissions),
+            (7, Stage::FileSync),
             (8, Stage::Rename),
+            (9, Stage::Rename),
         ] {
             let dir = Folder::new();
             let path = dir.path();
@@ -201,14 +255,14 @@ fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_renam
                 fs::metadata(&path).unwrap().ino()
             });
             let mut trial = Trial {
-                fail: (at < 8).then_some(steps[at]),
+                fail: (at < 9).then_some(steps[at]),
                 ..Trial::default()
             };
             let mut log = Vec::new();
             let result = save_bytes::<Model>(&path, &model, &mut trial, &mut log);
             assert_eq!(trial.events, &steps[..=at]);
             assert!(log.is_empty());
-            if at < 8 {
+            if at < 9 {
                 let refusal = result.unwrap_err();
                 assert!(refusal.to_string().contains("Could not save"));
                 let FileError::Write(error) = refusal else {

@@ -1,5 +1,7 @@
 //! Same-folder temporary file, full write, flush, file sync, rename and bounded folder sync.
 use serde::Serialize;
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::{
     fmt,
     fs::{self, File, OpenOptions},
@@ -29,6 +31,7 @@ pub enum Stage {
     Create,
     Write,
     Flush,
+    Permissions,
     FileSync,
     Rename,
 }
@@ -119,13 +122,34 @@ pub(crate) trait AtomicSaveIo {
         getrandom::fill(bytes)
     }
     fn create(&mut self, temp: &Path) -> io::Result<File> {
-        OpenOptions::new().write(true).create_new(true).open(temp)
+        let mut options = OpenOptions::new();
+        // Why: The first byte of a private model must already be private.
+        #[cfg(unix)]
+        options.mode(0o600);
+        options.write(true).create_new(true).open(temp)
     }
     fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
         temp.write_all(bytes)
     }
     fn flush(&mut self, temp: &mut File) -> io::Result<()> {
         temp.flush()
+    }
+    fn permissions(&mut self, temp: &File, prior: Option<&fs::Metadata>) -> io::Result<()> {
+        let Some(prior) = prior else { return Ok(()) };
+        #[cfg(unix)]
+        {
+            let new = temp.metadata()?;
+            let access = prior.mode() & 0o666;
+            if prior.uid() != new.uid() || (prior.gid() != new.gid() && access & 0o060 != 0) {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "Cannot preserve the model's owner or group. Choose another file.",
+                ));
+            }
+            temp.set_permissions(fs::Permissions::from_mode(access))
+        }
+        #[cfg(not(unix))]
+        temp.set_permissions(prior.permissions())
     }
     fn sync_temp(&mut self, temp: &File) -> io::Result<()> {
         temp.sync_all()
@@ -147,18 +171,30 @@ impl AtomicSaveIo for SystemAtomicSaveIo {}
 fn validate_destination<'a>(
     destination: &'a Path,
     operations: &mut impl AtomicSaveIo,
-) -> io::Result<(&'a Path, bool)> {
+) -> io::Result<(&'a Path, Option<fs::Metadata>)> {
     let parent = destination.parent().ok_or(io::ErrorKind::InvalidInput)?;
     if !operations.inspect(parent)?.is_dir() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    let replaced = match operations.inspect(destination) {
-        Ok(metadata) if metadata.is_file() => true,
+    let prior = match operations.inspect(destination) {
+        Ok(metadata) if metadata.is_file() => {
+            #[cfg(unix)]
+            let read_only = metadata.mode() & 0o200 == 0;
+            #[cfg(not(unix))]
+            let read_only = metadata.permissions().readonly();
+            if read_only {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "The selected file is read-only. Choose another file.",
+                ));
+            }
+            Some(metadata)
+        }
         Ok(_) => return Err(io::Error::other("Choose a regular file.")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    Ok((parent, replaced))
+    Ok((parent, prior))
 }
 
 fn create_temp(
@@ -191,7 +227,7 @@ pub(crate) fn write(
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
-    let (parent, replaced) = validate_destination(destination, operations)
+    let (parent, prior) = validate_destination(destination, operations)
         .map_err(|error| failure(Stage::Destination, error))?;
     let (path, mut file) = create_temp(parent, destination, operations)
         .map_err(|error| failure(Stage::Create, error))?;
@@ -202,6 +238,11 @@ pub(crate) fn write(
             operations
                 .flush(&mut file)
                 .map_err(|error| failure(Stage::Flush, error))
+        })
+        .and_then(|_| {
+            operations
+                .permissions(&file, prior.as_ref())
+                .map_err(|error| failure(Stage::Permissions, error))
         })
         .and_then(|_| {
             operations
@@ -230,7 +271,7 @@ pub(crate) fn write(
             Durability::Uncertain
         }
     };
-    Ok((replaced, durability))
+    Ok((prior.is_some(), durability))
 }
 
 #[cfg(test)]
