@@ -57,9 +57,9 @@ function adapter(client) {
         }
       },
       async before() {
-        const current = await revision();
+        const current = await command("read_model", payload({}));
         const person = events.slice(afterTool).findLast(e => e.event === "change" && e.change.author === "person");
-        return { revision: current, start: events.length, laterPersonEdit: person?.model };
+        return { revision: current.revision, modelState: current.state, start: events.length, laterPersonEdit: person?.model };
       },
       async solution(before) {
         const current = () => events.slice(before.start);
@@ -71,7 +71,8 @@ function adapter(client) {
         const status = await command("solve_status", payload({ solve: id }));
         const progress = rows.slice(0, at).filter(e => e.event === "progress" && e.solve === id);
         await pause();
-        return { revision: before.revision, id, current: end.current, solved: end.revision, laterPersonEdit: before.laterPersonEdit,
+        return { revision: before.revision, modelState: before.modelState, id, current: end.current,
+          solved: end.revision, laterPersonEdit: before.laterPersonEdit,
           worker: end.report.resource.worker_pid, phase: end.report.state, available: end.report.result_available,
           progress: progress.map(e => ({revision: e.revision, state: e.state})),
           status: { id: status.solve, revision: status.revision, current: status.current, phase: status.report.state } };

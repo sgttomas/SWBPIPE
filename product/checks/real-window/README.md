@@ -127,7 +127,12 @@ empty files and missing output. The independent reader checks the fixture
 name and bytes, refuses the empty digest and compares each reopen with
 the recorded save. The CSV step captures the complete selection on one
 page before the click and checks the saved solve, revision, state, column
-headings and cells. The separate presentation check compares a selection
+headings and cells. It checks the solve shown in the table and picker
+against the last solve in this launch. To export a different preview,
+select it and add `"csvFrom": "solve-reference"` to the save step,
+using the ID of the earlier solve step in the same launch. The model
+state comes from the start of that solve, even after a later edit.
+The separate presentation check compares a selection
 spanning several pages, including the assistant's preparation and refused
 write.
 
@@ -139,9 +144,11 @@ bytes across launches.
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
 `outcome` gives the label prefix followed by the job identifier. The
-runner checks one displayed solve at a time. It compares these readings
-with the native events, the revision
-before the click and the job status. It also changes each type of
+runner finds the visible outcome for that job. It reads the identifier,
+revision, progress, outcome and the step's labelled value within the
+same job, even when earlier previews remain visible. It compares these
+readings with the native events, the revision before the click and the
+job status. It also changes each type of
 evidence in a copy and requires the comparison to fail. The application
 keeps its result data. The report records identifiers and status.
 
