@@ -54,7 +54,8 @@ pub enum Handler {
     DeriveShearModulus,
     CheckDocument,
     PreviewConditionSource,
-    PreviewConditions,
+    SessionRead,
+    ChooseSave,
     Batch,
     Preview,
     Weight,
@@ -63,8 +64,6 @@ pub enum Handler {
     Result,
     ResultPage,
     ResultArray,
-    PrepareTable,
-    SaveTable,
     SolvedRecord,
     DiscardPreview,
     History,
@@ -91,18 +90,18 @@ impl Handler {
             Self::OpenFile
             | Self::ImportFile
             | Self::SaveFile
-            | Self::SaveTable
             | Self::ExportFile
             | Self::PrintFile
             | Self::DeleteFile
             | Self::Provider
             | Self::Key
+            | Self::ChooseSave
             | Self::Stop => true,
             _ => false,
         }
     }
     pub(crate) fn extension(self) -> bool {
-        self == Self::Read || (self.personal() && ![Self::Stop, Self::SaveTable].contains(&self))
+        self == Self::Read || (self.personal() && !matches!(self, Self::Stop | Self::ChooseSave))
     }
 }
 
@@ -142,7 +141,7 @@ impl Service {
             {
                 return Err(format!("Invalid argument {}.{key}", self.name));
             }
-            if !self.handler.personal()
+            if (!self.handler.personal() || self.handler == Handler::ChooseSave)
                 && (*kind == Argument::Path || key == "path" || key.ends_with("_path"))
             {
                 return Err(format!("{} cannot name a file", self.name));
@@ -215,6 +214,7 @@ pub struct Capabilities {
     pub(crate) operations: Catalogue,
     services: BTreeMap<String, Service>,
     pub(crate) kinds: Arc<Kinds>,
+    pub(crate) implementations: crate::services::Implementations,
 }
 
 impl Capabilities {
@@ -287,6 +287,7 @@ impl Capabilities {
         }
         Ok(Self {
             operations,
+            implementations: crate::services::bind(&map)?,
             services: map,
             kinds,
         })

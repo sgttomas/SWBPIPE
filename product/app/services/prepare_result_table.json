@@ -1,7 +1,7 @@
 {
   "name": "prepare_result_table",
   "description": "Prepare a page of the selected results without writing a file.",
-  "handler": "prepare_table",
+  "handler": "session_read",
   "layers": [
     "window",
     "assistant"

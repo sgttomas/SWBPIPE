@@ -282,7 +282,7 @@ fn only_the_result_export_uses_the_native_dialog() {
 fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     use crate::command_webview::{dispatch_with, main_webview_only};
     use crate::native_dispatch_tests::dispatch;
-    use crate::native_result_download::choose;
+    use crate::command_webview::choose;
     use std::sync::OnceLock;
     use std::thread::{self, ThreadId};
     use tauri::ipc::InvokeBody;
@@ -302,9 +302,13 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         .window("prepare_result_table", &packet(args))
         .unwrap();
     let choice = json!({"solve":id, "revision":2, "selection":page["selection"]});
-    let plan = session.state().table.selected(&choice).unwrap();
+    let (plan, admission) = {
+        let mut state = session.state();
+        let tables = state.services.tables();
+        (tables.preview.selected(&choice).unwrap(), tables.admission.clone())
+    };
     let wrong = session.solved(&other, 2).unwrap();
-    let refusal = plan.save(&wrong, list.kinds.clone(), &session.0.csv, || {
+    let refusal = plan.save(&wrong, list.kinds.clone(), &admission, || {
         panic!("wrong solve")
     });
     assert_eq!(
@@ -338,7 +342,9 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     // Why: Waiting for the chooser on the dispatch thread can freeze the window.
     assert_ne!(DISPATCH.get().unwrap(), PICKER.get().unwrap());
 
-    let selected = choose(app.handle(), |builder| {
+    let services::Implementation::ChooseSave(dialog, _) =
+        list.implementations["save_result_table"].implementation else { panic!("missing save dialog") };
+    let selected = choose(app.handle(), dialog, |builder| {
         // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
         let dialog = format!("{builder:?}");
         assert!(dialog.contains(r#"title: Some("Save results as CSV")"#));
@@ -352,7 +358,7 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     );
     let remote = FilePath::Url("https://invalid.invalid/results.csv".parse().unwrap());
     let expected = remote.into_path().unwrap_err().to_string();
-    let result = choose(app.handle(), |_| {
+    let result = choose(app.handle(), dialog, |_| {
         Some(FilePath::Url(
             "https://invalid.invalid/results.csv".parse().unwrap(),
         ))

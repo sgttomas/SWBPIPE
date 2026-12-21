@@ -69,7 +69,16 @@ pub(crate) struct Request {
 }
 
 impl Request {
+    #[cfg(test)]
     pub fn parse(capability: &Capability<'_>, input: &str) -> Result<Self, String> {
+        Self::parse_with_integers(capability, input, &[])
+    }
+
+    pub fn parse_with_integers(
+        capability: &Capability<'_>,
+        input: &str,
+        integers: &[&[&str]],
+    ) -> Result<Self, String> {
         let checked = Canonical::declared(input, |path| match path {
             [group, key] if group == "expected" && (key == "model" || key == "pack") => {
                 Some(0..=u64::MAX as i128)
@@ -92,19 +101,16 @@ impl Request {
                 Some(0..=usize::MAX as i128)
             }
             [args, query, key]
-                if args == "arguments"
-                    && query == "query"
-                    && ["offset", "limit", "locate"].contains(&key.as_str()) =>
+                if args == "arguments" && query == "query"
+                    && ["offset", "limit", "locate"].contains(&key.as_str())
+                    && matches!(capability, Capability::Service(s) if s.handler == crate::Handler::ResultPage) =>
             {
-                match capability {
-                    Capability::Service(service)
-                        if [crate::Handler::ResultPage, crate::Handler::PrepareTable]
-                            .contains(&service.handler) =>
-                    {
-                        Some(0..=usize::MAX as i128)
-                    }
-                    _ => None,
-                }
+                Some(0..=usize::MAX as i128)
+            }
+            [group, nested @ ..]
+                if group == "arguments" && integers.iter().any(|p| nested == *p) =>
+            {
+                Some(0..=usize::MAX as i128)
             }
             _ => None,
         })?;
