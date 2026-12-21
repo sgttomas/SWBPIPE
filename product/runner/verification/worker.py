@@ -1,4 +1,5 @@
 """Read IF-06 responses from the application after a real grant, handshake and child exit."""
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -78,6 +79,8 @@ class Host:
         self.revision = 0
         self.awaiting_reply = False
         self.observed = set()
+        self.typed = typed
+        self.routes = Counter()
         self.reader = Thread(target=self.receive, daemon=True)
         self.reader.start()
 
@@ -86,7 +89,8 @@ class Host:
             for line in self.proc.stdout:
                 _, marker, reply = line.partition(b"SWBPIPE_OBSERVATION ")
                 if marker:
-                    self.replies.put(reply.rstrip())
+                    # Why: A trailing tab still declares a route, even if its result bytes are missing.
+                    self.replies.put(reply.rstrip(b"\r\n"))
         finally:
             self.replies.put(None)
 
@@ -104,8 +108,18 @@ class Host:
             raise ValueError(f"worker timed out at revision {self.revision}") from error
         self.awaiting_reply = answer is None
         require(answer and answer.startswith(token + b" "), f"no worker answer for revision {self.revision} in {mode}")
+        reply = answer.partition(b" ")[2]
+        route, separator, payload = reply.partition(b"\t")
+        if separator:
+            require(route in ((b"typed",) if self.typed else (b"session", b"refusal")) and payload.strip(),
+                    f"invalid worker route at revision {self.revision}")
+            self.routes[route.decode("ascii")] += 1
+            reply = payload
+        else:
+            # Why: The base before native session replay had no route tag.
+            self.routes["legacy"] += 1
         self.observed.add((identity(json.loads(raw)), mode))
-        return answer.partition(b" ")[2]
+        return reply
 
     def close(self):
         try:
@@ -254,11 +268,31 @@ def check_entries(rows, regular, typed):
                 require((key, mode) in typed, f"missing typed physics request {key} in {mode}")
 
 
+def session_report(side, recorded, bound, total):
+    """Count routes at the end of the bound replay, before including supplemental probes."""
+    count = recorded["requests"]
+    if side == "base" and bound == {"legacy": count}:
+        require(set(total) == {"legacy"}, "mixed earlier and session worker responses")
+        return
+    require(count > 0 and bound == {"session": count}, f"{side}: recorded solves outside the native session: {bound}")
+    require(set(total) <= {"session", "refusal", "typed"} and total["session"] >= count,
+            f"{side}: missing application route evidence")
+    text = (f"The {side} application ran all {count:,} recorded requests ({recorded['cases']:,} cases) in open "
+            f"native sessions. No recorded request used the direct route. Additional calls included "
+            f"{total['session'] - count:,} in sessions, {total['refusal']:,} direct input refusals and "
+            f"{total['typed']:,} at the typed entry.")
+    print(text, flush=True)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a") as out:
+            print(text, end="\n\n", file=out)
+
+
 def observe(tool, programs, prepared=None):
     os.chdir(tool.root)
     with ExitStack() as stack:
         workers = Workers(programs, stack, tool.root.name)
         recorded = replay.recorded(Recorded(tool.root, tool.bin, False, workers), live.present_metadata(), jobs=2)
+        bound = sum((host.routes for host in workers.regular), Counter())
         # Why: Both recorded hosts can serve independent inputs. Their direct calls have a separate pool.
         with ThreadPoolExecutor(max_workers=len(workers.regular)) as requests:
             report = run(freeze(), (Native(tool.root, tool.bin, False, workers),), FAMILIES,
@@ -267,4 +301,6 @@ def observe(tool, programs, prepared=None):
         check_entries(inventory(), regular, workers.typed.observed)
         print("Distinct application worker inputs by mode", len(regular),
               "typed", len(workers.typed.observed), flush=True)
-        return report, recorded
+        total = sum((host.routes for host in workers.regular), workers.typed.routes)
+    session_report(tool.root.name, recorded, bound, total)
+    return report, recorded

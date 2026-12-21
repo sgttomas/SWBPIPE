@@ -25,6 +25,7 @@
         "product/checks/departures.py",
         "product/checks/hygiene.py",
         "product/checks/lineage.py",
+        "product/checks/result_selection.py",
         "product/checks/structure.py",
         "execution/PRODUCT_STRUCTURE.md",
         "execution/_Decomposition/ReferenceClassification.csv",
@@ -61,6 +62,7 @@
         "product/checks/departures.py",
         "product/checks/hygiene.py",
         "product/checks/lineage.py",
+        "product/checks/result_selection.py",
         "product/checks/structure.py",
         "product/crates/model-records/**",
         "execution/PRODUCT_STRUCTURE.md"

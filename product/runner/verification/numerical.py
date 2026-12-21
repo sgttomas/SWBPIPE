@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from product.checks import changeset, structure
+from product.checks import changeset, result_selection, structure
 from product.reference.archive import encode, identity
 from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
@@ -276,7 +276,7 @@ def main():
             print("Application comparison", args.part, old, new, value)
             print(json.dumps(dict(passed=1, failed=0, skipped=0)))
             return
-        read_results = result_reader.selected(prepare.ROOT, old, new)
+        read_results = result_selection.selected(prepare.ROOT, old, new)
         route = tuple(worker_build(prepare.ROOT, rev) for rev in (old, new))
         clean = {} if args.part == "comparison" else None
         result = verify(prepare.ROOT, Path(tmp).resolve(), old, new, first_move, CENSUS,

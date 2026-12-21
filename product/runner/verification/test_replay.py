@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 from weakref import WeakValueDictionary
 
+from product.checks import result_selection
 from product.reference.archive import DATA, attempts, encode
 from product.reference.raw.sources import MODES
 from product.reference.translator import weight
@@ -314,13 +315,16 @@ class ResultReaderTests(unittest.TestCase):
                 generate.private_models(root / "omitted", fresh)
 
     def test_manifest_and_comparison_changes_require_the_instrumented_route(self):
-        selected = ("product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
+        selected = ("product/app/src/native_replay_tests.rs", "product/app/tests/support/published.rs",
+                    "product/app/src/session/recorded_pages.rs", "product/checks/result_selection.py",
+                    "product/runner/verification/worker.py",
+                    "product/crates/results/Cargo.toml", "product/runner/verification/numerical.py",
                     "product/runner/verification/replay.py",
                     "product/runner/verification/expected/live.py", "product/runner/verification/expected/__main__.py")
         for path in selected:
-            with self.subTest(path=path), patch.object(result_reader.changeset, "git",
+            with self.subTest(path=path), patch.object(result_selection.changeset, "git",
                     side_effect=lambda *args: path.encode() if path in args else b""):
-                self.assertTrue(result_reader.selected(Path.cwd(), "base", "head"))
+                self.assertTrue(result_selection.selected(Path.cwd(), "base", "head"))
 
     def test_independent_requests_cannot_be_covered_by_a_single_observation(self):
         from . import numerical

@@ -24,7 +24,6 @@ fn queued() -> (SolveJobRegistry, Receiver<Task>) {
     (registry, take)
 }
 
-#[cfg(feature = "native-smoke")]
 #[test]
 fn supplying_a_table_never_enqueues_a_worker_or_announces_invalid_bytes() {
     let (jobs, tasks) = queued();
@@ -39,7 +38,6 @@ fn supplying_a_table_never_enqueues_a_worker_or_announces_invalid_bytes() {
     assert!(jobs.supplied_report("unknown").is_err());
 }
 
-#[cfg(feature = "native-smoke")]
 #[test]
 fn full_queue_refuses_the_table_and_releases_its_reservation() {
     let (jobs, tasks) = queued();
@@ -55,7 +53,6 @@ fn full_queue_refuses_the_table_and_releases_its_reservation() {
     assert_eq!(tasks.try_iter().count(), MAX_QUEUED_JOBS);
 }
 
-#[cfg(feature = "native-smoke")]
 #[test]
 fn the_fixture_waits_for_temporary_memory_pressure_to_clear() {
     use crate::memory_pool::test_host::{CountingHost, GIB};

@@ -81,10 +81,32 @@ return validation outcomes. `validate_retained_precision_json`,
 `reader_report_standing_json` and `numerical_health_json` supply the
 earlier report and health presentations.
 
-The inventory checks which live and recorded readings have to be
-compared. It cannot establish the values and metadata served by the
-native result reader. Those need the native pages and arrays for the
-same solve, case and location.
+The result trial supplies each earlier publication to a test-only,
+read-only session. Its state key is the archived request digest, or
+the source digest for an embedded witness with no request. It retains
+the source identity, takes a result reservation and uses the normal
+window page and array commands. No solve runs in this trial. The test
+rejects a wrong revision and checks each reply's identity, row order,
+location, metadata, references and exact binary64 values.
+
+The test groups the captured inputs by basis type, case or combination
+and result kind independently of the native index. All 3,608,320 rows
+must appear in pages. The 285,390 arrays must preserve the 3,605,139
+rows with a basis, including the sign of zero. The remaining 3,181
+rows have no basis and appear only in pages.
+
+After reading the page, the test applies the source's pinned vocabulary
+to its returned rows and compares the answers with both live and recorded
+readings. Every new definition must describe a row in this publication.
+Only a checked publication can add definitions for later rows to reuse.
+For the two producer-less witnesses, the check retrieves the
+original headers from Git. The native metadata reader must reject each
+as a retired mechanics result. Only that reason maps to the earlier
+browser's unsupported-contract response, checked on all 1,644 rows.
+A request with no source is
+accounted for separately. Neither the adapter nor the historical answers
+are available to the installed product. Use the numerical comparison
+to check what the solver itself produces through the replacement reader.
 
 The second command checks earlier file histories and operation ownership.
 The last command checks the macOS Cargo graph and follows target-specific

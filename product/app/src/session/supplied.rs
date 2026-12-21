@@ -22,7 +22,7 @@ impl Session<'_, ()> {
         let mut open = self.state();
         if open.revision != 1
             || !open.solved.is_empty()
-            || open.editor.model().state_id() != sample.state
+            || open.document.records()?.model().state_id() != sample.state
         {
             return Err(
                 "The supplied table requires the opening cantilever and no previous solve".into(),
@@ -45,7 +45,7 @@ impl Session<'_, ()> {
             .lock()
             .unwrap()
             .sources
-            .insert(id.clone(), open.editor.model().clone());
+            .insert(id.clone(), open.document.snapshot());
         drop(open);
         self.0.jobs.notify_supplied(report);
         Ok(id)

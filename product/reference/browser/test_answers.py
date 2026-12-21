@@ -1,6 +1,7 @@
 """Exercise the installed native client and the reference comparison, including altered controls."""
 from collections import Counter
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,11 +14,46 @@ import unittest
 from product.checks import assurance_run, changeset, native_examples, selection
 from product.reference.archive import lines
 from product.reference.capture.suites import ROOT
-from . import conditions, inventory
+from . import conditions, inventory, readback
 from .compare import DATA, bits, compare_document, compare_numbers, compare_shear, replay, text_index, window
 
 
 class EarlierReadings(unittest.TestCase):
+    def test_rows_without_a_basis_keep_their_page_positions_but_do_not_enter_an_array(self):
+        key = ("case", "cold", "element_local_axial_force")
+        number = bits(-0.0)
+        values = [(0, number, 0), (1, number, 0), (0, number, 0), (1, number, 0)]
+        check = partial(readback.check_arrays, "trial", values, keys=[None, key])
+        self.assertEqual(check([[*key, [[1, number], [3, number]]]]),
+                         Counter(arrays=1, indexed=2, unindexed=2))
+        for ordinals in ([0, 1], [0, 1, 2, 3], [1, 2], [1], [True, 3]):
+            with self.subTest(ordinals=ordinals), self.assertRaisesRegex(ValueError, "changed array"):
+                check([[*key, [[ordinal, number] for ordinal in ordinals]]])
+
+    def test_the_reader_cannot_append_an_unreferenced_answer_or_reuse_it_later(self):
+        header = {"source": "source", "origin": ["trial", "row"], "binding": {"id": "test"}}
+        answer = {"ok": True, "complete_metadata": True}
+        encoded = readback.exact(answer)
+        quantity = bits(-1.25)
+        observed, jobs = [], set()
+
+        def compare(job, definitions, index):
+            reply = dict(context=header, identity=dict(solve=job, state="source", revision=1),
+                         entries=[[7, quantity, index]], definitions=definitions, arrays=[])
+            return readback.compare(header, [[7, quantity, 0]], 1, reply, [(encoded, encoded)], observed, jobs, {7: None})
+
+        for unused in [answer, {"numerical_health": "unused"}, {"report_standing": "unused"}]:
+            with self.subTest(unused=unused), self.assertRaisesRegex(ValueError, "unused"):
+                compare("A", [answer, unused], 0)
+            self.assertEqual((observed, jobs), ([], set()))
+        self.assertEqual(compare("A", [answer], 0), Counter(rows=1, sources=1, unindexed=1))
+        self.assertEqual(compare("B", [], 0), Counter(rows=1, sources=1, unindexed=1))
+        with self.assertRaisesRegex(ValueError, "unused"):
+            compare("C", [answer], 0)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            compare("C", [], 1)
+        self.assertEqual((observed, jobs), ([encoded], {"A", "B"}))
+
     def test_the_reader_runs_on_each_imported_input(self):
         name = "product/reference/browser/swbpipe-checks.json"
         checks = selection.parse(name, (ROOT / name).read_text())
@@ -138,6 +174,126 @@ class NativeAnswers(unittest.TestCase):
         result = replay(self.binary)
         self.assertEqual(result, Counter(file=395, window=395, model=350, condition=39, hash=30,
                                          displays=146042, shear=1530, integer_rounding=203, signed_zero=8))
+
+    def test_every_captured_result_through_the_native_page_command(self):
+        self.assertEqual(readback.replay(self.binary), Counter(
+            publications=8294, sources=8292, rows=3608320, refused_rows=1644, no_source=143,
+            arrays=285390, indexed=3605139, unindexed=3181))
+
+    def test_the_result_comparison_detects_wrong_values_places_and_bindings(self):
+        readings = list(readback.answers(DATA))
+        inputs = lines(DATA / "solves.jsonl.gz")
+        unsupported, source = next(inputs), next(row for row in inputs if row["binding"])
+        refused, values = unsupported.pop("values"), source.pop("values")
+        with readback.window_pages(self.binary, DATA) as read:
+            refusal = read(unsupported, refused)
+            check = partial(readback.compare, keys=list(readback.array_keys()))
+            self.assertEqual(check(unsupported, refused, 1, refusal, readings, [], set()), Counter(refused_rows=822))
+            for invalid in [{**refusal, "entries": []}, {**refusal, "refusal": {"ok": True}},
+                            {**refusal, "native_error": "SOURCE_SCHEMA_VERSION_UNSUPPORTED"},
+                            {k: v for k, v in refusal.items() if k != "native_error"}]:
+                with self.assertRaises(ValueError):
+                    check(unsupported, refused, 1, invalid, readings, [], set())
+            for wrong in [{**unsupported, "model": "other"}, {**unsupported, "run": "other"},
+                          {**unsupported, "status": "other"}, {**unsupported, "origin": ["absent", ""]}]:
+                with self.assertRaises(ValueError):
+                    readback.original_header(wrong, len(refused))
+            with self.assertRaises(ValueError):
+                readback.original_header(unsupported, len(refused) - 1)
+            answer = read(source, values)
+            definitions = []
+            jobs = set()
+            self.assertEqual(check(source, values, 2, answer, readings, definitions, jobs),
+                             Counter(sources=1, rows=len(values), arrays=26, indexed=len(values)))
+            with self.assertRaisesRegex(ValueError, "repeated"):
+                check(source, values, 2, answer, readings, [], jobs)
+            for key in ("state", "revision", "solve"):
+                wrong = deepcopy(answer)
+                wrong["identity"][key] = "" if key != "revision" else 1
+                with self.assertRaisesRegex(ValueError, "misbound"):
+                    check(source, values, 2, wrong, readings, [], set())
+            for key in ("run", "origin", "binding", "source", "model", "status"):
+                wrong = deepcopy(answer)
+                wrong["context"][key] = None
+                with self.assertRaisesRegex(ValueError, "source or binding"):
+                    check(source, values, 2, wrong, readings, [], set())
+            for key in ("complete_metadata", "signature", "canonical_metadata"):
+                wrong = deepcopy(answer)
+                wrong["definitions"][0][key] = "changed"
+                with self.assertRaisesRegex(ValueError, "metadata"):
+                    check(source, values, 2, wrong, readings, [], set())
+            wrong = deepcopy(answer)
+            first = wrong["definitions"][0]
+            first["complete_metadata"] = int(first["complete_metadata"])
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                check(source, values, 2, wrong, readings, [], set())
+            for retired in ("verdict", "retained_precision", "numerical_health", "report_standing"):
+                with self.assertRaisesRegex(ValueError, "unexpected reader output"):
+                    check(source, values, 2, {**answer, retired: True}, readings, [], set())
+                padded = [*answer["definitions"], {retired: True}]
+                with self.assertRaisesRegex(ValueError, "unused reading definition"):
+                    check(source, values, 2, {**answer, "definitions": padded}, readings, [], set())
+
+            flipped = deepcopy(values)
+            index = next(i for i, row in enumerate(flipped) if int(row[1], 16) & ((1 << 63) - 1))
+            flipped[index][1] = f"{int(flipped[index][1], 16) ^ (1 << 63):016x}"
+            for revision, changed in enumerate([values[1:], [*values, values[0]],
+                                                [values[1], values[0], *values[2:]], flipped], 3):
+                response = read(source, changed)
+                with self.assertRaisesRegex(ValueError, "row count|changed place"):
+                    check(source, values, revision, response, readings, definitions.copy(), jobs.copy())
+
+    def test_a_recorded_case_cannot_take_another_cases_array_or_change_the_sign_of_zero(self):
+        keys = list(readback.array_keys())
+        readings = list(readback.answers(DATA))
+        source = next(row for row in lines(DATA / "solves.jsonl.gz")
+                      if "request" in row and row.get("binding") and len(row["values"]) > 1000
+                      and any(number == bits(-0.0) for _, number, _ in row["values"])
+                      and len({keys[slot][:2] for slot, _, _ in row["values"] if keys[slot]}) > 1)
+        values = source.pop("values")
+        with readback.window_pages(self.binary, DATA) as read:
+            answer = read(source, values)
+        self.assertEqual(answer["identity"]["state"], source["request"])
+
+        def check(reply):
+            return readback.compare(source, values, 1, reply, readings, [], set(), keys)
+
+        totals = check(answer)
+        self.assertGreater(totals["arrays"], 1)
+        self.assertEqual(totals["indexed"] + totals["unindexed"], len(values))
+        self.assertNotEqual(source["source"], source["request"])
+        with self.assertRaisesRegex(ValueError, "misbound"):
+            check(dict(answer, identity={**answer["identity"], "state": source["source"]}))
+        wrong = deepcopy(answer)
+        entries = wrong["entries"]
+        entries[999], entries[1000] = entries[1000], entries[999]
+        with self.assertRaisesRegex(ValueError, "row 999"):
+            check(wrong)
+        zero = next(i for i, (_, number, _) in enumerate(values) if number == bits(-0.0) and keys[values[i][0]])
+        wrong = deepcopy(answer)
+        wrong["entries"][zero][1] = bits(0.0)
+        with self.assertRaisesRegex(ValueError, "binary64"):
+            check(wrong)
+        arrays = answer["arrays"]
+        other = next(row for row in arrays if row[:2] != arrays[0][:2] and row[2] == arrays[0][2])
+        with self.assertRaisesRegex(ValueError, "wrong array count"):
+            check(dict(answer, arrays=arrays[1:]))
+        for defect in ["case", "duplicated", "dropped", "reordered", "zero", "ordinal"]:
+            altered = deepcopy(arrays)
+            if defect == "case":
+                altered[0][:2] = other[:2]
+            elif defect == "duplicated":
+                altered[0] = altered[1]
+            elif defect == "dropped":
+                altered[0][3].pop()
+            elif defect == "reordered":
+                next(row[3] for row in altered if len(row[3]) > 1).reverse()
+            elif defect == "zero":
+                next(pair for row in altered for pair in row[3] if pair[0] == zero)[1] = bits(0.0)
+            else:
+                altered[0][3][0][0] = len(values)
+            with self.subTest(defect=defect), self.assertRaisesRegex(ValueError, "changed array"):
+                check(dict(answer, arrays=altered))
 
     def test_wrong_answers_are_observable(self):
         texts = text_index(DATA)

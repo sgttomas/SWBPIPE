@@ -90,9 +90,12 @@ Each request is still solved once per entry. The historical comparisons
 retain their lookup by request ID because they follow the wire order.
 
 When the result reader, its kind declarations, its library entry, its
-crate manifest, the observer, the numerical replay or comparison driver or the
+crate manifest, the native publication comparison, archived page or array
+replay, the observer, the numerical replay or comparison driver or the
 reference suite's dispatch or probe scheduling code changes,
-a third export repeats both comparisons. At most two release builds run
+a third export repeats both comparisons. The path selection lives in
+`product/checks/result_selection.py`. It queries the Git diff and sends
+only the decision to the numerical comparison. At most two release builds run
 at once. The base and head runners use separate exports and targets.
 While the generator runs, each runner build uses half the remaining
 processor count after allowing one for generation, rounded down with
@@ -131,6 +134,32 @@ as many solves as distinct requests. Some inputs run in both modes.
 The independent reference readings and raw responses
 must agree with the uninstrumented head. Repeated reads in these comparisons
 do not measure production storage or memory use.
+
+For each recorded request the native test client opens a session with
+the translated solver model at the request's revision. The solver's public
+input checks validate the request. The session keeps its exact wire form so that
+omitted fields and the original material data reach the worker unchanged.
+The comparison client calls the installed `solve` command with just the
+mode and expected revision. It checks progress, outcome, worker identity,
+status, revision and result ownership before discarding the preview.
+Only the test binary can open this read-only form. The ordinary window
+still opens editable records and gets its input from their projection.
+The recorded comparison does not establish that every historical input
+can be edited or saved as a project.
+
+Each test worker reply identifies the route taken separately from the
+result bytes. The observer counts both ordinary hosts immediately after
+the recorded replay. All 1,839 recorded requests covering 2,155 cases
+must use a native session. A direct refusal or typed call cannot substitute
+for any of them. The summary lists those other calls separately. A base
+that predates this observation may lack route tags and receives no
+session credit.
+
+Some supplemental trials deliberately omit required fields. When the
+public input check returns an error, send the original bytes through
+the worker and require that exact error from both workers. That route
+cannot publish results. An admitted input that fails to open in the
+session fails the comparison.
 
 When the application uses binary result transport, the test host starts
 the comparison worker and the application worker before waiting for

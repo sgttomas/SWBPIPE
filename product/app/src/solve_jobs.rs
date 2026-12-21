@@ -341,7 +341,7 @@ impl Drop for WorkerExit {
 }
 
 impl SolveJobRegistry {
-    #[cfg(feature = "native-smoke")]
+    #[cfg(any(test, feature = "native-smoke"))]
     pub(crate) fn supply_table(
         &self,
         revision: u64,
@@ -360,7 +360,7 @@ impl SolveJobRegistry {
         self.supplied_report(&id)
     }
 
-    #[cfg(feature = "native-smoke")]
+    #[cfg(any(test, feature = "native-smoke"))]
     fn supplied_report(&self, id: &str) -> Result<SolveJobStatusReport, String> {
         let report = self.status(id).map_err(|error| error.message())?;
         if !report.result_available {
@@ -369,7 +369,7 @@ impl SolveJobRegistry {
         Ok(report)
     }
 
-    #[cfg(feature = "native-smoke")]
+    #[cfg(any(test, feature = "native-smoke"))]
     pub(crate) fn notify_supplied(&self, report: SolveJobStatusReport) {
         (self.delivered)(report);
     }
