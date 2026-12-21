@@ -70,7 +70,81 @@
     return result;
   }
 
+  function layoutRows() {
+    const grid = single(elements('table[aria-label="Layout rows"]'), "layout table");
+    return [...single([...grid.tBodies], "layout body").rows].filter(drawn).map(row => {
+      const cells = [...row.cells].slice(0, 8);
+      if (cells.length !== 8 || !cells.every(drawn)) throw Error("Incomplete layout row");
+      return cells.map(text);
+    });
+  }
+
+  function drawingNodes(scene) {
+    const positions = new Map();
+    for (const mesh of scene.meshes) {
+      if (mesh.layer !== "model") continue;
+      const [kind, id] = JSON.parse(mesh.key);
+      if (kind !== "node") continue;
+      if (!id || positions.has(id)) throw Error("Missing or duplicate drawn node");
+      const xyz = ["x", "y", "z"].map((axis, i) => {
+        const local = mesh.matrix[12 + i], origin = scene.origin[axis];
+        if (!Number.isFinite(local) || !Number.isFinite(origin)) throw Error("Missing drawn coordinate");
+        return String(local + origin);
+      });
+      positions.set(id, xyz);
+    }
+    const rows = [...positions.keys()].sort().map(id => [id, ...positions.get(id)]);
+    return [["revision", String(scene.revision)], ...rows];
+  }
+
+  function drawingInventory(list) {
+    const canvas = single(elements(".figure-canvas canvas"), "drawing canvas");
+    const scene = canvas.drawingObservation;
+    if (!Number.isSafeInteger(scene?.revision) || !(scene.calls > 0)) throw Error("Missing submitted drawing");
+    if (list === "drawing nodes") return drawingNodes(scene);
+    if (!(scene.width > 2 && scene.height > 2)) throw Error("Empty drawing surface");
+    const rows = [];
+    const original = new Map();
+    const sign = n => {
+      if (!Number.isFinite(n)) throw Error("Invalid drawing coordinate");
+      return n > 0 ? "+" : n < 0 ? "-" : "0";
+    };
+    let peak;
+    if (list === "drawing peak") {
+      const token = window.getComputedStyle(canvas).getPropertyValue("--result-scale-7").trim();
+      if (!/^#[0-9a-f]{6}$/i.test(token)) throw Error("Missing drawing scale");
+      peak = parseInt(token.slice(1), 16);
+    }
+    for (const mesh of scene.meshes) {
+      const [kind, id] = JSON.parse(mesh.key);
+      const {matrix, name, role, layer} = mesh;
+      if (!id || matrix.length !== 16 || !matrix.every(Number.isFinite)) throw Error("Invalid drawing instance");
+      // Why: Hidden objects keep an instance slot with a zero matrix.
+      if (!matrix[15]) continue;
+      if (layer === "model") {
+        if (kind === "node") original.set(id, matrix);
+        if (list === "drawing symbols") {
+          if (kind === "pipe" && role === "pipe") rows.push([id, kind]);
+          if (name.startsWith("symbol-")) rows.push([id, name.slice(7)]);
+        }
+        if (list === "drawing peak" && mesh.colour === peak) rows.push([kind, id]);
+      } else if (layer === "result") {
+        if (list === "drawing shape" && role === "deformedShape" && kind === "node") {
+          const before = original.get(id);
+          if (!before) throw Error("Displacement without its model node");
+          rows.push([id, ...[12, 13, 14].map(i => sign(matrix[i] - before[i]))]);
+        }
+        if (list === "drawing reactions" && kind === "support" && name.startsWith("viewport-reaction-")) {
+          rows.push([id, name.slice("viewport-reaction-".length), ...matrix.slice(4, 7).map(sign)]);
+        }
+      }
+    }
+    return rows.sort();
+  }
+
   function inventory(list) {
+    if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
+    if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()
       : list === "regions" ? elements("aside,dialog,section,[role]").filter(e => regions.has(role(e)))
       : unclassified();
@@ -266,6 +340,9 @@
 
   async function run() {
     const plan = await call("native_smoke_plan");
+    if (plan.window === "product" && plan.steps.some(step => step.read?.list?.startsWith("drawing "))) {
+      window.observeDrawingNodes = true;
+    }
     // Why: WebKit can postpone a short timer for over a second in a covered window.
     if (plan.window === "product") pause = () => call("native_smoke_pause");
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };

@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 from product.checks import assurance_run, verdict, window_assets
-from . import supplied
+from . import scene, supplied
 
 
 def executable(output: str, target: Path) -> Path:
@@ -280,12 +280,16 @@ def main() -> None:
         work = Path(folder).resolve()
         assurance_run.export(root, head, work, native_inputs=True)
         product = work / "product"
+        steps = product / "checks/real-window/steps"
+        if any(isinstance(step.get("read"), dict) and step["read"].get("list", "").startswith("drawing ")
+               for file in steps.glob("*/*.json") for step in json.loads(file.read_bytes())["steps"]):
+            scene.capture(product, pictures=False)
         app = build(product, work / "target")
         built = {"head": head, "invocation": invocation, "app": str(app), "sha256": sha256(app.read_bytes()).hexdigest()}
         command = ["node", "checks/real-window/product-check.mjs", head, invocation, str(work / "results.json")]
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)
         result = json.loads((work / "results.json").read_bytes())
-        count = verify(result, built, product / "checks/real-window/steps")
+        count = verify(result, built, steps)
         if args.results:
             with args.results.open("x", encoding="utf8") as stream:
                 json.dump(result, stream, ensure_ascii=False, indent=2)

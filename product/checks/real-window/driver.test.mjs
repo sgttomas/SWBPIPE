@@ -58,13 +58,103 @@ function drive(plan, { document, timer = setTimeout, channel = MessageChannel, s
         return reply(command, args);
       },
     };
-    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
+    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
+      content: node[pseudo] ?? "none", getPropertyValue: name => node[name] ?? "",
+    }) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
       Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
+  const table = element({ tag: "table" });
+  const rows = [
+    ["p1", "Straight pipe", "start", "n1", "10", "2", "0", "0"],
+    ["p2", "Bend", "n1", "n2", "20", "0", "-1.5", "0"],
+  ];
+  table.tBodies = [{ rows: rows.map(values => ({
+    ...element({ tag: "tr" }), cells: [...values, "extra"].map(text => element({ text })),
+  })) }];
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === 'table[aria-label="Layout rows"]' ? [table] : [];
+  const script = plan([{ id: "shown", read: { list: "layout rows" } }]);
+  const { report } = await drive(script, trial);
+  assert.deepEqual(report.steps[0].observed, [{ label: "Window layout rows", value: JSON.stringify(rows) }]);
+  table.tBodies[0].rows[1].cells[6].hidden = true;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+test("the drawing inventory reads the submitted model instances in global axes", async () => {
+  const canvas = element({ tag: "canvas" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === ".figure-canvas canvas" ? [canvas] : [];
+  const script = plan([{ id: "mesh", read: { list: "drawing nodes" } }]);
+  const instance = (id, xyz, layer = "model", kind = "node") => ({
+    key: JSON.stringify([kind, id]), layer, matrix: [...Array(12).fill(0), ...xyz, 1],
+  });
+  const meshes = [instance("n2", [2, -3, 4]), instance("n1", [-1, 0, 0]),
+    instance("n2", [3, 8, 2], "result"), instance("p", [2, 0, 0], "model", "pipe")];
+  canvas.drawingObservation = { meshes, revision: 7, calls: 1, origin: { x: 1, y: 1.5, z: -1 } };
+  const { report } = await drive(script, trial);
+  const values = [["revision", "7"], ["n1", "0", "1.5", "-1"], ["n2", "3", "-1.5", "3"]];
+  assert.deepEqual(report.steps[0].observed, [{ label: "Window drawing nodes", value: JSON.stringify(values) }]);
+  meshes.push(meshes[0]);
+  assert.equal((await drive(script, trial)).report.completed, false);
+  meshes.pop();
+  meshes[0].matrix[13] = null;
+  assert.equal((await drive(script, trial)).report.completed, false);
+  delete canvas.drawingObservation;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+test("drawing readings follow the submitted symbols, signed vectors and scale colour", async () => {
+  const canvas = element({ tag: "canvas" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === ".figure-canvas canvas" ? [canvas] : [];
+  const matrix = (x, y, z) => [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1];
+  const instance = (layer, kind, id, role, name = "") => ({
+    key: JSON.stringify([kind, id]), layer, role, name, matrix: matrix(2, 3, 4),
+  });
+  const meshes = [instance("model", "pipe", "p", "pipe"),
+    instance("model", "support", "s", "support", "symbol-guide"),
+    instance("model", "component", "e", "componentRigid", "symbol-bend"),
+    instance("model", "node", "n", "node"), instance("result", "node", "n", "deformedShape"),
+    instance("result", "support", "s", "reactionForce", "viewport-reaction-force-head"),
+    instance("result", "support", "s", "reactionForce", "viewport-reaction-force-shaft")];
+  canvas["--result-scale-7"] = "#876543";
+  meshes[3].colour = 0x876543;
+  meshes[4].matrix = matrix(2.5, 3, -1);
+  for (const m of meshes.slice(5)) m.matrix.splice(4, 3, -1, 0, 2);
+  const scene = { meshes, width: 400, height: 200, revision: 17, calls: 2 };
+  canvas.drawingObservation = scene;
+  async function check(name, rows) {
+    const list = "drawing " + name;
+    const { report } = await drive(plan([{ id: "read", read: { list } }]), trial);
+    if (!rows) assert.equal(report.completed, false);
+    else assert.deepEqual(report.steps[0].observed, [{ label: "Window " + list, value: JSON.stringify(rows) }]);
+  }
+  await check("symbols", [["e", "bend"], ["p", "pipe"], ["s", "guide"]]);
+  await check("shape", [["n", "+", "0", "-"]]);
+  await check("reactions", [["s", "force-head", "-", "0", "+"], ["s", "force-shaft", "-", "0", "+"]]);
+  await check("peak", [["node", "n"]]);
+  meshes[1].name = "symbol-line_stop";
+  meshes[2].matrix.fill(0);
+  meshes[6].matrix[4] = 1;
+  meshes[3].colour = 0x123456;
+  meshes[4].matrix = matrix(1, 3, 5);
+  await check("symbols", [["p", "pipe"], ["s", "line_stop"]]);
+  await check("reactions", [["s", "force-head", "-", "0", "+"], ["s", "force-shaft", "+", "0", "+"]]);
+  await check("shape", [["n", "-", "0", "+"]]);
+  await check("peak", []);
+  delete canvas["--result-scale-7"];
+  await check("peak", null);
+  meshes.splice(3, 1);
+  await check("shape", null);
+  scene.width = 2;
+  await check("symbols", null);
+});
 
 test("the supplied job must be visible and its grid must show exactly the filtered row", async () => {
   const script = {window:"product", supplied:"cantilever", ...plan([{id:"tip", read:"Shown value"}])};

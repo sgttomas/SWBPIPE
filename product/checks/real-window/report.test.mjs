@@ -361,6 +361,38 @@ test("the product declarations alone prove nothing", () => {
   assert.deepEqual(none.coverageProblems, []);
 });
 
+test("the drawing needs submitted geometry and visible results, while shared selection stays separate", () => {
+  const {items} = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  for (const [id, own, others] of [
+    ["REQ-006", ["SOW-019", "SOW-020"], ["SOW-018", "SOW-021"]],
+    ["REQ-041", ["SOW-109"], ["SOW-110"]],
+  ]) {
+    const prd = real.prd.filter(r => r.id === id);
+    const coverage = Object.fromEntries(own.map(name => [name, items[name]]));
+    const rows = own.flatMap(item => Object.entries(coverage[item].parts).flatMap(([part, labels]) =>
+      labels.map(label => step(id, {item, part}, "DEL-10-03", observation(label, "sample")))));
+    const missing = steps => check(steps, {...real, prd, coverage}).unproved[0].missing;
+    assert.deepEqual(missing(rows), others.map(item => ({item, reason:"no step"})));
+    for (const row of rows) {
+      const [{item, part}] = row.items;
+      const gap = missing(rows.filter(r => r !== row)).find(g => g.item === item);
+      assert.deepEqual(gap?.missingParts, [part], part + " " + row.observed[0].label);
+    }
+    const labelsOnly = rows.filter(r => !r.observed[0].label.startsWith("Window drawing "));
+    assert.deepEqual(missing(labelsOnly).map(g => g.item).sort(), [...own, ...others].sort());
+  }
+  const drawn = items["SOW-019"].parts;
+  assert.ok(drawn["Drawn node positions"].includes("Window drawing nodes"));
+  for (const [name, labels] of Object.entries(drawn)) {
+    if (name !== "Drawn node positions") assert.ok(labels.includes("Window drawing symbols"), name);
+  }
+  const results = items["SOW-109"].parts;
+  for (const phase of ["first", "other", "again", "sum"]) {
+    const labels = results["five spans " + phase];
+    for (const list of ["shape", "reactions", "peak"]) assert.ok(labels.includes("Window drawing " + list));
+  }
+});
+
 test("dropping any required reading leaves its own carry or trace incomplete", () => {
   const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
   const prd = real.prd.filter(row => row.id === "REQ-090");

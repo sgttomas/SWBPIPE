@@ -163,6 +163,14 @@ crates. Set `REAL_WINDOW_TARGET` to reuse a Cargo target folder.
 
 ## Step files
 
+An optional `inspections` object maps names to additional product steps.
+The piece's registered window check runs these through `inspectProduct`
+when its disposable build needs an extra observation or a controlled
+second caller. Each inspection has a fresh launch and the usual checks
+of identity, process, observed values and false outcomes. Its steps
+cannot use a file picker, call a tool, restart or claim requirements or
+scope items. The ordinary coverage report uses only `steps`.
+
 Each piece of work writes its steps in its own folder, `steps/DEL-nn-nn/`.
 The runner finds every `*.json` file there. No list names them. A file
 holds a `steps` list:
@@ -210,6 +218,24 @@ holds a `steps` list:
   independently of panel registration. It keeps duplicate entries.
   These lists describe the rendered layout, including scrollable content
   and disabled controls. A click separately checks reachability.
+- In a product step, `{"list": "layout rows"}` reads the first eight
+  cells of every displayed layout row in order, from the element ID to
+  the signed offsets in metres. `{"list": "drawing nodes"}` reads the
+  revision and node positions in model coordinates from the last frame
+  submitted by the renderer. The disposable export observes the model
+  instances at the frame callback. It adds the drawing origin back to
+  the translations and orders the nodes by ID. The displaced overlay
+  contributes no nodes. The offset trial reads both lists before the
+  next action.
+- The product runner reads four more lists from that same submitted frame.
+  `drawing symbols` identifies each pipe and each fitting or support symbol.
+  `drawing shape` compares each displaced node with its original position.
+  `drawing reactions` reads the direction of each shaft and each head,
+  keeping both heads of a moment. The two direction lists use signs in
+  model X, Y, Z order. `drawing peak` lists the places painted with the
+  active theme’s top scale colour. The separate drawing checks compare
+  magnitudes, source rows and images. These lists alone cannot establish
+  that a person can distinguish two symbols or see an arrowhead.
 - `expect` is the text the step expects to see. `{"process": "launched"}`
   expects the identity of the launch's own process.
 - `requirements` and `items` name what the step demonstrates. An item

@@ -19,6 +19,8 @@ export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
+const PRODUCT_INVENTORIES = new Set(["layout rows", "drawing nodes", "drawing symbols", "drawing shape",
+  "drawing reactions", "drawing peak"]);
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
@@ -43,11 +45,52 @@ export function discover(stepsDir) {
         steps.some(step => step.solve || step.call || step.choose || step.restart || step.click === "Solve"))) {
         throw Error(`${file}: supplied results require a separate reader trial`);
       }
-      files.push({ piece: piece.name, file, target, setup, supplied, steps });
+      const plan = { piece: piece.name, file, target, setup, supplied, steps };
+      if (Object.hasOwn(document, "inspections")) {
+        const entries = document.inspections;
+        if (target !== "product" || !entries || typeof entries !== "object" || Array.isArray(entries)
+          || !Object.keys(entries).length || supplied !== undefined) throw Error(file + ": invalid inspections");
+        for (const [id, steps] of Object.entries(entries)) {
+          if (!/^[a-z][a-z0-9-]*$/.test(id)) throw Error(file + ": invalid inspection name");
+          inspectionSteps(file + " " + id, steps);
+        }
+        plan.inspections = entries;
+      }
+      files.push(plan);
     }
   }
   if (!files.length) throw new Error("no step files");
   return files;
+}
+
+function inspectionSteps(file, steps) {
+  validSteps(file, { window: "product", steps });
+  if (steps.some(s => s.restart || s.call || s.choose || s.requirements.length || s.items.length)) {
+    throw Error(file + ": a separate inspection cannot use a file, tool, restart or coverage claim");
+  }
+  return steps;
+}
+
+/** Drive the extra observations of a disposable build separately from ordinary coverage. */
+export async function inspectProduct({ app, driver, stage, head, pids, reportPath, inspections, id }) {
+  if (!Object.hasOwn(inspections, id)) throw Error("Missing inspection " + id);
+  const steps = inspectionSteps(id, inspections[id]);
+  const plan = { nonce: newNonce(), head, launch: pids.size + 1, window: "product", discard: true,
+    ending: "quit", inspection: id, steps: steps.map(actionOf) };
+  const { report, pid, failures, stderr } = await judgedLaunch({
+    app, driver, plan, ...createThrowawayHome(stage), reportPath,
+  });
+  if (failures.length) throw Error(id + " " + failures.join(", ") + "\n" + stderr);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pids.has(pid)) throw Error(id + ": expected a fresh launch");
+  pids.add(pid);
+  const reasons = productFailures(plan, report, pid);
+  if (reasons.length) throw Error(id + " " + reasons.join(", "));
+  challenge(plan, report, pid);
+  for (const [i, step] of steps.entries()) {
+    const result = judgeRead(step, report.steps[i], pid, failures);
+    if (!result.passed || result.falsified !== "failed") throw Error(id + " " + step.id + " " + result.reason);
+  }
+  return report;
 }
 
 function validSteps(file, document) {
@@ -106,7 +149,8 @@ function validSteps(file, document) {
       }
     }
     if (step.read !== undefined) {
-      if (!nonempty(step.read) && !(INVENTORIES.has(step.read?.list) && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
+      const inventory = INVENTORIES.has(step.read?.list) || (product && PRODUCT_INVENTORIES.has(step.read?.list));
+      if (!nonempty(step.read) && !(inventory && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
         throw new Error(`${file} ${step.id}: expected a label or a window list with an expected array`);
       }
       observedSince = true;

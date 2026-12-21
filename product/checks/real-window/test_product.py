@@ -2,6 +2,7 @@ from copy import deepcopy
 from importlib import import_module
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -14,6 +15,55 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_frame_capture_replaces_the_image_when_results_are_withdrawn(self):
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder)
+            source = product / "window/view3d/src/display.ts"
+            source.parent.mkdir(parents=True)
+            source.write_text("""
+                import assert from "node:assert/strict";
+                const THREE = {
+                  Matrix4: class {
+                    position = 0;
+                    premultiply(world) { this.position += world; }
+                    toArray() { return [this.position]; }
+                  },
+                  Color: class { getHex() { return 0; } },
+                  InstancedMesh: class {
+                    count = 1;
+                    matrixWorld = 3;
+                    userData = { instanceEntityKeys:["n"] };
+                    getMatrixAt(i,matrix) { matrix.position = 2; }
+                  }
+                };
+                const layer = {traverseVisible: visit => visit(new THREE.InstancedMesh())};
+                const camera = {toArray: () => []};
+                let pixels = "shown";
+                const output = {toDataURL: () => pixels};
+                const resource = {
+                  contextSnapshot: {}, modelLayer:layer, resultLayer:{...layer},
+                  camera:{matrixWorldInverse:camera, projectionMatrix:camera},
+                  renderer:{domElement:output, info:{render:{calls:1}}}
+                };
+                const trial = {
+                  binding: { afterFrame() {} },
+                  frame(sequence) {
+                    this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);
+                  }
+                };
+                trial.frame(4);
+                assert.equal(output.drawingImage, "shown");
+                pixels = "withdrawn";
+                resource.resultLayer = {traverseVisible() {}};
+                trial.frame(5);
+                assert.equal(output.drawingImage, "withdrawn");
+                assert.equal(output.drawingObservation.sequence, 5);
+                assert.equal(output.imageSequence, 5);
+                assert.deepEqual(output.drawingObservation.meshes.map(m => m.matrix), [[5]]);
+            """)
+            reader.scene.capture(product, pictures=True)
+            subprocess.run(["node", source], check=True)
+
     def test_csv_bytes_match_the_displayed_table_and_its_solved_state(self):
         from base64 import b64encode
         from hashlib import sha256
@@ -45,6 +95,18 @@ class Product(unittest.TestCase):
                        dict(plan={**step, "click":"Save"}), dict(plan={**step, "expect":"Saved"})):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 read(**change)
+
+    def test_scene_read_requires_one_unambiguous_completed_frame_callback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "display.ts"
+            for text in ("before", "submit()\nsubmit()"):
+                source.write_text(text)
+                with self.assertRaisesRegex(ValueError, "observation point"):
+                    reader.scene.after(source, "submit()", "observe()")
+                self.assertEqual(source.read_text(), text)
+            source.write_text("submit()\nnext()")
+            reader.scene.after(source, "submit()", "observe()")
+            self.assertEqual(source.read_text(), "submit()\nobserve()\nnext()")
 
     def test_csv_source_distinguishes_two_solves_of_the_same_revision(self):
         from base64 import b64encode
@@ -193,6 +255,7 @@ class Product(unittest.TestCase):
                  "crates/units": set(), "crates/assistant-host": set(), "crates/assistant-tools": set()}
         tracked = {"product/" + unit + "/package.json" for unit in graph}
         self.assertTrue(any(check.matches(EDIT) for check in checks))
+        self.assertTrue(any(check.matches("product/window/view3d/src/display.ts") for check in checks))
         for unit in graph:
             path = "product/" + unit + "/src/format.ts"
             selected = selection.select(graph, checks, tracked, {path})
