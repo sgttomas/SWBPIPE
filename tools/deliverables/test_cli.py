@@ -335,6 +335,18 @@ def test_mechanics_and_total_dispositions_match_the_earlier_version_account():
             *(counts[key] for key in columns), len(parts)]
 
 
+def test_application_core_order_is_readable_and_has_direct_needs():
+    chain = ('DEL-10-01', 'DEL-10-09', 'DEL-10-08', 'DEL-12-01')
+    for file in (EXECUTION / 'PRODUCT_STRUCTURE.md', REGISTERS / 'DECOMPOSITION.md'):
+        allocation = file.read_text().split('### Allocation', 1)[1]
+        core = allocation.split('- **MOD-19 ', 1)[1].split('- **MOD-20 ', 1)[0]
+        assert 'order: ' + ' > '.join(chain) in core, file
+    for earlier, later in zip(chain, chain[1:]):
+        declaration = EXECUTION / ('PKG-' + later[4:6]) / later / 'deliverable.yaml'
+        needs = yaml.safe_load(declaration.read_text())['needs']
+        assert any(n['from'] == earlier and n.get('gating', True) for n in needs), (earlier, later)
+
+
 def test_solver_kernel_order_in_scopes_and_needs_matches_structure():
     structure = (EXECUTION / 'PRODUCT_STRUCTURE.md').read_text()
     order, = re.findall(r'MOD-03 order: (DEL-.*)$', structure, re.MULTILINE)

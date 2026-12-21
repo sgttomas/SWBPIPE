@@ -1,8 +1,10 @@
 """Adverse trials for browser bindings, moved units and packaged window assets."""
 import base64
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -398,3 +400,25 @@ def test_outside_provenance_requires_matching_bytes_and_an_installed_locked_supp
     put(product / folder / "lib/raw.bin", HEADER + b"extra")
     with pytest.raises(ValueError, match="unknown origin"):
         window_assets.inspect(product)
+
+
+@pytest.mark.parametrize("asset,data", [
+    ("bootstrap/index.html", "<!doctype html><script></script>"),
+    ("icons/bad.icns", b"icns"),
+])
+def test_native_command_rejects_bad_committed_assets_without_site_packages(tmp_path, asset, data):
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                        "-c", "commit.gpgsign=false", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    file = tmp_path / "product/app" / asset
+    put(file, data)
+    git("add", "product")
+    git("commit", "-qm", "bad asset")
+    file.unlink()
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2]), GIT_NO_LAZY_FETCH="1")
+    result = subprocess.run([sys.executable, "-B", "-S", "-m", "product.checks.native_build",
+                             "--head", git("rev-parse", "HEAD")], cwd=tmp_path, env=env, text=True, capture_output=True)
+    assert result.returncode != 0
+    assert f"unsupported or executable desktop asset product/app/{asset}" in result.stderr

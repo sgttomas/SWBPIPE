@@ -31,7 +31,7 @@ def builds(window: list[str]) -> list[list[str]]:
 def tests(product: Path, native, window, selected: set[str]):
     for path in sorted(selected):
         if path in native:
-            for cargo in workspace.cargo_tests(product, path, all_features=False):
+            for cargo in workspace.cargo_tests(product, path, all_features=True):
                 yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]

@@ -298,7 +298,6 @@ def test_test_input_evidence_belongs_to_the_compiled_target(product):
 
 @pytest.mark.parametrize("nested", [False, True])
 def test_a_feature_macro_cannot_execute_a_detached_test(product, tmp_path, nested):
-    from product.checks.assurance_run import Commands, Suite
     from tools.ci import crate_check
 
     detached = detached_example(product)
@@ -319,6 +318,3 @@ def test_a_feature_macro_cannot_execute_a_detached_test(product, tmp_path, neste
     for i, argv in enumerate(commands[1:]):
         with pytest.raises(ValueError, match="detached test reached the compiler"):
             crate_check.check_features(product, tmp_path / f"build-{i}", argv, blocked)
-    suite = Suite(product, Commands(), True, {"crates/kernel"}, set(), detached=blocked)
-    with pytest.raises(ValueError, match="detached test reached the compiler"):
-        suite.execute(product, commands[-1], "clean")

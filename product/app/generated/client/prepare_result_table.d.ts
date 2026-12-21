@@ -1,4 +1,4 @@
-// Why: Verify the exact declaration by SHA-256 44c3edca6c3d73d2d43181d46d604779b8c3369929115a505f71366d912856d7
+// Why: Verify the exact declaration by SHA-256 b2c93a532c99c8069e01bd0cb7493e469af9122684c60cc69c3593d344c25e15
 declare namespace SWBPIPE {
   interface WindowCapabilities {
     readonly "prepare_result_table": {"arguments": {"query": "object","revision": "integer","solve": "text","units": "text"},"description": "Prepare a page of the selected results without writing a file.","layers": ["window","assistant"]};

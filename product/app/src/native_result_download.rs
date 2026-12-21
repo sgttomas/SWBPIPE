@@ -9,7 +9,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 
 #[derive(Debug, Serialize)]
 pub(super) struct SaveError {
@@ -29,7 +28,7 @@ pub(super) fn failure(code: &'static str, stage: &'static str) -> SaveError {
     }
 }
 #[derive(Default)]
-pub(super) struct SaveAdmission(Arc<AtomicBool>);
+pub(crate) struct SaveAdmission(Arc<AtomicBool>);
 #[derive(Debug)]
 pub(super) struct SavePermit(Arc<AtomicBool>);
 impl SaveAdmission {
@@ -110,26 +109,4 @@ pub(super) fn open_new(
             failure("CREATE_NEW_FAILED", "open")
         }
     })
-}
-
-pub(crate) type Show<R> = fn(FileDialogBuilder<R>) -> Option<FilePath>;
-
-pub(crate) fn choose<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    show: Show<R>,
-) -> Result<Option<std::path::PathBuf>, String> {
-    let title = "Save results as CSV";
-    #[cfg(feature = "native-smoke")]
-    if let Some(path) = crate::native_smoke::take_chosen_path(app, title) {
-        return Ok(Some(path));
-    }
-    let dialog = app
-        .dialog()
-        .file()
-        .set_title(title)
-        .add_filter("CSV", &["csv"])
-        .set_file_name("results.csv");
-    show(dialog)
-        .map(|file| file.into_path().map_err(|error| error.to_string()))
-        .transpose()
 }

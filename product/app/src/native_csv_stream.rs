@@ -1,6 +1,6 @@
 //! The window receives one page. The native writer streams the selected rows from that same solve.
 use crate::SolveBytes;
-use crate::native_result_download::{
+use super::native_result_download::{
     HostIo, OwnedWrite, SaveAdmission, SaveError, SaveIo, cleanup, failure, open_new,
 };
 use serde::Serialize;
