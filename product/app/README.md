@@ -153,8 +153,11 @@ before either client can make a call.
 
 Use `session_read` with `Implementation::Read` for both callers or
 `choose_save` with `Implementation::ChooseSave` for the window alone.
-Declare any nested integer paths relative to the arguments so they are
-validated before conversion to engineering values. A service can keep
+Declare top-level integers in the service JSON. For nested integers
+use the registration’s paths relative to a declared container argument.
+Both are checked before conversion to engineering values. The supplied
+result lookup checks the solve and revision against this session.
+A service can keep
 typed state in the open session. Reopening starts with fresh service state.
 Prepare a save using validated arguments and a pinned snapshot. The
 session lock is released before the returned function asks the person

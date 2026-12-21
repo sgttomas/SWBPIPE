@@ -223,10 +223,10 @@ fn check_personal_declaration() {
     load(original.clone()).unwrap();
     let mut missing = original.clone();
     missing.as_object_mut().unwrap().remove("handler");
-    assert!(load(missing).is_err());
+    assert!(load(missing).unwrap_err().contains("missing field `handler`"));
     let mut conflict = original.clone();
     conflict["layers"] = json!(["window", "assistant"]);
-    assert!(load(conflict.clone()).is_err());
+    assert!(load(conflict.clone()).unwrap_err().contains("Invalid layers for sample_save"));
     conflict["handler"] = json!("session_read");
     assert!(
         load(conflict)
@@ -235,7 +235,7 @@ fn check_personal_declaration() {
     );
     let mut path = original;
     path["arguments"]["path"] = json!("path");
-    assert!(load(path).is_err());
+    assert!(load(path).unwrap_err().contains("cannot name a file"));
 }
 
 #[test]
@@ -260,7 +260,12 @@ fn installed_client() {
     let app = mock_builder()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(command_webview::main_webview_only(|invoke| {
-            command_webview::dispatch_with(invoke, |_| {
+            command_webview::dispatch_with(invoke, |builder| {
+                // Why: The mock picker exposes the pending settings only through Debug.
+                let dialog = format!("{builder:?}");
+                assert!(dialog.contains(r#"title: Some("Test export")"#));
+                assert!(dialog.contains(r#"file_name: Some("sample.txt")"#));
+                assert!(dialog.contains(r#"filters: [Filter { name: "Text", extensions: ["txt"] }]"#));
                 PICKS.fetch_add(1, Ordering::SeqCst);
                 std::env::var_os("SWBPIPE_TEST_CHOICE")
                     .map(|p| tauri_plugin_dialog::FilePath::Path(p.into()))

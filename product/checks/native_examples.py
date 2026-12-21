@@ -85,6 +85,8 @@ inventory::submit! {
     Registration { module: module_path!(), implementation: Implementation::Read(read), integers: &[] }
 }
 fn read(ctx: Context<'_>, request: &Request) -> Answer {
+    assert!((ctx.result)("not-a-solve", ctx.revision).is_err());
+    assert!(ctx.catalogue.descriptions(ctx.layer).contains_key(module_path!().rsplit("::").next().unwrap()));
     let count = &mut ctx.state.get::<Calls>().0;
     *count += 1;
     Ok(serde_json::json!({"answer": ANSWER, "count": *count, "layer": ctx.layer,
@@ -99,7 +101,8 @@ inventory::submit! {
     Registration {
         module: module_path!(),
         implementation: Implementation::ChooseSave(
-            Dialog { title: "Test export", file: "sample.txt", filter: "Text", extension: "txt" }, prepare),
+            Dialog { title: "Test export", file: "sample.txt", filter: "Text", extension: "txt",
+                     unavailable: "This action requires the native window" }, prepare),
         integers: &[&["selection", "ordinal"]],
     }
 }

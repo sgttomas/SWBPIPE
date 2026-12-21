@@ -360,6 +360,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Some(services::Implementation::ChooseSave(..)))
     }
 
+    /// A trusted native caller may supply a picker. A request never supplies its destination.
+    pub fn window_with_chooser(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &dyn Fn() -> services::Choice,
+    ) -> Result<Value, String> {
+        self.window_with_dialog(name, raw, &|_| choose())
+    }
+
     pub(crate) fn window_with_dialog(
         &self,
         name: &str,
@@ -371,7 +381,16 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
         let state = self.state();
-        if state.solved.get(job) != Some(&revision) {
+        self.checked_result(&state.solved, job, revision)
+    }
+
+    fn checked_result(
+        &self,
+        solved: &BTreeMap<String, u64>,
+        job: &str,
+        revision: u64,
+    ) -> Result<Arc<SolveBytes>, String> {
+        if solved.get(job) != Some(&revision) {
             return Err("Unknown solve or revision".into());
         }
         self.result_at(job, revision)
@@ -416,12 +435,14 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 layer,
                 revision: state.revision,
                 model: state.editor.model(),
+                catalogue: self.0.list,
+                result: &|job, revision| self.checked_result(&state.solved, job, revision),
                 state: &mut state.services,
             };
             return match binding.implementation {
                 services::Implementation::Read(read) => read(context, &call),
                 services::Implementation::ChooseSave(dialog, prepare) => {
-                    let choose = choose.ok_or("This action requires the native window")?;
+                    let choose = choose.ok_or(dialog.unavailable)?;
                     let save = prepare(context, &call)?;
                     drop(open);
                     save(&|| choose(dialog))
