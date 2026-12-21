@@ -1213,15 +1213,11 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
         )
         .unwrap();
     let job = solve["job_id"].as_str().unwrap();
-    let event = || {
-        events
-            .recv_timeout(std::time::Duration::from_secs(20))
-            .unwrap()
-    };
+    let event = || wait_for_job(&s, job, &events, std::time::Duration::from_secs(20));
     assert_eq!(event()["event"], "progress");
     let done = event();
     assert_eq!(done["report"]["job_id"], job);
-    assert_eq!(done["report"]["state"], "completed");
+    assert_eq!(done["report"]["state"], "completed", "{done}");
     let result = s.solved(job, 2).unwrap();
     let check = |current: bool| {
         let read = request(json!({"solve":job,"revision":2}), s.current().0).to_string();

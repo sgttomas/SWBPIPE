@@ -1,6 +1,6 @@
 {
   "name": "solve",
-  "description": "Start a solve of the expected model revision.",
+  "description": "Start a solve at the expected model revision. Set mode to sparse_interactive for the standard sparse solve or dense_scrutiny for a dense solve. Pass the returned job_id as the solve argument to solve_status.",
   "handler": "solve",
   "layers": [
     "window",

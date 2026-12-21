@@ -25,8 +25,7 @@ export function reactionLeaders(layer:THREE.Group, key:EntityKey, anchor:THREE.V
     points.push(anchor,new THREE.Vector3(0,end,0).applyMatrix4(pose).applyMatrix4(mesh.matrix));
   }
   if (!points.length) return [];
-  // Why: A projected node or the support itself can hide the join. Give the dashes a
-  // contrasting ground over the figure and halo, below the selection diamond.
+  // Why: The support and nearby nodes can hide a leader unless its contrasting rim also draws over the halo.
   const overlay={depthTest:false,depthWrite:false,transparent:true,toneMapped:false};
   const rim=new LineSegments2(new LineSegmentsGeometry().setPositions(points.flatMap(p=>p.toArray())),
     new LineMaterial({...overlay,linewidth:3}));
@@ -37,8 +36,7 @@ export function reactionLeaders(layer:THREE.Group, key:EntityKey, anchor:THREE.V
   lines.name="support-attachment";
   lines.computeLineDistances();
   registerPaletteRole(lines,"reactionForce");
-  // Why: WebGL draws the centre line one device pixel wide. A softer stroke underneath
-  // keeps the same dashes legible on high-density displays.
+  // Why: WebGL's one-device-pixel line needs a wider stroke underneath on high-density displays.
   const stroke=new LineSegments2(rim.geometry,new LineMaterial({...overlay,linewidth:1.5,opacity:.7,dashed:true,
     dashSize:lines.material.dashSize,gapSize:lines.material.gapSize}));
   stroke.computeLineDistances();

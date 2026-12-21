@@ -1,6 +1,6 @@
 {
   "name": "read_view_array",
-  "description": "Read one case and kind with its signed source values, SI components and table labels for the view.",
+  "description": "Read signed source values, SI values and display labels for one result kind. Copy row.kind and row.basis_ref from read_result_page into kind and basis for the same solve and revision.",
   "handler": "session_read",
   "layers": [
     "window",

@@ -9,6 +9,10 @@ use std::process::Command;
 use std::time::Duration;
 use swbpipe_solve_process::WorkerLauncher;
 
+#[path = "../../tests/support/solve_wait.rs"]
+mod solve_wait;
+use solve_wait::wait_for_job;
+
 #[path = "../../tests/support/example.rs"]
 mod example;
 mod files;
@@ -131,13 +135,14 @@ fn solve(s: &Session<'_, ()>) -> String {
         .to_string()
 }
 
-fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
-    let progress = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+fn outcome(session: &Session<'_, ()>, rx: &mpsc::Receiver<Value>, job: &str) -> Value {
+    let progress = wait_for_job(session, job, rx, Duration::from_secs(10));
     assert_eq!(progress["event"], "progress");
     assert_eq!(progress["solve"], job);
     assert_eq!(progress["revision"], 2);
-    let end = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let end = wait_for_job(session, job, rx, Duration::from_secs(10));
     assert_eq!(end["event"], "outcome");
+    assert_ne!(end["report"]["state"], "refused", "{end}");
     assert_eq!(end["report"]["job_id"], job);
     assert_eq!(end["revision"], 2);
     assert_eq!(end["current"], true);
@@ -297,7 +302,7 @@ fn a_solved_translation_cannot_supply_an_editable_record() {
     let session = Session::translated(&list, Arc::new(input), 2, jobs).unwrap();
     let events = session.subscribe();
     let id = solve(&session);
-    assert_eq!(outcome(&events, &id)["result_available"], true);
+    assert_eq!(outcome(&session, &events, &id)["result_available"], true);
     let args = packet(json!({"solve":id,"revision":2}));
     assert_eq!(
         session.window("read_results", &args).unwrap()["current"],
@@ -319,6 +324,55 @@ fn a_solved_translation_cannot_supply_an_editable_record() {
     assert!(session.solved(&id, 2).is_ok());
     session.window("discard_solve_preview", &args).unwrap();
     assert!(session.solved(&id, 2).is_err());
+}
+
+#[test]
+fn a_timed_out_wait_reports_pressure_while_the_worker_is_queued() {
+    use crate::memory_pool::PressureLevel;
+    use std::time::Instant;
+    let list = Capabilities::installed().unwrap();
+    let host = ScriptedHost::normal();
+    let (send, pending) = mpsc::channel();
+    let spawn: SpawnFn = Arc::new(move |job| {
+        send.send(job).unwrap();
+        Ok(())
+    });
+    let registry =
+        SolveJobRegistry::with_hooks(MemoryPool::new(host.clone()), Arc::new(Reply), spawn);
+    let session = build(&list, registry);
+    let events = session.subscribe();
+    let job = solve(&session);
+    let bound = Duration::from_secs(10);
+    assert_eq!(
+        wait_for_job(&session, &job, &events, bound)["event"],
+        "progress"
+    );
+    let work = pending.recv_timeout(bound).unwrap();
+    host.set(|sample| sample.pressure = PressureLevel::Warning);
+    let worker = std::thread::spawn(work);
+    let deadline = Instant::now() + bound;
+    while session.0.jobs.status(&job).unwrap().queue_reason.is_none() {
+        assert!(Instant::now() < deadline, "Missing queue reason");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for_job(&session, &job, &events, Duration::ZERO)
+    }));
+    host.set(|sample| sample.pressure = PressureLevel::Normal);
+    let outcome = wait_for_job(&session, &job, &events, bound);
+    worker.join().unwrap();
+    assert_eq!(outcome["report"]["state"], "completed", "{outcome}");
+    let failure = failure.unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    for key in [
+        job.as_str(),
+        "Timeout",
+        "queue_reason",
+        "pressure_elevated",
+        "warning",
+    ] {
+        assert!(message.contains(key), "{message}");
+    }
 }
 
 #[test]
@@ -370,7 +424,7 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
     let session = build(&list, jobs);
     let rx = session.subscribe();
     let first = solve(&session);
-    let receipt = outcome(&rx, &first);
+    let receipt = outcome(&session, &rx, &first);
     assert_eq!(receipt["state"], "completed", "{receipt}");
     let reserved = session.solved(&first, 2).unwrap().reserved();
     assert!(reserved > 0 && reserved >= receipt["result_bytes"].as_u64().unwrap());
@@ -403,7 +457,7 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
         "publication refused",
     ] {
         let id = solve(&session);
-        let report = outcome(&rx, &id);
+        let report = outcome(&session, &rx, &id);
         assert_eq!(report["state"], "failed", "{report}");
         assert_eq!(report["result_available"], false);
         assert!(
@@ -433,7 +487,7 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
     let mut ids = Vec::new();
     for _ in 0..MAX_TERMINAL_RECORDS + 2 {
         let job = solve(&s);
-        let report = outcome(&rx, &job);
+        let report = outcome(&s, &rx, &job);
         assert_eq!(report["state"], "failed");
         assert!(
             report["error_message"]
@@ -480,9 +534,9 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     let session = build(list, jobs);
     let rx = session.subscribe();
     let id = solve(&session);
-    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    assert_eq!(outcome(&session, &rx, &id)["state"], "completed");
     let other = solve(&session);
-    assert_eq!(outcome(&rx, &other)["state"], "completed");
+    assert_eq!(outcome(&session, &rx, &other)["state"], "completed");
     let args = json!({"solve":id, "revision":2, "query":{"offset":0,"limit":8},"units":"stored"});
     let page = session
         .window("prepare_result_table", &packet(args))
@@ -559,9 +613,9 @@ fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let first = solve(&s);
-    assert_eq!(outcome(&rx, &first)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &first)["state"], "completed");
     let second = solve(&s);
-    assert_eq!(outcome(&rx, &second)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &second)["state"], "completed");
     let page = json!({"solve": second, "revision": 2, "query":{"offset":0,"limit":1}});
     let mut table = page.clone();
     table["units"] = json!("si");
@@ -602,13 +656,14 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let id = solve(&s);
-    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &id)["state"], "completed");
     assert_eq!(s.solved(&id, 2).unwrap().context(), "{}");
     let result = s.solved(&id, 2).unwrap();
     let basis = json!({"ref_type":"load_case","ref_id":"case"});
     assert_eq!(
         crate::publication::read(
             &result,
+            Some(&s.current().1),
             true,
             &list.kinds,
             Handler::ResultArray,
@@ -684,9 +739,9 @@ fn discarding_only_removes_an_announced_preview_and_its_own_source() {
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let first = solve(&s);
-    assert_eq!(outcome(&rx, &first)["result_available"], true);
+    assert_eq!(outcome(&s, &rx, &first)["result_available"], true);
     let second = solve(&s);
-    assert_eq!(outcome(&rx, &second)["result_available"], true);
+    assert_eq!(outcome(&s, &rx, &second)["result_available"], true);
     let discard = |job: &str| {
         s.window(
             "discard_solve_preview",
@@ -731,7 +786,7 @@ fn the_application_publishes_an_asynchronous_refusal_without_retaining_a_model()
     );
     let rx = s.subscribe();
     let id = solve(&s);
-    let report = outcome(&rx, &id);
+    let report = outcome(&s, &rx, &id);
     assert_eq!(report["state"], "failed");
     assert!(!report["result_available"].as_bool().unwrap());
     assert!(
@@ -1016,11 +1071,13 @@ fn the_very_first_request_and_solve_use_the_opening_revision() {
         .call("solve", &request(json!({"mode":MODE}), 1).to_string())
         .unwrap();
     assert_eq!(start["revision"], 1);
-    let p = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    let id = start["job_id"].as_str().unwrap();
+    let p = wait_for_job(&s, id, &updates, Duration::from_secs(10));
     assert_eq!(p["revision"], 1);
     assert_eq!(p["solve"], start["job_id"]);
-    let done = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    let done = wait_for_job(&s, id, &updates, Duration::from_secs(10));
     assert_eq!(done["event"], "outcome");
+    assert_eq!(done["report"]["state"], "completed", "{done}");
     assert_eq!(done["revision"], 1);
     assert_eq!(done["current"], true);
     assert_eq!(done["report"]["revision"], 1);

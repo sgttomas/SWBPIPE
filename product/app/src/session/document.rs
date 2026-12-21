@@ -67,6 +67,15 @@ impl<D: Document> Held<History<'_, D>> {
 }
 
 impl Held<Model> {
+    pub(super) fn label_source(&self) -> Option<&Model> {
+        match self {
+            Self::Records(model) => Some(model),
+            // Why: Only the comparison binary can read a result with no editable records.
+            #[cfg(test)]
+            Self::Translated(_) | Self::Archived(_) => None,
+        }
+    }
+
     pub(super) fn state_id(&self) -> String {
         match self {
             Self::Records(model) => model.state_id(),

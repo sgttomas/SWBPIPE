@@ -132,6 +132,16 @@ publication ordinal to locate are optional. An array takes a basis
 `current` flag. The flag can change while the rows and their identity
 stay fixed.
 
+Result pages, arrays and prepared table pages include a `names` map
+keyed by the original record ids on that page or array. Each entry
+gives the record kind, its entered name (`null` when unnamed) and its
+number if entered. The names come from the model identified by the
+solve, even if a record has since been renamed or removed.
+`read_record` and `read_solved_record` include names for the record
+and the records it references. A load also identifies every case that
+uses it. Full model views already include the records and case membership
+in `document`. The names do not alter the stored result or CSV cells.
+
 The close guard records outstanding work by kind and version. A save
 acknowledgement clears only the matching version. Window close and quit
 hold the original request before asking about unsaved work. A reply to

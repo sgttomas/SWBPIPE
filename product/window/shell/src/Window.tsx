@@ -51,19 +51,25 @@ export function Window({ session, additions, surfaces }: {
 }) {
   const { registry, directCommands } = useMemo(() => registerPanels(additions), [additions]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const [active, setActive] = useState<Panel>();
+  const [shown, show] = useState<{ panel: Panel; solve?: string }>();
+  const active = shown?.panel;
   const [choosing, setChoosing] = useState(false);
   const [menu, setMenu] = useState<Menu>();
-  const close = () => {
+  function open(panel?: Panel, solve?: string) {
     setChoosing(false);
-    setActive(undefined);
-  };
+    show(panel && { panel, solve });
+  }
+  const close = () => open();
+  const solveActions = [...registry.values()].flatMap(panel => {
+    const label = panel.solveAction?.(session);
+    return label ? [{ id: panel.id, label, open: (solve: string) => open(panel, solve) }] : [];
+  });
   useLayoutEffect(() => {
     let before = session.snapshot();
     return session.subscribe(() => {
       const after = session.snapshot();
       for (const candidate of registry.values()) {
-        if (candidate.reveal?.(before, after)) setActive(candidate);
+        if (candidate.reveal?.(before, after)) show({ panel: candidate });
       }
       if (before.view !== after.view) setMenu(undefined);
       before = after;
@@ -88,10 +94,7 @@ export function Window({ session, additions, surfaces }: {
         </button>
         {choosing && <div className="panel-picker">
           {[...registry.values()].map(panel => <button type="button" key={panel.id} aria-pressed={panel.id === active?.id}
-            title={panel.example} onClick={() => {
-              setActive(panel === active ? undefined : panel);
-              setChoosing(false);
-            }}>{panel.title}</button>)}
+            title={panel.example} onClick={() => open(panel === active ? undefined : panel)}>{panel.title}</button>)}
         </div>}
       </nav>
       <Commands key={session.windowKey} session={session} directCommands={directCommands} />
@@ -114,7 +117,8 @@ export function Window({ session, additions, surfaces }: {
           <button type="button" className="close" aria-label="Close panel" onClick={close}>×</button>
         </div>
         <div className="panel-body">
-          <active.content key={active.id} snapshot={snapshot} session={session} close={close} />
+          <active.content key={active.id} snapshot={snapshot} session={session} close={close}
+            initialSolve={shown.solve} solveActions={solveActions} />
         </div>
       </aside>}
     </div>

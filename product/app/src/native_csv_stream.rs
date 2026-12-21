@@ -46,6 +46,7 @@ pub(super) struct SaveReceipt<'a> {
 #[derive(Serialize)]
 struct Shown<'a> {
     current: bool,
+    names: crate::names::Names<'a>,
     selection: Option<u64>,
     #[serde(flatten)]
     page: TablePage<'a>,
@@ -68,6 +69,7 @@ impl Preview {
     pub(crate) fn prepare(
         &mut self,
         data: &Held,
+        source: &swbpipe_model_records::model::Model,
         current: bool,
         person: bool,
         args: &Value,
@@ -75,6 +77,7 @@ impl Preview {
         let query = serde_json::from_value(args["query"].clone()).map_err(|e| e.to_string())?;
         let units = serde_json::from_value(args["units"].clone()).map_err(|e| e.to_string())?;
         let page = data.table(&query, units)?;
+        let names = crate::names::Names::table(source, data, &page)?;
         let selection = if person {
             self.number = self
                 .number
@@ -92,6 +95,7 @@ impl Preview {
         };
         Ok(crate::wire::value(Shown {
             current,
+            names,
             selection,
             page,
         }))

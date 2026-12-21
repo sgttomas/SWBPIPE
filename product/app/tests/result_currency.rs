@@ -1,5 +1,7 @@
 //! Cross the native result boundary on both sides of one edit at a time.
 extern crate swbpipe_model_records as open_pipe_stress_canonical_json;
+#[path = "support/currency.rs"]
+mod currency;
 pub mod support;
 use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Definition, Sources};
 use support::*;
@@ -287,10 +289,10 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
             };
             let id = receipt["job_id"].as_str().unwrap();
             assert_eq!(
-                events.recv_timeout(Duration::from_secs(8)).unwrap()["event"],
+                wait_for_job(&s, id, &events, Duration::from_secs(8))["event"],
                 "progress"
             );
-            let outcome = events.recv_timeout(Duration::from_secs(20)).unwrap();
+            let outcome = wait_for_job(&s, id, &events, Duration::from_secs(20));
             assert_eq!(outcome["event"], "outcome");
             assert_eq!(outcome["report"]["job_id"], id);
             assert_eq!(outcome["report"]["state"], "completed", "{name}: {outcome}");
@@ -315,8 +317,15 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
                 solved_count += 1;
             }
             check_readers(&s, &host, id, &initial, true, name);
+            let complete = value["status"]["mechanics"] == "MECHANICS_SOLVED";
+            let earlier = currency::readings(&s, &host, id, 1, &initial, name, complete);
             step(&s);
             check_readers(&s, &host, id, &initial, false, name);
+            assert_eq!(
+                currency::readings(&s, &host, id, 1, &initial, name, complete),
+                earlier,
+                "Result data changed on {name}"
+            );
             assert!(Arc::ptr_eq(&s.solved(id, 1).unwrap(), &before));
             assert!(s.solved(id, 2).is_err());
         }

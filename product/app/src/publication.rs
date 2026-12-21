@@ -1,6 +1,5 @@
 //! The worker moves each typed result into the table before sending it to the session.
-use crate::Handler;
-use crate::SolveBytes;
+use crate::{Handler, SolveBytes, names::Names};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
@@ -73,14 +72,17 @@ pub(crate) fn receive(bytes: Vec<u8>) -> Result<Frame, String> {
 }
 
 #[derive(Serialize)]
-struct Reading<T> {
+struct Reading<'a, T> {
     current: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    names: Option<Names<'a>>,
     #[serde(flatten)]
     data: T,
 }
 
 pub(crate) fn read(
     saved: &SolveBytes,
+    source: Option<&swbpipe_model_records::model::Model>,
     current: bool,
     kinds: &Arc<Kinds>,
     handler: Handler,
@@ -91,7 +93,9 @@ pub(crate) fn read(
             let query =
                 serde_json::from_value(arguments["query"].clone()).map_err(|e| e.to_string())?;
             let data = table.page(&query)?;
-            return Ok(crate::wire::value(Reading { current, data }));
+            let names =
+                source.map(|model| Names::rows(model, data.rows.iter().map(|entry| &entry.row)));
+            return Ok(crate::wire::value(Reading { current, names, data }));
         }
         let basis: Basis =
             serde_json::from_value(arguments["basis"].clone()).map_err(|e| e.to_string())?;
@@ -100,7 +104,9 @@ pub(crate) fn read(
         }
         let kind = arguments["kind"].as_str().ok_or("Name a result kind")?;
         let data = table.array(&basis, kind)?;
-        Ok(crate::wire::value(Reading { current, data }))
+        let names =
+            source.map(|model| Names::rows(model, data.entries.iter().map(|entry| &entry.row)));
+        Ok(crate::wire::value(Reading { current, names, data }))
     })
 }
 

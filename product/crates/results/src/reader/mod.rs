@@ -113,6 +113,17 @@ impl Held {
         &self.kinds
     }
 
+    /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.
+    pub fn record_refs(&self, ordinal: usize) -> Result<(&str, Option<&str>), String> {
+        if ordinal >= self.len() {
+            return Err(format!("Unknown result ordinal {ordinal}"));
+        }
+        Ok((
+            self.frame.text(ordinal, frame::Field::Entity)?,
+            self.frame.optional_text(ordinal, frame::Field::Set)?,
+        ))
+    }
+
     fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = self.frame.row(ordinal)?;
         let declaration = self.kinds.get(&row.kind)?;

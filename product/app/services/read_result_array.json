@@ -1,6 +1,6 @@
 {
   "name": "read_result_array",
-  "description": "Read one result kind for a solved case or combination.",
+  "description": "Read one kind across the places in a case or combination. From a matching read_result_page entry, copy row.kind into kind and row.basis_ref into basis, including ref_type and ref_id. Read each row's metadata for the component, axes and sign convention.",
   "handler": "result_array",
   "layers": [
     "window",

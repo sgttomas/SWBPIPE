@@ -10,8 +10,13 @@ pub(crate) fn start_preview_mechanics_job(
     request: &Value,
     mode: &str,
 ) -> Result<SolveJobStartReceipt, String> {
-    let mode =
-        PreviewSolverMode::from_wire(mode).ok_or_else(|| format!("Unknown solver mode {mode}"))?;
+    let mode = PreviewSolverMode::from_wire(mode).ok_or_else(|| {
+        format!(
+            "Unknown solver mode. Use {} or {}.",
+            PreviewSolverMode::SparseInteractive.as_str(),
+            PreviewSolverMode::DenseScrutiny.as_str()
+        )
+    })?;
     let raw = serde_json::to_vec(request).unwrap();
     registry
         .start(&raw, revision, source_state, mode)

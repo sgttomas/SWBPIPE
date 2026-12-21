@@ -5,3 +5,4 @@
 .solve-outcome { display: flex; align-items: center; padding: var(--space-4); background: var(--surface-sunken); gap: var(--space-4); justify-content: space-between; }
 .solve-outcome span { word-break: break-word; }
 .solve-memory summary { cursor: pointer; color: var(--accent-text); margin-bottom: var(--space-3); }
+.solve-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); justify-content: space-between; }

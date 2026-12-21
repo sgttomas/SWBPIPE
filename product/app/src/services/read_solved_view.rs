@@ -11,7 +11,7 @@ fn read(context: Context<'_>, request: &Request) -> Answer {
     let revision = request.arguments["revision"]
         .as_u64()
         .ok_or("Name the solved revision")?;
-    let mut view = (context.source)(job, revision, |source, held| {
+    let mut view = (context.source)(job, revision, &mut |source, held| {
         Ok(crate::views::model_view(source, held.revision))
     })?;
     view["current"] = Value::Bool(revision == context.revision);

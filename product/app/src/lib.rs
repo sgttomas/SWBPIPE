@@ -6,6 +6,7 @@ mod ingress;
 mod memory_pool;
 mod solve_jobs;
 
+mod names;
 mod publication;
 pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
 

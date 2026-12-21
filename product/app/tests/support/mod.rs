@@ -60,7 +60,9 @@ pub fn start(list: &Capabilities, model: Model) -> Session<'_, ()> {
 
 use swbpipe_app::blank;
 mod example;
+mod solve_wait;
 pub use example::*;
+pub use solve_wait::wait_for_job;
 
 pub fn command(
     session: &Session<'_, ()>,

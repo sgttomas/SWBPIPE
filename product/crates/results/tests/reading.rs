@@ -130,6 +130,24 @@ fn ordinals(table: &Held, query: &Query) -> Vec<usize> {
 }
 
 #[test]
+fn model_keys_do_not_come_from_the_spreadsheet_text() {
+    let mut first = value(0);
+    first.entity_ref = "-N1".into();
+    first.basis_ref = Some(Basis::new("load_case", "A:1"));
+    let mut second = value(1);
+    second.entity_ref = "'-N1".into();
+    second.basis_ref = None;
+    let held = table(vec![first, second], ("A", "state", 1));
+    let shown = held.table(&page(), DisplayUnits::Stored).unwrap();
+    assert_eq!(shown.rows[0].cells[1], "'-N1");
+    assert_eq!(shown.rows[1].cells[1], "''-N1");
+    assert_eq!(held.record_refs(0).unwrap(), ("-N1", Some("A:1")));
+    assert_eq!(held.record_refs(1).unwrap(), ("'-N1", None));
+    assert!(held.record_refs(2).is_err());
+    assert!(held.record_refs(usize::MAX).is_err());
+}
+
+#[test]
 fn every_shipped_kind_has_a_working_example_in_pages_and_arrays() {
     let all = kinds();
     let rows: Vec<_> = all.declarations().map(|d| d.example.clone()).collect();

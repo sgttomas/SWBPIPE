@@ -793,6 +793,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
                         return crate::publication::read(
                             &held,
+                            source.label_source(),
                             current,
                             &self.0.list.kinds,
                             service.handler,

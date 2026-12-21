@@ -52,8 +52,9 @@ the same native model revision. Each keeps its own selection.
    Choose **Point load**. Add force `pull` to that case at `b` in the
    model axes. Enter `+1` kN on Y and `-400` N on Z. Leave X blank
    and choose **Add point load**.
-5. Close the panel and choose **Solve**. In **Results**, check the
-   global components for `tip-load`. The tip movements are about
+5. Close the panel and choose **Solve**. In **Solve activity**, choose
+   **View results** for that job. Check the global components for
+   `tip-load`. The tip movements are about
    +0.493647 mm on Y and −0.197459 mm on Z. The anchor acts on the
    pipe with −1000 N on Y, +400 N on Z, −800 N·m about Y and −2000 N·m
    about Z. Close the panel and choose **Show results on model** to
@@ -111,6 +112,12 @@ An optional abort signal retires the notice when another action replaces it.
 The shell reports a refusal and calls `fail` to clear the panel's pending
 state. Only native window capabilities appear. Argument forms and Solve
 keep their own handling. Two panels cannot claim the same command.
+
+To open a panel from a completed preview, supply `solveAction(session)`.
+Return a button label when the session offers the required command and
+`undefined` otherwise. The panel receives the job ID as `initialSolve`.
+Use that ID to distinguish two solves of the same revision. An ordinary
+menu opening has no initial job.
 
 ## Exercise the shell
 
