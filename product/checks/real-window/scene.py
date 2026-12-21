@@ -51,7 +51,7 @@ def capture(product, *, pictures):
           width:canvas.width,height:canvas.height,calls:mainFrame.calls};
         Object.assign(canvas,{drawingObservation:scene});"""
     # Why: A covered window can submit the frame synchronously inside presentChange.
-    pending = "Object.assign(r.renderer.domElement, {drawingPending:true});"
+    pending = "Object.assign(this.renderer.domElement, {drawingPending:true});"
     if pictures:
         # Why: WebKit may discard the drawing buffer after the frame callback.
         statement += """
@@ -61,8 +61,9 @@ def capture(product, *, pictures):
         enabled = 'if (Reflect.get(window, "observeDrawingNodes") === true) '
         pending = enabled + pending
         statement = enabled + "{" + statement + "\n}"
-    path = product / "window/view3d/src/display.ts"
-    replace(path, "r.presentChange();", pending + "\n    r.presentChange();")
+    source = product / "window/view3d/src"
+    after(source / "viewportResource.ts", "presentChange(): void {", "    " + pending)
+    path = source / "display.ts"
     # Why: By the callback the renderer's live counter describes the orientation gizmo.
     replace(path, "onAfterMainFrame: (resource, _time, sequence) =>",
             "onAfterMainFrame: (resource, _time, sequence, mainFrame) =>")

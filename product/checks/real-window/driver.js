@@ -397,6 +397,12 @@
       [labelOf(element), element.getAttribute("title"), element.getAttribute("alt")])].filter(Boolean).join("\n");
   }
 
+  function windowSettled() {
+    // Why: The key or camera can change before the renderer submits the corresponding drawing.
+    return !document.querySelector('[aria-busy="true"]')
+      && !document.querySelector(".figure-canvas canvas")?.drawingPending;
+  }
+
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
@@ -433,9 +439,7 @@
         outcome.solve = { native, job, panel: solvePanel(list), revision: value(labels.revision),
           progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
-      // Why: The key can settle before the renderer submits the matching colours.
-      await until(() => !document.querySelector('[aria-busy="true"]')
-        && !document.querySelector(".figure-canvas canvas")?.drawingPending, SETTLE_MS, "the window to settle");
+      await until(windowSettled, SETTLE_MS, "the window to settle");
       if (step.read?.list === "drawing spans") {
         await until(drawingFillsView, SETTLE_MS, "the drawing to fill its work area");
       }

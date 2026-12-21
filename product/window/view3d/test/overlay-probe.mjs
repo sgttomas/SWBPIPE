@@ -24,7 +24,7 @@ async function observeDrawing(report, commands) {
   const latest = () => elements(".figure-canvas canvas")[0];
   async function settle() {
     await pause();
-    await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the drawing");
+    await until(windowSettled, SETTLE_MS, "the drawing");
   }
   const mark = () => ({
     keys: canvas().drawnKeys, selected: window.selectionTrial.selected,
