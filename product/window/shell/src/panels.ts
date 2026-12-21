@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import type { Session, Snapshot } from "./session.js";
 
 export type PanelProps = Readonly<{
@@ -7,7 +7,18 @@ export type PanelProps = Readonly<{
   close: () => void;
 }>;
 
-export type DirectCommand = (session: Session) => Promise<ReactNode>;
+export type CommandNotice = Readonly<{
+  message: string;
+  detail?: string;
+  until?: AbortSignal;
+  update?: (snapshot: Snapshot) => { note?: string; warning?: string };
+}>;
+
+// The shell sends the command. A panel can observe the request and its reply.
+export type DirectCommand = (read: Session["snapshot"]) => {
+  complete(reply: unknown): CommandNotice;
+  fail(reason: unknown): void;
+};
 
 export type Panel = Readonly<{
   id: string;

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import type { DirectCommand } from "./panels.js";
+import { useEffect, useRef, useState } from "react";
+import type { CommandNotice, DirectCommand } from "./panels.js";
 import { revisions, type Revisions, type Session } from "./session.js";
 
 type Input = Readonly<{ name: string; expected: Revisions }>;
@@ -16,45 +16,72 @@ export function Commands({ session, directCommands }: {
   const [filter, setFilter] = useState("");
   const [input, setInput] = useState<Input>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<ReactNode>("");
+  const pending = useRef(false);
+  const [notice, setNotice] = useState<CommandNotice>();
   const [failure, setFailure] = useState("");
+  useEffect(() => {
+    const signal = notice?.until;
+    if (!signal) return;
+    const clear = () => setNotice(current => current === notice ? undefined : current);
+    if (signal.aborted) clear();
+    else signal.addEventListener("abort", clear);
+    return () => signal.removeEventListener("abort", clear);
+  }, [notice]);
   const close = () => {
     setShow(false);
     setFilter("");
     setInput(undefined);
     setFailure("");
   };
-  const send = async (run: DirectCommand) => {
-    setMessage("");
+  const send = async (name: string, args: string, expected: Revisions, observe?: DirectCommand) => {
+    if (pending.current) return;
+    pending.current = true;
+    setNotice(undefined);
     setFailure("");
     setBusy(true);
+    let action: ReturnType<DirectCommand> | undefined;
     try {
-      const result = await run(session);
+      if (observe) {
+        const handler = observe(session.snapshot);
+        if (typeof handler?.complete !== "function" || typeof handler.fail !== "function") {
+          throw Error("Invalid response handler for " + caption(name));
+        }
+        action = handler;
+      }
+      const reply = await session.send(name, args, expected);
+      const result = action ? action.complete(reply) : {message: caption(name) + " requested"};
+      if (typeof result?.message !== "string" || !result.message.trim()) {
+        throw Error("No confirmation for " + caption(name));
+      }
       close();
-      setMessage(result);
+      setNotice(result);
     } catch (error) {
       setFailure(String(error));
+      action?.fail(error);
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };
-  const request = (name: string, args: string, expected?: Revisions): DirectCommand => async client => {
-    await client.send(name, args, expected);
-    return caption(name) + " requested";
-  };
+  const extra = notice?.update?.(session.snapshot());
   const choices = [...session.offered].filter(([name, info]) => name !== "solve"
     && (caption(name) + " " + info.description).toLowerCase().includes(filter.trim().toLowerCase()));
   return <div className="commands" aria-busy={busy} onKeyDown={event => {
     if (event.key === "Escape" && show) { event.preventDefault(); close(); }
   }}>
-    <span className="notice" role="status">{message}</span>
+    <span className="notice" role="status" aria-labelledby="commands-label">
+      {notice && <span>{notice.message}
+        {notice.detail && <> · <bdi title={notice.detail}>{notice.detail}</bdi></>}
+      </span>}
+      {extra && <span>{extra.note}{extra.warning && <span role="alert">{extra.warning}</span>}</span>}
+    </span>
     <button type="button" aria-label="Commands" disabled={busy} aria-expanded={show} onClick={() => {
       if (show) close();
       else setShow(true);
-    }}>Commands <span aria-hidden="true">⌄</span></button>
+    }}><span id="commands-label">Commands</span> <span aria-hidden="true">⌄</span></button>
     {session.offered.has("solve") &&
       <button className="primary" type="button" disabled={busy} aria-label="Solve"
-        onClick={() => send(request("solve", '{"mode":"sparse_interactive"}'))}>
+        onClick={() => send("solve", '{"mode":"sparse_interactive"}', revisions(session.snapshot()))}>
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5L12 7 3 12.5Z" fill="currentColor" /></svg>
         Solve
       </button>}
@@ -62,7 +89,7 @@ export function Commands({ session, directCommands }: {
       {input ? <form onSubmit={event => {
         event.preventDefault();
         const field = event.currentTarget.elements.namedItem("arguments") as HTMLTextAreaElement;
-        void send(request(input.name, field.value, input.expected));
+        void send(input.name, field.value, input.expected);
       }}>
         <h2>{caption(input.name)}</h2>
         <p>{session.offered.get(input.name)!.description}</p>
@@ -79,7 +106,7 @@ export function Commands({ session, directCommands }: {
             <button key={name} role="menuitem" type="button" aria-label={caption(name)} disabled={busy} onClick={() => {
               if (info.operation || (info.arguments && Object.keys(info.arguments).length)) {
                 setInput({ name, expected: revisions(session.snapshot()) });
-              } else void send(directCommands.get(name) ?? request(name, "{}"));
+              } else void send(name, "{}", revisions(session.snapshot()), directCommands.get(name));
             }}><span>{caption(name)}</span><small>{info.description}</small></button>
           ))}
         </div>

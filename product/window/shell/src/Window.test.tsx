@@ -78,12 +78,18 @@ windowTest("a window without a view or solve can still offer an added read and o
 windowTest("a panel can report a direct command without replacing the current editor", async () => {
   const { calls, session } = await trial({
     inspect: service("Inspect"), label: service("Label", {name: "text"}),
+    create: {...service("Create"), operation: {}}, solve: service("Solve"),
     hidden: {...service("Private"), layers: ["assistant"]},
   }, () => "Changed");
-  const unexpected = async () => { throw Error("Unexpected panel action"); };
+  const unexpected = () => { throw Error("Unexpected panel action"); };
   const inspector: Panel = {...panel, directCommands: new Map([
-    ["inspect", async client => <strong>{String(await client.send("inspect", "{}"))}</strong>],
+    ["inspect", read => {
+      assert.equal(read, session.snapshot);
+      assert.equal("send" in read, false);
+      return {complete: reply => ({message: String(reply)}), fail: unexpected};
+    }],
     ["label", unexpected], ["hidden", unexpected], ["absent", unexpected],
+    ["create", unexpected], ["solve", unexpected],
   ])};
   assert.throws(() => panels([inspector, {...inspector, id: "other"}]), /Duplicate panel command inspect/);
   const editor = {...panel, id: "edit", title: "Edit", content: () => <label>Draft<input /></label>};
@@ -100,11 +106,64 @@ windowTest("a panel can report a direct command without replacing the current ed
   assert.equal((screen.getByLabelText("Draft") as HTMLInputElement).value, "unfinished");
   assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect"]);
   press("Commands");
-  fireEvent.click(screen.getByRole("menuitem", {name: "Label"}));
-  assert.ok(screen.getByLabelText("Arguments (JSON)"));
-  press("Run");
-  await screen.findByText("Label requested");
-  assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect", "label"]);
+  for (const name of ["Label", "Create"]) {
+    fireEvent.click(screen.getByRole("menuitem", {name}));
+    assert.ok(screen.getByLabelText("Arguments (JSON)"));
+    press("Run");
+    await screen.findByText(name + " requested");
+    if (name === "Label") press("Commands");
+  }
+  press("Solve");
+  await screen.findByText("Solve requested");
+  assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect", "label", "create", "solve"]);
+});
+
+windowTest("the menu alone sends the selected command and a refusal cannot report success", async () => {
+  let finish!: (value: unknown) => void;
+  let reject!: (error: Error) => void;
+  const { session, calls, emit } = await trial({inspect: service("Inspect")}, () =>
+    new Promise((resolve, fail) => { finish = resolve; reject = fail; }));
+  const until = new AbortController();
+  const errors: unknown[] = [];
+  const inspector: Panel = {...panel, directCommands: new Map([["inspect", read => {
+    const revision = read().view!.revision;
+    return {
+      complete: reply => ({
+        message: String(reply), detail: "Line 14", until: until.signal,
+        update: current => current.view?.revision === revision ? {} : {warning: "Model changed"},
+      }),
+      fail: error => errors.push(error),
+    };
+  }]])};
+  render(<Window additions={[inspector]} session={session}/>);
+  const menu = screen.getByRole("button", {name: "Commands"});
+  const choose = () => fireEvent.click(screen.getByRole("menuitem", {name: "Inspect"}));
+  fireEvent.click(menu);
+  choose();
+  choose();
+  assert.equal(screen.getByRole("status").textContent, "");
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].name, "inspect");
+  assert.deepEqual(JSON.parse(calls[3].source).arguments, {});
+  await act(async () => reject(Error("Refused")));
+  assert.match(screen.getByRole("alert").textContent!, /Refused/);
+  assert.match(String(errors[0]), /Refused/);
+  assert.equal(screen.getByRole("status").textContent, "");
+  fireEvent.click(screen.getByRole("button", {name:"Dismiss"}));
+  choose();
+  await act(async () => finish("Confirmed"));
+  assert.ok(screen.getByTitle("Line 14"));
+  assert.match(screen.getByRole("status").textContent!, /Confirmed/);
+  act(() => emit({event:"view", view:view(2)}));
+  assert.equal(screen.getByRole("alert").textContent, "Model changed");
+  act(() => until.abort());
+  assert.equal(screen.getByRole("status").textContent, "");
+  assert.equal(screen.queryByRole("alert"), null);
+  fireEvent.click(menu);
+  choose();
+  await act(async () => finish("  "));
+  assert.match(screen.getByRole("alert").textContent!, /No confirmation/);
+  assert.deepEqual(calls.slice(3).map(c => c.name), ["inspect","inspect","inspect"]);
 });
 
 windowTest("Solve is available before any panel opens and targets the latest revision", async () => {
