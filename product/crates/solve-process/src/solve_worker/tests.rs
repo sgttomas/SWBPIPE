@@ -12,11 +12,15 @@ const MIB: u64 = 1 << 20;
 #[test]
 fn worker_child_entry() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        std::process::exit(run_solve_worker());
+        std::process::exit(run_solve_worker(|output, _| crate::mechanics::encode(&output).map(String::into_bytes)));
     }
 }
 
 pub(super) fn trial(workload: &str, raw: &[u8], mode: PreviewSolverMode) -> Result<String, String> {
+    if workload == "original" {
+        let request = serde_json::from_slice(raw).map_err(|error| error.to_string())?;
+        return crate::mechanics::solve_preview_mechanics_with_mode(request, mode);
+    }
     // Why: The independent typed benchmarks include inputs that the earlier JSON entry refuses.
     if workload == "typed" {
         let request = serde_json::from_slice(raw).map_err(|error| error.to_string())?;
