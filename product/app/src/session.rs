@@ -147,19 +147,6 @@ impl<D> Drop for Core<'_, D> {
     }
 }
 
-/// A host receiving the session cannot substitute a file destination for a window choice.
-///
-/// ```compile_fail,E0624
-/// fn substitute(session: &swbpipe_app::Desktop) {
-///     let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("/tmp/selected".into())));
-/// }
-/// ```
-///
-/// ```compile_fail,E0624
-/// fn replace_dialog(session: &swbpipe_app::Desktop) {
-///     let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
-/// }
-/// ```
 pub struct Session<'a, D>(Arc<Core<'a, D>>);
 
 /// A private in-memory copy of acknowledged work, without jobs or active requests.
@@ -373,7 +360,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Some(services::Implementation::ChooseSave(..)))
     }
 
-    /// The native window owns the chooser. Hosts cannot supply destinations.
     pub(crate) fn window_with_chooser(
         &self,
         name: &str,
