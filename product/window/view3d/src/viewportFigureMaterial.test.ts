@@ -1,14 +1,15 @@
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
-import { entityKey } from "../workspace/selectionState";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
+import { entityKey } from "./geometry.js";
 import {
   createFigureMaterial,
   isFigureMaterial,
   setFigureShadeRatio,
   type FigureMaterialOptions
-} from "./viewportFigureMaterial";
-import { viewportShadeRatio } from "./viewportPalette";
-import { registerInstancedRolePresentation, ViewportOwnershipLedger } from "./viewportResource";
+} from "./viewportFigureMaterial.js";
+import { viewportShadeRatio } from "./viewportPalette.js";
+import { registerInstancedRolePresentation, ViewportOwnershipLedger } from "./viewportResource.js";
 
 describe("viewport figure material", () => {
   it("is an unlit shader material with a tint, an opacity and a shade ratio, and no texture", () => {
@@ -146,7 +147,7 @@ describe("viewport figure material: clone()", () => {
     expect(clone.constructor).toBe(source.constructor);
   }
 
-  it.each(FORMS)("a clone of %s is a whole figure material whose colour is its own live tint", (_name, options) => {
+  for (const [_name, options] of FORMS) it(`a clone of ${_name} is a whole figure material whose colour is its own live tint`, () => {
     const source = paintedSource(options);
     const clone = source.clone();
     expectWholeClone(clone, source, options);
@@ -166,7 +167,7 @@ describe("viewport figure material: clone()", () => {
     clone.dispose();
   });
 
-  it.each(FORMS)("a clone of a clone of %s still holds all of this", (_name, options) => {
+  for (const [_name, options] of FORMS) it(`a clone of a clone of ${_name} still holds all of this`, () => {
     const source = paintedSource(options);
     const first = source.clone();
     const second = first.clone();

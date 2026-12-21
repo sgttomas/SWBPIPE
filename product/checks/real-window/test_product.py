@@ -29,36 +29,89 @@ class Product(unittest.TestCase):
                     toArray() { return [this.position]; }
                   },
                   Color: class { getHex() { return 0; } },
+                  Vector3: class {
+                    fromBufferAttribute(points,i) { this.x=points.at(i); return this; }
+                    applyMatrix4(world) { this.x+=world; return this; }
+                    toArray() { return [this.x,0,0]; }
+                  },
+                  LineSegments: class {
+                    name = "support-attachment";
+                    matrixWorld = 7;
+                    material = {visible:true, colorWrite:true, opacity:1};
+                    geometry = {
+                      getAttribute(name) {
+                        assert.equal(name,"position");
+                        return {count:4,at:i=>[0,1,2,3][i]};
+                      },
+                      drawRange:{start:2,count:2}
+                    };
+                  },
                   InstancedMesh: class {
                     count = 1;
                     matrixWorld = 3;
+                    geometry = {drawRange:{count:Infinity}};
+                    material = {visible:true, colorWrite:true, opacity:.2, transparent:true, depthWrite:false};
                     userData = { instanceEntityKeys:["n"] };
                     getMatrixAt(i,matrix) { matrix.position = 2; }
                   }
                 };
-                const layer = {traverseVisible: visit => visit(new THREE.InstancedMesh())};
+                const mesh = new THREE.InstancedMesh();
+                const layer = {traverseVisible: visit => visit(mesh)};
                 const camera = {toArray: () => []};
+                const line = new THREE.LineSegments();
+                const results = {traverseVisible: visit => visit(line)};
                 let pixels = "shown";
                 const output = {toDataURL: () => pixels};
                 const resource = {
-                  contextSnapshot: {}, modelLayer:layer, resultLayer:{...layer},
+                  contextSnapshot: {}, modelLayer:layer, resultLayer:results,
                   camera:{matrixWorldInverse:camera, projectionMatrix:camera},
                   renderer:{domElement:output, info:{render:{calls:1}}}
                 };
-                const trial = {
-                  binding: { afterFrame() {} },
-                  frame(sequence) {
-                    this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);
+                function connect() {
+                  return {
+                    onAfterMainFrame: (resource, _time, sequence) => {
+                      this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);
+                    }
+                  };
+                }
+                const trial = connect.call({binding: {afterFrame() {}}});
+                for (const [object,channel,other] of [[line,"leaders","meshes"],[mesh,"meshes","leaders"]]) {
+                  for (const fault of [{visible:false},{colorWrite:false},{opacity:0}]) {
+                    const material = object.material;
+                    object.material = {...material,...fault};
+                    trial.onAfterMainFrame(resource, 0, 1, {calls:2});
+                    assert.deepEqual(output.drawingObservation[channel], []);
+                    assert.ok(output.drawingObservation[other].length > 0);
+                    object.material = material;
                   }
-                };
-                trial.frame(4);
+                  object.geometry.drawRange.count=0;
+                  trial.onAfterMainFrame(resource, 0, 2, {calls:3});
+                  assert.deepEqual(output.drawingObservation[channel], []);
+                  assert.ok(output.drawingObservation[other].length > 0);
+                  object.geometry.drawRange.count=Infinity;
+                }
+                trial.onAfterMainFrame(resource, 0, 4, {calls:17});
+                assert.equal(output.drawingObservation.calls, 17);
                 assert.equal(output.drawingImage, "shown");
+                assert.deepEqual(output.drawingObservation.leaders, [[9,0,0],[10,0,0]]);
+                assert.equal(output.drawingObservation.meshes[0].opacity,.2);
+                assert.equal(output.drawingObservation.meshes[0].transparent,true);
+                assert.equal(output.drawingObservation.meshes[0].depthWrite,false);
+                line.geometry.index={};
+                assert.throws(()=>trial.onAfterMainFrame(resource,0,4,{calls:17}),/support line geometry/);
+                line.geometry.index=null;
                 pixels = "withdrawn";
+                Object.assign(mesh.material, {opacity:1, transparent:false, depthWrite:true});
                 resource.resultLayer = {traverseVisible() {}};
-                trial.frame(5);
+                trial.onAfterMainFrame(resource, 0, 5, {calls:0});
+                assert.equal(output.drawingObservation.calls, 0);
+                assert.equal(output.drawingObservation.meshes[0].opacity, 1);
+                assert.equal(output.drawingObservation.meshes[0].transparent, false);
+                assert.equal(output.drawingObservation.meshes[0].depthWrite, true);
                 assert.equal(output.drawingImage, "withdrawn");
                 assert.equal(output.drawingObservation.sequence, 5);
                 assert.equal(output.imageSequence, 5);
+                assert.deepEqual(output.drawingObservation.leaders, []);
                 assert.deepEqual(output.drawingObservation.meshes.map(m => m.matrix), [[5]]);
             """)
             reader.scene.capture(product, pictures=True)

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { labelObstacles, LABEL_EDGE_PX, LABEL_LAYOUT_BOUND, LABEL_OFFSET_PX, LABEL_TARGET_GAP_PX, labelTargetBox, layoutLabels, labelPlacementOrder, type LabelBox, type LabelCandidate } from "./viewportLabelLayout";
+import { describe, it } from "node:test";
+import { expect } from "./renderer.test.js";
+import { labelObstacles, LABEL_EDGE_PX, LABEL_LAYOUT_BOUND, LABEL_OFFSET_PX, LABEL_TARGET_GAP_PX, labelTargetBox, layoutLabels, labelPlacementOrder, type LabelBox, type LabelCandidate } from "./viewportLabelLayout.js";
 
 const CANVAS = { width: 600, height: 400 };
 

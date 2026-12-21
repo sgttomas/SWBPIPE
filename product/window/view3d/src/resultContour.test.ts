@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./renderer.test.js";
 import {
   CONTOUR_MAX_PIECES_PER_INTERVAL,
   contourRings,
@@ -6,8 +7,8 @@ import {
   interpolateStations,
   thresholdInOverlayUnit,
   type StationPoint
-} from "./resultContour";
-import type { ResultColourOverlay } from "./resultColourOverlay";
+} from "./resultContour.js";
+import type { ResultColourOverlay } from "./resultColourOverlay.js";
 
 // The contour's display arithmetic (A4). Invented
 // values only; none has engineering meaning.
@@ -202,15 +203,14 @@ describe("contourRings", () => {
 
 function overlayWith(members: Array<[string, number, Array<[number, number | null]>]>): ResultColourOverlay {
   return {
-    state: "available", reason: null, quantity: null, case: null, resolution: "station", unit: "MPa",
+    state: "available", label: "Stress", resolution: "station", unit: "MPa",
     members: new Map(members.map(([id, value, stations]) => [id, {
       value, rowId: `${id}:max`, position: 0,
       stations: stations.map(([fraction, stationValue]) => ({
         fraction, value: stationValue, rowId: stationValue === null ? null : `${id}@${fraction}`, rowIds: [`${id}@${fraction}`], signed: false, sign: null
       }))
     }])),
-    memberCount: members.length, noValueCount: 0, heldRowCount: 0, stationMemberCount: 0, gapStationCount: 0, signGapIntervalCount: 0,
-    unplacedRowCount: 0, noRatioCount: 0, minimum: 0, maximum: 10
+    maximum: 10
   };
 }
 
@@ -238,7 +238,7 @@ describe("contourValueLabels (numbers in place of colours)", () => {
   });
 
   it("labels nothing for an overlay that is not available", () => {
-    expect(contourValueLabels({ ...overlay, state: "held" })).toEqual({ labels: [], candidateCount: 0 });
+    expect(contourValueLabels({ ...overlay, state: "unavailable" })).toEqual({ labels: [], candidateCount: 0 });
   });
 });
 

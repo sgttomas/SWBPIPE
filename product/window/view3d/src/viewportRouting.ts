@@ -1,5 +1,7 @@
-import type { DisplayQuantityRequest, DisplayQuantityResult } from "../../services/displayQuantityService";
-import type { Vec3 } from "../../types";
+import type { Vec3 } from "./geometry.js";
+
+type DisplayQuantityRequest = {id: string; value: number; from_unit: string; to_unit: string; dimension_id: string};
+export type DisplayQuantityResult = {id: string; value: number; unit: string; status: string};
 
 export const ROUTING_GESTURE_SLOP_PX = 4;
 

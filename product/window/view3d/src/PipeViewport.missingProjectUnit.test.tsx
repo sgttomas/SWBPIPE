@@ -1,85 +1,38 @@
-// W-17 in the viewport's
-// creation forms: a unit whose project key is absent starts unselected, the
-// form names the key with the property inspector's notice
-// (`features/project-units/missingProjectUnit.ts`) and nothing is queued. With
-// every key present no notice is shown. Invented data only.
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PreviewModel } from "../../types";
-import type { ProjectUnitKey } from "../../services/projectService";
-import type { UnitCatalogRoute } from "../../services/unitCatalogService";
-import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
-import { changeFormControl, expectFormControlValue } from "../../test-support/workspaceTestControls";
-import { DisplayUnitsProvider } from "../display-units";
-import { PipeViewport } from "./PipeViewport";
+import {test,open,press} from "./drawingUI.test.js";
+import assert from "node:assert/strict";
+import {screen} from "@testing-library/react";
+import {cantilever,record,testHost} from "./fixture.test.js";
+import {outsideRadii} from "./diameters.js";
 
-const route = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
-vi.mock("../../services/unitCatalogService", async (original) => ({
-  ...await original<typeof import("../../services/unitCatalogService")>(),
-  loadUnitCatalog: async () => route.current
-}));
-const CATALOG: UnitCatalogRoute = { route: "tauri_unit_catalog", catalog: unitCatalogFixture() };
+test("a missing diameter or unit is visible and cannot be treated as a zero radius",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  press("More view controls");
+  press("Outside diameter");
+  assert.ok(await screen.findByText(/Missing outside diameter or unit on ab/));
+  assert.equal(calls.length,1);
+  for (const value of [{value:2},{value:0,unit:"m"},{unit:"mm"}]) {
+    const view=cantilever([record("section","size",{outside_diameter:value}),record("pipe","ab",{section:"size"})]);
+    await assert.rejects(outsideRadii(host,view,view.revision),/Missing/);
+  }
+  assert.equal(calls.length,1);
+});
 
-afterEach(() => { cleanup(); route.current = null; });
+test("each drawn point needs an explicit coordinate unit even when every component is zero",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  press("Draw");
+  assert.equal((screen.getByLabelText("Draw Start unit") as HTMLSelectElement).value,"");
+  assert.equal((screen.getByLabelText("Draw End unit") as HTMLSelectElement).value,"");
+  press("Cancel drawing");
+  assert.deepEqual(calls.map(c=>c.name),["read_model"]);
+});
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
-function model(missing: ProjectUnitKey[] = []): PreviewModel {
-  const document = JSON.parse(readFileSync(path.join(projectRoot, "fixtures/product_preview/invented_demo_model.json"), "utf8")) as PreviewModel;
-  document.project.units = { ...document.project.units, moment: "N*m" };
-  for (const key of missing) delete (document.project.units as Record<string, string>)[key];
-  return document;
-}
-
-const byId = (testId: string) => screen.getByTestId(testId);
-
-async function mount(document: PreviewModel) {
-  const queue = vi.fn();
-  render(
-    <DisplayUnitsProvider initialPreference="SI">
-      <PipeViewport model={document} selection={{ type: "node", id: "node:N-110" }} onSelect={vi.fn()} onQueueIntent={queue} />
-    </DisplayUnitsProvider>
-  );
-  route.current = CATALOG;
-  await waitFor(() => expect(byId("viewport-create-node-unit-basis")).not.toHaveTextContent(/unavailable|pending/i));
-  return queue;
-}
-
-describe("viewport creation forms and missing project units", () => {
-  it("with every key: no notice, and the component units default to the keys", async () => {
-    route.current = CATALOG;
-    await mount(model());
-    expectFormControlValue(byId("viewport-create-component-angle-unit"), "rad");
-    expect(screen.queryByTestId(/missing-project-unit/)).toBeNull();
-  });
-
-  it("missing angle and force: component creation names each key, starts the unit unselected and cannot queue", async () => {
-    route.current = CATALOG;
-    const queue = await mount(model(["angle", "force"]));
-    expectFormControlValue(byId("viewport-create-component-angle-unit"), "TBD");
-    expect(byId("viewport-create-component-missing-project-unit-angle")).toHaveTextContent(
-      "Missing project unit: angle. This field has no default unit, and nothing is assumed. Choose its unit here, or set angle in Project units on the Project page."
-    );
-    expect(byId("queue-explicit-component-intent")).toBeDisabled();
-    changeFormControl(byId("viewport-create-component-kind"), { target: { value: "valve" } });
-    expectFormControlValue(byId("viewport-create-component-force-unit"), "TBD");
-    expect(byId("viewport-create-component-missing-project-unit-force")).toHaveTextContent("Missing project unit: force.");
-    expect(screen.queryByTestId("viewport-create-component-missing-project-unit-angle")).toBeNull();
-    // A unit picked in the field's own selector lifts the notice.
-    changeFormControl(byId("viewport-create-component-force-unit"), { target: { value: "kN" } });
-    expect(screen.queryByTestId("viewport-create-component-missing-project-unit-force")).toBeNull();
-    expect(queue).not.toHaveBeenCalled();
-  });
-
-  it("missing length with nodes: the node form shows the hard lock and the pipe form names the key", async () => {
-    route.current = CATALOG;
-    const queue = await mount(model(["length"]));
-    expect(byId("viewport-create-node-missing-project-unit-length")).toHaveAttribute("role", "alert");
-    expect(byId("viewport-create-node-missing-project-unit-length")).toHaveTextContent("Re-author the model with a length unit");
-    expect(byId("viewport-create-pipe-missing-project-unit-length")).toHaveTextContent("Missing project unit: length.");
-    expect(byId("viewport-create-component-missing-project-unit-length")).toHaveTextContent("Missing project unit: length.");
-    expect(queue).not.toHaveBeenCalled();
-  });
+test("the two endpoint selectors offer exactly the native length symbols",async()=>{
+  await open();
+  press("Draw");
+  for (const end of ["Start","End"]) {
+    const choices=screen.getByLabelText("Draw "+end+" unit") as HTMLSelectElement;
+    assert.deepEqual(Array.from(choices.options,option=>option.value),["","m","mm","in","ft"]);
+  }
 });

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import { SelectionPresentationBinding } from "./selectionPresentationBinding";
-import { entityKey } from "../workspace/selectionState";
+import { describe, it } from "node:test";
+import { expect, vi } from "./renderer.test.js";
+import { SelectionPresentationBinding } from "./selectionPresentationBinding.js";
+import { entityKey } from "./geometry.js";
 
 const node = entityKey({ type: "node", id: "same" });
 const pipe = entityKey({ type: "pipe", id: "same" });
@@ -68,7 +69,7 @@ describe("actual selection presentation binding", () => {
     for (const barrier of [-1, NaN, 1.5, Number.MAX_SAFE_INTEGER + 1]) expect(binding.qualifyingSubmission(2, 3, 8, barrier, [node])).toBe(0);
     expect(source.setSelectionPresentation).toHaveBeenCalledTimes(3);
   });
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, Number.MAX_SAFE_INTEGER + 1])("rejects unsafe frame/generation %s", (bad) => {
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, Number.MAX_SAFE_INTEGER + 1]) it(`rejects unsafe frame/generation ${bad}`, () => {
     const binding = new SelectionPresentationBinding(); binding.apply(resource(), 3, [node]);
     binding.afterFrame(2, 3, bad); expect(binding.current(2, 3, bad)).toBeNull();
     binding.afterFrame(bad, 3, 8); expect(binding.current(bad, 3, 8)).toBeNull();

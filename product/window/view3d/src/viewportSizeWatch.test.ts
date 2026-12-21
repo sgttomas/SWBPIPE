@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import { ViewportSizeWatch } from "./viewportSizeWatch";
+import "./dom.test.js";
+import { describe, it } from "node:test";
+import { expect, vi } from "./renderer.test.js";
+import { ViewportSizeWatch } from "./viewportSizeWatch.js";
 
 describe("the view's size watches", () => {
   it("attaches a watch made before the resource, detaches before its disposal, and stops once", () => {

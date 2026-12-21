@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
-import { entityKey } from "../workspace/selectionState";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
+import { entityKey } from "./geometry.js";
 import {
   createFigureMaterial,
   figureEdgeOutlineFor,
@@ -9,8 +10,8 @@ import {
   setFigureEdge,
   type FigureEdgeOutline,
   type FigureMaterial
-} from "./viewportFigureMaterial";
-import { viewportRoleHex, viewportShadeRatio, viewportTokenColour } from "./viewportPalette";
+} from "./viewportFigureMaterial.js";
+import { viewportRoleHex, viewportShadeRatio, viewportTokenColour } from "./viewportPalette.js";
 import {
   applyVisibilityPresentation,
   currentOwnedViewportResourceSnapshot,
@@ -18,7 +19,7 @@ import {
   registerPaletteRole,
   ViewportOwnershipLedger,
   ViewportResource
-} from "./viewportResource";
+} from "./viewportResource.js";
 
 // The figure's shader as it stood before the edge line existed. A material built without the
 // line must compile exactly this, byte for byte.
@@ -89,7 +90,7 @@ describe("figure material: the edge line is an option", () => {
     }
   });
 
-  it.each(OUTLINES)("adds a colour and a width uniform, and nothing else the ledger could own, for %s", (_name, outline) => {
+  for (const [_name, outline] of OUTLINES) it(`adds a colour and a width uniform, and nothing else the ledger could own, for ${_name}`, () => {
     const material = createFigureMaterial({ edge: outline });
     expect(isFigureMaterial(material)).toBe(true);
     expect(hasFigureEdge(material)).toBe(true);
@@ -113,7 +114,7 @@ describe("figure material: the edge line is an option", () => {
     material.dispose();
   });
 
-  it.each(OUTLINES)("takes every screen-space derivative outside control flow for %s", (_name, outline) => {
+  for (const [_name, outline] of OUTLINES) it(`takes every screen-space derivative outside control flow for ${_name}`, () => {
     // A derivative inside non-uniform control flow is undefined. The fragment shader has no `if`,
     // no loop and no early exit; a choice is made by arithmetic or a selection after the derivatives.
     const { fragmentShader } = createFigureMaterial({ edge: outline });
@@ -190,7 +191,7 @@ describe("figure material: the edge line is an option", () => {
     plain.dispose();
   });
 
-  it.each(OUTLINES)("a clone of a material with the line for %s is a whole one, with a colour of its own", (_name, outline) => {
+  for (const [_name, outline] of OUTLINES) it(`a clone of a material with the line for ${_name} is a whole one, with a colour of its own`, () => {
     const source = createFigureMaterial({ edge: outline });
     setFigureEdge(source, tokenHex("dark"), 2);
     const clone = source.clone();

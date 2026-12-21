@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { EntityKey } from "../workspace/selectionState";
-import { viewportTokenColour, type ViewportPaletteTheme } from "./viewportPalette";
+import type { EntityKey } from "./geometry.js";
+import { viewportTokenColour, type ViewportPaletteTheme } from "./viewportPalette.js";
 
 /**
  * Selection and hover as halos (design system 6.6): an outline outside the silhouette of each

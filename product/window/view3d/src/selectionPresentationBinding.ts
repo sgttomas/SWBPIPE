@@ -1,4 +1,4 @@
-import type { EntityKey } from "../workspace/selectionState";
+import type { EntityKey } from "./geometry.js";
 
 type AppliedSelection = Readonly<{
   resourceGeneration: number;

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ObserveSize } from "./viewportSizeWatch";
+import type { ObserveSize } from "./viewportSizeWatch.js";
 
 /**
  * The view's one control bar: groups in priority order, and a More button at the bar's end.

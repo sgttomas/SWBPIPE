@@ -4,7 +4,7 @@
 // threshold in the overlay's unit. Nothing here forms an engineering quantity, a limit or a status,
 // and nothing writes to the model, the result or any export.
 
-import { aboveThreshold, signBreak, type ResultColourOverlay } from "./resultColourOverlay";
+import { aboveThreshold, signBreak, type ResultColourOverlay } from "./resultColourOverlay.js";
 
 /** One stated station: its fraction along the member (0 at the From node, 1 at the To node) and
  * its value (a magnitude), or null where the station has no colourable value. A signed quantity's

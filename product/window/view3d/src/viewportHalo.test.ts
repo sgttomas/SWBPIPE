@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
 import * as THREE from "three";
-import { entityKey, type EntityKey } from "../workspace/selectionState";
+import { entityKey, type EntityKey } from "./geometry.js";
 import {
   HALO_HOVER_RENDER_ORDER,
   HALO_MASK_RENDER_ORDER,
@@ -8,14 +9,14 @@ import {
   haloEdgeGeometryFor,
   haloShellFormFor,
   ViewportHaloPresentation
-} from "./viewportHalo";
+} from "./viewportHalo.js";
 import {
   registerInstancedRolePresentation,
   ViewportOwnershipLedger,
   ViewportResource
-} from "./viewportResource";
-import { createFigureMaterial, figureEdgeOutlineFor } from "./viewportFigureMaterial";
-import { viewportRoleHex, viewportTokenColour } from "./viewportPalette";
+} from "./viewportResource.js";
+import { createFigureMaterial, figureEdgeOutlineFor } from "./viewportFigureMaterial.js";
+import { viewportRoleHex, viewportTokenColour } from "./viewportPalette.js";
 
 const pipeKey = (id: number | string): EntityKey => entityKey({ type: "pipe", id: `p:${id}` });
 const nodeKey = (id: number | string): EntityKey => entityKey({ type: "node", id: `n:${id}` });
@@ -270,7 +271,7 @@ describe("halo colours and width", () => {
     expect(halo.count("hover")).toBe(1);
   });
 
-  it.each([1, 2])("draws selection at 2 CSS px and hover at 1 CSS px at pixel ratio %s", (pixelRatio) => {
+  for (const pixelRatio of [1, 2]) it(`draws selection at 2 CSS px and hover at 1 CSS px at pixel ratio ${pixelRatio}`, () => {
     const { resource, halo, modelLayer } = haloResource("light", pixelRatio);
     const mesh = pipes([pipeKey(1), pipeKey(2)]);
     resource.replaceLayer(modelLayer, [mesh]);
@@ -557,14 +558,14 @@ describe("halo shell geometry", () => {
     ]) expect(haloShellFormFor(geometry)).toBe("edge");
   });
 
-  it.each([
+  for (const [_name, build, edges] of [
     ["the pipe's prism", () => new THREE.CylinderGeometry(1, 1, 1, 10, 1, false), 30],
     ["the expansion joint's prism", () => new THREE.CylinderGeometry(0.11, 0.11, 0.34, 12), 36],
     ["the support's cone", () => new THREE.ConeGeometry(0.18, 0.34, 4), 8],
     ["the rigid's box", () => new THREE.BoxGeometry(0.24, 0.24, 0.24), 12],
     // 18 sweeps of 8 lengthwise edges, and 19 rings of 8, the two end rings being borders.
     ["the bend's torus arc", () => new THREE.TorusGeometry(0.24, 0.027, 8, 18, Math.PI * 0.75), 18 * 8 + 19 * 8]
-  ] as const)("builds %s as one quad per crease or border edge", (_name, build, edges) => {
+  ] as const) it(`builds ${_name} as one quad per crease or border edge`, () => {
     const geometry = haloEdgeGeometryFor(build());
     expect(geometry.getAttribute("position").count).toBe(edges * 4);
     expect(geometry.getAttribute("haloOther").count).toBe(edges * 4);

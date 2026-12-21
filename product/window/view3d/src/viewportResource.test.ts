@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import "./dom.test.js";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { entityKey } from "../workspace/selectionState";
+import { entityKey } from "./geometry.js";
 import {
   applyPalettePresentation,
   applySelectionPresentation,
@@ -26,15 +28,13 @@ import {
   ViewportResource,
   INPUT_TRAVEL_DEVICE_PX,
   ViewportResourceRegistry
-} from "./viewportResource";
-import { createFigureMaterial } from "./viewportFigureMaterial";
-import { standardViewPose, type StandardView } from "./viewportCameraRule";
-import { viewportRoleHex, viewportShadeRatio, viewportTokenColour } from "./viewportPalette";
+} from "./viewportResource.js";
+import { createFigureMaterial } from "./viewportFigureMaterial.js";
+import { standardViewPose, type StandardView } from "./viewportCameraRule.js";
+import { viewportRoleHex, viewportShadeRatio, viewportTokenColour } from "./viewportPalette.js";
 
 // Selection is a halo (`viewportHalo.ts`, tested in `viewportHalo.test.ts`): a selected element is
 // painted exactly as an unselected one. The selected colour must therefore never reach an element.
-const SELECTED_LIGHT = viewportTokenColour("light", "canvas.selection").hex;
-const SELECTED_DARK = viewportTokenColour("dark", "canvas.selection").hex;
 
 describe("viewport resource primitives", () => {
   it("coalesces invalidations and returns to zero owned RAF callbacks", () => {
@@ -455,6 +455,7 @@ describe("viewport resource primitives", () => {
     (fake as unknown as { renderGizmo(): void }).renderGizmo();
     expect(renderer.setScissor).toHaveBeenNthCalledWith(1, 8, 8, GIZMO_MAX_CSS_SIZE, GIZMO_MAX_CSS_SIZE);
     expect(renderer.setViewport).toHaveBeenNthCalledWith(1, 8, 8, GIZMO_MAX_CSS_SIZE, GIZMO_MAX_CSS_SIZE);
+    expect(fake.labelObstacles).toEqual([{left:8,top:96,right:104,bottom:192}]);
 
     host.clientWidth = 72;
     host.clientHeight = 60;
@@ -463,6 +464,7 @@ describe("viewport resource primitives", () => {
     (fake as unknown as { renderGizmo(): void }).renderGizmo();
     expect(renderer.setScissor).toHaveBeenNthCalledWith(1, 8, 0, 60, 60);
     expect(renderer.setViewport).toHaveBeenNthCalledWith(1, 8, 0, 60, 60);
+    expect(fake.labelObstacles).toEqual([{left:8,top:0,right:68,bottom:60}]);
   });
 
   it("moves the painted orientation frame above presentation clearance without changing its normal size", () => {
@@ -584,7 +586,7 @@ describe("viewport resource primitives", () => {
     applySelectionPresentation([layer], new Set([key]));
     applyThemePresentation(scene, "dark");
     expect(material.color.getHex()).toBe(0x24705a);
-    expect(material.color.getHex()).not.toBe(SELECTED_DARK);
+    expect(material.color.getHex()).not.toBe(viewportTokenColour("dark", "canvas.selection").hex);
     expect(resourceIdentity).toEqual({ scene, layer, mesh, geometry, material });
     expect(layer.children[0]).toBe(mesh);
     expect(mesh.geometry).toBe(geometry);
@@ -905,7 +907,7 @@ function zeroOwnedCounts() {
 }
 
 describe("masked instance rebuild bounds", () => {
-  it.each([1, 5])("restores and picks a distant rebuilt chunk with radius %s", (radius) => {
+  for (const radius of [1, 5]) it(`restores and picks a distant rebuilt chunk with radius ${radius}`, () => {
     const key = entityKey({ type: "pipe", id: "distant" });
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2 * radius, 2 * radius, 2 * radius), new THREE.MeshBasicMaterial(), 1);
     mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(10000, 0, 0));
@@ -998,12 +1000,12 @@ describe("viewport palette repaint", () => {
     resource.replaceLayer(modelLayer, [mesh]);
     expect(instanceHex(mesh, 0)).toBe(viewportRoleHex("light", "pipe"));
     expect(instanceHex(mesh, 1)).toBe(viewportRoleHex("light", "pipe"));
-    expect(viewportRoleHex("light", "pipe")).not.toBe(SELECTED_LIGHT);
+    expect(viewportRoleHex("light", "pipe")).not.toBe(viewportTokenColour("light", "canvas.selection").hex);
 
     resource.setThemePresentation("dark");
     expect(instanceHex(mesh, 0)).toBe(viewportRoleHex("dark", "pipe"));
     expect(instanceHex(mesh, 1)).toBe(viewportRoleHex("dark", "pipe"));
-    expect(viewportRoleHex("dark", "pipe")).not.toBe(SELECTED_DARK);
+    expect(viewportRoleHex("dark", "pipe")).not.toBe(viewportTokenColour("dark", "canvas.selection").hex);
 
     resource.setThemePresentation("light");
     expect(instanceHex(mesh, 0)).toBe(viewportRoleHex("light", "pipe"));
@@ -1215,5 +1217,40 @@ describe("viewport palette repaint", () => {
     for (const dispose of disposals) expect(dispose).not.toHaveBeenCalled();
     expect(routingLayer.children).toEqual([marker]);
     expect(modelLayer.children).toEqual([pipes]);
+  });
+});
+
+describe("covered product window", () => {
+  it("submits a changed drawing while animation stays paused and never counts a lost context", () => {
+    const draw=vi.fn();
+    const completed=vi.fn();
+    const scheduler = new ViewportInvalidationScheduler(()=>false,vi.fn(()=>1),vi.fn());
+    scheduler.pause();
+    const resource=Object.assign(Object.create(ViewportResource.prototype),{
+      contextStatus:"ready",disposed:false,scheduler,scene:new THREE.Scene(),camera:new THREE.PerspectiveCamera(),
+      host:{clientWidth:360,clientHeight:280},renderer:{render:draw,setScissorTest:vi.fn(),setViewport:vi.fn(),
+        info:{memory:{},render:{}}},renderGizmo:vi.fn(),frameSubmissionSequence:0,options:{onAfterMainFrame:completed},
+    });
+    const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+    try {
+      resource.presentChange();
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(completed).toHaveBeenCalledTimes(1);
+      expect(resource.submissionSequence).toBe(1);
+      expect(scheduler.pendingCount).toBe(0);
+      resource.contextStatus="lost";
+      resource.presentChange();
+      expect(draw).toHaveBeenCalledTimes(1);
+      expect(completed).toHaveBeenCalledTimes(1);
+      resource.contextStatus="ready";
+      visibility.mockReturnValue("visible");
+      scheduler.resume();
+      resource.presentChange();
+      expect(scheduler.pendingCount).toBe(1);
+      expect(draw).toHaveBeenCalledTimes(1);
+    } finally {
+      visibility.mockRestore();
+      scheduler.dispose();
+    }
   });
 });

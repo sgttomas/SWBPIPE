@@ -1,15 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
 import * as THREE from "three";
-import { entityKey, type EntityKey } from "../workspace/selectionState";
-import { prepareViewportDimming } from "./viewportDimmingPresentation";
+import { entityKey, type EntityKey } from "./geometry.js";
+import { prepareViewportDimming } from "./viewportDimmingPresentation.js";
 import {
   applyPalettePresentation, applySelectionPresentation, applyVisibilityPresentation,
   disposeObjectChildren, registerInstancedRolePresentation, registerSelectionPresentation,
   ViewportOwnershipLedger, ViewportResource
-} from "./viewportResource";
-import { createFigureMaterial, figureEdgeOutlineFor, isFigureMaterial } from "./viewportFigureMaterial";
-import { ViewportHaloPresentation, HALO_MASK_RENDER_ORDER } from "./viewportHalo";
-import { viewportRoleHex } from "./viewportPalette";
+} from "./viewportResource.js";
+import { createFigureMaterial, figureEdgeOutlineFor, isFigureMaterial } from "./viewportFigureMaterial.js";
+import { ViewportHaloPresentation, HALO_MASK_RENDER_ORDER } from "./viewportHalo.js";
+import { viewportRoleHex } from "./viewportPalette.js";
 
 const a = entityKey({ type: "pipe", id: "a" });
 const b = entityKey({ type: "pipe", id: "b" });

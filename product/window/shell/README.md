@@ -29,8 +29,41 @@ printf '%s\n' "$stage/product/target/debug/swbpipe-app"
 ```
 
 This is a development executable. The real-window check builds its own
-copy with the test hook enabled. The 3D view and layout table have separate
-mounts and currently show placeholders until their implementations arrive.
+copy with the test hook enabled. The 3D view and the layout table follow
+the same native model revision. Each keeps its own selection.
+
+## Try the cantilever
+
+1. Open **Panels**, then **Model file**. Open a copy of
+   `product/app/tests/fixtures/cantilever-properties.json`. It contains
+   only the project choices, material and section. Check for +Z up,
+   exact pressure v3, Euler–Bernoulli, a 200 GPa modulus, a 200 mm
+   outside diameter, a 10 mm wall and zero corrosion allowance.
+   Close the panel.
+2. In the layout table choose **Add row**. Start node `a` at (0, 0, 0) m
+   and use an offset of (2000, 0, 0) mm to node `b`. Choose **Straight
+   pipe**, enter `0 1 0` for local Y and name the element `span`.
+   Keep the offered end number 10. Select `material` and `section`,
+   then **Enter row**.
+3. Choose **Add support**. At node `a` place an **Anchor** named `fixed`
+   with restraints `UX UY UZ RX RY RZ`. Choose **Place support**.
+4. In **Cases and loads** define `tip-load` with category
+   `Invented static check`, **Start empty** and **No pressure regions**.
+   Choose **Point load**. Add force `pull` to that case at `b` in the
+   model axes. Enter `+1` kN on Y and `-400` N on Z. Leave X blank
+   and choose **Add point load**.
+5. Close the panel and choose **Solve**. In **Results**, check the
+   global components for `tip-load`. The tip movements are about
+   +0.493647 mm on Y and −0.197459 mm on Z. The anchor acts on the
+   pipe with −1000 N on Y, +400 N on Z, −800 N·m about Y and −2000 N·m
+   about Z. Close the panel and choose **Show results on model** to
+   inspect the directions and signs.
+6. Choose **Return to model**, then **Save model as…** in **Model file**.
+   Use a new file. Quit, reopen that file and solve again to compare
+   the same case and components.
+
+The hand calculation and the full sequence of window observations are in
+`product/checks/real-window/steps/DEL-10-03/cantilever.json`.
 
 ## Add a panel
 
@@ -95,5 +128,6 @@ The command trial compares calls received on the native side with the list
 shown in the window. It sends empty arguments to exercise refusals and
 checks a valid node edit with a reduced list. The panel trials add and
 remove independent registrations in clean and incremental builds. The
-surface trials check distinct selection keys, menu actions and named CSS
-properties before the real surfaces are connected.
+surface trials supply two test components to check distinct selection
+keys, menu actions and named CSS properties. The cantilever trial uses
+the installed table and 3D view.

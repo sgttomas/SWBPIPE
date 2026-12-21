@@ -1,388 +1,202 @@
-import { describe, expect, it } from "vitest";
-import { applyOperationBatch, type OperationBatchOutcome } from "../../services/operationBatchService";
-import { applyModelOperation } from "../../services/operationService";
-import { loadPreviewModel } from "../../services/previewService";
-import { computeModelHash } from "../../services/hashService";
-import type { EditorOperationIntent, OperationOutcome } from "../../types";
-import {
-  DraftReviewGate,
-  applyResultMatchesSubmission,
-  buildRouteSubmission,
-  validationMatchesSubmission,
-  type RouteDraft
-} from "./routeDraft";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildDrawing,commitDrawing,convertPoint,fieldsFor,runs,supports,type RouteDraft } from "./routeDraft.js";
+import { cantilever,commands,fixture,record,testHost } from "./fixture.test.js";
 
-function exactDiff(intent: EditorOperationIntent) {
-  return [{
-    entity_ref: intent.target.ref,
-    object_type: intent.target.object_type,
-    field_path: intent.change.field_path,
-    before: intent.change.before,
-    after: intent.change.after,
-    unit: intent.change.unit,
-    dimension: intent.change.dimension,
-    change_kind: intent.change.change_kind
-  }];
-}
+const start={start_id:"from",start_x:"-.2",start_y:"2",start_z:"-0",start_unit:"m"};
+const end={end_id:"to",end_x:"1",end_y:"2",end_z:"3",end_unit:"ft"};
+const draft={id:"P1",kind:"pipe",local_y:"0 0 1",material:"alloy",section:"size",...start,...end};
 
-function singleValidation(intent: EditorOperationIntent): OperationOutcome {
-  return {
-    mode: "validate_only",
-    operation_id: intent.operation_id,
-    change_id: intent.change.change_id,
-    target_ref: intent.target.ref,
-    validation: {
-      schema_validation: "passed",
-      diff_preview_status: "generated",
-      application_status: "not_applied"
-    },
-    diff_preview: exactDiff(intent),
-    diagnostics: []
-  } as unknown as OperationOutcome;
-}
-
-function batchValidation(
-  batchId: string,
-  operations: EditorOperationIntent[]
-): OperationBatchOutcome {
-  return {
-    mode: "validate_only",
-    batch_id: batchId,
-    submitted_operations: structuredClone(operations),
-    validation: {
-      schema_validation: "passed",
-      batch_validation_status: "passed",
-      diff_preview_status: "generated",
-      application_status: "not_applied"
-    },
-    simulation_disposition: "validation_only_discarded",
-    diagnostics: [],
-    operation_outcomes: operations.map((intent, index) => ({
-      index,
-      operation_id: intent.operation_id,
-      change_id: intent.change.change_id,
-      simulation_status: "validated_on_temporary_state",
-      diff_preview: exactDiff(intent),
-      diagnostics: []
-    }))
-  } as unknown as OperationBatchOutcome;
-}
-
-function draft(model: Awaited<ReturnType<typeof loadPreviewModel>>): RouteDraft {
-  return {
-    startNodeId: model.nodes[0].id,
-    endMode: "existing",
-    existingEndNodeId: model.nodes[1].id,
-    newEnd: {
-      id: "node:UI-A-110",
-      label: "Loaded end",
-      x: "3.2",
-      y: "0",
-      z: "0",
-      coordinateUnit: "m",
-      provenance: "synthetic_ui_acceptance_input"
-    },
-    pipe: {
-      id: "pipe:UI-A-100",
-      label: "Straight run",
-      materialId: model.materials![0].id,
-      outsideDiameter: "0.168",
-      wallThickness: "0.007",
-      lengthUnit: "m",
-      yReferenceX: "0",
-      yReferenceY: "0",
-      yReferenceZ: "1",
-      provenance: "synthetic_ui_acceptance_input"
-    }
-  };
-}
-
-describe("straight route draft", () => {
-  it("builds one exact connect intent for an existing endpoint", async () => {
-    const model = await loadPreviewModel();
-    const built = buildRouteSubmission(model, [], draft(model), 7, "length=passed");
-    expect(built.ok).toBe(true);
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    expect(built.submission.intent.change.change_kind).toBe("connect_pipe_run");
-    expect(JSON.parse(built.submission.intent.change.after)).toMatchObject({
-      id: "pipe:UI-A-100",
-      from: model.nodes[0].id,
-      to: model.nodes[1].id,
-      material: model.materials![0].id,
-      section: {
-        outside_diameter: { value: 0.168, unit: "m" },
-        wall_thickness: { value: 0.007, unit: "m" }
-      },
-      y_reference: { x: 0, y: 0, z: 1 },
-      provenance: "synthetic_ui_acceptance_input"
-    });
-  });
-
-  it("builds the exact atomic create-node then connect-pipe batch and preserves zero coordinates", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const };
-    const built = buildRouteSubmission(model, [], input, 8, "length=passed");
-    expect(built.ok).toBe(true);
-    if (!built.ok || built.submission.kind !== "batch") throw new Error("expected route batch");
-    expect(built.submission.batch.operations.map((intent) => intent.change.change_kind)).toEqual([
-      "create_node",
-      "connect_pipe_run"
-    ]);
-    expect(JSON.parse(built.submission.batch.operations[0].change.after)).toMatchObject({
-      id: "node:UI-A-110",
-      position: { x: 3.2, y: 0, z: 0 },
-      provenance: "synthetic_ui_acceptance_input"
-    });
-    expect(JSON.parse(built.submission.batch.operations[1].change.after).to).toBe("node:UI-A-110");
-  });
-
-  it.each([
-    ["ID collision", (input: RouteDraft, model: Awaited<ReturnType<typeof loadPreviewModel>>) => { input.newEnd.id = model.nodes[0].id; }],
-    ["missing material", (input: RouteDraft) => { input.pipe.materialId = ""; }],
-    ["invalid OD", (input: RouteDraft) => { input.pipe.outsideDiameter = "0"; }],
-    ["invalid wall", (input: RouteDraft) => { input.pipe.wallThickness = "0.2"; }],
-    ["invalid y-reference", (input: RouteDraft) => { input.pipe.yReferenceZ = "0"; }]
-  ])("rejects %s without emitting an operation", async (_label, mutate) => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const, newEnd: { ...draft(model).newEnd }, pipe: { ...draft(model).pipe } };
-    mutate(input, model);
-    expect(buildRouteSubmission(model, [], input, 1, "length=passed").ok).toBe(false);
-  });
-
-  it("keeps typed coordinates authoritative and invalidates reviewed generations on edit or cancel", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const, newEnd: { ...draft(model).newEnd, x: "0", y: "0", z: "0" } };
-    const built = buildRouteSubmission(model, [], input, 1, "length=passed");
-    expect(built.ok).toBe(true);
-    if (!built.ok || built.submission.kind !== "batch") throw new Error("expected route batch");
-    expect(JSON.parse(built.submission.batch.operations[0].change.after).position).toEqual({ x: 0, y: 0, z: 0 });
-    const gate = new DraftReviewGate();
-    const frozen = gate.current();
-    gate.invalidate();
-    expect(gate.isCurrent(frozen)).toBe(false);
-    const afterEdit = gate.current();
-    gate.invalidate();
-    expect(gate.isCurrent(afterEdit)).toBe(false);
-  });
-
-  it("accepts only a single-operation validation diff bound exactly to the frozen submission", async () => {
-    const model = await loadPreviewModel();
-    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    const outcome = singleValidation(built.submission.intent);
-    expect(validationMatchesSubmission(built.submission, outcome)).toBe(true);
-    outcome.diff_preview[0].after = "{}";
-    expect(validationMatchesSubmission(built.submission, outcome)).toBe(false);
-  });
-
-  it("binds every batch validation step and submitted operation to the frozen atomic batch", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const };
-    const built = buildRouteSubmission(model, [], input, 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "batch") throw new Error("expected route batch");
-    const outcome = batchValidation(built.submission.batch.batch_id, built.submission.batch.operations);
-    outcome.submitted_operations = built.submission.batch.operations.map((intent) => {
-      const { rationale, ...rest } = intent;
-      return { rationale, ...rest };
-    });
-    expect(validationMatchesSubmission(built.submission, outcome)).toBe(true);
-    outcome.operation_outcomes[1].diff_preview[0].field_path = "pipes[wrong]";
-    expect(validationMatchesSubmission(built.submission, outcome)).toBe(false);
-    outcome.operation_outcomes[1].diff_preview = exactDiff(built.submission.batch.operations[1]);
-    outcome.submitted_operations[0].change.after = "{}";
-    expect(validationMatchesSubmission(built.submission, outcome)).toBe(false);
-  });
-
-  it("rejects route IDs already reserved by pending batch operations", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const };
-    const first = buildRouteSubmission(model, [], input, 1, "length=passed");
-    if (!first.ok || first.submission.kind !== "batch") throw new Error("expected route batch");
-    const second = buildRouteSubmission(model, first.submission.batch.operations, input, 2, "length=passed");
-    expect(second.ok).toBe(false);
-    if (second.ok) throw new Error("expected reserved ID rejection");
-    expect(second.errors).toContain("The node ID is already reserved.");
-    expect(second.errors).toContain("The pipe ID is already reserved.");
-  });
-
-  it("ignores malformed restored members only for reservation while preserving valid reservations", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), endMode: "new" as const };
-    const malformed = [
-      null,
-      42,
-      {},
-      { operation_kind: "create", target: null },
-      { operation_kind: "create", target: { ref: 7 } },
-      { operation_kind: "unknown", target: { ref: input.pipe.id } }
-    ];
-    expect(() => buildRouteSubmission(model, malformed, input, 2, "length=passed")).not.toThrow();
-    expect(buildRouteSubmission(model, malformed, input, 2, "length=passed").ok).toBe(true);
-
-    const first = buildRouteSubmission(model, [], input, 1, "length=passed");
-    if (!first.ok || first.submission.kind !== "batch") throw new Error("expected route batch");
-    expect(buildRouteSubmission(model, [...malformed, ...first.submission.batch.operations], input, 2, "length=passed").ok).toBe(false);
-  });
-
-  it("does not reserve a ref from an incomplete target discriminator", async () => {
-    const model = await loadPreviewModel();
-    const input = { ...draft(model), pipe: { ...draft(model).pipe } };
-    const malformed = [{ operation_kind: "connect", target: { ref: input.pipe.id } }];
-    expect(buildRouteSubmission(model, malformed, input, 2, "length=passed").ok).toBe(true);
-  });
-
-  it("rejects a new endpoint and pipe that share one entity ID", async () => {
-    const model = await loadPreviewModel();
-    const input = {
-      ...draft(model),
-      endMode: "new" as const,
-      newEnd: { ...draft(model).newEnd },
-      pipe: { ...draft(model).pipe, id: draft(model).newEnd.id }
-    };
-    const built = buildRouteSubmission(model, [], input, 2, "length=passed");
-    expect(built.ok).toBe(false);
-    if (built.ok) throw new Error("expected intra-route collision rejection");
-    expect(built.errors).toContain("The new endpoint and pipe IDs must be different.");
-  });
-
-  it("requires explicitly entered node and pipe provenance", async () => {
-    const model = await loadPreviewModel();
-    const input = {
-      ...draft(model),
-      endMode: "new" as const,
-      newEnd: { ...draft(model).newEnd, provenance: "" },
-      pipe: { ...draft(model).pipe, provenance: "" }
-    };
-    const built = buildRouteSubmission(model, [], input, 2, "length=passed");
-    expect(built.ok).toBe(false);
-    if (built.ok) throw new Error("expected explicit provenance rejection");
-    expect(built.errors).toEqual(expect.arrayContaining(["Enter node provenance.", "Enter pipe provenance."]));
-  });
-
-  it("a warning rides on a validation and an applied result; only a blocking finding refuses (the silent Apply, Agent 0)", async () => {
-    const model = await loadPreviewModel();
-    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    const warning = { id: "w", code: "OP-WARN", severity: "warning", message: "Check it.", remediation: "Confirm it.", affected_refs: ["pipe:P"], source: "engine" };
-    const validated = singleValidation(built.submission.intent);
-    validated.diagnostics = [warning];
-    expect(validationMatchesSubmission(built.submission, validated)).toBe(true);
-    validated.diagnostics = [{ ...warning, severity: "blocking" }];
-    expect(validationMatchesSubmission(built.submission, validated)).toBe(false);
-    const hash = await computeModelHash(model);
-    if (!hash) throw new Error("expected hash");
-    const complete = await applyModelOperation(model, built.submission.intent, hash);
-    expect(applyResultMatchesSubmission(built.submission, { ...complete, diagnostics: [warning] }, hash)).toBe(true);
-    expect(applyResultMatchesSubmission(built.submission, { ...complete, diagnostics: [{ ...warning, severity: "blocking" }] }, hash)).toBe(false);
-  });
-
-  it("accepts only a completely bound successful single apply envelope", async () => {
-    const model = await loadPreviewModel();
-    const hash = await computeModelHash(model);
-    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single" || !hash) throw new Error("expected single route");
-    const complete = await applyModelOperation(model, built.submission.intent, hash);
-    expect(applyResultMatchesSubmission(built.submission, complete, hash)).toBe(true);
-    for (const mutate of [
-      (value: OperationOutcome) => { value.acceptance = {} as OperationOutcome["acceptance"]; },
-      (value: OperationOutcome) => { value.model_basis.backend_model_hash = "sha256:mismatch"; },
-      (value: OperationOutcome) => { value.target_ref = "pipe:wrong"; },
-      (value: OperationOutcome) => { value.diff_preview[0].after = "{}"; },
-      (value: OperationOutcome) => { value.diagnostics = [{ severity: "warning" } as never]; },
-      (value: OperationOutcome) => { value.diagnostics = [{ severity: "info" } as never]; },
-      (value: OperationOutcome) => { value.schema_version = "1"; },
-      (value: OperationOutcome) => { value.audit_boundary = {}; },
-      (value: OperationOutcome) => { value.professional_boundary = {}; },
-      (value: OperationOutcome) => { value.applied_model_backend_hash = null; },
-      (value: OperationOutcome) => { value.applied_model = null; }
-    ]) {
-      const adversarial = structuredClone(complete);
-      mutate(adversarial);
-      expect(applyResultMatchesSubmission(built.submission, adversarial, hash)).toBe(false);
-    }
-  });
-
-  it("accepts only a completely bound ordered atomic batch apply envelope", async () => {
-    const model = await loadPreviewModel();
-    const hash = await computeModelHash(model);
-    const input = { ...draft(model), endMode: "new" as const };
-    const built = buildRouteSubmission(model, [], input, 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "batch" || !hash) throw new Error("expected batch route");
-    const complete = await applyOperationBatch(model, built.submission.batch, hash);
-    expect(applyResultMatchesSubmission(built.submission, complete, hash)).toBe(true);
-    for (const mutate of [
-      (value: OperationBatchOutcome) => { value.acceptance = {} as OperationBatchOutcome["acceptance"]; },
-      (value: OperationBatchOutcome) => { value.initial_model_hash.value = "sha256:mismatch"; },
-      (value: OperationBatchOutcome) => { value.initial_model_hash.payload_ref = "model:wrong"; },
-      (value: OperationBatchOutcome) => { value.submitted_initial_model_hash!.payload_ref = "model:wrong"; },
-      (value: OperationBatchOutcome) => { value.batch_id = "batch:wrong"; },
-      (value: OperationBatchOutcome) => { value.submitted_operations.reverse(); },
-      (value: OperationBatchOutcome) => { value.operation_outcomes[1].target_ref = "pipe:wrong"; },
-      (value: OperationBatchOutcome) => { value.operation_outcomes[1].diff_preview[0].after = "{}"; },
-      (value: OperationBatchOutcome) => { value.operation_outcomes[0].diagnostics = [{ severity: "warning" } as never]; },
-      (value: OperationBatchOutcome) => { value.diagnostics = [{ severity: "warning" } as never]; },
-      (value: OperationBatchOutcome) => { value.diagnostics = [{ severity: "info" } as never]; },
-      (value: OperationBatchOutcome) => { value.schema_version = "1"; },
-      (value: OperationBatchOutcome) => { value.audit_boundary = {}; },
-      (value: OperationBatchOutcome) => { value.professional_boundary = {}; },
-      (value: OperationBatchOutcome) => { value.applied_model_backend_hash = null; },
-      (value: OperationBatchOutcome) => { value.applied_model = null; }
-    ]) {
-      const adversarial = structuredClone(complete);
-      mutate(adversarial);
-      expect(applyResultMatchesSubmission(built.submission, adversarial, hash)).toBe(false);
-    }
-  });
+test("a fresh point and an existing point yield only their own changes, in a single revision",async()=>{
+  const model=cantilever([record("section","size"),record("material","alloy")]);
+  const before=structuredClone(model);
+  const {host,calls}=testHost();
+  const fresh=await commitDrawing(host,model,draft);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].name,"apply_changes");
+  assert.equal(calls[0].revision,4);
+  assert.deepEqual(fresh.changes.map(c=>c.operation),["vertex","vertex","tube"]);
+  assert.deepEqual(fresh.changes.map(c=>c.arguments.position),[7,8,9]);
+  assert.deepEqual(calls[0].args.changes,fresh.changes);
+  const [first,second,pipe]=fresh.changes;
+  assert.deepEqual(first.arguments.values.z,{value:-0,unit:"m"});
+  assert.deepEqual(second.arguments.values.z,{value:3,unit:"ft"});
+  assert.deepEqual(pipe.arguments.values,{from_node:"from",to_node:"to",material:"alloy",section:"size",
+    local_y_x:{value:0,unit:"1"},local_y_y:{value:0,unit:"1"},local_y_z:{value:1,unit:"1"}});
+  const joined=buildDrawing(host,model,{...draft,start:"a",end:"b"});
+  assert.equal(joined.changes.length,1);
+  assert.equal(joined.changes[0].arguments.values.from_node,"a");
+  assert.equal(joined.changes[0].arguments.values.to_node,"b");
+  assert.deepEqual(model,before);
 });
 
-// Cleanup C1 (DEL-07-03 REQ-010): on an exact-route document the pipe and route tools carry the pipe's corrosion
-// allowance and mill tolerance, prefilled with the product's default (0) and written as the person leaves them.
-describe("a pipe's corrosion allowance and mill tolerance on the exact-route blank", () => {
-  async function exactBlankWithEnds() {
-    const { buildBlankModelDocument } = await import("../../services/projectService");
-    const model = buildBlankModelDocument(new Date("2026-01-01T00:00:00Z"));
-    model.nodes = [
-      { id: "node:C1-A", label: "A", position: { x: 0, y: 0, z: 0 }, provenance: "invented" },
-      { id: "node:C1-B", label: "B", position: { x: 3, y: 0, z: 0 }, provenance: "invented" }
-    ];
-    model.materials = [{ id: "material:C1", label: "Invented", constitutive_basis: "homogeneous_isotropic_E_nu_v1",
-      elastic_modulus: { value: 200e9, unit: "Pa" }, poisson_ratio: { value: 0.3, unit: "1" }, provenance: "invented" }];
-    return model;
+test("a fitting uses the catalogue's record discriminator, a support has one attachment and only explicit fields",()=>{
+  const {host}=testHost();
+  const view=cantilever();
+  for (const kind of runs) {
+    const form:RouteDraft={id:"new",kind,start:"a",end:"b"};
+    if (["valve","flange"].includes(kind)) form.use_pipe_section="false";
+    if (["pipe","expansion_joint"].includes(kind)) form.local_y="1,0,0";
+    if (kind==="expansion_joint") form.replaces_span="previous";
+    const {changes}=buildDrawing(host,view,form);
+    assert.equal(changes.length,kind==="expansion_joint"?2:1);
+    const target=changes.at(-1)!;
+    assert.equal(target.operation,kind==="pipe"?"tube":"fit");
+    assert.equal(target.arguments.record,kind==="pipe"?undefined:kind);
+    assert.equal("carried" in target.arguments,false);
+    assert.equal("material" in target.arguments.values,false);
+    assert.equal("section" in target.arguments.values,false);
   }
-  const exactDraft = (model: Awaited<ReturnType<typeof exactBlankWithEnds>>, corrosionAllowance: string, millTolerance: string): RouteDraft => ({
-    ...draft(model as never), startNodeId: "node:C1-A", existingEndNodeId: "node:C1-B",
-    pipe: { ...draft(model as never).pipe, materialId: "material:C1", corrosionAllowance, millTolerance }
-  });
+  for (const kind of supports) {
+    const built=buildDrawing(host,view,{kind,start:"a",restraints:"UX, UZ",id:"new"});
+    assert.deepEqual(built.changes.map(c=>c.arguments.values),[{node:"a",family:kind,restraints:["UX","UZ"]}]);
+  }
+  assert.deepEqual(buildDrawing(host,view,{kind:"gap",id:"gap",start:"a",restraints:"UX",sense:"both",gap:"2 mm"})
+    .changes[0].arguments.values.gap,{value:2,unit:"mm"});
+});
 
-  it("writes the prefilled zeros with the pipe, and the engine admits them", async () => {
-    const model = await exactBlankWithEnds();
-    const built = buildRouteSubmission(model, [], exactDraft(model, "0", "0"), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    const after = JSON.parse(built.submission.intent.change.after);
-    expect(after.section).toEqual({
-      outside_diameter: { value: 0.168, unit: "m" }, wall_thickness: { value: 0.007, unit: "m" },
-      mill_tolerance: { value: 0, unit: "m" }, corrosion_allowance: { value: 0, unit: "m" }
-    });
-    const outcome = await applyModelOperation(model, built.submission.intent, await computeModelHash(model));
-    expect(outcome.diagnostics.filter((item) => item.severity === "blocking")).toEqual([]);
-    expect((outcome.applied_model as typeof model).pipe_segments[0].section.corrosion_allowance).toEqual({ value: 0, unit: "m" });
-  });
+test("no reused identity, invented units, non-finite point, incomplete orientation or ambiguous command",async()=>{
+  const view=cantilever();
+  const {host,calls}=testHost();
+  const invalid:RouteDraft[]=[{id:"a"},{end_id:"P1"},{start_id:"to"},{start:"missing"},{start:"b",end:"b"},
+    {start_unit:""},{end_y:""},{end_x:"NaN"},{end_x:"1e999"},{local_y:"0 0"},{local_y:""},{kind:"missing"},
+    {kind:"valve",use_pipe_section:"guess"},{kind:"gap",gap:"2"},{kind:"gap",sense:"above"}];
+  for (const patch of invalid) {
+    await assert.rejects(commitDrawing(host,view,{...draft,...patch}));
+  }
+  const offered = new Map(commands);
+  offered.set("extra",{operation:{action:"create",record:"node"}});
+  assert.throws(()=>buildDrawing({...host,offered},view,draft),/creation command/);
+  assert.deepEqual(calls,[]);
+  const blank=fixture(new Map(),[]);
+  assert.equal(buildDrawing(host,{...blank,document:{...blank.document,records:[]}},draft).changes[0].arguments.position,0);
+  assert.equal(new Set(fieldsFor("expansion_joint").map(f=>f.key)).size,fieldsFor("expansion_joint").length);
+});
 
-  it("never turns a cleared entry into zero: it is sent as entered, and the engine refuses it", async () => {
-    const model = await exactBlankWithEnds();
-    const built = buildRouteSubmission(model, [], exactDraft(model, "", "0"), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    expect(JSON.parse(built.submission.intent.change.after).section.corrosion_allowance).toEqual({ value: "TBD", unit: "m" });
-    const outcome = await applyModelOperation(model, built.submission.intent, await computeModelHash(model));
-    expect(outcome.diagnostics.some((item) => item.severity === "blocking")).toBe(true);
-  });
+test("a captured point requests the native unit conversion against the exact open revision",async()=>{
+  const point={x:1,y:-.25,z:0};
+  const {host}=testHost();
+  const result=await convertPoint({...host,async send(name,raw,expected){
+    assert.equal(name,"convert_quantities");
+    assert.deepEqual(expected,{model:4});
+    const items=JSON.parse(raw).items;
+    return {items:items.map((q:{id:string;value:number})=>({id:q.id,status:"converted",value:q.value*1000,unit:"mm"}))};
+  }},4,point,"mm");
+  assert.deepEqual(result,{x:1000,y:-250,z:0});
+  await assert.rejects(convertPoint({...host,send:async()=>({items:[]})},4,point,"mm"),/converted/);
+});
 
-  it("writes neither member when the draft carries none (a document without the exact contract)", async () => {
-    const model = await loadPreviewModel();
-    const built = buildRouteSubmission(model, [], draft(model), 1, "length=passed");
-    if (!built.ok || built.submission.kind !== "single") throw new Error("expected single route intent");
-    const section = JSON.parse(built.submission.intent.change.after).section;
-    expect(section).not.toHaveProperty("corrosion_allowance");
-    expect(section).not.toHaveProperty("mill_tolerance");
+test("the dash explicitly places no restrained axes and a true pressure tangent stays Boolean",()=>{
+  const {host}=testHost();
+  const view=cantilever();
+  const placement=buildDrawing(host,view,{kind:"rest",start:"b",id:"new",restraints:"-"});
+  assert.deepEqual(placement.changes[0].arguments.values.restraints,[]);
+  const expansion=buildDrawing(host,view,{...draft,kind:"expansion_joint",start:"a",end:"b",
+    replaces_span:"span",includes_pressure_dependent_tangent:"true"});
+  assert.equal(expansion.changes[1].arguments.values.includes_pressure_dependent_tangent,true);
+});
+
+test("the joint sends all 21 independent work coefficients, mounting offsets and reference conditions",()=>{
+  const {host}=testHost();
+  const model=cantilever();
+  const text={
+    reference_state:"stress_free",motion_basis:"symmetric_midpoint_small_rotation_v1",joint_axes:"local",
+    end_i_axes:"first",end_j_axes:"second",source_reference:"Mounting sketch",
+    measurement_restraints:"Both ends supported",basis_transform_reference:"Model directions",
+    temperature_applicability:"fixed_installed_parameters_v1",validity_statement:"Trial model",
+    calibration:"constant_structural_elasticity_v1",installed_geometry:"2 m at installation",
+    stiffness_representation:"scaled_work_coefficients_v1",stiffness_source_reference:"Trial stiffness",
+    stiffness_measurement_restraints:"Restrained first end",stiffness_basis_transform_reference:"Joint axes",
+    pressure_model:"unpressurized",hardware:"untied",
+  };
+  const measures:Record<string,{value:number;unit:string}>={
+    installed_reference_temperature:{value:20,unit:"degC"},
+    translation_scale:{value:1000,unit:"mm"},rotation_scale:{value:1,unit:"rad"},
+  };
+  for(const key of ["end_i_offset","end_j_offset","reference_translation","reference_rotation"]) {
+    for(const direction of ["x","y","z"]) measures[key+"_"+direction]={value:0,unit:key==="reference_rotation"?"rad":"mm"};
+  }
+  const coefficients=[
+    "tx_tx","tx_ty","tx_tz","tx_rx","tx_ry","tx_rz",
+    "ty_ty","ty_tz","ty_rx","ty_ry","ty_rz","tz_tz","tz_rx","tz_ry","tz_rz",
+    "rx_rx","rx_ry","rx_rz","ry_ry","ry_rz","rz_rz",
+  ];
+  for(const [i,key] of coefficients.entries()) {
+    const [a,b]=key.split("_");
+    measures["work_"+key]={value:a===b ? 1000+i : -i/4,unit:"N*m"};
+  }
+  const input=Object.fromEntries(Object.entries(measures).map(([key,q])=>[key,q.value+" "+q.unit]));
+  const joint={...text,...input,id:"coupling",kind:"expansion_joint",start:"a",end:"b",local_y:"0 1 0",
+    replaces_span:"original",includes_pressure_dependent_tangent:"false"};
+  const {changes}=buildDrawing(host,model,joint);
+  assert.deepEqual(changes.map(c=>c.id),["original","coupling"]);
+  assert.deepEqual(changes[1].arguments.values,{
+    ...changes[0].arguments.values,...text,...measures,includes_pressure_dependent_tangent:false,replaces_span:"original",
   });
+  const form=fieldsFor(joint.kind);
+  assert.deepEqual(form.filter(f=>f.form==="text").map(f=>f.key).sort(),Object.keys(text).sort());
+  assert.deepEqual(form.filter(f=>f.form==="measure").map(f=>f.key).sort(),Object.keys(measures).sort());
+  assert.deepEqual(form.filter(f=>f.form==="choice"),[
+    {key:"includes_pressure_dependent_tangent",form:"choice",options:["true","false"]}]);
+  assert.throws(()=>buildDrawing(host,model,{...joint,local_y:""}),{message:"Enter Local y."});
+});
+
+test("each fitting and support presents its own admissible fields and choice sets",()=>{
+  const shapes=(kind:string)=>fieldsFor(kind).map(f=>[f.key,f.form,...f.options??[]].join(" ")).sort();
+  const expected=(list:string[],text:string[],quantity:string[],choices:string[]=[])=>{
+    const target=[...text.map(k=>k+" text"),...quantity.map(k=>k+" measure"),...choices].sort();
+    for(const kind of list) assert.deepEqual(shapes(kind),target,kind);
+  };
+  expected(["anchor","guide","line_stop","pipe"],[],[]);
+  expected(["bend"],["modifier_source","geometry_source"],
+    ["radius","angle","flexibility_out_of_plane","flexibility_in_plane"]);
+  expected(["tee","branch"],["branch_node","connection_type","geometry_source"],
+    ["run_size","header_size","connection_angle"]);
+  expected(["valve","flange","reducer","rigid"],["stiffness_behaviour_reference","geometry_source","modifier_source"],
+    ["end_a_size","end_b_size","component_weight","stiffness_scale","rigid_body_length",
+      "centre_of_gravity_x","centre_of_gravity_y","centre_of_gravity_z"]);
+  const sense="sense choice positive negative both";
+  expected(["rest"],[],[],[sense]);
+  expected(["gap"],[],["gap"],[sense]);
+  expected(["friction"],[],["friction_coefficient","reference_load"]);
+  expected(["snubber"],[],["snubber_stiffness"],["snubber_response choice rigid elastic"]);
+  const axis="stiffness_axis choice UX UY UZ";
+  expected(["linear_spring"],[],["spring_stiffness"],[axis]);
+  for(const kind of ["spring_hanger","variable_spring_hanger"]) {
+    expected([kind],["source_reference"],["travel","installed_load","hot_load","cold_load","spring_stiffness"],
+      ["hanger_type choice "+kind,axis]);
+  }
+  expected(["constant_effort_support"],["source_reference"],["constant_load","travel"],
+    ["hanger_type choice constant_effort_support"]);
+});
+
+test("the failing field is identified and no partly built command reaches the session",async()=>{
+  const {host,calls}=testHost();
+  const model=cantilever();
+  const bad:[RouteDraft,string][]=[
+    [{id:"P1",start_id:"P1"},"This ID is in use: P1"],
+    [{start:"unknown"},"No such node: unknown"],
+    [{kind:"other"},"Choose a component or support."],
+    [{start:"b",end:"b"},"Choose different end nodes."],
+    [{end_unit:""},"Enter End unit."],
+    [{start_x:"xx"},"Enter a finite number for start_x."],
+    [{local_y:"0 1"},"Enter three components of local Y."],
+    [{local_y:"0 ? 0"},"Enter a finite number for local Y."],
+    [{kind:"valve",use_pipe_section:"x"},"Choose whether to use the pipe section."],
+    [{kind:"gap",sense:"wrong"},"Choose Sense."],
+    [{kind:"bend",radius:"20"},"Enter the value and unit for Radius."],
+    [{kind:"bend",radius:"20 mm extra"},"Enter the value and unit for Radius."],
+  ];
+  for(const [delta,message] of bad) {
+    await assert.rejects(commitDrawing(host,model,{...draft,...delta}),{message});
+  }
+  await assert.rejects(commitDrawing({...host,offered:new Map()},model,draft),
+    {message:"Cannot identify a creation command for node."});
+  assert.deepEqual(calls,[]);
+  for(const kind of ["flange","valve"]) {
+    for(const use of ["true","false"]) {
+      const plan=buildDrawing(host,model,{...draft,kind,use_pipe_section:use});
+      assert.equal(plan.changes.at(-1)!.arguments.values.use_pipe_section,use==="true");
+    }
+  }
 });

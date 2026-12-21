@@ -1,29 +1,6 @@
-// Element axis triads for the viewport (A7; FR-SOL-007, DEL-07-05). The local frame is the
-// one the solver forms for a straight member (`FrameElement::orientation` in
-// `core/solver/frame_kernel/src/lib.rs`), on node coordinates in metres (the product engine
-// converts them from `project.units.length` before the kernel sees them):
-//
-//   x = (to - from) / |to - from|                  (node i is the pipe's `from`)
-//   y = (y_ref - (y_ref . x) x) / |...|            (the pipe's `y_reference`)
-//   z = x cross y
-//
-// with the kernel's whole validation, in its order, at its `AXIS_TOLERANCE` of 1e-12 and with its
-// own arithmetic (|v| = sqrt(v . v), v / |v| as v times 1/|v|): finite inputs; the member axis
-// normalized by `FrameElement::local_x_axis` and normalized again by
-// `FrameOrientation::from_x_axis_and_y_reference` (the second pass changes the last bits, and so
-// the orthogonality check, for some nearly parallel references); each normalization refused at a
-// magnitude of 1e-12 or less; then `FrameOrientation::new`'s checks that each axis is unit
-// length, that the three are mutually orthogonal and that x cross y is z, each to 1e-12.
-// `elementAxes.test.ts` compares this with a table produced by the compiled kernel.
-// A member the kernel would refuse gets no triad, with the reason. No default orientation is
-// applied: a pipe without a `y_reference` has no local frame here, as the solver blocks it. A
-// span realized as a curved bend publishes its end rows in end-tangent frames, not in a straight
-// member frame, so no straight-member triad is drawn for it. The global frame is the model's X,
-// Y and Z. This is a display of the convention only: it forms no result and transforms no result
-// value.
-
-import type { PreviewComponent, PreviewModel, Vec3 } from "../../types";
-import { unitRatio } from "../../services/unitConversion";
+// Why: The kernel uses metre coordinates and checks orthogonality after normalizing X twice.
+import { coordinates, unitless, type GeometryIndex, type Vec3 } from "./geometry.js";
+import type { NativeModelView, NativeRecord } from "@swbpipe/app";
 
 export type ElementAxesFrame = "local" | "global";
 
@@ -48,8 +25,6 @@ export type ElementAxesView = Readonly<{
 /** The kernel's `AXIS_TOLERANCE`. */
 const AXIS_TOLERANCE = 1e-12;
 
-export const REALIZED_CURVED_BEND = "curved_bend_macro_element";
-
 export const WITHHELD_REASONS = Object.freeze({
   noYReference: "no y_reference entered; no default orientation is applied",
   parallelYReference: "y_reference is zero or parallel to the member axis",
@@ -60,16 +35,6 @@ export const WITHHELD_REASONS = Object.freeze({
   missingNode: "an end node is missing",
   curvedBend: "realized curved bend: its end rows are in end-tangent frames"
 });
-
-/** Pipes whose span the solver replaces with a curved-bend macro-element. */
-export function realizedCurvedBendPipeIds(components: readonly PreviewComponent[]): ReadonlySet<string> {
-  return new Set(components.flatMap((component) => {
-    const bend = component.kind === "bend" || component.kind === "elbow";
-    const realized = component.mechanics_interface?.solver_consumption === REALIZED_CURVED_BEND;
-    const pipe = component.geometry?.bend_pipe_ref?.trim();
-    return bend && realized && pipe ? [pipe] : [];
-  }));
-}
 
 /** The kernel's local frame of a straight member, or the reason the kernel would refuse it.
  * `metresPerUnit` converts the authored coordinates to the metres the kernel works in. */
@@ -105,13 +70,12 @@ const GLOBAL_AXES = Object.freeze({
   z: Object.freeze({ x: 0, y: 0, z: 1 })
 });
 
-export function buildElementAxesView(model: PreviewModel, frame: ElementAxesFrame): ElementAxesView {
+export function buildElementAxesView(model: GeometryIndex, view: NativeModelView, frame: ElementAxesFrame): ElementAxesView {
   const nodes = new Map(model.nodes.map((node) => [node.id, node.position] as const));
-  const curved = realizedCurvedBendPipeIds(model.components ?? []);
-  const metresPerUnit = unitRatio(model.project.units.length ?? "", "m");
+  const records = new Map(view.document.records.map(row => [row.id, row]));
   const triads = new Map<string, ElementAxisTriad>();
   const withheld = new Map<string, string>();
-  for (const pipe of model.pipe_segments) {
+  for (const pipe of model.members) {
     const from = nodes.get(pipe.from);
     const to = nodes.get(pipe.to);
     if (!from || !to) { withheld.set(pipe.id, WITHHELD_REASONS.missingNode); continue; }
@@ -124,13 +88,19 @@ export function buildElementAxesView(model: PreviewModel, frame: ElementAxesFram
       triads.set(pipe.id, { pipeId: pipe.id, origin, ...GLOBAL_AXES, length });
       continue;
     }
-    if (curved.has(pipe.id)) { withheld.set(pipe.id, WITHHELD_REASONS.curvedBend); continue; }
-    if (metresPerUnit === null) { withheld.set(pipe.id, WITHHELD_REASONS.noLengthUnit); continue; }
-    const axes = straightMemberLocalAxes(from, to, pipe.y_reference, metresPerUnit);
+    const axes = straightMemberLocalAxes(from, to, localY(records.get(pipe.id)));
     if ("reason" in axes) { withheld.set(pipe.id, axes.reason); continue; }
     triads.set(pipe.id, { pipeId: pipe.id, origin, ...axes, length });
   }
   return { frame, triads, withheld };
+}
+
+function localY(record?: NativeRecord): Vec3 | undefined {
+  const values = ["local_y_x", "local_y_y", "local_y_z"].map(key => unitless(record,key));
+  if (coordinates(values)) {
+    const [x,y,z]=values;
+    return {x,y,z};
+  }
 }
 
 function subtract(a: Vec3, b: Vec3): Vec3 {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { EntityKey } from "../workspace/selectionState";
-import type { PointPickPrimitive } from "./viewportSelection";
+import type { EntityKey } from "./geometry.js";
+import type { PointPickPrimitive } from "./viewportSelection.js";
 
 /** Display-only geometry. Never register this group with either picking path. */
 export class ViewportSelectionPresentation {

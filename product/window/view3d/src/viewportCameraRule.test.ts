@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./renderer.test.js";
 import {
   alongViewPose,
   fitApplied,
@@ -10,9 +11,9 @@ import {
   standardViewApplied,
   standardViewPose,
   type StandardView
-} from "./viewportCameraRule";
-import type { Bounds3 } from "../workspace/modelIndex";
-import { fittedViewportDistance } from "./viewportSelection";
+} from "./viewportCameraRule.js";
+import type { Bounds3 } from "./geometry.js";
+import { fittedViewportDistance } from "./viewportSelection.js";
 
 // The original fit, copied verbatim from viewportSelection.ts and PipeViewport.tsx at 5d7a28e8e (the
 // branch's base): the pose the timed instrument's frozen camera was taken from. Every standard view the

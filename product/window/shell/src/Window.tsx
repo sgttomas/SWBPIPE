@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { RunSheet } from "@swbpipe/tables";
+import { Viewport } from "@swbpipe/view3d";
 import { Commands } from "./Commands.js";
 import { registerPanels, type Panel } from "./panels.js";
-import type { Geometry, Session } from "./session.js";
+import type { Geometry, Session, Snapshot } from "./session.js";
 import { EntityContextMenu, type RecordKey } from "./features/workspace/contextMenu/EntityContextMenu.js";
 import { type ContextMenuEntry, type ContextMenuRequest } from "./features/workspace/contextMenu/ContextMenu.js";
 
@@ -21,10 +22,19 @@ export type Surface = Readonly<{
 
 export type Surfaces = Readonly<{ viewport: Surface; table: Surface }>;
 
-function View({ geometry }: Pick<SurfaceProps, "geometry">) {
+function View({session, snapshot, menu}: {session:Session; snapshot:Snapshot; menu:SurfaceProps["menu"]}) {
+  const [selected,select] = useState<RecordKey>();
+  const revision=snapshot.view?.revision;
+  const editable=session.offered.has("apply_changes") && session.offered.has("convert_quantities");
+  if (revision && editable) {
+    const previews=snapshot.runs.filter(run=>run.outcome?.report.result_available)
+      .map(run=>({solve:run.id,revision:run.revision}));
+    return <Viewport host={session} revision={revision} previews={previews}
+      selected={selected} onSelect={select} menu={menu}/>;
+  }
   return <div className="empty-view">
-    <strong>{geometry ? geometry.points.length : 0} nodes</strong>
-    <span>3D view pending</span>
+    <strong>{snapshot.view ? snapshot.view.geometry.points.length : 0} nodes</strong>
+    <span>Drawing unavailable in this session</span>
   </div>;
 }
 
@@ -91,7 +101,7 @@ export function Window({ session, additions, surfaces }: {
         <section className="viewport" aria-label="3D view">
           <h2>3D view</h2>
           {viewport ? <viewport.content {...props} selected={viewport.selected} select={viewport.select} /> :
-            <View geometry={props.geometry} />}
+            <View session={session} snapshot={snapshot} menu={setMenu} />}
         </section>
         <section className="layout" aria-label="Layout table">
           <h2>Layout table</h2>

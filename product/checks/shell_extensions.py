@@ -18,6 +18,8 @@ RUNNER = import_module("product.checks.real-window.product_window")
 SHELL = Path("window/shell")
 OPEN = [["region", "3D view"], ["region", "Layout table"]]
 BUTTONS = [["button", "Commands"], ["button", "Solve"]]
+DRAWING = [["button", name] for name in (
+    "Draw", "Fit", "Iso", "Front", "Top", "Side", "Grid", "Labels", "More view controls")]
 LAYOUT = [["button", title] for title in ("Add row", "Add support", "Numbering")]
 PICKER = ["button", "Panels"]
 
@@ -52,11 +54,11 @@ def shell_inputs(product):
 
 def panel_steps(features, panels):
     titles = [json.loads(path.read_bytes())["title"] for path in sorted(features.glob("*/panel.json"))]
-    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS, *LAYOUT]
+    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS, *DRAWING, *LAYOUT]
     steps = [
         read("regions", {"list": "regions"}, OPEN),
         read("controls", {"list": "controls"}, buttons, click="Panels"),
-        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS, *LAYOUT], click="Panels"),
+        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS, *DRAWING, *LAYOUT], click="Panels"),
     ]
     for i, (title, content, _) in enumerate(panels):
         steps.extend([
@@ -163,16 +165,24 @@ def observe_native(product, assistant):
     # Why: The dispatcher and the reply both look up the desktop. Only the reply reads the payload.
     insert(native / "command_webview.rs", "invoke.message.payload()", """{
         crate::native_smoke::WINDOW_CALLS.lock().unwrap().push(invoke.message.command().to_owned());
-        invoke.message.payload()
+        let payload = invoke.message.payload();
+        if invoke.message.command() == "read_model" {
+            let tauri::ipc::InvokeBody::Raw(bytes) = payload else { panic!("Missing model request") };
+            let packet: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            crate::native_smoke::MODEL_READS.lock().unwrap().push(packet["expected"]["model"].clone());
+        }
+        payload
     }""")
     insert(native / "native_smoke.rs", "#[tauri::command]\npub fn native_smoke_finish",
            """pub(crate) static WINDOW_CALLS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static MODEL_READS: std::sync::Mutex<Vec<serde_json::Value>> = std::sync::Mutex::new(Vec::new());
 
 #[tauri::command]
 pub fn native_smoke_finish""")
     insert(native / "native_smoke.rs", "    let text = serde_json::to_string_pretty(&report)",
            """    let mut report = report;
     report["identity"]["native_calls"] = serde_json::json!(&*WINDOW_CALLS.lock().unwrap());
+    report["identity"]["model_reads"] = serde_json::json!(&*MODEL_READS.lock().unwrap());
     let text = serde_json::to_string_pretty(&report)""")
 
 
@@ -210,6 +220,7 @@ def command_steps(names, actions):
         choices.append(["button", "Solve"])
     choices.extend(["menuitem", caption(name)] for name in sorted(names - {"solve"}))
     if {"apply_changes", "convert_quantities"} <= names:
+        choices.extend(DRAWING)
         choices.extend(LAYOUT)
     return [read("available", {"list": "controls"}, choices, click="Commands"),
             read("return", {"list": "regions"}, OPEN, click="Commands"), *actions]
@@ -273,13 +284,22 @@ inventory::submit! {
         for launch, group in zip(data["launches"], groups, strict=True):
             identity = launch["identity"]
             self.assertEqual(identity["capabilities"], sorted(names))
+            # Why: Both the drawing and layout table request the new revision at startup and after a file opens.
+            surfaces = ["read_model", "read_model"]
+            revision = 1
+            reads = [None, revision, revision]
             invoked = []
             for name in group:
                 invoked.append(name)
+                if name == "read_model":
+                    reads.append(revision)
                 if name == "open_model":
-                    invoked.append("read_model")
+                    revision += 1
+                    invoked.extend(surfaces)
+                    reads.extend([revision, revision])
             self.assertEqual(identity["native_calls"], ["read_capabilities", "read_model", "read_pack",
-                                                        "read_model", "read_capabilities", *invoked])
+                                                        *surfaces, "read_capabilities", *invoked])
+            self.assertEqual(identity["model_reads"], reads, group)
         self.assertEqual(self.base, shell_inputs(self.product))
         operations_by_file = {path: json.loads(path.read_bytes()) for path in operations.glob("*.json")}
         create, = (item for item in operations_by_file.values()

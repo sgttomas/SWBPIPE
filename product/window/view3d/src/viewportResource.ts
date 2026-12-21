@@ -1,21 +1,22 @@
-import { applyViewportDimming, prepareViewportDimming } from "./viewportDimmingPresentation";
+import { applyViewportDimming, prepareViewportDimming } from "./viewportDimmingPresentation.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { Vec3 } from "../../types";
-import type { EntityRef } from "../../types";
-import type { ModelIndex } from "../workspace/modelIndex";
-import type { EntityKey } from "../workspace/selectionState";
+import type { Vec3 } from "./geometry.js";
+import type { LabelBox } from "./viewportLabelLayout.js";
+import type { EntityRef } from "./geometry.js";
+import type { GeometryIndex } from "./geometry.js";
+import type { EntityKey } from "./geometry.js";
 import {
   authoredToLocal,
   localToAuthored,
   pickPointPrimitive,
   type PointPickPrimitive
-} from "./viewportSelection";
+} from "./viewportSelection.js";
 
-import { ViewportSelectionPresentation } from "./viewportSelectionPresentation";
-import { ViewportHaloPresentation } from "./viewportHalo";
-import { paintResultContourTheme } from "./resultContourMesh";
-import { isFigureMaterial, setFigureEdge, setFigureShadeRatio } from "./viewportFigureMaterial";
+import { ViewportSelectionPresentation } from "./viewportSelectionPresentation.js";
+import { ViewportHaloPresentation } from "./viewportHalo.js";
+import { paintResultContourTheme } from "./resultContourMesh.js";
+import { isFigureMaterial, setFigureEdge, setFigureShadeRatio } from "./viewportFigureMaterial.js";
 import {
   DEFAULT_VIEWPORT_PALETTE_THEME,
   isViewportPaletteRole,
@@ -23,7 +24,7 @@ import {
   viewportShadeRatio,
   viewportTokenColour,
   type ViewportPaletteRole
-} from "./viewportPalette";
+} from "./viewportPalette.js";
 
 export type FrameRequest = (callback: FrameRequestCallback) => number;
 export type FrameCancel = (handle: number) => void;
@@ -233,8 +234,8 @@ function gizmoThemePalette(theme: ViewportThemePresentation) {
 }
 
 export const GIZMO_THEME_PALETTES = Object.freeze({
-  light: gizmoThemePalette("light"),
-  dark: gizmoThemePalette("dark")
+  get light() {return gizmoThemePalette("light");},
+  get dark() {return gizmoThemePalette("dark");}
 });
 
 export const GIZMO_MAX_CSS_SIZE = 96;
@@ -447,8 +448,7 @@ export function applyVisibilityPresentation(
  */
 export type ResultColourTable = ReadonlyMap<EntityKey, Readonly<Record<ViewportThemePresentation, number>>>;
 
-/** The palette roles result colour is drawn on: the tube (design system 6.7). */
-const RESULT_COLOUR_ROLES: ReadonlySet<ViewportPaletteRole> = new Set<ViewportPaletteRole>(["pipe"]);
+const RESULT_COLOUR_ROLES: ReadonlySet<ViewportPaletteRole> = new Set<ViewportPaletteRole>(["pipe", "node", "componentRigid"]);
 
 /**
  * Gives every instanced tube under the roots the result colour table, or takes it away (null),
@@ -468,6 +468,7 @@ export function applyResultColourPresentation(roots: readonly THREE.Object3D[], 
 }
 
 export type ViewportResourceOptions = {
+  up?: Vec3;
   onContextStatus?: (status: ViewportContextStatus) => void;
   onAfterMainFrame?: (
     resource: ViewportResource,
@@ -515,7 +516,7 @@ export class ViewportResource {
   private pickables: THREE.Object3D[] = [];
   private pointPrimitives: readonly PointPickPrimitive[] = [];
   private selectionPresentation: ViewportSelectionPresentation | null = null;
-  private modelIndex: ModelIndex | null = null;
+  private modelIndex: GeometryIndex | null = null;
   private hiddenKeys: ReadonlySet<EntityKey> = new Set();
   private dimmedKeys: ReadonlySet<EntityKey> = new Set();
   // The undeformed ghost (DEL-07-05, A5): model-layer entities drawn at the dimmed opacity
@@ -533,6 +534,8 @@ export class ViewportResource {
   private resultColours: ResultColourTable | null = null;
   private renderOrigin: Readonly<Vec3> = Object.freeze({ x: 0, y: 0, z: 0 });
   private labelUpdater: (() => void) | null = null;
+  loadProfile?: EntityKey;
+  private obstacles: readonly LabelBox[] = [];
   private overlayLabelUpdater: (() => void) | null = null;
   private disposed = false;
   private contextStatus: ViewportContextStatus = "ready";
@@ -637,6 +640,8 @@ export class ViewportResource {
   ) {
     this.scene.background = new THREE.Color(sceneBackground(this.themePresentation));
     this.camera = new THREE.PerspectiveCamera(42, safeAspect(host), 0.1, 10_000);
+    // Why: OrbitControls computes its polar axis from camera.up once, during construction.
+    if (options.up) this.camera.up.copy(options.up);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.figureEdgeWidth = this.renderer.getPixelRatio();
@@ -698,6 +703,10 @@ export class ViewportResource {
 
   get origin(): Readonly<Vec3> {
     return this.renderOrigin;
+  }
+
+  get labelObstacles(): readonly LabelBox[] {
+    return this.obstacles;
   }
 
   get pendingAppOwnedRafCount(): number {
@@ -766,7 +775,7 @@ export class ViewportResource {
     this.pickables = [...pickables];
   }
 
-  setPointPrimitives(index: ModelIndex, primitives: readonly PointPickPrimitive[]): void {
+  setPointPrimitives(index: GeometryIndex, primitives: readonly PointPickPrimitive[]): void {
     this.modelIndex = index;
     this.pointPrimitives = primitives;
     if (this.selectionPresentation) {
@@ -938,7 +947,8 @@ export class ViewportResource {
   }
 
   private applyAuxiliaryVisibility(): void {
-    const ground = this.modelLayer.getObjectByName("viewport-reference-ground");
+    const ground = this.modelLayer.getObjectByName("viewport-reference-ground") ??
+      this.diagnosticLayer.getObjectByName("viewport-reference-ground");
     if (ground) ground.visible = this.gridVisible;
     this.authoredLoadLayer.visible = this.authoredLoadsVisible;
   }
@@ -1095,6 +1105,13 @@ export class ViewportResource {
     this.notifyResourceStateChange(true);
   }
 
+  /** A new drawing must reach the renderer even when WebKit has suspended animation frames.
+   * Keep navigation paused while covered. Only submit the explicit change. */
+  presentChange(): void {
+    if (document.visibilityState === "hidden") this.render(performance.now());
+    else this.scheduler.invalidate();
+  }
+
   private render(_time: number): boolean {
     if (this.disposed || this.contextStatus !== "ready") return false;
     let navigationContinues = false;
@@ -1171,6 +1188,9 @@ export class ViewportResource {
     this.renderer.clearDepth();
     this.renderer.autoClear = false;
     this.renderer.render(this.gizmoScene, this.gizmoCamera);
+    // Why: Scissors use a bottom-left origin and CSS labels use a top-left origin.
+    const bottom=height-insetY;
+    this.obstacles=[{left:insetX,top:bottom-size,right:insetX+size,bottom}];
     this.renderer.autoClear = previousAutoClear;
     this.renderer.setScissor(previousScissor);
     this.renderer.setViewport(previousViewport);
@@ -1216,8 +1236,10 @@ export class ViewportResource {
 
   private resize = (): void => {
     if (this.disposed) return;
-    const width = Math.max(1, this.host.clientWidth);
-    const height = Math.max(1, this.host.clientHeight);
+    const width = this.host.clientWidth;
+    const height = this.host.clientHeight;
+    // Why: A revision read hides the old frame. Its zero layout size must not shrink the next frame.
+    if (!width || !height) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
@@ -1246,8 +1268,12 @@ export class ViewportResource {
     this.contextStatus = "ready";
     this.options.onContextStatus?.("ready");
     this.notifyResourceStateChange(false);
-    if (document.visibilityState === "hidden") this.scheduler.pause();
-    else this.scheduler.resume();
+    if (document.visibilityState === "hidden") {
+      this.scheduler.pause();
+      this.presentChange();
+    } else {
+      this.scheduler.resume();
+    }
   };
 
   private handleVisibilityChange = (): void => {

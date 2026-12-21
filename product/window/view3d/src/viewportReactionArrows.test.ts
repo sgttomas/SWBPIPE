@@ -1,15 +1,16 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
-import { entityKey } from "../workspace/selectionState";
-import { viewportRoleHex } from "./viewportPalette";
-import { disposeObjectChildren, ViewportOwnershipLedger } from "./viewportResource";
+import { describe } from "node:test";
+import { expect, testWithPalette as it } from "./renderer.test.js";
+import { entityKey } from "./geometry.js";
+import { viewportRoleHex } from "./viewportPalette.js";
+import { disposeObjectChildren, ViewportOwnershipLedger } from "./viewportResource.js";
 import {
   instancedReactionForceMeshes,
   instancedReactionMomentMeshes,
   REACTION_FORCE_TIP_GAP,
   reactionForceArrowMatrices,
   type ReactionArrowPlacement
-} from "./viewportReactionArrows";
+} from "./viewportReactionArrows.js";
 
 // Reaction arrow geometry (OD-5): a force arrives at its support's node along the emitted force;
 // a moment is the rotation glyph's double-headed arrow. Invented placements only.

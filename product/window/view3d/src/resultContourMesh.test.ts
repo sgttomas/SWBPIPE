@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
-import { healthStanding, overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
-import { entityKey } from "../workspace/selectionState";
-import { buildResultColourOverlay, RESULT_COLOUR_QUANTITIES, resultOverlayCases, type ResultColourResolution } from "./resultColourOverlay";
-import { contourRings } from "./resultContour";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
+import { array, fixture, reading } from "./fixture.test.js";
+import { geometry, entityKey } from "./geometry.js";
+import { buildResultColourOverlay, type ResultColourResolution } from "./resultColourOverlay.js";
+import { contourRings } from "./resultContour.js";
 import {
   buildResultContourMesh,
   CONTOUR_BAND_MAX_HALF_FRACTION,
@@ -13,9 +14,9 @@ import {
   contourMeshMembers,
   contourRingHex,
   paintResultContourTheme
-} from "./resultContourMesh";
-import { resultNoValueHex, resultScaleHex, viewportRoleHex } from "./viewportPalette";
-import { ViewportOwnershipLedger, ViewportResource } from "./viewportResource";
+} from "./resultContourMesh.js";
+import { resultNoValueHex, resultScaleHex, viewportRoleHex } from "./viewportPalette.js";
+import { ViewportOwnershipLedger, ViewportResource } from "./viewportResource.js";
 
 // The contour sleeves (A4): which members get one,
 // their rings and colours in both themes, and the resource's theme repaint. Invented data only.
@@ -35,23 +36,18 @@ const P1 = entityKey({ type: "pipe", id: "pipe:P-1" });
 const P2 = entityKey({ type: "pipe", id: "pipe:P-2" });
 
 function overlay(resolution: ResultColourResolution = "station", eligible = true) {
-  const model = overlayModel();
-  const result = overlayResult([
-    row("a:1:i", "element_local_axial_force", "pipe:P-1", 0, "N", { metadata: at("end_i") }),
-    row("a:1:m", "element_local_axial_force", "pipe:P-1", 5, "N", { metadata: at("midspan") }),
-    row("a:1:j", "element_local_axial_force", "pipe:P-1", 10, "N", { metadata: at("end_j") }),
-    row("a:2:i", "element_local_axial_force", "pipe:P-2", 2, "N", { metadata: at("end_i") }),
-    row("a:2:j", "element_local_axial_force", "pipe:P-2", 2, "N", { metadata: at("end_j") }),
-    row("a:3:m", "element_local_axial_force", "pipe:P-3", 4, "N", { metadata: at("midspan") })
-  ]);
-  return {
-    model,
-    overlay: buildResultColourOverlay({
-      model, result, standing: healthStanding({ eligible }), resolution,
-      quantity: RESULT_COLOUR_QUANTITIES.find((item) => item.id === "axial-force")!,
-      overlayCase: resultOverlayCases(model, result)[0]
-    })
-  };
+  const model = geometry(fixture(NODES, ["A","B","C"].map((start,i) => ({
+    kind:"pipe",id:"pipe:P-"+(i+1),nodes:{from_node:"node:"+start,to_node:"node:"+"BCD"[i]},
+  }))));
+  const rows = [
+    reading("a:1:i", "element_local_axial_force", "pipe:P-1", 0, "N", at("end_i")),
+    reading("a:1:m", "element_local_axial_force", "pipe:P-1", 5, "N", at("midspan")),
+    reading("a:1:j", "element_local_axial_force", "pipe:P-1", 10, "N", at("end_j")),
+    reading("a:2:i", "element_local_axial_force", "pipe:P-2", 2, "N", at("end_i")),
+    reading("a:2:j", "element_local_axial_force", "pipe:P-2", 2, "N", at("end_j")),
+    reading("a:3:m", "element_local_axial_force", "pipe:P-3", 4, "N", at("midspan"))
+  ];
+  return {model, overlay:buildResultColourOverlay(model,array("member",eligible ? rows : []),resolution)};
 }
 
 const members = (built = overlay(), extra: { excluded?: Set<ReturnType<typeof entityKey>>; threshold?: number | null } = {}) =>
@@ -71,11 +67,11 @@ describe("contour sleeve members", () => {
     expect(p1).toEqual(contourRings(overlay().overlay.members.get("pipe:P-1")!.stations, { maximum: 10, bandHalfFraction: half }));
   });
 
-  it("leave out hidden and dimmed members, one value per member, and an overlay that is held", () => {
+  it("leave out hidden and dimmed members, one value per member, and an unavailable array", () => {
     expect([...members(overlay(), { excluded: new Set([P1]) }).keys()]).toEqual([P2]);
     expect(members(overlay("member")).size).toBe(0);
     const held = overlay("station", false);
-    expect(held.overlay.state).toBe("held");
+    expect(held.overlay.state).toBe("unavailable");
     expect(members(held).size).toBe(0);
     expect(contourMeshMembers(held.model, null, { nodes: NODES, radii: new Map(), defaultRadius: 0.05 }).size).toBe(0);
   });
@@ -150,7 +146,7 @@ describe("contour sleeve mesh", () => {
   });
 
   it("gives every stated station triangles of non-zero area in its own value colour, an isolated station between two gaps included", () => {
-    const model = overlayModel();
+    const { model } = overlay();
     const sign = (location: string, convention: string) => ({ ...at(location), sign_convention: convention });
     const SECTION = "positive value follows the j-side section action in the element-local frame (x toward end j); section equilibrium from stiffness-recovered end actions with consistent distributed-load fixed-end correction";
     const I_END = "positive value follows the element-local DOF at the i-end force vector";
@@ -163,12 +159,9 @@ describe("contour sleeve mesh", () => {
       ["end-action rows", [["end_i", 4, I_END], ["midspan", 2, SECTION], ["end_j", -3, J_END]]]
     ];
     for (const [name, stations] of fixtures) {
-      const result = overlayResult(stations.map(([location, value, convention]) =>
-        row(`${name}:${location}`, "element_local_axial_force", "pipe:P-1", value, "N", { metadata: sign(location, convention) })));
-      const built = buildResultColourOverlay({
-        model, result, standing: healthStanding({ eligible: true }), resolution: "station",
-        quantity: RESULT_COLOUR_QUANTITIES.find((item) => item.id === "axial-force")!, overlayCase: resultOverlayCases(model, result)[0]
-      });
+      const rows = stations.map(([location, value, convention]) =>
+        reading(`${name}:${location}`, "element_local_axial_force", "pipe:P-1", value, "N", sign(location, convention)));
+      const built = buildResultColourOverlay(model,array("member", rows),"station");
       const drawn = [...contourMeshMembers(model, built, { nodes: NODES, radii: new Map(), defaultRadius: 0.05 }).values()];
       const mesh = buildResultContourMesh(drawn, "light")!;
       const position = mesh.geometry.getAttribute("position");

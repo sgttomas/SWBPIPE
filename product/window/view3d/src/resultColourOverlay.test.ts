@@ -1,159 +1,185 @@
-import { describe, expect, it } from "vitest";
-import { entityKey } from "../workspace/selectionState";
-import { healthStanding, overlayModel, overlayResult, row, standardRows } from "../../test-support/resultOverlayFixtures";
-import { loadBundledMechanicsReference } from "../../services/previewService";
-import {
-  availableResultColourQuantities,
-  buildResultColourOverlay,
-  RESULT_COLOUR_HELD_REASON,
-  RESULT_COLOUR_QUANTITIES,
-  resultColourTable,
-  resultColourTicks,
-  resultOverlayCases
-} from "./resultColourOverlay";
-import { resultNoValueHex, resultScaleHex } from "./viewportPalette";
+import assert from "node:assert/strict";
+import { testWithPalette as test } from "./renderer.test.js";
+import { array,cantilever,fixture,reading } from "./fixture.test.js";
+import { geometry,entityKey } from "./geometry.js";
+import { buildResultColourOverlay, colourTable,quantities } from "./resultColourOverlay.js";
+import { resultScaleHex,resultNoValueHex } from "./viewportPalette.js";
 
-// Result colour (OD-5; design system 2.6 and 6.7): one scalar per member, the largest absolute
-// value over its rows for one case, shown only where the numerical standing admits the row.
-// All data are invented or the bundled invented reference.
+const model=geometry(cantilever());
 
-const quantity = (id: string) => RESULT_COLOUR_QUANTITIES.find((item) => item.id === id)!;
-const PASSING = healthStanding({ eligible: true });
-
-function overlayFor(id: string, standing = PASSING, rows = standardRows(), caseIndex = 0) {
-  const model = overlayModel();
-  const result = overlayResult(rows);
-  const overlayCase = resultOverlayCases(model, result)[caseIndex];
-  return { model, overlay: buildResultColourOverlay({ model, result, standing, quantity: quantity(id), overlayCase }) };
-}
-
-describe("result colour: quantities and cases", () => {
-  it("offers only the catalogued kinds the result carries for a member", () => {
-    const model = overlayModel();
-    expect(availableResultColourQuantities(model, overlayResult(standardRows())).map((item) => item.id))
-      .toEqual(["displacement", "normal-stress-extreme", "intensified-bending"]);
-    expect(availableResultColourQuantities(model, null)).toEqual([]);
-  });
-
-  it("lists load cases then combinations, labelled from the model, and no envelope-only case", () => {
-    const model = overlayModel();
-    const rows = [
-      row("c", "element_local_axial_force", "pipe:P-1", 1, "N", { basis_ref: { ref_type: "combination", ref_id: "combination:C-1" } }),
-      ...standardRows(),
-      row("e", "element_local_axial_force", "pipe:P-1", 1, "N", {
-        basis_ref: { ref_type: "combination", ref_id: "combination:ENV" },
-        metadata: { component: "axial_force", coordinate_system: "element_local", location: "end_i", basis: "explicit_user_range_envelope", sign_convention: "invented" }
-      })
-    ];
-    expect(resultOverlayCases(model, overlayResult(rows)).map((item) => [item.key, item.label])).toEqual([
-      ["load_case:load:L-1", "Invented one (load:L-1)"],
-      ["load_case:load:L-2", "Invented two (load:L-2)"],
-      ["combination:combination:C-1", "combination:C-1"]
-    ]);
-  });
-
-  it("offers the bundled invented reference's member quantities on both solver modes", async () => {
-    for (const mode of ["sparse_interactive", "dense_scrutiny"] as const) {
-      const { model, source } = await loadBundledMechanicsReference(mode);
-      const ids = availableResultColourQuantities(model, source).map((item) => item.id);
-      expect(ids, mode).toEqual(RESULT_COLOUR_QUANTITIES.map((item) => item.id));
-      expect(resultOverlayCases(model, source).map((item) => item.basis.ref_id), mode).toContain("load:L-100");
+test("signed nodal ranges keep unequal negative values, zero and missing data apart",()=>{
+  const ids=["a","b","c","d","e"];
+  const index=geometry(fixture(new Map(ids.map((id,x)=>[id,{x,y:0,z:0}])),[]));
+  const kind="global_nodal_displacement_y";
+  const rows=[-6,2,-4,0,null].map((n,i)=>reading(ids[i],kind,ids[i],n,"mm"));
+  const data=array("node",rows);
+  const before=structuredClone(data);
+  const signed=buildResultColourOverlay(index,data,"member","maximum");
+  assert.equal(signed.lowest!.shown,"-6 mm");
+  assert.equal(signed.highest!.shown,"2 mm");
+  const fromMemberMinimum=buildResultColourOverlay(index,data,"member","minimum");
+  assert.deepEqual(fromMemberMinimum,signed);
+  const empty=buildResultColourOverlay(index,array("node",[]),"member","maximum");
+  assert.equal(empty.state,"unavailable");
+  assert.equal(empty.lowest,undefined);
+  assert.equal(empty.maximum,null);
+  const table=colourTable(signed);
+  for (const [i,position] of [0,1,.25,.75,null].entries()) {
+    const key=entityKey({type:"node",id:ids[i]});
+    for (const theme of ["light","dark"] as const) {
+      assert.equal(table.get(key)![theme],position===null ? resultNoValueHex(theme) : resultScaleHex(theme,position));
     }
-  });
+  }
+  assert.deepEqual(data,before);
 });
 
-describe("result colour: one scalar per member", () => {
-  it("takes the largest absolute value over a member's rows of the case, never an envelope or another case", () => {
-    const { overlay } = overlayFor("normal-stress-extreme");
-    expect(overlay.state).toBe("available");
-    expect(overlay.unit).toBe("MPa");
-    expect([...overlay.members].map(([id, member]) => [id, member.value, member.rowId, member.position])).toEqual([
-      ["pipe:P-1", 4, "s:P-1:i", 0.5],
-      ["pipe:P-2", 8, "s:P-2:i", 1]
-    ]);
-    expect(overlay.minimum).toBe(4);
-    expect(overlay.maximum).toBe(8);
-    expect(overlay.memberCount).toBe(3);
-    // P-3's only row is not finite: it has no value.
-    expect(overlay.noValueCount).toBe(1);
-    expect(resultColourTicks(overlay)).toEqual([0, 2, 4, 6, 8]);
-  });
-
-  it("gives a member the larger of its end nodes for a nodal quantity", () => {
-    const { overlay } = overlayFor("displacement");
-    expect([...overlay.members].map(([id, member]) => [id, member.value])).toEqual([["pipe:P-1", 2], ["pipe:P-2", 2], ["pipe:P-3", 1]]);
-    expect(overlay.unit).toBe("mm");
-    expect(overlay.noValueCount).toBe(0);
-  });
-
-  it("reaches a member through the emitted source rows of a component's intensified row", () => {
-    const { overlay } = overlayFor("intensified-bending");
-    expect([...overlay.members].map(([id, member]) => [id, member.value])).toEqual([["pipe:P-3", 7e6]]);
-    expect(overlay.noValueCount).toBe(2);
-  });
-
-  it("selects the case: the second case colours from its own rows only", () => {
-    const { overlay } = overlayFor("normal-stress-extreme", PASSING, standardRows(), 1);
-    expect([...overlay.members].map(([id, member]) => [id, member.value])).toEqual([["pipe:P-2", 50]]);
-  });
-
-  it("does not compare rows of one quantity and case stated in different units", () => {
-    const rows = [...standardRows(), row("s:P-3:Pa", "element_local_normal_stress_extreme", "pipe:P-3", 1e6, "Pa")];
-    const { overlay } = overlayFor("normal-stress-extreme", PASSING, rows);
-    expect(overlay.state).toBe("unavailable");
-    expect(overlay.reason).toBe("Units mixed (MPa, Pa)");
-    expect(overlay.members.size).toBe(0);
-  });
-
-  it("is unavailable without a solved result", () => {
-    const model = overlayModel();
-    const unsolved = { ...overlayResult(standardRows()), status: { mechanics: "MECHANICS_BLOCKED", rule_check: "not_run", professional_acceptance: "not_claimed" } };
-    const overlay = buildResultColourOverlay({ model, result: unsolved, standing: PASSING, quantity: quantity("displacement"), overlayCase: resultOverlayCases(model, unsolved)[0] });
-    expect(overlay.state).toBe("unavailable");
-    expect(resultColourTable(model, overlay)).toBeNull();
-  });
+test("signed member ranges select actual source rows at each member and keep the absolute contours separate",()=>{
+  const index=geometry(fixture(new Map(["a","b","c"].map((id,x)=>[id,{x,y:0,z:0}])),[
+    {id:"ab",kind:"pipe",nodes:{from_node:"a",to_node:"b"}},
+    {id:"bc",kind:"pipe",nodes:{from_node:"b",to_node:"c"}},
+  ]));
+  const moment=(id:string,place:string,n:number|null)=>reading(id,"element_local_bending_moment_y",place,n,"N*m");
+  const rows=[moment("low","ab",-55),moment("high","ab",9),moment("tied","ab",9),
+    moment("gap","bc",null),moment("negative","bc",-1),moment("other","bc",-14)];
+  const data=array("member",rows);
+  const greatest=buildResultColourOverlay(index,data,"station","maximum");
+  assert.equal(greatest.scale,"maximum");
+  assert.equal(greatest.resolution,"member");
+  assert.equal(greatest.lowest?.row.id,"negative");
+  assert.equal(greatest.highest?.row.id,"high");
+  assert.deepEqual(greatest.members.get("ab"),{value:9,position:1,rowId:"high",stations:[]});
+  assert.deepEqual(greatest.members.get("bc"),{value:-1,position:0,rowId:"negative",stations:[]});
+  const least=buildResultColourOverlay(index,data,"member","minimum");
+  assert.equal(least.lowest?.row.id,"low");
+  assert.equal(least.highest?.row.id,"other");
+  assert.deepEqual(least.members.get("ab"),{value:-55,position:0,rowId:"low",stations:[]});
+  assert.deepEqual(least.members.get("bc"),{value:-14,position:1,rowId:"other",stations:[]});
+  const absolute=buildResultColourOverlay(index,data,"member");
+  assert.equal(absolute.members.get("ab")?.value,55);
+  assert.equal(absolute.members.get("bc")?.value,14);
+  assert.equal(buildResultColourOverlay(index,{...data,combine:"magnitude"},"member","maximum").scale,"absolute");
 });
 
-describe("result colour: numerical standing", () => {
-  it("never colours a row the standing withholds: no standing at all", () => {
-    const { model, overlay } = overlayFor("normal-stress-extreme", null as never);
-    expect(overlay.state).toBe("held");
-    expect(overlay.reason).toBe(RESULT_COLOUR_HELD_REASON);
-    expect(overlay.members.size).toBe(0);
-    expect(overlay.noValueCount).toBe(3);
-    expect(overlay.heldRowCount).toBe(3);
-    expect(resultColourTable(model, overlay)).toBeNull();
-  });
-
-  it("never colours when the reader's standing is not eligible, though the case passed", () => {
-    const { overlay } = overlayFor("normal-stress-extreme", healthStanding({ eligible: false, states: { "load:L-1": "checks_passed", "load:L-2": "sensitive" } }));
-    expect(overlay.state).toBe("held");
-    expect(overlay.members.size).toBe(0);
-  });
-
-  it("never colours a row the results table badges other than checks passed", () => {
-    // Eligible with a sensitive case cannot come from the generic reader; the row rule still holds alone.
-    const { overlay } = overlayFor("normal-stress-extreme", healthStanding({ eligible: true, states: { "load:L-1": "sensitive", "load:L-2": "checks_passed" } }));
-    expect(overlay.state).toBe("held");
-    const second = overlayFor("normal-stress-extreme", healthStanding({ eligible: true, states: { "load:L-1": "sensitive", "load:L-2": "checks_passed" } }), standardRows(), 1);
-    expect(second.overlay.state).toBe("available");
-  });
-
-  it("colours a pressure-source result whose recovery standing is eligible: its rows carry no badge", () => {
-    const { overlay } = overlayFor("normal-stress-extreme", healthStanding({ eligible: true, route: "pressure_source", states: { "load:L-1": "sensitive" } }));
-    expect(overlay.state).toBe("available");
-    const held = overlayFor("normal-stress-extreme", healthStanding({ eligible: false, route: "pressure_source", states: { "load:L-1": "sensitive" } }));
-    expect(held.overlay.state).toBe("held");
-  });
+test("signed colour positions cover constant values and the full finite range",()=>{
+  const span=(a:number,b:number)=>buildResultColourOverlay(model,
+    array("node",[reading("1","y","a",a,"mm"),reading("2","y","b",b,"mm")]),"member","maximum");
+  const flat=span(-4,-4);
+  assert.equal(flat.highest?.row.id,"1");
+  assert.equal(flat.lowest?.row.id,"1");
+  assert.equal(flat.members.get("b")?.position,0);
+  for (const result of [span(-Number.MAX_VALUE,Number.MAX_VALUE),span(Number.MIN_VALUE,2*Number.MIN_VALUE)]) {
+    assert.equal(result.members.get("a")?.position,0);
+    assert.equal(result.members.get("b")?.position,1);
+  }
 });
 
-describe("result colour: the drawn colours", () => {
-  it("draws each member at its position on the scale and every other member in the no-value colour", () => {
-    const { model, overlay } = overlayFor("normal-stress-extreme");
-    const table = resultColourTable(model, overlay)!;
-    expect(table.get(entityKey({ type: "pipe", id: "pipe:P-1" }))).toEqual({ light: resultScaleHex("light", 0.5), dark: resultScaleHex("dark", 0.5) });
-    expect(table.get(entityKey({ type: "pipe", id: "pipe:P-2" }))).toEqual({ light: resultScaleHex("light", 1), dark: resultScaleHex("dark", 1) });
-    expect(table.get(entityKey({ type: "pipe", id: "pipe:P-3" }))).toEqual({ light: resultNoValueHex("light"), dark: resultNoValueHex("dark") });
-    expect(table.size).toBe(3);
+test("each listed node and member quantity colours exactly its own places from the selected rows",()=>{
+  for (const [kind,label] of quantities) {
+    const node=kind.startsWith("global_nodal_");
+    const unit=kind.includes("displacement")?"mm":kind.includes("rotation")?"rad":
+      kind.includes("stress")?"MPa":kind.includes("moment")?"N*m":"N";
+    const rows=[reading("low",kind,node?"a":"ab",1,unit),reading("negative",kind,node?"b":"ab",-4,unit)];
+    const input=array(node?"node":"member",rows,label);
+    const before=structuredClone(input);
+    const output=buildResultColourOverlay(model,input,"member");
+    assert.equal(output.highest!.shown,"-4 "+unit);
+    assert.equal(output.label,label);
+    assert.equal(output.unit,unit);
+    const colours=colourTable(output);
+    assert.equal(colours.size,node?2:1);
+    const key=entityKey(node ? {type:"node",id:"b"} : {type:"pipe",id:"ab"});
+    for (const theme of ["light","dark"] as const) {
+      assert.equal(colours.get(key)?.[theme],resultScaleHex(theme,1));
+      if (node) assert.equal(colours.get(entityKey({type:"node",id:"a"}))![theme],resultScaleHex(theme,.25));
+    }
+    assert.deepEqual(input,before);
+  }
+});
+
+test("unavailable locations have no magnitude, and a real zero is still coloured",()=>{
+  const rows=[reading("first","global_nodal_displacement_x","a",0,"mm"),
+    reading("second","global_nodal_displacement_x","b",null,"mm")];
+  const output=buildResultColourOverlay(model,array("node",rows),"member");
+  assert.equal(output.maximum,0);
+  const table=colourTable(output);
+  assert.equal(table.get(entityKey({type:"node",id:"a"}))?.light,resultScaleHex("light",0));
+  assert.equal(table.get(entityKey({type:"node",id:"b"}))?.light,resultNoValueHex("light"));
+  assert.equal(buildResultColourOverlay(model,array("node",[]),"member").state,"unavailable");
+  assert.throws(()=>buildResultColourOverlay(model,array("node",[rows[0],rows[0]]),"member"),/Ambiguous/);
+  assert.throws(()=>buildResultColourOverlay(model,array("node",[rows[0],reading("second","kind","b",2,"in")]),"member"),/common unit/);
+  assert.throws(()=>buildResultColourOverlay(model,array("member",rows),"member"),/Unknown drawing/);
+});
+
+test("opposing, ambiguous and unsigned stations never invent an interpolated sign",()=>{
+  const kind="element_local_axial_force";
+  function at(id:string,value:number,location:string,sign_convention="j-side section action") {
+    return reading(id,kind,"ab",value,"N",{location,sign_convention,basis:"case",component:"Fx",coordinate_system:"local"});
+  }
+  const rows=[at("start",12,"end_i"),at("near",7,"quarter_1"),at("also-near",-4,"quarter_1"),
+    at("unknown",9,"midspan","unstated"),at("zero",0,"quarter_3"),at("end",-8,"end_j")];
+  const data=array("member",rows);
+  const signed=buildResultColourOverlay(model,data,"station");
+  assert.deepEqual(signed.members.get("ab")?.stations.map(s=>s.sign),[1,null,null,0,-1]);
+  assert.equal(signed.signGapIntervalCount,3);
+  const unsigned=buildResultColourOverlay(model,{...data,combine:"magnitude"},"station");
+  assert.equal(unsigned.signGapIntervalCount,0);
+  assert.ok(unsigned.members.get("ab")?.stations.every(s=>!s.signed && s.sign===null));
+  assert.throws(()=>buildResultColourOverlay(model,{...data,place:"support"},"member"),/node or member/);
+  const fitting=geometry({...cantilever(),geometry:{...cantilever().geometry,
+    connections:[{kind:"flange",id:"ab",nodes:{from_node:"a",to_node:"b"}}]}});
+  assert.equal(buildResultColourOverlay(fitting,data,"member").members.get("ab")?.value,12);
+});
+
+test("a row without a station keeps its member maximum but cannot supply a position",()=>{
+  for(const metadata of [undefined,{component:"Axial",location:"governing",basis:"case",
+    coordinate_system:"local",sign_convention:"j-side section action"}]) {
+    const value=reading("peak","element_local_axial_force","ab",-33,"N",metadata);
+    const result=buildResultColourOverlay(model,array("member",[value]),"station");
+    assert.equal(result.members.get("ab")?.value,33);
+    assert.deepEqual(result.members.get("ab")?.stations,[]);
+  }
+});
+
+test("colour choices retain each user-facing quantity and its native array key",()=>{
+  assert.deepEqual(Object.fromEntries(quantities.map(([key,label])=>[label,key])),{
+    "Displacement X":"global_nodal_displacement_x", "Displacement Y":"global_nodal_displacement_y",
+    "Displacement Z":"global_nodal_displacement_z", "Rotation X":"global_nodal_rotation_x",
+    "Rotation Y":"global_nodal_rotation_y","Rotation Z":"global_nodal_rotation_z",
+    "Axial force":"element_local_axial_force","Shear force Y":"element_local_shear_force_y",
+    "Shear force Z":"element_local_shear_force_z","Bending moment Y":"element_local_bending_moment_y",
+    "Bending moment Z":"element_local_bending_moment_z","Torsional moment":"element_local_torsional_moment",
+    "Extreme normal stress":"element_local_normal_stress_extreme","Axial stress":"element_local_axial_normal_stress",
+    "Bending stress Y":"element_local_bending_normal_stress_y","Bending stress Z":"element_local_bending_normal_stress_z",
+    "Torsional shear stress":"element_local_torsional_shear_stress",
   });
+  assert.equal(quantities.length,17);
+});
+
+test("station labels are ordered along the run, with stable governing row identity at tied magnitudes",()=>{
+  const kind="element_local_axial_force";
+  function point(id:string,value:number|null,location:string) {
+    return reading(id,kind,"ab",value,"N",{location,coordinate_system:"local",component:"Fx",
+      basis:"case",sign_convention:"positive value follows the j-side section action"});
+  }
+  const input=array("member",[point("end",-9,"end_j"),point("start",1,"end_i"),
+    point("other",9,"end_j"),point("unavailable",null,"midspan")]);
+  const output=buildResultColourOverlay(model,input,"station");
+  const member=output.members.get("ab")!;
+  assert.equal(member.rowId,"end");
+  assert.deepEqual(member.stations.map(s=>[s.fraction,s.value,s.sign,s.rowId,s.rowIds]),[
+    [0,1,1,"start",["start"]],[.5,null,0,null,["unavailable"]],[1,9,null,"end",["end","other"]],
+  ]);
+  assert.equal(buildResultColourOverlay(model,input,"member").members.get("ab")!.stations.length,0);
+  const first=reading("one",kind,"a",0,"N"),last=reading("two",kind,"b",0,"N");
+  const nodal=buildResultColourOverlay(model,array("node",[first,last]),"station");
+  assert.equal(nodal.lowest?.row.id,"one");
+  assert.equal(nodal.highest?.row.id,"one");
+  assert.equal(nodal.resolution,"member");
+  const high=reading("high",kind,"a",27,"N");
+  assert.equal(buildResultColourOverlay(model,array("node",[high,last]),"member").lowest?.row.id,"two");
+  assert.equal(buildResultColourOverlay(model,array("member",[]),"station").unit,"");
+  assert.throws(()=>buildResultColourOverlay(model,array("node",[first,first]),"member"),
+    {message:"Ambiguous nodal colour at a"});
+  assert.throws(()=>buildResultColourOverlay(model,array("member",[first]),"member"),
+    {message:"Unknown drawing position for one"});
 });

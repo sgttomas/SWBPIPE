@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import { expect, vi } from "./renderer.test.js";
 import {
   applicableRoutingAxes,
   cancelPointerGesture,
@@ -13,24 +14,24 @@ import {
   routingConversionRequests,
   startPointerGesture,
   updatePointerGesture
-} from "./viewportRouting";
+} from "./viewportRouting.js";
 
 describe("viewport routing geometry", () => {
   const anchor = { x: 1.25, y: 2.4, z: -3.5 };
 
-  it.each([
+  for (const [plane, fixedAxis, fixedValue, normal] of [
     ["XY", "z", -3.5, { x: 0, y: 0, z: 1 }],
     ["XZ", "y", 2.4, { x: 0, y: 1, z: 0 }],
     ["YZ", "x", 1.25, { x: 1, y: 0, z: 0 }]
-  ] as const)("defines %s through the From anchor", (plane, fixedAxis, fixedValue, normal) => {
+  ] as const) it(`defines ${plane} through the From anchor`, () => {
     expect(routingPlaneDefinition(plane, anchor)).toEqual({ anchor, fixedAxis, fixedValue, normal, plane });
   });
 
-  it.each([
+  for (const [plane, axes] of [
     ["XY", ["Free", "X", "Y"]],
     ["XZ", ["Free", "X", "Z"]],
     ["YZ", ["Free", "Y", "Z"]]
-  ] as const)("limits %s constraints to its in-plane axes", (plane, axes) => {
+  ] as const) it(`limits ${plane} constraints to its in-plane axes`, () => {
     expect(applicableRoutingAxes(plane)).toEqual(axes);
   });
 
@@ -94,7 +95,7 @@ describe("viewport routing conversion and transient ghosts", () => {
     ], "mm")).toEqual({ x: 3200, y: 2400, z: 0 });
   });
 
-  it.each([
+  for (const [index,[results]] of ([
     [[{ id: "viewport-routing-x", status: "converted", value: 1, unit: "mm" }]],
     [[
       { id: "viewport-routing-x", status: "converted", value: 1, unit: "mm" },
@@ -116,7 +117,7 @@ describe("viewport routing conversion and transient ghosts", () => {
       { id: "viewport-routing-y", status: "converted", value: 2, unit: "mm" },
       { id: "viewport-routing-z", status: "converted", value: 3, unit: "mm" }
     ]]
-  ] as const)("rejects malformed or unavailable engine conversion results %#", (results) => {
+  ] as const).entries()) it(`rejects malformed or unavailable engine conversion results ${index}`, () => {
     expect(convertedRoutingPoint(results as never, "mm")).toBeNull();
   });
 

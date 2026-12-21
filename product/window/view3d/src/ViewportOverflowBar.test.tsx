@@ -1,8 +1,10 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import "./dom.test.js";
+import { cleanup, act, fireEvent, render, screen, within } from "@testing-library/react";
+import {afterEach,describe,it} from "node:test";
+import {expect,vi} from "./renderer.test.js";
 import { type ReactNode, useState } from "react";
-import { ViewportOverflowBar, type ViewportBarGroup } from "./ViewportOverflowBar";
-import type { ObserveSize } from "./viewportSizeWatch";
+import { ViewportOverflowBar, type ViewportBarGroup } from "./ViewportOverflowBar.js";
+import type { ObserveSize } from "./viewportSizeWatch.js";
 
 // jsdom has no layout. The bar's widths are given here as a browser would report them: the bar,
 // each group and More. The fitting rule is what is tested; the drawn layout is the browser run's.
@@ -57,18 +59,29 @@ function Harness({ watchSize }: { watchSize?: ObserveSize } = {}) {
   );
 }
 
+function visible(element: HTMLElement) {
+  for(let part:HTMLElement|null=element;part;part=part.parentElement) {
+    const style = window.getComputedStyle(part);
+    if (part.hidden || style.display==="none" || style.visibility==="hidden" || style.opacity==="0") return false;
+  }
+  return element.isConnected;
+}
+
 function barGroups(): string[] {
   return [...screen.getByTestId("viewport-bar").querySelectorAll<HTMLElement>("[data-bar-group]")].map((element) => element.dataset.barGroup!);
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("the view's bar and its More menu", () => {
   it("creates no ResizeObserver: it watches the bar and its shown groups through the view's watch, once each, for its lifetime", () => {
     installLayout();
     barWidth = 2000;
     const constructed = vi.fn();
-    vi.stubGlobal("ResizeObserver", class { constructor() { constructed(); } observe() {} unobserve() {} disconnect() {} });
+    const original = Object.getOwnPropertyDescriptor(globalThis,"ResizeObserver");
+    Object.defineProperty(globalThis,"ResizeObserver",{configurable:true,value:class {
+      constructor() { constructed(); } observe() {} unobserve() {} disconnect() {}
+    }});
     const callbacks = new Map<Element, () => void>();
     const stops: Element[] = [];
     const watchSize = vi.fn((element: Element, callback: () => void) => {
@@ -91,7 +104,8 @@ describe("the view's bar and its More menu", () => {
       expect(callbacks.size).toBe(0);
       expect(constructed).not.toHaveBeenCalled();
     } finally {
-      vi.unstubAllGlobals();
+      if (original) Object.defineProperty(globalThis,"ResizeObserver",original);
+      else Reflect.deleteProperty(globalThis,"ResizeObserver");
     }
   });
 
@@ -112,11 +126,11 @@ describe("the view's bar and its More menu", () => {
 
     fireEvent.click(screen.getByTestId("viewport-more"));
     const menu = screen.getByTestId("viewport-more-menu");
-    expect(menu).toBeVisible();
+    expect(visible(menu)).toBe(true);
     // The same controls, whole groups, in priority order, then the menu's own Fit group.
     expect([...menu.querySelectorAll<HTMLElement>("[data-menu-group]")].map((element) => element.dataset.menuGroup)).toEqual(["axes", "measure", "fit"]);
-    expect(within(menu).getByRole("combobox", { name: "Element axes" })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Measure" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(menu).getByRole("combobox", { name: "Element axes" }).isConnected).toBe(true);
+    expect(within(menu).getByRole("button", { name: "Measure" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("shows on More how many controls in it are on", () => {
@@ -124,14 +138,14 @@ describe("the view's bar and its More menu", () => {
     barWidth = 620;
     render(<Harness />);
     const more = screen.getByTestId("viewport-more");
-    expect(more).toHaveAccessibleName("More view controls");
+    expect(screen.getByRole("button",{name:"More view controls"})).toBe(more);
     fireEvent.click(more);
-    expect(screen.getByTestId("viewport-more-menu")).toBeVisible();
+    expect(visible(screen.getByTestId("viewport-more-menu"))).toBe(true);
     fireEvent.click(within(screen.getByTestId("viewport-more-menu")).getByTestId("measure"));
     // A toggle leaves the menu open, so its state can be read where it was changed.
-    expect(within(screen.getByTestId("viewport-more-menu")).getByTestId("measure")).toHaveAttribute("aria-pressed", "true");
-    expect(more).toHaveAccessibleName("More view controls, 1 on");
-    expect(screen.getByTestId("viewport-more-count")).toHaveTextContent("1");
+    expect(within(screen.getByTestId("viewport-more-menu")).getByTestId("measure").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button",{name:"More view controls, 1 on"})).toBe(more);
+    expect(screen.getByTestId("viewport-more-count").textContent).toBe("1");
   });
 
   it("closes on Escape, returning focus to More, and on a press outside", () => {
@@ -140,14 +154,14 @@ describe("the view's bar and its More menu", () => {
     render(<><Harness /><button type="button">outside</button></>);
     const more = screen.getByTestId("viewport-more");
     fireEvent.click(more);
-    expect(more).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("viewport-more-menu")).toBeVisible();
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(visible(screen.getByTestId("viewport-more-menu"))).toBe(true);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(screen.queryByTestId("viewport-more-menu")).toBeNull();
-    expect(more).toHaveFocus();
+    expect(more).toBe(document.activeElement);
 
     fireEvent.click(more);
-    expect(screen.getByTestId("viewport-more-menu")).toBeVisible();
+    expect(visible(screen.getByTestId("viewport-more-menu"))).toBe(true);
     fireEvent.pointerDown(screen.getByRole("button", { name: "outside" }));
     expect(screen.queryByTestId("viewport-more-menu")).toBeNull();
   });
@@ -158,9 +172,9 @@ describe("the view's bar and its More menu", () => {
     render(<Harness />);
     fireEvent.click(screen.getByTestId("viewport-more"));
     const menu = screen.getByTestId("viewport-more-menu");
-    expect(menu).toBeVisible();
-    expect(within(menu).getByRole("button", { name: "Hide" })).toBeDisabled();
-    expect(within(menu).getByRole("button", { name: "Hide" })).toHaveAttribute("title", "Select geometry first.");
+    expect(visible(menu)).toBe(true);
+    expect(within(menu).getByRole("button", { name: "Hide" }).matches(":disabled")).toBe(true);
+    expect(within(menu).getByRole("button", { name: "Hide" }).getAttribute("title")).toBe("Select geometry first.");
     act(() => { fireEvent.click(within(menu).getByTestId("fit-visible")); });
     expect(screen.queryByTestId("viewport-more-menu")).toBeNull();
   });

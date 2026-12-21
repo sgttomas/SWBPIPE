@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import {expect} from "./renderer.test.js";
 
-// Vitest runs with the desktop package as its working directory.
-const STYLES = readFileSync(path.join(process.cwd(), "src", "styles.css"), "utf8");
+const STYLES = readFileSync(path.join(process.cwd(), "view.css"), "utf8");
 
 const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
 
@@ -32,11 +32,9 @@ function declarations(block: string): Map<string, string> {
 
 describe("canvas furniture drawn by the stylesheet", () => {
   // The furniture's colours are tokens; a shadow is not a furniture colour and is left alone.
-  // `.viewport-shell` also shares a rule with `.panel`, whose values are the shell lane's; the
-  // shell's own later block overrides them, and only blocks that are the selector's own are read.
-  it.each([".viewport-shell", ".viewport-fallback"])(
-    "%s states no colour literal for its ink, ground or border",
-    (selector) => {
+  for (const selector of [".drawing", ".figure-note"]) it(
+    `${selector} states no colour literal for its ink, ground or border`,
+    () => {
       const blocks = blocksFor(selector);
       expect(blocks.length).toBeGreaterThan(0);
       for (const block of blocks) {
@@ -50,10 +48,10 @@ describe("canvas furniture drawn by the stylesheet", () => {
 
   it("draws the furniture in the requested tokens", () => {
     const all = (selector: string) => declarations(blocksFor(selector).join(";"));
-    expect(all(".viewport-shell").get("background")).toBe("var(--ui-canvas)");
-    expect(all(".viewport-shell").get("border-color")).toBe("var(--ui-divider)");
-    expect(all(".viewport-fallback").get("color")).toBe("var(--ui-muted)");
-    expect(all(".viewport-fallback").get("background")).toBe("var(--ui-canvas)");
+    expect(all(".drawing").get("background")).toBe("var(--ui-canvas)");
+    expect(all(".drawing").get("border-color")).toBe("var(--border-hairline)");
+    expect(all(".figure-note").get("color")).toBe("var(--text-secondary)");
+    expect(all(".figure-note").get("background")).toBe("var(--ui-canvas)");
   });
 
   it("keeps each mirror of the viewport's colours equal to its token, stated once", () => {

@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./renderer.test.js";
 
-// Vitest runs with the desktop package as its working directory.
-const VIEWPORT_DIR = path.join(process.cwd(), "src", "features", "viewport");
+const VIEWPORT_DIR = path.join(process.cwd(), "src");
 const RESOURCE_FILE = "viewportResource.ts";
 
 // A colour literal: a six-digit hexadecimal number, a quoted hash colour of any usual length,

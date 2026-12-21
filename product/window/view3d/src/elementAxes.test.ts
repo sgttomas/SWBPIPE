@@ -2,21 +2,24 @@
 // rotates the bundled invented reference's published element-local end rows with the drawn
 // axes and recovers the solver's own published global end rows (W-7: F = R^T f), member by
 // member, case by case, end by end. The other tests pin the convention's cases.
-import { describe, expect, it } from "vitest";
+import { describe } from "node:test";
+import { expect, testWithPalette as it } from "./renderer.test.js";
 import * as THREE from "three";
-import { loadBundledMechanicsReference } from "../../services/previewService";
-import type { MechanicsResult, PreviewModel, Vec3 } from "../../types";
-import { entityKey } from "../workspace/selectionState";
-import { buildElementAxesView, straightMemberLocalAxes, WITHHELD_REASONS } from "./elementAxes";
-import { unitRatio } from "../../services/unitConversion";
-import kernelCases from "../../test-support/frameKernelOrientationCases.json";
-import { elementAxisArrowMatrices, elementAxisDisplayLength, ELEMENT_AXIS_MAX_LENGTH, instancedElementAxisMeshes } from "./viewportElementAxes";
+import { entityKey, geometry, type Vec3 } from "./geometry.js";
+import { fixture, record } from "./fixture.test.js";
+import { buildElementAxesView, straightMemberLocalAxes, WITHHELD_REASONS } from "./elementAxes.js";
+import kernelCases from "./frameKernelOrientationCases.fixture.json" with { type: "json" };
+import demo from "./memberFrames.fixture.json" with { type: "json" };
+import { elementAxisArrowMatrices, elementAxisDisplayLength, ELEMENT_AXIS_MAX_LENGTH, instancedElementAxisMeshes } from "./viewportElementAxes.js";
 
-type Row = MechanicsResult["results"][number];
+function direction(id:string, axes:Vec3) {
+  return record("pipe",id,Object.fromEntries(Object.entries(axes).map(([key,value])=>["local_y_"+key,{unit:"1",value}])));
+}
 
-function find(rows: readonly Row[], kind: string, pipe: string, end: string, basis: string, component?: string): Row | undefined {
-  return rows.find((row) => row.kind === kind && row.entity_ref === pipe && row.metadata?.location === end &&
-    row.basis_ref?.ref_id === basis && (component === undefined || row.metadata?.component === component));
+function demoView() {
+  return fixture(new Map(Object.entries(demo.points)),demo.members.map(m=>({
+    id:m.id,kind:"pipe",nodes:{from_node:m.from,to_node:m.to},
+  })), demo.members.map(m=>direction(m.id,m.y_reference)));
 }
 
 function rotate(axes: { x: Vec3; y: Vec3; z: Vec3 }, local: [number, number, number]): [number, number, number] {
@@ -38,33 +41,22 @@ function expectAxes(actual: ReturnType<typeof straightMemberLocalAxes>, expected
 
 describe("the local frame is the solver's", () => {
   it("rotates the published local end rows onto the published global end rows of every member", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    const view = buildElementAxesView(model, "local");
+    const model = demoView();
+    const view = buildElementAxesView(geometry(model), model, "local");
     expect(view.withheld.size).toBe(0);
-    const bases = [...new Set(source.results.flatMap((row) => row.basis_ref?.ref_type === "load_case" ? [row.basis_ref.ref_id] : []))];
     let compared = 0;
-    for (const pipe of model.pipe_segments) {
-      const axes = view.triads.get(pipe.id)!;
-      for (const basis of bases) {
-        for (const end of ["end_i", "end_j"]) {
-          const groups = [
-            { local: ["element_local_axial_force", "element_local_shear_force_y", "element_local_shear_force_z"], global: "element_global_end_force_v1", components: ["Fx", "Fy", "Fz"] },
-            { local: ["element_local_torsional_moment", "element_local_bending_moment_y", "element_local_bending_moment_z"], global: "element_global_end_moment_v1", components: ["Mx", "My", "Mz"] }
-          ];
-          for (const group of groups) {
-            const local = group.local.map((kind) => find(source.results, kind, pipe.id, end, basis)?.value);
-            const published = group.components.map((component) => find(source.results, group.global, pipe.id, end, basis, component)?.value);
-            expect(local.every((value) => typeof value === "number"), `${pipe.id} ${basis} ${end} local`).toBe(true);
-            expect(published.every((value) => typeof value === "number"), `${pipe.id} ${basis} ${end} global`).toBe(true);
-            const rotated = rotate(axes, local as [number, number, number]);
-            const scale = Math.max(1, ...published.map((value) => Math.abs(value!)));
-            rotated.forEach((value, index) => expect(Math.abs(value - published[index]!), `${pipe.id} ${basis} ${end} ${group.components[index]}`).toBeLessThanOrEqual(1e-9 * scale));
-            compared += 1;
-          }
-        }
+    for (const member of demo.members) {
+      const axes = view.triads.get(member.id)!;
+      for (const row of member.rows) {
+        const rotated = rotate(axes, row.local as [number,number,number]);
+        const scale = Math.max(1,...row.projected.map(value=>Math.abs(value)));
+        rotated.forEach((value,i)=>expect(Math.abs(value-row.projected[i]),
+          [member.id,row.case,row.end,row.quantity,i].join(" ")).toBeLessThanOrEqual(1e-9*scale));
+        compared++;
       }
     }
-    expect(compared).toBe(model.pipe_segments.length * bases.length * 2 * 2);
+    expect(compared).toBe(32);
+    expect(compared).toBe(demo.members.length * demo.cases.length * 2 * 2);
   });
 
   it("forms x along the member, y from y_reference without its x part, and z = x cross y", () => {
@@ -82,39 +74,26 @@ describe("the local frame is the solver's", () => {
     expectAxes(reversed, { x: { x: -1, y: 0, z: 0 }, y: { x: 0, y: 0, z: 1 }, z: { x: 0, y: 1, z: 0 } });
   });
 
-  it("applies no default orientation and draws no straight triad on a realized curved bend", async () => {
-    const { model } = await loadBundledMechanicsReference();
-    const [first, second, third] = model.pipe_segments;
-    const edited: PreviewModel = {
-      ...model,
-      pipe_segments: model.pipe_segments.map((pipe) =>
-        pipe.id === first.id ? { ...pipe, y_reference: undefined }
-          : pipe.id === second.id ? { ...pipe, y_reference: { x: 0, y: 0, z: 0 } }
-            : pipe),
-      components: [
-        ...(model.components ?? []),
-        { id: "component:invented-arc", label: "Invented arc", kind: "bend", node: third.to, provenance: "invented",
-          geometry: { bend_pipe_ref: third.id }, mechanics_interface: { solver_consumption: "curved_bend_macro_element" } }
-      ]
-    };
-    const local = buildElementAxesView(edited, "local");
-    expect(local.withheld.get(first.id)).toBe(WITHHELD_REASONS.noYReference);
-    expect(local.withheld.get(second.id)).toBe(WITHHELD_REASONS.parallelYReference);
-    expect(local.withheld.get(third.id)).toBe(WITHHELD_REASONS.curvedBend);
-    // A geometry-only bend leaves its span a straight member (the demo's C-110).
-    expect(model.components?.some((component) => component.kind === "bend")).toBe(true);
-    expect(buildElementAxesView(model, "local").withheld.size).toBe(0);
-    // The global frame is the model's axes at every member.
-    const global = buildElementAxesView(edited, "global");
+  it("uses no default orientation and gives a bend no straight triad", () => {
+    const view = fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),
+      ["first","second","bend"].map(id=>({kind:id==="bend"?"bend":"pipe",id,nodes:{from_node:"a",to_node:"b"}})),
+      [direction("second",{x:1,y:0,z:0})]);
+    const index = geometry(view);
+    const local = buildElementAxesView(index,view,"local");
+    expect(local.withheld.get("first")).toBe(WITHHELD_REASONS.noYReference);
+    expect(local.withheld.get("second")).toBe(WITHHELD_REASONS.parallelYReference);
+    expect(local.triads.size).toBe(0);
+    const global = buildElementAxesView(index,view,"global");
     expect(global.withheld.size).toBe(0);
-    expect(global.triads.get(first.id)).toMatchObject({ x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } });
+    expect([...global.triads.keys()]).toEqual(["first","second"]);
+    expect(global.triads.get("first")).toMatchObject({ x:{x:1,y:0,z:0},y:{x:0,y:1,z:0},z:{x:0,y:0,z:1} });
   });
 
-  it("never reads or changes a result", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    const before = structuredClone(source);
-    buildElementAxesView(model, "local");
-    expect(source).toEqual(before);
+  it("never changes its native projection or reference results", () => {
+    const model=demoView();
+    const before = structuredClone({model,demo});
+    buildElementAxesView(geometry(model),model,"local");
+    expect({model,demo}).toEqual(before);
   });
 });
 
@@ -149,19 +128,14 @@ describe("members the kernel would refuse get no triad", () => {
     expect("reason" in straightMemberLocalAxes({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 0 }, { x: 0, y: 0, z: 1 })).toBe(false);
   });
 
-  it("measures the member in metres, as the kernel sees it", async () => {
-    const { model } = await loadBundledMechanicsReference();
-    const [first] = model.pipe_segments;
-    const tiny = (unit: string): PreviewModel => ({
-      ...model,
-      project: { ...model.project, units: { ...model.project.units, length: unit } },
-      nodes: model.nodes.map((node) => node.id === first.to ? { ...node, position: { x: 5e-10, y: 0, z: 0 } } : node.id === first.from ? { ...node, position: { x: 0, y: 0, z: 0 } } : node),
-      pipe_segments: model.pipe_segments.map((pipe) => pipe.id === first.id ? { ...pipe, y_reference: { x: 0, y: 0, z: 1 } } : pipe)
-    });
-    // 5e-10 m is a member to the kernel; 5e-10 mm is 5e-13 m, which it refuses.
-    expect(buildElementAxesView(tiny("m"), "local").triads.has(first.id)).toBe(true);
-    expect(buildElementAxesView(tiny("mm"), "local").withheld.get(first.id)).toBe(WITHHELD_REASONS.zeroLength);
-    expect(buildElementAxesView(tiny("furlong"), "local").withheld.get(first.id)).toBe(WITHHELD_REASONS.noLengthUnit);
+  it("measures the member in native metres", () => {
+    const local = (x:number) => {
+      const view=fixture(new Map([["i",{x:0,y:0,z:0}],["j",{x,y:0,z:0}]]),
+        [{id:"span",kind:"pipe",nodes:{from_node:"i",to_node:"j"}}], [direction("span",{x:0,y:0,z:1})]);
+      return buildElementAxesView(geometry(view),view,"local");
+    };
+    expect(local(5e-10).triads.has("span")).toBe(true);
+    expect(local(5e-13).withheld.get("span")).toBe(WITHHELD_REASONS.zeroLength);
   });
 
   it("refuses a non-finite y_reference", () => {
@@ -182,11 +156,7 @@ describe("the drawn frame equals the compiled kernel's", () => {
     const cases = (kernelCases as { cases: KernelCase[] }).cases;
     expect(cases).toHaveLength(48);
     for (const item of cases) {
-      const ratio = unitRatio(item.unit, "m")!;
-      // The view converts as the units engine does.
-      expect(item.from.map((value) => value * ratio), `${item.id} from`).toEqual(item.metres[0]);
-      expect(item.to.map((value) => value * ratio), `${item.id} to`).toEqual(item.metres[1]);
-      const axes = straightMemberLocalAxes(vec(item.from), vec(item.to), vec(item.y_reference), ratio);
+      const axes = straightMemberLocalAxes(vec(item.metres[0]),vec(item.metres[1]),vec(item.y_reference));
       expect("reason" in axes, `${item.id} refused`).toBe(!item.accepted);
       if (item.accepted && !("reason" in axes)) {
         [axes.x, axes.y, axes.z].forEach((axis, row) => (["x", "y", "z"] as const).forEach((component, column) =>

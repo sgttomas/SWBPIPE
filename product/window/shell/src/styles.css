@@ -1,5 +1,6 @@
 @import "./generated/tokens.css";
 @import "@swbpipe/tables/layout.css";
+@import "@swbpipe/view3d/view.css";
 
 :root {
   font: var(--type-size-body)/var(--type-lineHeight-body) var(--font-ui);

@@ -7,12 +7,12 @@
 // and not registered for selection; the member's own tube stays underneath, unchanged.
 
 import * as THREE from "three";
-import type { PreviewModel, Vec3 } from "../../types";
-import { entityKey, type EntityKey } from "../workspace/selectionState";
-import { type ResultColourOverlay } from "./resultColourOverlay";
-import { contourRings, type ContourRing } from "./resultContour";
-import { createFigureMaterial } from "./viewportFigureMaterial";
-import { resultNoValueHex, resultScaleHex, viewportRoleHex, type ViewportPaletteTheme } from "./viewportPalette";
+import type { GeometryIndex, Vec3 } from "./geometry.js";
+import { entityKey, type EntityKey } from "./geometry.js";
+import { type ResultColourOverlay } from "./resultColourOverlay.js";
+import { contourRings, type ContourRing } from "./resultContour.js";
+import { createFigureMaterial } from "./viewportFigureMaterial.js";
+import { resultNoValueHex, resultScaleHex, viewportRoleHex, type ViewportPaletteTheme } from "./viewportPalette.js";
 
 /** The sleeve's radius over the member's tube radius: wide enough that its inscribed polygon
  * clears the tube's ten-sided circumcircle, so the sleeve hides the tube along its length. */
@@ -45,7 +45,7 @@ export type ContourMeshMember = Readonly<{
 /** The members drawn along their length: those with two or more stated stations and a drawable
  * axis, minus `excluded` (hidden or dimmed members, which keep their own tube's presentation). */
 export function contourMeshMembers(
-  model: PreviewModel,
+  model: GeometryIndex,
   overlay: ResultColourOverlay | null,
   options: {
     nodes: ReadonlyMap<string, Readonly<Vec3>>;
@@ -57,7 +57,7 @@ export function contourMeshMembers(
 ): Map<EntityKey, ContourMeshMember> {
   const members = new Map<EntityKey, ContourMeshMember>();
   if (!overlay || overlay.state !== "available" || overlay.resolution !== "station" || overlay.maximum === null) return members;
-  for (const pipe of model.pipe_segments) {
+  for (const pipe of model.members) {
     const member = overlay.members.get(pipe.id);
     const key = entityKey({ type: "pipe", id: pipe.id });
     if (!member || member.stations.length < 2 || options.excluded?.has(key)) continue;

@@ -7,15 +7,15 @@
 // never per frame.
 
 import * as THREE from "three";
-import type { Vec3 } from "../../types";
-import type { EntityKey } from "../workspace/selectionState";
-import { createFigureMaterial } from "./viewportFigureMaterial";
-import { registerInstancedRolePresentation } from "./viewportResource";
-import { instancedRotationGlyphMeshes, type RotationGlyphPlacement } from "./viewportRotationGlyph";
+import type { Vec3 } from "./geometry.js";
+import type { EntityKey } from "./geometry.js";
+import { createFigureMaterial } from "./viewportFigureMaterial.js";
+import { registerInstancedRolePresentation } from "./viewportResource.js";
+import { instancedRotationGlyphMeshes, type RotationGlyphPlacement } from "./viewportRotationGlyph.js";
 
 export type ReactionArrowPlacement = Readonly<{
   ownerKey: EntityKey;
-  /** The support's node in render-local coordinates. */
+  // Why: The local anchor moves along the line of action to clear the support symbol.
   anchor: Vec3;
   /** Unit direction of the vector in global (and render-local) axes. */
   direction: Vec3;

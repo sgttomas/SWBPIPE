@@ -1,74 +1,84 @@
-import { describe, expect, it } from "vitest";
-import type { MechanicsResult } from "../../types";
-import { buildDeformationOverlay } from "./deformationOverlay";
-import { ABSOLUTE_SUM_SIGN, OPERATING_MINUS_SUSTAINED_SIGN, SRSS_SIGN, combinationNotes, declaredDifferenceNote, derivedRowNote, isOneSolvedState } from "./resultColourOverlay";
-import { navigatorCases } from "../results/resultsNavigator";
-import { overlayModel, overlayResult, row } from "../../test-support/resultOverlayFixtures";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { ViewArray, ViewReading } from "@swbpipe/app";
+import { array, cantilever, components, readings, record } from "./fixture.test.js";
+import { displacementKinds, reactionKind, readArrays, type ViewHost, verifyArray } from "./arraySource.js";
+import { geometry } from "./geometry.js";
+import { buildDeformationOverlay } from "./deformationOverlay.js";
+import { buildReactionOverlay } from "./reactionOverlay.js";
 
-// RT-A4 review r1 P4: a combination row that is not one
-// solved state is recognized by its sign convention and its basis_ref to a combination, not only by its basis
-// token. All rows are invented display inputs; no engineering result is asserted.
+const kinds=[...displacementKinds,reactionKind];
+const linear="positive value follows explicit user linear combination of matching source result sign conventions";
+const combined={ref_type:"combination",ref_id:"C"};
 
-type Row = MechanicsResult["results"][number];
-const comb = (id: string) => ({ ref_type: "combination", ref_id: id }) as Row["basis_ref"];
-const STRESS = { component: "axial_normal_stress", coordinate_system: "element_local", location: "midspan" };
+function supplied(method:string,swap=false) {
+  const view=cantilever([
+    record("case","cold"),
+    record("combination","C",{method}),
+    record("term","first",{combination:"C",operand:"tip-load",factor:{unit:"1",value:1}}),
+    record("term","second",{combination:"C",operand:"cold",factor:{unit:"1",value:-1}}),
+  ]);
+  const base=readings(view);
+  const host:ViewHost={offered:new Map(),async send(_,raw) {
+    const {basis,kind}=JSON.parse(raw);
+    const source=base.arrays.get(kind)!;
+    const entries=source.entries.map(({row,...entry},i)=>{
+      const combinedRow=basis.ref_type==="combination";
+      const refs=["tip-load","cold"].map((prefix,n)=>prefix+"/"+(swap && i===0 && n===1 ? "wrong" : row.id));
+      const metadata=combinedRow ? {...row.metadata!,
+        basis:method==="algebraic"?"explicit_user_linear_combination":"explicit_user_"+method,
+        sign_convention:method==="algebraic"?linear:"magnitude only"} : row.metadata;
+      if (basis.ref_id==="cold") return {...entry,si_value:0,shown:"0 "+row.unit,si_shown:"0 "+entry.si_unit,
+        row:{...row,value:0,id:"cold/"+row.id,basis_ref:basis}};
+      return {...entry,row:{...row,id:basis.ref_id+"/"+row.id,basis_ref:basis,metadata,
+        source_result_refs:combinedRow?refs:[]}};
+    });
+    return {...source,entries};
+  }};
+  return {host,view,index:geometry(view)};
+}
 
-describe("derived combination rows", () => {
-  it("recognizes an exact-route SRSS stress row that keeps its operand rows' basis", () => {
-    const stress = row("s", "element_local_axial_normal_stress", "pipe:P-1", 3, "Pa", { basis_ref: comb("comb:SRSS"),
-      metadata: { ...STRESS, basis: "recovered_from_open_mechanics_stress_components; section_basis=nominal_section", sign_convention: SRSS_SIGN } });
-    expect(derivedRowNote(stress)).toBe("SRSS, unsigned");
-    expect(isOneSolvedState(stress)).toBe(false);
-    const abs = { ...stress, metadata: { ...stress.metadata!, sign_convention: ABSOLUTE_SUM_SIGN } };
-    expect(derivedRowNote(abs)).toBe("absolute sum, unsigned");
-    // The same sign text on a load case's row states no combination: it is not taken as one.
-    expect(derivedRowNote({ ...stress, basis_ref: { ref_type: "load_case", ref_id: "load:L-1" } })).toBeNull();
-  });
-
-  it("recognizes the derivation metadata of an unsigned combination's displacement magnitude", () => {
-    const magnitude = row("m", "displacement_magnitude", "node:B", 2, "mm", { basis_ref: comb("comb:SRSS"),
-      metadata: { component: "displacement_magnitude", coordinate_system: "global", location: "node", basis: "explicit_user_srss", sign_convention: SRSS_SIGN } });
-    expect(derivedRowNote(magnitude)).toBe("SRSS, unsigned");
-  });
-
-  it("gives a combination row that states no derivation its combination's note", () => {
-    // A flat range envelope's displacement magnitude carries no metadata (V-8); a sibling row states the envelope.
-    const bare = row("m", "displacement_magnitude", "node:B", 9, "mm", { basis_ref: comb("comb:ENV") });
-    const sibling = row("ux", "global_nodal_displacement_x", "node:B", 9, "mm", { basis_ref: comb("comb:ENV"),
-      metadata: { component: "nodal_displacement_x", coordinate_system: "global", location: "node", basis: "explicit_user_range_envelope",
-        sign_convention: "value is the max_abs mode-selected source result across explicit user range-envelope operands and keeps that source result sign convention" } });
-    const rows = [bare, sibling];
-    expect(derivedRowNote(bare)).toBeNull();
-    expect(combinationNotes(rows).get("combination:comb:ENV")).toBe("range envelope");
-    expect(isOneSolvedState(bare, rows)).toBe(false);
-    expect(isOneSolvedState(row("c", "displacement_magnitude", "node:B", 1, "mm"), rows)).toBe(true);
-  });
-
-  it("never draws an SRSS displacement magnitude as the deformed shape of its case", () => {
-    const model = overlayModel();
-    const rows: Row[] = [
-      row("m1", "displacement_magnitude", "node:B", 1, "mm"),
-      row("m2", "displacement_magnitude", "node:B", 5, "mm", { basis_ref: comb("comb:SRSS"),
-        metadata: { component: "displacement_magnitude", coordinate_system: "global", location: "node", basis: "explicit_user_srss", sign_convention: SRSS_SIGN } }),
-      row("ux", "global_nodal_displacement_x", "node:B", 5, "mm", { basis_ref: comb("comb:SRSS"),
-        metadata: { component: "nodal_displacement_x", coordinate_system: "global", location: "node", basis: "explicit_user_srss", sign_convention: SRSS_SIGN } })
-    ];
-    const overlay = buildDeformationOverlay(model, overlayResult(rows), { basisKey: "combination:comb:SRSS" });
-    expect(overlay.state).not.toBe("available");
-  });
+test("a signed combination keeps both factors and the source of each component", async()=>{
+  const {host,view,index}=supplied("algebraic");
+  const source=await readArrays(host,view,combined,view.revision,kinds);
+  assert.deepEqual(source.operands?.map(o=>[o.id,o.factor]),[["tip-load",1],["cold",-1]]);
+  assert.equal(buildDeformationOverlay(index,source).state,"available");
+  assert.deepEqual(buildReactionOverlay(index,source).forces.get("fixed")?.components,{x:0,y:-1000,z:400});
+  assert.equal(source.operands?.[1].rows.get("cold/fixed-Fx")?.row.basis_ref?.ref_id,"cold");
 });
 
-describe("operating-case slice 1b: a declared operating comparison", () => {
-  const declared = { kind: "global_nodal_displacement_x", value: 1, unit: "mm", entity_ref: "node:b", id: "result:combination:d",
-    basis_ref: { ref_type: "combination", ref_id: "comb:o-s" },
-    metadata: { component: "ux", coordinate_system: "global", location: "node", basis: "explicit_user_result_state_subtraction", sign_convention: OPERATING_MINUS_SUSTAINED_SIGN } } as unknown as Row;
-  it("is drawn as a plain subtraction is, and named in the navigator", () => {
-    expect(derivedRowNote(declared)).toBeNull();
-    expect(isOneSolvedState(declared, [declared])).toBe(true);
-    expect(declaredDifferenceNote(declared)).toBe("operating minus sustained difference");
-    expect(navigatorCases([declared]).map((c) => c.label)).toEqual(["Combination comb:o-s (operating minus sustained difference)"]);
-    const plain = { ...declared, metadata: { ...declared.metadata, sign_convention: "positive value follows explicit user result-state subtraction (minuend minus subtrahend) of matching source result sign conventions; a signed difference of solved states, not an equilibrium state" } } as Row;
-    expect(declaredDifferenceNote(plain)).toBeNull();
-    expect(navigatorCases([plain]).map((c) => c.label)).toEqual(["Combination comb:o-s"]);
-  });
+test("unsigned and mixed sources keep their readings and cannot supply a shape or an invented load", async()=>{
+  for (const method of ["algebraic","srss","absolute"]) {
+    const {host,view,index}=supplied(method,true);
+    const source=await readArrays(host,view,combined,view.revision,kinds);
+    const shape=buildDeformationOverlay(index,source);
+    assert.equal(shape.state,"unavailable");
+    assert.equal(shape.readings.get("b")?.length,3);
+    const loads=buildReactionOverlay(index,source);
+    assert.equal(loads.readings.get("fixed")?.components.size,6);
+    assert.equal(loads.forces.size,0);
+    if (method!=="algebraic") assert.equal(loads.moments.size,0);
+  }
+});
+
+test("array identity, ordinal, case, missing status, unit and row provenance stay bound to one solve",()=>{
+  const source=readings();
+  const data=source.arrays.get(reactionKind)!;
+  const check=(value:ViewArray)=>verifyArray(value,reactionKind,source.view,source.basis);
+  check(data);
+  for(const delta of [{solve:"other"},{revision:999},{state:"other"}]) {
+    assert.throws(()=>check({...data,identity:{...data.identity,...delta}}),/another solve/);
+  }
+  assert.throws(()=>check({...data,current:false}),/another solve/);
+  const row=data.entries[0];
+  for (const wrong of [{...row.row,kind:"other"},{...row.row,basis_ref:combined},{...row.row,id:""}]) {
+    assert.throws(()=>check({...data,entries:[{...row,row:wrong}]}),/Unexpected/);
+  }
+  const repeat=(e:ViewReading)=>check({...data,entries:[row,e]});
+  assert.throws(()=>repeat({...row,ordinal:1}),/Unexpected/);
+  assert.throws(()=>repeat({...data.entries[1],ordinal:0}),/Unexpected/);
+  assert.throws(()=>check({...data,entries:[{...row,si_value:NaN}]}),/Incomplete/);
+  const [missing]=components("fixed",[null]);
+  check(array("support",[missing]));
+  assert.throws(()=>check(array("support",[{...missing,shown:"0 N"}])),/absent/);
 });

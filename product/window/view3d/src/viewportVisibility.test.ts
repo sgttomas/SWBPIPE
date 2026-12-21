@@ -1,17 +1,18 @@
-import { describe, expect, it } from "vitest";
-import type { EntityRef, PreviewModel } from "../../types";
-import { buildModelIndex } from "../workspace/modelIndex";
-import { entityKey, type EntityKey } from "../workspace/selectionState";
-import { deriveViewportVisibility } from "./viewportVisibility";
+import { describe, it } from "node:test";
+import { expect, vi } from "./renderer.test.js";
+import type { EntityRef } from "./geometry.js";
+import { pickingIndex, type PickingFixture } from "./fixture.test.js";
+import { entityKey, type EntityKey } from "./geometry.js";
+import { deriveViewportVisibility } from "./viewportVisibility.js";
 
-const key = (type: EntityRef["type"], id: string) => entityKey({ type, id });
+const key = (type: EntityRef["type"] | "project", id: string) => entityKey({ type, id });
 const n = key("node", "n");
 const end = key("node", "end");
 const pipe = key("pipe", "p");
 const support = key("support", "s");
 const component = key("component", "c");
 
-function fixture(): PreviewModel {
+function fixture(): PickingFixture {
   return {
     schema_version: "test", document_kind: "test", data_boundary: {},
     project: { id: "project", name: "Visibility", description: "", units: { length: "m" } },
@@ -27,7 +28,7 @@ function fixture(): PreviewModel {
   };
 }
 
-const indexFor = (model = fixture()) => buildModelIndex(model, 1, 1);
+const indexFor = (model = fixture()) => pickingIndex(model, 1);
 
 describe("viewport visibility projection", () => {
   it("distinguishes inactive isolation from an active empty snapshot", () => {

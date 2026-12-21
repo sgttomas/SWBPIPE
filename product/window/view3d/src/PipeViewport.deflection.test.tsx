@@ -1,190 +1,78 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { DisplayUnitsProvider } from "../display-units";
-import { loadBundledMechanicsReference } from "../../services/previewService";
-import type { MechanicsResult, PreviewModel } from "../../types";
-import { PipeViewport } from "./PipeViewport";
-import { DeflectedShapeControls } from "./DeflectedShapeControls";
-import { buildDeformationOverlay } from "./deformationOverlay";
+import {test,enter,open,show} from "./drawingUI.test.js";
+import assert from "node:assert/strict";
+import { fireEvent, screen } from "@testing-library/react";
+import {testHost} from "./fixture.test.js";
 
-// The deflected-shape controls (A5) over the bundled invented reference. jsdom has no WebGL, so
-// the drawn shape is covered by `deflectedShape.test.ts` (positions, phase and the ghost's dim
-// batches); this file covers the controls, their keyboard use, the on-canvas factor and the
-// readout, and that none of it changes the model or the result.
-
-function mount(model: PreviewModel, result: MechanicsResult | null) {
-  return render(
-    <DisplayUnitsProvider>
-      <PipeViewport model={model} result={result} selection={{ type: "project", id: model.project.id }} onSelect={vi.fn()} />
-    </DisplayUnitsProvider>
-  );
-}
-
-const byId = (id: string) => screen.getByTestId(id);
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+test("factor, phase and ghost are presentation only and cannot alter the native readings",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  assert.ok(screen.queryByLabelText("Magnification factor")===null);
+  await show();
+  const count=calls.length;
+  const field=screen.getByLabelText("Magnification factor");
+  enter("Magnification factor","-4");
+  fireEvent.keyDown(field,{key:"Enter"});
+  assert.ok(screen.getByText("Enter a positive number."));
+  enter("Magnification factor","250");
+  fireEvent.keyDown(field,{key:"Enter"});
+  enter("Deflection fraction","12");
+  assert.ok(screen.getByText("load_case:tip-load · ×125"));
+  fireEvent.click(screen.getByLabelText("Dim original geometry"));
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.4 mm");
+  assert.equal(calls.length,count);
 });
 
-describe("PipeViewport deflected-shape controls", () => {
-  it("offers none without a result", async () => {
-    const { model } = await loadBundledMechanicsReference();
-    mount(model, null);
-    expect(screen.queryByTestId("viewport-deflection-controls")).toBeNull();
-    expect(screen.queryByTestId("viewport-deflection-label")).toBeNull();
-  });
-
-  it("starts on the normalized governing drawing, with the factor and animation unavailable", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    mount(model, source);
-    expect(byId("viewport-deformation-status").querySelector("summary")).toHaveTextContent("Deformation · normalized");
-    expect(byId("viewport-deflection-label")).toHaveTextContent("Deformed · normalized, not to scale · governing case per node");
-    expect(byId("viewport-deflection-case")).toHaveValue("");
-    expect(byId("viewport-deflection-factor")).toBeDisabled();
-    expect(byId("toggle-viewport-deflection-animation")).toBeDisabled();
-    expect(byId("viewport-deflection-phase")).toBeDisabled();
-    expect(byId("viewport-deflection-reason")).toHaveTextContent("choose one case to set a factor");
-  });
-
-  it("sets the factor for one case from the keyboard and states it on the canvas", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    const modelBefore = structuredClone(model);
-    const resultBefore = structuredClone(source);
-    mount(model, source);
-
-    const caseSelect = byId("viewport-deflection-case");
-    caseSelect.focus();
-    expect(document.activeElement).toBe(caseSelect);
-    fireEvent.change(caseSelect, { target: { value: "load_case:load:L-100" } });
-
-    const field = byId("viewport-deflection-factor") as HTMLInputElement;
-    expect(field).toBeEnabled();
-    const defaultFactor = Number(field.value);
-    expect(defaultFactor).toBeGreaterThan(0);
-    expect(byId("viewport-deflection-label")).toHaveTextContent(`Deformed ×${field.value} (default) · `);
-    expect(byId("viewport-deflection-label")).toHaveTextContent("(load:L-100)");
-    expect(byId("viewport-deformation-status").querySelector("summary")).toHaveTextContent(`Deformation · ×${field.value}`);
-    expect(byId("viewport-deformation-boundary")).toHaveTextContent(`factor=${field.value}`);
-    expect(byId("viewport-deformation-boundary")).toHaveTextContent("case=load_case:load:L-100");
-    expect(byId("viewport-deflection-factor-default")).toBeDisabled();
-
-    field.focus();
-    fireEvent.change(field, { target: { value: "200" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(byId("viewport-deflection-label")).toHaveTextContent("Deformed ×200 · ");
-    expect(byId("viewport-deformation-boundary")).toHaveTextContent("factor=200");
-
-    fireEvent.change(field, { target: { value: "-3" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Enter a positive number.");
-    expect(byId("viewport-deflection-label")).toHaveTextContent("Deformed ×200 · ");
-    fireEvent.keyDown(field, { key: "Escape" });
-    expect(field).toHaveValue("200");
-    expect(screen.queryByRole("alert")).toBeNull();
-
-    fireEvent.click(byId("viewport-deflection-factor-up"));
-    expect(field).toHaveValue("500");
-    fireEvent.click(byId("viewport-deflection-factor-down"));
-    fireEvent.click(byId("viewport-deflection-factor-down"));
-    expect(field).toHaveValue("100");
-    fireEvent.click(byId("viewport-deflection-factor-default"));
-    expect(Number(field.value)).toBe(defaultFactor);
-
-    // The readout is the emitted maximum, whatever the factor.
-    expect(byId("viewport-deformation-summary")).toHaveTextContent(/max=/u);
-    fireEvent.change(caseSelect, { target: { value: "" } });
-    expect(byId("viewport-deflection-label")).toHaveTextContent("normalized");
-    expect(model).toEqual(modelBefore);
-    expect(source).toEqual(resultBefore);
-  });
-
-  it("toggles the undeformed ghost, steps the phase and animates only while asked", async () => {
-    vi.useFakeTimers();
-    const { model, source } = await loadBundledMechanicsReference();
-    mount(model, source);
-    const ghost = byId("toggle-viewport-undeformed-ghost");
-    expect(ghost).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(ghost);
-    expect(ghost).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.change(byId("viewport-deflection-case"), { target: { value: "load_case:load:L-200" } });
-    const phase = byId("viewport-deflection-phase");
-    expect(phase).toHaveValue("24");
-    const stated = Number((byId("viewport-deflection-factor") as HTMLInputElement).value);
-    fireEvent.change(phase, { target: { value: "6" } });
-    expect(phase).toHaveValue("6");
-    expect(phase).toHaveAttribute("aria-valuetext", "25% of the deflection");
-    // Review r1 (#1667): the canvas and the summary state the magnification drawn at this phase.
-    expect(byId("viewport-deflection-label")).toHaveTextContent(`Deformed ×${stated / 4}, 25% of ×${stated} (default) · `);
-    expect(byId("viewport-deformation-status").querySelector("summary")).toHaveTextContent(`Deformation · ×${stated / 4}`);
-    expect(byId("viewport-deformation-boundary")).toHaveTextContent("phase=0.25");
-
-    const animate = byId("toggle-viewport-deflection-animation");
-    fireEvent.click(animate);
-    expect(animate).toHaveAttribute("aria-pressed", "true");
-    expect(animate).toHaveTextContent("Stop animation");
-    const seen = new Set<string>();
-    for (let step = 0; step < 24; step += 1) {
-      act(() => { vi.advanceTimersByTime(100); });
-      seen.add((phase as HTMLInputElement).value);
-    }
-    expect(seen.size).toBeGreaterThan(1);
-    fireEvent.click(animate);
-    expect(animate).toHaveAttribute("aria-pressed", "false");
-    expect(phase).toHaveValue("24");
-    const settled = (phase as HTMLInputElement).value;
-    act(() => { vi.advanceTimersByTime(1000); });
-    expect(phase).toHaveValue(settled);
-  });
-
-  it("follows a reduced-motion preference: the phase steps by hand and nothing animates", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("prefers-reduced-motion"), media: query,
-      addEventListener: () => {}, removeEventListener: () => {}
-    }));
-    const { model, source } = await loadBundledMechanicsReference();
-    mount(model, source);
-    fireEvent.change(byId("viewport-deflection-case"), { target: { value: "load_case:load:L-100" } });
-    expect(byId("toggle-viewport-deflection-animation")).toBeDisabled();
-    expect(byId("viewport-deflection-phase")).toBeEnabled();
-  });
+test("step, reset, escape and blur only affect the displayed scale",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  await show();
+  const before=calls.length;
+  const field=screen.getByLabelText("Magnification factor") as HTMLInputElement;
+  const original=Number(field.value);
+  const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  enter("Magnification factor","NaN");
+  fireEvent.blur(field);
+  assert.equal(field.getAttribute("aria-invalid"),"true");
+  fireEvent.keyDown(field,{key:"Escape"});
+  assert.equal(Number(field.value),original);
+  assert.equal(field.getAttribute("aria-invalid"),"false");
+  click("Larger magnification factor");
+  assert.ok(Number(field.value)>original);
+  click("Smaller magnification factor");
+  assert.equal(Number(field.value),original);
+  enter("Magnification factor","75");
+  fireEvent.blur(field);
+  assert.equal(field.value,"75");
+  click("Auto scale");
+  assert.equal(Number(field.value),original);
+  const units=screen.getAllByLabelText("SI values")[0];
+  fireEvent.click(units);
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.0004 m");
+  assert.equal(screen.getByLabelText("3D UZ").textContent,"-0.0001 m");
+  fireEvent.click(units);
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.4 mm");
+  assert.equal(calls.length,before);
 });
 
-describe("deflected-shape controls without a default factor (review r1, #1667)", () => {
-  it("say why a zero-extent model has no default and still take a factor from the keyboard", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    const deformation = buildDeformationOverlay(model, source, {
-      basisKey: "load_case:load:L-100", scale: { mode: "factor", factor: null }, modelLengthUnit: "m", modelExtent: 0
-    });
-    const onFactorChange = vi.fn();
-    render(
-      <DeflectedShapeControls cases={[]} caseKey="load_case:load:L-100" onCaseChange={vi.fn()} deformation={deformation}
-        onFactorChange={onFactorChange} ghost={false} onGhostChange={vi.fn()} playing={false} onPlayingChange={vi.fn()}
-        phase={1} onPhaseChange={vi.fn()} reducedMotion={false} />
-    );
-    expect(byId("viewport-deflection-reason")).toHaveTextContent("no positive extent (for example a single node)");
-    const field = byId("viewport-deflection-factor");
-    expect(field).toBeEnabled();
-    expect(byId("viewport-deflection-factor-up")).toBeDisabled();
-    fireEvent.change(field, { target: { value: "20" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(onFactorChange).toHaveBeenCalledWith(20);
-  });
-});
-
-describe("the popover explanation at a partial phase (review r2, #1667)", () => {
-  it("states the drawing at phase zero, not the stated factor", async () => {
-    const { model, source } = await loadBundledMechanicsReference();
-    mount(model, source);
-    fireEvent.change(byId("viewport-deflection-case"), { target: { value: "load_case:load:L-100" } });
-    const field = byId("viewport-deflection-factor");
-    fireEvent.change(field, { target: { value: "100" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    fireEvent.change(byId("viewport-deflection-phase"), { target: { value: "0" } });
-    expect(byId("viewport-deflection-label")).toHaveTextContent("Deformed ×0, 0% of ×100 · ");
-    expect(byId("viewport-deformation-status").querySelector("summary")).toHaveTextContent("Deformation · ×0");
-    expect(byId("viewport-deflection-reason")).not.toHaveTextContent("Displacements are drawn at ×100");
-    expect(byId("viewport-deflection-reason")).toHaveTextContent("Displacements are drawn at ×0 their physical length in model units, 0% of the stated ×100.");
-  });
+test("zero refuses, unity resets the alert, and the phase and ghost controls state the change",async()=>{
+  await open();
+  await show();
+  const factor=screen.getByLabelText("Magnification factor");
+  assert.ok(!screen.queryByRole("alert"));
+  enter("Magnification factor","0");
+  fireEvent.keyDown(factor,{key:"Enter"});
+  assert.equal(screen.getByRole("alert").textContent,"Enter a positive number.");
+  enter("Magnification factor","1");
+  fireEvent.keyDown(factor,{key:"Enter"});
+  assert.ok(!screen.queryByRole("alert"));
+  assert.ok(screen.getByText("load_case:tip-load · ×1"));
+  const phase=screen.getByLabelText("Deflection fraction") as HTMLInputElement;
+  assert.deepEqual([phase.min,phase.max,phase.value],["0","24","24"]);
+  enter("Deflection fraction","6");
+  assert.equal(phase.value,"6");
+  assert.ok(screen.getByText("Deflection 25%"));
+  const dim=screen.getByLabelText("Dim original geometry") as HTMLInputElement;
+  assert.equal(dim.checked,true);
+  fireEvent.click(dim);
+  assert.equal(dim.checked,false);
 });

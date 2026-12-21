@@ -1,22 +1,17 @@
-// The contour's numbers display (survey item A4): the stated
-// values drawn on the canvas in place of colours, at their stations, in the legend's display unit.
-// At most `CONTOUR_VALUE_LABEL_BUDGET` numbers, largest first; a number that would overlap one
-// already placed, or that is outside the view, is not drawn. Placed after each main render through
-// the resource's overlay label slot, so orbiting moves them with the figure. Display only.
-
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
-import type { Vec3 } from "../../types";
-import { useDisplayQuantity } from "../display-units";
-import { formatLegendNumber } from "./ResultOverlayLegend";
-import type { ResultOverlayDimension } from "./resultColourOverlay";
-import type { ContourValueLabel } from "./resultContour";
-import type { ViewportResource } from "./viewportResource";
+import type { SelectionKey } from "@swbpipe/app";
+import { below, entityKey, selectionKeys, type EntityKey, type GeometryIndex, type Vec3 } from "./geometry.js";
+import { authoredToLocal, prioritizedLabelKeys } from "./viewportSelection.js";
+import { layoutLabels, type LabelCandidate } from "./viewportLabelLayout.js";
+import { profileObstacle } from "./reactionLeaders.js";
+import type { ViewportResource } from "./viewportResource.js";
+import type { Overlays } from "./layers.js";
+import type { ContourValueLabel } from "./resultContour.js";
+import { shown, type VectorComponent } from "./arraySource.js";
 
 export type ResultValueLabelAnchor = Readonly<{ label: ContourValueLabel; position: Readonly<Vec3> }>;
 
-/** Where each label's anchor is in the drawing: along its member from the From node, in the
- * drawing's local coordinates. A label whose member has no drawable axis is left out. */
 export function resultValueLabelAnchors(
   labels: readonly ContourValueLabel[],
   members: ReadonlyMap<string, Readonly<{ from: Readonly<Vec3>; to: Readonly<Vec3> }>>
@@ -30,73 +25,93 @@ export function resultValueLabelAnchors(
   });
 }
 
-function ValueText({ value, unit, dimension }: { value: number; unit: string; dimension: ResultOverlayDimension }) {
-  const display = useDisplayQuantity({ value, unit, dimension_id: dimension });
-  if (dimension === "ratio") return <>{formatLegendNumber(value)}</>;
-  return <>{formatLegendNumber(display.value)} {display.unit}</>;
+function signedValues(axes: Iterable<VectorComponent>) {
+  return [...axes].filter(a => a.signed && a.reading.si_value !== 0).map(a => a.key + " " + shown(a,false)).join("   ");
 }
 
-export function ResultValueLabels({
-  anchors,
-  unit,
-  dimension,
-  resourceRef
-}: {
-  anchors: readonly ResultValueLabelAnchor[];
-  unit: string;
-  dimension: ResultOverlayDimension;
-  resourceRef: MutableRefObject<ViewportResource | null>;
+export function ResultValueLabels({resource,index,selected,hidden,overlays,onSelect}: {
+  resource:ViewportResource; index:GeometryIndex; selected?:SelectionKey;
+  hidden:ReadonlySet<EntityKey>; overlays:Overlays; onSelect:(key:SelectionKey)=>void;
 }) {
-  const layerRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const resource = resourceRef.current;
-    const layer = layerRef.current;
-    if (!resource || !layer) return;
-    const points = anchors.map((anchor) => new THREE.Vector3(anchor.position.x, anchor.position.y, anchor.position.z));
+  const layerRef = useRef<HTMLDivElement>(null);
+  const [primaryKey] = selectionKeys(index,selected);
+  const boundaryKeys = index.supports.map(item=>entityKey({type:"support",id:item.id}));
+  const keys = prioritizedLabelKeys(index,{primaryKey,boundaryKeys,hiddenKeys:hidden});
+  const anchors = keys.map(key=>{
+    const item = index.entities.get(key)!;
+    const { type,id } = item.ref;
+    let position = item.anchor;
+    let attachment="";
+    const notes:string[] = [];
+    const shape=overlays.deformation;
+    if (shape && shape.state === "available" && type === "node") {
+      position = shape.nodePositions.get(id)!;
+      const text = signedValues(shape.readings.get(id) ?? []);
+      if (text) notes.push(text);
+    }
+    if (type === "support") {
+      position = below(position,index.up,.28);
+      const reactions=overlays.reactions;
+      const data = reactions?.readings.get(id);
+      if (data && (reactions?.forces.get(id)?.displayLength || reactions?.moments.get(id)?.displayLength)) {
+        attachment=" · node "+data.node;
+      }
+      if (data) {
+        if (data.participation === "left_out") notes.push("Left out");
+        else for (const prefix of ["F","M"]) {
+          const text = signedValues([...data.components.values()].filter(c=>c.key.startsWith(prefix)));
+          if (text) notes.push(text);
+        }
+      }
+    }
+    const scalar = overlays.colours?.readings.get(id);
+    if (scalar?.shown && !notes.length) notes.push(scalar.shown);
+    const anchor = authoredToLocal(position,resource.origin);
+    return {key,item,notes,attachment,point:new THREE.Vector3(anchor.x,anchor.y,anchor.z)};
+  });
+  useLayoutEffect(() => {
+    const layer = layerRef.current!;
+    const elements = Array.from(layer.querySelectorAll<HTMLButtonElement>("button"));
+    const preferred = new Map<string,number>();
     const projected = new THREE.Vector3();
     const place = () => {
-      const width = Math.max(1, layer.clientWidth || resource.renderer.domElement.clientWidth);
-      const height = Math.max(1, layer.clientHeight || resource.renderer.domElement.clientHeight);
-      const occupied: Array<{ left: number; right: number; top: number; bottom: number }> = [];
-      const items = layer.querySelectorAll<HTMLElement>("[data-value-label-index]");
-      items.forEach((item) => {
-        const point = points[Number(item.dataset.valueLabelIndex)];
-        if (!point) return;
+      const width = layer.clientWidth, height = layer.clientHeight;
+      const candidates:LabelCandidate[] = [];
+      const profile=resource.loadProfile;
+      const obstacle=profile && profileObstacle(resource,profile,width,height);
+      for (const [i, { key, item, point, notes }] of anchors.entries()) {
+        const element = elements[i];
+        element.style.visibility = "hidden";
         projected.copy(point).project(resource.camera);
-        if (projected.x < -1 || projected.x > 1 || projected.y < -1 || projected.y > 1 || projected.z < -1 || projected.z > 1) {
-          item.style.display = "none";
-          return;
-        }
-        const x = (projected.x * 0.5 + 0.5) * width;
-        const y = (-projected.y * 0.5 + 0.5) * height;
-        const halfWidth = Math.max(24, item.offsetWidth / 2);
-        const box = { left: x - halfWidth, right: x + halfWidth, top: y - 9, bottom: y + 9 };
-        const overlaps = occupied.some((placed) => box.left < placed.right && box.right > placed.left && box.top < placed.bottom && box.bottom > placed.top);
-        item.style.display = overlaps ? "none" : "";
-        if (overlaps) return;
-        occupied.push(box);
-        item.style.left = `${x}px`;
-        item.style.top = `${y}px`;
-      });
+        if (![projected.x,projected.y,projected.z].every(n=>Math.abs(n)<=1)) continue;
+        candidates.push({key,kind:item.ref.type,x:(projected.x+1)*width/2,y:(1-projected.y)*height/2,
+          width:element.offsetWidth,height:element.offsetHeight,preferredPlace:preferred.get(key),
+          emphasised:key===primaryKey || key===profile,emphasisRank:profile && key!==profile ? 1 : 0,
+          boundary:Boolean(notes.length)});
+      }
+      const obstacles=obstacle ? [...resource.labelObstacles,obstacle] : resource.labelObstacles;
+      const placements = layoutLabels(candidates,{width,height},obstacles);
+      const positions = new Map(placements.map(p=>[p.key,p]));
+      for (const [i, {key}] of anchors.entries()) {
+        const label = positions.get(key);
+        if (!label?.drawn) continue;
+        if (!profile) preferred.set(key,label.place);
+        const style = elements[i].style;
+        style.transform = "translate(" + Math.round(label.left) + "px," + Math.round(label.top) + "px)";
+        style.visibility = "visible";
+      }
     };
     resource.setOverlayLabelUpdater(place);
-    place();
-    resource.invalidate();
+    if (resource.submissionSequence > 0) place();
+    resource.scheduler.invalidate();
     return () => resource.setOverlayLabelUpdater(null);
-  }, [anchors, resourceRef]);
-  return (
-    <div className="viewport-value-labels" aria-label="Result values on the canvas" data-testid="viewport-result-values" ref={layerRef}>
-      {anchors.map((anchor, index) => (
-        <span
-          key={`${anchor.label.memberId}:${anchor.label.fraction}`}
-          className="viewport-value-label"
-          data-value-label-index={index}
-          data-testid={`viewport-result-value-${index}`}
-          title={`${anchor.label.memberId}${anchor.label.oneValue ? " (one value for the member)" : ` at ${anchor.label.fraction} of its length`}: ${anchor.label.value} ${unit} (${anchor.label.rowId})`}
-        >
-          <ValueText value={anchor.label.value} unit={unit} dimension={dimension} />
-        </span>
-      ))}
-    </div>
-  );
+  },[anchors,resource,primaryKey]);
+  return <div ref={layerRef} className="figure-labels">
+    {anchors.map(({key,item,notes,attachment})=><button key={key} type="button" aria-pressed={key===primaryKey}
+      aria-label={"Select " + item.selection.kind + " " + item.selection.id + " in drawing"}
+      onClick={()=>onSelect(item.selection)}>
+      <b>{item.ref.type==="node" ? "" : item.selection.kind.replaceAll("_"," ") + " "}{item.ref.id}{attachment}</b>
+      {notes.map(note=><span key={note}>{note}</span>)}
+    </button>)}
+  </div>;
 }

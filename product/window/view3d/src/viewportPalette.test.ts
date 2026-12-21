@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
-import { relativeContrastRatio } from "./viewportResource";
-import { describe, expect, it } from "vitest";
+import { relativeContrastRatio } from "./viewportResource.js";
+import { describe } from "node:test";
+import { expect, testWithPalette as it } from "./renderer.test.js";
 import {
   CANVAS_TOKEN_KEYS,
   CATEGORY_TOKEN_SLOTS,
@@ -14,7 +15,7 @@ import {
   resultNoValueHex,
   resultScaleHex,
   parseTokenColour,
-  VIEWPORT_PALETTE,
+  appliedPalette,
   VIEWPORT_PALETTE_ROLES,
   VIEWPORT_PALETTE_THEMES,
   VIEWPORT_ROLE_TOKENS,
@@ -24,13 +25,12 @@ import {
   viewportShadeRatio,
   viewportTokenColour,
   type ViewportTokenName
-} from "./viewportPalette";
+} from "./viewportPalette.js";
 
-// The token file is read from disk here, by a route that does not pass through the module under
-// test. Vitest runs with the desktop package as its working directory.
+// Why: The source tokens must be read independently of the generated style sheet.
 type TokenFile = { color: Record<string, { light: string; dark: string }> };
 const tokenFile = JSON.parse(
-  readFileSync(path.join(process.cwd(), "src", "design", "tokens.json"), "utf8")
+  readFileSync(path.join(process.cwd(), "..", "shell", "src", "design", "tokens.json"), "utf8")
 ) as TokenFile;
 
 const TRANSLUCENT_TOKENS: readonly ViewportTokenName[] = ["canvas.labelBg", "canvas.hint"];
@@ -87,6 +87,7 @@ describe("viewport palette tokens", () => {
   });
 
   it("holds frozen tables, so no consumer can repaint the palette itself", () => {
+    const VIEWPORT_PALETTE = appliedPalette();
     expect(Object.isFrozen(VIEWPORT_PALETTE)).toBe(true);
     for (const theme of VIEWPORT_PALETTE_THEMES) {
       expect(Object.isFrozen(VIEWPORT_PALETTE[theme])).toBe(true);
@@ -164,6 +165,7 @@ describe("viewport palette roles", () => {
       loadMoment: "cat.2",
       reactionForce: "canvas.vector",
       reactionMoment: "canvas.vector",
+      reactionRim: "canvas.bg",
       gizmoAxisX: "canvas.axisX",
       gizmoAxisY: "canvas.axisY",
       gizmoAxisZ: "canvas.axisZ",
@@ -177,7 +179,7 @@ describe("viewport palette roles", () => {
   });
 
   it("resolves every role in both themes to its token's value in the token file", () => {
-    expect(VIEWPORT_PALETTE_ROLES).toHaveLength(24);
+    expect(VIEWPORT_PALETTE_ROLES).toHaveLength(25);
     for (const theme of VIEWPORT_PALETTE_THEMES) {
       for (const role of VIEWPORT_PALETTE_ROLES) {
         const stated = tokenFile.color[VIEWPORT_ROLE_TOKENS[role]][theme];
@@ -278,4 +280,16 @@ describe("result colour scale", () => {
       expect(Math.min(...samples.map((t) => hexToOklch(resultScaleHex(theme, t)).c))).toBeGreaterThan(0.05);
     }
   });
+});
+
+it("uses the two independent host palettes and interpolates between adjacent scale colours",()=>{
+  const source=appliedPalette();
+  for (const theme of ["light","dark"] as const) {
+    expect(source[theme]["canvas.pipe"].hex).toBe(Number.parseInt(tokenFile.color["canvas.pipe"][theme].slice(1),16));
+    for(let i=0;i<6;i++) {
+      const sample=resultScaleHex(theme,(i+.5)/6);
+      expect(sample).not.toBe(resultScaleHex(theme,i/6));
+      expect(sample).not.toBe(resultScaleHex(theme,(i+1)/6));
+    }
+  }
 });

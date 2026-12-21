@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { openSession, panels, Window, type Panel, type Surface } from "../index.js";
-import { service, trial, view } from "./test/session.js";
+import { outcome, service, trial, view } from "./test/session.js";
 import { start } from "./start.js";
 
 function windowTest(name: string, exercise: () => Promise<void>) {
@@ -437,6 +437,7 @@ windowTest("the desktop hosts layout entry only with the native edit and convers
     const {session}=await trial(capabilities);
     const content=render(<Window session={session} additions={[]}/>);
     if(names.length===2) {
+      assert.ok(await screen.findByRole("button",{name:"Draw"}));
       const add=await screen.findByRole("button",{name:"Add row"});
       assert.ok(screen.getByRole("table",{name:"Layout rows"}));
       fireEvent.click(add);
@@ -444,9 +445,27 @@ windowTest("the desktop hosts layout entry only with the native edit and convers
       fireEvent.keyDown(screen.getByLabelText("Offset X"),{key:"Escape"});
       assert.ok(!screen.queryByLabelText("Offset X"));
     } else {
+      assert.ok(screen.getByText("Drawing unavailable in this session"));
+      assert.ok(!screen.queryByRole("button",{name:"Draw"}));
       screen.getByText("Layout entry unavailable");
       assert.ok(!screen.queryByRole("button",{name:"Add row"}));
     }
     content.unmount();
   }
+});
+
+windowTest("the drawing offers completed previews only and removes a discarded solve",async()=>{
+  const {session,emit}=await trial({convert_quantities:service("Units"),apply_changes:service("Edit")});
+  render(<Window session={session} additions={[]}/>);
+  await screen.findByRole("button",{name:"Draw"});
+  const show=()=>screen.queryByRole("button",{name:"Show results on model"});
+  act(()=>emit({event:"progress",revision:1,solve:"running",state:"running"}));
+  assert.ok(show()===null);
+  act(()=>emit({event:"outcome",revision:1,current:true,
+    report:{...outcome("refused"),result_available:false}}));
+  assert.ok(show()===null);
+  act(()=>emit({event:"outcome",revision:1,current:true,report:outcome("visible")}));
+  assert.ok(show());
+  act(()=>emit({event:"preview_discarded",solve:"visible"}));
+  assert.ok(show()===null);
 });

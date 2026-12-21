@@ -3,11 +3,11 @@
 // and dims with it. Built when the frame, the model or the transform changes, never per frame.
 
 import * as THREE from "three";
-import type { Vec3 } from "../../types";
-import type { EntityKey } from "../workspace/selectionState";
-import { createFigureMaterial } from "./viewportFigureMaterial";
-import type { ViewportPaletteRole } from "./viewportPalette";
-import { registerInstancedRolePresentation } from "./viewportResource";
+import type { Vec3 } from "./geometry.js";
+import type { EntityKey } from "./geometry.js";
+import { createFigureMaterial } from "./viewportFigureMaterial.js";
+import type { ViewportPaletteRole } from "./viewportPalette.js";
+import { registerInstancedRolePresentation } from "./viewportResource.js";
 
 export type ElementAxisPlacement = Readonly<{
   ownerKey: EntityKey;

@@ -1,381 +1,236 @@
-// The canvas legend of the result overlays (design system 2.6 and 5.6): the case selector, the
-// result colour scale with its quantity, unit, case, five ticks, minimum and maximum and the count
-// of members with no value, and the support reaction arrows' summary. Everything here is a label
-// or a number in text tokens; the scale bar and the no-value swatch are the only coloured marks.
-// The numerical standing lines are the results surface's own texts.
+import { useId, useState, type ReactNode } from "react";
+import type { SelectionKey, ViewReading } from "@swbpipe/app";
+import { caseName, displacementKinds, reactionKind, shown, type Preview, type Sources, type VectorComponent } from "./arraySource.js";
+import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
+import { field, unitless, type Vec3 } from "./geometry.js";
+import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
+import { quantities, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import type { ResultView } from "./resultView.js";
 
-import { useEffect, useState } from "react";
-import { nativeRowOrdinal, resolveNativeRowKey, type SessionResult } from "../../services/nativeResult";
-import { useDisplayQuantity } from "../display-units";
-import type { ResultOverlayStanding } from "../results/numericalHealth";
-import type { EntityRef } from "../../types";
-import {
-  resultColourTicks,
-  type ResultColourDisplay,
-  type ResultColourOverlay,
-  type ResultColourQuantity,
-  type ResultColourResolution,
-  type ResultOverlayCase,
-  type ResultOverlayDimension
-} from "./resultColourOverlay";
-import type { ReactionOverlay, ReactionVector } from "./reactionOverlay";
-
-/** Shown where the session has no numerical health presentation for the result. */
-export const NUMERICAL_HEALTH_UNAVAILABLE_TEXT = "Numerical health is not available for this result.";
-/** Appended to a requested colour quantity the result does not offer. */
-export const QUANTITY_UNAVAILABLE_SUFFIX = " (unavailable)";
-export const RESULT_COLOUR_BOUNDARY_TEXT =
-  "Colour shows the magnitude of emitted result rows, from 0 to the largest member value. It marks no limit.";
-export const RESULT_CONTOUR_BOUNDARY_TEXT =
-  "Along members, colour between two stated stations is a straight-line graphical blend of adjacent stated magnitudes, which does not represent a signed result or its zero crossing. Outside the first and last stated stations the tube has the no-value colour.";
-/** For a quantity whose rows each state one signed value (`signed`). */
-export const RESULT_CONTOUR_SIGNED_TEXT =
-  "This quantity is signed: each row is expressed in the section convention (end-force rows at end i are negated), and between adjacent stations of opposite section sign, or of a sign that cannot be established, the tube has the no-value colour; each station's own value is shown as a short band.";
-/** For an unsigned magnitude, or an extremum whose governing component may switch. */
-export const RESULT_CONTOUR_UNSIGNED_TEXT =
-  "This quantity is shown as a magnitude whose sign is not stated or may switch between stations; no sign is inferred.";
-export const RESULT_THRESHOLD_BOUNDARY_TEXT =
-  "The threshold is the user's display filter. It is not a limit or an allowable.";
-export const REACTION_BOUNDARY_TEXT =
-  "Arrows show emitted support reactions on the pipe in global axes; lengths are scaled to the largest drawn reaction of each kind, not to a physical length.";
-
-/** Four significant figures and a true minus sign (design system 1.1). */
-export function formatLegendNumber(value: number | string): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
-  if (value === 0) return "0";
-  const magnitude = Math.abs(value);
-  const text = magnitude >= 1e-3 && magnitude < 1e6 ? String(Number(magnitude.toPrecision(4))) : magnitude.toExponential(3);
-  return `${value < 0 ? "−" : ""}${text}`;
+export function Readout({label,children}: {label:string; children:ReactNode}) {
+  const id = useId();
+  return <div className="view-reading">
+    <span id={id}>{label}</span>
+    <output aria-labelledby={id}>{children}</output>
+  </div>;
 }
 
-function LegendQuantity({ value, unit, dimension, testId }: { value: number; unit: string; dimension: ResultOverlayDimension; testId?: string }) {
-  const display = useDisplayQuantity({ value, unit, dimension_id: dimension });
-  // A rule ratio is a pure number: shown as stated, with no unit and no conversion.
-  if (dimension === "ratio") return <span className="viewport-legend-value" data-display-status="entered" data-testid={testId} title={String(value)}>{formatLegendNumber(value)}</span>;
-  return <span className="viewport-legend-value" data-display-status={display.status} data-testid={testId} title={`${value} ${unit}`}>{formatLegendNumber(display.value)}{" "}{display.unit}</span>;
+function Source({entry}: {entry:ViewReading}) {
+  const { row } = entry;
+  return <li>
+    <strong>{row.metadata?.component || row.kind}</strong> · {entry.shown===null ? "Unavailable" : entry.shown}
+    <div>{row.entity_ref} · {caseName(row.basis_ref)}</div>
+    <code>{row.id}</code>
+    {row.metadata && <p>{row.metadata.location} · {row.metadata.coordinate_system} · {row.metadata.basis}
+      <br/>{row.metadata.sign_convention}</p>}
+    {row.source_result_refs?.map(ref=><code key={ref}>{ref}</code>)}
+  </li>;
 }
 
-function LegendUnit({ value, unit, dimension }: { value: number; unit: string; dimension: ResultOverlayDimension }) {
-  return <>{useDisplayQuantity({ value, unit, dimension_id: dimension }).unit}</>;
+function Components({names,items=[]}: {names:readonly string[];items?:readonly VectorComponent[]}) {
+  const [si,setSI] = useState(false);
+  return <>
+    {names.map(key=>{
+      const component = items.find(value=>value.key===key);
+      return <Readout key={key} label={"3D "+key}>{component ? shown(component,si) : "Unavailable"}</Readout>;
+    })}
+    <details>
+      <summary>Component sources</summary>
+      <label><input type="checkbox" checked={si} onChange={event=>setSI(event.target.checked)}/>SI values</label>
+      <ul>{items.map(c=><Source key={c.reading.row.id} entry={c.reading}/>)}</ul>
+    </details>
+  </>;
 }
 
-/**
- * How many display units one stored unit of the overlay is, through the display-units path: the
- * legend's unit is the one the threshold is typed in. 1 while the legend shows the stored unit
- * (entered units, a pending or unavailable conversion, or a ratio). Every overlay dimension
- * converts by a factor alone, so converting 1 gives the factor.
- */
-export function useDisplayPerStored(unit: string | null, dimension: ResultOverlayDimension | null): number {
-  const display = useDisplayQuantity({ value: 1, unit: unit ?? "", dimension_id: dimension ?? "" });
-  if (dimension === "ratio" || display.status !== "converted" || typeof display.value !== "number") return 1;
-  return Number.isFinite(display.value) && display.value > 0 ? display.value : 1;
+function Places({label,ids,at,choose}: {label:string;ids:readonly string[];at:string;choose:(id:string)=>void}) {
+  return <label>{label}
+    <select aria-label={label} value={at} onChange={e=>choose(e.target.value)}>
+      {ids.map(id=><option key={id} value={id}>{id}</option>)}
+    </select>
+  </label>;
 }
 
-/** The contour controls' state, owned by the viewport as session view state. */
-export type ResultContourControls = Readonly<{
-  resolution: ResultColourResolution;
-  onResolutionChange: (resolution: ResultColourResolution) => void;
-  display: ResultColourDisplay;
-  onDisplayChange: (display: ResultColourDisplay) => void;
-  thresholdOn: boolean;
-  onThresholdOnChange: (on: boolean) => void;
-  thresholdText: string;
-  onThresholdTextChange: (text: string) => void;
-  /** The applied threshold in the overlay's stored unit, or null (off, or not a number). */
-  threshold: number | null;
-  /** The numbers display: how many stated values are selected for labelling, of how many. */
-  numbers: Readonly<{ selected: number; candidates: number }> | null;
-}>;
-
-function ContourControlsBlock({ colour, controls }: { colour: ResultColourOverlay; controls: ResultContourControls }) {
-  const dimension = colour.quantity?.dimension ?? null;
-  const unit = colour.unit;
-  const thresholdInvalid = controls.thresholdOn && controls.thresholdText.trim() !== "" && controls.threshold === null;
-  return (
-    <div className="viewport-contour-controls" data-testid="viewport-contour-controls">
-      <label className="viewport-legend-field">
-        <span>Along</span>
-        <select
-          aria-label="Result colour resolution"
-          data-testid="viewport-overlay-resolution"
-          value={controls.resolution}
-          onChange={(event) => controls.onResolutionChange(event.target.value as ResultColourResolution)}
-        >
-          <option value="member">One value per member (largest)</option>
-          <option value="station">Along member (stated stations)</option>
-        </select>
-      </label>
-      <label className="viewport-legend-field">
-        <span>Show</span>
-        <select
-          aria-label="Result overlay display"
-          data-testid="viewport-overlay-display"
-          value={controls.display}
-          onChange={(event) => controls.onDisplayChange(event.target.value as ResultColourDisplay)}
-        >
-          <option value="colour">Colours</option>
-          <option value="numbers">Numbers in place of colours</option>
-        </select>
-      </label>
-      <div className="viewport-legend-threshold">
-        <label>
-          <input
-            type="checkbox"
-            data-testid="viewport-overlay-threshold-on"
-            checked={controls.thresholdOn}
-            onChange={(event) => controls.onThresholdOnChange(event.target.checked)}
-          />
-          {" "}Only above
-        </label>
-        <input
-          type="text"
-          inputMode="decimal"
-          aria-label={dimension === "ratio" || unit === null ? "Threshold" : "Threshold, in the legend's unit"}
-          aria-invalid={thresholdInvalid}
-          data-testid="viewport-overlay-threshold"
-          disabled={!controls.thresholdOn}
-          value={controls.thresholdText}
-          onChange={(event) => controls.onThresholdTextChange(event.target.value)}
-        />
-        {unit !== null && dimension !== null && dimension !== "ratio" && colour.maximum !== null ? (
-          <span data-testid="viewport-overlay-threshold-unit"><LegendUnit value={colour.maximum} unit={unit} dimension={dimension} /></span>
-        ) : null}
-      </div>
-      {thresholdInvalid ? <p data-testid="viewport-overlay-threshold-invalid">Not a number; no threshold is applied.</p> : null}
-    </div>
-  );
+function selectedPlace(selected:SelectionKey|undefined,kind:string,places:string[],fallback:string|undefined) {
+  if (!selected) return fallback;
+  return selected.kind===kind && places.includes(selected.id) ? selected.id : fallback;
 }
 
-/** The results surface's numerical standing lines for the case: the health header, the case's own
- * headline (or a combination's inherited text) and the output sentence when there is one. */
-export function standingLines(standing: ResultOverlayStanding | null | undefined, overlayCase: ResultOverlayCase | null): string[] {
-  const health = standing?.health ?? null;
-  if (!health) return [NUMERICAL_HEALTH_UNAVAILABLE_TEXT];
-  const lines = [health.headline];
-  if (overlayCase) {
-    const own = overlayCase.basis.ref_type === "load_case"
-      ? health.cases.find((item) => item.caseId === overlayCase.basis.ref_id)?.headline
-      : overlayCase.basis.ref_type === "combination" ? health.combinationState(overlayCase.basis.ref_id)?.text : undefined;
-    if (own && own !== health.headline) lines.push(`${overlayCase.basis.ref_id}: ${own}`);
-  }
-  if (health.outputSentence) lines.push(health.outputSentence);
-  return lines;
-}
+type FitLoads = (support:string, directions:readonly Vec3[])=>void;
 
-export type OverlayFocus = Readonly<{ ref: EntityRef; source: "hover" | "selection" }> | null;
-
-function ReactionReadout({ force, moment, supportId }: { force?: ReactionVector; moment?: ReactionVector; supportId: string }) {
-  const axes = (vector: ReactionVector, names: readonly [string, string, string], dimension: ResultOverlayDimension) => (
-    <>
-      {(["x", "y", "z"] as const).map((axis, index) => (
-        <span key={axis}>{names[index]} <LegendQuantity value={vector.components[axis]} unit={vector.unit} dimension={dimension} /> </span>
-      ))}
-      <span>|{names[0][0]}| <LegendQuantity value={vector.emittedMagnitude ?? vector.length} unit={vector.unit} dimension={dimension} /></span>
-    </>
-  );
-  return (
-    <p className="viewport-legend-focus" data-testid="viewport-reaction-focus">
-      <strong>{supportId}</strong>{" "}
-      {force ? <span data-testid="viewport-reaction-focus-force">{axes(force, ["Fx", "Fy", "Fz"], "force")}</span> : null}
-      {force && moment ? "; " : null}
-      {moment ? <span data-testid="viewport-reaction-focus-moment">{axes(moment, ["Mx", "My", "Mz"], "moment")}</span> : null}
-      {!force && !moment ? "no drawn reaction for this case" : null}
-    </p>
-  );
-}
-
-/** A row's published result id: a native row's internal key is resolved by bounded lookup
- * (shown as resolving until the reply; a reply for another result is discarded). */
-export function ResultRowId({ rowKey, result }: { rowKey: string; result: SessionResult | null }) {
-  const internal = nativeRowOrdinal(rowKey) !== null;
-  const [resolved, setResolved] = useState<{ key: string; id: string | null } | null>(null);
-  useEffect(() => {
-    if (!internal) return;
-    let live = true;
-    resolveNativeRowKey(result, rowKey).then((id) => { if (live) setResolved({ key: rowKey, id }); }, () => { if (live) setResolved({ key: rowKey, id: null }); });
-    return () => { live = false; };
-  }, [internal, result, rowKey]);
-  if (!internal) return <>{rowKey}</>;
-  if (resolved?.key !== rowKey) return <span data-testid="result-row-id-resolving">resolving the result id…</span>;
-  return <>{resolved.id ?? "result id unavailable"}</>;
-}
-
-export function ResultOverlayLegend({
-  cases,
-  overlayCase,
-  onCaseChange,
-  quantities,
-  quantity,
-  onQuantityChange,
-  colour,
-  reactions,
-  standing,
-  focus,
-  contour = null,
-  result = null
-}: {
-  /** The session's result, to name a native row by its published id (C1: the overlay's rows carry internal keys). */
-  result?: SessionResult | null;
-  cases: readonly ResultOverlayCase[];
-  overlayCase: ResultOverlayCase | null;
-  onCaseChange: (key: string) => void;
-  quantities: readonly ResultColourQuantity[];
-  quantity: ResultColourQuantity | null;
-  onQuantityChange: (id: string) => void;
-  colour: ResultColourOverlay | null;
-  reactions: ReactionOverlay | null;
-  standing: ResultOverlayStanding | null | undefined;
-  focus: OverlayFocus;
-  /** The contour controls (A4): resolution, colours or numbers, and the threshold. */
-  contour?: ResultContourControls | null;
+function Reactions({source,reactions,selected,select,fitLoads}: {
+  source:Sources;reactions:ReactionOverlay;selected?:SelectionKey;select:(key:SelectionKey)=>void;
+  fitLoads?:FitLoads;
 }) {
-  const lines = standingLines(standing, overlayCase);
-  // A requested quantity the result does not offer (a rule ratio whose rows are being read or were
-  // refused) is shown selected and unavailable, never as another quantity.
-  const unoffered = quantity && !quantities.some((item) => item.id === quantity.id) ? quantity : null;
-  const focusMember = colour?.state === "available" && focus?.ref.type === "pipe" ? colour.members.get(focus.ref.id) : undefined;
-  const focusSupport = reactions && focus?.ref.type === "support" ? focus.ref.id : null;
-  return (
-    <section className="viewport-result-legend" aria-label="Result overlay legend" data-testid="viewport-result-legend">
-      <label className="viewport-legend-field">
-        <span>Case</span>
-        <select aria-label="Result overlay case" data-testid="viewport-overlay-case" disabled={cases.length === 0} value={overlayCase?.key ?? ""} onChange={(event) => onCaseChange(event.target.value)}>
-          {cases.length === 0 ? <option value="">No case</option> : null}
-          {cases.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+  const supports=[...reactions.readings.keys()];
+  const id=selectedPlace(selected,"support",supports,supports[0]);
+  if (!id) return null;
+  const support=reactions.readings.get(id)!;
+  const locked=support.participation==="locked";
+  const arrows=[reactions.forces.get(id),reactions.moments.get(id)]
+    .flatMap(vector=>vector?.displayLength ? [vector.direction] : []);
+  return <div className="view-components">
+    <strong>Support on pipe · global axes</strong>
+    <Places label="Drawing support" ids={supports} at={id} choose={id=>select({kind:"support",id})}/>
+    <Readout label="Reaction node">{support.node}</Readout>
+    {fitLoads && arrows.length>0 && <button type="button" onClick={()=>fitLoads(id,arrows)}
+      title="Turn the view to see the load arrows at this support in profile">Fit load arrows</button>}
+    {support.participation==="left_out" ? <span>Left out of this case</span> : <>
+      {locked && <p>Locked in this case</p>}
+      <Components key={id} names={[...forceAxes,...momentAxes]} items={[...support.components.values()]}/>
+      <p>{source.arrays.get(reactionKind)?.sign}</p>
+      <p>{vectorNote("Force",reactions.forces.get(id))} · {vectorNote("Moment",reactions.moments.get(id))}</p>
+    </>}
+  </div>;
+}
+
+function ColourKey({colours}: {colours:Colours}) {
+  const {highest,scale}=colours;
+  if (!highest) return <p>No readings of this quantity</p>;
+  const lowest=colours.lowest!;
+  if (scale !== "absolute") return <>
+    <div className={highest.row.value===lowest.row.value ? "colour-scale uniform" : "colour-scale"}/>
+    <Readout label="Colour minimum">{lowest.shown}</Readout>
+    <Readout label="Colour minimum at">{lowest.row.entity_ref}</Readout>
+    <Readout label="Colour maximum">{highest.shown}</Readout>
+    <Readout label="Colour maximum at">{highest.row.entity_ref}</Readout>
+    <details><summary>Range sources</summary><ul>
+      <Source entry={lowest}/>
+      {highest!==lowest && <Source entry={highest}/>}
+    </ul></details>
+  </>;
+  return <>
+    <div className="colour-scale"/>
+    <div className="scale-labels"><span>0 {colours.unit}</span><span>|{highest.shown}|</span></div>
+    <p>Absolute values on the original geometry · {colours.resolution==="member" ? "peak at each place" : "stations along each member"}</p>
+    <Readout label="Colour peak at">{highest.row.entity_ref}</Readout>
+    <details><summary>Peak source</summary><ul><Source entry={highest}/></ul></details>
+    {colours.signGapIntervalCount>0 && <p>Gaps between stations of opposing or uncertain sign</p>}
+  </>;
+}
+
+function methodName(method?:string) {
+  switch (method) {
+    case "algebraic": return "Linear combination";
+    case "absolute": return "Absolute sum";
+    case "srss": return "Square root of the sum of squares (SRSS)";
+    default: return "Combination method unavailable";
+  }
+}
+
+function BasisTerms({source}: {source:Sources}) {
+  const {ref_type,ref_id}=source.basis;
+  switch (ref_type) {
+    case "envelope": return <>
+      <strong>Envelope</strong>
+      <p>Different cases can govern each component.</p>
+    </>;
+    case "combination": break;
+    default: return null;
+  }
+  // Why: Unsigned combinations have terms even when there is no vector to draw.
+  const rows=source.view.document.records;
+  const combination=rows.find(row=>row.kind==="combination" && row.id===ref_id);
+  const method=field(combination,"method");
+  const terms=rows.filter(row=>row.kind==="term" && field(row,"combination")===ref_id);
+  return <>
+    <strong>{methodName(method)}</strong>
+    {!terms.length && <p>No terms supplied</p>}
+    {terms.map(row=><p key={row.id}>
+      {unitless(row,"factor") ?? "Factor unavailable"} × {field(row,"operand") || "Operand unavailable"}
+    </p>)}
+  </>;
+}
+
+function Readings({source,overlays,selected,select,fitLoads}: {
+  source:Sources;overlays:ResultView["overlays"];selected?:SelectionKey;select:(key:SelectionKey)=>void;
+  fitLoads?:FitLoads;
+}) {
+  const {deformation,reactions,colours,rotations}=overlays;
+  const nodes = [...(deformation?.readings.keys() ?? rotations?.readings.keys() ?? [])];
+  const node = selectedPlace(selected,"node",nodes,nodes.at(-1));
+  return <>
+    {colours && <div className="drawing-key">
+      <strong>{colours.label} · {caseName(source.basis)}</strong>
+      <ColourKey colours={colours}/>
+    </div>}
+    {node ? <>
+    {deformation && <div className="view-components">
+      <strong>Displacement · global axes</strong>
+      <Places label="Drawing node" ids={nodes} at={node} choose={id=>select({kind:"node",id})}/>
+      <Components key={node} names={["UX","UY","UZ"]} items={deformation.readings.get(node)}/>
+      <p>{deflectionLabel(deformation,caseName(source.basis))}</p>
+      {displacementKinds.map(kind=>source.arrays.get(kind)?.sign).filter(Boolean).join(" ")}
+    </div>}
+    {rotations && <div className="view-components">
+      <strong>Rotation · right-hand axes</strong>
+      {!deformation && <Places label="Drawing node" ids={nodes} at={node} choose={id=>select({kind:"node",id})}/>}
+      <Components names={["RX","RY","RZ"]} items={rotations.readings.get(node)}/>
+    </div>}
+    </> : null}
+    {reactions && <Reactions source={source} reactions={reactions} selected={selected} select={select} fitLoads={fitLoads}/>}
+    <details><summary>Solve and basis</summary>
+      <p>Revision {source.view.revision} · {source.view.solve}</p>
+      <code>{source.view.state}</code>
+      <BasisTerms source={source}/>
+      {[...source.arrays].map(([kind,array])=><p key={kind}>{array.quantity}
+        {source.basis.ref_type==="load_case" && <> · {array.combine.replaceAll("_"," ")}</>} · {array.entries.length} readings</p>)}
+    </details>
+  </>;
+}
+
+function vectorNote(label:string,vector?:{displayLength:number}) {
+  if (!vector) return label + " has no complete signed vector";
+  if (!vector.displayLength) return label + " is zero";
+  return label==="Force" ? "Single arrow for force" : "Double arrow for moment";
+}
+
+export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads}: {
+  view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;
+  select:(key:SelectionKey)=>void;selected?:SelectionKey;
+  fitLoads?:FitLoads;
+}) {
+  const {choice,source,overlays} = view;
+  if (!choice) return null;
+  const quantity=source?.arrays.get(choice.quantity);
+  const member=quantity?.place==="member";
+  const current=view.view?.current;
+  return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
+    <Readout label="Drawing results">{view.pending ? "Loading" : view.problem ? "Unavailable"
+      : current ? "Current revision" : "Earlier revision"}</Readout>
+    <label>Solve
+      <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
+        {previews.map((p,i)=><option key={p.solve} value={p.solve}>Revision {p.revision} · Solve {previews.length-i}</option>)}
+      </select>
+    </label>
+    {view.problem && <p role="alert">{view.problem}</p>}
+    {source && <>
+      <Places label="Drawing case" ids={view.available.map(caseName)} at={caseName(source.basis)} choose={view.selectCase}/>
+      <label>Colour by
+        <select aria-label="Colour by" value={choice.quantity} onChange={e=>view.colour(e.target.value)}>
+          <option value="">No colouring</option>
+          {quantities.map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
         </select>
       </label>
-      {colour ? (
-        <div
-          className="viewport-legend-block"
-          data-testid="viewport-result-colour-legend"
-          data-state={colour.state}
-          data-resolution={colour.resolution}
-          data-display={contour?.display ?? "colour"}
-          data-threshold={contour?.threshold ?? ""}
-        >
-          <label className="viewport-legend-field">
-            <span>Quantity</span>
-            <select aria-label="Result colour quantity" data-testid="viewport-overlay-quantity" disabled={quantities.length === 0 && !unoffered} value={quantity?.id ?? ""} onChange={(event) => onQuantityChange(event.target.value)}>
-              {quantities.length === 0 && !unoffered ? <option value="">No quantity</option> : null}
-              {unoffered ? <option value={unoffered.id} disabled>{`${unoffered.label}${QUANTITY_UNAVAILABLE_SUFFIX}`}</option> : null}
-              {quantities.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
-          {contour ? <ContourControlsBlock colour={colour} controls={contour} /> : null}
-          {colour.state === "available" && colour.quantity && colour.unit !== null && colour.maximum !== null && colour.minimum !== null ? (
-            <>
-              <p className="viewport-legend-title" data-testid="viewport-result-colour-title">
-                {colour.quantity.dimension === "ratio"
-                  ? <>{colour.quantity.label} · {colour.case?.label}</>
-                  : <>{colour.quantity.label} [<LegendUnit value={colour.maximum} unit={colour.unit} dimension={colour.quantity.dimension} />] · {colour.case?.label}</>}
-              </p>
-              <div className="viewport-result-scale" data-testid="viewport-result-colour-scale">
-                <div className="viewport-result-scale-bar" aria-hidden="true">
-                  {focusMember ? <span className="viewport-result-scale-marker" data-testid="viewport-result-colour-marker" style={{ bottom: `${focusMember.position * 100}%` }} /> : null}
-                </div>
-                <ol className="viewport-result-scale-ticks" aria-label="Scale ticks">
-                  {resultColourTicks(colour).map((tick, index) => (
-                    <li key={index} data-testid={`viewport-result-colour-tick-${index}`}>
-                      <LegendQuantity value={tick} unit={colour.unit!} dimension={colour.quantity!.dimension} />
-                    </li>
-                  )).reverse()}
-                </ol>
-              </div>
-              <p data-testid="viewport-result-colour-range">
-                Members: min <LegendQuantity value={colour.minimum} unit={colour.unit} dimension={colour.quantity.dimension} testId="viewport-result-colour-min" />
-                {" · "}max <LegendQuantity value={colour.maximum} unit={colour.unit} dimension={colour.quantity.dimension} testId="viewport-result-colour-max" />
-              </p>
-              {colour.resolution === "station" ? (
-                <p data-testid="viewport-result-contour-summary">
-                  Along members: {colour.stationMemberCount} member{colour.stationMemberCount === 1 ? "" : "s"} from stated stations
-                  {colour.members.size - colour.stationMemberCount > 0
-                    ? <>; {colour.members.size - colour.stationMemberCount} with fewer than two stated stations, shown as one value</>
-                    : null}
-                </p>
-              ) : null}
-              {colour.gapStationCount > 0 ? (
-                <p data-testid="viewport-result-contour-gaps">
-                  {colour.gapStationCount} stated station{colour.gapStationCount === 1 ? "" : "s"} without a colourable value: the tube beside {colour.gapStationCount === 1 ? "it" : "them"} has the no-value colour
-                </p>
-              ) : null}
-              {colour.signGapIntervalCount > 0 ? (
-                <p data-testid="viewport-result-contour-sign-changes">
-                  {colour.signGapIntervalCount} interval{colour.signGapIntervalCount === 1 ? "" : "s"} between stations of opposite or unknown section sign: the no-value colour, with each station's own value shown as a short band
-                </p>
-              ) : null}
-              {colour.unplacedRowCount > 0 ? (
-                <p data-testid="viewport-result-contour-unplaced">
-                  {colour.unplacedRowCount} row{colour.unplacedRowCount === 1 ? "" : "s"} of members drawn from stations state no station and {colour.unplacedRowCount === 1 ? "is" : "are"} not drawn
-                </p>
-              ) : null}
-              {contour && contour.threshold !== null ? (
-                <p data-testid="viewport-result-threshold-legend">
-                  {contour.display === "numbers" ? "Numbers above " : "Coloured above "}
-                  <LegendQuantity value={contour.threshold} unit={colour.unit} dimension={colour.quantity.dimension} testId="viewport-result-threshold-value" />
-                  {contour.display === "numbers" ? null : "; at or below it, the plain pipe colour"}
-                </p>
-              ) : null}
-              {contour?.display === "numbers" && contour.numbers ? (
-                <p data-testid="viewport-result-numbers-summary">
-                  Numbers in place of colours: {contour.numbers.selected} of {contour.numbers.candidates} stated value{contour.numbers.candidates === 1 ? "" : "s"} selected for labelling, largest first; a selected number outside the view or overlapping another is hidden
-                </p>
-              ) : null}
-              {focusMember && focus ? (
-                <p className="viewport-legend-focus" data-testid="viewport-result-colour-focus">
-                  <strong>{focus.ref.id}</strong> <LegendQuantity value={focusMember.value} unit={colour.unit} dimension={colour.quantity.dimension} /> <small>(<ResultRowId rowKey={focusMember.rowId} result={result} />)</small>
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <p className="viewport-legend-title" data-testid="viewport-result-colour-reason">{colour.reason}</p>
-          )}
-          <p className="viewport-legend-no-value" data-testid="viewport-result-colour-no-value">
-            <span className="viewport-result-no-value-swatch" aria-hidden="true" />
-            No value: {colour.noValueCount} of {colour.memberCount} member{colour.memberCount === 1 ? "" : "s"}
-            {colour.heldRowCount > 0 ? <> ({colour.heldRowCount} row{colour.heldRowCount === 1 ? "" : "s"} withheld by the numerical standing)</> : null}
-          </p>
-          {colour.noRatioCount > 0 ? (
-            <p data-testid="viewport-result-colour-no-ratio">
-              {colour.noRatioCount} rule outcome{colour.noRatioCount === 1 ? " is" : "s are"} incomplete or without a ratio, and colour{colour.noRatioCount === 1 ? "s" : ""} nothing
-            </p>
-          ) : null}
-          <small>{RESULT_COLOUR_BOUNDARY_TEXT}</small>
-          {colour.resolution === "station" ? (
-            <>
-              <small data-testid="viewport-result-contour-boundary">{RESULT_CONTOUR_BOUNDARY_TEXT}</small>
-              <small data-testid="viewport-result-contour-sign-rule">{colour.quantity?.signed ? RESULT_CONTOUR_SIGNED_TEXT : RESULT_CONTOUR_UNSIGNED_TEXT}</small>
-            </>
-          ) : null}
-          {contour?.thresholdOn ? <small>{RESULT_THRESHOLD_BOUNDARY_TEXT}</small> : null}
-        </div>
-      ) : null}
-      {reactions ? (
-        <div className="viewport-legend-block" data-testid="viewport-reaction-legend" data-state={reactions.state}>
-          <p className="viewport-legend-title">Support reactions · {reactions.case?.label ?? "no case"}</p>
-          {reactions.state === "available" ? (
-            <p data-testid="viewport-reaction-summary">
-              Force arrows {[...reactions.forces.values()].filter((item) => item.displayLength > 0).length}
-              {reactions.maxForce ? <>; largest |F| <LegendQuantity value={reactions.maxForce.value} unit={reactions.maxForce.unit} dimension="force" testId="viewport-reaction-max-force" /></> : null}
-              {" · "}Moment glyphs {[...reactions.moments.values()].filter((item) => item.displayLength > 0).length}
-              {reactions.maxMoment ? <>; largest |M| <LegendQuantity value={reactions.maxMoment.value} unit={reactions.maxMoment.unit} dimension="moment" testId="viewport-reaction-max-moment" /></> : null}
-            </p>
-          ) : null}
-          {reactions.reason ? <p data-testid="viewport-reaction-reason">{reactions.reason}</p> : null}
-          {reactions.withheld.length > 0 ? (
-            <p data-testid="viewport-reaction-withheld">
-              Ambiguous attribution is withheld: {reactions.withheld.length} support{reactions.withheld.length === 1 ? "" : "s"} with no arrow ({reactions.withheld.map((item) => `${item.supportId}, ${item.reason}`).join("; ")})
-            </p>
-          ) : null}
-          {reactions.withoutRows.length > 0 ? <p data-testid="viewport-reaction-without-rows">No reaction rows for this case: {reactions.withoutRows.length} support{reactions.withoutRows.length === 1 ? "" : "s"}</p> : null}
-          {reactions.frameNotDrawn.length > 0 ? <p data-testid="viewport-reaction-frame">Not drawn, rows not in the global frame: {reactions.frameNotDrawn.join(", ")}</p> : null}
-          {reactions.heldRowCount > 0 ? <p data-testid="viewport-reaction-held">{reactions.heldRowCount} reaction row{reactions.heldRowCount === 1 ? "" : "s"} withheld by the numerical standing</p> : null}
-          {focusSupport ? <ReactionReadout supportId={focusSupport} force={reactions.forces.get(focusSupport)} moment={reactions.moments.get(focusSupport)} /> : <small>Hover or select a support for its values.</small>}
-          <small>{REACTION_BOUNDARY_TEXT}</small>
-        </div>
-      ) : null}
-      <div className="viewport-legend-standing" data-testid="viewport-overlay-standing">
-        {lines.map((line, index) => <p key={index}>{line}</p>)}
-      </div>
-    </section>
-  );
+      {quantity?.combine==="signed_component" && overlays.colours && <label>Colour scale
+        <select aria-label="Colour scale" value={overlays.colours.scale}
+          onChange={event=>view.setScale(event.currentTarget.value as ColourScale)}>
+          <option value="absolute">Absolute values</option>
+          <option value="maximum">{member ? "Highest per member" :
+            source.basis.ref_type==="load_case" ? "Signed values" : "Component values"}</option>
+          {member && <option value="minimum">Lowest per member</option>}
+        </select>
+      </label>}
+      <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>
+      <fieldset>
+        <legend>Display</legend>
+        {member && overlays.colours?.scale==="absolute" &&
+          <label><input type="checkbox" checked={view.stations} onChange={e=>view.setStations(e.target.checked)}/>Show stations</label>}
+        <label><input type="checkbox" checked={view.loads} onChange={e=>view.setLoads(e.target.checked)}/>Support loads</label>
+        <label><input type="checkbox" checked={!!choice.rotations} onChange={e=>view.rotate(e.target.checked)}/>Nodal rotations</label>
+        <label><input type="checkbox" checked={view.shape} onChange={e=>view.setShape(e.target.checked)}/>Displaced shape</label>
+        {overlays.deformation && <DeflectedShapeControls deformation={overlays.deformation}
+          onFactorChange={view.setFactor} onPhaseChange={view.setPhase} ghost={ghost} onGhostChange={onGhost}/>}
+      </fieldset>
+    </>}
+  </div>;
 }

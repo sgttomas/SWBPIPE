@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
-import { entityKey } from "../workspace/selectionState";
-import { instancedRotationGlyphMeshes, rotationGlyphMatrices, type RotationGlyphPlacement } from "./viewportRotationGlyph";
+import { describe } from "node:test";
+import { expect, testWithPalette as it } from "./renderer.test.js";
+import { entityKey } from "./geometry.js";
+import { instancedRotationGlyphMeshes, rotationGlyphMatrices, type RotationGlyphPlacement } from "./viewportRotationGlyph.js";
 
 const placement = (id: string, axis: { x: number; y: number; z: number }, displayLength = 0.5, anchor = { x: 1, y: 2, z: 3 }): RotationGlyphPlacement => ({
   ownerKey: entityKey({ type: "node", id }),

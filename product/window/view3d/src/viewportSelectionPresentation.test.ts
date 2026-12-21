@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
 import * as THREE from "three";
-import { entityKey } from "../workspace/selectionState";
-import type { PointPickPrimitive } from "./viewportSelection";
-import { ViewportSelectionPresentation } from "./viewportSelectionPresentation";
-import { disposeObjectChildren, relativeContrastRatio, ViewportOwnershipLedger, ViewportResource } from "./viewportResource";
+import { entityKey } from "./geometry.js";
+import type { PointPickPrimitive } from "./viewportSelection.js";
+import { ViewportSelectionPresentation } from "./viewportSelectionPresentation.js";
+import { disposeObjectChildren, relativeContrastRatio, ViewportOwnershipLedger, ViewportResource } from "./viewportResource.js";
 
 const key = (id: string) => entityKey({ type: "pipe", id });
 const primitive = (id: string, x = 0): PointPickPrimitive => ({

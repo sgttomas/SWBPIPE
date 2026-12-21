@@ -1,6 +1,6 @@
-import type { ModelIndex } from "../workspace/modelIndex";
-import type { EntityKey } from "../workspace/selectionState";
-import { effectiveHiddenEntityKeys } from "./viewportSelection";
+import type { GeometryIndex } from "./geometry.js";
+import type { EntityKey } from "./geometry.js";
+import { effectiveHiddenEntityKeys } from "./viewportSelection.js";
 
 export type ViewportVisibilityProjection = Readonly<{
   hiddenKeys: ReadonlySet<EntityKey>;
@@ -11,7 +11,7 @@ export type ViewportVisibilityProjection = Readonly<{
 
 /** Derives presentation only; isolation membership is literal and Hide wins. */
 export function deriveViewportVisibility(
-  index: ModelIndex,
+  index: GeometryIndex,
   explicitHiddenKeys: ReadonlySet<EntityKey>,
   isolationSelectionKeys: ReadonlySet<EntityKey> | null
 ): ViewportVisibilityProjection {

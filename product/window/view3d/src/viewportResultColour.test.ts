@@ -1,15 +1,16 @@
 import * as THREE from "three";
-import { describe, expect, it, vi } from "vitest";
-import { entityKey } from "../workspace/selectionState";
-import { createFigureMaterial } from "./viewportFigureMaterial";
-import { viewportRoleHex } from "./viewportPalette";
+import { describe } from "node:test";
+import { expect, vi, testWithPalette as it } from "./renderer.test.js";
+import { entityKey } from "./geometry.js";
+import { createFigureMaterial } from "./viewportFigureMaterial.js";
+import { viewportRoleHex } from "./viewportPalette.js";
 import {
   applyResultColourPresentation,
   registerInstancedRolePresentation,
   ViewportOwnershipLedger,
   ViewportResource,
   type ResultColourTable
-} from "./viewportResource";
+} from "./viewportResource.js";
 
 // Result colour (design system 6.7, OD-5) is a per-instance colour of the model's tubes, written in
 // place when the table changes. These tests drive the resource's own paint paths (selection,
@@ -52,7 +53,7 @@ function paletteResource(theme: "light" | "dark") {
   return { resource, ownership, ...layers };
 }
 
-function rolePipes(keys: readonly ReturnType<typeof entityKey>[], role: "pipe" | "deformedShape" = "pipe") {
+function rolePipes(keys: readonly ReturnType<typeof entityKey>[], role: "pipe" | "node" | "componentRigid" | "deformedShape" = "pipe") {
   const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), createFigureMaterial(), keys.length);
   keys.forEach((_, index) => mesh.setMatrixAt(index, new THREE.Matrix4().makeTranslation(index, 0, 0)));
   registerInstancedRolePresentation(mesh, keys, role);
@@ -140,4 +141,21 @@ describe("result colour on the model's tubes", () => {
     resource.setVisibilityPresentation(new Set(), new Set());
     expect([0, 1, 2].map((index) => instanceHex(mesh, index))).toEqual([0x445566, viewportRoleHex("dark", "pipe"), 0x99aabb]);
   });
+});
+
+it("nodes and rigid fittings take only their own result colours and restore their role on release",()=>{
+  const node=entityKey({type:"node",id:"nozzle"});
+  const fitting=entityKey({type:"component",id:"shutoff"});
+  const joint=rolePipes([node],"node");
+  const valve=rolePipes([fitting],"componentRigid");
+  const table:ResultColourTable=new Map([[node,{light:0x254477,dark:0xafd2fd}],[fitting,{light:0x704728,dark:0xfbac72}]]);
+  const {resource,modelLayer}=paletteResource("light");
+  resource.replaceLayer(modelLayer,[joint,valve]);
+  const colours=()=>[instanceHex(joint,0),instanceHex(valve,0)];
+  resource.setResultColourPresentation(table);
+  expect(colours()).toEqual([0x254477,0x704728]);
+  resource.setThemePresentation("dark");
+  expect(colours()).toEqual([0xafd2fd,0xfbac72]);
+  resource.setResultColourPresentation(null);
+  expect(colours()).toEqual([viewportRoleHex("dark","node"),viewportRoleHex("dark","componentRigid")]);
 });

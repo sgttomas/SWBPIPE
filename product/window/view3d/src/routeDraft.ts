@@ -1,645 +1,198 @@
-import type { OperationBatch, OperationBatchOutcome } from "../../services/operationBatchService";
-import type {
-  EditorOperationIntent,
-  ModelHashEvidence,
-  OperationOutcome,
-  PreviewModel
-} from "../../types";
+import type { NativeModelView } from "@swbpipe/app";
+import { directions, type ViewHost } from "./arraySource.js";
+import type { Vec3 } from "./geometry.js";
+import { convertedRoutingPoint, routingConversionRequests, type DisplayQuantityResult } from "./viewportRouting.js";
 
-export type RouteEndMode = "existing" | "new";
+export type RouteDraft = Record<string,string>;
+export type PointName = "start" | "end";
+export const runs = ["pipe","bend","tee","branch","reducer","valve","flange","expansion_joint","rigid"];
+export const supports = ["anchor","guide","line_stop","rest","gap","friction","linear_spring",
+  "variable_spring_hanger","spring_hanger","constant_effort_support","snubber"];
 
-export type RouteDraft = {
-  startNodeId: string;
-  endMode: RouteEndMode;
-  existingEndNodeId: string;
-  newEnd: {
-    id: string;
-    label: string;
-    x: string;
-    y: string;
-    z: string;
-    coordinateUnit: string;
-    provenance: string;
-  };
-  pipe: {
-    id: string;
-    label: string;
-    materialId: string;
-    outsideDiameter: string;
-    wallThickness: string;
-    /** On an exact-route document (cleanup C1) the pipe's corrosion allowance and mill tolerance, in the pipe's
-     * length unit, prefilled with 0 and written as the person leaves them; absent on any other document. */
-    corrosionAllowance?: string;
-    millTolerance?: string;
-    lengthUnit: string;
-    yReferenceX: string;
-    yReferenceY: string;
-    yReferenceZ: string;
-    provenance: string;
-  };
-};
-
-export type NodeCreationDraft = {
-  id: string;
-  label: string;
-  x: string;
-  y: string;
-  z: string;
-  coordinateUnit: string;
-  provenance: string;
-};
-
-export type DraftSubmission =
-  | { kind: "single"; intent: EditorOperationIntent }
-  | { kind: "batch"; batch: OperationBatch };
-
-export type DraftValidationOutcome = OperationOutcome | OperationBatchOutcome;
-
-export type FrozenDraftReview = {
-  reviewId: string;
-  generation: number;
-  basisRevision: number;
-  basisEpoch: number;
-  basisHash: ModelHashEvidence;
-  submission: DraftSubmission;
-  outcome: DraftValidationOutcome;
-};
-
-/** What the viewport's Add came to (DEL-07-11 REQ-002): a review to apply, or the outcome said at Add. */
-export type AddDraftResult = Readonly<{ kind: "reviewed"; review: FrozenDraftReview }> | import("../workspace/applyOutcome").ApplyOutcome;
-
-/** The thing a draft creates, by the identifier the Route review's form shows (Agent 0's second ruling, 6): "node N-200",
- * "pipe P-900", or "pipe P-900 and node N-200" for a route with a new end. */
-export function submissionWhat(submission: DraftSubmission): string {
-  const intents = submission.kind === "single" ? [submission.intent] : submission.batch.operations;
-  // An identifier that already begins with its kind is shown as it is ("node:N-150"), as the inspector's heading shows
-  // one (typedIdentityText); any other follows its kind ("node N-200").
-  const named = (kind: string, ref: string) => (ref.startsWith(`${kind}:`) ? ref : `${kind} ${ref}`);
-  const pipes = intents.filter((intent) => intent.change.change_kind === "connect_pipe_run").map((intent) => named("pipe", intent.target.ref));
-  const nodes = intents.filter((intent) => intent.change.change_kind === "create_node").map((intent) => named("node", intent.target.ref));
-  return [...pipes, ...nodes].join(" and ");
+export function nameOf(id:string) {
+  const text = id.replaceAll("_"," ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export type DraftBuildResult =
-  | { ok: true; submission: DraftSubmission }
-  | { ok: false; errors: string[] };
+type Edit = {
+  id:string;
+  operation:string;
+  arguments:{target:string;position:number;record?:string;values:Record<string,unknown>};
+};
+type Field = {key:string; form:"text"|"measure"|"choice"; options?: readonly string[]};
+const words = (...names:string[]):Field[] => names.map(key=>({key,form:"text"}));
+const quantities = (...names:string[]):Field[] => names.map(key=>({key,form:"measure"}));
+const choice = (key:string,...options:string[]):Field => ({key,form:"choice",options});
 
-const SOURCE = {
-  source_ref: "apps/desktop/src/features/viewport/PipeViewport.tsx",
-  source_channel: "local_desktop_preview",
-  source_role: "viewport_editor"
-} as const;
+function joint() {
+  const modes = ["tx","ty","tz","rx","ry","rz"];
+  const offsets = ["end_i_offset","end_j_offset","reference_translation","reference_rotation"];
+  return [
+    ...words("motion_basis","reference_state","end_i_axes","end_j_axes","joint_axes","source_reference",
+      "measurement_restraints","basis_transform_reference","validity_statement","temperature_applicability"),
+    ...quantities("installed_reference_temperature"),
+    ...words("calibration","installed_geometry","stiffness_representation","stiffness_source_reference",
+      "stiffness_measurement_restraints","stiffness_basis_transform_reference","pressure_model","hardware"),
+    choice("includes_pressure_dependent_tangent","true","false"),
+    ...quantities("translation_scale","rotation_scale",...offsets.flatMap(key=>directions.map(axis=>key+"_"+axis)),
+      ...modes.flatMap((x,i)=>modes.slice(i).map(y=>"work_"+x+"_"+y))),
+  ];
+}
 
-export class DraftReviewGate {
-  private generation = 0;
-
-  current(): number {
-    return this.generation;
-  }
-
-  invalidate(): number {
-    this.generation += 1;
-    return this.generation;
-  }
-
-  isCurrent(generation: number): boolean {
-    return generation === this.generation;
+export function fieldsFor(kind:string):Field[] {
+  switch (kind) {
+    case "bend": return [...quantities("radius","angle","flexibility_in_plane","flexibility_out_of_plane"),
+      ...words("geometry_source","modifier_source")];
+    case "tee": case "branch": return [...words("branch_node","geometry_source","connection_type"),
+      ...quantities("connection_angle","run_size","header_size")];
+    case "valve": case "flange": case "reducer": case "rigid":
+      return [...words("geometry_source","stiffness_behaviour_reference","modifier_source"),
+        ...quantities("rigid_body_length","end_a_size","end_b_size","component_weight","centre_of_gravity_x",
+          "centre_of_gravity_y","centre_of_gravity_z","stiffness_scale")];
+    case "expansion_joint": return joint();
+    case "rest": case "gap": return [choice("sense","positive","negative","both"),...quantities(...(kind==="gap"?["gap"]:[]))];
+    case "friction": return quantities("friction_coefficient","reference_load");
+    case "snubber": return [choice("snubber_response","rigid","elastic"),...quantities("snubber_stiffness")];
+    case "linear_spring": return [choice("stiffness_axis","UX","UY","UZ"),...quantities("spring_stiffness")];
+    case "spring_hanger": case "variable_spring_hanger": case "constant_effort_support":
+      return [choice("hanger_type",kind),...words("source_reference"),...quantities("travel"),
+        ...(kind==="constant_effort_support" ? quantities("constant_load") :
+          [...fieldsFor("linear_spring"),...quantities("hot_load","cold_load","installed_load")])];
+    default: return [];
   }
 }
 
-export function buildNodeCreationSubmission(
-  model: PreviewModel,
-  pending: ReadonlyArray<unknown>,
-  draft: NodeCreationDraft,
-  sequence: number,
-  unitValidation: string
-): DraftBuildResult {
-  const errors = validateNodeDraft(model, pending, draft);
-  if (errors.length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    submission: {
-      kind: "single",
-      intent: createNodeIntent(draft, sequence, unitValidation)
+function required(draft:RouteDraft,key:string) {
+  const value = draft[key];
+  if (!value?.trim()) throw Error("Enter " + nameOf(key) + ".");
+  return value;
+}
+
+function number(value:string,label:string) {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) || !Number.isFinite(Number(value))) {
+    throw Error("Enter a finite number for " + label + ".");
+  }
+  return Number(value);
+}
+
+export function enteredPoint(draft:RouteDraft,name:PointName) {
+  const unit = required(draft,name+"_unit");
+  function coordinate(key:string) {
+    return number(required(draft,key),key);
+  }
+  const point = {x:coordinate(name+"_x"),y:coordinate(name+"_y"),z:coordinate(name+"_z")};
+  return {point,unit};
+}
+
+function engineeringData(draft:RouteDraft) {
+  const values:Record<string,unknown> = {};
+  for (const {key,form,options} of fieldsFor(draft.kind)) {
+    const raw = draft[key];
+    if (!raw?.trim()) continue;
+    if (form === "measure") {
+      const [digits,unit,extra] = raw.trim().split(/\s+/);
+      if (!unit || extra) throw Error("Enter the value and unit for " + nameOf(key) + ".");
+      values[key] = {value:number(digits,key),unit};
+    } else {
+      if (options && !options.includes(raw)) throw Error("Choose " + nameOf(key) + ".");
+      values[key] = key === "includes_pressure_dependent_tangent" ? raw === "true" : raw;
     }
-  };
+  }
+  return values;
 }
 
-export function buildRouteSubmission(
-  model: PreviewModel,
-  pending: ReadonlyArray<unknown>,
-  draft: RouteDraft,
-  sequence: number,
-  unitValidation: string
-): DraftBuildResult {
-  const errors = validateRouteDraft(model, pending, draft);
-  if (errors.length > 0) return { ok: false, errors };
+function makeEdit(host:ViewHost,kind:string,id:string,position:number,values:Record<string,unknown>):Edit {
+  const options = [...host.offered].flatMap(([operation,entry])=>{
+    const detail = entry.operation as {record?:string|readonly string[];action?:string}|undefined;
+    if (!detail) return [];
+    if (detail.action !== "create") return [];
+    const record = detail.record;
+    if (record === kind) return [{operation}];
+    if (Array.isArray(record) && record.includes(kind)) return [{operation,record:kind}];
+    return [];
+  });
+  if (options.length !== 1) throw Error("Cannot identify a creation command for "+kind+".");
+  const {operation,...record} = options[0];
+  return {id,operation,arguments:{target:id,position,...record,values}};
+}
 
-  const pipeIntent = connectPipeIntent(draft, sequence, unitValidation);
-  if (draft.endMode === "existing") {
-    return { ok: true, submission: { kind: "single", intent: pipeIntent } };
+export function buildDrawing(host:ViewHost,view:NativeModelView,draft:RouteDraft) {
+  const kind = required(draft,"kind");
+  const id = required(draft,"id");
+  const changes:Edit[] = [];
+  const used = new Set(view.document.records.map(row=>row.id));
+  function add(type:string,target:string,values:Record<string,unknown>) {
+    if (used.has(target)) throw Error("This ID is in use: " + target);
+    used.add(target);
+    changes.push(makeEdit(host,type,target,view.document.records.length+changes.length,values));
   }
-
-  const nodeIntent = createNodeIntent(draft.newEnd, sequence, unitValidation);
-  return {
-    ok: true,
-    submission: {
-      kind: "batch",
-      batch: {
-        batch_id: `batch:viewport-straight-route-${safeToken(draft.pipe.id)}-${sequence.toString().padStart(3, "0")}`,
-        operations: [nodeIntent, pipeIntent]
-      }
+  function node(name:PointName) {
+    const existing = draft[name];
+    if (existing) {
+      if (!view.geometry.points.some(point=>point.id===existing)) throw Error("No such node: "+existing);
+      return existing;
     }
-  };
-}
-
-export function validateNodeDraft(
-  model: PreviewModel,
-  pending: ReadonlyArray<unknown>,
-  draft: NodeCreationDraft
-): string[] {
-  const errors: string[] = [];
-  if (!draft.id.trim()) errors.push("Enter a node ID.");
-  if (!draft.label.trim()) errors.push("Enter a node label.");
-  if (![draft.x, draft.y, draft.z].every(isFiniteInput)) errors.push("Enter finite X, Y, and Z coordinates.");
-  if (!validUnit(draft.coordinateUnit)) errors.push("Select a coordinate unit.");
-  if (!draft.provenance.trim()) errors.push("Enter node provenance.");
-  if (draft.id.trim() && reservedIds(model, pending).has(draft.id.trim())) errors.push("The node ID is already reserved.");
-  return errors;
-}
-
-export function validateRouteDraft(
-  model: PreviewModel,
-  pending: ReadonlyArray<unknown>,
-  draft: RouteDraft
-): string[] {
-  const errors: string[] = [];
-  const start = draft.startNodeId.trim();
-  const end = routeEndNodeId(draft);
-  const ids = reservedIds(model, pending);
-  if (!model.nodes.some((node) => node.id === start)) errors.push("Choose an existing start node.");
-  if (draft.endMode === "existing") {
-    if (!model.nodes.some((node) => node.id === end)) errors.push("Choose an existing end node.");
-  } else {
-    errors.push(...validateNodeDraft(model, pending, draft.newEnd));
-  }
-  if (start && end && start === end) errors.push("Start and end nodes must be different.");
-  if (!draft.pipe.id.trim()) errors.push("Enter a pipe ID.");
-  if (!draft.pipe.label.trim()) errors.push("Enter a pipe label.");
-  if (draft.pipe.id.trim() && ids.has(draft.pipe.id.trim())) errors.push("The pipe ID is already reserved.");
-  if (draft.endMode === "new" && draft.newEnd.id.trim() && draft.newEnd.id.trim() === draft.pipe.id.trim()) {
-    errors.push("The new endpoint and pipe IDs must be different.");
-  }
-  if (!draft.pipe.materialId.trim() || !(model.materials ?? []).some((material) => material.id === draft.pipe.materialId.trim())) {
-    errors.push("Choose an existing material ID.");
-  }
-  if (![draft.pipe.outsideDiameter, draft.pipe.wallThickness].every(isPositiveInput)) {
-    errors.push("Enter positive outside diameter and wall thickness values.");
-  } else if (Number(draft.pipe.wallThickness) * 2 >= Number(draft.pipe.outsideDiameter)) {
-    errors.push("Wall thickness must be less than half the outside diameter.");
-  }
-  if (!validUnit(draft.pipe.lengthUnit)) errors.push("Select a pipe length unit.");
-  if (![draft.pipe.yReferenceX, draft.pipe.yReferenceY, draft.pipe.yReferenceZ].every(isFiniteInput) ||
-      ![draft.pipe.yReferenceX, draft.pipe.yReferenceY, draft.pipe.yReferenceZ].some((value) => Number(value) !== 0)) {
-    errors.push("Enter a finite, nonzero y-reference vector.");
-  }
-  if (!draft.pipe.provenance.trim()) errors.push("Enter pipe provenance.");
-  return Array.from(new Set(errors));
-}
-
-export function routeEndNodeId(draft: RouteDraft): string {
-  return draft.endMode === "existing" ? draft.existingEndNodeId.trim() : draft.newEnd.id.trim();
-}
-
-export function submissionOperationIds(submission: DraftSubmission): string[] {
-  return submission.kind === "single"
-    ? [submission.intent.operation_id]
-    : submission.batch.operations.map((intent) => intent.operation_id);
-}
-
-export function validationMatchesSubmission(
-  submission: DraftSubmission,
-  outcome: DraftValidationOutcome
-): boolean {
-  if (outcome.mode !== "validate_only" || hasBlockingDiagnostic(outcome.diagnostics)) return false;
-  if (submission.kind === "single") {
-    if (!("operation_id" in outcome)) return false;
-    return outcome.operation_id === submission.intent.operation_id &&
-      outcome.change_id === submission.intent.change.change_id &&
-      outcome.target_ref === submission.intent.target.ref &&
-      outcome.validation.schema_validation === "passed" &&
-      outcome.validation.diff_preview_status === "generated" &&
-      outcome.validation.application_status === "not_applied" &&
-      diffPreviewMatchesIntent(outcome.diff_preview, submission.intent);
-  }
-  if (!("batch_id" in outcome)) return false;
-  return outcome.batch_id === submission.batch.batch_id &&
-    sameIntentList(outcome.submitted_operations, submission.batch.operations) &&
-    outcome.validation.schema_validation === "passed" &&
-    outcome.validation.batch_validation_status === "passed" &&
-    outcome.validation.diff_preview_status === "generated" &&
-    outcome.validation.application_status === "not_applied" &&
-    outcome.simulation_disposition === "validation_only_discarded" &&
-    outcome.operation_outcomes.length === submission.batch.operations.length &&
-    outcome.operation_outcomes.every((step, index) =>
-      step.index === index &&
-      step.operation_id === submission.batch.operations[index]?.operation_id &&
-      step.change_id === submission.batch.operations[index]?.change.change_id &&
-      step.simulation_status === "validated_on_temporary_state" &&
-      diffPreviewMatchesIntent(step.diff_preview, submission.batch.operations[index]) &&
-      !hasBlockingDiagnostic(step.diagnostics)
-    );
-}
-
-export function applyResultMatchesSubmission(
-  submission: DraftSubmission,
-  outcome: unknown,
-  basisHash: ModelHashEvidence
-): boolean {
-  if (!isRecord(outcome) || outcome.mode !== "apply" || outcome.input_model_unchanged !== true) return false;
-  if (!cleanDiagnostics(outcome.diagnostics) || !completeAcceptance(outcome.acceptance)) return false;
-  if (!isRecord(outcome.applied_model) || !nonemptyString(outcome.applied_model_backend_hash)) return false;
-  if (!professionalBoundaryMatches(outcome.professional_boundary)) return false;
-
-  if (submission.kind === "single") {
-    const intent = submission.intent;
-    return outcome.document_kind === "openpipestress.desktop.operation_outcome" &&
-      outcome.schema_version === "0.1.0" &&
-      jsonValuesEqual(outcome.deliverable_refs, ["DEL-16-02", "DEL-16-03"]) &&
-      (outcome.application_route === "tauri_backend_apply" || outcome.application_route === "local_wasm_engine") &&
-      outcome.operation_id === intent.operation_id &&
-      outcome.change_id === intent.change.change_id &&
-      outcome.operation_kind === intent.operation_kind &&
-      outcome.change_kind === intent.change.change_kind &&
-      outcome.target_object_type === intent.target.object_type &&
-      outcome.target_ref === intent.target.ref &&
-      successfulSingleValidation(outcome.validation) &&
-      diffPreviewMatchesIntent(outcome.diff_preview, intent) &&
-      modelBasisMatches(outcome.model_basis, basisHash) &&
-      auditBoundaryMatches(outcome.audit_boundary, false);
+    const key = required(draft,name+"_id");
+    const {point,unit} = enteredPoint(draft,name);
+    const fields = Object.fromEntries(directions.map(axis=>[axis,{value:point[axis],unit}]));
+    add("node",key,fields);
+    return key;
   }
 
-  const operations = submission.batch.operations;
-  if (
-    outcome.document_kind !== "openpipestress.desktop.operation_batch_outcome" ||
-    outcome.schema_version !== "0.1.0" ||
-    outcome.batch_id !== submission.batch.batch_id ||
-    (outcome.application_route !== "structured_operation_batch" && outcome.application_route !== "local_wasm_engine") ||
-    !successfulBatchValidation(outcome.validation) ||
-    outcome.simulation_disposition !== "committed_as_one_batch" ||
-    !engineInitialModelHashMatches(outcome.initial_model_hash, basisHash) ||
-    outcome.initial_backend_hash !== basisHash.value ||
-    outcome.input_backend_hash !== basisHash.value ||
-    !nonemptyString(outcome.batch_hash) ||
-    !sameIntentList(outcome.submitted_operations, operations) ||
-    outcome.submitted_operations_trust !== "untrusted_submitted_metadata_not_validation_evidence" ||
-    !jsonValuesEqual(outcome.submitted_initial_model_hash, basisHash) ||
-    !auditBoundaryMatches(outcome.audit_boundary, true) ||
-    !Array.isArray(outcome.operation_outcomes) ||
-    outcome.operation_outcomes.length !== operations.length
-  ) return false;
-  return outcome.operation_outcomes.every((candidate, index) => {
-    const intent = operations[index];
-    if (!isRecord(candidate) || !intent) return false;
-    return candidate.index === index &&
-      candidate.operation_id === intent.operation_id &&
-      candidate.change_id === intent.change.change_id &&
-      candidate.target_object_type === intent.target.object_type &&
-      candidate.target_ref === intent.target.ref &&
-      candidate.change_kind === intent.change.change_kind &&
-      candidate.simulation_status === "validated_on_temporary_state" &&
-      successfulBatchStepValidation(candidate.validation) &&
-      diffPreviewMatchesIntent(candidate.diff_preview, intent) &&
-      cleanDiagnostics(candidate.diagnostics);
-  });
-}
-
-export function sameSubmission(left: DraftSubmission, right: DraftSubmission): boolean {
-  return jsonValuesEqual(left, right);
-}
-
-function sameIntentList(left: unknown, right: EditorOperationIntent[]): boolean {
-  return jsonValuesEqual(left, right);
-}
-
-function diffPreviewMatchesIntent(
-  rows: unknown,
-  intent: EditorOperationIntent | undefined
-): boolean {
-  if (!intent || !Array.isArray(rows) || rows.length !== 1 || !isRecord(rows[0])) return false;
-  const row = rows[0];
-  return row.entity_ref === intent.target.ref &&
-    row.object_type === intent.target.object_type &&
-    row.field_path === intent.change.field_path &&
-    row.before === intent.change.before &&
-    row.after === intent.change.after &&
-    row.unit === intent.change.unit &&
-    row.dimension === intent.change.dimension &&
-    row.change_kind === intent.change.change_kind;
-}
-
-function successfulSingleValidation(value: unknown): boolean {
-  return isRecord(value) &&
-    value.schema_validation === "passed" &&
-    value.reference_validation === "passed" &&
-    value.unit_validation === "passed" &&
-    value.before_state_validation === "passed" &&
-    value.diff_preview_status === "generated" &&
-    value.application_status === "applied_to_session_model";
-}
-
-function successfulBatchValidation(value: unknown): boolean {
-  return isRecord(value) &&
-    value.schema_validation === "passed" &&
-    value.batch_validation_status === "passed" &&
-    value.diff_preview_status === "generated" &&
-    value.application_status === "applied_to_session_model";
-}
-
-function successfulBatchStepValidation(value: unknown): boolean {
-  return isRecord(value) &&
-    value.schema_validation === "passed" &&
-    value.reference_validation === "passed" &&
-    value.unit_validation === "passed" &&
-    value.before_state_validation === "passed" &&
-    value.diff_preview_status === "generated";
-}
-
-function modelBasisMatches(value: unknown, basisHash: ModelHashEvidence): boolean {
-  return isRecord(value) &&
-    value.claimed_model_hash === basisHash.value &&
-    value.claimed_hash_canonicalization === basisHash.canonicalization &&
-    value.backend_model_hash === basisHash.value &&
-    value.backend_canonicalization === basisHash.canonicalization &&
-    value.binding_status === "claimed_model_hash_matches_current_backend_model";
-}
-
-function engineInitialModelHashMatches(value: unknown, basisHash: ModelHashEvidence): boolean {
-  return isRecord(value) &&
-    value.algorithm === basisHash.algorithm &&
-    value.canonicalization === basisHash.canonicalization &&
-    value.payload_scope === basisHash.payload_scope &&
-    value.payload_ref === "model:local_batch_input" &&
-    value.value === basisHash.value &&
-    value.hash_status === basisHash.hash_status;
-}
-
-function completeAcceptance(value: unknown): boolean {
-  return isRecord(value) &&
-    value.acceptance_basis === "user_initiated_apply_in_local_session" &&
-    value.acceptance_is_professional_approval === false &&
-    value.persistence_status === "session_state_only_not_yet_saved";
-}
-
-function professionalBoundaryMatches(value: unknown): boolean {
-  return isRecord(value) &&
-    value.human_review_required === true &&
-    value.software_makes_compliance_claim === false &&
-    value.software_makes_certification_claim === false &&
-    value.software_makes_sealing_claim === false &&
-    value.software_makes_approval_claim === false &&
-    value.software_makes_authentication_claim === false;
-}
-
-function auditBoundaryMatches(value: unknown, batch: boolean): boolean {
-  return isRecord(value) &&
-    value.mutation_route === "structured_operations_only" &&
-    value.direct_model_mutation_allowed === false &&
-    value.requires_user_acceptance === true &&
-    value.input_model_mutated_in_place === false &&
-    value.applied_model_is_new_document === true &&
-    (!batch || (
-      value.agent_runtime_binding === "held_D58" &&
-      value.source_identity_verification === "not_performed_asserted_metadata_only"
-    ));
-}
-
-function cleanDiagnostics(value: unknown): boolean {
-  return Array.isArray(value) && value.every((diagnostic) =>
-    isRecord(diagnostic) &&
-    (diagnostic.severity === "info" || diagnostic.severity === "warning") &&
-    nonemptyString(diagnostic.id) &&
-    nonemptyString(diagnostic.code) &&
-    nonemptyString(diagnostic.message) &&
-    nonemptyString(diagnostic.remediation) &&
-    Array.isArray(diagnostic.affected_refs) &&
-    diagnostic.affected_refs.every(nonemptyString) &&
-    nonemptyString(diagnostic.source)
-  );
-}
-
-function nonemptyString(value: unknown): value is string {
-  return typeof value === "string" && Boolean(value.trim());
-}
-
-function createNodeIntent(
-  draft: NodeCreationDraft,
-  sequence: number,
-  unitValidation: string
-): EditorOperationIntent {
-  const id = draft.id.trim();
-  const unit = draft.coordinateUnit.trim();
-  return baseIntent({
-    operationId: `op:viewport-create-node-${safeToken(id)}-${sequence.toString().padStart(3, "0")}`,
-    operationKind: "create",
-    objectType: "Node",
-    targetRef: id,
-    changeId: `change:viewport:create-node:${safeToken(id)}`,
-    changeKind: "create_node",
-    fieldLabel: "Explicit node geometry",
-    fieldPath: "nodes",
-    after: JSON.stringify({
-      id,
-      label: draft.label.trim(),
-      position: { x: Number(draft.x), y: Number(draft.y), z: Number(draft.z) },
-      provenance: draft.provenance.trim()
-    }),
-    unit,
-    unitValidation,
-    sourceNote: "explicit user-entered viewport node geometry and provenance",
-    rationale: "explicit user-entered node geometry; requires service validation before durable model change."
-  });
-}
-
-/** An entered quantity's value: its number, or the text as entered ("TBD" when blank) for the engine to refuse. */
-function enteredQuantityValue(raw: string): number | string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "TBD";
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : trimmed;
-}
-
-function connectPipeIntent(draft: RouteDraft, sequence: number, unitValidation: string): EditorOperationIntent {
-  const id = draft.pipe.id.trim();
-  const unit = draft.pipe.lengthUnit.trim();
-  return baseIntent({
-    operationId: `op:viewport-connect-pipe-${safeToken(id)}-${sequence.toString().padStart(3, "0")}`,
-    operationKind: "connect",
-    objectType: "Element",
-    targetRef: id,
-    changeId: `change:viewport:connect-pipe:${safeToken(id)}`,
-    changeKind: "connect_pipe_run",
-    fieldLabel: "Explicit straight pipe connectivity",
-    fieldPath: "pipe_segments",
-    after: JSON.stringify({
-      id,
-      label: draft.pipe.label.trim(),
-      from: draft.startNodeId.trim(),
-      to: routeEndNodeId(draft),
-      section: {
-        outside_diameter: { value: Number(draft.pipe.outsideDiameter), unit },
-        wall_thickness: { value: Number(draft.pipe.wallThickness), unit },
-        // A blank entry is sent as entered ("TBD"), which the engine refuses by name; it never becomes zero.
-        ...(draft.pipe.millTolerance === undefined ? {} : { mill_tolerance: { value: enteredQuantityValue(draft.pipe.millTolerance), unit } }),
-        ...(draft.pipe.corrosionAllowance === undefined ? {} : { corrosion_allowance: { value: enteredQuantityValue(draft.pipe.corrosionAllowance), unit } })
-      },
-      material: draft.pipe.materialId.trim(),
-      y_reference: {
-        x: Number(draft.pipe.yReferenceX),
-        y: Number(draft.pipe.yReferenceY),
-        z: Number(draft.pipe.yReferenceZ)
-      },
-      provenance: draft.pipe.provenance.trim()
-    }),
-    unit,
-    unitValidation,
-    sourceNote: "explicit user-entered straight-pipe connectivity and inline section geometry",
-    rationale: "explicit user-entered straight route; requires service validation before durable model change."
-  });
-}
-
-function baseIntent(input: {
-  operationId: string;
-  operationKind: EditorOperationIntent["operation_kind"];
-  objectType: EditorOperationIntent["target"]["object_type"];
-  targetRef: string;
-  changeId: string;
-  changeKind: EditorOperationIntent["change"]["change_kind"];
-  fieldLabel: string;
-  fieldPath: string;
-  after: string;
-  unit: string;
-  unitValidation: string;
-  sourceNote: string;
-  rationale: string;
-}): EditorOperationIntent {
-  return {
-    operation_id: input.operationId,
-    operation_kind: input.operationKind,
-    operation_status: "proposed",
-    author_type: "user",
-    source: SOURCE,
-    target: { object_type: input.objectType, ref: input.targetRef },
-    change: {
-      change_id: input.changeId,
-      change_kind: input.changeKind,
-      field_label: input.fieldLabel,
-      field_path: input.fieldPath,
-      before: "not_present",
-      after: input.after,
-      unit: input.unit,
-      dimension: "length",
-      source_note: input.sourceNote
-    },
-    validation: {
-      schema_validation: "not_run",
-      constraint_validation: "not_run",
-      unit_validation: input.unitValidation,
-      diff_preview_status: "not_generated",
-      application_status: "not_applied"
-    },
-    audit_boundary: {
-      mutation_route: "structured_operations_only",
-      direct_model_mutation_allowed: false,
-      requires_user_acceptance: true,
-      mutates_accepted_model_state: false
-    },
-    professional_boundary: {
-      human_review_required: true,
-      software_makes_compliance_claim: false,
-      software_makes_certification_claim: false,
-      software_makes_sealing_claim: false,
-      software_makes_approval_claim: false,
-      software_makes_authentication_claim: false
-    },
-    rationale: input.rationale
-  };
-}
-
-function reservedIds(model: PreviewModel, pending: ReadonlyArray<unknown>): Set<string> {
-  const ids = new Set<string>();
-  [
-    ...(model.materials ?? []),
-    ...(model.sections ?? []),
-    ...model.nodes,
-    ...model.pipe_segments,
-    ...model.supports,
-    ...model.components,
-    ...model.load_cases,
-    ...(model.combinations ?? [])
-  ].forEach((entity) => ids.add(entity.id));
-  for (const candidate of pending) {
-    const ref = reservationRef(candidate);
-    if (ref) ids.add(ref);
+  const values = engineeringData(draft);
+  const from = node("start");
+  if (supports.includes(kind)) {
+    const axes = required(draft,"restraints").trim();
+    add("support",id,{family:kind,node:from,restraints:axes==="-" ? [] : axes.split(/[,\s]+/),...values});
+    return {changes,target:{kind:"support",id},from};
   }
-  return ids;
-}
-
-function reservationRef(candidate: unknown): string | null {
-  if (!isRecord(candidate)) return null;
-  const kind = candidate.operation_kind;
-  if (kind !== "create" && kind !== "connect" && kind !== "insert") return null;
-  const target = candidate.target;
-  if (
-    !isRecord(target) ||
-    typeof target.object_type !== "string" ||
-    !SUPPORTED_RESERVATION_OBJECT_TYPES.has(target.object_type) ||
-    typeof target.ref !== "string" ||
-    !target.ref.trim()
-  ) return null;
-  return target.ref;
-}
-
-const SUPPORTED_RESERVATION_OBJECT_TYPES = new Set([
-  "Material", "Section", "Node", "Element", "Component", "Support", "Load", "Combination"
-]);
-
-function jsonValuesEqual(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => jsonValuesEqual(value, right[index]));
+  if (!runs.includes(kind)) throw Error("Choose a component or support.");
+  const to = node("end");
+  if (from === to) throw Error("Choose different end nodes.");
+  const ends = {from_node:from,to_node:to};
+  const span: Record<string,unknown> = {...ends};
+  if (["pipe","expansion_joint"].includes(kind) || draft.local_y) {
+    const vector = required(draft,"local_y").trim().split(/[,\s]+/);
+    if (vector.length!==3) throw Error("Enter three components of local Y.");
+    directions.forEach((axis,i)=>{ span["local_y_"+axis]={value:number(vector[i],"local Y"),unit:"1"}; });
   }
-  if (!isRecord(left) || !isRecord(right)) return false;
-  const leftKeys = Object.keys(left).sort();
-  const rightKeys = Object.keys(right).sort();
-  return leftKeys.length === rightKeys.length &&
-    leftKeys.every((key, index) => key === rightKeys[index] && jsonValuesEqual(left[key], right[key]));
+  if (draft.section) span.section = draft.section;
+  if (draft.material) span.material = draft.material;
+  if (["valve","flange"].includes(kind)) {
+    const sectionChoice = required(draft,"use_pipe_section");
+    if (!["true","false"].includes(sectionChoice)) throw Error("Choose whether to use the pipe section.");
+    values.use_pipe_section = sectionChoice==="true";
+  }
+  if (kind==="expansion_joint") {
+    const replaced = required(draft,"replaces_span");
+    add("pipe",replaced,span);
+    values.replaces_span = replaced;
+  }
+  add(kind,id,{...span,...values});
+  return {changes,target:{kind,id},from,to};
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+// Why: JSON.stringify otherwise loses the sign of an entered zero.
+function encode(input:unknown):string {
+  if (Object.is(input,-0)) return "-0.0";
+  if (Array.isArray(input)) return "["+input.map(encode).join(",")+"]";
+  if (input instanceof Object) {
+    return "{"+Object.entries(input).map(([key,value])=>JSON.stringify(key)+":"+encode(value)).join(",")+"}";
+  }
+  return JSON.stringify(input);
 }
 
-function isFiniteInput(value: string): boolean {
-  return value.trim() !== "" && Number.isFinite(Number(value));
+export async function commitDrawing(host:ViewHost,view:NativeModelView,draft:RouteDraft) {
+  const edit = buildDrawing(host,view,draft);
+  const response = await host.send("apply_changes",encode({changes:edit.changes}),{model:view.revision}) as {model:number};
+  if (response.model!==view.revision+1) throw Error("The drawing did not receive the next native revision.");
+  return edit;
 }
 
-function isPositiveInput(value: string): boolean {
-  return isFiniteInput(value) && Number(value) > 0;
-}
-
-function validUnit(value: string): boolean {
-  return Boolean(value.trim() && value.trim() !== "TBD");
-}
-
-/** A finding that refuses. A warning rides on a validation or an applied result and is shown, never refused (Agent 0,
- * the silent Apply: the viewport stops refusing a draft or a result that carries only warnings). */
-function hasBlockingDiagnostic(diagnostics: Array<{ severity: string }>): boolean {
-  return diagnostics.some((diagnostic) => diagnostic.severity !== "info" && diagnostic.severity !== "warning");
-}
-
-function safeToken(value: string): string {
-  return value.trim().replace(/[^A-Za-z0-9:_-]+/g, "-") || "TBD";
+export async function convertPoint(host:ViewHost,revision:number,point:Vec3,unit:string,from="m") {
+  const items = routingConversionRequests(point,from,unit);
+  const answer = await host.send("convert_quantities",encode({items}),{model:revision}) as {items:DisplayQuantityResult[]};
+  const result = convertedRoutingPoint(answer.items,unit);
+  if (!result) throw Error("The point could not be converted.");
+  return result;
 }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { EntityKey } from "../workspace/selectionState";
+import type { EntityKey } from "./geometry.js";
 
 const DIMMED_OPACITY = 0.2;
 const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);

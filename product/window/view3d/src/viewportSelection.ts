@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import type { EntityRef, PreviewComponent, PreviewModel, Vec3 } from "../../types";
-import type { Bounds3, ModelIndex } from "../workspace/modelIndex";
-import { boundsIntersect } from "../workspace/modelIndex";
-import { entityKey, entityRefFromKey, type EntityKey } from "../workspace/selectionState";
+import type { EntityRef, Fitting, Member, Vec3 } from "./geometry.js";
+import type { Bounds3, GeometryIndex } from "./geometry.js";
+import { below, boundsIntersect, isText } from "./geometry.js";
+import { entityKey, entityRefFromKey, type EntityKey } from "./geometry.js";
 
 export type RenderTransform = Readonly<{
   origin: Readonly<Vec3>;
@@ -51,7 +51,7 @@ export function claimBoxSelectionPointerDown(
 }
 
 export type BoxGestureContext = Readonly<{
-  model: PreviewModel;
+  model: GeometryIndex;
   indexGeneration: string;
   sessionGeneration: number;
 }>;
@@ -114,7 +114,7 @@ export function formatMeasurementDisplayValue(value: number): string {
  * keyboard-activated viewport labels both dispatch this same command path.
  */
 export function applyMeasurementTargetCommand(
-  index: ModelIndex,
+  index: GeometryIndex,
   current: MeasurementSource | null,
   ref: EntityRef
 ): MeasurementTargetResult {
@@ -131,7 +131,7 @@ export function applyMeasurementTargetCommand(
     });
   }
   if (ref.type === "pipe" && indexed?.ref.type === "pipe") {
-    const pipe = indexed.record as PreviewModel["pipe_segments"][number];
+    const pipe = indexed.record as Member;
     const from = index.entities.get(entityKey({ type: "node", id: pipe.from }));
     const to = index.entities.get(entityKey({ type: "node", id: pipe.to }));
     if (from?.anchor && to?.anchor) {
@@ -152,7 +152,7 @@ export function applyMeasurementTargetCommand(
 /** The marker or radius envelope an entity is drawn with, or null when it adds nothing to the
  * displayed bounds (hidden, invalid, without geometry). */
 function displayedExtent(
-  index: ModelIndex,
+  index: GeometryIndex,
   key: EntityKey,
   hiddenKeys: ReadonlySet<EntityKey>,
   actualOdRadii: ReadonlyMap<EntityKey, number>
@@ -175,7 +175,7 @@ function displayedExtent(
 /** The keys among `keys` that contribute to displayedBoundsForEntityKeys: the ones a fit of them
  * frames. */
 export function displayedEntityKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   keys: Iterable<EntityKey>,
   hiddenKeys: ReadonlySet<EntityKey>,
   actualOdRadii: ReadonlyMap<EntityKey, number>
@@ -188,7 +188,7 @@ export function displayedEntityKeys(
  * those bounds; null when none contributes, and then the camera is left alone.
  */
 export function fitSelectionPlan(
-  index: ModelIndex,
+  index: GeometryIndex,
   targets: Iterable<EntityKey>,
   hiddenKeys: ReadonlySet<EntityKey>,
   actualOdRadii: ReadonlyMap<EntityKey, number>
@@ -203,7 +203,7 @@ export function fitSelectionPlan(
  * radius and the actual marker envelopes used by the renderer.
  */
 export function displayedBoundsForEntityKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   keys: Iterable<EntityKey>,
   hiddenKeys: ReadonlySet<EntityKey>,
   actualOdRadii: ReadonlyMap<EntityKey, number>
@@ -247,7 +247,7 @@ export function displayedBoundsForEntityKeys(
  * rendering, picking, fitting, labels, box selection, and the model tree.
  */
 export function effectiveHiddenEntityKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   explicitHiddenKeys: ReadonlySet<EntityKey>
 ): ReadonlySet<EntityKey> {
   const effective = new Set(explicitHiddenKeys);
@@ -260,14 +260,13 @@ export function effectiveHiddenEntityKeys(
   for (const key of index.treeOrder) {
     const indexed = index.entities.get(key);
     if (!indexed || (indexed.ref.type !== "support" && indexed.ref.type !== "component")) continue;
-    const record = indexed.record as { node?: unknown };
-    if (typeof record.node === "string" && hiddenNodeIds.has(record.node)) effective.add(key);
+    if (attachments(indexed.record).some(id => hiddenNodeIds.has(id))) effective.add(key);
   }
   return effective;
 }
 
 export function composedVisibilityHiddenKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   explicitHiddenKeys: ReadonlySet<EntityKey>,
   isolateHiddenKeys: ReadonlySet<EntityKey>
 ): ReadonlySet<EntityKey> {
@@ -275,7 +274,7 @@ export function composedVisibilityHiddenKeys(
 }
 
 export function visibilityEligibleSelectionKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   selectedKeys: readonly EntityKey[]
 ): readonly EntityKey[] {
   return selectedKeys.filter((key) => index.visibilityEligibleKeys.has(key) && !index.invalidGeometry.has(key));
@@ -294,7 +293,7 @@ export function hideSelectionVisibility(
  * index and never follows neighbouring pipes through a selected node.
  */
 export function isolateSelectionVisibility(
-  index: ModelIndex,
+  index: GeometryIndex,
   selectedKeys: readonly EntityKey[]
 ): ReadonlySet<EntityKey> {
   const context = new Set<EntityKey>(selectedKeys);
@@ -304,13 +303,12 @@ export function isolateSelectionVisibility(
     if (!indexed) continue;
     if (indexed.ref.type === "node") anchorNodeIds.add(indexed.ref.id);
     if (indexed.ref.type === "pipe") {
-      const pipe = indexed.record as PreviewModel["pipe_segments"][number];
+      const pipe = indexed.record as Member;
       anchorNodeIds.add(pipe.from);
       anchorNodeIds.add(pipe.to);
     }
     if (indexed.ref.type === "support" || indexed.ref.type === "component") {
-      const attachment = indexed.record as { node?: unknown };
-      if (typeof attachment.node === "string") anchorNodeIds.add(attachment.node);
+      for (const id of attachments(indexed.record)) anchorNodeIds.add(id);
     }
   }
   for (const nodeId of anchorNodeIds) context.add(entityKey({ type: "node", id: nodeId }));
@@ -318,8 +316,7 @@ export function isolateSelectionVisibility(
     for (const key of index.treeOrder) {
       const indexed = index.entities.get(key);
       if (!indexed || (indexed.ref.type !== "support" && indexed.ref.type !== "component")) continue;
-      const attachment = indexed.record as { node?: unknown };
-      if (typeof attachment.node === "string" && anchorNodeIds.has(attachment.node)) context.add(key);
+      if (attachments(indexed.record).some(id => anchorNodeIds.has(id))) context.add(key);
     }
   }
   return new Set([...index.visibilityEligibleKeys].filter((key) => !context.has(key)));
@@ -331,21 +328,20 @@ export function showAllVisibility(): ReadonlySet<EntityKey> {
 
 /** Stable per-spatial-chunk typed groups used by every repeated render layer. */
 export function spatialEntityKeyGroups(
-  index: ModelIndex,
+  index: GeometryIndex,
   type: "pipe" | "node" | "support" | "component"
 ): readonly (readonly EntityKey[])[] {
   return Object.freeze(index.spatialChunks.flatMap((chunk) => {
     const keys = chunk.entityKeys.filter((key) => {
       const indexed = index.entities.get(key);
-      return indexed?.ref.type === type && !indexed.geometryIssue;
+      return indexed?.ref.type === type && !index.invalidGeometry.has(key);
     });
     return keys.length > 0 ? [Object.freeze(keys)] : [];
   }));
 }
 
 export function boxSelectEntityKeys(
-  index: ModelIndex,
-  model: PreviewModel,
+  index: GeometryIndex,
   options: Readonly<{
     camera: THREE.PerspectiveCamera;
     canvas: HTMLCanvasElement;
@@ -374,8 +370,8 @@ export function boxSelectEntityKeys(
     if (!frustum.intersectsBox(box) && !frustum.containsPoint(box.getCenter(new THREE.Vector3()))) continue;
     for (const key of chunk.entityKeys) candidateKeys.add(key);
   }
-  const nodes = new Map(model.nodes.map((node) => [node.id, node.position] as const));
-  const pipes = new Map(model.pipe_segments.map((pipe) => [pipe.id, pipe] as const));
+  const nodes = new Map(index.nodes.map((node) => [node.id, node.position] as const));
+  const pipes = new Map(index.members.map((pipe) => [pipe.id, pipe] as const));
   const normalized = normalizeBoxRect(options.rect);
   const acceptsType = (type: EntityRef["type"]) =>
     options.filter === "all" || options.filter === `${type}s`;
@@ -425,7 +421,7 @@ export type PointPickPrimitive = Readonly<{
 }>;
 
 export type PointPickOptions = Readonly<{
-  index: ModelIndex;
+  index: GeometryIndex;
   renderOrigin: Readonly<Vec3>;
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
@@ -493,7 +489,7 @@ export function localPointIsFloat32Representable(local: Readonly<Vec3>): boolean
   });
 }
 
-export function broadPhaseEntityKeys(index: ModelIndex, query: Bounds3): readonly EntityKey[] {
+export function broadPhaseEntityKeys(index: GeometryIndex, query: Bounds3): readonly EntityKey[] {
   if (!finiteVec(query.min) || !finiteVec(query.max)) return Object.freeze([]);
   const keys: EntityKey[] = [];
   for (const chunk of index.spatialChunks) {
@@ -507,14 +503,13 @@ export function broadPhaseEntityKeys(index: ModelIndex, query: Bounds3): readonl
 }
 
 export function pointPickPrimitives(
-  index: ModelIndex,
-  model: PreviewModel,
+  index: GeometryIndex,
   origin: Readonly<Vec3>
 ): readonly PointPickPrimitive[] {
   const order = new Map(index.treeOrder.map((key, position) => [key, position] as const));
-  const nodes = new Map(model.nodes.map((node) => [node.id, node.position] as const));
+  const nodes = new Map(index.nodes.map((node) => [node.id, node.position] as const));
   const primitives: PointPickPrimitive[] = [];
-  for (const pipe of model.pipe_segments) {
+  for (const pipe of index.members) {
     const key = entityKeyFor("pipe", pipe.id);
     const from = nodes.get(pipe.from);
     const to = nodes.get(pipe.to);
@@ -532,7 +527,7 @@ export function pointPickPrimitives(
       displayOrder: order.get(key) ?? Number.MAX_SAFE_INTEGER
     }));
   }
-  for (const node of model.nodes) {
+  for (const node of index.nodes) {
     const key = entityKeyFor("node", node.id);
     if (index.invalidGeometry.has(key)) continue;
     primitives.push(freezePrimitive({
@@ -548,7 +543,7 @@ export function pointPickPrimitives(
       displayOrder: order.get(key) ?? Number.MAX_SAFE_INTEGER
     }));
   }
-  for (const support of model.supports) {
+  for (const support of index.supports) {
     const key = entityKeyFor("support", support.id);
     const node = nodes.get(support.node);
     if (!node || index.invalidGeometry.has(key)) continue;
@@ -557,7 +552,7 @@ export function pointPickPrimitives(
       ref: { type: "support", id: support.id },
       kind: "support",
       shape: "cone",
-      center: authoredToLocal({ x: node.x, y: node.y - 0.26, z: node.z }, origin),
+      center: authoredToLocal(below(node,index.up,.26), origin),
       start: null,
       end: null,
       radius: 0.18,
@@ -565,16 +560,16 @@ export function pointPickPrimitives(
       displayOrder: order.get(key) ?? Number.MAX_SAFE_INTEGER
     }));
   }
-  for (const component of model.components) {
+  for (const component of index.components) {
     const key = entityKeyFor("component", component.id);
-    const node = nodes.get(component.node);
+    const node = component.position;
     if (!node || index.invalidGeometry.has(key)) continue;
     primitives.push(freezePrimitive({
       key,
       ref: { type: "component", id: component.id },
       kind: "component",
       shape: "sphere",
-      center: authoredToLocal({ x: node.x, y: node.y + 0.2, z: node.z }, origin),
+      center: authoredToLocal(node, origin),
       start: null,
       end: null,
       radius: componentPickExtent(component),
@@ -636,12 +631,12 @@ export function pickPointPrimitive(
     const hit = primitive.shape === "capsule" && primitive.start && primitive.end
       ? intersectCapsule(raycaster.ray, primitive.start, primitive.end, requestedRadius)
       : primitive.shape === "cone"
-        ? intersectVerticalCone(raycaster.ray, primitive.center, requestedRadius, primitive.height)
+        ? intersectVerticalCone(raycaster.ray, primitive.center, requestedRadius, primitive.height, options.index.up)
         : intersectSphere(raycaster.ray, primitive.center, requestedRadius);
     if (!hit || hit.exit < tNear || hit.entry > tFar) continue;
     const clippedEntry = Math.max(hit.entry, tNear);
     const miss = primitive.shape === "cone"
-      ? coneNormalizedMissAt(raycaster.ray, primitive.center, requestedRadius, clippedEntry)
+      ? coneNormalizedMissAt(raycaster.ray, primitive.center, requestedRadius, clippedEntry, options.index.up)
       : hit.miss;
     candidates.push({ primitive, entry: clippedEntry, miss });
   }
@@ -656,7 +651,7 @@ export function pickPointPrimitive(
   return missGroup[0]?.primitive.ref ?? null;
 }
 
-export function prioritizedLabelKeys(index: ModelIndex, input: LabelPriorityInput): readonly EntityKey[] {
+export function prioritizedLabelKeys(index: GeometryIndex, input: LabelPriorityInput): readonly EntityKey[] {
   const limit = Math.max(0, Math.min(80, Math.floor(input.limit ?? 80)));
   if (limit === 0) return Object.freeze([]);
   const hidden = input.hiddenKeys ?? EMPTY_KEYS;
@@ -665,7 +660,7 @@ export function prioritizedLabelKeys(index: ModelIndex, input: LabelPriorityInpu
   const include = (key: EntityKey | null | undefined) => {
     if (output.length >= limit || !key || seen.has(key) || hidden.has(key)) return;
     const entity = index.entities.get(key);
-    if (!entity?.anchor || entity.geometryIssue) return;
+    if (!entity?.anchor) return;
     seen.add(key);
     output.push(key);
   };
@@ -696,9 +691,9 @@ export function prioritizedLabelKeys(index: ModelIndex, input: LabelPriorityInpu
   return Object.freeze(output.slice(0, limit));
 }
 
-const DEFAULT_LABEL_CONTEXT = new WeakMap<ModelIndex, readonly EntityKey[]>();
+const DEFAULT_LABEL_CONTEXT = new WeakMap<GeometryIndex, readonly EntityKey[]>();
 
-function defaultLabelContext(index: ModelIndex): readonly EntityKey[] {
+function defaultLabelContext(index: GeometryIndex): readonly EntityKey[] {
   const cached = DEFAULT_LABEL_CONTEXT.get(index);
   if (cached) return cached;
   const sorted = Object.freeze(sortedLabelContext(index, boundsCenter(index.geometryBounds)));
@@ -706,7 +701,7 @@ function defaultLabelContext(index: ModelIndex): readonly EntityKey[] {
   return sorted;
 }
 
-function sortedLabelContext(index: ModelIndex, cameraTarget: Readonly<Vec3>): EntityKey[] {
+function sortedLabelContext(index: GeometryIndex, cameraTarget: Readonly<Vec3>): EntityKey[] {
   return [...index.visibilityEligibleKeys]
     .filter((key) => Boolean(index.entities.get(key)?.anchor))
     .sort((left, right) => {
@@ -777,7 +772,7 @@ function entityKeyFor(type: EntityRef["type"], id: string): EntityKey {
   return JSON.stringify([type, id]) as EntityKey;
 }
 
-function componentPickExtent(component: PreviewComponent): number {
+function componentPickExtent(component: Fitting): number {
   if (["bend", "elbow", "branch", "tee", "branch_connection"].includes(component.kind)) return 0.3;
   if (["valve", "flange", "reducer", "rigid", "specialty", "expansion_joint"].includes(component.kind)) return 0.25;
   return Math.hypot(0.12, 0.12, 0.12);
@@ -856,15 +851,17 @@ function intersectCapsule(
   };
 }
 
-function intersectVerticalCone(
+/** Entry, exit and radial miss for the support pick volume in project coordinates. */
+export function intersectVerticalCone(
   ray: THREE.Ray,
   center: Readonly<Vec3>,
   radius: number,
-  height: number
+  height: number,
+  up: Vec3
 ): { entry: number; exit: number; miss: number } | null {
-  const tip = new THREE.Vector3(center.x, center.y + height / 2, center.z);
+  const axis = new THREE.Vector3().copy(up).negate();
+  const tip = new THREE.Vector3().copy(center).addScaledVector(axis,-height / 2);
   const q = ray.origin.clone().sub(tip);
-  const axis = new THREE.Vector3(0, -1, 0);
   const directionAlong = ray.direction.dot(axis);
   const originAlong = q.dot(axis);
   const directionPerpendicular = ray.direction.clone().addScaledVector(axis, -directionAlong);
@@ -878,10 +875,9 @@ function intersectVerticalCone(
     const axial = originAlong + value * directionAlong;
     return value >= 0 && axial >= 0 && axial <= height;
   });
-  const baseY = center.y - height / 2;
-  const baseT = Math.abs(ray.direction.y) <= Number.EPSILON ? null : (baseY - ray.origin.y) / ray.direction.y;
+  const baseT = Math.abs(directionAlong) <= Number.EPSILON ? null : (height - originAlong) / directionAlong;
   const base = baseT !== null && baseT >= 0 &&
-    Math.hypot(ray.origin.x + ray.direction.x * baseT - center.x, ray.origin.z + ray.direction.z * baseT - center.z) <= radius
+    originPerpendicular.addScaledVector(directionPerpendicular,baseT).length() <= radius
     ? baseT
     : null;
   const intersections = [...sides, base]
@@ -890,9 +886,7 @@ function intersectVerticalCone(
   const entry = intersections[0];
   const exit = intersections.at(-1);
   if (entry === undefined || exit === undefined) return null;
-  const point = ray.at(Math.max(0, entry), new THREE.Vector3());
-  const miss = Math.hypot(point.x - center.x, point.z - center.z) / radius;
-  return { entry, exit, miss };
+  return { entry, exit, miss:coneNormalizedMissAt(ray,center,radius,entry,up) };
 }
 
 function quadraticRoots(a: number, b: number, c: number): number[] {
@@ -969,7 +963,7 @@ function pointRayMissSquared(ray: THREE.Ray, point: Readonly<Vec3>): number {
 }
 
 function pointRayBroadPhaseKeys(
-  index: ModelIndex,
+  index: GeometryIndex,
   origin: Readonly<Vec3>,
   ray: THREE.Ray,
   near: number,
@@ -990,7 +984,8 @@ function pointRayBroadPhaseKeys(
   return keys;
 }
 
-function primitiveBoundsIntersectRay(
+/** Reject a pick outside the enclosing volume before testing the actual surface. */
+export function primitiveBoundsIntersectRay(
   primitive: PointPickPrimitive,
   radius: number,
   ray: THREE.Ray,
@@ -1010,10 +1005,9 @@ function primitiveBoundsIntersectRay(
       Math.max(primitive.start.y, primitive.end.y) + radius,
       Math.max(primitive.start.z, primitive.end.z) + radius
     );
-  } else if (primitive.shape === "cone") {
-    min = new THREE.Vector3(primitive.center.x - radius, primitive.center.y - primitive.height / 2, primitive.center.z - radius);
-    max = new THREE.Vector3(primitive.center.x + radius, primitive.center.y + primitive.height / 2, primitive.center.z + radius);
   } else {
+    // Why: The support's axis can be any signed model axis. The narrow phase uses the actual cone.
+    radius = Math.max(radius,primitive.height / 2);
     min = new THREE.Vector3(primitive.center.x - radius, primitive.center.y - radius, primitive.center.z - radius);
     max = new THREE.Vector3(primitive.center.x + radius, primitive.center.y + radius, primitive.center.z + radius);
   }
@@ -1058,10 +1052,11 @@ function coneNormalizedMissAt(
   ray: THREE.Ray,
   center: Readonly<Vec3>,
   radius: number,
-  entry: number
+  entry: number,
+  up: Vec3
 ): number {
-  const point = ray.at(entry, new THREE.Vector3());
-  return Math.hypot(point.x - center.x, point.z - center.z) / radius;
+  const point = ray.at(entry,new THREE.Vector3()).sub(center);
+  return point.cross(up).length() / radius;
 }
 
 type ClipPoint = Readonly<{ x: number; y: number; z: number; w: number }>;
@@ -1178,4 +1173,10 @@ export function fittedViewportDistanceAlong(bounds: Bounds3 | null, orientation:
     distance = Math.max(distance, corner.z + Math.abs(corner.x) / horizontalSlope, corner.z + Math.abs(corner.y) / verticalSlope);
   }
   return distance;
+}
+
+function attachments(record: {id:string;node?:unknown}): string[] {
+  if (isText(record.node)) return [record.node];
+  const { from, to, branch } = record as Fitting;
+  return branch ? [from, to, branch] : [from, to];
 }

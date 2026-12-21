@@ -1,13 +1,4 @@
-import tokens from "../../design/tokens.json";
-
-/**
- * The one place where the canvas reads design tokens.
- *
- * The numbers come from the product's token file, parsed once at module load into frozen
- * per-theme tables. Nothing here reads the DOM or a computed style, so a canvas and a test
- * resolve the same values.
- */
-
+/** Read the host's named design colours for the active theme. */
 export type ViewportPaletteTheme = "light" | "dark";
 
 export const VIEWPORT_PALETTE_THEMES: readonly ViewportPaletteTheme[] = Object.freeze(["light", "dark"] as const);
@@ -107,50 +98,28 @@ export function parseTokenColour(value: unknown): TokenColour {
 
 export type ViewportPaletteTable = Readonly<Record<ViewportTokenName, TokenColour>>;
 
-function readThemeTable(theme: ViewportPaletteTheme): ViewportPaletteTable {
-  const source = tokens.color as Readonly<Record<string, Readonly<Record<string, unknown>> | undefined>>;
-  const table = {} as Record<ViewportTokenName, TokenColour>;
+const themes = new Map<ViewportPaletteTheme,ViewportPaletteTable>();
+export function applyColours(style: Pick<CSSStyleDeclaration,"getPropertyValue">, theme: ViewportPaletteTheme) {
+  const table = {} as Record<ViewportTokenName,TokenColour>;
   for (const name of VIEWPORT_TOKEN_NAMES) {
-    const entry = source[name];
-    if (!entry) throw new Error(`Design token ${name} is absent from the token file.`);
-    try {
-      table[name] = parseTokenColour(entry[theme]);
-    } catch (error) {
-      throw new Error(`Design token ${name} (${theme}): ${error instanceof Error ? error.message : String(error)}`);
-    }
+    const property = "--" + name.replaceAll(".", "-");
+    const input = style.getPropertyValue(property).trim();
+    if (!input) throw Error("Missing viewport colour " + property);
+    table[name] = parseTokenColour(input);
   }
-  return Object.freeze(table);
+  themes.set(theme,Object.freeze(table));
 }
 
-/** Every viewport token, parsed, for both themes. */
-export const VIEWPORT_PALETTE: Readonly<Record<ViewportPaletteTheme, ViewportPaletteTable>> = Object.freeze({
-  light: readThemeTable("light"),
-  dark: readThemeTable("dark")
-});
+function colours(theme:ViewportPaletteTheme) {
+  const table = themes.get(theme);
+  if (!table) throw Error("The view has no colours for " + theme);
+  return table;
+}
 
-/**
- * The single binding from what the canvas draws to a token. Fittings take the tube's colour
- * and are told apart by shape; a rigid element is the shaded tube; a restraint glyph is the
- * glyph ink; load kinds take the first two categorical slots; the routing draft has its own
- * token and is never the selection's colour; the grid tokens are already stepped for the
- * ground and draw at full opacity.
- *
- * The deformed overlay's binding to `canvas.vector` is provisional. Design system 6.8 draws
- * the deformed shape solid "with the result colour or the pipe neutral" and the undeformed
- * shape as a dashed outline in `canvas.deformGhost`. The pipe neutral was weighed and cannot
- * be used yet: this product still draws both shapes solid at once, so a deformed tube in
- * `canvas.pipe` could not be told from the undeformed tube beside it. `canvas.deformGhost`
- * is the outline's token, and at the overlay's opacity it falls under 3:1 against the
- * ground in both themes. `canvas.vector` is also the ink of vectors drawn while result colour
- * is on (design system 2.1), which here are the support reaction arrows; they share the
- * deformed shape's colour and are told from it by form. Result colour (6.7) is drawn on the
- * undeformed tube only; when 6.8 is built (the undeformed shape becomes the dashed outline,
- * which needs the edge-line mechanism) this role goes and the deformed shape takes the
- * design's colours.
- *
- * Result colour itself is not a role: an element's colour is a position on the result scale
- * (`resultScaleHex`), or `resultNoValueHex` for an element with no colourable value.
- */
+export function appliedPalette() {
+  return Object.freeze({ light: colours("light"), dark: colours("dark") });
+}
+
 export const VIEWPORT_ROLE_TOKENS = Object.freeze({
   pipe: "canvas.pipe",
   node: "canvas.pipeShade",
@@ -171,6 +140,7 @@ export const VIEWPORT_ROLE_TOKENS = Object.freeze({
   // single head for a force and the rotation glyph's double head for a moment.
   reactionForce: "canvas.vector",
   reactionMoment: "canvas.vector",
+  reactionRim: "canvas.bg",
   gizmoAxisX: "canvas.axisX",
   gizmoAxisY: "canvas.axisY",
   gizmoAxisZ: "canvas.axisZ",
@@ -192,11 +162,11 @@ export function isViewportPaletteRole(value: unknown): value is ViewportPaletteR
 }
 
 export function viewportTokenColour(theme: ViewportPaletteTheme, name: ViewportTokenName): TokenColour {
-  return VIEWPORT_PALETTE[theme][name];
+  return colours(theme)[name];
 }
 
 export function viewportRoleColour(theme: ViewportPaletteTheme, role: ViewportPaletteRole): TokenColour {
-  return VIEWPORT_PALETTE[theme][VIEWPORT_ROLE_TOKENS[role]];
+  return colours(theme)[VIEWPORT_ROLE_TOKENS[role]];
 }
 
 /** The role's colour as 0xRRGGBB in sRGB, as three's `Color.setHex` takes it. */
@@ -210,8 +180,8 @@ function linearChannel(hex: number, shift: number): number {
 }
 
 function shadeRatioFor(theme: ViewportPaletteTheme): readonly [number, number, number] {
-  const pipe = VIEWPORT_PALETTE[theme]["canvas.pipe"].hex;
-  const shade = VIEWPORT_PALETTE[theme]["canvas.pipeShade"].hex;
+  const pipe = colours(theme)["canvas.pipe"].hex;
+  const shade = colours(theme)["canvas.pipeShade"].hex;
   const ratio = (shift: number): number => {
     const denominator = linearChannel(pipe, shift);
     return denominator > 0 ? linearChannel(shade, shift) / denominator : 1;
@@ -219,17 +189,12 @@ function shadeRatioFor(theme: ViewportPaletteTheme): readonly [number, number, n
   return Object.freeze([ratio(16), ratio(8), ratio(0)] as const);
 }
 
-const SHADE_RATIOS: Readonly<Record<ViewportPaletteTheme, readonly [number, number, number]>> = Object.freeze({
-  light: shadeRatioFor("light"),
-  dark: shadeRatioFor("dark")
-});
-
 /**
  * The silhouette darkening of the matte figure, per channel in linear terms:
  * linear(canvas.pipeShade) / linear(canvas.pipe). No other shade value exists.
  */
 export function viewportShadeRatio(theme: ViewportPaletteTheme): readonly [number, number, number] {
-  return SHADE_RATIOS[theme];
+  return shadeRatioFor(theme);
 }
 
 // ---------------------------------------------------------------------------
@@ -275,11 +240,6 @@ export function oklchToHex({ l: lightness, c, h }: Oklch): number {
   return (red << 16) | (green << 8) | blue;
 }
 
-const RESULT_SCALE_ANCHORS: Readonly<Record<ViewportPaletteTheme, readonly Oklch[]>> = Object.freeze({
-  light: Object.freeze(RESULT_SCALE_STEPS.map((step) => hexToOklch(VIEWPORT_PALETTE.light[`result.scale.${step}`].hex))),
-  dark: Object.freeze(RESULT_SCALE_STEPS.map((step) => hexToOklch(VIEWPORT_PALETTE.dark[`result.scale.${step}`].hex)))
-});
-
 /**
  * The result scale at a position from 0 (near zero, `result.scale.1`) to 1 (the maximum,
  * `result.scale.7`): continuous interpolation in OKLCH between the seven anchors, as design
@@ -291,9 +251,9 @@ export function resultScaleHex(theme: ViewportPaletteTheme, position: number): n
   const scaled = t * (RESULT_SCALE_STEPS.length - 1);
   const lower = Math.floor(scaled);
   const fraction = scaled - lower;
-  if (fraction === 0) return VIEWPORT_PALETTE[theme][`result.scale.${RESULT_SCALE_STEPS[lower]}`].hex;
-  const from = RESULT_SCALE_ANCHORS[theme][lower];
-  const to = RESULT_SCALE_ANCHORS[theme][lower + 1];
+  if (fraction === 0) return colours(theme)[`result.scale.${RESULT_SCALE_STEPS[lower]}`].hex;
+  const from = hexToOklch(colours(theme)[`result.scale.${RESULT_SCALE_STEPS[lower]}`].hex);
+  const to = hexToOklch(colours(theme)[`result.scale.${RESULT_SCALE_STEPS[lower + 1]}`].hex);
   let hueStep = to.h - from.h;
   if (hueStep > Math.PI) hueStep -= 2 * Math.PI;
   if (hueStep < -Math.PI) hueStep += 2 * Math.PI;
@@ -317,8 +277,8 @@ function blendChannel(over: number, under: number, shift: number, opacity: numbe
  * opacity for all its instances. Derived from the two tokens alone, as the shade ratio is.
  */
 export function resultNoValueHex(theme: ViewportPaletteTheme): number {
-  const over = VIEWPORT_PALETTE[theme]["canvas.unsolved"].hex;
-  const under = VIEWPORT_PALETTE[theme]["canvas.bg"].hex;
+  const over = colours(theme)["canvas.unsolved"].hex;
+  const under = colours(theme)["canvas.bg"].hex;
   return (blendChannel(over, under, 16, RESULT_NO_VALUE_OPACITY) << 16)
     | (blendChannel(over, under, 8, RESULT_NO_VALUE_OPACITY) << 8)
     | blendChannel(over, under, 0, RESULT_NO_VALUE_OPACITY);

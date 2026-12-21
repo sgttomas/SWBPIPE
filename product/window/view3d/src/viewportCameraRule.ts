@@ -18,8 +18,9 @@
 //   still shown, it fits the model). A view the person has moved is left where they set it.
 
 import * as THREE from "three";
-import type { Bounds3 } from "../workspace/modelIndex";
-import { fittedViewportDistance, fittedViewportDistanceAlong } from "./viewportSelection";
+import { initialUp, type Bounds3, type Vec3 } from "./geometry.js";
+import { viewBounds, viewFrame } from "./viewFrame.js";
+import { fittedViewportDistance, fittedViewportDistanceAlong } from "./viewportSelection.js";
 
 export type StandardView = "front" | "top" | "side" | "iso";
 export type FitCommandKind = "fit-model" | "fit-visible" | "fit-selection";
@@ -94,8 +95,19 @@ function centerAndExtent(bounds: Bounds3 | null) {
   return { center, extent };
 }
 
-/** A standard view's pose: the original fit, in the original arithmetic (Side added). */
-export function standardViewPose(view: StandardView, bounds: Bounds3 | null, fovDegrees: number, aspect: number): CameraPose {
+/** Fit in the project's front, top and side planes and move the camera back to model coordinates. */
+export function standardViewPose(view: StandardView, bounds: Bounds3 | null, fovDegrees: number, aspect: number,
+  up: Vec3 = initialUp): CameraPose {
+  if (up.y === 1) return fittedPose(view,bounds,fovDegrees,aspect);
+  const frame = viewFrame(up);
+  const pose = fittedPose(view,bounds && viewBounds(bounds,frame),fovDegrees,aspect);
+  const position = new THREE.Vector3().copy(pose.position);
+  // Why: At the pole OrbitControls would otherwise choose an arbitrary azimuth for the top view.
+  if (view === "top") position.z += (position.y - pose.target.y) * 1e-6;
+  return {...pose, position:position.applyMatrix4(frame), target:new THREE.Vector3().copy(pose.target).applyMatrix4(frame)};
+}
+
+function fittedPose(view: StandardView, bounds: Bounds3 | null, fovDegrees: number, aspect: number): CameraPose {
   const { center, extent } = centerAndExtent(bounds);
   const distance = fittedViewportDistance(bounds, view, fovDegrees, aspect);
   let position: { x: number; y: number; z: number };
