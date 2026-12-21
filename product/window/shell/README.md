@@ -67,6 +67,18 @@ registration. A panel may also supply `reveal(before, after)` to open on a
 native change. Use `session.send` for a capability offered to the window.
 Pass the original argument text so integer precision survives the call.
 
+A panel can share feedback with the Commands menu for a native command
+that takes no arguments. In `directCommands`, map the capability name to
+a function that receives the session's snapshot reader. It can check
+whether the panel is busy and return `complete(reply)` and `fail(reason)`.
+The shell sends the selected command once and passes the actual reply to
+`complete`. Return a short message and optional detail for the toolbar.
+Use `update` for notes and warnings that depend on the latest revision.
+An optional abort signal retires the notice when another action replaces it.
+The shell reports a refusal and calls `fail` to clear the panel's pending
+state. Only native window capabilities appear. Argument forms and Solve
+keep their own handling. Two panels cannot claim the same command.
+
 ## Exercise the shell
 
 From an installed product workspace run `node node_modules/typescript/bin/tsc
