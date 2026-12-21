@@ -221,6 +221,88 @@ fn a_read_only_file_cannot_be_replaced_in_a_writable_folder() {
 }
 
 #[test]
+fn a_replacement_cannot_transfer_read_or_write_access_to_another_owner_or_group() {
+    let folder = Folder::new();
+    let path = folder.path();
+    fs::write(&path, b"original").unwrap();
+    for access in [0o600, 0o640, 0o604, 0o660] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(access)).unwrap();
+        let prior = fs::metadata(&path).unwrap();
+        let owner = prior.uid();
+        let group = prior.gid();
+        assert!(replacement_permissions(&prior, owner ^ 1, group).is_err());
+        assert_eq!(
+            replacement_permissions(&prior, owner, group ^ 1).is_ok(),
+            access == 0o600
+        );
+        assert_eq!(
+            replacement_permissions(&prior, owner, group)
+                .unwrap()
+                .mode(),
+            access
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn chmod(path: &Path, arguments: &[&str]) {
+    let result = std::process::Command::new("/bin/chmod")
+        .args(arguments)
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn replacing_a_model_cannot_erase_an_access_list() {
+    for rule in [
+        "group:everyone deny read",
+        "group:staff allow read",
+        "group:everyone deny readsecurity",
+    ] {
+        let folder = Folder::new();
+        let path = folder.path();
+        fs::write(&path, b"earlier file").unwrap();
+        let inode = fs::metadata(&path).unwrap().ino();
+        chmod(&path, &["+a", rule]);
+        let mut trial = Trial::default();
+        let result = write(&path, &input(), &mut trial, &mut Vec::new());
+        let listing = std::process::Command::new("/bin/ls")
+            .arg("-le")
+            .arg(&path)
+            .output()
+            .unwrap();
+        chmod(&path, &["-N"]);
+        let error = result.unwrap_err();
+        assert_eq!(error.stage, Stage::Destination);
+        assert_eq!(error.cause.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(trial.events, [Point::Inspect, Point::Inspect]);
+        assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+        assert_eq!(fs::read(&path).unwrap(), b"earlier file");
+        if !rule.ends_with("readsecurity") {
+            assert!(String::from_utf8(listing.stdout).unwrap().contains(rule));
+        }
+        assert_eq!(folder.entries(), 1);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_temporary_file_with_inherited_access_receives_no_bytes() {
+    let folder = Folder::new();
+    chmod(&folder.0, &["+a", "group:everyone allow read,file_inherit"]);
+    let mut trial = Trial::default();
+    let error = write(&folder.path(), &input(), &mut trial, &mut Vec::new()).unwrap_err();
+    assert_eq!(error.stage, Stage::Permissions);
+    assert_eq!(error.cause.kind(), io::ErrorKind::PermissionDenied);
+    assert!(!trial.events.contains(&Point::Write));
+    assert!(error.cleanup.is_none());
+    assert_eq!(folder.entries(), 0);
+}
+
+#[test]
 fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_rename() {
     use Point::*;
     let steps = [

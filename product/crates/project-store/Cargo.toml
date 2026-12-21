@@ -19,5 +19,8 @@ swbpipe-model-records = { package = "open_pipe_stress_canonical_json", path = ".
 swbpipe-results = { package = "open_pipe_stress_result_export", path = "../results" }
 swbpipe-operations = { path = "../operations" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 serde_json = {version = "1", features = ["float_roundtrip"]}

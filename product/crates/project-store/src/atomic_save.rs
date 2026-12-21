@@ -114,6 +114,72 @@ fn sync_parent_directory_bounded(parent: &Path) -> io::Result<()> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn check_access_list(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+
+    let mut request = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: libc::ATTR_CMN_EXTENDED_SECURITY,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    // Why: Darwin reports the required length and the ACL reference even when the payload does not fit.
+    #[repr(C)]
+    struct Header {
+        length: u32,
+        acl: libc::attrreference_t,
+    }
+    let mut header = Header {
+        length: 0,
+        acl: libc::attrreference_t {
+            attr_dataoffset: 0,
+            attr_length: 0,
+        },
+    };
+    let size = size_of::<Header>();
+    // Why: Both structures are live for the call. The kernel receives exactly the writable header size.
+    let status = unsafe {
+        libc::fgetattrlist(
+            file.as_raw_fd(),
+            std::ptr::from_mut(&mut request).cast(),
+            std::ptr::from_mut(&mut header).cast(),
+            size,
+            0,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if header.length as usize != size || header.acl.attr_length != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Cannot preserve this access control list. Choose a new file in a private folder.",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn replacement_permissions(
+    prior: &fs::Metadata,
+    owner: u32,
+    group: u32,
+) -> io::Result<fs::Permissions> {
+    let access = prior.mode() & 0o666;
+    // Why: A different group can give the old group access through the other-user bits.
+    if prior.uid() != owner || (prior.gid() != group && access & 0o066 != 0) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Cannot preserve the model's owner or group. Choose another file.",
+        ));
+    }
+    Ok(fs::Permissions::from_mode(access))
+}
+
 pub(crate) trait AtomicSaveIo {
     fn inspect(&mut self, destination: &Path) -> io::Result<fs::Metadata> {
         fs::symlink_metadata(destination)
@@ -139,14 +205,7 @@ pub(crate) trait AtomicSaveIo {
         #[cfg(unix)]
         {
             let new = temp.metadata()?;
-            let access = prior.mode() & 0o666;
-            if prior.uid() != new.uid() || (prior.gid() != new.gid() && access & 0o060 != 0) {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "Cannot preserve the model's owner or group. Choose another file.",
-                ));
-            }
-            temp.set_permissions(fs::Permissions::from_mode(access))
+            temp.set_permissions(replacement_permissions(prior, new.uid(), new.gid())?)
         }
         #[cfg(not(unix))]
         temp.set_permissions(prior.permissions())
@@ -187,6 +246,20 @@ fn validate_destination<'a>(
                     io::ErrorKind::PermissionDenied,
                     "The selected file is read-only. Choose another file.",
                 ));
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let existing = File::options()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                    .open(destination)?;
+                let opened = existing.metadata()?;
+                if (opened.dev(), opened.ino()) != (metadata.dev(), metadata.ino()) {
+                    return Err(io::Error::other(
+                        "The selected file changed. Choose it again.",
+                    ));
+                }
+                check_access_list(&existing)?;
             }
             Some(metadata)
         }
@@ -231,9 +304,17 @@ pub(crate) fn write(
         .map_err(|error| failure(Stage::Destination, error))?;
     let (path, mut file) = create_temp(parent, destination, operations)
         .map_err(|error| failure(Stage::Create, error))?;
-    let result = operations
-        .write_all(&mut file, bytes)
-        .map_err(|error| failure(Stage::Write, error))
+    // Why: A folder can grant access to a newly created file even with mode 0600.
+    #[cfg(target_os = "macos")]
+    let private = check_access_list(&file).map_err(|error| failure(Stage::Permissions, error));
+    #[cfg(not(target_os = "macos"))]
+    let private = Ok(());
+    let result = private
+        .and_then(|_| {
+            operations
+                .write_all(&mut file, bytes)
+                .map_err(|error| failure(Stage::Write, error))
+        })
         .and_then(|_| {
             operations
                 .flush(&mut file)
