@@ -150,7 +150,13 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
     impl WorkerLauncher for Sequence {
         fn command(&self) -> std::io::Result<Command> {
             let cases = [
-                "valid", "truncated", "damaged", "revision", "oversize", "trailing", "corrupt",
+                "valid",
+                "truncated",
+                "damaged",
+                "revision",
+                "oversize",
+                "trailing",
+                "corrupt",
                 "refuse",
             ];
             let action = cases[self.0.fetch_add(1, Ordering::Relaxed)];

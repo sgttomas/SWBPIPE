@@ -207,7 +207,7 @@ def result_additions():
 
 
 def check_host_boundary(product, cache):
-    """Compile a host using only the published session API. Both ways of supplying a picker must be private."""
+    """Check the API from outside. The linker can omit a public picker unused by the binary."""
     probe = product / "app/tests/outside_picker.rs"
     calls = ("window_with_chooser", "window_with_dialog")
     with probe.open("x") as output:
@@ -215,6 +215,7 @@ def check_host_boundary(product, cache):
 fn substitute(session: &swbpipe_app::Desktop) {
     let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("picked-by-code".into())));
     let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
+    let _ = session.native_smoke_save_table("{}", &|| Ok(Some("picked-by-code".into())));
 }
 """)
     cmd = ["cargo", "test", "--no-run", "--offline", "--locked", "-p", "swbpipe-app", "--test", probe.stem,
@@ -228,8 +229,10 @@ fn substitute(session: &swbpipe_app::Desktop) {
               if r.get("target", {}).get("name") == probe.stem and r.get("message", {}).get("level") == "error"
               and r["message"].get("code")]
     private = {e["message"] for e in errors if e["code"]["code"] == "E0624"}
-    if run.returncode == 0 or private != {f"method `{name}` is private" for name in calls}:
-        raise ValueError(f"Expected both private picker refusals, got {private}: {run.stderr[-600:]}")
+    missing = [e["message"] for e in errors if e["code"]["code"] == "E0599"]
+    if (run.returncode == 0 or len(errors) != 3 or private != {f"method `{name}` is private" for name in calls}
+            or len(missing) != 1 or "`native_smoke_save_table`" not in missing[0]):
+        raise ValueError(f"Expected two private pickers and no test picker, got {private}, {missing}: {run.stderr[-600:]}")
 
 
 def check_incremental_declaration(product, cache):
