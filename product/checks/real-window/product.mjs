@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { engineAnswer } from "./engine-action.mjs";
 
 export function installProduct(build, runDir) {
   const contents = join(runDir, "SWBPIPE.app/Contents");
@@ -12,7 +13,8 @@ export function installProduct(build, runDir) {
   const binary = readFileSync(path);
   const sha256 = createHash("sha256").update(binary).digest("hex");
   if (sha256 !== build.sha256) throw Error("The product executable changed after its build");
-  for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_assistant", "native_smoke_finish", "read_capabilities"]) {
+  if (binary.includes("native_smoke_assistant")) throw Error("Retired scripted connection in product window");
+  for (const marker of ["SWBPIPE_NATIVE_SMOKE_DRIVER", "native_smoke_tool", "native_smoke_finish", "read_capabilities"]) {
     if (!binary.includes(marker)) throw Error("Missing product test hook or command " + marker);
   }
   const notices = "THIRD_PARTY_NOTICES.md";
@@ -52,6 +54,8 @@ export function productFailures(plan, report, pid) {
     }
   }
   let changed;
+  let latest;
+  let sequence = 0;
   for (const [index, step] of plan.steps.entries()) {
     const reply = report?.steps?.[index];
     const choice = step.choice;
@@ -61,17 +65,17 @@ export function productFailures(plan, report, pid) {
       reasons.push("PRODUCT-TABLE: missing or unexpected displayed results for " + step.id);
     }
     if (step.call) {
-      const tool = reply?.tool;
-      if (!tool || tool.route !== "interim" || tool.name !== step.call.tool || tool.request !== step.call.arguments.request
-        || tool.author !== "assistant" || tool.recorded !== tool.request || !Number.isInteger(tool.model)
-        || tool.model !== tool.changed || tool.model <= step.call.arguments.expected.model
-        || (plan.setup && changed === undefined && report.opened !== step.call.arguments.expected.model)) {
-        reasons.push("PRODUCT-TOOL: missing native change for " + step.id);
+      if (!identity?.capabilities?.includes(step.call.tool) || !engineAnswer(step, reply?.tool, latest, reply?.solve)
+          || reply.tool.key.sequence <= sequence || (plan.setup && !sequence && reply.tool.before.revision !== report.opened)) {
+        reasons.push("PRODUCT-TOOL: missing or wrong Engine response for " + step.id);
+      } else {
+        sequence = reply.tool.key.sequence;
+        if (reply.tool.events.length) changed = reply.tool.after.revision;
       }
-      changed = tool?.model;
     }
     if (step.solve) {
       const solve = reply?.solve;
+      latest = solve?.native?.id;
       if (!solve || !solutionMatches(solve, pid) || (changed !== undefined && !followsEdit(solve.native, changed))
         || (plan.setup && changed !== undefined && !(changed > report.opened))) {
         reasons.push("PRODUCT-SOLVE: the displayed solve and native records disagree for " + step.id);
@@ -129,8 +133,22 @@ export function challenge(plan, report, pid) {
     }
     if (step.call) {
       reject(entry => { delete entry.tool; });
-      reject(entry => { entry.tool.author = "person"; });
-      reject(entry => { entry.tool.recorded += "-other"; });
+      reject(entry => { entry.tool.route = "interim"; });
+      reject(entry => { entry.tool.visible = null; });
+      reject(entry => { entry.tool.started = null; });
+      reject(entry => { entry.tool[step.toolCheck.effect === "refused" ? "refusal" : "result"] = null; });
+      if (step.read === "Shown value" && step.call.arguments.arguments.solve === "@last") {
+        reject(entry => { entry.tool.tableJob += "-other"; });
+      }
+      if (step.solve) {
+        reject(entry => { entry.tool.result.job_id += "-other"; });
+        reject(entry => { entry.tool.result.revision -= 1; });
+        reject(entry => { entry.tool.result.resource.received = true; });
+      }
+      if (["change", "history"].includes(step.toolCheck.effect)) {
+        reject(entry => { entry.tool.events[0].author = "person"; });
+        reject(entry => { entry.tool.events[0].request += "-other"; });
+      }
     }
     if (step.solve) {
       reject(entry => { delete entry.solve; });

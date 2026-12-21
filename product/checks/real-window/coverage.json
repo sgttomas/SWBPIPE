@@ -202,7 +202,7 @@
     },
     "SOW-020": {
       "parts": {
-        "layout to drawing": ["Drawing revision", "Window layout rows", "Window drawing nodes"],
+        "layout to drawing": ["Drawing revision", "Window layout rows", "Window drawing nodes", "Window drawing spans"],
         "drawing to layout": ["Elements", "Supports", "Window layout rows", "Window drawing symbols"],
         "Draw pipe 1": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
         "Draw pipe 2": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
@@ -478,6 +478,29 @@
         "Wind exposure from r9 after reopening": ["Inspected element", "Traced field", "Carried into"]
       }
     },
+    "SOW-052": {
+      "parts": {
+        "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
+        "west case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case west"],
+        "west moment": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case west"],
+        "east force": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case east"],
+        "west force": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case west"],
+        "east moment": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case east"],
+        "one solve": ["Revision", "Preview", "Table status", "Result family"],
+        "east Fx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Fy": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Fz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Mx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east My": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Mz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fy": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Mx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west My": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Mz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"]
+      }
+    },
     "SOW-109": {
       "parts": {
         "signed cantilever": ["Drawing results", "Colour peak at", "Colour by", "Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
@@ -506,23 +529,16 @@
     },
     "SOW-112": {
       "parts": {
-        "Filtered and sorted results": [
-          "Table status",
-          "Result rows",
-          "Quantity",
-          "Entity",
-          "Case",
-          "Frame"
-        ],
-        "Save in SI": [
-          "Shown value",
-          "CSV save"
-        ],
-        "Save in stored units": [
-          "Shown value",
-          "CSV save"
-        ]
+        "Filtered and sorted results": ["Table status", "Result rows", "Quantity", "Entity", "Case", "Frame"],
+        "Save in SI": ["Shown value", "CSV save"],
+        "Save in stored units": ["Shown value", "CSV save"]
       }
+    },
+    "SOW-144": {
+      "observe": [
+        "Model records",
+        "Revision"
+      ]
     }
   }
 }

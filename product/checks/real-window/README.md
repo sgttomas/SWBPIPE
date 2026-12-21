@@ -4,8 +4,8 @@ The runner drives a real application window step by step on macOS. It
 uses a hook the window carries only under a test-only build feature. A
 scripted client calls tools the way a harness would, with no harness and
 no provider. The runner's own check uses a small window built for the
-purpose (`window/`) and a stub tool. The product's window gets the same
-hook when the native side carries it into the product.
+purpose (`window/`) and a stub tool. The native application carries
+the same hook in its test build.
 
 ## Phase 2 cantilever
 
@@ -108,11 +108,35 @@ window to clear its busy state within the same time limits.
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup
 action earns coverage. A product step can make a `call` through the
-scripted client and then `read` the window. This interim transport uses
-the application hook to start and end a named assistant request. The
-runner checks the actual author, request and changed model revision.
-It currently supports individual model edits. The real tool endpoint
-is a later trial.
+scripted client and then `read` the window. Every product tool call
+requires `call.via` set to `engine`. These launches use the compiled
+`tool_window` example. It starts the application through `run_with_host`
+and installs the scripted client on that window's native session.
+Each request opens a contained Engine endpoint, passes the connection
+to the Node client over standard input, and closes it before returning.
+The window receives no connection details. Each product step sends one
+tool call and the client follows reply pages when present. The separate
+startup and history trials in `product.checks.result_window` also send
+several calls in one turn. They check that a mixed request fails before
+the first edit and that undo by request moves both edits together.
+In the solve argument,
+`@last` refers to the most recent completed solve in this launch.
+
+For these steps a separate `toolCheck` stays in the parent. Its
+`effect` is `change`, `history`, `read`, `solve` or `refused`. Its `fields`
+map dotted paths, including array indices, to expected scalar values
+in the reply or refusal. The runner checks the native request events,
+the identity of the returned model and an independent window reading.
+Reads and refusals must preserve the model and its revision. A failed
+connection or an unrecognised refusal fails the step.
+
+For an Engine solve include the same `solve` labels as for the person's
+Solve button. The driver starts observing before the tool call. The
+queued job and its revision must agree with the progress, worker outcome,
+status and displayed job. The start receipt cannot reuse the preceding
+job. When a tool reads `@last` beside a displayed `Shown value`, the job
+printed above the table must also match, even if two solves have the
+same model revision.
 
 A product `click` can supply one file choice. A step with
 `"choose": {"fixture": "inputs.json"}` opens a copy of that named file
@@ -129,16 +153,20 @@ folder before its launch. It requires the exact name on disk, including
 capitalization, and rejects stale queue entries, unconsumed answers, links,
 empty files and missing output. The independent reader checks the fixture
 name and bytes, refuses the empty digest and compares each reopen with
-the recorded save. The CSV step captures the complete selection on one
-page before the click and checks the saved solve, revision, state, column
-headings and cells. It checks the solve shown in the table and picker
+the recorded save.
+
+For a CSV step the complete selection must fit on the displayed page.
+The driver reads the columns and cells before the click. After exit the
+parent reads the file. The independent reader checks the file digest,
+solve, model state, revision, headers and every cell against the display.
+It checks the solve shown in the table and picker
 against the last solve in this launch. To export a different preview,
 select it and add `"csvFrom": "solve-reference"` to the save step,
 using the ID of the earlier solve step in the same launch. The model
 state comes from the start of that solve, even after a later edit.
-The separate presentation check compares a selection
-spanning several pages, including the assistant's preparation and refused
-write.
+The separate presentation check compares a filtered, sorted selection
+across several pages. The scripted client prepares its page through the
+Engine and its attempt to save is refused before the native file command.
 
 The parent hashes selected files after the launch. A save and reopen
 in one launch therefore attest the same final bytes. The visible reading
@@ -148,11 +176,11 @@ bytes across launches.
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
 `outcome` gives the label prefix followed by the job identifier. The
-runner finds the visible outcome for that job. It reads the identifier,
-revision, progress, outcome and the step's labelled value within the
-same job, even when earlier previews remain visible. It compares these
-readings with the native events, the revision before the click and the
-job status. It also changes each type of
+runner locates the unique visible outcome for that job. It reads the job
+identifier, revision, progress, outcome and the step's labelled value
+within the same article, even when earlier previews remain visible.
+It compares these readings with the native events, the revision
+before the click and the job status. It also changes each type of
 evidence in a copy and requires the comparison to fail. The application
 keeps its result data. The report records identifiers and status.
 
@@ -223,10 +251,28 @@ holds a `steps` list:
   the signed offsets in metres. `{"list": "drawing nodes"}` reads the
   revision and node positions in model coordinates from the last frame
   submitted by the renderer. The disposable export observes the model
-  instances at the frame callback. It adds the drawing origin back to
-  the translations and orders the nodes by ID. The displaced overlay
+  instances at the frame callback. The render count comes from the main
+  pass before the orientation gizmo is drawn. The drawing lists exclude
+  singular transforms, including hidden instances and pipes with zero
+  radius. The observer also excludes instances with an invisible material,
+  no colour output, zero opacity or an empty draw range.
+  The node list adds the drawing origin back to the translations
+  and orders the nodes by ID. The displaced overlay
   contributes no nodes. The offset trial reads both lists before the
   next action.
+- For a short, straight run with distinct nodes, `{"list": "drawing spans"}`
+  reads the pipe IDs and the two node IDs at the ends of each submitted
+  cylinder. It matches each end to a single drawn node within one micrometre
+  to allow for Float32 transforms. The canvas must fill its work area
+  after the row editor closes. The first eight cells of each entered row
+  must fit inside the scroll area, clear of the scrollbars and sticky
+  heading. The runner checks nine points in each cell and each work area.
+  It samples where other elements overlap the work areas, including covers
+  that let clicks through, and projects both ends of every pipe through
+  the submitted camera. The view's selectable labels can coincide with
+  an end. The revision caption must leave the ends exposed.
+  The shell trial checks global node coordinates separately. These samples
+  can miss a cover between points or a pipe too thin to see.
 - The product runner reads four more lists from that same submitted frame.
   `drawing symbols` identifies each pipe and each fitting or support symbol.
   `drawing shape` compares each displaced node with its original position.

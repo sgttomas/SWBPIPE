@@ -11,6 +11,7 @@
       ],
       "inputs": [
         "product/app/**",
+        "product/crates/assistant-tools/**",
         "product/window/shell/**",
         "product/crates/results/**",
         "product/crates/solver-kernel/src/**",
@@ -21,6 +22,8 @@
         "product/package-lock.json",
         "docs/THIRD_PARTY_NOTICES.md",
         "product/checks/real-window/**",
+        "product/checks/native_launch.mjs",
+        "product/checks/native_trial.mjs",
         "product/checks/native_client.py",
         "product/checks/window_assets.py",
         "product/checks/result_window.mjs",

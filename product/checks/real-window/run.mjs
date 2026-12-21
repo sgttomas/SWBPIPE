@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { callTool } from "./client.mjs";
+import { hasEngineCheck } from "./engine-action.mjs";
 import { choices, validateChoice } from "./choices.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
@@ -19,7 +20,7 @@ export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
-const PRODUCT_INVENTORIES = new Set(["layout rows", "drawing nodes", "drawing symbols", "drawing shape",
+const PRODUCT_INVENTORIES = new Set(["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape",
   "drawing reactions", "drawing peak"]);
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
@@ -114,7 +115,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "toolCheck", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -126,7 +127,10 @@ function validSteps(file, document) {
         || !Number.isSafeInteger(step.call?.arguments?.expected?.model))) {
       throw Error(`${file} ${step.id}: the client needs a named tool and request`);
     }
-    if (Object.hasOwn(step, "solve") && (!nonempty(step.click) ||
+    if (product && (step.call || Object.hasOwn(step, "toolCheck")) && !hasEngineCheck(step)) {
+      throw Error(`${file} ${step.id}: the Engine call needs a result check`);
+    }
+    if (Object.hasOwn(step, "solve") && ((!nonempty(step.click) && step.toolCheck?.effect !== "solve") ||
       !["revision", "job", "progress", "outcome"].every(key => nonempty(step.solve?.[key])))) {
       throw Error(`${file} ${step.id}: a solve observation needs its control and labels`);
     }
@@ -298,8 +302,10 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
             if (build) {
-              failures = [...failures, ...productFailures(plan, report, pid)];
-              if (!failures.length) challenge(plan, report, pid);
+              const checked = {...plan, steps: plan.steps.map((action, i) =>
+                ({...action, toolCheck: planned.steps[i].toolCheck}))};
+              failures = [...failures, ...productFailures(checked, report, pid)];
+              if (!failures.length) challenge(checked, report, pid);
             }
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);

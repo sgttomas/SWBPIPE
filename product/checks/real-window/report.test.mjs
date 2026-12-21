@@ -354,11 +354,46 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
   }
 });
 
-test("the product declarations alone prove nothing", () => {
+test("the product declarations alone prove nothing and a direct edit needs both observations", () => {
   const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
-  const none = report({ ...real, coverage: declared.items, results: { ...results([]), window: "product" } });
-  assert.deepEqual(none.unproved.map(row => row.id), [...realIds]);
+  assert.deepEqual(declared.items["SOW-144"], {observe: ["Model records", "Revision"]});
+  const product = steps => report({...real, window:"product", coverage:declared.items, results:{...results(steps),window:"product"}});
+  const none = product([]);
+  assert.deepEqual(none.unproved.map(row=>row.id), [...realIds]);
   assert.deepEqual(none.coverageProblems, []);
+  const records=step("REQ-070","SOW-144","DEL-11-01",observation("Model records","8"));
+  const revision={...step("REQ-070","SOW-144","DEL-11-01",observation("Revision","8")),id:"revision"};
+  const gaps = steps => product(steps).unproved.find(row=>row.id==="REQ-070").missing.map(gap=>gap.item);
+  for (const supplied of [[records],[revision]]) assert.ok(gaps(supplied).includes("SOW-144"));
+  assert.ok(!gaps([records,revision]).includes("SOW-144"));
+  assert.ok(gaps([records,revision]).includes("SOW-143"));
+});
+
+test("the shell observes both work areas after each entered row without claiming shared selection", () => {
+  const {steps} = JSON.parse(readFileSync(new URL("./steps/DEL-10-06/rows.json", import.meta.url), "utf8"));
+  const {items} = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  assert.ok(items["SOW-020"].parts["layout to drawing"].includes("Window drawing spans"));
+  const spans = [];
+  for (const step of steps) {
+    const claims = step.items.map(entry => entry.item ?? entry);
+    assert.ok(claims.length > 0, step.id);
+    assert.ok(!claims.includes("SOW-021"), step.id);
+    if (step.id === "first-open") {
+      assert.ok(claims.includes("SOW-001"));
+      continue;
+    }
+    assert.deepEqual(step.requirements, ["REQ-006"]);
+    if (!step.read.list) {
+      assert.ok(claims.includes("SOW-018"), step.id);
+      continue;
+    }
+    assert.ok(step.items.some(entry => entry.item === "SOW-020" && entry.part === "layout to drawing"), step.id);
+    if (step.read.list === "drawing spans") {
+      assert.ok(claims.includes("SOW-001") && claims.includes("SOW-209"), step.id);
+      spans.push(step.expect.length - 1);
+    }
+  }
+  assert.deepEqual(spans, [1,2,3]);
 });
 
 test("the drawing needs submitted geometry and visible results, while shared selection stays separate", () => {

@@ -70,11 +70,22 @@
     return result;
   }
 
-  function layoutRows() {
+  function layoutRows(viewport) {
     const grid = single(elements('table[aria-label="Layout rows"]'), "layout table");
     return [...single([...grid.tBodies], "layout body").rows].filter(drawn).map(row => {
       const cells = [...row.cells].slice(0, 8);
       if (cells.length !== 8 || !cells.every(drawn)) throw Error("Incomplete layout row");
+      // Why: A scrolled-off row and a row behind the sticky header both have client rectangles.
+      if (viewport) for (const cell of cells) {
+        const rect = cell.getBoundingClientRect();
+        if (rect.top < viewport.top || rect.bottom > viewport.bottom ||
+            rect.left < viewport.left || rect.right > viewport.right) throw Error("Clipped layout row");
+        for (const x of [rect.left+1, rect.left+rect.width/2, rect.right-1]) {
+          for (const y of [rect.top+1, rect.top+rect.height/2, rect.bottom-1]) {
+            if (!cell.contains(document.elementFromPoint(x,y))) throw Error("Covered layout row");
+          }
+        }
+      }
       return cells.map(text);
     });
   }
@@ -97,12 +108,110 @@
     return [["revision", String(scene.revision)], ...rows];
   }
 
+  function visibleArea(element, visible, objects) {
+    const box = element.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    if (!(box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0
+      && box.right <= clientWidth && box.bottom <= clientHeight)) throw Error("Work area outside window");
+    for (const x of [.05, .5, .95]) for (const y of [.05, .5, .95]) {
+      if (!visible(box.left + box.width * x, box.top + box.height * y)) throw Error("Covered work area");
+    }
+    // Why: A floating panel can fit entirely between the regular samples.
+    for (const {item,rect,passive,caption} of objects) {
+      if (item.contains(element)) continue;
+      const left = Math.max(rect.left,box.left), right = Math.min(rect.right,box.right);
+      const top = Math.max(rect.top,box.top), bottom = Math.min(rect.bottom,box.bottom);
+      if (left >= right || top >= bottom) continue;
+      if (passive && !(caption && element.matches("canvas"))) throw Error("Covered work area");
+      if (!visible((left+right)/2,(top+bottom)/2)) throw Error("Covered work area");
+    }
+    return box;
+  }
+
+  function drawingFillsView() {
+    // Why: Closing a row editor can finish before the canvas has resized and presented the next frame.
+    const canvas = single(elements(".figure-canvas canvas"), "drawing canvas");
+    const area = single(elements(".figure"), "3D view").getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    return ["left","top","right","bottom"].every(edge => Math.abs(area[edge] - box[edge]) <= 1)
+      && canvas.drawingObservation?.width === canvas.width && canvas.drawingObservation?.height === canvas.height;
+  }
+
+  function drawingSpans(canvas, scene) {
+    const figure = single(elements(".figure"), "3D view");
+    const grid = single(elements(".sheet-scroll"), "layout grid");
+    // Why: A cover can be outside both work areas and allow clicks through to the obscured controls.
+    const objects = elements("body *").filter(item =>
+      !item.matches(".figure-labels") && !item.closest(".figure-labels button")
+    ).map(item => ({
+      item, rect:item.getBoundingClientRect(), passive:window.getComputedStyle(item).pointerEvents === "none",
+      caption:!!item.closest(".drawing-revision"),
+    }));
+    function onDrawing(x, y, pipe = false) {
+      // Why: The revision caption belongs in the work area but cannot cover a pipe end.
+      if (pipe && objects.some(({rect:r, caption}) => caption
+        && x >= r.left && x < r.right && y >= r.top && y < r.bottom)) return false;
+      const hit = document.elementFromPoint(x,y);
+      if (hit === canvas) return true;
+      if (!hit || !figure.contains(hit)) return false;
+      // Why: The view puts selectable labels over the geometry, including at a pipe end.
+      const label = hit.closest(".figure-labels button");
+      return label ? nameOf(label).endsWith(" in drawing") : !pipe && !!hit.closest(".drawing-revision output");
+    }
+    const box = visibleArea(canvas, onDrawing, objects);
+    const table = single(elements('table[aria-label="Layout rows"]'), "layout table");
+    const frame = visibleArea(grid, (x,y) => {
+      const hit = document.elementFromPoint(x,y);
+      return hit === grid || table.contains(hit);
+    }, objects);
+    const left = frame.left + grid.clientLeft, top = frame.top + grid.clientTop;
+    const rows = layoutRows({left,top,right:left+grid.clientWidth,bottom:top+grid.clientHeight});
+    const [revision, ...nodes] = drawingNodes(scene);
+    const transform = (matrix, vector) => {
+      if (matrix.length !== 16 || !matrix.every(Number.isFinite)) throw Error("Invalid drawing matrix");
+      return [0, 1, 2, 3].map(i => vector.reduce((sum, v, j) => sum + v * matrix[i + 4 * j], 0));
+    };
+    function end(matrix, y) {
+      const point = transform(matrix, [0, y, 0, 1]);
+      const [x, v, z, w] = transform(scene.projection, transform(scene.view, point));
+      if (!(w > 0 && Math.abs(x) < w && Math.abs(v) < w && Math.abs(z) < w)) {
+        throw Error("Pipe end outside the camera");
+      }
+      if (!onDrawing(box.left + (1 + x / w) * box.width / 2,
+        box.top + (1 - v / w) * box.height / 2, true)) throw Error("Covered pipe end");
+      // Why: The tube matrices use Float32. The short test spans have distinct ends in metres.
+      const matches = nodes.filter(node => ["x", "y", "z"].every((axis, i) =>
+        Math.abs(point[i] + scene.origin[axis] - Number(node[i + 1])) < 1e-6));
+      return single(matches, "drawn node at pipe end")[0];
+    }
+    const spans = [];
+    for (const mesh of scene.meshes) {
+      if (mesh.layer !== "model") continue;
+      const [kind, id] = JSON.parse(mesh.key);
+      if (kind === "node" || kind === "support") continue;
+      if (kind !== "pipe" || mesh.role !== "pipe") throw Error("Expected straight pipe instances");
+      spans.push([id, end(mesh.matrix, -.5), end(mesh.matrix, .5)]);
+    }
+    const entered = rows.map(([id, , from, to]) => [id, from, to]);
+    if (JSON.stringify(entered.sort()) !== JSON.stringify(spans.sort())) throw Error("Layout and drawing differ");
+    return [revision, ...spans];
+  }
+
   function drawingInventory(list) {
     const canvas = single(elements(".figure-canvas canvas"), "drawing canvas");
-    const scene = canvas.drawingObservation;
-    if (!Number.isSafeInteger(scene?.revision) || !(scene.calls > 0)) throw Error("Missing submitted drawing");
+    const frame = canvas.drawingObservation;
+    if (!Number.isSafeInteger(frame?.revision) || !(frame.calls > 0)) throw Error("Missing submitted drawing");
+    if (!(frame.width > 2 && frame.height > 2)) throw Error("Empty drawing surface");
+    const meshes = frame.meshes.filter(({matrix}) => {
+      if (matrix.length !== 16 || !matrix.every(Number.isFinite)) throw Error("Invalid drawing instance");
+      // Why: Hidden objects retain the final one and a collapsed pipe can retain both ends.
+      const [a,b,c,, d,e,f,, g,h,i] = matrix;
+      const volume = a*(e*i-f*h) - d*(b*i-c*h) + g*(b*f-c*e);
+      return matrix[15] === 1 && Number.isFinite(volume) && volume !== 0;
+    });
+    const scene = {...frame, meshes};
     if (list === "drawing nodes") return drawingNodes(scene);
-    if (!(scene.width > 2 && scene.height > 2)) throw Error("Empty drawing surface");
+    if (list === "drawing spans") return drawingSpans(canvas, scene);
     const rows = [];
     const original = new Map();
     const sign = n => {
@@ -118,9 +227,7 @@
     for (const mesh of scene.meshes) {
       const [kind, id] = JSON.parse(mesh.key);
       const {matrix, name, role, layer} = mesh;
-      if (!id || matrix.length !== 16 || !matrix.every(Number.isFinite)) throw Error("Invalid drawing instance");
-      // Why: Hidden objects keep an instance slot with a zero matrix.
-      if (!matrix[15]) continue;
+      if (!id) throw Error("Invalid drawing instance");
       if (layer === "model") {
         if (kind === "node") original.set(id, matrix);
         if (list === "drawing symbols") {
@@ -135,7 +242,8 @@
           rows.push([id, ...[12, 13, 14].map(i => sign(matrix[i] - before[i]))]);
         }
         if (list === "drawing reactions" && kind === "support" && name.startsWith("viewport-reaction-")) {
-          rows.push([id, name.slice("viewport-reaction-".length), ...matrix.slice(4, 7).map(sign)]);
+          const part = name.slice("viewport-reaction-".length).replace(/-dimmed$/, "");
+          rows.push([id, part, ...matrix.slice(4, 7).map(sign)]);
         }
       }
     }
@@ -292,8 +400,8 @@
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
-      if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
+      if (step.call) outcome.tool = await session.tool(step.call);
       if (step.choice) {
         if (step.choice.kind === "csv") outcome.table = displayedTable();
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
@@ -326,12 +434,18 @@
           progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");
+      if (step.read?.list === "drawing spans") {
+        await until(drawingFillsView, SETTLE_MS, "the drawing to fill its work area");
+      }
       if (step.choice) {
         const remaining = await call("native_smoke_clear_choices");
         if (remaining !== 0) throw Error("The product did not use the file choice");
         outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
       }
       if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled, card));
+      if (step.read === "Shown value" && step.call?.arguments.arguments.solve === "@last") {
+        outcome.tool.tableJob = tableJob();
+      }
     } catch (error) {
       outcome.error = String(error?.message ?? error);
     }

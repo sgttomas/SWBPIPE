@@ -19,7 +19,7 @@ function steps(t, files) {
 }
 
 test("only product steps can request a view or layout inventory", t => {
-  for (const list of ["layout rows", "drawing nodes", "drawing symbols", "drawing shape", "drawing reactions", "drawing peak"]) {
+  for (const list of ["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape", "drawing reactions", "drawing peak"]) {
     const record = read("observe", { list }, [["one", "1"]]);
     const files = window => steps(t, { "DEL-10-03/test.json": { window, steps: [record] } });
     const [product] = discover(files("product"));
