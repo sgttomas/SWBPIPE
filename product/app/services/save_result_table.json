@@ -1,7 +1,7 @@
 {
   "name": "save_result_table",
   "description": "Choose a new CSV file for all rows in the displayed selection.",
-  "handler": "save_table",
+  "handler": "choose_save",
   "layers": [
     "window"
   ],

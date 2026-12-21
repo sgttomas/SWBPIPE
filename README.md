@@ -96,9 +96,9 @@ python3 -m tools.deliverables --project . neighborhood DEL-nn-nn
 
 Replace `DEL-nn-nn` with the affected deliverable ID. The
 [deliverables tool guide](tools/deliverables/README.md) covers impact,
-changed-path and dependency queries. Registered implementation checks are in
-[software-workflow.json](software-workflow.json); the loop and
-[CI strategy](docs/CI_STRATEGY.md) explain how to select them.
+changed-path and dependency queries. Run `python3 -B -m product.checks.local` for local feedback.
+[Local checks](product/checks/README.md#local-feedback) explains planning,
+integration and the [registered checks](software-workflow.json).
 
 Earlier decomposition registers, lifecycle procedures and agent-run records
 remain recoverable through Git and archive tags.

@@ -13,8 +13,12 @@ revision after reading the request. The parent verifies the acknowledgement
 before releasing the worker to solve. A changed open model cannot alter
 that input.
 
-The child calls the ordinary case-solving entry in the selected mode and
-serializes the result once. Grant requests report the required size and
+The child calls the ordinary case-solving entry in the selected mode.
+Inside the capped process it hands the typed result and byte limit to
+the application’s publication function. The function consumes the result
+and returns bytes for the existing channel or a reason for refusal. The
+parent checks the length against the current grant before allocating
+storage. Grant requests report the required size and
 the physical footprint. The parent checks available resources and
 outstanding reservations before permitting growth. The result needs its
 own reservation while the worker still holds its grant. The parent checks

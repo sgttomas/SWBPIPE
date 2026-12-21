@@ -1,0 +1,407 @@
+"""Exercise local change selection, isolation, timing and work boundaries."""
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+import pytest
+
+from product.checks import local, local_cost, local_trial, local_work, selection
+from product.checks.test_timing import RUN, YES, jobs
+
+
+def git(root, *cmd):
+    return subprocess.check_output(["git", "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
+                                    "-c", "commit.gpgsign=false", *cmd], cwd=root, text=True).strip()
+
+
+def test_working_preview_includes_every_source_of_change(tmp_path):
+    git(tmp_path, "init", "-q")
+    for name in ("change", "gone", "rename", ".gitignore"):
+        (tmp_path / name).write_text("ignored\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "start")
+    base = git(tmp_path, "rev-parse", "HEAD")
+    git(tmp_path, "mv", "rename", "new")
+    git(tmp_path, "commit", "-qm", "move")
+    (tmp_path / "change").write_text("revision")
+    (tmp_path / "untracked").write_text("new")
+    (tmp_path / "ignored").touch()
+    git(tmp_path, "rm", "-q", "gone")
+    assert local_work.changed(tmp_path, base, "HEAD") == {"rename", "new"}
+    assert local_work.edits(tmp_path) == {"change", "untracked", "gone"}
+    with pytest.raises(ValueError, match="clean"):
+        local.examine(tmp_path, local.options(["integration", "--base", base]), tmp_path, [])
+    (tmp_path / "change").write_text("revision  \n")
+    with pytest.raises(ValueError, match=f"git diff --check {base}"):
+        local.examine(tmp_path, local.options(["plan", "--base", base]), tmp_path, [])
+
+
+def test_direct_work_is_distinct_from_affected_consumers(tmp_path):
+    graph = {"window/shell": {"app"}, "app": {"crates/model"}, "crates/model": set()}
+    paths = {"product/crates/model/src/lib.rs"}
+    assert local_work.units(graph, paths) == {"crates/model"}
+    affected = selection.select(graph, [], paths, paths, locations=set())
+    assert affected.units == set(graph)
+    with pytest.raises(ValueError, match="affected"):
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, affected, "unknown", "HEAD", set())
+    assert local.direct_tests(local.ROOT, {"tools/ci/crate_check.py", "product/checks/timing.py"}) == [
+        "product/checks/test_timing.py", "tools/software_workflow/test_crate_check.py"]
+
+
+def test_overlap_distinguishes_sources_and_transitive_work():
+    docs = {"A": {"needs": [], "code_paths": ["product/lib/**"], "source": "a/doc"},
+            "B": {"needs": [{"from": "A"}]}, "C": {"needs": [{"from": "B"}]},
+            "D": {"needs": [{"from": "A", "gating": False}]}}
+    graph = {"lib": set(), "middle": {"lib"}, "app": {"middle"}, "ui": set()}
+    here = {"product/lib/a"}
+    assert local_work.subjects({"A": docs["A"]}, here) == {"A"}
+
+    def related(path, other):
+        return local_work.overlaps(docs, graph, here, {path}, {"A"}, other)
+
+    assert related("product/lib/a", {"D"}) == "shared files"
+    assert "shared build" in related("product/lib/b", {"D"})
+    assert related("product/app/b", {"D"}) == "build dependency"
+    assert related("product/ui/b", {"A"}) == "shared deliverable paths"
+    assert related("product/ui/b", {"C"}) == "deliverable prerequisite"
+    assert related("product/ui/b", set()) == "unmapped work"
+    assert related("product/ui/b", {"D"}) is None
+
+
+def test_timing_includes_retries_and_keeps_incomplete_attempts_separate(capsys):
+    def read(path):
+        if path.startswith("workflows/"):
+            return {"workflow_runs": [RUN]}
+        if path.endswith("/1"):
+            return dict(RUN, run_attempt=1, conclusion="failure")
+        if path.endswith("per_page=100"):
+            current = jobs(4501)
+            return {"jobs": current, "total_count": 4}
+        assert path == "jobs/20/logs"
+        return YES
+
+    rows = local_cost.collect(read)
+    assert len(rows) == 2 and "unmeasured" in rows[0] and rows[1]["decision"]
+    local_cost.describe(rows, True)
+    output = capsys.readouterr().out
+    assert "75.0 active" in output and "owner decision" in output and "1 unmeasured" in output
+    local_cost.describe(rows, False)
+    assert "No measured estimate" in capsys.readouterr().out
+
+
+def test_saved_costs_separate_previous_gate(tmp_path):
+    import json
+
+    with pytest.raises(ValueError, match="attempt directories"):
+        local_cost.saved(tmp_path)
+    folder = tmp_path / "attempt"
+    folder.mkdir()
+    data = jobs(300)
+    data.append(dict(data[1], id=1250, name="Changed-code assurance (old)"))
+    (folder / "run.json").write_text(json.dumps(RUN))
+    (folder / "jobs.json").write_text(json.dumps({"total_count": len(data), "jobs": data}))
+    (folder / "20.log").write_text(YES)
+    row, = local_cost.saved(tmp_path)
+    assert row["older_gate"] and row["numerical"]
+
+
+def test_timing_refuses_incomplete_pages_and_does_not_forward_authentication():
+    def read(path):
+        if path.startswith("workflows/"):
+            return {"workflow_runs": [dict(RUN, run_attempt=1)]}
+        return {"jobs": jobs(300), "total_count": 5}
+
+    row, = local_cost.collect(read)
+    assert "unmeasured" in row
+    redirect = local_cost.LogRedirect()
+    req = local_cost.Request(local_cost.API + "jobs/20/logs", headers={"Authorization": "example"})
+    target = "https://logs.blob.core.windows.net/download"
+    assert not redirect.redirect_request(req, None, 302, "", {}, target).has_header("Authorization")
+    for url in ("https://other.invalid/", "http://logs.blob.core.windows.net/download"):
+        with pytest.raises(ValueError):
+            redirect.redirect_request(req, None, 302, "", {}, url)
+
+
+def test_disposable_trial_keeps_external_log_and_other_runs(tmp_path, monkeypatch):
+    root = tmp_path / "source"
+    root.mkdir()
+    cache = tmp_path / "cache"
+    prior = cache / "trial-other"
+    prior.mkdir(parents=True)
+    (prior / "owner").write_text("another invocation")
+    log = tmp_path / "result"
+    original = local_trial.run
+
+    def exercise(command, root, scratch, output):
+        assert scratch.parent == cache and scratch != prior
+        return original([sys.executable, "-c", (
+            "import os,tempfile,pathlib,sys; t=pathlib.Path(tempfile.gettempdir()); "
+            "assert t==pathlib.Path(sys.argv[1]); assert 'GH_TOKEN' not in os.environ; "
+            "(t/'result').touch(); print('failed case'); sys.exit(7)"), str(scratch)], root, scratch, output)
+
+    monkeypatch.setenv("GH_TOKEN", "example")
+    monkeypatch.setattr(local_trial, "run", exercise)
+    assert local_trial.trial(root, cache, log, [], []) == 7
+    assert "failed case" in log.read_text()
+    assert list(cache.iterdir()) == [prior]
+    with pytest.raises(FileExistsError):
+        local_trial.trial(root, cache, log, [], [])
+    with pytest.raises(ValueError):
+        local_trial.trial(root, cache, root / "bad", [], [])
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])
+def test_interrupted_trial_removes_only_its_private_scratch(tmp_path, stop):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    code = """
+from pathlib import Path
+import signal
+import sys
+from product.checks import local_trial
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
+cache=Path(sys.argv[1])
+original=local_trial.run
+def run(command, root, scratch, output):
+    child='import os,time,pathlib,sys; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(15)'
+    return original([sys.executable, '-c', child, str(cache / 'ready')], root, scratch, output)
+local_trial.run=run
+sys.exit(local_trial.trial(Path.cwd(),cache,None,[],[]))
+"""
+    child = subprocess.Popen([sys.executable, "-B", "-c", code, str(cache)], cwd=local.ROOT)
+    try:
+        until = time.monotonic() + 15
+        while not (cache / "ready").exists() or not (cache / "ready").read_text():
+            assert child.poll() is None and time.monotonic() < until
+            time.sleep(0.03)
+        worker = int((cache / "ready").read_text())
+        marker, = cache.glob("trial-*/owner")
+        assert marker.read_text().splitlines() == [str(child.pid), f"worker group {worker}"]
+        child.send_signal(stop)
+        assert child.wait(timeout=10) == 130
+        with pytest.raises(ProcessLookupError):
+            os.kill(worker, 0)
+        assert not list(cache.glob("trial-*"))
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            child.wait(timeout=10)
+
+
+def test_cost_refresh_is_opt_in_cached_and_never_turns_a_failed_run_into_an_estimate(tmp_path, monkeypatch, capsys):
+    calls = []
+    rows = [{"run": 1, "attempt": 1, "outcome": "failure", "numerical": True, "older_gate": False,
+             "started": "2026-12-20T00:00:00Z",
+             "active": 200, "wait": 5, "decision": False}]
+
+    def sample():
+        calls.append(1)
+        return rows
+
+    monkeypatch.setattr(local_cost, "collect", sample)
+    monkeypatch.delenv("SWBPIPE_REFRESH_TIMES", raising=False)
+    assert local_cost.history(tmp_path, False) == [] and not calls
+    monkeypatch.setenv("SWBPIPE_REFRESH_TIMES", "1")
+    assert local_cost.history(tmp_path, False) == rows
+    assert local_cost.history(tmp_path, False) == rows and len(calls) == 1
+    local_cost.describe(rows + [dict(rows[0], outcome="success", older_gate=True)], True)
+    assert "No measured estimate" in capsys.readouterr().out
+    monkeypatch.setattr(local_cost, "collect", lambda: [])
+    with pytest.raises(ValueError, match="No measurable"):
+        local_cost.history(tmp_path, True)
+    assert local_cost.history(tmp_path, False) == rows
+
+
+@pytest.mark.parametrize("broken", ["{", "{}", '[{"run":1,"attempt":1,"numerical":true}]'])
+def test_advisory_cache_cannot_block_local_checks(broken, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("SWBPIPE_REFRESH_TIMES", raising=False)
+    (tmp_path / "times.json").write_text(broken)
+    assert local_cost.history(tmp_path, False) == []
+    assert "unavailable" in capsys.readouterr().out
+
+
+def test_no_change_is_explicit_and_cannot_satisfy_integration(tmp_path, capsys):
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "commit", "--allow-empty", "-qm", "base")
+    local.examine(tmp_path, local.options(["--base", "HEAD"]), tmp_path, [])
+    assert "No tests or overlap checks ran" in capsys.readouterr().out
+    for args in (["integration"], ["focus", "--unit", "window/shell"]):
+        with pytest.raises(ValueError, match="No changes"):
+            local.examine(tmp_path, local.options([*args, "--base", "HEAD"]), tmp_path, [])
+
+
+def test_registered_security_boundary_and_worktree_advice(tmp_path, capsys):
+    root = tmp_path / "root"
+    root.mkdir()
+    git(root, "init", "-q")
+    source = root / "product/example"
+    source.mkdir(parents=True)
+    (source / "a").touch()
+    (root / "deliverable.yaml").write_text("id: DEL-01-01\nneeds: []\ncode_paths: [product/example/**]\n")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "base")
+    target = git(root, "rev-parse", "HEAD")
+    git(root, "branch", "untouched", target)
+    other = tmp_path / "other"
+    git(root, "worktree", "add", "-qb", "other", str(other))
+    (other / "product/example/a").write_text("other")
+    local_work.advice(root, {"example": set()}, {"product/example/a", "software-workflow.json"}, target,
+                      [], {"product/example/a"}, set(), (), ["untouched"], ["DEL-01-01"], True)
+    output = capsys.readouterr().out
+    assert "Mixed product" in output and "Against other — shared files" in output
+    assert "Consider DEL-01-01 — shared files" in output
+    assert "Against untouched — no changes against target" in output
+
+
+def test_integration_binds_the_comparison_and_rejects_a_moving_source(tmp_path, monkeypatch):
+    root = tmp_path / "source"
+    root.mkdir()
+    git(root, "init", "-q")
+    (root / "a").touch()
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "base")
+    base = git(root, "rev-parse", "HEAD")
+    (root / "a").write_text("new")
+    git(root, "commit", "-qam", "head")
+    head = git(root, "rev-parse", "HEAD")
+    scratch = tmp_path / "private"
+    scratch.mkdir()
+    calls = []
+    real = subprocess.run
+
+    def run(cmd, **options):
+        if cmd[0] == "git":
+            return real(cmd, **options)
+        assert options["cwd"] == scratch / "checkout"
+        calls.append(cmd)
+        if "plan" in cmd:
+            Path(cmd[-1]).write_text('{"mode":"product"}')
+        if "product.checks.change" in cmd:
+            (root / "late").touch()
+
+    monkeypatch.setattr(local.subprocess, "run", run)
+    with pytest.raises(ValueError, match="source changed"):
+        local.integration(root, scratch, base, head)
+    for module in ("tools/ci/crate_check.py", "product.checks.change", "tools/ci/repository_checks.py"):
+        call, = [c for c in calls if module in c]
+        assert call[-6:] == ("--event", "pull_request", "--base", base, "--head", head)
+    assert any("product.checks.native_build" in c for c in calls)
+
+
+def test_focus_allows_zero_tests_only_in_planned_units(tmp_path, monkeypatch, capsys):
+    window = {"window/drawing": set(), "window/shell": set()}
+    plan = selection.Plan(set(window), (), True, ("product/tsconfig.json",))
+    monkeypatch.setattr(local.workspace, "build_step", lambda *a: None)
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *a: None)
+    monkeypatch.setattr(local.crate_check, "tests",
+                        lambda product, native, window, units: [(p, "node", [p]) for p in units])
+
+    def empty(command, cwd, kind, *, empty_ok=False, corpus=None):
+        if not empty_ok:
+            raise ValueError("no tests passed")
+
+    monkeypatch.setattr(local.verdict, "run", empty)
+    args = (tmp_path, tmp_path, tmp_path, {"product/tsconfig.json"}, {}, window, plan)
+    local.focus(*args, "window/drawing", "HEAD", {"window/drawing"})
+    assert "zero count" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="no tests passed"):
+        local.focus(*args, "window/shell", "HEAD", {"window/drawing"})
+    selection.report(plan, [])
+    local.focus(*args, None, "HEAD", {"window/drawing"})
+    report = capsys.readouterr().out
+    assert "all tests selected" in report and "No tests ran" in report and "focus --unit" in report
+
+
+def test_late_group_signal_must_confirm_disappearance(monkeypatch):
+    from tools.software_workflow import software_workflow_common as common
+
+    class Exited:
+        pid = 987654
+        returncode = -signal.SIGTERM
+
+        def wait(self, timeout):
+            return self.returncode
+
+    def send(group, sig):
+        assert group == Exited.pid
+        if sig == signal.SIGKILL:
+            raise PermissionError("group exiting")
+        if not sig and gone:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(common.os, "killpg", send)
+    monkeypatch.setattr(common.time, "sleep", lambda *_: None)
+    gone = True
+    assert common.stop_group(Exited(), 1) == (True, -signal.SIGTERM)
+    gone = False
+    with pytest.raises(PermissionError, match="group exiting"):
+        common.stop_group(Exited(), 1)
+
+
+def test_mixed_and_broad_changes_keep_focused_register_checks(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(local.verdict, "run", lambda argv, cwd, kind: calls.append(argv))
+    monkeypatch.setattr(local.hash_corpus, "prepare", lambda *args: None)
+    register = "tools/deliverables/test_cli.py::test_solver_kernel_order_in_scopes_and_needs_matches_structure"
+    original = selection.register_tests
+
+    def registered(paths, readers=()):
+        return (register, *original(paths, readers))
+
+    monkeypatch.setattr(selection, "register_tests", registered)
+    reader = selection.Check("model-types", "source", (), ("product/app/**",))
+    for paths in ({"docs/scope.md"}, {"docs/scope.md", "software-workflow.json"}, {"product/tsconfig.json"}):
+        plan = selection.select({}, [reader], set(), paths, locations=set())
+        assert bool(plan.register_targets) == (not plan.regressions)
+        local.focus(tmp_path, tmp_path, tmp_path, paths, {}, {}, plan, None, "HEAD", set())
+        argv, = calls
+        assert argv.count(register) == 1
+        assert ("product/checks/test_model_projections.py" in argv) == bool(plan.fallback)
+        calls.clear()
+
+
+def test_working_declaration_move_or_deletion_preserves_strict_committed_inventory(tmp_path):
+    git(tmp_path, "init", "-q")
+    source = tmp_path / "product/shell"
+    (source / "generated").mkdir(parents=True)
+    declaration = source / selection.DECLARATION
+    declaration.write_text('{"checks":[{"id":"tokens","argv":["node","{output}"],'
+                           '"inputs":["product/shell/**"],"output":"product/shell/generated"}]}')
+    (source / "generated/tokens.css").touch()
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    moved = source / "tools" / selection.DECLARATION
+    moved.parent.mkdir()
+    declaration.rename(moved)
+    paths = local_work.edits(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        selection.inventory(tmp_path, "HEAD", paths)
+    issues = []
+    checks, tracked = selection.inventory(tmp_path, "HEAD", paths, preview_issues=issues)
+    assert not issues and checks[0].declaration == moved.relative_to(tmp_path).as_posix()
+    assert selection.select({}, checks, tracked, paths, locations=set()).fallback
+    moved.unlink()
+    paths = local_work.edits(tmp_path)
+    checks, tracked = selection.inventory(tmp_path, "HEAD", paths, preview_issues=issues)
+    assert not checks and issues == ["No generator for product/shell/generated/tokens.css"]
+    assert selection.select({}, checks, tracked, paths, locations=set()).fallback
+    git(tmp_path, "add", "-u")
+    with pytest.raises(ValueError, match="No generator"):
+        selection.inventory(tmp_path, "HEAD", paths)
+
+
+def test_nohup_preserves_the_callers_choice_to_survive_terminal_closure():
+    code = """
+import signal
+from tools.software_workflow.software_workflow_common import handle_stops
+
+assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+with handle_stops():
+    signal.raise_signal(signal.SIGHUP)
+assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+"""
+    subprocess.run(["nohup", sys.executable, "-B", "-c", code], cwd=local.ROOT, stdin=subprocess.DEVNULL,
+                   capture_output=True, check=True, timeout=10)
