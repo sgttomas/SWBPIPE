@@ -49,6 +49,59 @@ row positions. Text ordering checks all admitted keys before sorting.
 `Held::array` reads one case or combination and kind from
 the directory. A row with no basis remains available through pages.
 
+## Read a supplied member field
+
+For a signed force, moment or stress component whose declaration includes
+`station_sign`, pass the source row's
+ordinal, the member length in metres and the producer's ordered quadratic
+spans to `Held::retain_member_basis`. The source must
+name a member, a load case or combination, a component, a location,
+the axes, the basis and the sign convention. The reader matches global
+coordinates to model axes and local element and pipe section coordinates
+to member axes. A stress with a row-specific section must name the
+nominal or reduced section. A recovery token must identify the recovery
+method before its section suffix. `section()` returns the resolved section.
+
+The controls use one sign convention along the whole member. A kind
+without a station convention still serves its published rows. It cannot
+supply a field between them.
+
+- `j_side_action` gives the force or couple exerted by the part toward j
+  on the part toward i, in the stated axes. The published node-on-member
+  action at i is the negative of the first control. At j it equals the
+  last control. A bar pulled with −5 N at i and +5 N at j therefore
+  reads +5 N in tension throughout.
+- `section_value` uses the section quantity's sign at both ends. For
+  example, tensile normal stress is positive at either end.
+
+The spans must end at the member length. After applying the declaration's
+convention the bound endpoint must match the published value bit for bit,
+including the sign of zero. The holding takes the allocation
+once per source ordinal. Retrieve a borrowed field with
+`Held::member_basis` using the ordinal from a page or array. The source
+row and its declaration remain available with the solve identity.
+Recovered magnitudes need their signed operands and a recovery rule.
+
+Stations increase in metres from end i. Each span ends at `end_m` and
+starts at the preceding end, initially zero. The three Bernstein
+controls describe the quadratic over that interval. Use `at` with
+`StationSide::Left` or `StationSide::Right` for the limit from smaller
+or larger stations. At a jump the two answers may differ. A side outside
+the member has no value. The spans themselves remain available for
+consumers that need the complete function. The reader uses the distances
+to both ends of a span so a small distance survives near either end.
+
+This entry works in process on supplied data. It does not fit curves to
+samples, recover stresses, form combinations or call a solver. Existing
+worker frames still carry their original row data. Transport of a solver's
+continuous basis needs the corresponding producer. That producer must
+reserve the storage for the coefficients before sharing the holding.
+
+Run `python3 -B -m unittest product.checks.result_window.MemberObservation`
+from the repository root to exercise both sides of a jump in a temporary
+build. A dense solve checks the counter before the reader exercise. The
+reader must make zero calls to the instrumented kernel solve functions.
+
 ## Adding a kind
 
 Add a JSON file in [kinds](kinds) with a unique kind name. Follow the

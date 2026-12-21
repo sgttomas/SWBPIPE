@@ -2,14 +2,17 @@
 
 mod frame;
 mod kinds;
+mod member;
 mod query;
 mod table;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use frame::{Builder, Frame};
-pub use kinds::{Combination, Declaration, Kinds, Place, Section, Unit};
+pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
+pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
 pub use table::{DisplayUnits, TablePage, TableRow, CSV_ROWS_PER_CHUNK};
 
@@ -65,6 +68,7 @@ pub struct Held {
     identity: Identity,
     frame: Arc<Frame>,
     kinds: Arc<Kinds>,
+    member_fields: BTreeMap<usize, member::Stored>,
 }
 
 impl Held {
@@ -80,6 +84,7 @@ impl Held {
             identity,
             frame: frame.into(),
             kinds,
+            member_fields: BTreeMap::new(),
         })
     }
 
@@ -97,6 +102,11 @@ impl Held {
 
     pub fn bytes(&self) -> usize {
         self.frame.bytes().len()
+            + self
+                .member_fields
+                .values()
+                .map(member::Stored::bytes)
+                .sum::<usize>()
     }
 
     pub fn kinds(&self) -> &Kinds {
