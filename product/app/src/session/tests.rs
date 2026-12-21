@@ -304,6 +304,10 @@ fn a_solved_translation_cannot_supply_an_editable_record() {
         true
     );
     assert_eq!(
+        session.window("read_solved_view", &args).unwrap_err(),
+        "The translated model has no editable records"
+    );
+    assert_eq!(
         session
             .window(
                 "read_solved_record",
@@ -573,6 +577,9 @@ fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
     for (name, args) in [
         ("read_result_page", page),
         ("prepare_result_table", table),
+        ("read_solved_view", json!({"solve":second,"revision":2})),
+        ("read_view_array", json!({"solve":second,"revision":2,"kind":"global_nodal_displacement_y",
+            "basis":{"ref_type":"load_case","ref_id":"case"}})),
         ("read_result_array", json!({"solve":second,"revision":2,"kind":"global_nodal_displacement_y",
             "basis":{"ref_type":"load_case","ref_id":"case"}})),
     ] {
@@ -650,6 +657,8 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     );
     for (name, args) in [
         ("read_result_array", json!({"solve": id, "revision": 2, "kind": "global_nodal_displacement_y", "basis": basis})),
+        ("read_solved_view", json!({"solve":id,"revision":2})),
+        ("read_view_array", json!({"solve":id,"revision":2,"kind":"global_nodal_displacement_y","basis":basis})),
         (
             "read_solved_record",
             json!({"solve":id,"revision":2,"record":"a"}),

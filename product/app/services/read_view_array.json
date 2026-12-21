@@ -1,0 +1,15 @@
+{
+  "name": "read_view_array",
+  "description": "Read one case and kind with its signed source values, SI components and table labels for the view.",
+  "handler": "session_read",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer",
+    "basis": "object",
+    "kind": "text"
+  }
+}

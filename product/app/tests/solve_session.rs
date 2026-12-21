@@ -81,6 +81,14 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
         }
         let basis = json!({"ref_type":"load_case","ref_id":"case"});
         assert!(array(basis.clone(), "unknown", 2).is_err());
+        let invalid_view = request(
+            json!({"solve":id,"revision":2,"kind":"unknown","basis":basis}),
+            2,
+        );
+        assert_eq!(
+            command(&session, who, "read_view_array", &invalid_view).unwrap_err(),
+            "Undeclared result kind unknown"
+        );
         assert!(array(basis.clone(), kind, 1).is_err());
         assert_eq!(
             array(basis, kind, 2).unwrap()["entries"]
@@ -89,6 +97,51 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
                 .len(),
             2
         );
+    }
+    let read = |name: &str, args: Value, at: u64| {
+        command(&session, None, name, &request(args, at)).unwrap()
+    };
+    let source = read("read_model", json!({}), 2);
+    let mut extra = construction()["arguments"]["changes"][0].clone();
+    extra["id"] = json!("later");
+    extra["arguments"]["target"] = json!("later");
+    extra["arguments"]["values"] = json!({"x":q(7.,"m"),"y":q(2.,"m"),"z":q(3.,"m")});
+    apply(&session, Some(&host), extra, 2).unwrap();
+    let open = read("read_model", json!({}), 3);
+    assert_ne!(open["geometry"]["points"], source["geometry"]["points"]);
+    for who in [None, Some(&host)] {
+        let view = |revision| {
+            command(
+                &session,
+                who,
+                "read_solved_view",
+                &request(json!({"solve":id,"revision":revision}), 3),
+            )
+        };
+        assert!(view(3).is_err());
+        let prior = view(2).unwrap();
+        assert_eq!(prior["current"], false);
+        assert_eq!(prior["geometry"], source["geometry"]);
+        assert_eq!(prior["document"], source["document"]);
+        assert_eq!(prior["state"], source["state"]);
+        let overlay = |revision| {
+            command(
+                &session,
+                who,
+                "read_view_array",
+                &request(
+                    json!({"solve":id,"revision":revision,"kind":kind,
+                "basis":{"ref_type":"load_case","ref_id":"case"}}),
+                    3,
+                ),
+            )
+        };
+        assert!(overlay(3).is_err());
+        let array = overlay(2).unwrap();
+        assert_eq!(array["current"], false);
+        assert_eq!(array["identity"]["state"], source["state"]);
+        assert_eq!(array["entries"].as_array().unwrap().len(), 2);
+        assert_eq!(read("read_model", json!({}), 3), open);
     }
 }
 
@@ -294,6 +347,36 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(shown["total"], 1);
         assert_eq!(shown["rows"][0]["value"], page["rows"][0]["row"]["value"]);
         assert_eq!(shown["rows"][0]["cells"][7], "m");
+        let model = call("read_solved_view", json!({"solve":id,"revision":2}));
+        assert_eq!(model["current"], true);
+        assert_eq!(model["solve"], id);
+        assert_eq!(model["revision"], 2);
+        assert_eq!(model["state"], page["identity"]["state"]);
+        assert_eq!(model["document"], json!(snapshot.records()));
+        assert_eq!(model["geometry"]["revision"], 2);
+        let overlay = call(
+            "read_view_array",
+            json!({"solve":id,"revision":2,"basis":{"ref_type":"load_case","ref_id":"case"},"kind":kind}),
+        );
+        assert_eq!(overlay["current"], true);
+        assert_eq!(overlay["identity"], array["identity"]);
+        assert_eq!(overlay["quantity"], "Nodal displacement Y");
+        assert_eq!(overlay["combine"], "signed_component");
+        let entries = overlay["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        for (drawn, original) in entries.iter().zip(array["entries"].as_array().unwrap()) {
+            assert_eq!(drawn["row"], original["row"]);
+            assert_eq!(drawn["ordinal"], original["ordinal"]);
+            assert_eq!(drawn["si_unit"], "m");
+            if drawn["row"]["entity_ref"] == "tip" {
+                assert_eq!(drawn["shown"], "0.493647 mm");
+                assert_eq!(drawn["si_shown"], "0.000493647 m");
+                assert_eq!(
+                    drawn["si_value"],
+                    drawn["row"]["value"].as_f64().unwrap() * 0.001
+                );
+            }
+        }
         if automated {
             assert!(shown["selection"].is_null());
             assert!(!host.tools().unwrap().contains_key("save_result_table"));
@@ -327,6 +410,16 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             assert_eq!(result["current"], false);
             assert_eq!(result["revision"], 2);
             assert_eq!(result["state"], original.state_id());
+            let solved_view = command(
+                &s,
+                who,
+                "read_solved_view",
+                &request(json!({"solve":id,"revision":2}), 4),
+            )
+            .unwrap();
+            assert_eq!(solved_view["current"], false);
+            assert_eq!(solved_view["document"], json!(original.records()));
+            assert_eq!(solved_view["geometry"], model["geometry"]);
         }
         assert_eq!(call("redo_change", step.clone())["model"], 5);
         assert_eq!(call("undo", json!({}))["model"], 6);

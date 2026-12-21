@@ -139,6 +139,15 @@ an obsolete prompt cannot discard a later edit.
 
 ## Add and check a capability
 
+The view takes a `NativeModelView` for the open revision. To inspect a
+previous solve, `read_solved_view` returns that solve's original snapshot,
+identity and currency. `read_view_array` reads the requested basis and kind
+from the same binary frame as the table. The source row and ordinal stay
+intact. The native reader supplies the SI value and both table labels.
+Missing values have no label. Neither read changes the table selected for
+export. The declared combination rule describes the kind. It does not
+establish that a particular combination has simultaneous signed components.
+
 Model operations come from the [editor declarations](../crates/operations/declarations/).
 The application build watches that folder and the
 [result kinds](../crates/results/kinds/). It packages the original JSON
