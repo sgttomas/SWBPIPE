@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout, session = {} }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout, session = {}, productSession = async () => session }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -60,11 +60,61 @@ function drive(plan, { document, timer = setTimeout, session = {} }, reply = () 
     };
     const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
-      Error, String, JSON, TextEncoder, productSession:async()=>session });
+      Error, String, JSON, TextEncoder, productSession });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("the supplied job must be visible and its grid must show exactly the filtered row", async () => {
+  const script = {window:"product", supplied:"cantilever", ...plan([{id:"tip", read:"Shown value"}])};
+  const observe = async change => {
+    const trial = page();
+    trial.all[0].textContent = "Shown value";
+    trial.count.textContent = "0.493647 mm";
+    const job = element({text:"job-A"});
+    job.attributes.title = "job-A";
+    job.position = trial.all.length * 10;
+    trial.all.push(job);
+    const header = element({tag:"button"});
+    header.firstChild = {textContent:"Value"};
+    const cell = element({text:"0.493647"});
+    cell.attributes["data-column"] = "value";
+    const row = element({tag:"tr"});
+    row.cells = [cell];
+    const grid = element({tag:"table"});
+    grid.querySelectorAll = selector => selector === "th button" ? [header] : [row];
+    const digits = element({text:"6 significant digits"});
+    const query = trial.document.querySelectorAll;
+    trial.document.querySelectorAll = selector => {
+      if (selector === ".result-state span[title]") return [job];
+      if (selector === ".result-count > span:not(.result-reading)") return [digits];
+      if (selector === 'table[aria-label="Solved results"]') return [grid];
+      return query.call(trial.document, selector);
+    };
+    trial.productSession = async (_call, _plan, report) => { report.supplied = {}; return {}; };
+    change({job, row, cell, digits, header, grid});
+    return (await drive(script, trial, () => ({}))).report;
+  };
+  const ok = await observe(() => {});
+  assert.equal(ok.completed, true, ok.error);
+  assert.deepEqual(ok.supplied, {visible:"job-A", drawn:[{id:"tip", job:"job-A",
+    rounding:"6 significant digits", columns:[["value","Value"]], cells:["0.493647"]}]});
+  for (const [change, failure] of [
+    [({job}) => { job.hidden = true; }, /expected one job above the table/],
+    [({job}) => { job.position = 0; }, /covered or off screen/],
+    [({job}) => { job.attributes.title = "job-B"; }, /title differ/],
+    [({digits}) => { digits.hidden = true; }, /rounding rule/],
+    [({cell}) => { cell.hidden = true; }, /header or cell/],
+    [({header}) => { header.hidden = true; }, /header or cell/],
+    [({row}) => { row.hidden = true; }, /filtered result row/],
+    [({grid}) => { grid.hidden = true; }, /results table/],
+  ]) {
+    const failed = await observe(change);
+    assert.equal(failed.completed, false);
+    assert.match(failed.error, failure);
+  }
+});
 
 test("the solve step reads only the job whose outcome it received, even with another preview open", async () => {
   const trial = page();

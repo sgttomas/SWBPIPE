@@ -24,6 +24,55 @@ fn queued() -> (SolveJobRegistry, Receiver<Task>) {
     (registry, take)
 }
 
+#[cfg(feature = "native-smoke")]
+#[test]
+fn supplying_a_table_never_enqueues_a_worker_or_announces_invalid_bytes() {
+    let (jobs, tasks) = queued();
+    let original = jobs.pool_status();
+    let error = jobs
+        .supply_table(1, "state".into(), vec![0; 128])
+        .unwrap_err();
+    assert_eq!(error, "The supplied result could not be published");
+    assert!(tasks.try_recv().is_err());
+    assert_eq!(jobs.table().counts().retained, 0);
+    assert_eq!(jobs.pool_status().reserved_bytes, original.reserved_bytes);
+    assert!(jobs.supplied_report("unknown").is_err());
+}
+
+#[cfg(feature = "native-smoke")]
+#[test]
+fn full_queue_refuses_the_table_and_releases_its_reservation() {
+    let (jobs, tasks) = queued();
+    for n in 0..MAX_QUEUED_JOBS {
+        submit(&jobs, n as u64 + 1);
+    }
+    let used = jobs.pool().reserved_total();
+    let refusal = jobs
+        .supply_table(1, "source".into(), vec![0; 64])
+        .unwrap_err();
+    assert!(refusal.contains("queue"), "{refusal}");
+    assert_eq!(jobs.pool().reserved_total(), used);
+    assert_eq!(tasks.try_iter().count(), MAX_QUEUED_JOBS);
+}
+
+#[cfg(feature = "native-smoke")]
+#[test]
+fn the_fixture_waits_for_temporary_memory_pressure_to_clear() {
+    use crate::memory_pool::test_host::{CountingHost, GIB};
+    let host = ScriptedHost::normal();
+    host.set(|sample| sample.headroom_bytes = Some(8));
+    let meter = CountingHost::staged(host, 2, 64 * GIB);
+    let jobs = SolveJobRegistry::new(MemoryPool::new(meter.clone())).unwrap();
+    let data = swbpipe_results::reader::Builder::with_context(0, 64, "{}".into())
+        .unwrap()
+        .finish()
+        .unwrap();
+    let job = jobs.supply_table(1, "source".into(), data).unwrap();
+    assert!(meter.samples() >= 3);
+    assert!(job.result_available);
+    assert!(job.resource.worker_pid.is_none());
+}
+
 fn submit(jobs: &SolveJobRegistry, revision: u64) -> SolveJobStartReceipt {
     jobs.start(
         b"{}",

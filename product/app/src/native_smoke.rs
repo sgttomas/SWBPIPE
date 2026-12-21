@@ -402,6 +402,44 @@ pub fn native_smoke_plan() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
 
+// Why: The session gains this receiver only with the feature. The startup control builds the page loader alone.
+#[cfg(feature = "native-smoke")]
+#[tauri::command]
+pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Result<String, String> {
+    if native_smoke_plan()?["supplied"] != "cantilever" {
+        return Err("The window plan did not request supplied results".into());
+    }
+    session.supply_cantilever()
+}
+
+const CANTILEVER: &str = include_str!("../tests/fixtures/supplied-model.json");
+
+fn cantilever(text: &str) -> Result<crate::Model, String> {
+    crate::Model::open(text).map_err(|_| "Invalid supplied cantilever".into())
+}
+
+pub(crate) fn opening_model() -> Result<crate::Model, String> {
+    if std::env::var_os("SWBPIPE_NATIVE_SMOKE_PLAN").is_none() {
+        return Ok(crate::blank());
+    }
+    let plan = native_smoke_plan()?;
+    if !plan.is_object() {
+        return Err("Expected a window trial object".into());
+    }
+    match plan.get("supplied") {
+        None => Ok(crate::blank()),
+        Some(value) if value == "cantilever" => cantilever(CANTILEVER),
+        Some(_) => Err("Unknown supplied result".into()),
+    }
+}
+
+#[test]
+fn damaged_supplied_inputs_never_open_a_different_model() {
+    for text in ["{", "null", "{}"] {
+        assert_eq!(cantilever(text).err().unwrap(), "Invalid supplied cantilever");
+    }
+}
+
 
 #[tauri::command]
 pub fn native_smoke_log(line: String) {

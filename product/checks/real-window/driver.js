@@ -149,6 +149,13 @@
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
   }
 
+  function tableContents() {
+    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
+    const columns = [...grid.querySelectorAll("th button")].filter(drawn).map(cell => cell.firstChild.textContent.trim());
+    const rows = [...grid.querySelectorAll("tbody tr")].filter(drawn).map(row => [...row.cells].filter(drawn));
+    return { columns, rows };
+  }
+
   function displayedTable() {
     // Why: An edit can advance the open model while this table still shows an earlier solve.
     const picker = single(elements('select[aria-label="Result solve"]'), "result picker");
@@ -162,10 +169,24 @@
         || text(heading.previousElementSibling) !== `Revision ${revision}`) {
       throw Error("The displayed solve and revision disagree with the selection");
     }
-    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
-    const columns = [...grid.querySelectorAll("th button")].filter(drawn).map(cell => cell.firstChild.textContent.trim());
-    const rows = [...grid.querySelectorAll("tbody tr")].filter(drawn).map(row => [...row.cells].filter(drawn).map(text));
-    return { solve, revision, columns, rows, range: read("Result rows").value };
+    const { columns, rows } = tableContents();
+    return { solve, revision, columns, rows: rows.map(row => row.map(text)), range: read("Result rows").value };
+  }
+
+  function tableJob() {
+    const job = single(elements(".result-state span[title]"), "job above the table");
+    exposed(job, "the job above the table");
+    if (!text(job) || job.getAttribute("title") !== text(job)) throw Error("The visible job and its title differ");
+    return text(job);
+  }
+
+  function suppliedReading(id) {
+    const { columns, rows } = tableContents();
+    const row = single(rows, "filtered result row");
+    if (columns.length !== row.length) throw Error("Missing result header or cell");
+    const rounding = single(elements(".result-count > span:not(.result-reading)"), "rounding rule");
+    return { id, job: tableJob(), rounding: text(rounding), cells: row.map(text),
+      columns: columns.map((label, i) => [row[i].getAttribute("data-column"), label]) };
   }
 
   function solvePanel(list) {
@@ -247,6 +268,12 @@
         const outcome = await perform(step, session);
         report.steps.push(outcome);
         if (outcome.error) break;
+        if (report.supplied && step.read === "Shown value") {
+          (report.supplied.drawn ??= []).push(suppliedReading(step.id));
+        }
+      }
+      if (report.supplied && !report.steps.some(step => step.error)) {
+        report.supplied.visible = tableJob();
       }
       report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);
     } catch (error) {

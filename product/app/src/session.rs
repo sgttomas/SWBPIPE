@@ -149,6 +149,9 @@ impl<D> Drop for Core<'_, D> {
 
 pub struct Session<'a, D>(Arc<Core<'a, D>>);
 
+#[cfg(feature = "native-smoke")]
+mod supplied;
+
 /// A private in-memory copy of acknowledged work, without jobs or active requests.
 pub struct Checkpoint<'a, D> {
     list: &'a Capabilities,

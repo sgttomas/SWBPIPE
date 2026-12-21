@@ -14,7 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-from product.checks import assurance_run, verdict, workspace
+from product.checks import assurance_run, verdict, window_assets
+from . import supplied
 
 
 def executable(output: str, target: Path) -> Path:
@@ -31,9 +32,7 @@ def executable(output: str, target: Path) -> Path:
 
 
 def build(product: Path, target: Path) -> Path:
-    workspace.install_window(product)
-    subprocess.run(["node", "node_modules/typescript/bin/tsc", "--build", "window/shell"], cwd=product, check=True)
-    subprocess.run(["node", "window/shell/scripts/window.mjs", "app/bootstrap"], cwd=product, check=True)
+    window_assets.assemble(product)
     env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(target)))
     output = subprocess.check_output(
         ["cargo", "build", "--locked", "-p", "swbpipe-app", "--features", "native-smoke",
@@ -192,11 +191,16 @@ def check_actions(launch, expected, setup, fixtures, known):
 def verify(result, built, steps: Path) -> int:
     files = {}
     setups = set()
+    supplied_files = set()
     for path in steps.glob("*/*.json"):
         document = json.loads(path.read_bytes())
         if document.get("window") == "product":
             name = path.relative_to(steps.parent).as_posix()
             files[name] = document["steps"]
+            if "supplied" in document:
+                if document["supplied"] != "cantilever" or "setup" in document:
+                    raise ValueError("Unexpected supplied result")
+                supplied_files.add(name)
             if "setup" in document:
                 setups.add(name)
     first = "steps/DEL-10-06/opening.json"
@@ -233,6 +237,11 @@ def verify(result, built, steps: Path) -> int:
         if (launch["status"], launch["signal"]) != status:
             raise ValueError("Wrong product exit")
         file = launch["file"]
+        if file in supplied_files:
+            supplied.verify(launch.get("supplied"), files[file], steps.resolve().parents[2])
+            supplied.challenge(launch["supplied"], files[file], steps.resolve().parents[2])
+        elif "supplied" in launch:
+            raise ValueError("This trial requires a session without supplied results")
         check_actions(launch, expected, file in setups and not observed_files[file],
                       steps.resolve().parents[2] / "app/tests/fixtures", choices[file])
         action_ids = [row["id"] for row in launch["actions"]]
