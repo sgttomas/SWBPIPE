@@ -1,4 +1,4 @@
-//! Preserve the original wire publication for the independent comparison worker.
+//! Keep the original serialization for the capped child's milestone comparison in both modes.
 use serde_json::Value;
 use swbpipe_case_solving::PreviewSolverMode;
 
