@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::{
     any::{Any, TypeId},
     collections::{BTreeMap, HashMap},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use swbpipe_model_records::model::Model;
 
@@ -46,8 +46,44 @@ pub(crate) struct Dialog {
     pub unavailable: &'static str,
 }
 
+pub(crate) struct Snapshot {
+    pub model: Model,
+}
+
+pub(crate) type Receipt = serde_json::Map<String, Value>;
+
+pub(crate) struct Opened {
+    pub snapshot: Snapshot,
+    pub receipt: Receipt,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SourceDialog {
+    pub title: &'static str,
+    pub filter: &'static str,
+    pub extension: &'static str,
+    pub warning: &'static str,
+    pub message: &'static str,
+    pub unavailable: &'static str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Prompt {
+    Save(Dialog),
+    Open { dialog: SourceDialog, unsaved: bool },
+}
+
+pub(crate) type Picker<'a> = dyn Fn(Prompt) -> Choice + 'a;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum DocumentFile {
+    Replace(SourceDialog, fn(&Path) -> Result<Opened, String>),
+    Persist(Dialog, fn(&Path, &Snapshot) -> Result<Receipt, String>),
+}
+
 #[derive(Debug)]
 pub(crate) enum Implementation {
+    Document(DocumentFile),
     Read(fn(Context<'_>, &Request) -> Answer),
     ChooseSave(Dialog, fn(Context<'_>, &Request) -> Result<Save, String>),
 }
@@ -66,6 +102,8 @@ impl Registration {
 
     fn handler(&self) -> Handler {
         match self.implementation {
+            Implementation::Document(DocumentFile::Replace(..)) => Handler::ReplaceDocument,
+            Implementation::Document(DocumentFile::Persist(..)) => Handler::PersistDocument,
             Implementation::Read(_) => Handler::SessionRead,
             Implementation::ChooseSave(..) => Handler::ChooseSave,
         }
@@ -106,7 +144,7 @@ fn bind_modules(
         }
     }
     for service in services.values() {
-        if matches!(service.handler, Handler::SessionRead | Handler::ChooseSave)
+        if (service.handler == Handler::SessionRead || service.handler.chooser())
             && !found.contains_key(service.name.as_str())
         {
             return Err(format!(
@@ -131,7 +169,7 @@ mod tests {
     };
 
     fn declarations(handler: Handler) -> BTreeMap<String, Service> {
-        let layers = if handler == Handler::ChooseSave {
+        let layers = if handler.chooser() {
             vec![Layer::Window]
         } else {
             vec![Layer::Window, Layer::Assistant]
@@ -148,7 +186,12 @@ mod tests {
 
     #[test]
     fn a_declared_read_or_pathless_save_requires_an_implementation() {
-        for handler in [Handler::SessionRead, Handler::ChooseSave] {
+        for handler in [
+            Handler::SessionRead,
+            Handler::ChooseSave,
+            Handler::PersistDocument,
+            Handler::ReplaceDocument,
+        ] {
             assert_eq!(
                 bind_modules(&declarations(handler), []).unwrap_err(),
                 "Missing service implementation for reading"

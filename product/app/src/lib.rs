@@ -24,6 +24,8 @@ pub use close_guard::{CloseDecision, CloseKind, Work};
 pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJobStatusReport};
 mod services;
 mod session;
+#[cfg(feature = "native-smoke")]
+pub use session::DocumentChoice;
 mod views;
 mod wire;
 pub use session::{Assistant, Binding, Bindings, Checkpoint, RequestKey, Session};

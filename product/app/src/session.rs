@@ -1,5 +1,8 @@
 //! Both callers enter one serialized state transition. The window receives copies, never an editable document.
 mod document;
+mod files;
+#[cfg(feature = "native-smoke")]
+pub use files::DocumentChoice;
 #[cfg(test)]
 mod recorded_pages;
 use crate::capabilities::{Capabilities, Capability, Handler, Layer, Service};
@@ -102,6 +105,7 @@ fn step_number(args: &Value) -> Result<u64, String> {
 #[derive(Default)]
 struct Events {
     model_revision: u64,
+    opened_at: u64,
     readers: Vec<mpsc::Sender<Value>>,
     sources: BTreeMap<String, Held<Model>>,
     announced: BTreeSet<String>,
@@ -156,6 +160,7 @@ struct Core<'a, D> {
     events: Arc<Mutex<Events>>,
     jobs: SolveJobRegistry,
     bindings: Bindings,
+    picker: Mutex<()>,
 }
 
 impl<D> Drop for Core<'_, D> {
@@ -241,6 +246,9 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let subscribers = Arc::clone(&events);
         jobs.notify(move |report| {
             let mut events = subscribers.lock().unwrap();
+            if report.revision < events.opened_at {
+                return;
+            }
             if report.result_available {
                 events.announced.insert(report.job_id.clone());
             } else {
@@ -261,6 +269,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             events,
             jobs,
             bindings,
+            picker: Mutex::new(()),
         })))
     }
 
@@ -370,8 +379,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
-        matches!(self.0.list.implementations.get(name).map(|r| &r.implementation),
-            Some(services::Implementation::ChooseSave(..)))
+        matches!(self.0.list.resolve(Layer::Window, name),
+            Ok(Capability::Service(service)) if service.handler.chooser())
     }
 
     pub(crate) fn window_with_chooser(
@@ -380,6 +389,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         raw: &str,
         choose: &dyn Fn() -> services::Choice,
     ) -> Result<Value, String> {
+        if !matches!(self.0.list.resolve(Layer::Window, name),
+            Ok(Capability::Service(service)) if service.handler == Handler::ChooseSave)
+        {
+            return Err("Expected an export choice".into());
+        }
         self.window_with_dialog(name, raw, &|_| choose())
     }
 
@@ -387,7 +401,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         &self,
         name: &str,
         raw: &str,
-        choose: &dyn Fn(services::Dialog) -> services::Choice,
+        choose: &services::Picker<'_>,
     ) -> Result<Value, String> {
         self.invoke(None, name, raw, Some(choose))
     }
@@ -428,7 +442,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
-        choose: Option<&dyn Fn(services::Dialog) -> services::Choice>,
+        choose: Option<&services::Picker<'_>>,
     ) -> Result<Value, String> {
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
@@ -460,11 +474,17 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             };
             return match binding.implementation {
                 services::Implementation::Read(read) => read(context, &call),
+                services::Implementation::Document(action) => {
+                    let answer = self.document_file(open, action, call.expected.model, choose);
+                    Events::deliver(&self.0.events);
+                    answer
+                }
                 services::Implementation::ChooseSave(dialog, prepare) => {
                     let choose = choose.ok_or(dialog.unavailable)?;
+                    let _active = self.claim_picker()?;
                     let save = prepare(context, &call)?;
                     drop(open);
-                    save(&|| choose(dialog))
+                    save(&|| choose(services::Prompt::Save(dialog)))
                 }
             };
         }

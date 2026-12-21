@@ -11,6 +11,7 @@ use swbpipe_solve_process::WorkerLauncher;
 
 #[path = "../../tests/support/example.rs"]
 mod example;
+mod files;
 use example::{construction, properties, request};
 
 const MODE: &str = "sparse_interactive";

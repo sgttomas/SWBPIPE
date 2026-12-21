@@ -176,18 +176,24 @@ pub(crate) fn dispatch<R: Runtime>(invoke: Invoke<R>) -> bool {
 type Show<R> = fn(tauri_plugin_dialog::FileDialogBuilder<R>) -> Option<tauri_plugin_dialog::FilePath>;
 
 pub(crate) fn dispatch_with<R: Runtime>(invoke: Invoke<R>, show: Show<R>) -> bool {
+    route(invoke, show, source)
+}
+
+type Open<R> = fn(&tauri::AppHandle<R>, crate::services::SourceDialog, bool) -> crate::services::Choice;
+
+pub(crate) fn route<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) -> bool {
     use tauri::Manager;
     let view = invoke.message.webview_ref();
     let desktop = view.state::<crate::Desktop>();
     if desktop.opens_file_dialog(invoke.message.command()) {
-        tauri::async_runtime::spawn_blocking(move || respond(invoke, show));
+        tauri::async_runtime::spawn_blocking(move || respond(invoke, show, open));
     } else {
-        respond(invoke, show);
+        respond(invoke, show, open);
     }
     true
 }
 
-fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>) {
+fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>, open: Open<R>) {
     use tauri::Manager;
     let view = invoke.message.webview_ref();
     let desktop = view.state::<crate::Desktop>();
@@ -196,8 +202,10 @@ fn respond<R: Runtime>(invoke: Invoke<R>, show: Show<R>) {
         _ => Err("Submit the original UTF-8 request bytes".to_string()),
     };
     let reply = input.and_then(|raw| {
-        desktop.window_with_dialog(invoke.message.command(), raw, &|dialog| {
-            choose(view.app_handle(), dialog, show)
+        use crate::services::Prompt;
+        desktop.window_with_dialog(invoke.message.command(), raw, &|prompt| match prompt {
+            Prompt::Save(dialog) => choose(view.app_handle(), dialog, show),
+            Prompt::Open { dialog, unsaved } => open(view.app_handle(), dialog, unsaved),
         })
     });
     match reply {
@@ -219,4 +227,84 @@ pub(crate) fn choose<R: Runtime>(
     let builder = app.dialog().file().set_title(dialog.title)
         .add_filter(dialog.filter, &[dialog.extension]).set_file_name(dialog.file);
     show(builder).map(|file| file.into_path().map_err(|error| error.to_string())).transpose()
+}
+
+pub(crate) fn source<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    dialog: crate::services::SourceDialog,
+    unsaved: bool,
+) -> crate::services::Choice {
+    pick_source(
+        app,
+        dialog,
+        unsaved,
+        tauri_plugin_dialog::FileDialogBuilder::blocking_pick_file,
+        tauri_plugin_dialog::MessageDialogBuilder::blocking_show,
+    )
+}
+
+fn pick_source<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    dialog: crate::services::SourceDialog,
+    unsaved: bool,
+    pick: Show<R>,
+    confirm: fn(tauri_plugin_dialog::MessageDialogBuilder<R>) -> bool,
+) -> crate::services::Choice {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    #[cfg(feature = "native-smoke")]
+    if let Some(path) = crate::native_smoke::take_chosen_path(app, dialog.title) {
+        if unsaved && crate::native_smoke::native_smoke_plan()?["discard"] != true {
+            return Ok(None);
+        }
+        return Ok(Some(path));
+    }
+    if unsaved
+        && !confirm(
+            app.dialog()
+                .message(dialog.message)
+                .title(dialog.warning)
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "Discard changes".into(),
+                    "Keep editing".into(),
+                )),
+        )
+    {
+        return Ok(None);
+    }
+    let builder = app.dialog().file().set_title(dialog.title)
+        .add_filter(dialog.filter, &[dialog.extension]);
+    pick(builder).map(|file| file.into_path().map_err(|error| error.to_string())).transpose()
+}
+
+#[test]
+fn a_dirty_replacement_requires_consent_before_choosing_a_local_source() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_dialog::FilePath;
+    let dialog = crate::services::SourceDialog {
+        title: "Inspect sample",
+        filter: "Input",
+        extension: "json",
+        warning: "Discard edits?",
+        message: "A change is waiting.",
+        unavailable: "Use the window",
+    };
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let pick = |builder: tauri_plugin_dialog::FileDialogBuilder<tauri::test::MockRuntime>| {
+        let settings = format!("{builder:?}");
+        assert!(settings.contains("Inspect sample") && settings.contains("file_name: None"));
+        assert!(settings.contains("json"));
+        Some(FilePath::Path("/chosen sample.json".into()))
+    };
+    let never = |_| panic!("unexpected prompt");
+    assert_eq!(pick_source(app.handle(), dialog, true, |_| panic!("unconfirmed"), |_| false).unwrap(), None);
+    let path = Some("/chosen sample.json".into());
+    assert_eq!(pick_source(app.handle(), dialog, true, pick, |_| true).unwrap(), path);
+    assert_eq!(pick_source(app.handle(), dialog, false, pick, never).unwrap(), path);
+    assert!(pick_source(app.handle(), dialog, false, |_| Some(FilePath::Url(
+        "https://invalid.invalid/sample.json".parse().unwrap()
+    )), never).is_err());
 }
