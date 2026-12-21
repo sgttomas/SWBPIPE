@@ -168,9 +168,12 @@ Use `session_read` with `Implementation::Read` for both callers or
 Declare top-level integers in the service JSON. For nested integers
 use the registration’s paths relative to a declared container argument.
 Both are checked before conversion to engineering values. The supplied
-result lookup checks the solve and revision against this session.
-A service can keep
-typed state in the open session. Reopening starts with fresh service state.
+result lookup checks the job, revision and model state against this
+session. For a projection of the solved model, pass the same identity
+and a function to `Context::source`. It borrows the matching original
+model together with the held result. The function runs under the
+session lock and must finish before making another command.
+A service can keep typed state in the open session. Reopening starts with fresh service state.
 Prepare a save using validated arguments and a pinned snapshot. The
 session lock is released before the returned function asks the person
 for a destination. Only the native window supplies the chooser.

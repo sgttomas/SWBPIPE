@@ -417,24 +417,29 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         job: &str,
         revision: u64,
     ) -> Result<Arc<SolveBytes>, String> {
+        self.with_solution(solved, job, revision, |_, held| Ok(held))
+    }
+
+    fn with_solution<T>(
+        &self,
+        solved: &BTreeMap<String, u64>,
+        job: &str,
+        revision: u64,
+        read: impl FnOnce(&Held<Model>, Arc<SolveBytes>) -> Result<T, String>,
+    ) -> Result<T, String> {
         if solved.get(job) != Some(&revision) {
             return Err("Unknown solve or revision".into());
         }
-        let held = self.result_at(job, revision)?;
+        let held = self.0.jobs.result(job).map_err(|e| e.message())?;
+        if held.revision != revision {
+            return Err("Result belongs to a different revision".into());
+        }
         let events = self.0.events.lock().unwrap();
         let source = events.sources.get(job).ok_or("Solved source is no longer held")?;
         if held.state != source.state_id() {
             return Err("Result belongs to a different model state".into());
         }
-        Ok(held)
-    }
-
-    fn result_at(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
-        let bytes = self.0.jobs.result(job).map_err(|e| e.message())?;
-        if bytes.revision != revision {
-            return Err("Result belongs to a different revision".into());
-        }
-        Ok(bytes)
+        read(source, held)
     }
 
     fn invoke(
@@ -470,6 +475,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 model: state.document.records()?.model(),
                 catalogue: self.0.list,
                 result: &|job, revision| self.checked_result(&state.solved, job, revision),
+                source: &|job, revision, project| {
+                    self.with_solution(&state.solved, job, revision, |source, held| {
+                        project(source.records()?, &held)
+                    })
+                },
                 state: &mut state.services,
             };
             return match binding.implementation {
@@ -772,39 +782,31 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     events.send(discarded.clone());
                     return Ok(discarded);
                 }
-                let held = self.result_at(id, *revision)?;
-                let events = self.0.events.lock().unwrap();
-                let source = events
-                    .sources
-                    .get(id)
-                    .ok_or("Solved source is no longer held")?;
-                let state = source.state_id();
-                if held.state != state {
-                    return Err("Result belongs to a different model state".into());
-                }
-                if service.handler == Handler::SolvedRecord {
-                    let source = source.records()?;
-                    let mut detail = views::details(source, *revision, args)?;
-                    detail["current"] = Value::Bool(current);
-                    detail["solve"] = Value::String(id.into());
-                    return Ok(detail);
-                }
-                if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
-                    return crate::publication::read(
-                        &held,
+                self.with_solution(&open.solved, id, *revision, |source, held| {
+                    if service.handler == Handler::SolvedRecord {
+                        let source = source.records()?;
+                        let mut detail = views::details(source, *revision, args)?;
+                        detail["current"] = Value::Bool(current);
+                        detail["solve"] = Value::String(id.into());
+                        return Ok(detail);
+                    }
+                    if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
+                        return crate::publication::read(
+                            &held,
+                            current,
+                            &self.0.list.kinds,
+                            service.handler,
+                            args,
+                        );
+                    }
+                    Ok(value(Outcome {
+                        solve: id,
+                        state: Some(held.state.clone()),
+                        revision: *revision,
                         current,
-                        &self.0.list.kinds,
-                        service.handler,
-                        args,
-                    );
-                }
-                Ok(value(Outcome {
-                    solve: id,
-                    state: Some(state),
-                    revision: *revision,
-                    current,
-                    report: &status,
-                }))
+                        report: &status,
+                    }))
+                })
             }
             Handler::Stop => {
                 let key = RequestKey {

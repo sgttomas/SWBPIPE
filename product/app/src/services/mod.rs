@@ -24,12 +24,15 @@ impl State {
     }
 }
 
+pub(crate) type SourceRead = fn(&Model, &crate::SolveBytes) -> Answer;
+
 pub(crate) struct Context<'a> {
     pub layer: Layer,
     pub model: &'a Model,
     pub revision: u64,
     pub catalogue: &'a crate::Capabilities,
     pub result: &'a dyn Fn(&str, u64) -> Result<std::sync::Arc<crate::SolveBytes>, String>,
+    pub source: &'a dyn Fn(&str, u64, SourceRead) -> Answer,
     pub state: &'a mut State,
 }
 

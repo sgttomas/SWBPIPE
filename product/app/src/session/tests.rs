@@ -565,6 +565,11 @@ fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
     let save = packet(json!({"solve": second, "revision": 2, "selection": selected["selection"]}));
     s.0.jobs.misplace_for_test(&first, &second);
     let wrong = "Result belongs to a different solve";
+    let read = |id| s.with_solution(&s.state().solved, id, 2, |source, result| {
+        Ok((source.records()?.state_id(), result.job.clone()))
+    });
+    assert_eq!(read(&first).unwrap(), (s.current().1.state_id(), first.clone()));
+    assert_eq!(read(&second).unwrap_err(), wrong);
     for (name, args) in [
         ("read_result_page", page),
         ("prepare_result_table", table),
