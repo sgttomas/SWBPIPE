@@ -4,6 +4,9 @@ const CARGO_OUTPUT: &str = "OUT_DIR";
 const ASSET: &str = "operations.json";
 
 fn main() {
+    // Why: Neither half of a new service has a compiler input entry until discovery runs again.
+    println!("cargo:rerun-if-changed=src/services");
+    println!("cargo:rerun-if-changed=services");
     // Why: Cargo must notice additions and removals as well as changes to the existing files.
     println!("cargo:rerun-if-changed=../crates/operations/declarations");
     let mut operations = BTreeMap::new();

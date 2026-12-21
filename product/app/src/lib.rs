@@ -17,6 +17,7 @@ mod solve_command;
 pub use capabilities::{Argument, Capabilities, Handler, Layer, Service};
 pub use close_guard::{CloseDecision, CloseKind, Work};
 pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJobStatusReport};
+mod services;
 mod session;
 mod views;
 mod wire;
