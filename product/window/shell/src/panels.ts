@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Session, Snapshot } from "./session.js";
 
 export type PanelProps = Readonly<{
@@ -7,22 +7,34 @@ export type PanelProps = Readonly<{
   close: () => void;
 }>;
 
+export type DirectCommand = (session: Session) => Promise<ReactNode>;
+
 export type Panel = Readonly<{
   id: string;
   title: string;
   example: string;
   content: ComponentType<PanelProps>;
+  directCommands?: ReadonlyMap<string, DirectCommand>;
   reveal?: (before: Snapshot, after: Snapshot) => boolean;
 }>;
 
 export function panels(additions: readonly Panel[]) {
+  return registerPanels(additions).registry;
+}
+
+export function registerPanels(additions: readonly Panel[]) {
   const registry = new Map<string, Panel>();
+  const directCommands = new Map<string, DirectCommand>();
   for (const addition of additions) {
     if (!addition.id.trim() || !addition.title.trim() || !addition.example.trim()) {
       throw Error("A panel needs an identity, a title and an example");
     }
     if (registry.has(addition.id)) throw Error("Duplicate panel " + addition.id);
     registry.set(addition.id, addition);
+    for (const [name, run] of addition.directCommands ?? []) {
+      if (directCommands.has(name)) throw Error("Duplicate panel command " + name);
+      directCommands.set(name, run);
+    }
   }
-  return registry;
+  return { registry, directCommands };
 }

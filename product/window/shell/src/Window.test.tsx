@@ -75,6 +75,38 @@ windowTest("a window without a view or solve can still offer an added read and o
   assert.deepEqual(calls, ["read_capabilities", "sample_read"]);
 });
 
+windowTest("a panel can report a direct command without replacing the current editor", async () => {
+  const { calls, session } = await trial({
+    inspect: service("Inspect"), label: service("Label", {name: "text"}),
+    hidden: {...service("Private"), layers: ["assistant"]},
+  }, () => "Changed");
+  const unexpected = async () => { throw Error("Unexpected panel action"); };
+  const inspector: Panel = {...panel, directCommands: new Map([
+    ["inspect", async client => <strong>{String(await client.send("inspect", "{}"))}</strong>],
+    ["label", unexpected], ["hidden", unexpected], ["absent", unexpected],
+  ])};
+  assert.throws(() => panels([inspector, {...inspector, id: "other"}]), /Duplicate panel command inspect/);
+  const editor = {...panel, id: "edit", title: "Edit", content: () => <label>Draft<input /></label>};
+  render(<Window additions={[inspector, editor]} session={session}/>);
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", {name}));
+  press("Panels");
+  press("Edit");
+  fireEvent.change(screen.getByLabelText("Draft"), {target: {value: "unfinished"}});
+  press("Commands");
+  assert.equal(screen.queryByRole("menuitem", {name: /Hidden|Absent/}), null);
+  fireEvent.click(screen.getByRole("menuitem", {name: "Inspect"}));
+  await screen.findByText("Changed");
+  assert.equal(screen.getByRole("status").textContent, "Changed");
+  assert.equal((screen.getByLabelText("Draft") as HTMLInputElement).value, "unfinished");
+  assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect"]);
+  press("Commands");
+  fireEvent.click(screen.getByRole("menuitem", {name: "Label"}));
+  assert.ok(screen.getByLabelText("Arguments (JSON)"));
+  press("Run");
+  await screen.findByText("Label requested");
+  assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect", "label"]);
+});
+
 windowTest("Solve is available before any panel opens and targets the latest revision", async () => {
   const { calls, session, emit } = await trial({ solve: service("Solve", {mode: "text"}) });
   render(<Window additions={[panel]} session={session} />);
