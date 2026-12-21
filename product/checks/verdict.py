@@ -88,29 +88,23 @@ def _harness(line: str) -> str | None:
 @dataclass
 class Outcome:
     passed: int = 0
-    failed: int = 0
     excluded: list[tuple[str, str]] = field(default_factory=list)
-    harnesses: list[tuple[str, float, int]] = field(default_factory=list)
-    failed_harness: str | None = None
 
 
 _NOTICE = re.compile(r"test .+ has been running for over [0-9]+ seconds")
 _DOCTESTS_END = re.compile(r"all doctests ran in \d+\.\d+s; merged doctests compilation took \d+\.\d+s")
 
 
-def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bool = True,
-                  failure: bool = False) -> Outcome:
+def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bool = True) -> Outcome:
     """Pair each result block with the harness Cargo launched for it and check every block in full.
 
     An ignored test passes nothing. It is admitted only as an inherited exclusion registered for the
     harness that reports it, with its registered reason, and every registered one must be reported.
-    With `failure`, the last block may fail; Cargo runs nothing after a failing harness.
     """
     admitted = admitted or {}
     harnesses = []
     for line in err:
-        if not failure:
-            _diagnostic(line)
+        _diagnostic(line)
         if line.startswith(("Running ", "Doc-tests ")):
             harnesses.append(_harness(line) if line.startswith("Running ") else None)
     outcome = Outcome()
@@ -123,7 +117,7 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
                 raise ValueError("unexpected output after doctests")
             break
         start = re.fullmatch(r"running (\d+) tests?", line)
-        if not start or outcome.failed:
+        if not start:
             raise ValueError(f"expected Cargo test count, got {line[:160]}")
         if suites < len(harnesses):
             harness = harnesses[suites]
@@ -132,7 +126,7 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
         else:
             raise ValueError("Cargo test result without a launched harness")
         index += 1
-        ok = ignored = failed = 0
+        ok = ignored = 0
         for _ in range(int(start[1])):
             while index < len(out) and _NOTICE.fullmatch(out[index]):
                 index += 1
@@ -141,38 +135,24 @@ def cargo_outcome(out: list[str], err: list[str], admitted=None, *, complete: bo
             if re.fullmatch(r"test .+ \.\.\. ok", result):
                 ok += 1
                 continue
-            if failure and re.fullmatch(r"test .+ \.\.\. FAILED", result):
-                failed += 1
-                continue
             exclusion = re.fullmatch(r"test (\S+) \.\.\. ignored, (.+)", result)
             key = (harness, exclusion[1]) if exclusion else None
             if not exclusion or admitted.get(key) != exclusion[2] or key in seen:
                 raise ValueError(f"missing or unsuccessful Cargo test: {result[:160]}")
             seen.add(key)
             ignored += 1
-        if failed:
-            # Why: Captured output of failed tests precedes the summary; the summary is the run's last line.
-            summary, index = out[-1], len(out)
-            expected = rf"test result: FAILED\. {ok} passed; {failed} failed; {ignored} ignored; "
-        else:
-            summary = out[index] if index < len(out) else ""
-            index += 1
-            expected = rf"test result: ok\. {ok} passed; 0 failed; {ignored} ignored; "
+        summary = out[index] if index < len(out) else ""
+        index += 1
+        expected = rf"test result: ok\. {ok} passed; 0 failed; {ignored} ignored; "
         match = re.fullmatch(expected + r"0 measured; 0 filtered out; finished in (\d+\.\d+)s", summary)
         if not match:
             raise ValueError(f"missing or inconsistent Cargo summary: {summary[:160]}")
-        if harness is not None:
-            outcome.harnesses.append((harness, float(match[1]), ok))
-        if failed:
-            outcome.failed_harness = harness
         outcome.passed += ok
-        outcome.failed += failed
         suites += 1
     launched = harnesses[:suites]
     if not suites or suites < len(harnesses):
         raise ValueError("missing Cargo test result")
-    # Why: Cargo stops at a failing harness even on the whole plan. Every launched harness owes its whole set.
-    expected = {key for key in admitted if (complete and not outcome.failed) or key[0] in launched}
+    expected = {key for key in admitted if complete or key[0] in launched}
     if missing := sorted(expected - seen):
         raise ValueError(f"inherited ignored test not reported as ignored: {missing[0][0]} {missing[0][1]}")
     outcome.excluded = sorted(seen)

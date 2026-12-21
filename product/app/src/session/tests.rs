@@ -31,7 +31,15 @@ source.read(request[-2])
 os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
 assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
 frame=struct.pack('<8sIIQI4s',b'SWBROW02',0,8,32,2,b'{}')
-os.write(1,struct.pack('<4s3Q',b'RSLT',len(frame),0,revision)+frame)
+action=sys.argv[1] if len(sys.argv)>1 else 'empty'
+if action!='empty':
+    import json
+    frame=bytes(json.loads(sys.argv[2]))
+if action=='damaged': frame=frame[:-1]
+size=request[3]+1 if action=='oversize' else len(frame)
+if action=='truncated': frame=frame[:-1]
+if action=='revision': revision+=1
+os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
 "#,
         ]);
         Ok(cmd)
@@ -126,6 +134,95 @@ fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
 }
 
 #[test]
+fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_intact() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use swbpipe_results::reader::{Basis, Builder, Row};
+
+    struct Sequence(AtomicUsize);
+    impl WorkerLauncher for Sequence {
+        fn command(&self) -> std::io::Result<Command> {
+            let action = ["valid", "truncated", "damaged", "revision", "oversize"]
+                [self.0.fetch_add(1, Ordering::Relaxed)];
+            let mut frame = Builder::with_context(1, 1024, "{}".into()).unwrap();
+            frame
+                .push(Row {
+                    id: "signed".into(),
+                    kind: "global_nodal_displacement_y".into(),
+                    value: Some(-0.25),
+                    unit: "mm".into(),
+                    entity_ref: "tip".into(),
+                    basis_ref: Some(Basis::new("load_case", "case")),
+                    metadata: None,
+                    component_body: None,
+                    source_result_refs: vec![],
+                })
+                .unwrap();
+            let mut command = Reply.command()?;
+            command
+                .arg(action)
+                .arg(json!(frame.finish().unwrap()).to_string());
+            Ok(command)
+        }
+    }
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone())
+        .unwrap()
+        .process(Arc::new(Sequence(AtomicUsize::new(0))));
+    let session = build(&list, jobs);
+    let rx = session.subscribe();
+    let first = solve(&session);
+    let receipt = outcome(&rx, &first);
+    assert_eq!(receipt["state"], "completed", "{receipt}");
+    let reserved = session.solved(&first, 2).unwrap().reserved();
+    assert!(reserved >= receipt["result_bytes"].as_u64().unwrap());
+    let expected = json!({"solve": first, "revision": 2, "state": session.current().1.state_id()});
+    let check = || {
+        let read = |name: &str, args| session.window(name, &packet(args)).unwrap();
+        let page = read(
+            "read_result_page",
+            json!({"solve":first,"revision":2,"query":{"offset":0,"limit":1}}),
+        );
+        let array = read(
+            "read_result_array",
+            json!({"solve":first,"revision":2,"kind":"global_nodal_displacement_y",
+            "basis":{"ref_type":"load_case","ref_id":"case"}}),
+        );
+        for (response, entries) in [(page, "rows"), (array, "entries")] {
+            assert_eq!(response["identity"], expected);
+            assert_eq!(response[entries][0]["row"]["value"], -0.25);
+        }
+        assert_eq!(pool.reserved_total(), reserved);
+    };
+    check();
+    for reason in [
+        "truncated",
+        "Invalid solved table",
+        "another revision",
+        "exceeds the worker's grant",
+    ] {
+        let id = solve(&session);
+        let report = outcome(&rx, &id);
+        assert_eq!(report["state"], "failed", "{report}");
+        assert_eq!(report["result_available"], false);
+        assert!(
+            report["error_message"].as_str().unwrap().contains(reason),
+            "{report}"
+        );
+        assert!(session.solved(&id, 2).is_err());
+        {
+            let events = session.0.events.lock().unwrap();
+            assert!(!events.sources.contains_key(&id));
+            assert!(!events.announced.contains(&id));
+        }
+        check();
+    }
+    drop(session);
+    assert_eq!(pool.reserved_total(), 0);
+}
+
+#[test]
 fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
     let list = Capabilities::installed().unwrap();
     let spawn: SpawnFn = Arc::new(|_| Err(std::io::Error::other("cannot start")));
@@ -185,7 +282,7 @@ fn only_the_result_export_uses_the_native_dialog() {
 fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     use crate::command_webview::{dispatch_with, main_webview_only};
     use crate::native_dispatch_tests::dispatch;
-    use crate::native_result_download::choose;
+    use crate::command_webview::choose;
     use std::sync::OnceLock;
     use std::thread::{self, ThreadId};
     use tauri::ipc::InvokeBody;
@@ -205,9 +302,13 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
         .window("prepare_result_table", &packet(args))
         .unwrap();
     let choice = json!({"solve":id, "revision":2, "selection":page["selection"]});
-    let plan = session.state().table.selected(&choice).unwrap();
+    let (plan, admission) = {
+        let mut state = session.state();
+        let tables = state.services.tables();
+        (tables.preview.selected(&choice).unwrap(), tables.admission.clone())
+    };
     let wrong = session.solved(&other, 2).unwrap();
-    let refusal = plan.save(&wrong, list.kinds.clone(), &session.0.csv, || {
+    let refusal = plan.save(&wrong, list.kinds.clone(), &admission, || {
         panic!("wrong solve")
     });
     assert_eq!(
@@ -241,7 +342,9 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     // Why: Waiting for the chooser on the dispatch thread can freeze the window.
     assert_ne!(DISPATCH.get().unwrap(), PICKER.get().unwrap());
 
-    let selected = choose(app.handle(), |builder| {
+    let services::Implementation::ChooseSave(dialog, _) =
+        list.implementations["save_result_table"].implementation else { panic!("missing save dialog") };
+    let selected = choose(app.handle(), dialog, |builder| {
         // Why: The dialog plugin exposes the settings of the pending native chooser only through Debug.
         let dialog = format!("{builder:?}");
         assert!(dialog.contains(r#"title: Some("Save results as CSV")"#));
@@ -255,12 +358,47 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     );
     let remote = FilePath::Url("https://invalid.invalid/results.csv".parse().unwrap());
     let expected = remote.into_path().unwrap_err().to_string();
-    let result = choose(app.handle(), |_| {
+    let result = choose(app.handle(), dialog, |_| {
         Some(FilePath::Url(
             "https://invalid.invalid/results.csv".parse().unwrap(),
         ))
     });
     assert_eq!(result.unwrap_err(), expected);
+}
+
+#[test]
+fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
+    let list = Capabilities::installed().unwrap();
+    let jobs = SolveJobRegistry::native().unwrap().process(Arc::new(Reply));
+    let s = build(&list, jobs);
+    let rx = s.subscribe();
+    let first = solve(&s);
+    assert_eq!(outcome(&rx, &first)["state"], "completed");
+    let second = solve(&s);
+    assert_eq!(outcome(&rx, &second)["state"], "completed");
+    let page = json!({"solve": second, "revision": 2, "query":{"offset":0,"limit":1}});
+    let mut table = page.clone();
+    table["units"] = json!("si");
+    let selected = s.window("prepare_result_table", &packet(table.clone())).unwrap();
+    let save = packet(json!({"solve": second, "revision": 2, "selection": selected["selection"]}));
+    s.0.jobs.misplace_for_test(&first, &second);
+    let wrong = "Result belongs to a different solve";
+    for (name, args) in [
+        ("read_result_page", page),
+        ("prepare_result_table", table),
+        ("read_result_array", json!({"solve":second,"revision":2,"kind":"global_nodal_displacement_y",
+            "basis":{"ref_type":"load_case","ref_id":"case"}})),
+    ] {
+        assert_eq!(s.window(name, &packet(args)).unwrap_err(), wrong);
+    }
+    assert_eq!(
+        s.window_with_chooser("save_result_table", &save, &|| panic!("invalid solve reached chooser"))
+            .unwrap_err(),
+        wrong
+    );
+    let status = s.window("solve_status", &packet(json!({"solve":second}))).unwrap();
+    assert_eq!(status["report"]["result_available"], false);
+    assert!(s.solved(&first, 2).is_ok());
 }
 
 #[test]
@@ -324,6 +462,7 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
         "Result belongs to a different model state"
     );
     for (name, args) in [
+        ("read_result_array", json!({"solve": id, "revision": 2, "kind": "global_nodal_displacement_y", "basis": basis})),
         (
             "read_solved_record",
             json!({"solve":id,"revision":2,"record":"a"}),

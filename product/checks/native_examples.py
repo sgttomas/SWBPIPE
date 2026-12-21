@@ -46,6 +46,7 @@ def check_assets(product, binary, messages):
         inputs.add(asset)
         if not texts or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != texts:
             raise ValueError(f"Stale or altered declaration in the application asset {name}")
+    inputs.update((product / "app/src/services").glob("*.rs"))
     if missing := inputs - dependencies:
         raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
 
@@ -80,9 +81,55 @@ def declarations(folder):
     return {p.name: p.read_bytes() for p in generation._files(folder)}
 
 
+READ = """
+use super::*;
+
+#[derive(Default)]
+struct Calls(u64);
+inventory::submit! {
+    Registration { module: module_path!(), implementation: Implementation::Read(read), integers: &[] }
+}
+fn read(ctx: Context<'_>, request: &Request) -> Answer {
+    assert!((ctx.result)("not-a-solve", ctx.revision).is_err());
+    assert!(ctx.catalogue.descriptions(ctx.layer).contains_key(module_path!().rsplit("::").next().unwrap()));
+    let count = &mut ctx.state.get::<Calls>().0;
+    *count += 1;
+    Ok(serde_json::json!({"answer": ANSWER, "count": *count, "layer": ctx.layer,
+                          "arguments": request.arguments, "revision": ctx.revision}))
+}
+"""
+
+SAVE = """
+use super::*;
+
+inventory::submit! {
+    Registration {
+        module: module_path!(),
+        implementation: Implementation::ChooseSave(
+            Dialog { title: "Test export", file: "sample.txt", filter: "Text", extension: "txt",
+                     unavailable: "This action requires the native window" }, prepare),
+        integers: &[&["selection", "ordinal"]],
+    }
+}
+
+fn prepare(ctx: Context<'_>, request: &Request) -> Result<Save, String> {
+    assert_eq!(ctx.layer, Layer::Window);
+    let n = request.arguments["selection"]["ordinal"].as_u64().ok_or("Missing ordinal")?;
+    if n != 7 { return Err("Unknown selection".into()); }
+    let revision = ctx.revision;
+    Ok(Box::new(move |choose| {
+        let path = choose()?.ok_or("Cancelled")?;
+        std::fs::write(path, format!("row {n} at {revision}")).map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({"saved":n}))
+    }))
+}
+"""
+
+
 def additions(source):
     a, b = ("sample_alpha", "sample_beta")
-    service = {name: {"name": name, "description": "An independent host contribution", "handler": "read",
+    modules = source / "product/app/src/services"
+    service = {name: {"name": name, "description": "An independent session service", "handler": "session_read",
                       "layers": ["window", "assistant"], "arguments": {"origin": "text", "amount": "number",
                                                                       "active": "flag"}} for name in (a, b)}
     operations = source / native_client.OPERATIONS
@@ -90,9 +137,15 @@ def additions(source):
              if doc["effect"] == {"action": "create", "record": "node"})
     node["name"] = "sample_node"
     return {
-        a: [(source / native_client.SERVICES / (a + ".json"), service[a])],
+        a: [(source / native_client.SERVICES / (a + ".json"), service[a]),
+            (modules / (a + ".rs"), READ.replace("ANSWER", "11"))],
         b: [(source / native_client.SERVICES / (b + ".json"), service[b]),
-            (operations / "sample_node.json", node)],
+            (operations / "sample_node.json", node),
+            (modules / (b + ".rs"), READ.replace("ANSWER", "29")),
+            (source / native_client.SERVICES / "sample_save.json",
+             {"name": "sample_save", "description": "Save a selection", "handler": "choose_save",
+              "layers": ["window"], "arguments": {"selection": "object"}}),
+            (modules / "sample_save.rs", SAVE)],
     }
 
 
@@ -100,7 +153,7 @@ def sync(source, files, stage):
     for key, rows in files.items():
         for path, data in rows:
             if key in stage and not path.exists():
-                path.write_text(json.dumps(data))
+                path.write_text(data if isinstance(data, str) else json.dumps(data))
             elif key not in stage:
                 path.unlink(missing_ok=True)
     folder = source / OUTPUT
@@ -109,6 +162,8 @@ def sync(source, files, stage):
         current = declarations(Path(temp))
     for rows in files.values():
         for _, data in rows:
+            if isinstance(data, str):
+                continue
             name = data["name"] + ".d.ts"
             part = folder / name
             if name in current and not part.exists():
@@ -149,6 +204,26 @@ def result_additions():
             example=dict(id=name + "_example", kind=name, unit=unit, entity_ref=name + "_place", value=value,
                          basis_ref=dict(ref_type="load_case", ref_id="Example")))
     return examples
+
+
+def check_incremental_declaration(product, cache):
+    """A new declaration alone must invalidate the built application before it can advertise a command."""
+    orphan = product / "app/services/standalone_save.json"
+    orphan.write_text(json.dumps({"name": "standalone_save", "description": "No implementation",
+                                  "handler": "choose_save", "layers": ["window"], "arguments": {}}))
+    try:
+        binary = compile_session(product, cache, True)
+        trial = subprocess.run([binary, "--exact", "native_dispatch_tests::installed_client", "--nocapture"],
+                               cwd=product, capture_output=True, text=True, timeout=45)
+        if trial.returncode == 0 or "Missing service implementation for standalone_save" not in trial.stderr:
+            raise ValueError(f"A declaration without its module escaped registration: {trial.stderr[-600:]}")
+    finally:
+        orphan.unlink()
+    compiled = compile_session(product, cache, True)
+    restored = subprocess.run([compiled, "--exact", "native_dispatch_tests::installed_client"], cwd=product,
+                              text=True, capture_output=True, check=True, timeout=45)
+    if "test result: ok. 1 passed" not in restored.stdout:
+        raise ValueError("Restored declarations were not exercised")
 
 
 class InstalledClient(unittest.TestCase):
@@ -253,6 +328,8 @@ class InstalledClient(unittest.TestCase):
             required = json.dumps(earlier_operations())
             product = assurance_run.export(ROOT, head, source, native_inputs=True)
             app = product / "app"
+            # Why: A missing Tauri capabilities folder can force a rebuild and mask a missed declaration.
+            (app / "capabilities").mkdir(exist_ok=True)
             self.assertNotIn("native-smoke", tomllib.loads((app / "Cargo.toml").read_text())["features"]["default"])
             config = json.loads((app / "tauri.conf.json").read_bytes())
             self.assertNotIn("native-smoke", config["build"].get("features", []))
@@ -302,6 +379,7 @@ class InstalledClient(unittest.TestCase):
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
             self.exercise_result_kinds(product, work)
+            check_incremental_declaration(product, work / "incremental")
             module = app / "src/lib.rs"
             original = module.read_text()
             changed = original.replace('#[cfg(feature = "native-smoke")]\nmod native_smoke;', 'mod native_smoke;')

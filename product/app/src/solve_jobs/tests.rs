@@ -406,3 +406,38 @@ fn the_session_tag_is_in_every_issued_identifier_and_reset_drops_held_bytes() {
     take.recv().unwrap()();
     assert_eq!(pool.reserved_total(), 0);
 }
+
+impl SolveJobRegistry {
+    pub(crate) fn misplace_for_test(&self, source: &str, target: &str) {
+        let frame = self.result(source).unwrap();
+        self.table().records.get_mut(target).unwrap().result = Some(frame);
+    }
+}
+
+#[test]
+fn a_frame_cannot_be_read_under_a_different_job_at_the_same_revision() {
+    let (jobs, queue) = queued();
+    let first = submit(&jobs, 9).job_id;
+    let second = submit(&jobs, 9).job_id;
+    for id in [&first, &second] {
+        drop(queue.recv().unwrap());
+        jobs.complete(id.clone(), 9, Ok(response(&jobs, 9, id.as_bytes())));
+        assert_eq!(jobs.result(id).unwrap().job, *id);
+    }
+    jobs.misplace_for_test(&first, &second);
+    let status = jobs.status(&second).unwrap();
+    assert!(!status.result_available);
+    assert_eq!(status.result_bytes, None);
+    assert_eq!(
+        jobs.result(&second).unwrap_err().message(),
+        "Result belongs to a different solve"
+    );
+    assert_eq!(jobs.result(&first).unwrap().context(), first);
+    let status = jobs.status(&first).unwrap();
+    assert!(status.result_available);
+    assert_eq!(status.result_bytes, Some(jobs.result(&first).unwrap().bytes() as u64));
+
+    jobs.table().records.get_mut(&first).unwrap().revision += 1;
+    assert!(jobs.result(&first).is_err());
+    assert!(!jobs.status(&first).unwrap().result_available);
+}

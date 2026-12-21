@@ -11,6 +11,8 @@ code_paths:
   - product/checks/change.py
   - product/checks/gate_trials.py
   - product/checks/test_gate_trials.py
+  - product/checks/timing.py
+  - product/checks/test_timing.py
   - product/checks/thin_trial.py
   - product/checks/test_thin_trial.py
   - product/checks/README.md
@@ -27,6 +29,13 @@ code_paths:
   - tools/software_workflow/test_run_record_leaks.py
   - tools/software_workflow/nightly_report.py
   - tools/software_workflow/test_nightly_report.py
+  - tools/ci/main_first.py
+  - tools/software_workflow/test_main_first.py
+  - product/checks/local.py
+  - product/checks/local_cost.py
+  - product/checks/local_trial.py
+  - product/checks/local_work.py
+  - product/checks/test_local.py
 needs:
   - from: DEL-01-01
     condition: >-
@@ -49,10 +58,9 @@ needs:
       to AC-005).
   - from: DEL-01-09
     condition: >-
-      Run coverage, mutation and their Rust and TypeScript trials on the revisions
-      and events specified in AC-001 to AC-005. Preserve the distinction between
-      inapplicable checks and success. Only matching coverage and mutation
-      results can support the ordinary code exception.
+      Keep the advisory reports of AC-001 to AC-003 separate from required
+      outcomes. Readers distinguish missing measurements from test failures.
+    gating: false
   - from: DEL-01-10
     condition: >-
       Use the raw change for safety and review and include the move trials
@@ -61,6 +69,6 @@ needs:
       including multiple reasons for a path (AC-001 to AC-005).
   - from: doc:AGENTS.md
     condition: >-
-      Exercise the review exception in product/checks/POLICY.md. Retain all
-      required reviews, the failing-main response, standing Git boundaries
-      and owner reservations.
+      Require independent review on every pull request. Retain the
+      main-first response under DL-71, standing Git boundaries and owner
+      reservations. Use the approved budgets for escalation only.
