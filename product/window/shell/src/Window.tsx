@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Commands } from "./Commands.js";
-import { panels, type Panel } from "./panels.js";
+import { registerPanels, type Panel } from "./panels.js";
 import type { Geometry, Session } from "./session.js";
 import { EntityContextMenu, type RecordKey } from "./features/workspace/contextMenu/EntityContextMenu.js";
 import { type ContextMenuEntry, type ContextMenuRequest } from "./features/workspace/contextMenu/ContextMenu.js";
@@ -34,7 +34,7 @@ function Table() {
 export function Window({ session, additions, surfaces }: {
   session: Session; additions: readonly Panel[]; surfaces?: Surfaces;
 }) {
-  const registry = useMemo<ReadonlyMap<string, Panel>>(() => panels(additions), [additions]);
+  const { registry, directCommands } = useMemo(() => registerPanels(additions), [additions]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const [active, setActive] = useState<Panel>();
   const [choosing, setChoosing] = useState(false);
@@ -79,7 +79,7 @@ export function Window({ session, additions, surfaces }: {
             }}>{panel.title}</button>)}
         </div>}
       </nav>
-      <Commands session={session} />
+      <Commands key={session.windowKey} session={session} directCommands={directCommands} />
     </header>
     <div className="work">
       <div className="surfaces">

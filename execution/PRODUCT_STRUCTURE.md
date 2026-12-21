@@ -277,7 +277,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
 | IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
 | IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | accepted |
-| IF-28 | MOD-25 | extension point | Adding a panel to the window | A new panel needs no change to the shell. The shell supplies the current revision and, when requested, the identity of the selected solve. A progress update must not silently switch that selection or make an earlier solve current | DEL-10-06 | free | accepted |
+| IF-28 | MOD-25 | extension point | Adding a panel to the window and reporting the outcome of a menu command | A new panel needs no change to the shell. The shell supplies the current revision and, when requested, the identity of the selected solve. A progress update must not silently switch that selection or make an earlier solve current. One panel may report the native reply for a menu command that takes no arguments. The shell sends the selected command once through IF-29 and keeps feedback with its session. Solve and argument forms stay with the shell | DEL-10-06 | free | accepted |
 
 IF-21 of the draft (report sections) is dropped: the report's sections are all
 written by DEL-07-03.

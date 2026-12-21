@@ -99,6 +99,10 @@ button.primary {
 }
 button.primary:hover { background: var(--accent-fillHover); }
 .notice, small { color: var(--text-secondary); font-size: var(--type-size-chip); }
+.notice { display: grid; line-height: var(--type-lineHeight-chip); white-space: nowrap; }
+.notice > span { display: flex; justify-content: end; gap: var(--space-2); }
+.notice bdi { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
+.notice [role="alert"] { color: var(--text-primary); background: var(--issue-warningTint); padding-inline: var(--space-2); }
 .command-picker, .command-error {
   position: absolute;
   top: calc(100% + var(--space-4));
