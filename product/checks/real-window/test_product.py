@@ -72,8 +72,10 @@ class Product(unittest.TestCase):
             product = Path(folder)
             source = product / "window/view3d/src/display.ts"
             source.parent.mkdir(parents=True)
-            source.write_text("""
+            fixture = """
                 import assert from "node:assert/strict";
+                const pictures = process.argv[2] === "pictures";
+                const window = {};
                 const THREE = {
                   Matrix4: class {
                     position = 0;
@@ -127,6 +129,14 @@ class Product(unittest.TestCase):
                   };
                 }
                 const trial = connect.call({binding: {afterFrame() {}}});
+                function show(r) {
+                  r.presentChange();
+                }
+                if (!pictures) {
+                  show({...resource, presentChange() {}});
+                  assert.equal(output.drawingPending, undefined);
+                  window.observeDrawingNodes = true;
+                }
                 for (const [object,channel,other] of [[line,"leaders","meshes"],[mesh,"meshes","leaders"]]) {
                   for (const fault of [{visible:false},{colorWrite:false},{opacity:0}]) {
                     const material = object.material;
@@ -144,11 +154,15 @@ class Product(unittest.TestCase):
                 }
                 trial.onAfterMainFrame(resource, 0, 4, {calls:17});
                 assert.equal(output.drawingObservation.calls, 17);
-                assert.equal(output.drawingImage, "shown");
+                assert.equal(output.drawingImage, pictures ? "shown" : undefined);
                 assert.deepEqual(output.drawingObservation.leaders, [[9,0,0],[10,0,0]]);
                 assert.equal(output.drawingObservation.meshes[0].opacity,.2);
                 assert.equal(output.drawingObservation.meshes[0].transparent,true);
                 assert.equal(output.drawingObservation.meshes[0].depthWrite,false);
+                // A new overlay can be ready before the browser submits its frame.
+                show({...resource, presentChange() { assert.equal(output.drawingPending, true); }});
+                assert.equal(output.drawingObservation.sequence, 4);
+                assert.equal(output.drawingPending, true);
                 line.geometry.index={};
                 assert.throws(()=>trial.onAfterMainFrame(resource,0,4,{calls:17}),/support line geometry/);
                 line.geometry.index=null;
@@ -160,14 +174,22 @@ class Product(unittest.TestCase):
                 assert.equal(output.drawingObservation.meshes[0].opacity, 1);
                 assert.equal(output.drawingObservation.meshes[0].transparent, false);
                 assert.equal(output.drawingObservation.meshes[0].depthWrite, true);
-                assert.equal(output.drawingImage, "withdrawn");
+                assert.equal(output.drawingImage, pictures ? "withdrawn" : undefined);
                 assert.equal(output.drawingObservation.sequence, 5);
-                assert.equal(output.imageSequence, 5);
+                assert.equal(output.drawingPending, false);
+                assert.equal(output.imageSequence, pictures ? 5 : undefined);
                 assert.deepEqual(output.drawingObservation.leaders, []);
                 assert.deepEqual(output.drawingObservation.meshes.map(m => m.matrix), [[5]]);
-            """)
-            reader.scene.capture(product, pictures=True)
-            subprocess.run(["node", source], check=True)
+                // A covered window submits synchronously inside presentChange.
+                show({...resource, presentChange() { trial.onAfterMainFrame(resource, 0, 6, {calls:3}); }});
+                assert.equal(output.drawingPending, false);
+                assert.equal(output.drawingObservation.sequence, 6);
+            """
+            for pictures in (True, False):
+                with self.subTest(pictures=pictures):
+                    source.write_text(fixture)
+                    reader.scene.capture(product, pictures=pictures)
+                    subprocess.run(["node", source, "pictures" if pictures else "scene"], check=True)
 
     def test_csv_bytes_match_the_displayed_table_and_its_solved_state(self):
         from base64 import b64encode

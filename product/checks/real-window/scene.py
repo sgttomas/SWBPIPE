@@ -50,13 +50,20 @@ def capture(product, *, pictures):
           view:resource.camera.matrixWorldInverse.toArray(),projection:resource.camera.projectionMatrix.toArray(),
           width:canvas.width,height:canvas.height,calls:mainFrame.calls};
         Object.assign(canvas,{drawingObservation:scene});"""
+    # Why: Changing quantity can replace the key without changing the model revision.
+    # Mark the request before presentChange, which can submit synchronously when covered.
+    pending = "Object.assign(r.renderer.domElement, {drawingPending:true});"
     if pictures:
         # Why: WebKit may discard the drawing buffer after the frame callback.
         statement += """
         Object.assign(canvas,{drawingImage:canvas.toDataURL("image/png"),imageSequence:sequence});"""
-    else:
-        statement = 'if (Reflect.get(window, "observeDrawingNodes") === true) {' + statement + "\n}"
+    statement += "\n        Object.assign(canvas,{drawingPending:false});"
+    if not pictures:
+        enabled = 'if (Reflect.get(window, "observeDrawingNodes") === true) '
+        pending = enabled + pending
+        statement = enabled + "{" + statement + "\n}"
     path = product / "window/view3d/src/display.ts"
+    replace(path, "r.presentChange();", pending + "\n    r.presentChange();")
     # Why: By the callback the renderer's live counter describes the orientation gizmo.
     replace(path, "onAfterMainFrame: (resource, _time, sequence) =>",
             "onAfterMainFrame: (resource, _time, sequence, mainFrame) =>")

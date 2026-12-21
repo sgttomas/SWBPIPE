@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout, channel = MessageChannel, session = {}, productSession = async () => session }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout, channel = MessageChannel, clock = Date, session = {}, productSession = async () => session }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -61,7 +61,7 @@ function drive(plan, { document, timer = setTimeout, channel = MessageChannel, s
     const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
       content: node[pseudo] ?? "none", pointerEvents: node.pointerEvents, getPropertyValue: name => node[name] ?? "",
     }) };
-    vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
+    vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date: clock, Promise,
       Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
   });
 }
@@ -184,6 +184,51 @@ test("the drawing inventory reads the submitted model instances in global axes",
   assert.equal((await drive(script, trial)).report.completed, false);
   delete canvas.drawingObservation;
   assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+test("a new colour key at the same revision needs its own submitted frame", async () => {
+  for (const next of ["n3", "wrong", null]) {
+    const trial = page();
+    const canvas = element({ tag: "canvas" });
+    canvas["--result-scale-7"] = "#876543";
+    const scene = id => ({ revision: 2, calls: 1, width: 400, height: 200, meshes: [{
+      layer: "model", role: "node", key: JSON.stringify(["node",id]), colour: 0x876543,
+      matrix: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+    }] });
+    canvas.drawingObservation = scene("n0");
+    canvas.drawingPending = true;
+    trial.document.getElementById("count-label").textContent = "Colour maximum at";
+    trial.count.textContent = "n3";
+    trial.document.querySelector = selector => selector === ".figure-canvas canvas" ? canvas : null;
+    const query = trial.document.querySelectorAll;
+    trial.document.querySelectorAll = selector => selector === ".figure-canvas canvas" ? [canvas] : query(selector);
+    let pauses = 0;
+    let atFrame;
+    trial.clock = { now: () => pauses * 6000 };
+    const script = { window: "product", ...plan([
+      { id: "first-Z-case-frame", read: "Colour maximum at" },
+      { id: "peak", read: { list: "drawing peak" } },
+    ]) };
+    const {report} = await drive(script, trial, (name, args) => {
+      if (name === "read_capabilities") return {};
+      // The observer takes the picture on the ordinary legend read, before the peak read starts.
+      if (name === "native_smoke_log" && args.line === 'Step "peak"') atFrame = canvas.drawingObservation;
+      if (name === "native_smoke_pause" && ++pauses === 2 && next) {
+        canvas.drawingObservation = scene(next);
+        canvas.drawingPending = false;
+      }
+    });
+    if (next === null) {
+      assert.equal(report.completed, false);
+      assert.match(report.steps[0].error, /timed out/);
+    } else {
+      assert.equal(report.completed, true);
+      assert.equal(pauses, 2);
+      assert.equal(report.steps[0].observed[0].value, "n3");
+      assert.deepEqual(atFrame, scene(next));
+      assert.equal(report.steps[1].observed[0].value, JSON.stringify([["node",next]]));
+    }
+  }
 });
 
 test("drawing readings follow the submitted symbols, signed vectors and scale colour", async () => {
