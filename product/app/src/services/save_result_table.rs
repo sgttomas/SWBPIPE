@@ -26,3 +26,15 @@ fn prepare(context: Context<'_>, request: &Request) -> Result<Save, String> {
         plan.save(&result, kinds, &admission, choose)
     }))
 }
+
+#[cfg(feature = "native-smoke")]
+impl crate::Session<'_, ()> {
+    /// The isolated desktop trial supplies a picker only for this service.
+    pub fn native_smoke_save_table(
+        &self,
+        raw: &str,
+        choose: &dyn Fn() -> Result<Option<std::path::PathBuf>, String>,
+    ) -> Result<serde_json::Value, String> {
+        self.window_with_chooser(module_path!().rsplit("::").next().unwrap(), raw, choose)
+    }
+}

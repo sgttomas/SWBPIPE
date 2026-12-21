@@ -38,10 +38,18 @@ action=sys.argv[1] if len(sys.argv)>1 else 'empty'
 if action!='empty':
     import json
     frame=bytes(json.loads(sys.argv[2]))
+if action=='refuse':
+    reason=b'publication refused'
+    os.write(1,struct.pack('<4s3Q',b'FAIL',len(reason),0,0)+reason)
+    sys.exit(0)
 if action=='damaged': frame=frame[:-1]
-size=request[3]+1 if action=='oversize' else len(frame)
+if action=='corrupt':
+    assert frame.count(b'{}')==1
+    frame=frame.replace(b'{}',b'\xff}')
+size=request[2]+1 if action=='oversize' else len(frame)
 if action=='truncated': frame=frame[:-1]
 if action=='revision': revision+=1
+if action=='trailing': frame+=b'!'
 os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
 "#,
         ]);
@@ -266,8 +274,17 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
     struct Sequence(AtomicUsize);
     impl WorkerLauncher for Sequence {
         fn command(&self) -> std::io::Result<Command> {
-            let action = ["valid", "truncated", "damaged", "revision", "oversize"]
-                [self.0.fetch_add(1, Ordering::Relaxed)];
+            let cases = [
+                "valid",
+                "truncated",
+                "damaged",
+                "revision",
+                "oversize",
+                "trailing",
+                "corrupt",
+                "refuse",
+            ];
+            let action = cases[self.0.fetch_add(1, Ordering::Relaxed)];
             let mut frame = Builder::with_context(1, 1024, "{}".into()).unwrap();
             frame
                 .push(Row {
@@ -301,7 +318,7 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
     let receipt = outcome(&rx, &first);
     assert_eq!(receipt["state"], "completed", "{receipt}");
     let reserved = session.solved(&first, 2).unwrap().reserved();
-    assert!(reserved >= receipt["result_bytes"].as_u64().unwrap());
+    assert!(reserved > 0 && reserved >= receipt["result_bytes"].as_u64().unwrap());
     let expected = json!({"solve": first, "revision": 2, "state": session.current().1.state_id()});
     let check = || {
         let read = |name: &str, args| session.window(name, &packet(args)).unwrap();
@@ -326,6 +343,9 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
         "Invalid solved table",
         "another revision",
         "exceeds the worker's grant",
+        "output after the result",
+        "Invalid solved table",
+        "publication refused",
     ] {
         let id = solve(&session);
         let report = outcome(&rx, &id);

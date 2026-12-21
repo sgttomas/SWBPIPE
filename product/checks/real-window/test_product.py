@@ -14,18 +14,19 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
-    def test_csv_bytes_match_the_displayed_table_and_the_latest_solve(self):
+    def test_csv_bytes_match_the_displayed_table_and_its_solved_state(self):
         from base64 import b64encode
         from hashlib import sha256
 
         name = "Selected.csv"
         step = dict(choose={"csv":name}, click="Save CSV", read="CSV save", expect="Saved 2 rows to Selected.csv")
-        doc = dict(revision=7, state="a"*64, range="1–2 of 2", columns=["Quantity","Value","Unit"],
+        doc = dict(revision=7, solve="job-2", range="1–2 of 2", columns=["Quantity","Value","Unit"],
                    rows=[["Force, Y","-12.0000","N"],["Force, Z","4.00000","N"]])
-        csv = ('\ufeffSolve,job-2\r\nState,' + doc["state"] + '\r\nRevision,7\r\nQuantity,Value,Unit\r\n'
+        state = "a"*64
+        csv = ('\ufeffSolve,job-2\r\nState,' + state + '\r\nRevision,7\r\nQuantity,Value,Unit\r\n'
                '"Force, Y",-12.0000,N\r\n"Force, Z",4.00000,N\r\n')
 
-        def read(text=csv, table=doc, solve=("job-2",7), digest=None, plan=step):
+        def read(text=csv, table=doc, solve=("job-2",7,state), digest=None, plan=step):
             data = text.encode()
             receipt = dict(kind="csv", name=name, remaining=0, csv=b64encode(data).decode(),
                            sha256=digest or sha256(data).hexdigest())
@@ -38,10 +39,46 @@ class Product(unittest.TestCase):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 read(csv.replace(before,after))
         for change in (dict(table={**doc, "rows":doc["rows"][::-1]}), dict(table={**doc, "range":"1–2 of 4"}),
-                       dict(digest="0"*64), dict(solve=None), dict(solve=("other",7)), dict(solve=("job-2",6)),
+                       dict(digest="0"*64), dict(solve=None), dict(solve=("other",7,state)), dict(solve=("job-2",6,state)),
+                       dict(table={**doc,"solve":"job-1"}), dict(table={**doc,"revision":8}),
+                       dict(solve=("job-2",7,"b"*64)), dict(solve=("job-2",7,None)),
                        dict(plan={**step, "click":"Save"}), dict(plan={**step, "expect":"Saved"})):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 read(**change)
+
+    def test_csv_source_distinguishes_two_solves_of_the_same_revision(self):
+        from base64 import b64encode
+        from hashlib import sha256
+
+        def solved(step, job):
+            status = dict(id=job, revision=2, current=True, phase="completed")
+            native = dict(status, solved=2, modelState="a"*64, worker=8, available=True, status=status,
+                          progress=[dict(revision=2, state="queued")])
+            return dict(id=step, solve=dict(job=job, native=native, revision="2", outcome="Completed",
+                        panel=job + " Completed", progress=["Queued"]))
+
+        first, second = solved("original", "job-1"), solved("again", "job-2")
+        name = "Earlier.csv"
+        table = dict(revision=2, solve="job-1", range="1–1 of 1", columns=["Value"], rows=[["-3.0"]])
+        data = ('\ufeffSolve,job-1\r\nState,' + "a"*64 + '\r\nRevision,2\r\nValue\r\n-3.0\r\n').encode()
+        csv = dict(kind="csv", name=name, remaining=0, csv=b64encode(data).decode(), sha256=sha256(data).hexdigest())
+        save = dict(id="save", choice=csv, table=table)
+        plan = dict(click="Save CSV", read="CSV save", choose={"csv":name}, expect="Saved 1 row to Earlier.csv")
+
+        def check(actions, **options):
+            expected = {("example", key): {"solve": {}} for key in ("original", "again")}
+            expected["example", "save"] = dict(plan, **options)
+            reader.check_actions(dict(file="example", pid=3, actions=actions), expected, False, Path(), {})
+
+        check([first, save])
+        check([first, second, save], csvFrom="original")
+        for source in ({}, {"csvFrom":"again"}, {"csvFrom":"unknown"}):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                check([first, second, save], **source)
+        with self.assertRaisesRegex(ValueError, "previous solve"):
+            check([save, first], csvFrom="original")
+        with self.assertRaisesRegex(ValueError, "repeated solve"):
+            check([first, dict(first, id="again"), save], csvFrom="original")
 
     def test_exact_fixture_name_and_nonempty_bytes(self):
         from hashlib import sha256

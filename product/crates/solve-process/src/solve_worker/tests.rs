@@ -8,11 +8,32 @@ pub(super) const CHILD_ENV: &str = "SWBPIPE_TEST_SOLVE_WORKER";
 pub(super) const OUT_FD_ENV: &str = "SWBPIPE_TEST_WORKER_OUT_FD";
 pub(super) const WORKLOAD_ENV: &str = "SWBPIPE_TEST_WORKER_WORKLOAD";
 const MIB: u64 = 1 << 20;
+const PUBLICATION: &str = "SWBPIPE_TEST_WORKER_PUBLICATION";
+
+fn publish(
+    output: swbpipe_case_solving::MechanicsEnvelope,
+    limit: usize,
+) -> Result<Vec<u8>, String> {
+    match std::env::var(PUBLICATION).as_deref() {
+        Ok("bytes") => {
+            assert!(!output.results.is_empty());
+            let mut bytes = vec![0xff, 0, 0x80];
+            bytes.extend_from_slice(&(limit as u64).to_le_bytes());
+            bytes.extend_from_slice(&std::process::id().to_le_bytes());
+            Ok(bytes)
+        }
+        Ok("refuse") => Err("publication refused".to_string()),
+        Ok("panic") => panic!("publication panicked"),
+        Ok("too large") => Ok(vec![0; std::hint::black_box(32 * MIB as usize)]),
+        Ok(other) => panic!("Unexpected publication trial {other}"),
+        Err(_) => crate::mechanics::encode(&output).map(String::into_bytes),
+    }
+}
 
 #[test]
 fn worker_child_entry() {
     if std::env::var_os(CHILD_ENV).is_some() {
-        std::process::exit(run_solve_worker(|output, _| crate::mechanics::encode(&output).map(String::into_bytes)));
+        std::process::exit(run_solve_worker(publish));
     }
 }
 
@@ -358,6 +379,10 @@ else:
     assert struct.unpack('<4s3Q',request.read(28))==(b'STRT',0,0,revision)
     if action=='twice': send(b'RDY!')
     elif action=='other_result': send(b'RSLT',0,revision-1)
+    elif action=='above_grant': send(b'RSLT',initial+1)
+    elif action=='trailing':
+        send(b'RSLT',2)
+        os.write(1,b'{}!')
     else:
         send(b'RSLT',2)
         os.write(1,b'{' if action=='short' else b'{}')
@@ -378,6 +403,8 @@ fn an_acknowledged_revision_and_a_clean_exit_are_both_required() {
         ("twice", "unexpected frame"),
         ("closed", "closed before solving"),
         ("short", "truncated"),
+        ("above_grant", "exceeds the worker's grant"),
+        ("trailing", "output after the result"),
         ("failed", "after its result"),
     ] {
         let mut obs = Observation::default();
@@ -605,55 +632,99 @@ fn an_error_frame_has_no_footprint_or_revision_payload() {
     assert!(process.reap().as_ref().unwrap().success());
 }
 
-#[test]
-fn both_modes_deliver_the_exact_milestone_bytes_through_the_capped_child() {
-    use swbpipe_case_solving::run_linear_static_preview_value_with_mode;
+fn milestone() -> serde_json::Value {
     let model: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../fixtures/product_preview/rf_skew_t_cant_off_122_r1e-04.desktop_model.json"
     ))
     .unwrap();
-    let request = serde_json::json!({"model": model, "materials":[]});
-    let input = serde_json::to_vec(&request).unwrap();
-    let launcher = TestLauncher::solve();
-    for mode in [
-        PreviewSolverMode::SparseInteractive,
-        PreviewSolverMode::DenseScrutiny,
+    serde_json::json!({"model": model, "materials":[]})
+}
+
+#[test]
+fn publication_in_the_child_receives_the_limit_and_can_refuse_or_return_binary_bytes() {
+    let input = serde_json::to_vec(&milestone()).unwrap();
+    let maximum = 80 * MIB;
+    let run = |action: &str| {
+        let launcher = (*TestLauncher::solve())
+            .clone()
+            .with_env(PUBLICATION, action);
+        let mut observed = Observation::default();
+        let outcome = launch(&launcher, &input, maximum, maximum, &mut observed);
+        assert_eq!(observed.revision, Some(9007199254740993));
+        (outcome, observed.pid.unwrap() as u32)
+    };
+    let (answer, pid) = run("bytes");
+    let WorkerOutcome::Completed { result, .. } = answer else {
+        panic!("{answer:?}")
+    };
+    let mut expected = vec![0xff, 0, 0x80];
+    expected.extend_from_slice(&maximum.to_le_bytes());
+    expected.extend_from_slice(&pid.to_le_bytes());
+    assert_eq!(result, expected);
+    for (action, reason) in [
+        ("refuse", "publication refused"),
+        ("panic", "PREVIEW-SOLVE-PANICKED: publication panicked"),
     ] {
-        let expected = serde_json::to_vec(
-            &run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap(),
-        )
-        .unwrap();
-        let terms = WorkerTerms {
-            task: WorkerTask::Solve(mode),
-            launcher: &*launcher,
-            revision: 9007199254740993,
-            reserve: PROCESS_RESERVE_BYTES,
-            max_grant: 512 * MIB,
-        };
-        let mut grant = Lease::new(128 * MIB, 512 * MIB);
-        let mut observation = Observation::default();
-        let outcome = supervise(
-            &terms,
-            &mut grant,
-            (input.clone(), Lease::new(input.len() as u64, 512 * MIB)),
-            &mut observation,
-        );
-        let WorkerOutcome::Completed {
-            result,
-            revision,
-            lease,
-        } = outcome
-        else {
-            panic!("milestone failed in {mode:?}: {outcome:?}")
-        };
-        assert_eq!(revision, terms.revision);
-        assert_eq!(observation.revision, Some(revision));
-        assert!(observation.peak > 0);
-        assert!(lease.received);
-        assert_eq!(result.len(), expected.len());
+        let (out, _) = run(action);
         assert!(
-            result == expected,
-            "the worker changed the milestone bytes in {mode:?}"
+            matches!(&out, WorkerOutcome::Failed(message) if message == reason),
+            "{out:?}"
         );
+    }
+    let (out, _) = run("too large");
+    assert!(
+        matches!(out, WorkerOutcome::Refused(ResourceRefusal::WorkerCapExceeded { cap_bytes, requested_bytes })
+            if cap_bytes == maximum && requested_bytes > maximum),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn both_modes_deliver_the_exact_milestone_bytes_through_the_capped_child() {
+    use swbpipe_case_solving::run_linear_static_preview_value_with_mode;
+    let request = milestone();
+    let input = serde_json::to_vec(&request).unwrap();
+    for launcher in [TestLauncher::solve(), TestLauncher::scripted("original")] {
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            let expected = serde_json::to_vec(
+                &run_linear_static_preview_value_with_mode(request.clone(), mode).unwrap(),
+            )
+            .unwrap();
+            let terms = WorkerTerms {
+                task: WorkerTask::Solve(mode),
+                launcher: &*launcher,
+                revision: 9007199254740993,
+                reserve: PROCESS_RESERVE_BYTES,
+                max_grant: 512 * MIB,
+            };
+            let mut grant = Lease::new(128 * MIB, 512 * MIB);
+            let mut observation = Observation::default();
+            let outcome = supervise(
+                &terms,
+                &mut grant,
+                (input.clone(), Lease::new(input.len() as u64, 512 * MIB)),
+                &mut observation,
+            );
+            let WorkerOutcome::Completed {
+                result,
+                revision,
+                lease,
+            } = outcome
+            else {
+                panic!("milestone failed in {mode:?}: {outcome:?}")
+            };
+            assert_eq!(revision, terms.revision);
+            assert_eq!(observation.revision, Some(revision));
+            assert!(observation.peak > 0);
+            assert!(lease.received);
+            assert_eq!(result.len(), expected.len());
+            assert!(
+                result == expected,
+                "the worker changed the milestone bytes in {mode:?}"
+            );
+        }
     }
 }

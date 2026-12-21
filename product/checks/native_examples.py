@@ -206,6 +206,35 @@ def result_additions():
     return examples
 
 
+def check_host_boundary(product, cache):
+    """Check the API from outside. The linker can omit a public picker unused by the binary."""
+    probe = product / "app/tests/outside_picker.rs"
+    calls = ("window_with_chooser", "window_with_dialog")
+    with probe.open("x") as output:
+        output.write("""
+fn substitute(session: &swbpipe_app::Desktop) {
+    let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("picked-by-code".into())));
+    let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
+    let _ = session.native_smoke_save_table("{}", &|| Ok(Some("picked-by-code".into())));
+}
+""")
+    cmd = ["cargo", "test", "--no-run", "--offline", "--locked", "-p", "swbpipe-app", "--test", probe.stem,
+           "--message-format=json", "--target-dir", str(cache), *workspace.CHECKED, *workspace.ORDINARY]
+    try:
+        run = subprocess.run(cmd, cwd=product, text=True, capture_output=True,
+                             env=verdict.isolate_cargo(dict(os.environ, CARGO_INCREMENTAL="1"), cmd))
+    finally:
+        probe.unlink()
+    errors = [r["message"] for r in map(json.loads, run.stdout.splitlines())
+              if r.get("target", {}).get("name") == probe.stem and r.get("message", {}).get("level") == "error"
+              and r["message"].get("code")]
+    private = {e["message"] for e in errors if e["code"]["code"] == "E0624"}
+    missing = [e["message"] for e in errors if e["code"]["code"] == "E0599"]
+    if (run.returncode == 0 or len(errors) != 3 or private != {f"method `{name}` is private" for name in calls}
+            or len(missing) != 1 or "`native_smoke_save_table`" not in missing[0]):
+        raise ValueError(f"Expected two private pickers and no test picker, got {private}, {missing}: {run.stderr[-600:]}")
+
+
 def check_incremental_declaration(product, cache):
     """A new declaration alone must invalidate the built application before it can advertise a command."""
     orphan = product / "app/services/standalone_save.json"
@@ -380,6 +409,7 @@ class InstalledClient(unittest.TestCase):
             self.assertEqual(declarations(source / OUTPUT), initial)
             self.exercise_result_kinds(product, work)
             check_incremental_declaration(product, work / "incremental")
+            check_host_boundary(product, work / "incremental")
             module = app / "src/lib.rs"
             original = module.read_text()
             changed = original.replace('#[cfg(feature = "native-smoke")]\nmod native_smoke;', 'mod native_smoke;')

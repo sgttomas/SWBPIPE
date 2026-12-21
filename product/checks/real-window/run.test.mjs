@@ -24,6 +24,19 @@ test("every step file in a piece's folder is found without any list of them", (t
   assert.deepEqual(discover(root).map((f) => [f.piece, f.file]), [["DEL-01-04", "steps/DEL-01-04/a.json"], ["DEL-99-99", "steps/DEL-99-99/second.json"]]);
 });
 
+test("only a CSV choice can name an earlier solve in its own launch", t => {
+  const solve = read("first", "Preview", "Current revision", { click: "Solve",
+    solve: {job: "Job", revision: "Model revision", progress: "Progress", outcome: "Outcome for "} });
+  const save = read("save", "CSV save", "Saved 1 row to Tip.csv",
+    { click: "Save CSV", choose: { csv: "Tip.csv" }, csvFrom: "first" });
+  const files = (...plan) => discover(steps(t, { "DEL-07-01/a.json": {window: "product", steps: plan} }));
+  assert.equal(files(solve, save)[0].steps[1].csvFrom, "first");
+  for (const plan of [[save, solve], [solve, { restart: "quit" }, save],
+    [solve, { ...save, csvFrom: "unknown" }], [solve, read("read", "Job", "1", { csvFrom: "first" })]]) {
+    assert.throws(() => files(...plan), /CSV source/);
+  }
+});
+
 test("a folder not named for a piece, a stray file or a malformed step file is refused", (t) => {
   assert.throws(() => discover(steps(t, { "misc/a.json": { steps: [read("x", "Count", "0")] } })), /not a folder named for a piece/);
   assert.throws(() => discover(steps(t, { "DEL-01-04/notes.txt": "x" })), /not a step file/);

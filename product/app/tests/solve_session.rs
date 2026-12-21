@@ -137,13 +137,18 @@ fn exercise_service(
             refuses(absent);
         }
     }
-    let reply = if name == "save_result_table" {
+    if name == "save_result_table" {
         assert!(actor.is_none());
-        session.window_with_chooser(name, &valid.to_string(), &|| Ok(None))
-    } else {
-        command(session, actor, name, &valid)
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert_eq!(refusal, "Save results from the native window");
+        assert!(exercised.insert(name.to_owned()));
+        #[cfg(feature = "native-smoke")]
+        return session.native_smoke_save_table(&valid.to_string(), &|| Ok(None)).unwrap();
+        #[cfg(not(feature = "native-smoke"))]
+        return Value::String(refusal);
     }
-    .unwrap_or_else(|e| panic!("{name} refused its control: {e}"));
+    let reply = command(session, actor, name, &valid)
+        .unwrap_or_else(|e| panic!("{name} refused its control: {e}"));
     assert!(exercised.insert(name.to_owned()));
     reply
 }
@@ -287,7 +292,10 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
                 "save_result_table",
                 json!({"solve":id,"revision":2,"selection":shown["selection"]}),
             );
+            #[cfg(feature = "native-smoke")]
             assert!(saved.is_null());
+            #[cfg(not(feature = "native-smoke"))]
+            assert_eq!(saved, "Save results from the native window");
         }
         let history = call("read_history", json!({}));
         assert_eq!(history["steps"].as_array().unwrap().len(), 1);

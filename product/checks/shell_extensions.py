@@ -220,9 +220,22 @@ class Commands(WindowTrial):
         window = "trial_" + secrets.token_hex(6)
         assistant = "private_" + secrets.token_hex(6)
         sample = json.loads((services / "read_model.json").read_bytes())
+        modules = self.product / "app/src/services"
         for name in (window, assistant):
             item = dict(sample, name=name, description="Read " + name)
+            if name == window:
+                item["handler"] = "session_read"
             (services / (name + ".json")).write_text(json.dumps(item), encoding="utf8")
+        (modules / (window + ".rs")).write_text("""
+use super::{Implementation, Registration};
+inventory::submit! {
+    Registration {
+        module: module_path!(),
+        implementation: Implementation::Read(|ctx, _| Ok(serde_json::json!(ctx.revision))),
+        integers: &[],
+    }
+}
+""", encoding="utf8")
         observe_native(self.product, assistant)
         names = {json.loads(path.read_bytes())["name"] for root in (services, operations) for path in root.glob("*.json")}
         names.remove(assistant)
@@ -265,7 +278,17 @@ class Commands(WindowTrial):
         for directory in (operations, services):
             for path in directory.glob("*.json"):
                 if json.loads(path.read_bytes())["name"] not in names | {assistant}:
+                    if directory == services:
+                        # Why: A compiled service with no matching declaration must refuse startup.
+                        (modules / (path.stem + ".rs")).unlink(missing_ok=True)
                     path.unlink()
+        addition = self.shell / "src/features" / window
+        _, message, _ = variant(addition, window)
+        insert(addition / "Inspect.tsx", "...registration,", f'''...registration,
+  directCommands: new Map([["{window}", () => ({{
+    complete: (reply: unknown) => ({{message: "{message} " + reply}}),
+    fail: () => {{}},
+  }})]]),''')
         text = json.dumps(create["example"], separators=(",", ":"))
         actions = [
             read("opening", {"list": "controls"}, [PICKER, ["button", "Commands"]]),
@@ -280,6 +303,8 @@ class Commands(WindowTrial):
             read("enter", "Arguments (JSON)", text, enter={"label": "Arguments (JSON)", "text": text}),
             read("run", "Revision", "2", click="Run"),
             read("after-edit", {"list": "regions"}, OPEN),
+            read("menu-after-edit", {"list": "regions"}, OPEN, click="Commands"),
+            read("answer-after-edit", "Commands", message + " 2", click=caption(window)),
             {"restart": "quit"},
             read("empty-again", "Revision", "1"),
         ]
@@ -287,11 +312,20 @@ class Commands(WindowTrial):
         for name in reads:
             actions.append(read("open-" + name, {"list": "regions"}, OPEN, click="Commands"))
             actions.append(read("run-" + name, {"list": "regions"}, OPEN, click=caption(name)))
+            if name == window:
+                actions.append(read("answer-after-restart", "Commands", message + " 1"))
         data = self.drive(target, command_steps(names, actions))
-        for launch, tasks in zip(data["launches"], [[edit], reads], strict=True):
+        for launch, tasks in zip(data["launches"], [[edit, window], reads], strict=True):
             listing = launch["identity"]
             self.assertEqual(listing["capabilities"], sorted(names))
             self.assertEqual(listing["native_calls"], ["read_capabilities", "read_model", "read_capabilities", *tasks])
+        shutil.rmtree(addition)
+        restored = self.drive(target, [
+            read("menu-restored", {"list": "regions"}, OPEN, click="Commands"),
+            read("ordinary-answer", "Commands", caption(window) + " requested", click=caption(window)),
+        ])
+        self.assertEqual(restored["launches"][0]["identity"]["native_calls"],
+                         ["read_capabilities", "read_model", "read_capabilities", window])
         self.assertEqual(self.base, shell_inputs(self.product))
 
 

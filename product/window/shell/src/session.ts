@@ -96,6 +96,8 @@ export function revisions(snapshot: Snapshot): Revisions {
 
 export type Session = Awaited<ReturnType<typeof openSession>>;
 
+let nextWindowKey = 0;
+
 export async function openSession(invoke: Invoke, listen: Parameters<typeof observeSession>[0]) {
   const client = await connect(invoke);
   const commands: Record<string, Send> = client.commands;
@@ -132,6 +134,8 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     throw error;
   }
   return {
+    // Why: Two different native sessions can open at the same model revision.
+    windowKey: ++nextWindowKey,
     offered: offered as ReadonlyMap<string, Description>,
     send, close,
     snapshot: (): Snapshot => snapshot,
