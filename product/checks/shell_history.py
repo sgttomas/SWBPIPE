@@ -1,12 +1,13 @@
 """Compare every product file's Git history with the earlier window allocation."""
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from product.checks import changeset, structure
+from product.checks import changeset, hygiene, structure
 from product.checks.lineage import BASELINE
 from product.runner.verification.history import history, tree
 
@@ -95,6 +96,84 @@ def check_mapping(required, excluded, traces):
         if len(found[source]) != 1:
             raise ValueError(f"Expected one destination for {source}, found {found[source]}")
     return {source: targets[0] for source, targets in found.items()}
+
+
+def registry_code(source):
+    # Why: A panel can share a change with new prop types without changing how panels register.
+    tree = hygiene.parse_source("panels.ts", source)
+    return [node.text for node in tree.root_node.named_children
+            if not (node.type == "export_statement" and
+                    [part.type for part in node.named_children] == ["type_alias_declaration"])]
+
+
+def check_case_registration(root, base, head):
+    # Why: The panel's own addition check cannot protect every later edit to the host.
+    feature = SHELL + "src/features/case-load/"
+    manifest = feature + "panel.json"
+    if not changeset.git(root, "diff", "--no-renames", "--name-only", "--diff-filter=A",
+                         base, head, "--", manifest):
+        return
+    protected = ("index.ts", "package.json", "tsconfig.json", "scripts/", "src/start.tsx", "src/generated/")
+    changed = changeset.git(root, "diff", "--name-only", "--no-renames", base, head,
+                            "--", *(SHELL + name for name in protected))
+    if changed:
+        raise ValueError("Changed shell entry or discovery files: " + changed.decode().strip())
+    registry = SHELL + "src/panels.ts"
+    before, after = (registry_code(changeset.git(root, "show", revision + ":" + registry))
+                     for revision in (base, head))
+    if before != after:
+        raise ValueError("Changed panel registration code in " + registry)
+    references = changeset.git(root, "diff", "--name-only", "--no-renames",
+                               "-G", r"case-load|CaseLoadPanel|Cases and loads|\.case-entry",
+                               base, head, "--", SHELL, ":(exclude)" + feature,
+                               ":(exclude)" + SHELL + "test/", ":(exclude)**/*.test.*",
+                               ":(exclude)**/*.md", ":(exclude)**/swbpipe-checks.json")
+    if references:
+        raise ValueError("The host names the case panel in " + references.decode().strip())
+
+
+class PanelRegistration(unittest.TestCase):
+    def test_the_case_panel_uses_the_existing_entry_point(self):
+        root = Path(__file__).resolve().parents[2]
+        event = os.environ.get("GITHUB_EVENT_NAME", "local")
+        base, head = changeset.revisions(root, event, os.environ.get("BASE_SHA", "HEAD^1"), "HEAD")
+        check_case_registration(root, base, head)
+
+    def test_registration_in_another_commit_is_still_registration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shell = root / SHELL
+            changeset.git(root, "init", "-q")
+
+            def snapshot():
+                changeset.git(root, "add", "-A")
+                return changeset.git(root, "write-tree").decode().strip()
+
+            (shell / "src").mkdir(parents=True)
+            registry = shell / "src/panels.ts"
+            registry.write_text("export type Props = { id: string };\nexport const panels = [];\n")
+            for name in ("index.ts", "package.json", "tsconfig.json", "src/styles.css"):
+                (shell / name).write_text("")
+            base = snapshot()
+            feature = shell / "src/features/case-load"
+            feature.mkdir(parents=True)
+            (feature / "panel.json").write_text('{"id":"case-load"}')
+            registry.write_text("export type Props = { id: string; solve?: string };\nexport const panels = [];\n")
+            check_case_registration(root, base, snapshot())
+            for name, line in [
+                ("index.ts", 'export { CaseLoadPanel } from "./src/features/case-load/CaseLoadPanel.js";'),
+                ("package.json", '{"imports":{"#loads":"./src/features/case-load/CaseLoadPanel.tsx"}}'),
+                ("tsconfig.json", '{"compilerOptions":{"paths":{"#loads":["./src/features/case-load"]}}}'),
+                ("src/panels.ts", 'import("./features/case" + "-load/panel.json");'),
+                ("src/panels.ts", 'panels.find(p => p.title === "Cases and loads");'),
+                ("src/styles.css", '.case-entry { display: none }'),
+            ]:
+                source = shell / name
+                previous = source.read_text()
+                source.write_text(previous + line + "\n")
+                with self.subTest(name=name, line=line), self.assertRaisesRegex(ValueError, name):
+                    check_case_registration(root, base, snapshot())
+                source.write_text(previous)
 
 
 class ShellHistory(unittest.TestCase):
