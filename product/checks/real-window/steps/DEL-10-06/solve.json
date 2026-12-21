@@ -217,6 +217,7 @@
       ],
       "call": {
         "tool": "update_load",
+        "via": "engine",
         "arguments": {
           "id": "reverse",
           "request": "change-force",
@@ -232,6 +233,15 @@
               }
             }
           }
+        }
+      },
+      "toolCheck": {
+        "effect": "change",
+        "fields": {
+          "model": 3,
+          "changes.0.author": "assistant",
+          "changes.0.request": "change-force",
+          "changes.0.operation": "update_load"
         }
       },
       "read": "Revision",

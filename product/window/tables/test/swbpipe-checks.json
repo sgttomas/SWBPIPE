@@ -27,6 +27,7 @@
         "product/checks/verdict.py",
         "product/checks/workspace.py",
         "product/app/**",
+        "product/crates/assistant-tools/**",
         "product/window/tables/**",
         "product/window/shell/**",
         "product/package.json",

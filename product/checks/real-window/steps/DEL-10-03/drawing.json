@@ -628,5 +628,40 @@
     {"id": "check-run-13-start", "requirements": ["REQ-006"], "items": [{"item": "SOW-019", "part": "Pipe along +Z"}], "scroll": "Start node", "read": "Start node", "expect": "n12"},
     {"id": "check-run-13-end", "requirements": ["REQ-006"], "items": [{"item": "SOW-019", "part": "Pipe along +Z"}], "scroll": "End node", "read": "End node", "expect": "n13"},
     {"id": "check-run-13-close", "requirements": ["REQ-006"], "items": ["SOW-019"], "click": "Inspect run-13", "read": "Elements", "expect": "14"}
-  ]
+  ],
+  "inspections": {
+    "guide": [
+      {"id": "refuse-rotation", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Model revision", "expect": "2"},
+      {"id": "guide-current-model", "requirements": [], "items": [], "read": "Revision", "expect": "2"}
+    ],
+    "symbols": [
+      {"id": "start", "requirements": [], "items": [], "read": "Revision", "expect": "1"}
+    ],
+    "extension": [
+      {"id": "start", "requirements": [], "items": [], "read": "Revision", "expect": "1"}
+    ],
+    "length": [
+      {"id": "solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+      {"id": "close", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "1"},
+      {"id": "show", "requirements": [], "items": [], "click": "Show results on model", "read": "Drawing results", "expect": "Current revision"}
+    ],
+    "load": [
+      {"id": "solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+      {"id": "close", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "1"},
+      {"id": "show", "requirements": [], "items": [], "click": "Show results on model", "read": "Drawing results", "expect": "Current revision"}
+    ],
+    "stiffness": [
+      {"id": "solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+      {"id": "close", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "1"},
+      {"id": "show", "requirements": [], "items": [], "click": "Show results on model", "read": "Drawing results", "expect": "Current revision"}
+    ],
+    "label": [
+      {"id": "solve", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+      {"id": "close", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "1"},
+      {"id": "show", "requirements": [], "items": [], "click": "Show results on model", "read": "Drawing results", "expect": "Current revision"}
+    ],
+    "overlays": [
+      {"id": "start", "requirements": [], "items": [], "read": "Revision", "expect": "1"}
+    ]
+  }
 }

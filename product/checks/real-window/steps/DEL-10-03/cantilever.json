@@ -80,6 +80,7 @@
     {"id": "layout-in-view", "requirements": ["REQ-006"], "items": [{"item": "SOW-020", "part": "layout to drawing"}], "read": "Drawing revision", "expect": "4"},
     {"id": "entered-row", "requirements": ["REQ-006"], "items": [{"item": "SOW-020", "part": "layout to drawing"}], "read": {"list": "layout rows"}, "expect": [["span", "Straight pipe", "a", "b", "10", "2", "0", "0"]]},
     {"id": "entered-nodes", "requirements": ["REQ-006"], "items": [{"item": "SOW-020", "part": "layout to drawing"}], "read": {"list": "drawing nodes"}, "expect": [["revision", "4"], ["a", "0", "0", "0"], ["b", "2", "0", "0"]]},
+    {"id": "entered-spans", "requirements": ["REQ-006"], "items": [{"item": "SOW-020", "part": "layout to drawing"}], "read": {"list": "drawing spans"}, "expect": [["revision", "4"], ["span", "a", "b"]]},
     {"id": "workspace-forces", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "4"},
     {"id": "panel", "requirements": [], "items": [], "click": "Cases and loads", "read": "Case ID", "expect": ""},
     {"id": "tip-load-blank-case-id", "requirements": [], "items": [], "read": "Case ID", "expect": ""},

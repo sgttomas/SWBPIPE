@@ -48,7 +48,7 @@ import sys
 work=Path(sys.argv[1])
 if sys.argv[3]=="clean":
     export(Path.cwd(),sys.argv[2],work,native_inputs=True)
-program=import_module("product.checks.real-window.product_window").build(work/"product",work/"target")
+program=import_module("product.checks.real-window.product_window").build(work/"product",work/"target",engine=True)
 (work/"executable").write_text(str(program))
 `;
   execFileSync("python3",["-B","-c",program,work,head,mode],{cwd:root,stdio:"inherit"});
@@ -117,6 +117,8 @@ function controls(name,index,steps,report,commands,files) {
     challenge("s10-commit",row=>{row.after.document.records.at(-1).fields.node.entered.value="n14";});
   }
   if (name==="assistant-source") {
+    challenge("assistant-source",row=>{row.after.history.steps.at(-1).scope.session="other";});
+    challenge("assistant-conditions",row=>{row.after.history.steps.at(-1).scope.sequence++;});
     challenge("r2-commit",row=>{row.after.document.records.find(r=>r.id==="r1").fields.material.entered.source.pending=false;});
     challenge("r2-commit",(_,trial)=>{trial.changes.find(e=>e.change?.target==="r2").change.author="assistant";});
   }
@@ -196,8 +198,10 @@ async function live(work) {
     assert.deepEqual(failures,[],name+" launch "+plan.launch+" near "+report?.steps?.at(-1)?.id+" "+failures.join(", ")+"\n"+stderr);
     assert.ok(Number.isSafeInteger(pid) && pid>0 && !pids.has(pid));
     pids.add(pid);
-    assert.deepEqual(productFailures(plan,report,pid),[]);
-    challenge(plan,report,pid);
+    // Why: The window receives only actions. Keep the expected Engine findings in the parent.
+    const checked={...plan,steps:plan.steps.map((action,i)=>({...action,toolCheck:steps[i].toolCheck}))};
+    assert.deepEqual(productFailures(checked,report,pid),[]);
+    challenge(checked,report,pid);
     for (const [position,step] of steps.entries()) {
       const outcome=report.steps[position];
       const judged=runner.judgeRead(step,outcome,pid,[]);

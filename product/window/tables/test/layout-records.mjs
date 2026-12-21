@@ -20,7 +20,7 @@ function matches(actual,state,at) {
   assert.deepEqual(actual.history,state.history,at+" history");
 }
 
-function checkEdit(state,next,observed,added,step,operations) {
+function checkEdit(state,next,observed,added,step,operations,key) {
   const author=step.call ? "assistant" : "person";
   const request=step.call?.arguments.request ?? "window";
   const start=state.document.records.length;
@@ -43,8 +43,10 @@ function checkEdit(state,next,observed,added,step,operations) {
   const appended=next.history.steps.at(-1);
   assert.equal(appended.step,before.length+1,step.id);
   if (step.call) {
-    assert.equal(appended.scope.session,"trial");
-    assert.ok(Number.isSafeInteger(appended.scope.sequence) && appended.scope.sequence>0);
+    assert.equal(key.session,"window");
+    assert.equal(key.request,request);
+    assert.ok(Number.isSafeInteger(key.sequence) && key.sequence>0);
+    assert.deepEqual(appended.scope,{session:key.session,sequence:key.sequence});
   } else assert.equal(appended.scope,null);
   const receipt={step:appended.step,author,request,changes:entries,documents:{model:true,pack:false},
     scope:appended.scope,applied:true};
@@ -103,7 +105,7 @@ export function checkRecords(steps,report,operations,files) {
         draft=undefined;
         edits++;
       }
-      edit=checkEdit(state,next,report.changes.slice(events,events+added.length),added,step,operations);
+      edit=checkEdit(state,next,report.changes.slice(events,events+added.length),added,step,operations,outcome.tool?.key);
       events+=added.length;
       state=edit.state;
     } else if (step.click==="Undo" || step.click==="Redo") {
@@ -114,9 +116,12 @@ export function checkRecords(steps,report,operations,files) {
       const name=step.choose.fixture ?? step.choose.reopen;
       const document=files.get(name);
       assert.ok(document,name);
+      draft=undefined;
+      edit=undefined;
       state={revision:state.revision+1,document,history:{model:state.revision+1,pack:state.history.pack,steps:[]}};
       matches(next,state,step.id);
     } else {
+      if (step.click==="Cancel") draft=undefined;
       matches(next,state,step.id);
       if (step.choose?.save) files.set(step.choose.save,structuredClone(state.document));
     }

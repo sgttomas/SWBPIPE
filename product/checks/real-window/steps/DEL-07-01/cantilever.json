@@ -605,20 +605,35 @@
       "read": "CSV save",
       "expect": "Saved 6 rows to Tip stored.csv"
     },
-    {"id": "edit-with-table-open", "requirements": [], "items": [], "call": {
-      "tool": "update_load", "arguments": {"id": "reverse", "request": "reverse-pull", "expected": {"model": 2},
-        "arguments": {"target": "pull", "values": {"force_y": {"value": 1000, "unit": "N"}}}}
-    }, "read": "Revision", "expect": "3"},
+    {"id": "reverse-tip-force", "requirements": [], "items": [{"item": "SOW-104", "part": "change only the Y force through Engine"}], "call": {"tool": "update_load", "via": "engine", "arguments": {"id": "reverse", "request": "reverse-pull", "expected": {"model": 2}, "arguments": {"target": "pull", "values": {"force_y": {"value": 1000, "unit": "N"}}}}}, "toolCheck": {"effect": "change", "fields": {"model": 3, "changes.0.author": "assistant", "changes.0.request": "reverse-pull", "changes.0.operation": "update_load"}}, "read": "Revision", "expect": "3"},
     {"id": "earlier-status", "requirements": [], "items": [], "read": "Table status", "expect": "Earlier revision"},
     {"id": "earlier-value", "requirements": [], "items": [], "read": "Shown value", "expect": "-0.493647 mm"},
     {"id": "save-after-edit", "requirements": [], "items": [], "click": "Save CSV", "choose": {"csv": "Before edit.csv"}, "read": "CSV save", "expect": "Saved 6 rows to Before edit.csv"},
-    {"id": "close-old", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "3"},
-    {"id": "solve-again", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "close-saved-table", "requirements": [], "items": [{"item": "SOW-104", "part": "leave the saved table"}], "click": "Close panel", "read": "Revision", "expect": "3"},
+    {"id": "solve-reversed", "requirements": [], "items": [{"item": "SOW-104", "part": "solve the changed load with the original preview retained"}], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
     {"id": "choose-table", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "3"},
     {"id": "new-table", "requirements": [], "items": [], "click": "Results", "read": "Result solve", "expect": "Revision 3 · Solve 2"},
     {"id": "new-tip", "requirements": [], "items": [], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Shown value", "expect": "0.493647 mm"},
     {"id": "return-to-first", "requirements": [], "items": [], "select": {"label": "Result solve", "text": "Revision 2 · Solve 1"}, "read": "Table status", "expect": "Earlier revision"},
     {"id": "old-tip", "requirements": [], "items": [], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Shown value", "expect": "-0.493647 mm"},
-    {"id": "save-after-solve", "requirements": [], "items": [], "click": "Save CSV", "choose": {"csv": "Earlier tip.csv"}, "csvFrom": "solve-reference", "read": "CSV save", "expect": "Saved 1 row to Earlier tip.csv"}
+    {"id": "save-after-solve", "requirements": [], "items": [], "click": "Save CSV", "choose": {"csv": "Earlier tip.csv"}, "csvFrom": "solve-reference", "read": "CSV save", "expect": "Saved 1 row to Earlier tip.csv"},
+    {"id": "restore-picker", "requirements": [], "items": [{"item": "SOW-104", "part": "leave the earlier table"}], "click": "Panels", "read": "Table status", "expect": "Earlier revision"},
+    {"id": "restore-activity", "requirements": [], "items": [{"item": "SOW-104", "part": "show the available solves"}], "click": "Solve activity", "read": "Revision", "expect": "3"},
+    {"id": "original-table", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "open the original job"}], "click": "View results for revision 2", "read": "Table status", "expect": "Earlier revision"},
+    {"id": "original-identity", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check selected original solve"}], "read": "Result solve", "expect": "Revision 2 · Solve 1"},
+    {"id": "original-tip", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "find the original tip displacement"}], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Result rows", "expect": "1–1 of 1"},
+    {"id": "original-node", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the original loaded end"}], "read": "Entity", "expect": "b"},
+    {"id": "original-quantity", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the original quantity"}], "read": "Quantity", "expect": "Nodal displacement Y"},
+    {"id": "original-case", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the original case"}], "read": "Case", "expect": "load_case:tip-load"},
+    {"id": "original-deflection", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the signed original displacement"}], "read": "Shown value", "expect": "-0.493647 mm"},
+    {"id": "return-to-panels", "requirements": [], "items": [{"item": "SOW-104", "part": "leave the earlier table"}], "click": "Panels", "read": "Table status", "expect": "Earlier revision"},
+    {"id": "both-previews", "requirements": [], "items": [{"item": "SOW-104", "part": "show the available solves"}], "click": "Solve activity", "read": "Revision", "expect": "3"},
+    {"id": "reversed-table", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "open the reversed job"}], "click": "View results for revision 3", "read": "Table status", "expect": "Current revision"},
+    {"id": "reversed-identity", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check selected reversed solve"}], "read": "Result solve", "expect": "Revision 3 · Solve 2"},
+    {"id": "reversed-tip", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "find the reversed tip displacement"}], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Result rows", "expect": "1–1 of 1"},
+    {"id": "reversed-node", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the reversed loaded end"}], "read": "Entity", "expect": "b"},
+    {"id": "reversed-quantity", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the reversed quantity"}], "read": "Quantity", "expect": "Nodal displacement Y"},
+    {"id": "reversed-case", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the reversed case"}], "read": "Case", "expect": "load_case:tip-load"},
+    {"id": "reversed-deflection", "requirements": ["REQ-040"], "items": [{"item": "SOW-104", "part": "check the signed reversed displacement"}], "read": "Shown value", "expect": "0.493647 mm"}
   ]
 }
