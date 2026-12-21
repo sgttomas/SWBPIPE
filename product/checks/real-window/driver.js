@@ -106,7 +106,20 @@
   const fields = (label, scope) => elements("input,textarea,select", scope)
     .filter(e => (e.matches(editable) || e.matches("select")) && labelOf(e) === label);
 
-  async function change({ label, text }, select) {
+  // Why: A local edit needs the page to process its events. A separate native timer can stall under load.
+  function pageTurn() {
+    return new Promise(resolve => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        port2.close();
+        resolve();
+      };
+      port2.postMessage(null);
+    });
+  }
+
+  async function change({ label, text }, select, read, local) {
     const field = single(fields(label), `field "${label}"`);
     reachable(field, `field "${label}"`);
     field.focus();
@@ -126,7 +139,8 @@
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
     field.blur();
-    await pause();
+    if (read === label) await local();
+    else await pause();
   }
 
   function readingTarget(label, scope) {
@@ -212,13 +226,14 @@
         await call("native_smoke_choose", {path: step.choice.path});
       }
       if (step.click !== undefined) await click(step.click);
-      if (step.enter !== undefined) await change(step.enter, false);
-      if (step.select !== undefined) await change(step.select, true);
+      const local = session ? pageTurn : pause;
+      if (step.enter !== undefined) await change(step.enter, false, step.read, local);
+      if (step.select !== undefined) await change(step.select, true, step.read, local);
       let scrolled;
       if (step.scroll !== undefined) {
         scrolled = readingTarget(step.scroll);
         scrolled.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" });
-        await pause();
+        await local();
       }
       if (step.call) await pause();
       let card;

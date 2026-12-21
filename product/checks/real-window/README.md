@@ -96,10 +96,14 @@ and the calculation. Only the 18 value readings contribute to REQ-040.
 
 Before each product step, the driver waits for the native hook to log
 the step identifier. The log marks the start of an attempt. Only checked
-observations count toward coverage. The hook also supplies the driver's
-25 ms waits on a background thread because WebKit can delay timers while
-the window is covered. The driver still checks readiness and waits for
-the window to settle within the same time limits.
+observations count toward coverage. For a field read back at its own
+label or an instant scroll, the driver gives the page an event-loop turn
+through a message channel. It locates the drawn value again and checks
+that its centre is exposed. A scroll also requires the original element.
+For clicks, tool calls, dependent readings and polling, the hook supplies
+the driver's 25 ms waits on a background thread because WebKit can delay
+timers while the window is covered. Every action still waits for the
+window to clear its busy state within the same time limits.
 
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup

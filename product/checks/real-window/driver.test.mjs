@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout, session = {}, productSession = async () => session }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout, channel = MessageChannel, session = {}, productSession = async () => session }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -60,7 +60,7 @@ function drive(plan, { document, timer = setTimeout, session = {}, productSessio
     };
     const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
-      Error, String, JSON, TextEncoder, productSession });
+      Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
   });
 }
 
@@ -214,6 +214,84 @@ test("a covered product window can become ready and settle without WebKit timers
   });
   assert.equal(failed.report.completed, false);
   assert.equal(failed.report.steps[0].error, "Native wait failed");
+});
+
+test("a local choice yields to the page, then waits for any busy work before reading", async () => {
+  for (const mode of ["local", "busy", "dependent", "covered"]) {
+    const trial = page();
+    const field = element({tag:"select"});
+    field.attributes["aria-label"] = "Axis";
+    field.options = [element({text:"X"}), element({text:"Y"})];
+    field.options.forEach((option,index) => { option.label = option.innerText; option.index = index; });
+    field.position = trial.all.length * 10;
+    trial.all.push(field);
+    field.focus = () => {};
+    field.blur = () => {};
+    const events = [];
+    let busy = false;
+    trial.timer = () => { throw Error("WebKit timer unavailable"); };
+    trial.document.querySelector = selector => selector === '[aria-busy="true"]' && busy;
+    field.dispatchEvent = event => events.push(event.type);
+    field.selectedOptions = [field.options[0]];
+    trial.channel = class {
+      port1 = {close() { events.push("close 1"); }};
+      port2 = {
+        close() { events.push("close 2"); },
+        postMessage: () => setImmediate(() => {
+          events.push("page");
+          busy = mode === "busy";
+          if (mode === "covered") trial.document.elementFromPoint = () => trial.add;
+          field.selectedOptions = [field.options[field.selectedIndex]];
+          this.port1.onmessage();
+        }),
+      };
+    };
+    const read = mode === "dependent" ? "Count" : "Axis";
+    const script = {window:"product", ...plan([{id:"axis",select:{label:"Axis",text:"Y"},read}])};
+    const {report} = await drive(script,trial,name => {
+      if (name === "read_capabilities") return {};
+      if (name !== "native_smoke_pause") return;
+      events.push("native");
+      if (mode === "busy") {
+        busy = false;
+        field.selectedOptions = [field.options[0]];
+      }
+      trial.count.textContent = "1";
+    });
+    if (mode === "dependent") {
+      assert.deepEqual(events, ["input","change","native"]);
+      assert.deepEqual(report.steps[0].observed, [{label:"Count",value:"1"}]);
+      continue;
+    }
+    const expected = ["input","change","page","close 1","close 2"];
+    if (mode === "busy") expected.push("native");
+    assert.deepEqual(events, expected, mode);
+    if (mode === "covered") {
+      assert.equal(report.completed, false);
+      assert.match(report.steps[0].error, /covered/);
+    } else {
+      assert.equal(report.completed, true, report.steps[0].error);
+      assert.deepEqual(report.steps[0].observed, [{label:"Axis",value:mode === "busy" ? "X" : "Y"}]);
+    }
+  }
+});
+
+test("a product scroll must find the same drawn output on the next page turn", async () => {
+  const trial = page();
+  let turns = 0;
+  trial.count.scrollIntoView = () => { setImmediate(() => { trial.all[1] = {...trial.count}; }); };
+  trial.channel = class {
+    port1 = {close() {}};
+    port2 = {close() {}, postMessage: () => setImmediate(() => { turns++; this.port1.onmessage(); })};
+  };
+  const script = {window:"product", ...plan([{id:"move",scroll:"Count",read:"Count"}])};
+  const {report} = await drive(script,trial,name => {
+    if (name === "read_capabilities") return {};
+    if (name === "native_smoke_pause") throw Error("Unexpected native wait");
+  });
+  assert.equal(turns,1);
+  assert.equal(report.completed,false);
+  assert.match(report.steps[0].error,/changed while scrolling/);
 });
 
 test("each product action waits for its own native progress message before touching the window", async () => {
