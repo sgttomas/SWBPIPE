@@ -29,6 +29,7 @@
         "product/crates/operations/declarations/update_load.json",
         "product/window/shell/**",
         "product/window/view3d/src/display.ts",
+        "product/window/view3d/src/viewportResource.ts",
         "product/package.json",
         "product/package-lock.json",
         "product/tsconfig.json",

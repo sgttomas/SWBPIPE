@@ -72,8 +72,12 @@ class Product(unittest.TestCase):
             product = Path(folder)
             source = product / "window/view3d/src/display.ts"
             source.parent.mkdir(parents=True)
-            source.write_text("""
+            resource_file = source.with_name("viewportResource.ts")
+            fixture = """
                 import assert from "node:assert/strict";
+                import { Resource } from "./viewportResource.ts";
+                const pictures = process.argv[2] === "pictures";
+                globalThis.window = {};
                 const THREE = {
                   Matrix4: class {
                     position = 0;
@@ -114,11 +118,12 @@ class Product(unittest.TestCase):
                 const results = {traverseVisible: visit => visit(line)};
                 let pixels = "shown";
                 const output = {toDataURL: () => pixels};
-                const resource = {
+                const resource = Object.assign(new Resource(), {
                   contextSnapshot: {}, modelLayer:layer, resultLayer:results,
                   camera:{matrixWorldInverse:camera, projectionMatrix:camera},
-                  renderer:{domElement:output, info:{render:{calls:1}}}
-                };
+                  renderer:{domElement:output, info:{render:{calls:1}}},
+                  submit() {},
+                });
                 function connect() {
                   return {
                     onAfterMainFrame: (resource, _time, sequence) => {
@@ -127,6 +132,14 @@ class Product(unittest.TestCase):
                   };
                 }
                 const trial = connect.call({binding: {afterFrame() {}}});
+                function show(r) {
+                  r.presentChange();
+                }
+                if (!pictures) {
+                  show(resource);
+                  assert.equal(output.drawingPending, undefined);
+                  window.observeDrawingNodes = true;
+                }
                 for (const [object,channel,other] of [[line,"leaders","meshes"],[mesh,"meshes","leaders"]]) {
                   for (const fault of [{visible:false},{colorWrite:false},{opacity:0}]) {
                     const material = object.material;
@@ -144,13 +157,19 @@ class Product(unittest.TestCase):
                 }
                 trial.onAfterMainFrame(resource, 0, 4, {calls:17});
                 assert.equal(output.drawingObservation.calls, 17);
-                assert.equal(output.drawingImage, "shown");
+                assert.equal(output.drawingImage, pictures ? "shown" : undefined);
                 assert.deepEqual(output.drawingObservation.leaders, [[9,0,0],[10,0,0]]);
                 assert.equal(output.drawingObservation.meshes[0].opacity,.2);
                 assert.equal(output.drawingObservation.meshes[0].transparent,true);
                 assert.equal(output.drawingObservation.meshes[0].depthWrite,false);
+                // A new overlay can be ready before the browser submits its frame.
+                resource.submit = () => assert.equal(output.drawingPending, true);
+                show(resource);
+                assert.equal(output.drawingObservation.sequence, 4);
+                assert.equal(output.drawingPending, true);
                 line.geometry.index={};
                 assert.throws(()=>trial.onAfterMainFrame(resource,0,4,{calls:17}),/support line geometry/);
+                assert.equal(output.drawingPending, true);
                 line.geometry.index=null;
                 pixels = "withdrawn";
                 Object.assign(mesh.material, {opacity:1, transparent:false, depthWrite:true});
@@ -160,14 +179,37 @@ class Product(unittest.TestCase):
                 assert.equal(output.drawingObservation.meshes[0].opacity, 1);
                 assert.equal(output.drawingObservation.meshes[0].transparent, false);
                 assert.equal(output.drawingObservation.meshes[0].depthWrite, true);
-                assert.equal(output.drawingImage, "withdrawn");
+                assert.equal(output.drawingImage, pictures ? "withdrawn" : undefined);
                 assert.equal(output.drawingObservation.sequence, 5);
-                assert.equal(output.imageSequence, 5);
+                assert.equal(output.drawingPending, false);
+                assert.equal(output.imageSequence, pictures ? 5 : undefined);
                 assert.deepEqual(output.drawingObservation.leaders, []);
                 assert.deepEqual(output.drawingObservation.meshes.map(m => m.matrix), [[5]]);
-            """)
-            reader.scene.capture(product, pictures=True)
-            subprocess.run(["node", source], check=True)
+                // Fit load arrows changes the camera without calling show.
+                resource.presentChange();
+                assert.equal(output.drawingPending, true);
+                assert.equal(output.drawingObservation.sequence, 5);
+                trial.onAfterMainFrame(resource, 0, 6, {calls:3});
+                assert.equal(output.drawingPending, false);
+                assert.equal(output.drawingObservation.sequence, 6);
+                // A covered window submits synchronously inside presentChange.
+                resource.submit = () => trial.onAfterMainFrame(resource, 0, 7, {calls:3});
+                show(resource);
+                assert.equal(output.drawingPending, false);
+                assert.equal(output.drawingObservation.sequence, 7);
+            """
+            for pictures in (True, False):
+                with self.subTest(pictures=pictures):
+                    source.write_text(fixture)
+                    resource_file.write_text("""
+                        export class Resource {
+                          presentChange(): void {
+                            this.submit();
+                          }
+                        }
+                    """)
+                    reader.scene.capture(product, pictures=pictures)
+                    subprocess.run(["node", source, "pictures" if pictures else "scene"], check=True)
 
     def test_csv_bytes_match_the_displayed_table_and_its_solved_state(self):
         from base64 import b64encode
@@ -402,6 +444,7 @@ class Product(unittest.TestCase):
         tracked = {"product/" + unit + "/package.json" for unit in graph}
         self.assertTrue(any(check.matches(EDIT) for check in checks))
         self.assertTrue(any(check.matches("product/window/view3d/src/display.ts") for check in checks))
+        self.assertTrue(any(check.matches("product/window/view3d/src/viewportResource.ts") for check in checks))
         for unit in graph:
             path = "product/" + unit + "/src/format.ts"
             selected = selection.select(graph, checks, tracked, {path})

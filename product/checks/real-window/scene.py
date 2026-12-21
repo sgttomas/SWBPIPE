@@ -50,13 +50,20 @@ def capture(product, *, pictures):
           view:resource.camera.matrixWorldInverse.toArray(),projection:resource.camera.projectionMatrix.toArray(),
           width:canvas.width,height:canvas.height,calls:mainFrame.calls};
         Object.assign(canvas,{drawingObservation:scene});"""
+    # Why: A covered window can submit the frame synchronously inside presentChange.
+    pending = "Object.assign(this.renderer.domElement, {drawingPending:true});"
     if pictures:
         # Why: WebKit may discard the drawing buffer after the frame callback.
         statement += """
         Object.assign(canvas,{drawingImage:canvas.toDataURL("image/png"),imageSequence:sequence});"""
-    else:
-        statement = 'if (Reflect.get(window, "observeDrawingNodes") === true) {' + statement + "\n}"
-    path = product / "window/view3d/src/display.ts"
+    statement += "\n        Object.assign(canvas,{drawingPending:false});"
+    if not pictures:
+        enabled = 'if (Reflect.get(window, "observeDrawingNodes") === true) '
+        pending = enabled + pending
+        statement = enabled + "{" + statement + "\n}"
+    source = product / "window/view3d/src"
+    after(source / "viewportResource.ts", "presentChange(): void {", "    " + pending)
+    path = source / "display.ts"
     # Why: By the callback the renderer's live counter describes the orientation gizmo.
     replace(path, "onAfterMainFrame: (resource, _time, sequence) =>",
             "onAfterMainFrame: (resource, _time, sequence, mainFrame) =>")
