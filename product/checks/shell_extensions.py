@@ -220,9 +220,22 @@ class Commands(WindowTrial):
         window = "trial_" + secrets.token_hex(6)
         assistant = "private_" + secrets.token_hex(6)
         sample = json.loads((services / "read_model.json").read_bytes())
+        modules = self.product / "app/src/services"
         for name in (window, assistant):
             item = dict(sample, name=name, description="Read " + name)
+            if name == window:
+                item["handler"] = "session_read"
             (services / (name + ".json")).write_text(json.dumps(item), encoding="utf8")
+        (modules / (window + ".rs")).write_text("""
+use super::{Implementation, Registration};
+inventory::submit! {
+    Registration {
+        module: module_path!(),
+        implementation: Implementation::Read(|ctx, _| Ok(serde_json::json!(ctx.revision))),
+        integers: &[],
+    }
+}
+""", encoding="utf8")
         observe_native(self.product, assistant)
         names = {json.loads(path.read_bytes())["name"] for root in (services, operations) for path in root.glob("*.json")}
         names.remove(assistant)
@@ -265,6 +278,9 @@ class Commands(WindowTrial):
         for directory in (operations, services):
             for path in directory.glob("*.json"):
                 if json.loads(path.read_bytes())["name"] not in names | {assistant}:
+                    if directory == services:
+                        # Why: A compiled service with no matching declaration must refuse startup.
+                        (modules / (path.stem + ".rs")).unlink(missing_ok=True)
                     path.unlink()
         text = json.dumps(create["example"], separators=(",", ":"))
         actions = [
