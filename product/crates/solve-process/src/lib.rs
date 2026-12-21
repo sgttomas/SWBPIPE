@@ -1,6 +1,7 @@
 //! The revision-bound solver process. The application supplies its own admission and progress hooks.
 mod grant;
 mod ingress;
+#[cfg(test)]
 mod mechanics;
 mod solve_worker;
 mod worker_alloc;
@@ -15,6 +16,9 @@ pub use solve_worker::{
     panic_message, run_solve_worker, supervise,
 };
 pub use worker_alloc::resident_envelope;
+
+/// Consume the typed solve in the capped child, before the result crosses the pipe.
+pub type Publish = fn(swbpipe_case_solving::MechanicsEnvelope, usize) -> Result<Vec<u8>, String>;
 
 #[cfg(test)]
 #[path = "../tests/support/allocation.rs"]

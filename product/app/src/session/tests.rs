@@ -56,6 +56,23 @@ fn packet(args: Value) -> String {
     request(args, 2).to_string()
 }
 
+#[test]
+fn publication_preserves_the_solved_bytes_up_to_the_grant() {
+    use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
+    let list = Capabilities::installed().unwrap();
+    let s = build(&list, SolveJobRegistry::native().unwrap());
+    let (_, model) = s.current();
+    for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+        let result = solve_straight_model(&model, mode).unwrap();
+        let expected = serde_json::to_string(&result).unwrap();
+        assert_eq!(
+            crate::publication::encode(result.clone(), expected.len() - 1).unwrap_err(),
+            "Result exceeds the solve grant"
+        );
+        assert_eq!(crate::publication::encode(result, expected.len()).unwrap(), expected.as_bytes());
+    }
+}
+
 fn solve(s: &Session<'_, ()>) -> String {
     s.window("solve", &packet(json!({"mode":MODE}))).unwrap()["job_id"]
         .as_str()
