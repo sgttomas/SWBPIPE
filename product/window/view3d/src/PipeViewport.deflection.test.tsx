@@ -1,0 +1,78 @@
+import {test,enter,open,show} from "./drawingUI.test.js";
+import assert from "node:assert/strict";
+import { fireEvent, screen } from "@testing-library/react";
+import {testHost} from "./fixture.test.js";
+
+test("factor, phase and ghost are presentation only and cannot alter the native readings",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  assert.ok(screen.queryByLabelText("Magnification factor")===null);
+  await show();
+  const count=calls.length;
+  const field=screen.getByLabelText("Magnification factor");
+  enter("Magnification factor","-4");
+  fireEvent.keyDown(field,{key:"Enter"});
+  assert.ok(screen.getByText("Enter a positive number."));
+  enter("Magnification factor","250");
+  fireEvent.keyDown(field,{key:"Enter"});
+  enter("Deflection fraction","12");
+  assert.ok(screen.getByText("load_case:tip-load · ×125"));
+  fireEvent.click(screen.getByLabelText("Dim original geometry"));
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.4 mm");
+  assert.equal(calls.length,count);
+});
+
+test("step, reset, escape and blur only affect the displayed scale",async()=>{
+  const {host,calls}=testHost();
+  await open(host);
+  await show();
+  const before=calls.length;
+  const field=screen.getByLabelText("Magnification factor") as HTMLInputElement;
+  const original=Number(field.value);
+  const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  enter("Magnification factor","NaN");
+  fireEvent.blur(field);
+  assert.equal(field.getAttribute("aria-invalid"),"true");
+  fireEvent.keyDown(field,{key:"Escape"});
+  assert.equal(Number(field.value),original);
+  assert.equal(field.getAttribute("aria-invalid"),"false");
+  click("Larger magnification factor");
+  assert.ok(Number(field.value)>original);
+  click("Smaller magnification factor");
+  assert.equal(Number(field.value),original);
+  enter("Magnification factor","75");
+  fireEvent.blur(field);
+  assert.equal(field.value,"75");
+  click("Auto scale");
+  assert.equal(Number(field.value),original);
+  const units=screen.getAllByLabelText("SI values")[0];
+  fireEvent.click(units);
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.0004 m");
+  assert.equal(screen.getByLabelText("3D UZ").textContent,"-0.0001 m");
+  fireEvent.click(units);
+  assert.equal(screen.getByLabelText("3D UY").textContent,"0.4 mm");
+  assert.equal(calls.length,before);
+});
+
+test("zero refuses, unity resets the alert, and the phase and ghost controls state the change",async()=>{
+  await open();
+  await show();
+  const factor=screen.getByLabelText("Magnification factor");
+  assert.ok(!screen.queryByRole("alert"));
+  enter("Magnification factor","0");
+  fireEvent.keyDown(factor,{key:"Enter"});
+  assert.equal(screen.getByRole("alert").textContent,"Enter a positive number.");
+  enter("Magnification factor","1");
+  fireEvent.keyDown(factor,{key:"Enter"});
+  assert.ok(!screen.queryByRole("alert"));
+  assert.ok(screen.getByText("load_case:tip-load · ×1"));
+  const phase=screen.getByLabelText("Deflection fraction") as HTMLInputElement;
+  assert.deepEqual([phase.min,phase.max,phase.value],["0","24","24"]);
+  enter("Deflection fraction","6");
+  assert.equal(phase.value,"6");
+  assert.ok(screen.getByText("Deflection 25%"));
+  const dim=screen.getByLabelText("Dim original geometry") as HTMLInputElement;
+  assert.equal(dim.checked,true);
+  fireEvent.click(dim);
+  assert.equal(dim.checked,false);
+});

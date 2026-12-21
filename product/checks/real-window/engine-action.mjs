@@ -1,0 +1,78 @@
+// Why: A tool response alone cannot show that the window received the same revision.
+import { isDeepStrictEqual } from "node:util";
+
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const positive = value => Number.isSafeInteger(value) && value > 0;
+const model = value => positive(value?.revision) && typeof value.state === "string" && /^[0-9a-f]{64}$/.test(value.state);
+const fieldName = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/;
+
+export function hasEngineCheck(step) {
+  const check = step.toolCheck;
+  const input = step.call?.arguments;
+  if (step.call?.via !== "engine" || typeof input?.id !== "string" || !input.id.trim()
+      || !object(input.arguments) || !positive(input.expected?.model) || !object(check)
+      || !["change", "history", "read", "refused", "solve"].includes(check.effect)
+      || !object(check.fields) || !Object.keys(check.fields).length) return false;
+  if (check.effect === "solve" || step.solve !== undefined) {
+    if (check.effect !== "solve" || step.call.tool !== "solve" || !object(step.solve)) return false;
+  } else if (step.call.tool === "solve" && check.effect !== "refused") return false;
+  return Object.entries(check.fields).every(([key, expected]) => fieldName.test(key)
+    && (expected === null || ["number", "string", "boolean"].includes(typeof expected)));
+}
+
+function matches(fields, message) {
+  for (const [path, expected] of Object.entries(fields)) {
+    let value = message;
+    for (const name of path.split(".")) {
+      if (!value || typeof value !== "object" || !Object.hasOwn(value, name)) return false;
+      value = value[name];
+    }
+    if (value !== expected) return false;
+  }
+  return true;
+}
+
+export function engineAnswer(step, tool, latest, solve) {
+  if (!hasEngineCheck(step) || tool?.route !== "engine" || tool.name !== step.call.tool) return false;
+  const {key, started, ended, input, before, after, visible, events, result, refusal} = tool;
+  const sent = structuredClone(step.call.arguments);
+  if (sent.arguments.solve === "@last") {
+    if (!latest || (step.read === "Shown value" && tool.tableJob !== latest)) return false;
+    sent.arguments.solve = latest;
+  }
+  if (!isDeepStrictEqual(input, sent) || key?.session !== "window" || !positive(key.sequence)
+      || key.request !== sent.request || !isDeepStrictEqual(started, key) || !isDeepStrictEqual(ended, key)
+      || !model(before) || !model(after) || !isDeepStrictEqual(after, visible) || !Array.isArray(events)) return false;
+  const {effect, fields} = step.toolCheck;
+  const same = !events.length && isDeepStrictEqual(before, after);
+  if (effect === "refused") {
+    if (!same || result !== null || !matches(fields, refusal)) return false;
+    return refusal?.reason === "unknown_tool" && sent.expected.model === before.revision
+      || refusal?.reason === "stale" && sent.expected.model < before.revision;
+  }
+  if (sent.expected.model !== before.revision || refusal !== null || !object(result) || !matches(fields, result)) return false;
+  if (effect === "solve") {
+    return same && result.state === "queued" && result.resource?.received === false
+      && typeof result.job_id === "string" && result.job_id !== latest && result.job_id === solve?.job
+      && result.revision === after.revision && result.revision === solve.native?.revision
+      && result.state === solve.native?.progress?.[0]?.state;
+  }
+  if (["read_model", "read_record"].includes(tool.name) &&
+      (result.state !== after.state || result.revision !== after.revision)) return false;
+  if (sent.arguments.solve === latest && latest) {
+    const source = result.identity ?? result;
+    if (result.current !== true || source.solve !== latest || source.state !== after.state
+        || source.revision !== after.revision || sent.arguments.revision !== source.revision) return false;
+  }
+  if (effect === "read") return same;
+  if (after.revision !== before.revision + 1 || after.state === before.state || result.model !== after.revision
+      || events.length !== 1 || events[0]?.model !== after.revision || events[0].request !== key.request
+      || events[0].author !== "assistant") return false;
+  if (effect === "history") return ["undo", "redo"].includes(tool.name) && events[0].event === "history"
+    && events[0].redo === (tool.name === "redo") && result.event === "history"
+    && result.movement?.redo === events[0].redo && result.movement.author === "assistant"
+    && result.movement.request === key.request;
+  const [change] = Array.isArray(result.changes) ? result.changes : [];
+  return events[0].event === "change" && events[0].operation === tool.name && result.changes?.length === 1
+    && change?.operation === tool.name && change.author === "assistant" && change.request === key.request;
+}

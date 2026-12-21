@@ -56,6 +56,8 @@ pub enum Handler {
     PreviewConditionSource,
     SessionRead,
     ChooseSave,
+    ReplaceDocument,
+    PersistDocument,
     Batch,
     Preview,
     Weight,
@@ -85,6 +87,14 @@ pub enum Handler {
 }
 
 impl Handler {
+    pub(crate) fn document(self) -> bool {
+        matches!(self, Self::ReplaceDocument | Self::PersistDocument)
+    }
+
+    pub(crate) fn chooser(self) -> bool {
+        self == Self::ChooseSave || self.document()
+    }
+
     fn personal(self) -> bool {
         match self {
             Self::OpenFile
@@ -95,13 +105,12 @@ impl Handler {
             | Self::DeleteFile
             | Self::Provider
             | Self::Key
-            | Self::ChooseSave
             | Self::Stop => true,
-            _ => false,
+            _ => self.chooser(),
         }
     }
     pub(crate) fn extension(self) -> bool {
-        self == Self::Read || (self.personal() && !matches!(self, Self::Stop | Self::ChooseSave))
+        self == Self::Read || (self.personal() && self != Self::Stop && !self.chooser())
     }
 }
 
@@ -127,6 +136,9 @@ impl Service {
         {
             return Err(format!("Invalid layers for {}", self.name));
         }
+        if self.handler.document() && !self.arguments.is_empty() {
+            return Err(format!("A document choice takes no arguments: {}", self.name));
+        }
         for (key, kind) in &self.arguments {
             if !identifier(key)
                 || [
@@ -141,7 +153,7 @@ impl Service {
             {
                 return Err(format!("Invalid argument {}.{key}", self.name));
             }
-            if (!self.handler.personal() || self.handler == Handler::ChooseSave)
+            if (!self.handler.personal() || self.handler.chooser())
                 && (*kind == Argument::Path || key == "path" || key.ends_with("_path"))
             {
                 return Err(format!("{} cannot name a file", self.name));
@@ -320,5 +332,29 @@ impl Capabilities {
             .filter(|s| s.layers.contains(&layer))
             .map(Capability::Service)
             .ok_or_else(|| format!("Unknown or unavailable capability {name}"))
+    }
+}
+
+#[test]
+fn document_bindings_require_a_person_and_accept_no_path_or_content_from_the_page() {
+    for handler in [Handler::ReplaceDocument, Handler::PersistDocument] {
+        assert!(!handler.extension());
+        let mut service = Service {
+            name: "document_trial".to_owned(),
+            layers: vec![Layer::Window],
+            handler,
+            arguments: BTreeMap::new(),
+            description: "Try a document".into(),
+        };
+        service.validate().unwrap();
+        for layers in [vec![], vec![Layer::Assistant], vec![Layer::Window, Layer::Assistant]] {
+            service.layers = layers;
+            assert!(service.validate().is_err());
+        }
+        service.layers = vec![Layer::Window];
+        for (key, kind) in [("path", Argument::Path), ("body", Argument::Text)] {
+            service.arguments = BTreeMap::from([(key.to_owned(), kind)]);
+            assert!(service.validate().is_err());
+        }
     }
 }

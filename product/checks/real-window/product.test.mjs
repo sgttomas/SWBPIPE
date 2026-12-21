@@ -118,15 +118,41 @@ test("the independent result reader rejects stale, missing, wrong or misattribut
     "product.checks.real-window.test_supplied"], {cwd: ROOT});
 });
 
+test("a solve can start from exactly one window button or one verified Engine call", t => {
+  const {stepsDir, add} = files(t);
+  const solve = {job:"Job", revision:"Revision", progress:"Progress", outcome:"Outcome for "};
+  const call = {via:"engine", tool:"solve", arguments:{id:"queue", request:"R", expected:{model:2},
+    arguments:{mode:"sparse_interactive"}}};
+  const toolCheck = {effect:"solve", fields:{state:"queued"}};
+  const action = {...step, solve, call, toolCheck};
+  const stage = input => {
+    add("DEL-11-01/run", "product", [input]);
+    return discover(stepsDir);
+  };
+  assert.equal(stage(action)[0].steps[0].call.tool, "solve");
+  assert.equal(stage({...step, solve, click:"Solve"})[0].steps[0].click, "Solve");
+  for (const wrong of [{...action, click:"Solve"}, {...action, solve:undefined},
+      {...action, solve:{...solve, job:""}}, {...action, call:{...call, tool:"read_model"}},
+      {...action, toolCheck:{...toolCheck, effect:"read"}}, {...step, solve}]) {
+    assert.throws(() => stage(wrong));
+  }
+});
+
 test("the script runs in sequence and the displayed result must agree with the worker and current revision", () => {
-  const call = { tool: "edit", arguments: { request: "R", expected: {model: 2} } };
-  const plan = {setup: [{}], steps: [{id: "one", call}, {id: "two", solve: {}}]};
+  const call = { via:"engine", tool:"edit", arguments:{ id:"one", request:"R", expected:{model: 2}, arguments:{} } };
+  const toolCheck = {effect:"change", fields:{"model":3}};
+  const plan = {setup: [{}], steps: [{id: "one", call, toolCheck}, {id: "two", solve: {}}]};
   const native = {revision: 3, solved: 3, id: "S", worker: 52, current: true, available: true, phase: "completed",
     status: {id: "S", revision: 3, current: true, phase: "completed"}, progress: [{revision: 3, state: "queued"}]};
-  const tool = {route: "interim", name: "edit", request: "R", recorded: "R", author: "assistant", model: 3, changed: 3};
+  const key = {session:"window", request:"R", sequence:1};
+  const change = {operation:"edit", author:"assistant", request:"R"};
+  const state = {revision:3, state:"b".repeat(64)};
+  const tool = {route:"engine", name:"edit", input:call.arguments, key, started:key, ended:key,
+    before:{revision:2,state:"a".repeat(64)}, after:state, visible:state, refusal:null,
+    result:{model:3,changes:[change]}, events:[{event:"change",model:3,...change}]};
   const solve = {native, job: "S", revision: "3", progress: ["Queued"], outcome: "Completed",
     panel: "Job S\nQueued\nOutcome for S\nCompleted"};
-  const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities"] },
+  const good = {opened: 2, identity: { title: "SWBPIPE", capabilities: ["read_capabilities","edit"] },
     steps: [{id: "one", tool}, {id: "two", solve}]};
   assert.deepEqual(productFailures(plan, good, 20), []);
   challenge(plan, good, 20);
@@ -156,8 +182,9 @@ test("the script runs in sequence and the displayed result must agree with the w
   const opening = { ...good, steps: [], opened: undefined };
   assert.match(productFailures({setup: [{}], steps: []}, opening, 20)[0], /PRODUCT-SETUP/);
   for (const edit of [
-    r => { r.opened = 3; }, r => { r.steps[0].tool.model = 2; },
-    r => { r.steps[0].tool.route = "stub"; }, r => { r.steps[0].tool.changed = 7; },
+    r => { r.opened = 3; }, r => { r.steps[0].tool.result.model = 2; },
+    r => { r.steps[0].tool.route = "stub"; }, r => { r.steps[0].tool.events[0].model = 7; },
+    r => { r.steps[0].tool.route = "interim"; }, r => { r.identity.capabilities.pop(); },
     r => { r.steps[1].solve.native.worker = 0; }, r => { r.steps[1].solve.native.available = false; },
     r => { r.steps[1].solve.native.progress[0].revision = 2; }, r => { r.steps[1].solve.revision = "4"; },
     r => { r.steps[1].solve.native.status.id = "unrelated"; },

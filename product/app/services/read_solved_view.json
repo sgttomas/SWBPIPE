@@ -1,0 +1,13 @@
+{
+  "name": "read_solved_view",
+  "description": "Read the geometry and records of the selected solve without replacing the open model.",
+  "handler": "session_read",
+  "layers": [
+    "window",
+    "assistant"
+  ],
+  "arguments": {
+    "solve": "text",
+    "revision": "integer"
+  }
+}

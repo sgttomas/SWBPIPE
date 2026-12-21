@@ -5,6 +5,8 @@ export type PanelProps = Readonly<{
   session: Session;
   snapshot: Snapshot;
   close: () => void;
+  initialSolve?: string;
+  solveActions?: readonly { id: string; label: string; open: (solve: string) => void }[];
 }>;
 
 export type CommandNotice = Readonly<{
@@ -27,6 +29,7 @@ export type Panel = Readonly<{
   content: ComponentType<PanelProps>;
   directCommands?: ReadonlyMap<string, DirectCommand>;
   reveal?: (before: Snapshot, after: Snapshot) => boolean;
+  solveAction?: (session: Session) => string | undefined;
 }>;
 
 export function panels(additions: readonly Panel[]) {

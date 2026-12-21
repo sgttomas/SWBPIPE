@@ -205,6 +205,7 @@ fn one_catalogue_and_one_session_serve_the_installed_handler_and_the_host() {
         "native_smoke_plan",
         "native_smoke_supplied",
         "native_smoke_assistant",
+        "native_smoke_tool",
         "does_not_exist",
     ] {
         assert!(
@@ -383,4 +384,136 @@ fn installed_client() {
     }
     disconnect(app.handle());
     disconnect(app.handle());
+}
+
+#[test]
+fn only_a_revision_checked_main_window_can_reach_a_model_picker() {
+    use crate::command_webview::{COMMAND_WEBVIEW_REFUSED, main_webview_only, route};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SAVES: AtomicUsize = AtomicUsize::new(0);
+    static OPENS: AtomicUsize = AtomicUsize::new(0);
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(main_webview_only(|invoke| {
+            route(
+                invoke,
+                |builder| {
+                    let settings = format!("{builder:?}");
+                    assert!(settings.contains("Save model") && settings.contains("model.json"));
+                    SAVES.fetch_add(1, Ordering::SeqCst);
+                    None
+                },
+                |_, dialog, unsaved| {
+                    assert_eq!(dialog.title, "Open model");
+                    assert_eq!(dialog.warning, "Open another model?");
+                    assert!(dialog.message.contains("discard unsaved model changes"));
+                    assert!(!unsaved);
+                    OPENS.fetch_add(1, Ordering::SeqCst);
+                    Ok(None)
+                },
+            )
+        }))
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let other = WebviewWindowBuilder::new(&app, "other", Default::default())
+        .build()
+        .unwrap();
+    let held = desktop(
+        slot(),
+        Capabilities::installed(),
+        SolveJobRegistry::native(),
+        Bindings::new(),
+    )
+    .unwrap();
+    attach(app.handle(), held, drop);
+    let input = |revision| {
+        raw(
+            &json!({"id":"f","request":"R","expected":{"model":revision},"arguments":{}})
+                .to_string(),
+        )
+    };
+    for name in ["open_model", "save_model"] {
+        assert_eq!(
+            dispatch(&other, name, input(1)).unwrap_err(),
+            COMMAND_WEBVIEW_REFUSED
+        );
+        assert!(
+            dispatch(&window, name, input(2))
+                .unwrap_err()
+                .contains("Expected the current model")
+        );
+    }
+    assert_eq!(SAVES.load(Ordering::SeqCst), 0);
+    assert_eq!(OPENS.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        dispatch(&window, "open_model", input(1)).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        dispatch(&window, "save_model", input(1)).unwrap(),
+        Value::Null
+    );
+    assert_eq!(SAVES.load(Ordering::SeqCst), 1);
+    assert_eq!(OPENS.load(Ordering::SeqCst), 1);
+    disconnect(app.handle());
+}
+
+#[cfg(feature = "native-smoke")]
+#[test]
+fn the_scripted_client_must_be_installed_once_on_the_desktop_serving_the_window() {
+    let _registered = install_commands(tauri::Builder::default());
+    fn input() -> Desktop {
+        desktop(
+            slot(),
+            Capabilities::installed(),
+            SolveJobRegistry::native(),
+            Bindings::new(),
+        )
+        .unwrap()
+    }
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let session = input();
+    let other = input();
+    attach(app.handle(), session.clone(), |_| {});
+    let call = || {
+        native_smoke::native_smoke_tool(
+            app.state::<Desktop>(),
+            vec![(
+                "read_model".into(),
+                json!({"id":"inspect","request":"view","arguments":{}}).to_string(),
+            )],
+        )
+    };
+    let read = |held: Desktop, calls: Vec<(String, String)>| {
+        calls
+            .into_iter()
+            .map(|(name, raw)| held.window(&name, &raw))
+            .collect()
+    };
+    other.install_scripted_client(read).unwrap();
+    assert_eq!(call().unwrap_err(), "No scripted client in this window");
+    session.install_scripted_client(read).unwrap();
+    assert_eq!(
+        session.install_scripted_client(read).unwrap_err(),
+        "A scripted client is already installed"
+    );
+    let list = Capabilities::installed().unwrap();
+    let create = list.operations.operation("create_node").unwrap();
+    let edit = session.window_commands()[&create.name]["example"].clone();
+    session
+        .window(
+            &create.name,
+            &json!({"id":"move","request":"person","arguments":edit,"expected":{"model":1}})
+                .to_string(),
+        )
+        .unwrap();
+    let replies = call().unwrap();
+    assert_eq!(replies.len(), 1);
+    let answer = &replies[0];
+    assert_eq!(answer["revision"], 2);
+    assert_eq!(answer["document"]["records"][0]["id"], "outlet");
+    assert_eq!(other.current().0, 1);
 }

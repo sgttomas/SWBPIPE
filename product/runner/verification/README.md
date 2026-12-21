@@ -135,10 +135,21 @@ The independent reference readings and raw responses
 must agree with the uninstrumented head. Repeated reads in these comparisons
 do not measure production storage or memory use.
 
-For each recorded request the native test client opens a session with
-the translated solver model at the request's revision. The solver's public
-input checks validate the request. The session keeps its exact wire form so that
-omitted fields and the original material data reach the worker unchanged.
+The solver's public input checks validate each request. For admitted
+requests, the comparison submits the original bytes to its reference
+worker. While that solve runs, the application test saves the translated
+solver records to a temporary model file and opens it in a fresh session
+at the request's revision. The project store shares the UTF-8 reader,
+atomic writer, directory sync and file hash between the two formats.
+Each format applies its own opening checks to the bytes before writing.
+The `compare-translations` development dependency reads solver inputs with
+MOD-02's solver-facing types. The window reads and writes editable models
+using MOD-02's record validator.
+
+The comparison requires an empty result history, identical canonical
+bytes and hashes, and a new child solve from the reopened input. JSON
+number spelling can change during canonicalisation. Omitted fields,
+signed zero and the original material data must survive the round trip.
 The comparison client calls the installed `solve` command with just the
 mode and expected revision. It checks progress, outcome, worker identity,
 status, revision and result ownership before discarding the preview.
@@ -150,8 +161,10 @@ can be edited or saved as a project.
 Each test worker reply identifies the route taken separately from the
 result bytes. The observer counts both ordinary hosts immediately after
 the recorded replay. All 1,839 recorded requests covering 2,155 cases
-must use a native session. A direct refusal or typed call cannot substitute
-for any of them. The summary lists those other calls separately. A base
+must use a native session. On each revision with a built project store,
+the observer requires the file-backed route for every one. A direct refusal,
+an in-memory session or a typed call cannot substitute for a reopened input.
+The summary lists the supplemental calls separately. A base
 that predates this observation may lack route tags and receives no
 session credit.
 

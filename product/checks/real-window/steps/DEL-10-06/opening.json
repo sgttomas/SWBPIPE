@@ -27,7 +27,11 @@
       "requirements": [],
       "items": [{"item": "SOW-016", "part": "solve offered at opening"}],
       "read": {"list": "controls"},
-      "expect": [["button", "Panels"], ["button", "Commands"], ["button", "Solve"]]
+      "expect": [["button", "Panels"], ["button", "Commands"], ["button", "Solve"],
+        ["button", "Draw"], ["button", "Fit"], ["button", "Iso"], ["button", "Front"],
+        ["button", "Top"], ["button", "Side"], ["button", "Grid"], ["button", "Labels"],
+        ["button", "More view controls"],
+        ["button", "Add row"], ["button", "Add support"], ["button", "Numbering"]]
     },
     {
       "id": "choose-panel",

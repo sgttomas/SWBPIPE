@@ -7,6 +7,10 @@ use support::*;
 use swbpipe_app::SolveBytes;
 use swbpipe_case_solving::{PreviewSolverMode, solve_straight_model};
 
+#[path = "support/currency.rs"]
+mod currency;
+#[path = "support/reading_names.rs"]
+mod reading_names;
 #[path = "support/published.rs"]
 mod published;
 
@@ -14,6 +18,60 @@ fn read(saved: &SolveBytes) -> Value {
     let (mut context, rows) = published::read(saved, published::kinds());
     context["results"] = json!(rows);
     context
+}
+
+fn result_instructions(commands: &std::collections::BTreeMap<String, Value>) -> Value {
+    let help = |name: &str| commands[name]["description"].as_str().unwrap();
+    for (name, words) in [
+        ("read_results", &["read_result_page"][..]),
+        (
+            "read_result_page",
+            &[
+                "filter.set",
+                "filter.case",
+                "load_case",
+                "entities",
+                "family",
+                "displacement",
+                "reaction",
+                "total",
+            ],
+        ),
+        (
+            "read_result_array",
+            &[
+                "read_result_page",
+                "row.kind",
+                "row.basis_ref",
+                "ref_id",
+                "ref_type",
+            ],
+        ),
+        (
+            "read_view_array",
+            &["read_result_page", "row.kind", "row.basis_ref", "SI"],
+        ),
+        (
+            "prepare_result_table",
+            &["read_result_page", "stored", "si"],
+        ),
+    ] {
+        for word in words {
+            assert!(
+                help(name)
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
+                    .any(|token| token.trim_end_matches('.') == *word),
+                "Missing {word} in {name} instructions"
+            );
+        }
+    }
+    let page = help("read_result_page");
+    let example = &page[page.find('{').expect("Missing initial query")..];
+    serde_json::Deserializer::from_str(example)
+        .into_iter::<Value>()
+        .next()
+        .unwrap()
+        .unwrap()
 }
 
 #[test]
@@ -30,9 +88,9 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
     )
     .unwrap();
     let id = job["job_id"].as_str().unwrap();
-    receive(&updates, "progress", 2);
+    receive(&session, id, &updates, "progress", 2);
     assert_eq!(
-        receive(&updates, "outcome", 2)["report"]["state"],
+        receive(&session, id, &updates, "outcome", 2)["report"]["state"],
         "completed"
     );
     let host = session.begin("trial", "R").unwrap();
@@ -60,6 +118,20 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
         let first = page(json!({"offset":0,"limit":1,"locate":0})).unwrap();
         assert_eq!(first["located"], 0);
         assert_eq!(first["rows"].as_array().unwrap().len(), 1);
+        let offered = match who {
+            Some(actor) => actor.tools().unwrap(),
+            None => session.window_commands(),
+        };
+        let mut query = result_instructions(&offered);
+        let start = page(query.clone()).unwrap();
+        assert_eq!(start["offset"], 0);
+        assert_eq!(start["total"], first["total"]);
+        assert!(!start["rows"].as_array().unwrap().is_empty());
+        query["filter"] = json!({"set":"case","entities":["anchor"],"family":"reaction"});
+        let reactions = page(query.clone()).unwrap();
+        query["filter"] =
+            json!({"case":"load_case:case","entities":["anchor"],"family":"reaction"});
+        assert_eq!(page(query).unwrap(), reactions);
         let array = |basis: Value, name: &str, at: u64| {
             command(
                 &session,
@@ -80,7 +152,25 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
             assert!(array(invalid, kind, 2).is_err());
         }
         let basis = json!({"ref_type":"load_case","ref_id":"case"});
+        let entry = reactions["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["row"]["metadata"]["component"] == "Mz")
+            .expect("Missing signed reaction on the anchor");
+        let row = &entry["row"];
+        assert_eq!(row["basis_ref"], basis);
+        let reading = array(row["basis_ref"].clone(), row["kind"].as_str().unwrap(), 2).unwrap();
+        assert!(reading["entries"].as_array().unwrap().contains(entry));
         assert!(array(basis.clone(), "unknown", 2).is_err());
+        let invalid_view = request(
+            json!({"solve":id,"revision":2,"kind":"unknown","basis":basis}),
+            2,
+        );
+        assert_eq!(
+            command(&session, who, "read_view_array", &invalid_view).unwrap_err(),
+            "Undeclared result kind unknown"
+        );
         assert!(array(basis.clone(), kind, 1).is_err());
         assert_eq!(
             array(basis, kind, 2).unwrap()["entries"]
@@ -89,6 +179,51 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
                 .len(),
             2
         );
+    }
+    let read = |name: &str, args: Value, at: u64| {
+        command(&session, None, name, &request(args, at)).unwrap()
+    };
+    let source = read("read_model", json!({}), 2);
+    let mut extra = construction()["arguments"]["changes"][0].clone();
+    extra["id"] = json!("later");
+    extra["arguments"]["target"] = json!("later");
+    extra["arguments"]["values"] = json!({"x":q(7.,"m"),"y":q(2.,"m"),"z":q(3.,"m")});
+    apply(&session, Some(&host), extra, 2).unwrap();
+    let open = read("read_model", json!({}), 3);
+    assert_ne!(open["geometry"]["points"], source["geometry"]["points"]);
+    for who in [None, Some(&host)] {
+        let view = |revision| {
+            command(
+                &session,
+                who,
+                "read_solved_view",
+                &request(json!({"solve":id,"revision":revision}), 3),
+            )
+        };
+        assert!(view(3).is_err());
+        let prior = view(2).unwrap();
+        assert_eq!(prior["current"], false);
+        assert_eq!(prior["geometry"], source["geometry"]);
+        assert_eq!(prior["document"], source["document"]);
+        assert_eq!(prior["state"], source["state"]);
+        let overlay = |revision| {
+            command(
+                &session,
+                who,
+                "read_view_array",
+                &request(
+                    json!({"solve":id,"revision":revision,"kind":kind,
+                "basis":{"ref_type":"load_case","ref_id":"case"}}),
+                    3,
+                ),
+            )
+        };
+        assert!(overlay(3).is_err());
+        let array = overlay(2).unwrap();
+        assert_eq!(array["current"], false);
+        assert_eq!(array["identity"]["state"], source["state"]);
+        assert_eq!(array["entries"].as_array().unwrap().len(), 2);
+        assert_eq!(read("read_model", json!({}), 3), open);
     }
 }
 
@@ -136,6 +271,16 @@ fn exercise_service(
             *id = json!("missing-record");
             refuses(absent);
         }
+    }
+    if matches!(name, "open_model" | "save_model") {
+        assert!(actor.is_none());
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert_eq!(refusal, "Use the window to choose a model file");
+        assert!(exercised.insert(name.to_owned()));
+        #[cfg(feature = "native-smoke")]
+        return session.native_smoke_document(name, &valid.to_string(), &|_| Ok(None)).unwrap();
+        #[cfg(not(feature = "native-smoke"))]
+        return Value::String(refusal);
     }
     if name == "save_result_table" {
         assert!(actor.is_none());
@@ -233,8 +378,8 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         let events = s.subscribe();
         let start = call("solve", json!({"mode":"sparse_interactive"}));
         let id = start["job_id"].as_str().unwrap();
-        assert_eq!(receive(&events, "progress", 2)["solve"], id);
-        let outcome = receive(&events, "outcome", 2);
+        assert_eq!(receive(&s, id, &events, "progress", 2)["solve"], id);
+        let outcome = receive(&s, id, &events, "outcome", 2);
         assert_eq!(outcome["report"]["state"], "completed");
         let pid = outcome["report"]["resource"]["worker_pid"]
             .as_u64()
@@ -284,6 +429,36 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(shown["total"], 1);
         assert_eq!(shown["rows"][0]["value"], page["rows"][0]["row"]["value"]);
         assert_eq!(shown["rows"][0]["cells"][7], "m");
+        let model = call("read_solved_view", json!({"solve":id,"revision":2}));
+        assert_eq!(model["current"], true);
+        assert_eq!(model["solve"], id);
+        assert_eq!(model["revision"], 2);
+        assert_eq!(model["state"], page["identity"]["state"]);
+        assert_eq!(model["document"], json!(snapshot.records()));
+        assert_eq!(model["geometry"]["revision"], 2);
+        let overlay = call(
+            "read_view_array",
+            json!({"solve":id,"revision":2,"basis":{"ref_type":"load_case","ref_id":"case"},"kind":kind}),
+        );
+        assert_eq!(overlay["current"], true);
+        assert_eq!(overlay["identity"], array["identity"]);
+        assert_eq!(overlay["quantity"], "Nodal displacement Y");
+        assert_eq!(overlay["combine"], "signed_component");
+        let entries = overlay["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        for (drawn, original) in entries.iter().zip(array["entries"].as_array().unwrap()) {
+            assert_eq!(drawn["row"], original["row"]);
+            assert_eq!(drawn["ordinal"], original["ordinal"]);
+            assert_eq!(drawn["si_unit"], "m");
+            if drawn["row"]["entity_ref"] == "tip" {
+                assert_eq!(drawn["shown"], "0.493647 mm");
+                assert_eq!(drawn["si_shown"], "0.000493647 m");
+                assert_eq!(
+                    drawn["si_value"],
+                    drawn["row"]["value"].as_f64().unwrap() * 0.001
+                );
+            }
+        }
         if automated {
             assert!(shown["selection"].is_null());
             assert!(!host.tools().unwrap().contains_key("save_result_table"));
@@ -317,6 +492,16 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
             assert_eq!(result["current"], false);
             assert_eq!(result["revision"], 2);
             assert_eq!(result["state"], original.state_id());
+            let solved_view = command(
+                &s,
+                who,
+                "read_solved_view",
+                &request(json!({"solve":id,"revision":2}), 4),
+            )
+            .unwrap();
+            assert_eq!(solved_view["current"], false);
+            assert_eq!(solved_view["document"], json!(original.records()));
+            assert_eq!(solved_view["geometry"], model["geometry"]);
         }
         assert_eq!(call("redo_change", step.clone())["model"], 5);
         assert_eq!(call("undo", json!({}))["model"], 6);
@@ -335,6 +520,13 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(discarded["current"], false);
         assert!(s.solved(id, 2).is_err());
         if !automated {
+            for action in ["open_model", "save_model"] {
+                let answer = call(action, json!({}));
+                #[cfg(feature = "native-smoke")]
+                assert_eq!(answer, Value::Null);
+                #[cfg(not(feature = "native-smoke"))]
+                assert_eq!(answer, "Use the window to choose a model file");
+            }
             assert_eq!(call("stop_request", json!(host.key()))["event"], "ended");
         }
 
@@ -353,10 +545,19 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
     }
 }
 
-fn receive(events: &mpsc::Receiver<Value>, kind: &str, revision: u64) -> Value {
-    let e = events.recv_timeout(Duration::from_secs(20)).unwrap();
+fn receive(
+    session: &Session<'_, ()>,
+    job: &str,
+    events: &mpsc::Receiver<Value>,
+    kind: &str,
+    revision: u64,
+) -> Value {
+    let e = wait_for_job(session, job, events, Duration::from_secs(20));
     assert_eq!(e["event"], kind, "{e}");
     assert_eq!(e["revision"], revision, "{e}");
+    if kind == "outcome" {
+        assert_eq!(e["report"]["state"], "completed", "{e}");
+    }
     e
 }
 
@@ -409,6 +610,19 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
             let session = start(&list, initial);
             let assistant = session.begin("trial", "R").unwrap();
             let actor = automatic.then_some(&assistant);
+            let offered = if automatic {
+                assistant.tools().unwrap()
+            } else {
+                session.window_commands()
+            };
+            let help = offered["solve"]["description"].as_str().unwrap();
+            for word in [mode, "job_id", "solve_status"] {
+                assert!(
+                    help.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                        .any(|token| token == word),
+                    "Missing {word} in solve instructions: {help}"
+                );
+            }
             let editor = command(&session, actor, "apply_changes", &construction()).unwrap();
             assert_eq!(editor["model"], 2);
             assert_eq!(editor["changes"].as_array().unwrap().len(), 6);
@@ -423,6 +637,19 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
                 .source;
             assert_eq!(source.pending, automatic);
             let events = session.subscribe();
+            let bad = request(json!({"mode":"static"}), revision);
+            let refusal = command(&session, actor, "solve", &bad).unwrap_err();
+            assert_eq!(
+                refusal,
+                "Unknown solver mode. Use sparse_interactive or dense_scrutiny."
+            );
+            assert!(
+                refusal
+                    .split_whitespace()
+                    .any(|name| name.trim_end_matches('.') == mode)
+            );
+            assert!(events.try_recv().is_err());
+            assert_eq!(session.current().0, revision);
             let start = command(
                 &session,
                 actor,
@@ -431,9 +658,9 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
             )
             .unwrap();
             let id = start["job_id"].as_str().unwrap();
-            let progress = receive(&events, "progress", revision);
+            let progress = receive(&session, id, &events, "progress", revision);
             assert_eq!(progress["solve"], id);
-            let event = receive(&events, "outcome", revision);
+            let event = receive(&session, id, &events, "outcome", revision);
             let report = &event["report"];
             assert_eq!(report["state"], "completed", "{report}");
             assert_eq!(report["job_id"], id);
@@ -447,7 +674,11 @@ fn the_worker_solves_the_model_built_by_either_layer_and_retains_the_solved_stat
             );
             assert_eq!(event["current"], true);
             let raw = session.solved(id, revision).unwrap();
-            assert_eq!(report["result_bytes"], raw.bytes(), "{mode} assistant={automatic}");
+            assert_eq!(
+                report["result_bytes"],
+                raw.bytes(),
+                "{mode} assistant={automatic}"
+            );
             assert!(raw.reserved() >= raw.bytes() as u64);
             let direct =
                 solve_straight_model(&model, PreviewSolverMode::from_wire(mode).unwrap()).unwrap();
@@ -554,8 +785,11 @@ fn change_the_open_load_after_the_child_has_taken_its_input() {
     let solve = request(json!({"mode":"dense_scrutiny"}), 2);
     let start = session.window("solve", &solve.to_string()).unwrap();
     let id = start["job_id"].as_str().unwrap();
-    receive(&events, "progress", 2);
-    assert_eq!(ready.recv_timeout(Duration::from_secs(10)).unwrap(), 2);
+    receive(&session, id, &events, "progress", 2);
+    assert_eq!(
+        wait_for_job(&session, id, &ready, Duration::from_secs(10)),
+        2
+    );
     let discard = request(json!({"solve":id,"revision":2}), 2);
     assert_eq!(
         session
@@ -573,7 +807,7 @@ fn change_the_open_load_after_the_child_has_taken_its_input() {
             name
         );
     }
-    let event = receive(&events, "outcome", 2);
+    let event = receive(&session, id, &events, "outcome", 2);
     assert_eq!(event["current"], false);
     let raw = session.solved(id, 2).unwrap();
     let direct = solve_straight_model(&model, PreviewSolverMode::DenseScrutiny).unwrap();
@@ -590,13 +824,18 @@ fn change_the_open_load_after_the_child_has_taken_its_input() {
         &request(json!({"mode":"dense_scrutiny"}), 3),
     )
     .unwrap();
-    receive(&events, "progress", 3);
-    assert_eq!(ready.recv_timeout(Duration::from_secs(10)).unwrap(), 3);
+    let newer_id = newer["job_id"].as_str().unwrap();
+    receive(&session, newer_id, &events, "progress", 3);
+    assert_eq!(
+        wait_for_job(&session, newer_id, &ready, Duration::from_secs(10)),
+        3
+    );
     release.send(()).unwrap();
-    assert_eq!(receive(&events, "outcome", 3)["current"], true);
-    let changed = session
-        .solved(newer["job_id"].as_str().unwrap(), 3)
-        .unwrap();
+    assert_eq!(
+        receive(&session, newer_id, &events, "outcome", 3)["current"],
+        true
+    );
+    let changed = session.solved(newer_id, 3).unwrap();
     signed(&read(&changed), -1.);
 }
 
@@ -845,8 +1084,8 @@ fn a_fifth_solve_needs_an_explicit_discard_of_one_completed_preview() {
             let events = s.subscribe();
             let receipt = solve(revision).unwrap();
             let id = receipt["job_id"].as_str().unwrap().to_owned();
-            assert_eq!(receive(&events, "progress", revision)["solve"], id);
-            let report = receive(&events, "outcome", revision);
+            assert_eq!(receive(&s, &id, &events, "progress", revision)["solve"], id);
+            let report = receive(&s, &id, &events, "outcome", revision);
             assert_eq!(report["report"]["job_id"], id);
             assert_eq!(report["report"]["result_available"], true);
             id
@@ -983,8 +1222,8 @@ fn each_history_action_alone_invalidates_a_fresh_solve_for_both_readers() {
             )
             .unwrap();
             let id = job["job_id"].as_str().unwrap();
-            assert_eq!(receive(&rx, "progress", at)["solve"], id);
-            let report = receive(&rx, "outcome", at);
+            assert_eq!(receive(&session, id, &rx, "progress", at)["solve"], id);
+            let report = receive(&session, id, &rx, "outcome", at);
             assert_eq!(report["report"]["state"], "completed");
             assert_eq!(report["report"]["job_id"], id);
             assert_eq!(report["current"], true);
@@ -1016,12 +1255,18 @@ fn each_history_action_alone_invalidates_a_fresh_solve_for_both_readers() {
                 }
             };
             check(true, at);
+            let earlier = currency::readings(&session, &host, id, at, before, action, true);
             let moved = command(&session, actor, action, &request(arguments, at)).unwrap();
             assert_eq!(moved["model"], at + 1);
             assert_eq!(moved["movement"]["steps"], json!([2]));
             assert_eq!(moved["movement"]["changes"], forward["changes"]);
             assert_eq!(session.current().1.stored(), after.stored());
             check(false, at + 1);
+            assert_eq!(
+                currency::readings(&session, &host, id, at, before, action, true),
+                earlier,
+                "Result data changed on {action}"
+            );
             let retained = session.solved(id, at).unwrap();
             assert!(Arc::ptr_eq(&retained, &bytes));
             assert_eq!(read(&retained), publication);

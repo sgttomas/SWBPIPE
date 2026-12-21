@@ -99,9 +99,10 @@ PKG-10 integrates the five-step path after DEL-03-01, DEL-05-01, DEL-05-02,
 DEL-05-03, DEL-07-01, DEL-06-04, DEL-10-01, DEL-10-09, DEL-10-06,
 DEL-10-10, DEL-10-02, DEL-10-03 and DEL-11-01 land (§16). In the real
 window the person opens DEL-06-04's invented properties-only model,
-showing material, section, corrosion allowance, pressure treatment and
-signed up axis. It supplies no geometry, restraint, case, load or new-model
-default. Enter the run and anchor in the layout table, then the case,
+showing material, section, corrosion allowance, pressure treatment,
+shear model and signed up axis. It supplies no geometry, restraint,
+case, load or new-model default. Enter the run and anchor in the
+layout table, then the case,
 explicit absence of pressure regions and force at the tip. Solve on the
 exact route. Check tip deflection and signed anchor force and moment
 against hand calculations in model axes, in the table and 3D. Save and

@@ -1,4 +1,4 @@
-//! Test-only main-window driver, queued choices and interim scripted access.
+//! Test-only main-window driver, queued choices and calls through the installed client.
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -619,31 +619,13 @@ pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     })
 }
 
-#[derive(Default)]
-pub(crate) struct Scripted(pub Mutex<Option<crate::Assistant<'static,()>>>);
-
-#[tauri::command]
-pub fn native_smoke_assistant(
-    app:AppHandle, session:String, request:String, name:String, input:String,
-)->Result<Value,String>{
-    let scripted=app.state::<Scripted>();
-    let mut active=scripted.0.lock().unwrap();
-    if name=="begin"{
-        let handle=app.state::<crate::Desktop>().begin(&session,&request)?;
-        let reply=crate::wire::value(handle.key());
-        *active=Some(handle);
-        return Ok(reply);
-    }
-    let handle=active.as_ref().ok_or("Start the scripted request first")?;
-    if handle.key().session!=session||handle.key().request!=request{
-        return Err("The script targets another request".into());
-    }
-    if name=="finish"{
-        let result=handle.end(&input)?;
-        *active=None;
-        return Ok(result);
-    }
-    handle.call(&name,&input)
+#[cfg(feature = "native-smoke")]
+#[tauri::command(async)]
+pub fn native_smoke_tool(
+    session: tauri::State<'_, crate::Desktop>,
+    calls: Vec<(String, String)>,
+) -> Result<Vec<Value>, String> {
+    session.scripted_turn(calls)
 }
 
 pub(crate) fn close_display<R: Runtime>(
@@ -671,5 +653,63 @@ fn no_scripted_answer_preserves_the_native_dialog() {
     assert!(std::ptr::fn_addr_eq(choose_display(original, None), original));
     for supplied in [true, false] {
         assert!(!std::ptr::fn_addr_eq(choose_display(original, Some(supplied)), original));
+    }
+}
+
+#[test]
+fn queued_model_files_respect_the_discard_answer() {
+    use crate::services::{DocumentFile, Implementation};
+    use tauri::test::{mock_builder,mock_context,noop_assets};
+    const MARKER: &str = "SWBPIPE_TEST_MODEL_CHOICE";
+    if let Some(expected) = std::env::var_os(MARKER) {
+        let app = mock_builder().manage(SmokeState::default()).build(mock_context(noop_assets())).unwrap();
+        let list = crate::Capabilities::installed().unwrap();
+        let choose = |unsaved: Option<bool>| {
+            let name = if unsaved.is_some() { "open_model" } else { "save_model" };
+            match list.implementations[name].implementation {
+                Implementation::Document(DocumentFile::Replace(dialog, _)) =>
+                    crate::command_webview::source(app.handle(), dialog, unsaved.unwrap()),
+                Implementation::Document(DocumentFile::Persist(dialog, _)) =>
+                    crate::command_webview::choose(app.handle(), dialog, |_| panic!("unplanned destination")),
+                _ => panic!("missing document handler"),
+            }
+        };
+        if expected == "empty" {
+            let _ = choose(None);
+            panic!("strict mode allowed an unanswered chooser");
+        }
+        let state = app.state::<SmokeState>();
+        let path = std::env::temp_dir().join("queued model.json");
+        for choice in [None, Some(false), Some(true)] {
+            state.chosen.lock().unwrap().push_back(path.clone());
+            let chosen=choose(choice);
+            if choice == Some(true) {
+                if expected == "missing" {
+                    assert_eq!(chosen.unwrap_err(),"SWBPIPE_NATIVE_SMOKE_PLAN unset");
+                } else {
+                    assert_eq!(chosen.unwrap(),(expected=="yes").then(||path.clone()));
+                }
+            } else {
+                assert_eq!(chosen.unwrap(),Some(path.clone()));
+            }
+            assert!(state.chosen.lock().unwrap().is_empty());
+        }
+        println!("Confirmed queued model choices");
+        return;
+    }
+    for (expected,plan) in [("empty", None),("missing",None),("yes",Some(r#"{"discard":true}"#)),("no",Some(r#"{"discard":false}"#))] {
+        let mut command=std::process::Command::new(std::env::current_exe().unwrap());
+        command.env_clear().env(MARKER,expected).args(["--exact","native_smoke::queued_model_files_respect_the_discard_answer","--nocapture"]);
+        if let Some(plan)=plan {command.env("SWBPIPE_NATIVE_SMOKE_PLAN",plan);}
+        if expected == "empty" {
+            let output = command.env(STRICT_CHOOSER_ENV, STRICT_CHOOSER_VALUE).output().unwrap();
+            assert_eq!(output.status.code(), Some(86));
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains("strict chooser: Save model was asked with no answer queued"), "{error}");
+            continue;
+        }
+        let output=command.output().unwrap();
+        assert!(output.status.success(),"{:?}", String::from_utf8_lossy(&output.stderr));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("Confirmed queued model choices"));
     }
 }

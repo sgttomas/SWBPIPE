@@ -1,0 +1,12 @@
+{
+  "checks": [
+    {
+      "id": "model-file-scenario",
+      "argv": ["node", "product/window/shell/src/features/model-file/checkScenario.mjs"],
+      "inputs": [
+        "product/window/shell/src/features/model-file/checkScenario.mjs",
+        "product/checks/real-window/steps/DEL-06-04/properties.json"
+      ]
+    }
+  ]
+}

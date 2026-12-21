@@ -38,11 +38,11 @@ fn solve(session: &Session<'_, ()>, revision: u64) -> String {
         .unwrap()
         .to_owned();
     for name in ["progress", "outcome"] {
-        let event = events.recv_timeout(Duration::from_secs(15)).unwrap();
+        let event = wait_for_job(session, &id, &events, Duration::from_secs(15));
         assert_eq!(event["event"], name);
         assert_eq!(event["revision"], revision);
         if name == "outcome" {
-            assert_eq!(event["report"]["state"], "completed");
+            assert_eq!(event["report"]["state"], "completed", "{event}");
             assert_eq!(event["report"]["job_id"], id);
         }
     }

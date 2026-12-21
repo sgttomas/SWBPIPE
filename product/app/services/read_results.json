@@ -1,6 +1,6 @@
 {
   "name": "read_results",
-  "description": "Read the outcome at the solved revision.",
+  "description": "Read the solve outcome and result availability at the solved revision. Use read_result_page for individual values.",
   "handler": "result",
   "layers": [
     "window",

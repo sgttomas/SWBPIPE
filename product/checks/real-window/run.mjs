@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { callTool } from "./client.mjs";
+import { hasEngineCheck } from "./engine-action.mjs";
 import { choices, validateChoice } from "./choices.mjs";
 import { judgedLaunch } from "./judged-launch.mjs";
 import { createThrowawayHome } from "./launch-env.mjs";
@@ -19,6 +20,8 @@ export const ROOT = path.resolve(HERE, "../../..");
 const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
+const PRODUCT_INVENTORIES = new Set(["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape",
+  "drawing reactions", "drawing peak"]);
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
@@ -43,11 +46,52 @@ export function discover(stepsDir) {
         steps.some(step => step.solve || step.call || step.choose || step.restart || step.click === "Solve"))) {
         throw Error(`${file}: supplied results require a separate reader trial`);
       }
-      files.push({ piece: piece.name, file, target, setup, supplied, steps });
+      const plan = { piece: piece.name, file, target, setup, supplied, steps };
+      if (Object.hasOwn(document, "inspections")) {
+        const entries = document.inspections;
+        if (target !== "product" || !entries || typeof entries !== "object" || Array.isArray(entries)
+          || !Object.keys(entries).length || supplied !== undefined) throw Error(file + ": invalid inspections");
+        for (const [id, steps] of Object.entries(entries)) {
+          if (!/^[a-z][a-z0-9-]*$/.test(id)) throw Error(file + ": invalid inspection name");
+          inspectionSteps(file + " " + id, steps);
+        }
+        plan.inspections = entries;
+      }
+      files.push(plan);
     }
   }
   if (!files.length) throw new Error("no step files");
   return files;
+}
+
+function inspectionSteps(file, steps) {
+  validSteps(file, { window: "product", steps });
+  if (steps.some(s => s.restart || s.call || s.choose || s.requirements.length || s.items.length)) {
+    throw Error(file + ": a separate inspection cannot use a file, tool, restart or coverage claim");
+  }
+  return steps;
+}
+
+/** Drive the extra observations of a disposable build separately from ordinary coverage. */
+export async function inspectProduct({ app, driver, stage, head, pids, reportPath, inspections, id }) {
+  if (!Object.hasOwn(inspections, id)) throw Error("Missing inspection " + id);
+  const steps = inspectionSteps(id, inspections[id]);
+  const plan = { nonce: newNonce(), head, launch: pids.size + 1, window: "product", discard: true,
+    ending: "quit", inspection: id, steps: steps.map(actionOf) };
+  const { report, pid, failures, stderr } = await judgedLaunch({
+    app, driver, plan, ...createThrowawayHome(stage), reportPath,
+  });
+  if (failures.length) throw Error(id + " " + failures.join(", ") + "\n" + stderr);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pids.has(pid)) throw Error(id + ": expected a fresh launch");
+  pids.add(pid);
+  const reasons = productFailures(plan, report, pid);
+  if (reasons.length) throw Error(id + " " + reasons.join(", "));
+  challenge(plan, report, pid);
+  for (const [i, step] of steps.entries()) {
+    const result = judgeRead(step, report.steps[i], pid, failures);
+    if (!result.passed || result.falsified !== "failed") throw Error(id + " " + step.id + " " + result.reason);
+  }
+  return report;
 }
 
 function validSteps(file, document) {
@@ -71,7 +115,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "toolCheck", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -83,7 +127,10 @@ function validSteps(file, document) {
         || !Number.isSafeInteger(step.call?.arguments?.expected?.model))) {
       throw Error(`${file} ${step.id}: the client needs a named tool and request`);
     }
-    if (Object.hasOwn(step, "solve") && (!nonempty(step.click) ||
+    if (product && (step.call || Object.hasOwn(step, "toolCheck")) && !hasEngineCheck(step)) {
+      throw Error(`${file} ${step.id}: the Engine call needs a result check`);
+    }
+    if (Object.hasOwn(step, "solve") && ((!nonempty(step.click) && step.toolCheck?.effect !== "solve") ||
       !["revision", "job", "progress", "outcome"].every(key => nonempty(step.solve?.[key])))) {
       throw Error(`${file} ${step.id}: a solve observation needs its control and labels`);
     }
@@ -106,7 +153,8 @@ function validSteps(file, document) {
       }
     }
     if (step.read !== undefined) {
-      if (!nonempty(step.read) && !(INVENTORIES.has(step.read?.list) && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
+      const inventory = INVENTORIES.has(step.read?.list) || (product && PRODUCT_INVENTORIES.has(step.read?.list));
+      if (!nonempty(step.read) && !(inventory && Object.keys(step.read).length === 1 && Array.isArray(step.expect))) {
         throw new Error(`${file} ${step.id}: expected a label or a window list with an expected array`);
       }
       observedSince = true;
@@ -254,8 +302,10 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
               reportPath: path.join(runDir, `report-${number}.json`), ...(limitMs ? { limitMs } : {}) });
             ({ pid, failures, report } = outcome);
             if (build) {
-              failures = [...failures, ...productFailures(plan, report, pid)];
-              if (!failures.length) challenge(plan, report, pid);
+              const checked = {...plan, steps: plan.steps.map((action, i) =>
+                ({...action, toolCheck: planned.steps[i].toolCheck}))};
+              failures = [...failures, ...productFailures(checked, report, pid)];
+              if (!failures.length) challenge(checked, report, pid);
             }
             if (pid !== null && seen.has(pid)) failures = [...failures, `LAUNCH-PROCESS-REUSED: process ${pid} served an earlier launch`];
             if (pid !== null) seen.add(pid);

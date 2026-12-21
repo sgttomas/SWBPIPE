@@ -1,11 +1,14 @@
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { RunSheet } from "@swbpipe/tables";
+import { Viewport } from "@swbpipe/view3d";
 import { Commands } from "./Commands.js";
 import { registerPanels, type Panel } from "./panels.js";
-import type { Geometry, Session } from "./session.js";
+import { revisions, type Geometry, type Revisions, type Session, type Snapshot } from "./session.js";
 import { EntityContextMenu, type RecordKey } from "./features/workspace/contextMenu/EntityContextMenu.js";
 import { type ContextMenuEntry, type ContextMenuRequest } from "./features/workspace/contextMenu/ContextMenu.js";
 
 type Menu = Readonly<{ key: RecordKey; request: ContextMenuRequest; entries: readonly ContextMenuEntry[] }>;
+type OpenPanel = { panel: Panel; solve?: string; updated?: string };
 type SurfaceProps = Readonly<{
   geometry?: Geometry;
   selected?: RecordKey;
@@ -20,15 +23,28 @@ export type Surface = Readonly<{
 
 export type Surfaces = Readonly<{ viewport: Surface; table: Surface }>;
 
-function View({ geometry }: Pick<SurfaceProps, "geometry">) {
+function View({session, snapshot, menu}: {session:Session; snapshot:Snapshot; menu:SurfaceProps["menu"]}) {
+  const [selected,select] = useState<RecordKey>();
+  const revision=snapshot.view?.revision;
+  const editable=session.offered.has("apply_changes") && session.offered.has("convert_quantities");
+  if (revision && editable) {
+    const previews=snapshot.runs.filter(run=>run.outcome?.report.result_available)
+      .map(run=>({solve:run.id,revision:run.revision,name:run.previewName}));
+    return <Viewport host={session} revision={revision} previews={previews}
+      selected={selected} onSelect={select} menu={menu}/>;
+  }
   return <div className="empty-view">
-    <strong>{geometry ? geometry.points.length : 0} nodes</strong>
-    <span>3D view pending</span>
+    <strong>{snapshot.view ? snapshot.view.geometry.points.length : 0} nodes</strong>
+    <span>Drawing unavailable in this session</span>
   </div>;
 }
 
-function Table() {
-  return <div className="empty-table">Layout entry pending</div>;
+function Table({session,revision,menu}: {session:Session;revision?:number;menu:SurfaceProps["menu"]}) {
+  const [selected,select] = useState<RecordKey>();
+  const unavailable = <div className="empty-table">Layout entry unavailable</div>;
+  if (!revision) return unavailable;
+  if (!session.offered.has("convert_quantities") || !session.offered.has("apply_changes")) return unavailable;
+  return <RunSheet host={session} revision={revision} selected={selected} onSelect={select} menu={menu}/>;
 }
 
 export function Window({ session, additions, surfaces }: {
@@ -36,19 +52,39 @@ export function Window({ session, additions, surfaces }: {
 }) {
   const { registry, directCommands } = useMemo(() => registerPanels(additions), [additions]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const [active, setActive] = useState<Panel>();
+  const [shown, show] = useState<OpenPanel>();
+  const input = useRef<Revisions | null>(null);
+  const active = shown?.panel;
   const [choosing, setChoosing] = useState(false);
   const [menu, setMenu] = useState<Menu>();
-  const close = () => {
+  function open(panel?: Panel, solve?: string) {
+    input.current = null;
     setChoosing(false);
-    setActive(undefined);
-  };
+    show(panel && { panel, solve });
+  }
+  const close = () => open();
+  const solveActions = [...registry.values()].flatMap(panel => {
+    const label = panel.solveAction?.(session);
+    return label ? [{ id: panel.id, label, open: (solve: string) => open(panel, solve) }] : [];
+  });
   useLayoutEffect(() => {
     let before = session.snapshot();
     return session.subscribe(() => {
       const after = session.snapshot();
+      if (before.openedAt !== after.openedAt) {
+        input.current = null;
+        show(current => current && { panel: current.panel });
+      }
       for (const candidate of registry.values()) {
-        if (candidate.reveal?.(before, after)) setActive(candidate);
+        if (!candidate.reveal?.(before, after)) continue;
+        // Why: An event can arrive after the person has started typing or moved on from a running job.
+        const editing = input.current && input.current.model === revisions(after).model;
+        const progress = before.runs !== after.runs && before.runs.length === after.runs.length;
+        show(current => {
+          if (current?.panel.id === candidate.id) return current;
+          if (current && (editing || progress)) return { ...current, updated: candidate.title };
+          return { panel: candidate };
+        });
       }
       if (before.view !== after.view) setMenu(undefined);
       before = after;
@@ -73,32 +109,31 @@ export function Window({ session, additions, surfaces }: {
         </button>
         {choosing && <div className="panel-picker">
           {[...registry.values()].map(panel => <button type="button" key={panel.id} aria-pressed={panel.id === active?.id}
-            title={panel.example} onClick={() => {
-              setActive(panel === active ? undefined : panel);
-              setChoosing(false);
-            }}>{panel.title}</button>)}
+            title={panel.example} onClick={() => open(panel === active ? undefined : panel)}>{panel.title}</button>)}
         </div>}
       </nav>
       <Commands key={session.windowKey} session={session} directCommands={directCommands} />
     </header>
-    <div className="work">
+    <div className="work" key={session.windowKey + "/" + (snapshot.openedAt ?? 0)}>
       <div className="surfaces">
         <section className="viewport" aria-label="3D view">
           <h2>3D view</h2>
           {viewport ? <viewport.content {...props} selected={viewport.selected} select={viewport.select} /> :
-            <View geometry={props.geometry} />}
+            <View session={session} snapshot={snapshot} menu={setMenu} />}
         </section>
         <section className="layout" aria-label="Layout table">
           <h2>Layout table</h2>
-          {table ? <table.content {...props} selected={table.selected} select={table.select} /> : <Table />}
+          {table ? <table.content {...props} selected={table.selected} select={table.select} /> :
+            <Table session={session} revision={snapshot.view?.revision} menu={setMenu}/>}
         </section>
       </div>
-      {active && <aside aria-label={active.title}>
+      {active && <aside aria-label={active.title} onChangeCapture={() => { input.current = revisions(snapshot); }}>
         <div className="panel-heading"><h2>{active.title}</h2>
           <button type="button" className="close" aria-label="Close panel" onClick={close}>×</button>
         </div>
         <div className="panel-body">
-          <active.content key={active.id} snapshot={snapshot} session={session} close={close} />
+          <active.content key={active.id} snapshot={snapshot} session={session} close={close}
+            initialSolve={shown.solve} solveActions={solveActions} />
         </div>
       </aside>}
     </div>
@@ -106,6 +141,7 @@ export function Window({ session, additions, surfaces }: {
       <span className="session-indicator" />Native session
       <span id="revision-label">Revision</span>
       <strong aria-labelledby="revision-label">{snapshot.view ? snapshot.view.revision : "Unavailable"}</strong>
+      {shown?.updated && <span role="status">{shown.updated} updated</span>}
     </footer>
     {menu && <EntityContextMenu target={menu.key} env={{ entries: () => menu.entries }} request={menu.request}
       onClose={() => setMenu(undefined)} />}

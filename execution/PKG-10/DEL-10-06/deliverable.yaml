@@ -4,6 +4,7 @@ code_paths:
   - product/checks/shell_history.py
   - product/checks/shell_extensions.py
   - product/checks/shell_surfaces.tsx
+  - product/checks/shell_pair.js
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-10-06/**
 needs:
@@ -113,7 +114,11 @@ needs:
       row by row and each entered row puts in the model the native side
       holds an element of its kind joining the node before to that row's
       node, at the position of the node before plus the offset (DEL-10-02:
-      AC-001, AC-002). This piece's VER-001 types a run of two rows and then
+      AC-001, AC-002). The shell hosts MOD-24 at its declared entry once
+      the revision, unit conversion and direct editing are available.
+      DEL-10-06 checks the opening controls and native calls with this
+      table mounted, including when other panels and commands are added.
+      This piece's VER-001 types a run of two rows and then
       a third into the layout table and checks after each that the view
       shows the elements typed so far. VER-006 exercises menu and style inputs
       and checks selection keys in both directions.

@@ -221,9 +221,43 @@ def observe(work, programs):
             observe_workers(work, command, programs["swbpipe-app"])
 
 
+def add_document_trials(source):
+    app = source / "product/app"
+    replacements = {
+        "replace_document": """
+DocumentFile::Replace(SourceDialog {
+    title: "Open a sample", filter: "Sample", extension: "txt",
+    warning: "Discard changes?", message: "This replaces the sample.", unavailable: "Choose in the window",
+}, |path| {
+    let saved = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    if saved != crate::blank().state_id() { return Err("Invalid sample".into()); }
+    Ok(Opened { snapshot: Snapshot { model: crate::blank() }, receipt: Receipt::new() })
+})""",
+        "persist_document": """
+DocumentFile::Persist(Dialog {
+    title: "Save a sample", file: "sample.txt", filter: "Sample", extension: "txt",
+    unavailable: "Choose in the window",
+}, |path, snapshot| {
+    std::fs::write(path, snapshot.model.state_id()).map_err(|e| e.to_string())?;
+    Ok(Receipt::new())
+})""",
+    }
+    for handler, body in replacements.items():
+        name = "sample_" + handler
+        service = dict(name=name, description="Local document trial", layers=["window"], arguments={}, handler=handler)
+        (app / "services" / (name + ".json")).write_text(json.dumps(service))
+        (app / "src/services" / (name + ".rs")).write_text("""
+use super::*;
+inventory::submit! {
+    Registration { module: module_path!(), implementation: Implementation::Document(ACTION), integers: &[] }
+}
+""".replace("ACTION", body))
+
+
 def observe_chooser(source, work):
     from . import native_examples
 
+    add_document_trials(source)
     sample = native_examples.additions(source)["sample_beta"]
     for path, data in sample:
         if path.stem == "sample_save":
@@ -259,7 +293,40 @@ fn only_a_person_can_choose_the_destination() {
     assert!(!path.exists());
     assert_eq!(session.window_with_chooser(name, &call(7), &choose).unwrap(), json!({"saved":7}));
     assert_eq!(count.get(), 1);
-    assert_eq!(std::fs::read_to_string(path).unwrap(), "row 7 at 1");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "row 7 at 1");
+
+    let open = "sample_replace_document";
+    let write = "sample_persist_document";
+    let args = json!({"id":"trial","request":"R","expected":{"model":1},"arguments":{}}).to_string();
+    for method in [open, write] {
+        assert!(session.opens_file_dialog(method));
+        assert!(!actor.tools().unwrap().contains_key(method));
+        assert!(actor.call(method, &args).unwrap_err().contains("Unknown or unavailable"));
+        assert_eq!(session.window(method, &args).unwrap_err(), "Choose in the window");
+        assert_eq!(session.window_with_chooser(method, &args, &choose).unwrap_err(), "Expected an export choice");
+        assert_eq!(session.window_with_dialog(method, &args, &|_| Ok(None)).unwrap(), Value::Null);
+    }
+    let model = path.with_file_name("sample.txt");
+    let revision = session.acknowledged(crate::Work::Model).unwrap();
+    let saved = session.window_with_dialog(write, &args, &|prompt| {
+        assert!(matches!(prompt, Prompt::Save(_)));
+        assert!(session.window_with_chooser(name, &call(7), &choose).unwrap_err().contains("in progress"));
+        Ok(Some(model.clone()))
+    }).unwrap();
+    assert_eq!(saved["revision"], 1);
+    assert!(!session.unsaved().contains_key(&crate::Work::Model));
+    assert_eq!(std::fs::read_to_string(&model).unwrap(), session.current().1.state_id());
+    assert!(session.acknowledged(crate::Work::Model).unwrap() > revision);
+    assert_eq!(session.window_with_dialog(open, &args, &|_| Ok(Some(path.clone()))).unwrap_err(), "Invalid sample");
+    assert!(actor.tools().is_ok());
+    let opened = session.window_with_dialog(open, &args, &|prompt| {
+        assert!(matches!(prompt, Prompt::Open { unsaved: true, .. }));
+        Ok(Some(model.clone()))
+    }).unwrap();
+    assert_eq!(opened["revision"], 2);
+    assert!(actor.tools().is_err());
+    assert!(session.unsaved().is_empty());
+    assert_eq!(count.get(), 1);
 }
 """)
     program = build(source, work)["swbpipe_app"]
@@ -268,8 +335,8 @@ fn only_a_person_can_choose_the_destination() {
     if tested(output, test):
         raise ValueError("Unexpected worker during chooser observation")
     written = read_trace(trace, home)
-    if written != [home / "chosen.txt"] or written[0].read_text() != "row 7 at 1":
-        raise ValueError(f"Expected just the chosen file, observed {written}")
+    if written != [home / "chosen.txt", home / "sample.txt"] or written[0].read_text() != "row 7 at 1":
+        raise ValueError(f"Expected exactly the table and snapshot destinations, observed {written}")
 
 
 def main():

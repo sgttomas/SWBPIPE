@@ -1,5 +1,8 @@
 //! One projection supplies both the displayed table and its native CSV stream.
-use super::{frame::Field, query::axes_label, Column, Held, Identity, Query};
+use super::{
+    frame::Field, query::axes_label, Basis, Column, Combination, Held, Identity, Place, Published,
+    Query, Row, Unit,
+};
 use open_pipe_stress_units::{
     canonical_unit, convert_for_dimension, unit_by_symbol, Dimension, UnitError,
 };
@@ -60,6 +63,26 @@ pub struct TablePage<'a> {
     pub located: Option<usize>,
     pub columns: [Header; WIDTH],
     pub rows: Vec<TableRow>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ViewArray<'a> {
+    pub identity: &'a Identity,
+    pub quantity: &'a str,
+    pub sign: &'a str,
+    pub place: Place,
+    pub combine: Combination,
+    pub entries: Vec<ViewEntry>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ViewEntry {
+    #[serde(flatten)]
+    pub source: Published,
+    pub shown: Option<String>,
+    pub si_value: Option<f64>,
+    pub si_unit: String,
+    pub si_shown: Option<String>,
 }
 
 fn rounded(value: f64) -> String {
@@ -138,12 +161,45 @@ impl Held {
             .map_or(unit, |id| id.definition().symbol))
     }
 
+    fn amount_in<'a>(
+        row: &'a Row,
+        unit: &Unit,
+        units: DisplayUnits,
+    ) -> Result<(Option<f64>, &'a str), String> {
+        match (units, unit.physical()) {
+            (DisplayUnits::Si, Some(dimension)) => si_reading(row.value, dimension, &row.unit),
+            _ => Ok((row.value, row.unit.as_str())),
+        }
+    }
+
+    pub fn view_array(&self, basis: &Basis, kind: &str) -> Result<ViewArray<'_>, String> {
+        let (definition, entries) = self.project_array(basis, kind, |source, unit| {
+            let row = &source.row;
+            let (si_value, si_unit) = Self::amount_in(row, unit, DisplayUnits::Si)?;
+            let shown = row.value.map(|v| format!("{} {}", rounded(v), row.unit));
+            let si_shown = si_value.map(|v| format!("{} {si_unit}", rounded(v)));
+            Ok(ViewEntry {
+                shown,
+                si_value,
+                si_unit: si_unit.to_owned(),
+                si_shown,
+                source,
+            })
+        })?;
+        Ok(ViewArray {
+            identity: &self.identity,
+            quantity: &definition.label,
+            sign: &definition.sign,
+            place: definition.place,
+            combine: definition.combine,
+            entries,
+        })
+    }
+
     fn display_row(&self, ordinal: usize, units: DisplayUnits) -> Result<TableRow, String> {
         let (row, definition, unit) = self.checked_row(ordinal)?;
-        let (value, symbol) = match (units, unit.physical()) {
-            (DisplayUnits::Si, Some(dimension)) => si_reading(row.value, dimension, &row.unit)?,
-            _ => (row.value, row.unit.as_str()),
-        };
+        let (value, symbol) = Self::amount_in(&row, unit, units)?;
+        let symbol = symbol.to_owned();
         let source = row
             .value
             .map(|n| format!("{n} {}", row.unit))
@@ -177,7 +233,7 @@ impl Held {
                 text_label(axes_label(axes).to_owned()),
                 text_label(component),
                 value.map(rounded).unwrap_or_default(),
-                text_label(symbol.to_owned()),
+                text_label(symbol),
                 source,
                 text_label(row.kind),
                 text_label(row.id),

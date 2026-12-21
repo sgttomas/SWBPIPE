@@ -3,6 +3,50 @@ type Capabilities = SWBPIPE.WindowCapabilities;
 
 export type Invoke = (command: string, original: Uint8Array) => Promise<unknown>;
 export type Send = (source: string) => Promise<unknown>;
+export type SelectionKey = Readonly<{kind: string; id: string}>;
+export type NativePoint = Readonly<{id: string; metres: readonly (number|null)[]}>;
+export type NativeConnection = SelectionKey & Readonly<{nodes: Readonly<Record<string,string>>}>;
+export type NativeGeometry = Readonly<{
+  revision: number;
+  points: readonly NativePoint[];
+  ends: readonly NativePoint[];
+  connections: readonly NativeConnection[];
+}>;
+export type NativeRecord = SelectionKey & Readonly<{
+  fields: Readonly<Record<string, Readonly<{entered?: Readonly<{value: unknown}>}>>>;
+}>;
+export type NativeModelView = Readonly<{
+  revision: number;
+  state: string;
+  geometry: NativeGeometry;
+  document: Readonly<{project: NativeRecord; records: readonly NativeRecord[]}>;
+}>;
+export type SolveIdentity = Readonly<{solve: string; state: string; revision: number}>;
+export type SolvedView = NativeModelView & SolveIdentity & Readonly<{current: boolean}>;
+export type ResultBasis = Readonly<{ref_type: string; ref_id: string}>;
+export type ViewReading = Readonly<{
+  ordinal: number;
+  shown: string | null;
+  si_value: number | null;
+  si_unit: string;
+  si_shown: string | null;
+  row: Readonly<{
+    id: string; kind: string; entity_ref: string; basis_ref: ResultBasis;
+    value: number | null; unit: string; source_result_refs?: readonly string[];
+    metadata?: Readonly<{
+      component: string; coordinate_system: string; location: string; basis: string; sign_convention: string;
+    }>;
+  }>;
+}>;
+export type ViewArray = Readonly<{
+  identity: SolveIdentity;
+  current: boolean;
+  quantity: string;
+  sign: string;
+  place: string;
+  combine: "signed_component" | "magnitude" | "recover_at_station" | "state" | "separate";
+  entries: readonly ViewReading[];
+}>;
 type Methods = { readonly [K in keyof Capabilities]: Send };
 
 type Listen = (name: string, handler: (event: { payload: unknown }) => void,

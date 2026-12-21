@@ -2,6 +2,8 @@ id: DEL-01-04
 name: Real-window test runner
 code_paths:
   - product/checks/real-window/**
+  - product/checks/native_launch.mjs
+  - product/checks/native_trial.mjs
 needs:
   - from: DEL-01-07
     condition: >-

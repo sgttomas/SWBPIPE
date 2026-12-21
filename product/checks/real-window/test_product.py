@@ -2,6 +2,7 @@ from copy import deepcopy
 from importlib import import_module
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -14,6 +15,160 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_the_engine_start_receipt_names_the_visible_job(self):
+        input = dict(request="build", id="queue", expected=dict(model=3), arguments=dict(mode="sparse_interactive"))
+        call = dict(via="engine", tool="solve", arguments=input)
+        step = dict(call=call, solve={}, toolCheck=dict(effect="solve", fields=dict(state="queued")))
+        key = dict(session="window", request="build", sequence=1)
+        view = dict(revision=3, state="b"*64)
+        result = dict(job_id="job", state="queued", revision=3, resource=dict(received=False))
+        tool = dict(route="engine", name="solve", key=key, started=key, ended=key, input=input, before=view,
+                    after=view, visible=view, refusal=None, events=[], result=result)
+        status = dict(id="job", revision=3, current=True, phase="completed")
+        native = dict(status, solved=3, worker=45, available=True, status=status,
+                      progress=[dict(revision=3, state="queued")])
+        solve = dict(job="job", native=native, revision="3", outcome="Completed", progress=["Queued"],
+                     panel="Job job\nQueued\nOutcome for job\nCompleted")
+        action = dict(id="run", tool=tool, solve=solve)
+        def check(row):
+            launch = dict(pid=40, file="engine", actions=[row], identity=dict(capabilities=["solve"]))
+            reader.check_actions(launch, {("engine", "run"):step}, False, None, {})
+        check(action)
+        with self.assertRaises(ValueError):
+            reader.engine_action.check(step, tool, "job", 0, solve=solve)
+        for field, value in [("job_id", "other"), ("revision", 2), ("resource", dict(received=0))]:
+            bad = deepcopy(action)
+            bad["tool"]["result"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check(bad)
+        bad = deepcopy(action)
+        bad["solve"]["native"]["progress"][0]["state"] = "running"
+        bad["solve"]["progress"] = ["Running"]
+        with self.assertRaises(ValueError):
+            check(bad)
+
+    def test_the_table_and_an_engine_read_on_the_same_revision_must_name_the_same_solve(self):
+        query = dict(request="read", id="array", expected=dict(model=3), arguments=dict(solve="@last", revision=3))
+        call = dict(via="engine", tool="read_view_array", arguments=query)
+        step = dict(call=call, read="Shown value", toolCheck=dict(effect="read", fields=dict(current=True)))
+        key = dict(session="window", request="read", sequence=2)
+        view = dict(revision=3, state="b"*64)
+        sent = dict(query, arguments=dict(solve="second", revision=3))
+        result = dict(current=True, identity=dict(view, solve="second"))
+        tool = dict(route="engine", name=call["tool"], key=key, started=key, ended=key, input=sent, before=view,
+                    after=view, visible=view, refusal=None, events=[], result=result, tableJob="second")
+        self.assertEqual(reader.engine_action.check(step, tool, "second", 1), 2)
+        for job in ("first", None):
+            with self.subTest(job=job), self.assertRaises(ValueError):
+                reader.engine_action.check(step, dict(tool, tableJob=job), "second", 1)
+        with self.assertRaises(ValueError):
+            reader.engine_action.check(step, tool, "first", 1)
+        result["identity"]["solve"] = "first"
+        with self.assertRaises(ValueError):
+            reader.engine_action.check(step, tool, "second", 1)
+
+    def test_frame_capture_replaces_the_image_when_results_are_withdrawn(self):
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder)
+            source = product / "window/view3d/src/display.ts"
+            source.parent.mkdir(parents=True)
+            source.write_text("""
+                import assert from "node:assert/strict";
+                const THREE = {
+                  Matrix4: class {
+                    position = 0;
+                    premultiply(world) { this.position += world; }
+                    toArray() { return [this.position]; }
+                  },
+                  Color: class { getHex() { return 0; } },
+                  Vector3: class {
+                    fromBufferAttribute(points,i) { this.x=points.at(i); return this; }
+                    applyMatrix4(world) { this.x+=world; return this; }
+                    toArray() { return [this.x,0,0]; }
+                  },
+                  LineSegments: class {
+                    name = "support-attachment";
+                    matrixWorld = 7;
+                    material = {visible:true, colorWrite:true, opacity:1};
+                    geometry = {
+                      getAttribute(name) {
+                        assert.equal(name,"position");
+                        return {count:4,at:i=>[0,1,2,3][i]};
+                      },
+                      drawRange:{start:2,count:2}
+                    };
+                  },
+                  InstancedMesh: class {
+                    count = 1;
+                    matrixWorld = 3;
+                    geometry = {drawRange:{count:Infinity}};
+                    material = {visible:true, colorWrite:true, opacity:.2, transparent:true, depthWrite:false};
+                    userData = { instanceEntityKeys:["n"] };
+                    getMatrixAt(i,matrix) { matrix.position = 2; }
+                  }
+                };
+                const mesh = new THREE.InstancedMesh();
+                const layer = {traverseVisible: visit => visit(mesh)};
+                const camera = {toArray: () => []};
+                const line = new THREE.LineSegments();
+                const results = {traverseVisible: visit => visit(line)};
+                let pixels = "shown";
+                const output = {toDataURL: () => pixels};
+                const resource = {
+                  contextSnapshot: {}, modelLayer:layer, resultLayer:results,
+                  camera:{matrixWorldInverse:camera, projectionMatrix:camera},
+                  renderer:{domElement:output, info:{render:{calls:1}}}
+                };
+                function connect() {
+                  return {
+                    onAfterMainFrame: (resource, _time, sequence) => {
+                      this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);
+                    }
+                  };
+                }
+                const trial = connect.call({binding: {afterFrame() {}}});
+                for (const [object,channel,other] of [[line,"leaders","meshes"],[mesh,"meshes","leaders"]]) {
+                  for (const fault of [{visible:false},{colorWrite:false},{opacity:0}]) {
+                    const material = object.material;
+                    object.material = {...material,...fault};
+                    trial.onAfterMainFrame(resource, 0, 1, {calls:2});
+                    assert.deepEqual(output.drawingObservation[channel], []);
+                    assert.ok(output.drawingObservation[other].length > 0);
+                    object.material = material;
+                  }
+                  object.geometry.drawRange.count=0;
+                  trial.onAfterMainFrame(resource, 0, 2, {calls:3});
+                  assert.deepEqual(output.drawingObservation[channel], []);
+                  assert.ok(output.drawingObservation[other].length > 0);
+                  object.geometry.drawRange.count=Infinity;
+                }
+                trial.onAfterMainFrame(resource, 0, 4, {calls:17});
+                assert.equal(output.drawingObservation.calls, 17);
+                assert.equal(output.drawingImage, "shown");
+                assert.deepEqual(output.drawingObservation.leaders, [[9,0,0],[10,0,0]]);
+                assert.equal(output.drawingObservation.meshes[0].opacity,.2);
+                assert.equal(output.drawingObservation.meshes[0].transparent,true);
+                assert.equal(output.drawingObservation.meshes[0].depthWrite,false);
+                line.geometry.index={};
+                assert.throws(()=>trial.onAfterMainFrame(resource,0,4,{calls:17}),/support line geometry/);
+                line.geometry.index=null;
+                pixels = "withdrawn";
+                Object.assign(mesh.material, {opacity:1, transparent:false, depthWrite:true});
+                resource.resultLayer = {traverseVisible() {}};
+                trial.onAfterMainFrame(resource, 0, 5, {calls:0});
+                assert.equal(output.drawingObservation.calls, 0);
+                assert.equal(output.drawingObservation.meshes[0].opacity, 1);
+                assert.equal(output.drawingObservation.meshes[0].transparent, false);
+                assert.equal(output.drawingObservation.meshes[0].depthWrite, true);
+                assert.equal(output.drawingImage, "withdrawn");
+                assert.equal(output.drawingObservation.sequence, 5);
+                assert.equal(output.imageSequence, 5);
+                assert.deepEqual(output.drawingObservation.leaders, []);
+                assert.deepEqual(output.drawingObservation.meshes.map(m => m.matrix), [[5]]);
+            """)
+            reader.scene.capture(product, pictures=True)
+            subprocess.run(["node", source], check=True)
+
     def test_csv_bytes_match_the_displayed_table_and_its_solved_state(self):
         from base64 import b64encode
         from hashlib import sha256
@@ -79,6 +234,39 @@ class Product(unittest.TestCase):
             check([save, first], csvFrom="original")
         with self.assertRaisesRegex(ValueError, "repeated solve"):
             check([first, dict(first, id="again"), save], csvFrom="original")
+
+    def test_engine_read_checks_the_live_tool_and_the_visible_revision(self):
+        request = dict(request="read", id="check", arguments={"record": "tip"}, expected=dict(model=2))
+        call = dict(via="engine", tool="read_record", arguments=request)
+        step = dict(id="select", read="Revision", call=call, toolCheck=dict(effect="read", fields={"record.id": "tip"}))
+        key = dict(request="read", session="window", sequence=1)
+        snapshot = dict(revision=2, state="a"*64)
+        event = dict(route="engine", name="read_record", key=key, started=key, ended=key, before=snapshot,
+                     after=snapshot, visible=snapshot, input=deepcopy(request), events=[],
+                     result=dict(record=dict(id="tip"), **snapshot), refusal=None)
+        expected = {("example", "select"): step}
+        def check(tool):
+            launch = dict(file="example", actions=[dict(id="select", tool=tool)], identity=dict(capabilities=["read_record"]))
+            reader.check_actions(launch, expected, False, Path("."), {})
+        check(event)
+        for edited in [dict(ended=None), dict(key={**key, "sequence": True}), dict(route="interim"),
+                       dict(visible=dict(revision=2, state="b"*64)), dict(result=dict(record=dict(id="moved"))),
+                       dict(events=[dict(event="change")]), dict(name="read_model"), dict(result=None),
+                       dict(before=dict(revision=True, state="a"*64)), dict(input={**request, "arguments": {}})]:
+            with self.subTest(edited=edited), self.assertRaises(ValueError):
+                check({**event, **edited})
+
+    def test_scene_read_requires_one_unambiguous_completed_frame_callback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "display.ts"
+            for text in ("before", "submit()\nsubmit()"):
+                source.write_text(text)
+                with self.assertRaisesRegex(ValueError, "observation point"):
+                    reader.scene.after(source, "submit()", "observe()")
+                self.assertEqual(source.read_text(), text)
+            source.write_text("submit()\nnext()")
+            reader.scene.after(source, "submit()", "observe()")
+            self.assertEqual(source.read_text(), "submit()\nobserve()\nnext()")
 
     def test_exact_fixture_name_and_nonempty_bytes(self):
         from hashlib import sha256
@@ -185,6 +373,26 @@ class Product(unittest.TestCase):
                 with self.subTest(index=index), self.assertRaises(ValueError):
                     verify(forged, built, steps)
 
+    def test_scripted_build_follows_the_actions_in_the_installed_scenarios(self):
+        opening = [{"click": "Panels"}, {"restart": "quit"}, {"call": {"tool": "example"}}]
+        self.assertFalse(reader.needs_engine(opening))
+        path = Path(__file__).with_name("steps") / "DEL-10-06/solve.json"
+        self.assertTrue(reader.needs_engine(opening + json.loads(path.read_bytes())["steps"]))
+
+    def test_panel_trial_is_selected_for_its_scripted_client_and_command_inputs(self):
+        root = Path(__file__).resolve().parents[3]
+        declaration = "product/window/shell/swbpipe-checks.json"
+        checks = selection.parse(declaration, (root / declaration).read_text())
+        trial, = (check for check in checks if check.id == "extensions.window-panels")
+        for path in ("product/crates/assistant-tools/tests/support/window.rs",
+                     "product/crates/assistant-tools/tests/support/test-client.mjs",
+                     "product/crates/operations/declarations/create_node.json", EDIT,
+                     "product/checks/real-window/steps/DEL-10-06/solve.json"):
+            with self.subTest(path=path):
+                self.assertTrue((root / path).is_file())
+                self.assertTrue(trial.matches(path))
+        self.assertFalse(trial.matches("product/crates/assistant-host/src/lib.rs"))
+
     def test_reader_selection_and_window_routing(self):
         declaration = Path(__file__).with_name("swbpipe-checks.json")
         checks = selection.parse("product/checks/real-window/swbpipe-checks.json", declaration.read_text())
@@ -193,14 +401,20 @@ class Product(unittest.TestCase):
                  "crates/units": set(), "crates/assistant-host": set(), "crates/assistant-tools": set()}
         tracked = {"product/" + unit + "/package.json" for unit in graph}
         self.assertTrue(any(check.matches(EDIT) for check in checks))
+        self.assertTrue(any(check.matches("product/window/view3d/src/display.ts") for check in checks))
         for unit in graph:
             path = "product/" + unit + "/src/format.ts"
             selected = selection.select(graph, checks, tracked, {path})
             with self.subTest(unit=unit):
-                self.assertEqual(bool(selected.checks), not unit.startswith("crates/assistant"))
+                self.assertEqual(bool(selected.checks), unit != "crates/assistant-host")
                 if unit in {"window/view3d", "window/tables"}:
                     edit = changeset.Change(path, path, b"export const x = 1;", b"export const x = 2;", frozenset({1}))
                     self.assertFalse(policy._check_input(path, edit, checks))
+        for path in ("product/crates/assistant-tools/tests/support/window.rs",
+                     "product/crates/assistant-tools/tests/support/test-client.mjs",
+                     "product/crates/operations/declarations/create_node.json",
+                     "product/crates/operations/declarations/create_support.json"):
+            self.assertTrue(any(check.matches(path) for check in checks))
         for name in ("changeset", "structure", "verdict", "workspace", "window_assets", "native_client",
                      "order", "assurance_run", "selection",
                      "model_projections", "hash_corpus", "departures", "rust_inputs", "hygiene", "policy", "lineage", "inherited"):
@@ -217,19 +431,25 @@ class Product(unittest.TestCase):
             def step(name, **options):
                 return dict(id=name, requirements=[], items=["SOW-001"], read="Result", expect="Shown", **options)
             operation = json.loads((Path(__file__).resolve().parents[3] / EDIT).read_bytes())["name"]
-            call = dict(tool=operation, arguments={"request": "request", "expected": {"model": 2}})
+            call = dict(tool=operation, via="engine",
+                        arguments=dict(id="edit", request="request", expected={"model": 2}, arguments={}))
             solve = dict(job="Job", revision="Revision", progress="Progress", outcome="Outcome for ")
-            plan = [step("edit", call=call), step("solve", click="Solve", solve=solve), {"restart": "quit"}, step("after")]
+            plan = [step("edit", call=call, toolCheck=dict(effect="change", fields={"model": 3})),
+                    step("solve", click="Solve", solve=solve), {"restart": "quit"}, step("after")]
             source.write_text(json.dumps(dict(window="product", setup=[{}], steps=plan)))
-            receipt = dict(route="interim", request="request", recorded="request", name=operation,
-                           model=3, author="assistant", changed=3)
+            turn = dict(session="window", request="request", sequence=1)
+            mutation = dict(operation=operation, author="assistant", request="request")
+            current = dict(revision=3, state="b"*64)
+            receipt = dict(route="engine", name=operation, input=call["arguments"], key=turn, started=turn, ended=turn,
+                           before=dict(revision=2, state="a"*64), after=current, visible=current, refusal=None,
+                           events=[dict(event="change", model=3, **mutation)], result=dict(model=3, changes=[mutation]))
             status = dict(id="job", current=True, revision=3, phase="completed")
             native = dict(status, solved=3, worker=55, available=True, status=status,
                           progress=[dict(revision=3, state="queued")])
             displayed = dict(native=native, job="job", revision="3", progress=["Queued"], outcome="Completed",
                              panel="Job job\nQueued\nOutcome for job\nCompleted")
             opening = dict(file=key, executable="test", failures=[], launch=1, pid=34, ending="quit", status=0, signal=None,
-                           identity=dict(title="SWBPIPE", capabilities=["read_capabilities"]), opened=2,
+                           identity=dict(title="SWBPIPE", capabilities=["read_capabilities", operation]), opened=2,
                            actions=[dict(id="edit", tool=receipt), dict(id="solve", solve=displayed)])
             again = dict(opening, actions=[dict(id="after")], launch=2, pid=86, opened=None)
             built = dict(head="checked", invocation="fresh", sha256="test")
@@ -241,9 +461,10 @@ class Product(unittest.TestCase):
             for path, value in [
                 ([1, "pid"], 34), ([0, "opened"], 3),
                 ([0, "actions", 0, "tool"], None), ([0, "actions", 1, "solve"], None),
-                ([0, "actions", 0, "tool", "route"], "stub"), ([0, "actions", 0, "tool", "author"], "person"),
-                ([0, "actions", 0, "tool", "name"], "other"), ([0, "actions", 0, "tool", "changed"], 4),
-                ([0, "actions", 0, "tool", "recorded"], "stale"),
+                ([0, "actions", 0, "tool", "route"], "stub"), ([0, "actions", 0, "tool", "route"], "interim"),
+                ([0, "actions", 0, "tool", "events", 0, "author"], "person"),
+                ([0, "actions", 0, "tool", "name"], "other"), ([0, "actions", 0, "tool", "events", 0, "model"], 4),
+                ([0, "actions", 0, "tool", "events", 0, "request"], "stale"),
                 ([0, "actions", 1, "solve", "job"], "other"), ([0, "actions", 1, "solve", "progress"], ["Running"]),
                 ([0, "actions", 1, "solve", "native", "worker"], 0), ([0, "actions", 1, "solve", "native", "worker"], True),
                 ([0, "actions", 1, "solve", "native", "solved"], 1), ([0, "actions", 1, "solve", "native", "current"], False),

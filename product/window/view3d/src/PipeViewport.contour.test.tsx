@@ -1,0 +1,32 @@
+import {test,enter,open,show} from "./drawingUI.test.js";
+import assert from "node:assert/strict";
+import {fireEvent,screen} from "@testing-library/react";
+import {array,reading,readings,testHost} from "./fixture.test.js";
+
+test("changing the colour quantity replaces its unit, source and case key without touching the accepted values",async()=>{
+  const source=readings();
+  const arrays=new Map(source.arrays);
+  const kind="element_local_bending_moment_y";
+  arrays.set(kind,array("member",[reading("governing",kind,"ab",-17,"N*m")],"Bending moment Y"));
+  const {host,calls}=testHost({...source,arrays});
+  await open(host);
+  await show();
+  assert.equal(screen.getByLabelText("Colour peak at").textContent,"b");
+  const control=screen.getByLabelText("Colour by");
+  const count=calls.length;
+  enter("Colour by","global_nodal_displacement_z");
+  await screen.findByText("Nodal displacement Z · load_case:tip-load");
+  assert.ok(control===screen.getByLabelText("Colour by"));
+  assert.equal(calls.length,count);
+  enter("Colour by",kind);
+  await screen.findByText("Bending moment Y · load_case:tip-load");
+  assert.ok(control===screen.getByLabelText("Colour by"));
+  assert.equal(calls.length,count+1);
+  assert.equal(screen.getByLabelText("Colour peak at").textContent,"ab");
+  assert.ok(screen.getByText("|-17 N*m|"));
+  fireEvent.click(screen.getByLabelText("Show stations"));
+  assert.ok(screen.getByText(/stations along each member/));
+  enter("Colour by","element_local_axial_force");
+  await screen.findByText("No readings of this quantity");
+  assert.ok(screen.queryByLabelText("Colour peak at")===null);
+});

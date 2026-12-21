@@ -1,4 +1,6 @@
 @import "./generated/tokens.css";
+@import "@swbpipe/tables/layout.css";
+@import "@swbpipe/view3d/view.css";
 
 :root {
   font: var(--type-size-body)/var(--type-lineHeight-body) var(--font-ui);
@@ -143,6 +145,12 @@ textarea { resize: vertical; font-family: var(--font-mono); margin-top: var(--sp
   flex: 1;
   grid-template-rows: minmax(var(--layout-canvas-min), 1fr) minmax(180px, 34%);
   gap: var(--space-3);
+}
+.surfaces:has(.layout-editor) {
+  grid-template-rows: minmax(150px, 1fr) minmax(360px, 62%);
+}
+.surfaces:has(.layout-inspector) {
+  grid-template-rows: minmax(150px, 1fr) minmax(270px, 48%);
 }
 section, aside {
   display: flex;

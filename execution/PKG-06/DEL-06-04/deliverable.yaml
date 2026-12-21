@@ -5,6 +5,13 @@ code_paths:
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-04/**
+  - product/checks/native_history.py
+  - product/checks/shell_history.py
+  - product/checks/shell_extensions.py
+  - product/runner/swbpipe-checks.json
+  - product/runner/verification/README.md
+  - product/runner/verification/worker.py
+  - product/runner/verification/test_worker.py
 needs:
   - from: DEL-05-01
     condition: >-

@@ -1,0 +1,6 @@
+{
+  "id": "case-load",
+  "title": "Cases and loads",
+  "example": "Define a load case, then apply a force or moment at a node.",
+  "entry": "CaseLoadPanel.tsx"
+}

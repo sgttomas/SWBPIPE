@@ -1,0 +1,359 @@
+//! Same-folder temporary file, full write, flush, file sync, rename and bounded folder sync.
+use serde::Serialize;
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::{
+    fmt,
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::Duration,
+};
+
+const DIRECTORY_SYNC_TIMEOUT: Duration = Duration::from_secs(2);
+static SYNCING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Durability {
+    Synced,
+    Uncertain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Destination,
+    Create,
+    Write,
+    Flush,
+    Permissions,
+    FileSync,
+    Rename,
+}
+
+#[derive(Debug)]
+pub struct AtomicSaveError {
+    pub stage: Stage,
+    pub cause: io::Error,
+    pub cleanup: Option<io::Error>,
+}
+
+impl fmt::Display for AtomicSaveError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            "Could not save the model at {:?}. {}",
+            self.stage, self.cause
+        )?;
+        if let Some(problem) = &self.cleanup {
+            write!(out, " Temporary file cleanup failed. {problem}")?;
+        }
+        Ok(())
+    }
+}
+
+fn failure(stage: Stage, cause: io::Error) -> AtomicSaveError {
+    AtomicSaveError {
+        stage,
+        cause,
+        cleanup: None,
+    }
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+type Spawn = fn(Job) -> io::Result<()>;
+
+fn launch(job: Job) -> io::Result<()> {
+    #[cfg(test)]
+    if let Some(held) = tests::HOLD_NEXT_SYNC.take() {
+        held.send(job).unwrap();
+        return Ok(());
+    }
+    thread::Builder::new().spawn(job).map(drop)
+}
+
+struct ActiveWorker(&'static AtomicBool);
+impl Drop for ActiveWorker {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+fn run_directory_sync_guarded(
+    active: &'static AtomicBool,
+    timeout: Duration,
+    spawn: Spawn,
+    operation: impl FnOnce() -> io::Result<()> + Send + 'static,
+) -> io::Result<()> {
+    if active.swap(true, Ordering::AcqRel) {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
+    let guard = ActiveWorker(active);
+    let (sender, receiver) = mpsc::channel();
+    spawn(Box::new(move || {
+        let result = operation();
+        drop(guard);
+        let _ = sender.send(result);
+    }))?;
+    match receiver.recv_timeout(timeout) {
+        Ok(result) => result,
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(io::ErrorKind::TimedOut.into()),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(io::ErrorKind::BrokenPipe.into()),
+    }
+}
+
+fn sync_parent_directory_bounded(parent: &Path) -> io::Result<()> {
+    let owned_parent = parent.to_path_buf();
+    run_directory_sync_guarded(&SYNCING, DIRECTORY_SYNC_TIMEOUT, launch, move || {
+        File::open(owned_parent).and_then(|directory| directory.sync_all())
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn check_access_list(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+
+    let mut request = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: libc::ATTR_CMN_EXTENDED_SECURITY,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    // Why: Darwin reports the required length and the ACL reference even when the payload does not fit.
+    #[repr(C)]
+    struct Header {
+        length: u32,
+        acl: libc::attrreference_t,
+    }
+    let mut header = Header {
+        length: 0,
+        acl: libc::attrreference_t {
+            attr_dataoffset: 0,
+            attr_length: 0,
+        },
+    };
+    let size = size_of::<Header>();
+    // Why: Both structures are live for the call. The kernel receives exactly the writable header size.
+    let status = unsafe {
+        libc::fgetattrlist(
+            file.as_raw_fd(),
+            std::ptr::from_mut(&mut request).cast(),
+            std::ptr::from_mut(&mut header).cast(),
+            size,
+            0,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if header.length as usize != size || header.acl.attr_length != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Cannot preserve this access control list. Choose a new file in a private folder.",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn replacement_permissions(
+    prior: &fs::Metadata,
+    owner: u32,
+    group: u32,
+) -> io::Result<fs::Permissions> {
+    let access = prior.mode() & 0o666;
+    // Why: A different group can give the old group access through the other-user bits.
+    if prior.uid() != owner || (prior.gid() != group && access & 0o066 != 0) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Cannot preserve the model's owner or group. Choose another file.",
+        ));
+    }
+    Ok(fs::Permissions::from_mode(access))
+}
+
+pub(crate) trait AtomicSaveIo {
+    fn inspect(&mut self, destination: &Path) -> io::Result<fs::Metadata> {
+        fs::symlink_metadata(destination)
+    }
+    fn nonce(&mut self, bytes: &mut [u8]) -> Result<(), getrandom::Error> {
+        getrandom::fill(bytes)
+    }
+    fn create(&mut self, temp: &Path) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        // Why: The first byte of a private model must already be private.
+        #[cfg(unix)]
+        options.mode(0o600);
+        options.write(true).create_new(true).open(temp)
+    }
+    fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
+        temp.write_all(bytes)
+    }
+    fn flush(&mut self, temp: &mut File) -> io::Result<()> {
+        temp.flush()
+    }
+    fn permissions(&mut self, temp: &File, prior: Option<&fs::Metadata>) -> io::Result<()> {
+        let Some(prior) = prior else { return Ok(()) };
+        #[cfg(unix)]
+        {
+            let new = temp.metadata()?;
+            temp.set_permissions(replacement_permissions(prior, new.uid(), new.gid())?)
+        }
+        #[cfg(not(unix))]
+        temp.set_permissions(prior.permissions())
+    }
+    fn sync_temp(&mut self, temp: &File) -> io::Result<()> {
+        temp.sync_all()
+    }
+    fn rename(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+        fs::rename(source, destination)
+    }
+    fn cleanup_temp(&mut self, temp_path: &Path) -> io::Result<()> {
+        fs::remove_file(temp_path)
+    }
+    fn sync_parent(&mut self, parent: &Path) -> io::Result<()> {
+        sync_parent_directory_bounded(parent)
+    }
+}
+
+pub(crate) struct SystemAtomicSaveIo;
+impl AtomicSaveIo for SystemAtomicSaveIo {}
+
+fn validate_destination<'a>(
+    destination: &'a Path,
+    operations: &mut impl AtomicSaveIo,
+) -> io::Result<(&'a Path, Option<fs::Metadata>)> {
+    let parent = destination.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    if !operations.inspect(parent)?.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    let prior = match operations.inspect(destination) {
+        Ok(metadata) if metadata.is_file() => {
+            #[cfg(unix)]
+            let read_only = metadata.mode() & 0o200 == 0;
+            #[cfg(not(unix))]
+            let read_only = metadata.permissions().readonly();
+            if read_only {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "The selected file is read-only. Choose another file.",
+                ));
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let existing = File::options()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                    .open(destination)?;
+                let opened = existing.metadata()?;
+                if (opened.dev(), opened.ino()) != (metadata.dev(), metadata.ino()) {
+                    return Err(io::Error::other(
+                        "The selected file changed. Choose it again.",
+                    ));
+                }
+                check_access_list(&existing)?;
+            }
+            Some(metadata)
+        }
+        Ok(_) => return Err(io::Error::other("Choose a regular file.")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    Ok((parent, prior))
+}
+
+fn create_temp(
+    parent: &Path,
+    destination: &Path,
+    operations: &mut impl AtomicSaveIo,
+) -> io::Result<(PathBuf, File)> {
+    for _ in 0..128 {
+        let mut token_bytes = <[u8; 16]>::default();
+        operations
+            .nonce(&mut token_bytes)
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        let token = u128::from_be_bytes(token_bytes);
+        let path = parent.join(format!(".swbpipe-{token:032x}.tmp"));
+        if path == destination {
+            continue;
+        }
+        match operations.create(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+pub(crate) fn write(
+    destination: &Path,
+    bytes: &[u8],
+    operations: &mut impl AtomicSaveIo,
+    log: &mut impl Write,
+) -> Result<(bool, Durability), AtomicSaveError> {
+    let (parent, prior) = validate_destination(destination, operations)
+        .map_err(|error| failure(Stage::Destination, error))?;
+    let (path, mut file) = create_temp(parent, destination, operations)
+        .map_err(|error| failure(Stage::Create, error))?;
+    // Why: A folder can grant access to a newly created file even with mode 0600.
+    #[cfg(target_os = "macos")]
+    let private = check_access_list(&file).map_err(|error| failure(Stage::Permissions, error));
+    #[cfg(not(target_os = "macos"))]
+    let private = Ok(());
+    let result = private
+        .and_then(|_| {
+            operations
+                .write_all(&mut file, bytes)
+                .map_err(|error| failure(Stage::Write, error))
+        })
+        .and_then(|_| {
+            operations
+                .flush(&mut file)
+                .map_err(|error| failure(Stage::Flush, error))
+        })
+        .and_then(|_| {
+            operations
+                .permissions(&file, prior.as_ref())
+                .map_err(|error| failure(Stage::Permissions, error))
+        })
+        .and_then(|_| {
+            operations
+                .sync_temp(&file)
+                .map_err(|error| failure(Stage::FileSync, error))
+        });
+    drop(file);
+    let result = result.and_then(|_| {
+        operations
+            .rename(&path, destination)
+            .map_err(|error| failure(Stage::Rename, error))
+    });
+    if let Err(mut error) = result {
+        error.cleanup = operations.cleanup_temp(&path).err();
+        return Err(error);
+    }
+    // Why: The rename already committed the new file. A folder sync cannot undo it.
+    let durability = match operations.sync_parent(parent) {
+        Ok(()) => Durability::Synced,
+        Err(error) => {
+            let _ = writeln!(
+                log,
+                "Model saved. Directory sync incomplete ({:?}).",
+                error.kind()
+            );
+            Durability::Uncertain
+        }
+    };
+    Ok((prior.is_some(), durability))
+}
+
+#[cfg(test)]
+mod tests;

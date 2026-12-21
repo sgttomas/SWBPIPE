@@ -1,0 +1,45 @@
+{
+  "checks": [
+    {
+      "id": "layout-entry",
+      "argv": [
+        "node",
+        "product/window/tables/test/layout-entry.mjs",
+        "--live"
+      ],
+      "inputs": [
+        "product/checks/real-window/**",
+        "product/checks/native_client.py",
+        "product/checks/window_assets.py",
+        "product/checks/assurance_run.py",
+        "product/checks/changeset.py",
+        "product/checks/departures.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/hygiene.py",
+        "product/checks/inherited.py",
+        "product/checks/lineage.py",
+        "product/checks/model_projections.py",
+        "product/checks/order.py",
+        "product/checks/policy.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
+        "product/checks/verdict.py",
+        "product/checks/workspace.py",
+        "product/app/**",
+        "product/crates/assistant-tools/**",
+        "product/window/tables/**",
+        "product/window/shell/**",
+        "product/package.json",
+        "product/package-lock.json",
+        "product/tsconfig.json",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "execution/_Decomposition/ScopeLedger.csv",
+        "execution/_Decomposition/Deliverables.csv",
+        "docs/THIRD_PARTY_NOTICES.md",
+        "product/crates/operations/declarations/*.json"
+      ]
+    }
+  ]
+}

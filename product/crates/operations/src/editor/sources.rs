@@ -190,11 +190,20 @@ pub(super) fn at_start(
             .ok_or_else(|| format!("Unknown element {element}"))?
     };
     let start = super::creation::required(owner, "from_node")?;
+    // Why: A joint and its underlying pipe form one row, even while the joint is being created.
+    let replaced: BTreeSet<_> = model
+        .records()
+        .records
+        .iter()
+        .chain([owner])
+        .filter_map(|record| record.text("replaces_span"))
+        .collect();
     let neighbours = model
         .records()
         .records
         .iter()
-        .filter(|r| r.id != element && is_element(&r.kind));
+        .filter(|r| r.id != element && is_element(&r.kind))
+        .filter(|r| !replaced.contains(r.id.as_str()));
     let ends = |r: &&Record| r.text("to_node") == Some(start);
     let mut candidates = neighbours.clone().filter(ends).collect::<Vec<_>>();
     if candidates.is_empty() {

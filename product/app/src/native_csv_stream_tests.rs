@@ -239,16 +239,17 @@ fn cleanup_leaves_a_replacement_untouched_and_the_writer_bounds_each_write() {
 fn the_persons_plan_alone_survives_other_reads_and_refusals() {
     let (_, table) = trial();
     let mut preview = Preview::default();
+    let source = crate::blank();
     let prepared = json!({"query":{"offset":1,"limit":3},"units":"si"});
     let selection = json!({"solve":"first","revision":4,"selection":1});
     assert_eq!(
         preview.selected(&selection).err().unwrap(),
         "Open a table before saving"
     );
-    let personal = preview.prepare(&table, true, true, &prepared).unwrap();
+    let personal = preview.prepare(&table, &source, true, true, &prepared).unwrap();
     assert_eq!(personal["selection"], 1);
     assert_eq!(personal["rows"].as_array().unwrap().len(), 3);
-    let other = preview.prepare(&table, false, false, &prepared).unwrap();
+    let other = preview.prepare(&table, &source, false, false, &prepared).unwrap();
     assert_eq!(other["current"], false);
     assert!(other["selection"].is_null());
     for (key, value) in [
@@ -268,22 +269,22 @@ fn the_persons_plan_alone_survives_other_reads_and_refusals() {
         json!({"query":{"offset":0,"limit":1},"units":"unknown"}),
         json!({"query":{"offset":0,"limit":0},"units":"si"}),
     ] {
-        assert!(preview.prepare(&table, true, true, &invalid).is_err());
+        assert!(preview.prepare(&table, &source, true, true, &invalid).is_err());
     }
     let plan = preview.selected(&selection).unwrap();
     assert_eq!(plan.solve(), ("first", 4));
     assert_eq!(
-        preview.prepare(&table, true, true, &prepared).unwrap()["selection"],
+        preview.prepare(&table, &source, true, true, &prepared).unwrap()["selection"],
         2
     );
     assert!(preview.selected(&selection).is_err());
     preview.number = u64::MAX - 1;
-    let last = preview.prepare(&table, true, true, &prepared).unwrap();
+    let last = preview.prepare(&table, &source, true, true, &prepared).unwrap();
     assert_eq!(last["selection"], u64::MAX);
     let last_key = json!({"solve":"first","revision":4,"selection":u64::MAX});
     let saved = preview.selected(&last_key).unwrap();
     assert_eq!(
-        preview.prepare(&table, true, true, &prepared).unwrap_err(),
+        preview.prepare(&table, &source, true, true, &prepared).unwrap_err(),
         "Table identity exhausted"
     );
     assert!(Arc::ptr_eq(&saved, &preview.selected(&last_key).unwrap()));

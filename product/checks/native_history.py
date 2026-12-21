@@ -13,6 +13,9 @@ from product.runner.verification.history import history, tree
 EARLIER = "apps/desktop/src-tauri/"
 APP = "product/app/"
 WORKER = "product/crates/solve-process/"
+STORE = "product/crates/project-store/"
+TOOLS = "product/crates/assistant-tools/"
+WRITER = "src/atomic_report_package_save.rs"
 SHARED = "src/lib.rs"
 FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
                    rb"streamed_digest|holds_attested_solve|MAX_ATTESTED_SOLVES)\b|"
@@ -123,6 +126,8 @@ class NativeHistory(unittest.TestCase):
             self.assertEqual(transfer[target], self.prior[EARLIER + relative], relative)
             self.assertNotIn(EARLIER + relative, transfer, relative)
         remaining = {p[len(EARLIER):] for p in self.present if p.startswith(EARLIER)}
+        models = {name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)} | {WRITER}
+        self.assertEqual(len(models), 5)
         csv = {name for name in self.keep if re.fullmatch(RESERVED["P-36b"], name)}
         self.assertEqual(len(csv), 3)
         csv_moves = {moved(self.root, BASELINE, self.head, EARLIER + name, APP + name, self.prior[EARLIER + name][2])
@@ -133,11 +138,54 @@ class NativeHistory(unittest.TestCase):
             self.assertIn(APP + name, self.present)
             self.assertEqual(at_move[APP + name], self.prior[EARLIER + name])
             self.assertNotIn(EARLIER + name, at_move)
-        self.assertEqual(remaining, self.keep - csv)
+        tools = {name for name in self.keep if re.fullmatch(RESERVED["P-58"], name)
+                 and name != "src/embedded_agent/mod.rs"}
+        self.assertEqual(len(tools), 6)
+        moves = {}
+        for name in tools:
+            folder = "generated/catalogue/" if name.startswith("resources/") else "src/"
+            target = TOOLS + folder + Path(name).name
+            self.assertIn(target, self.present)
+            source = EARLIER + name
+            moves[source] = (target, moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
+            followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", target)
+            self.assertIn(source, followed.decode().splitlines(), source)
+        self.assertEqual(len({commit for _, commit in moves.values()}), 1)
+        before_edits = tree(self.root, next(iter(moves.values()))[1])
+        for source, (target, _) in moves.items():
+            self.assertNotIn(source, before_edits)
+            self.assertEqual(before_edits[target], self.prior[source], source)
+        self.assertEqual(remaining, self.keep - models - csv - tools)
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | csv), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools), 138)
+
+    def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
+        earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}
+        self.assertEqual(len(earlier), 4)
+        earlier[EARLIER + WRITER] = STORE + "src/atomic_save.rs"
+        feature = "apps/desktop/src/features/model-file/"
+        earlier.update({path: "product/window/shell/" + path.removeprefix("apps/desktop/")
+                        for path in self.prior if path.startswith(feature)})
+        self.assertEqual(len(earlier), 20)
+        moves = {moved(self.root, BASELINE, self.head, original, target, self.prior[original][2])
+                 for original, target in earlier.items()}
+        self.assertEqual(len(moves), 1)
+        commit, = moves
+        changes = changeset.git(self.root, "diff", "--no-renames", "--name-status", commit+"^", commit, "--", "apps").decode()
+        self.assertEqual(set(changes.splitlines()), {"D\t"+source for source in earlier})
+        at_move = tree(self.root, commit)
+        for source, target in earlier.items():
+            self.assertEqual(at_move[target], self.prior[source], source)
+            self.assertNotIn(source, self.present)
+            self.assertIn(target, self.present)
+        bindings = {APP + "src/services/" + name + ".rs" for name in ("open_model", "save_model")}
+        self.assertTrue(bindings.issubset(self.present))
+        for path in self.present:
+            if path.startswith(STORE+"src/") or path in bindings | {STORE+"Cargo.toml", APP+"src/session/files.rs"}:
+                body = changeset.git(self.root, "show", f"{self.head}:{path}")
+                self.assertNotRegex(body, rb"(?i)report_package|\.opsproj|export_disposition|screen_disposition|library_lookup|store_library|swbpipe[_-]libraries", path)
 
     def test_no_worker_release_protocol_or_inherited_source(self):
         forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}

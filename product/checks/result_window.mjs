@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { callTool } from "./real-window/client.mjs";
 import { judgedLaunch } from "./real-window/judged-launch.mjs";
 import { createThrowawayHome } from "./real-window/launch-env.mjs";
 import { newNonce } from "./real-window/launch-outcome.mjs";
@@ -9,7 +8,7 @@ import { installProduct, productFailures, challenge } from "./real-window/produc
 import { actionOf, judgeRead } from "./real-window/run.mjs";
 import { productDriver } from "./real-window/session.mjs";
 
-async function observe({ call, perform, plan, report, session }, client) {
+async function observe({ call, perform, plan, report, session }) {
   const check = (condition, reason) => { if (!condition) throw Error(reason); };
   const digest = async rows => {
     const bytes = new TextEncoder().encode(JSON.stringify(rows));
@@ -76,38 +75,29 @@ async function observe({ call, perform, plan, report, session }, client) {
   check(array.entries.length === 2 && array.entries.every(({row}) =>
     row.kind === kind && row.basis_ref.ref_type === basis.ref_type && row.basis_ref.ref_id === basis.ref_id)
     && array.entries.map(({row}) => row.entity_ref).sort().join() === "a,b", "wrong array places");
+  const drawing = await windowCall("read_view_array", packet({...target,basis,kind}));
+  check(JSON.stringify(drawing.entries.map(({ordinal,row}) => ({ordinal,row}))) === JSON.stringify(array.entries),
+    "the drawing and table read different rows");
   await read("Result rows", {enter:{label:"Search results",text:"global"}});
   await read("Result rows", {select:{label:"Display units",text:"SI"}});
   await read("Result rows", {click:"Sort by Value"});
   result.columns = headers();
   const query = {filter:{text:"global"}, sort:{column:"value", direction:"descending"}, offset:0, limit:8};
-  const args = packet({...target, units:"si", query});
-  const bridge = (name, input) => call("native_smoke_assistant", {session:"results",request:"table",name,input});
-  await bridge("begin", "");
-  const send = client(async (url, options) => {
-    const {jsonrpc,id,method,params} = JSON.parse(options.body);
-    check(method === "tools/call" && options.method === "POST" && url.hostname === "127.0.0.1", "wrong tools call");
-    check(options.headers.authorization === "Bearer " + plan.nonce, "wrong session");
-    const value = await bridge(params.name, JSON.stringify(params.arguments));
-    return Response.json({jsonrpc, id, result:value});
+  const tool = (name, request, args) => session.tool({
+    via:"engine", tool:name, arguments:{...packet(args), id:request, request},
   });
-  const tool = (name, input) => send({url:"http://127.0.0.1", secret:plan.nonce, name, args:input});
-  try {
-    const table = await tool("prepare_result_table", args);
-    result.identity = table.identity;
-    result.total = table.total;
-    result.assistant = await digest(table.rows.map(row => row.cells));
-    result.assistantSelection = table.selection;
-    await call("native_smoke_choose", {path:plan.refused});
-    try {
-      await tool("save_result_table", packet({...target,selection:1}));
-    } catch (error) {
-      result.refused = String(error);
-    }
-    result.untaken = await call("native_smoke_clear_choices");
-  } finally {
-    await bridge("finish", "completed");
-  }
+  const prepared = await tool("prepare_result_table", "prepare", {...target, units:"si", query});
+  const table = prepared.result;
+  check(prepared.route === "engine" && table?.current && table.selection === null, "missing assistant preparation");
+  result.identity = table.identity;
+  result.total = table.total;
+  result.assistant = await digest(table.rows.map(row => row.cells));
+  await call("native_smoke_choose", {path:plan.refused});
+  const denied = await tool("save_result_table", "refuse", {...target,selection:1});
+  result.untaken = await call("native_smoke_clear_choices");
+  check(denied.route === "engine" && denied.refusal?.reason === "unknown_tool" && denied.result === null,
+    "the file command was not refused at the Engine");
+  result.engine = [prepared, denied];
   for (;;) {
     const drawn = rows();
     check(drawn.length > 0, "empty page in the window");
@@ -144,6 +134,10 @@ assert.ok(["inclined", "cantilever", "guarded", "spaced"].includes(scenario));
 const reference = scenario === "inclined";
 const entry = new URL("./real-window/steps/DEL-07-01/" + (reference ? "inclined" : "cantilever") + ".json", import.meta.url);
 const {setup,steps} = JSON.parse(readFileSync(entry));
+if (!reference) {
+  const tip = setup.find(change => change.arguments.target === "b");
+  Object.assign(tip.arguments.values, {name:"East outlet", number:"030"});
+}
 const guarded = {guarded:"-N1", spaced:"-N  1"}[scenario];
 if (guarded) {
   const anchors = setup.filter(change => change.arguments.values.family === "anchor");
@@ -161,8 +155,7 @@ const {path:app} = installProduct(build, directory);
 const original = readFileSync(productDriver(directory),"utf8");
 const marker = "report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);";
 assert.equal(original.split(marker).length,2);
-const module = "(fetch) => { let sequence = 0; return " + callTool.toString() + "; }";
-const extra = "if(report.completed) await (" + observe.toString() + ")({ call, perform, plan, report, session }, " + module + ");";
+const extra = "if(report.completed) await (" + observe.toString() + ")({ call, perform, plan, report, session });";
 const driver = join(directory,"table-driver.js");
 writeFileSync(driver, original.replace(marker, () => marker + "\n" + extra),{flag:"wx"});
 const {report,pid,failures} = await judgedLaunch({app,home,tmpdir,driver,plan,reportPath:join(directory,"report.json")});
@@ -184,8 +177,8 @@ if (reference) {
   assert.equal(report.table.identity.solve,report.steps[0].solve.job);
   assert.equal(report.table.identity.revision,report.opened);
   assert.equal(report.table.identity.state,report.table.state);
-  assert.equal(report.table.assistantSelection,null);
-  assert.match(report.table.refused,/Unknown or unavailable/);
+  assert.equal(report.table.engine[0].result.selection, null);
+  assert.equal(report.table.engine[1].refusal.reason, "unknown_tool");
   assert.equal(report.table.untaken,1);
   assert.equal(report.table.after,0);
   writeFileSync(join(directory,"table.json"),JSON.stringify({file:chosen,...report.table}),{flag:"wx"});

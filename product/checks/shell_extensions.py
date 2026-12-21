@@ -18,6 +18,9 @@ RUNNER = import_module("product.checks.real-window.product_window")
 SHELL = Path("window/shell")
 OPEN = [["region", "3D view"], ["region", "Layout table"]]
 BUTTONS = [["button", "Commands"], ["button", "Solve"]]
+DRAWING = [["button", name] for name in (
+    "Draw", "Fit", "Iso", "Front", "Top", "Side", "Grid", "Labels", "More view controls")]
+LAYOUT = [["button", title] for title in ("Add row", "Add support", "Numbering")]
 PICKER = ["button", "Panels"]
 
 
@@ -51,11 +54,11 @@ def shell_inputs(product):
 
 def panel_steps(features, panels):
     titles = [json.loads(path.read_bytes())["title"] for path in sorted(features.glob("*/panel.json"))]
-    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS]
+    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS, *DRAWING, *LAYOUT]
     steps = [
         read("regions", {"list": "regions"}, OPEN),
         read("controls", {"list": "controls"}, buttons, click="Panels"),
-        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS], click="Panels"),
+        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS, *DRAWING, *LAYOUT], click="Panels"),
     ]
     for i, (title, content, _) in enumerate(panels):
         steps.extend([
@@ -89,13 +92,14 @@ class WindowTrial(unittest.TestCase):
         (self.steps / "DEL-10-06/opening.json").write_text(json.dumps(example), encoding="utf8")
         solve_file = self.steps / "DEL-10-06/solve.json"
         solve_file.unlink(missing_ok=True)
-        length = sum("restart" not in step for step in actions)
+        requested = list(actions)
         if solve:
             scenario = self.original / "DEL-10-06/solve.json"
             shutil.copyfile(scenario, solve_file)
-            length += len(json.loads(scenario.read_bytes())["steps"])
+            requested.extend(json.loads(scenario.read_bytes())["steps"])
+        length = sum("restart" not in step for step in requested)
         invocation = secrets.token_hex(16)
-        program = RUNNER.build(self.product, target)
+        program = RUNNER.build(self.product, target, engine=RUNNER.needs_engine(requested))
         digest = sha256(program.read_bytes()).hexdigest()
         supplied = dict(head=self.head, invocation=invocation, app=str(program), sha256=digest)
         record = self.work / (invocation + ".json")
@@ -162,16 +166,24 @@ def observe_native(product, assistant):
     # Why: The dispatcher and the reply both look up the desktop. Only the reply reads the payload.
     insert(native / "command_webview.rs", "invoke.message.payload()", """{
         crate::native_smoke::WINDOW_CALLS.lock().unwrap().push(invoke.message.command().to_owned());
-        invoke.message.payload()
+        let payload = invoke.message.payload();
+        if invoke.message.command() == "read_model" {
+            let tauri::ipc::InvokeBody::Raw(bytes) = payload else { panic!("Missing model request") };
+            let packet: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            crate::native_smoke::MODEL_READS.lock().unwrap().push(packet["expected"]["model"].clone());
+        }
+        payload
     }""")
     insert(native / "native_smoke.rs", "#[tauri::command]\npub fn native_smoke_finish",
            """pub(crate) static WINDOW_CALLS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static MODEL_READS: std::sync::Mutex<Vec<serde_json::Value>> = std::sync::Mutex::new(Vec::new());
 
 #[tauri::command]
 pub fn native_smoke_finish""")
     insert(native / "native_smoke.rs", "    let text = serde_json::to_string_pretty(&report)",
            """    let mut report = report;
     report["identity"]["native_calls"] = serde_json::json!(&*WINDOW_CALLS.lock().unwrap());
+    report["identity"]["model_reads"] = serde_json::json!(&*MODEL_READS.lock().unwrap());
     let text = serde_json::to_string_pretty(&report)""")
 
 
@@ -208,6 +220,9 @@ def command_steps(names, actions):
     if "solve" in names:
         choices.append(["button", "Solve"])
     choices.extend(["menuitem", caption(name)] for name in sorted(names - {"solve"}))
+    if {"apply_changes", "convert_quantities"} <= names:
+        choices.extend(DRAWING)
+        choices.extend(LAYOUT)
     return [read("available", {"list": "controls"}, choices, click="Commands"),
             read("return", {"list": "regions"}, OPEN, click="Commands"), *actions]
 
@@ -249,7 +264,10 @@ inventory::submit! {
                 actions.append({"restart": "quit"})
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
-                actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name)))
+                choice = {"open_model": {"fixture": "cantilever-properties.json"},
+                          "save_model": {"save": "Command trial.json"}}.get(name)
+                actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name),
+                                    **({"choose": choice} if choice else {})))
                 if name in {"undo", "redo", "preview_conditions"}:
                     # Why: These calls fail in the new session and leave the menu open even at the end of a group.
                     actions.append(read("empty-model-" + name, {"list": "regions"}, OPEN, click="Dismiss"))
@@ -267,8 +285,22 @@ inventory::submit! {
         for launch, group in zip(data["launches"], groups, strict=True):
             identity = launch["identity"]
             self.assertEqual(identity["capabilities"], sorted(names))
+            # Why: Both the drawing and layout table request the new revision at startup and after a file opens.
+            surfaces = ["read_model", "read_model"]
+            revision = 1
+            reads = [None, revision, revision]
+            invoked = []
+            for name in group:
+                invoked.append(name)
+                if name == "read_model":
+                    reads.append(revision)
+                if name == "open_model":
+                    revision += 1
+                    invoked.extend(surfaces)
+                    reads.extend([revision, revision])
             self.assertEqual(identity["native_calls"], ["read_capabilities", "read_model", "read_pack",
-                                                        "read_capabilities", *group])
+                                                        *surfaces, "read_capabilities", *invoked])
+            self.assertEqual(identity["model_reads"], reads, group)
         self.assertEqual(self.base, shell_inputs(self.product))
         operations_by_file = {path: json.loads(path.read_bytes()) for path in operations.glob("*.json")}
         create, = (item for item in operations_by_file.values()
@@ -355,3 +387,55 @@ class Surfaces(WindowTrial):
                     read(name + "-choice", name + " reply", after, click=name + " " + label),
                 ])
             self.drive(self.work / "surface-target", actions, setup=setup)
+
+
+class RealSurfaces(WindowTrial):
+    maxDiff = None
+
+    def test_menu_and_selection_with_both_real_surfaces(self):
+        window = self.shell / "src/Window.tsx"
+        contents = window.read_text(encoding="utf8")
+        start = "const [selected,select] = useState<RecordKey>();"
+        receive = "onSelect={select}"
+        self.assertEqual(contents.count(start), 2)
+        self.assertEqual(contents.count(receive), 2)
+        # Why: Supply distinct initial keys and retain the reply before the shell can interpret it.
+        for surface, kind, key in [("view", "node", "n0"), ("table", "pipe", "p1")]:
+            contents = contents.replace(start, start.replace("()", f'({{kind:"{kind}",id:"{key}"}})'), 1)
+            contents = contents.replace(receive, "onSelect={key=>{document.documentElement.dataset."
+                                        + surface + "Reply=JSON.stringify(key);select(key);}}", 1)
+        window.write_text(contents, encoding="utf8")
+        insert(window, "entries: () => menu.entries", """entries: () => menu.entries.map(item=>{
+        if (item.kind!=="command" || item.id!=="select") return item;
+        const label=document.documentElement.dataset.menuAction+" · "+item.label;
+        return {...item,label,run:()=>{
+          item.run();
+          document.documentElement.dataset.action=label;
+        }};
+      })""")
+        driver = self.product / "checks/real-window/driver.js"
+        marker = "report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);"
+        exercise = (self.product / "checks/shell_pair.js").read_text(encoding="utf8")
+        insert(driver, marker, marker + "\n" + exercise)
+        setup = json.loads((self.original / "DEL-10-03/five-spans.json").read_bytes())["setup"]
+        data = self.drive(self.work / "pair-target", [
+            read("view", "Drawing revision", "2"), read("table", "Elements", "5"),
+        ], setup=setup)
+        actual = data["launches"][0]["identity"]["surfaces"]
+        self.assertEqual(len(actual), 2)
+        blue, green = "rgb(5, 74, 138)", "rgb(0, 116, 90)"
+        for observed, label, border, band, first, last, previous, current in [
+            (actual[0], "Choose", blue, green, "n0", "n2", "p1", "p4"),
+            (actual[1], "Use", green, blue, "n2", "n4", "p4", "p3"),
+        ]:
+            def selection(node, pipe):
+                return ["Select node " + node + " in drawing", pipe, border, band]
+
+            def command(kind, identifier):
+                name = label + " · Select " + identifier
+                return ["Commands for " + kind + " " + identifier, name, name]
+
+            self.assertEqual(observed, dict(initial=selection(first, previous), view=command("node", first),
+                                             chosen=dict(kind="node", id=first), afterView=selection(last, previous),
+                                             table=command("pipe", current), afterTable=selection(last, current),
+                                             picked=dict(kind="node", id=last), selected=dict(kind="pipe", id=current)))

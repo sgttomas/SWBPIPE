@@ -1,0 +1,841 @@
+import assert from "node:assert/strict";
+import { withCleanup } from "./dom.test.js";
+import { readFileSync } from "node:fs";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { Color, InstancedMesh, Vector3 } from "three";
+import { loadDisplay, WebGLRenderer } from "./sceneRenderer.test.js";
+import { cantilever, components, fixture, readings, record, testHost } from "./fixture.test.js";
+import { geometry } from "./geometry.js";
+import { createRenderTransform } from "./viewportSelection.js";
+import type { SelectionKey } from "@swbpipe/app";
+import type { CanvasMenu } from "./PipeViewport.js";
+import type { ViewHost } from "./arraySource.js";
+
+await loadDisplay();
+const {Viewport}=await import("./View.js");
+
+const themes=document.createElement("style");
+const tokens=readFileSync("../shell/src/generated/tokens.css","utf8");
+themes.textContent=tokens.replaceAll(/:root\[data-theme="(dark|light)"\]/g,'$& , $& .figure-canvas');
+document.head.append(themes);
+const dark=Object.assign(new EventTarget(),{matches:false});
+Object.assign(globalThis,{CSSStyleRule:window.CSSStyleRule});
+Object.assign(window,{matchMedia:()=>dark});
+Object.defineProperty(HTMLCanvasElement.prototype,"getContext",{value:()=>null});
+let width=900;
+const height=600;
+const surface=(e:Element)=>e.matches(".figure-canvas,.figure-labels");
+Object.defineProperties(HTMLElement.prototype,{
+  clientWidth:{get(){return surface(this)?width:0;}},
+  clientHeight:{get(){return surface(this)?height:0;}},
+  offsetWidth:{get(){return this.matches(".figure-labels button")?92:0;}},
+  offsetHeight:{get(){return this.matches(".figure-labels button")?24:0;}},
+});
+const test=withCleanup(()=>{
+  cleanup();
+  width=900;
+  document.documentElement.dataset.theme="light";
+  dark.matches=false;
+});
+
+function button(name:string){return screen.getByRole("button",{name});}
+function click(name:string){fireEvent.click(button(name));}
+function change(label:string,value:string){fireEvent.change(screen.getByLabelText(label),{target:{value}});}
+const labels=(name:string)=>screen.getByLabelText("Select "+name+" in drawing");
+const revision=()=>screen.getByLabelText("Drawing revision").textContent;
+
+async function mounted(host:ViewHost=testHost().host,withMenu=true) {
+  document.documentElement.dataset.theme="light";
+  const selections:SelectionKey[]=[], menus:CanvasMenu[]=[];
+  function Editor() {
+    const [selected,set]=useState<SelectionKey>();
+    return <Viewport host={host} revision={4} selected={selected} onSelect={key=>{selections.push(key);set(key);}}
+      previews={[{solve:"preview-1",revision:4}]} menu={withMenu?request=>{menus.push(request);}:undefined}/>;
+  }
+  const ui=render(<Editor/>);
+  await screen.findByLabelText("Drawing revision");
+  await waitFor(()=>assert.equal(revision(),"4",document.querySelector(".figure-note")?.textContent ?? "frame"));
+  const gpu=WebGLRenderer.last;
+  assert.equal(screen.getByLabelText("Pipe geometry"),gpu.domElement);
+  return {gpu,ui,selections,menus,canvas:gpu.domElement};
+}
+
+function projected(x:number) {
+  const origin=createRenderTransform(geometry(cantilever()).geometryBounds).origin;
+  const p=new Vector3(x-origin.x,-origin.y,-origin.z).project(WebGLRenderer.last.camera!);
+  return {clientX:(p.x+1)*width/2,clientY:(1-p.y)*height/2};
+}
+
+function pointer(type:string,point:{clientX:number;clientY:number},id=3,primary=true,button=0,
+  target:Element=WebGLRenderer.last.domElement) {
+  const event=new MouseEvent("pointer"+type,{...point,button,bubbles:true,cancelable:true});
+  Object.assign(event,{pointerId:id,isPrimary:primary,pointerType:"mouse"});
+  fireEvent(target,event);
+}
+
+test("submitted geometry owns the expected labels, camera, input and disposal",async()=>{
+  const {gpu,ui,selections,canvas}=await mounted();
+  assert.ok(gpu.scene!.getObjectByName("viewport-reference-ground")?.visible);
+  assert.ok(gpu.submitted>0);
+  assert.equal(gpu.axes,gpu.submitted);
+  assert.equal(gpu.camera!.aspect,1.5);
+  const b=labels("node b");
+  assert.equal(b.style.visibility,"visible");
+  assert.match(b.style.transform,/translate\(/);
+  fireEvent.click(b);
+  assert.equal(b.getAttribute("aria-pressed"),"true");
+  assert.deepEqual(selections,[{kind:"node",id:"b"}]);
+  click("Grid");
+  assert.equal(gpu.scene!.getObjectByName("viewport-reference-ground")!.visible,false);
+  click("Labels");
+  assert.ok(document.querySelector(".figure-labels")===null);
+  click("Labels");
+  ui.unmount();
+  assert.ok(!canvas.isConnected && gpu.retired && gpu.disposed && gpu.lost);
+});
+
+test("only a primary click selects a real projected item, and menus use that item's anchor and focus",async()=>{
+  const {canvas,menus,selections,gpu}=await mounted();
+  const at=projected(2);
+  const clear={clientX:25,clientY:40};
+  pointer("move",at);
+  pointer("move",clear);
+  for (const action of ["drag","leave","cancel","secondary","other","button"]) {
+    pointer("down",at,3,action!=="secondary",action==="button"?2:0);
+    if (action==="drag") pointer("move",{...at,clientX:at.clientX+20});
+    if (action==="leave") pointer("out",at);
+    if (action==="cancel") pointer("cancel",at);
+    if (action==="other") pointer("up",at,4,true,0,canvas.parentElement!);
+    pointer("up",at);
+  }
+  assert.deepEqual(selections,[]);
+  pointer("down",clear);
+  pointer("up",clear);
+  assert.equal(selections.length,0);
+  fireEvent.contextMenu(canvas,clear);
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.equal(menus.length,0);
+  click("Iso");
+  await waitFor(()=>assert.ok(gpu.submitted>1));
+  const tip=projected(2);
+  pointer("down",tip);
+  pointer("up",tip);
+  assert.deepEqual(selections,[{kind:"node",id:"b"}]);
+  fireEvent.contextMenu(canvas,tip);
+  assert.equal(menus.length,1);
+  const menu=menus[0];
+  assert.equal(menu.request.returnFocus,canvas);
+  assert.deepEqual(menu.request.anchor,{x:tip.clientX,y:tip.clientY});
+  assert.deepEqual(menu.entries.map(entry=>entry.label),["Select b","Fit b"]);
+  const before=gpu.camera!.position.clone();
+  act(()=>menu.entries[0].run());
+  act(()=>menu.entries[1].run());
+  assert.equal(selections.length,2);
+  assert.ok(gpu.camera!.position.distanceTo(before)>.1);
+  canvas.parentElement!.getBoundingClientRect=()=>new DOMRect(5,7,500,400);
+  fireEvent.keyDown(canvas,{key:"F10"});
+  fireEvent.keyDown(canvas,{key:"x"});
+  assert.equal(menus.length,1);
+  fireEvent.keyDown(canvas,{key:"F10",shiftKey:true});
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.deepEqual(menus.slice(1).map(m=>m.request.anchor),[{x:255,y:207},{x:255,y:207}]);
+});
+
+test("an active drawing reuses picked nodes and labels without opening a menu or changing selection",async()=>{
+  const {canvas,menus,selections}=await mounted();
+  click("Draw");
+  const tip=projected(2);
+  pointer("down",tip);
+  pointer("up",tip);
+  assert.equal((screen.getByLabelText("Draw Start node") as HTMLSelectElement).value,"b");
+  fireEvent.contextMenu(canvas,tip);
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.deepEqual(menus,[]);
+  assert.deepEqual(selections,[]);
+  fireEvent.click(labels("node a"));
+  assert.equal((screen.getByLabelText("Draw End node") as HTMLSelectElement).value,"a");
+  click("Pick start");
+  fireEvent.click(labels("node a"));
+  assert.equal((screen.getByLabelText("Draw Start node") as HTMLSelectElement).value,"a");
+  click("Pick end");
+  fireEvent.click(labels("node b"));
+  change("Draw Element ID","new-run");
+  change("Draw Local Y","0 1 0");
+  click("Draw element");
+  await waitFor(()=>assert.deepEqual(selections,[{kind:"pipe",id:"new-run"}]));
+  assert.ok(screen.queryByRole("form")===null);
+  click("Draw");
+  fireEvent.click(labels("support fixed"));
+  assert.deepEqual(selections.at(-1),{kind:"support",id:"fixed"});
+  assert.equal((screen.getByLabelText("Draw Start node") as HTMLSelectElement).value,"");
+});
+
+test("camera controls and visibility commands update the submitted scene without editing the model",async()=>{
+  const {host,calls}=testHost();
+  const {gpu,canvas,selections,menus}=await mounted(host,false);
+  fireEvent.click(labels("node b"));
+  fireEvent.contextMenu(canvas,projected(2));
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.equal(menus.length,0);
+  for (const [name,back] of [["Front",[0,0,1]],["Side",[1,0,0]],["Top",[0,1,0]],
+      ["Iso",[1,1,1]],["Fit",[1,1,1]]] as const) {
+    click(name);
+    const direction=gpu.camera!.getWorldDirection(new Vector3()).negate();
+    assert.ok(direction.distanceTo(new Vector3(...back).normalize())<1e-4,name);
+  }
+  function more(command:string) {
+    if (!screen.queryByRole("button",{name:command})) {
+      fireEvent.click(screen.getByRole("button",{name:/^More view controls/}));
+    }
+    click(command);
+  }
+  const original=gpu.camera!.position.clone();
+  more("Fit selection");
+  assert.ok(gpu.camera!.position.distanceTo(original)>.1);
+  const {ViewportResource}=await import("./viewportResource.js");
+  const {entityKey}=await import("./geometry.js");
+  const {vi}=await import("./renderer.test.js");
+  const visibility=vi.spyOn(ViewportResource.prototype,"setVisibilityPresentation");
+  try {
+    more("Isolate");
+    const dimmed=visibility.mock.calls.at(-1)?.[1];
+    assert.ok(dimmed);
+    assert.ok(dimmed.has(entityKey({type:"node",id:"a"})));
+    assert.ok(!dimmed.has(entityKey({type:"node",id:"b"})));
+  } finally { visibility.mockRestore(); }
+  more("Hide");
+  assert.ok(screen.queryByLabelText("Select node b in drawing")===null);
+  more("Fit selection");
+  more("Show all");
+  assert.ok(labels("node b"));
+  width=750;
+  fireEvent(window,new Event("resize"));
+  assert.equal(gpu.camera!.aspect,1.25);
+  fireEvent.wheel(canvas,{deltaY:-90,clientX:300,clientY:225});
+  const moved=gpu.camera!.position.clone();
+  click("Grid");
+  assert.ok(gpu.camera!.position.distanceTo(moved)<1e-6);
+  click("Fit");
+  assert.ok(gpu.camera!.position.distanceTo(moved)>.01);
+  assert.deepEqual(selections,[{kind:"node",id:"b"}]);
+  assert.deepEqual(calls.map(c=>c.name),["read_model"]);
+});
+
+test("the projected labels show signed components and restore the unmarked model on close",async()=>{
+  const {gpu}=await mounted();
+  const sent=gpu.submitted;
+  click("Show results on model");
+  await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+  await waitFor(()=>assert.ok(gpu.submitted>sent));
+  const node=()=>labels("node b").textContent!;
+  const reaction=()=>labels("support fixed").textContent!;
+  assert.match(node(),/UY 0.4 mm/);
+  assert.match(node(),/UZ -0.1 mm/);
+  assert.doesNotMatch(node(),/UX/);
+  assert.match(reaction(),/Fy -1000 N/);
+  assert.match(reaction(),/Fz 400 N/);
+  assert.match(reaction(),/My -800 N\*m/);
+  assert.match(reaction(),/Mz -2000 N\*m/);
+  assert.deepEqual([...labels("support fixed").querySelectorAll("span")].map(group=>group.textContent),
+    ["Fy -1000 N   Fz 400 N","My -800 N*m   Mz -2000 N*m"]);
+  change("Colour by","");
+  assert.ok(screen.queryByLabelText("Colour peak at")===null);
+  assert.match(node(),/UY 0.4 mm/);
+  change("Colour by","global_nodal_displacement_y");
+  fireEvent.click(screen.getByLabelText("Support loads"));
+  assert.doesNotMatch(reaction(),/Fy/);
+  fireEvent.click(screen.getByLabelText("Displaced shape"));
+  assert.match(node(),/0.4 mm/);
+  assert.doesNotMatch(node(),/UY/);
+  change("Colour by","global_nodal_displacement_z");
+  await waitFor(()=>assert.match(node(),/-0.1 mm/));
+  click("Return to model");
+  assert.equal(node(),"b");
+  assert.equal(reaction(),"support fixed");
+});
+
+test("a covered window submits the newest drawing once when its WebGL context returns",async()=>{
+  Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});
+  try {
+    document.documentElement.dataset.theme="light";
+    const sample=cantilever();
+    const read: ViewHost={...testHost().host,async send(name,_,expected) {
+      assert.equal(name,"read_model");
+      return {...sample,revision:expected.model,geometry:{...sample.geometry,revision:expected.model}};
+    }};
+    const editor=(rev:number)=><Viewport host={read} revision={rev} previews={[]} onSelect={()=>{}}/>;
+    const ui=render(editor(4));
+    await screen.findByLabelText("Drawing revision");
+    assert.equal(revision(),"4");
+    const gpu=WebGLRenderer.last;
+    const canvas=gpu.domElement;
+    const before=gpu.submitted;
+    assert.ok(before>0);
+    const event=new Event("webglcontextlost",{cancelable:true});
+    fireEvent(canvas,event);
+    assert.equal(event.defaultPrevented,true);
+    assert.equal(revision(),"Waiting");
+    await act(async()=>ui.rerender(editor(5)));
+    assert.equal(document.querySelector(".drawing")?.getAttribute("aria-busy"),"false");
+    assert.equal(revision(),"Waiting");
+    assert.equal(gpu.submitted,before);
+    fireEvent(canvas,new Event("webglcontextrestored"));
+    assert.equal(gpu.submitted,before+1);
+    assert.equal(revision(),"5");
+  } finally {
+    Reflect.deleteProperty(document,"visibilityState");
+  }
+});
+
+test("an empty model renders a reference plane and reports incomplete coordinates separately",async()=>{
+  const empty=fixture(new Map(),[]);
+  const host=testHost(readings(empty,{},[])).host;
+  const {gpu,ui}=await mounted(host);
+  assert.ok(gpu.scene?.getObjectByName("viewport-reference-ground"));
+  assert.ok(screen.getByText("Draw a run or enter a layout row"));
+  ui.unmount();
+  const partial={...empty,geometry:{...empty.geometry,points:[{id:"new",metres:[1,null,3]}]}};
+  await mounted(testHost(readings(partial,{},[])).host);
+  assert.ok(screen.getByText("1 incomplete"));
+  assert.equal(document.querySelectorAll(".figure-labels button").length,0);
+});
+
+test("a lost context refuses authoring and menu actions, then paints again on a visible window",async()=>{
+  const {canvas,menus,selections,gpu}=await mounted();
+  fireEvent.click(labels("node b"));
+  const before=gpu.submitted;
+  pointer("down",projected(2));
+  fireEvent(canvas,new Event("webglcontextlost",{cancelable:true}));
+  const point=projected(2);
+  pointer("up",point);
+  pointer("down",point);
+  pointer("move",point);
+  pointer("up",point);
+  fireEvent.contextMenu(canvas,point);
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.equal(menus.length,0);
+  assert.equal(selections.length,1);
+  assert.equal(revision(),"Waiting");
+  assert.equal(gpu.submitted,before);
+  fireEvent(canvas,new Event("webglcontextrestored"));
+  await waitFor(()=>assert.ok(gpu.submitted>before));
+  assert.equal(revision(),"4");
+});
+
+test("a refused initialisation or failed scene cannot report a revision or accept selections",async()=>{
+  const {Drawing}=await import("./display.js");
+  const original=Drawing.prototype.show;
+  const match=window.matchMedia;
+  for(const fault of ["palette","constructor","error","other"]) {
+    try {
+      if (fault==="palette") themes.remove();
+      if (fault==="constructor") window.matchMedia=()=>{throw "unavailable";};
+      if (fault==="error") Drawing.prototype.show=()=>{throw Error("Cannot build mesh");};
+      if (fault==="other") Drawing.prototype.show=()=>{throw "cannot submit";};
+      const menus:CanvasMenu[]=[], selections:SelectionKey[]=[];
+      render(<Viewport host={testHost().host} revision={4} selected={{kind:"node",id:"a"}} previews={[]}
+        onSelect={s=>{selections.push(s);}} menu={m=>{menus.push(m);}}/>);
+      const reason={palette:"Missing light drawing colours.",constructor:"Cannot open the drawing",
+        error:"Cannot build mesh",other:"Cannot draw this revision"}[fault];
+      await screen.findByText(reason!);
+      const surface=document.querySelector(".figure-canvas")!;
+      fireEvent.pointerDown(surface);
+      fireEvent.pointerMove(surface);
+      fireEvent.pointerUp(surface);
+      fireEvent.pointerOut(surface);
+      fireEvent.keyDown(surface,{key:"ContextMenu"});
+      fireEvent.contextMenu(surface);
+      assert.equal(revision(),"Waiting");
+      assert.equal(selections.length+menus.length,0);
+      assert.ok(!surface.querySelector("canvas"));
+      click("Fit");
+      click("More view controls");
+      click("Fit selection");
+    } finally {
+      Drawing.prototype.show=original;
+      window.matchMedia=match;
+      if (!themes.isConnected) document.head.append(themes);
+      cleanup();
+    }
+  }
+});
+
+test("a changed theme recolours the existing scene and releases its observers on close",async()=>{
+  const {gpu,ui,canvas}=await mounted();
+  const background=()=> (gpu.scene!.background as Color).getHex();
+  const light=background();
+  await act(async()=>{document.documentElement.dataset.theme="dark";});
+  assert.notEqual(background(),light);
+  const saved=background();
+  const host=canvas.parentElement!;
+  const root=document.documentElement;
+  const rules=Array.from(themes.sheet!.cssRules) as CSSStyleRule[];
+  const setAutomatic=async(matches:boolean)=>{
+    const selector='[data-theme="'+(matches?"dark":"light")+'"]';
+    host.style.cssText=rules.find(rule=>rule.selectorText?.includes(selector))!.style.cssText;
+    await act(async()=>{
+      dark.matches=matches;
+      delete root.dataset.theme;
+      dark.dispatchEvent(new Event("change"));
+    });
+  };
+  await setAutomatic(false);
+  assert.equal(background(),light);
+  await setAutomatic(true);
+  assert.equal(background(),saved);
+  ui.unmount();
+  await act(async()=>{root.dataset.theme="light";dark.dispatchEvent(new Event("change"));});
+  assert.equal(background(),saved);
+});
+
+test("an empty scene reserves no fake revision and a late, unrelated selection cannot open the menu",async()=>{
+  const {Drawing}=await import("./display.js");
+  const {ViewportSizeWatch}=await import("./viewportSizeWatch.js");
+  const host=document.createElement("div");
+  host.className="figure-canvas";
+  document.documentElement.dataset.theme="light";
+  document.body.append(host);
+  const shown:number[]=[];
+  const scene=Drawing.open(host,new ViewportSizeWatch(),()=>{},r=>shown.push(r));
+  try {
+    const key={kind:"node",id:"missing"};
+    scene.select(key);
+    scene.fitCamera("top",["unknown"]);
+    await waitFor(()=>assert.ok(WebGLRenderer.last.submitted>0));
+    assert.deepEqual(shown,[]);
+    assert.equal(scene.hit({clientX:900,clientY:600}),undefined);
+    const index=geometry(cantilever());
+    const options={hidden:new Set<string>(),grid:true,ghost:false,isolate:null,radii:new Map<string,number>()};
+    scene.show(index,{},options);
+    await waitFor(()=>assert.deepEqual(shown,[4]));
+    const pick=scene.resource.pick;
+    try {
+      scene.resource.pick=()=>({type:"node",id:"detached"});
+      assert.equal(scene.hit({clientX:1,clientY:1}),undefined);
+    } finally { scene.resource.pick=pick; }
+    scene.show(index,{}, {...options,radii:new Map()});
+    await waitFor(()=>assert.deepEqual(shown,[4,4]));
+  } finally {
+    scene.dispose();
+    host.remove();
+  }
+  const menus:CanvasMenu[]=[];
+  render(<Viewport host={testHost().host} revision={4} previews={[]} selected={{kind:"pipe",id:"absent"}}
+    onSelect={()=>{}} menu={m=>menus.push(m)}/>);
+  const canvas=await screen.findByLabelText("Pipe geometry");
+  await waitFor(()=>assert.equal(revision(),"4"));
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  assert.equal(menus.length,0);
+});
+
+test("a left-out support is marked and zero reactions do not create labels for nonzero loads",async()=>{
+  for(const excluded of [true,false]) {
+    const view=cantilever([record("support_choice","choice",
+      {case:"tip-load",support:"fixed",behaviour:excluded?"left_out":"as_designed"})]);
+    const source=readings(view,undefined,excluded?[]:components("fixed",[0,0,0,0,0,0]));
+    const {ui}=await mounted(testHost(source).host);
+    click("Show results on model");
+    await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+    assert.equal(labels("support fixed").textContent,excluded?"support fixedLeft out":"support fixed");
+    fireEvent.click(screen.getByLabelText("Dim original geometry"));
+    ui.unmount();
+  }
+});
+
+test("a detached scene cannot issue a menu command or finish an input started on the old canvas",async()=>{
+  const {PipeViewport}=await import("./PipeViewport.js");
+  const {ViewportSizeWatch}=await import("./viewportSizeWatch.js");
+  document.documentElement.dataset.theme="light";
+  const selected={kind:"node",id:"b"};
+  const drawing:{current:import("./display.js").Drawing|null}={current:null};
+  let points=0, menus=0;
+  render(<PipeViewport index={geometry(cantilever())} overlays={{}} labels={false}
+    options={{grid:true,ghost:true,hidden:new Set(),isolate:null,radii:new Map()}}
+    drawing={drawing} selected={selected} watch={new ViewportSizeWatch()} onSelect={()=>{}}
+    onPoint={()=>{points++;}} menu={()=>{menus++;}}/>);
+  await waitFor(()=>assert.equal(revision(),"4"));
+  const point=projected(2);
+  const canvas=WebGLRenderer.last.domElement;
+  const first=drawing.current!;
+  pointer("down",point);
+  drawing.current=Object.create(first);
+  pointer("up",point);
+  drawing.current=first;
+  pointer("down",point);
+  drawing.current=null;
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  pointer("up",point);
+  pointer("down",point);
+  pointer("up",point);
+  assert.equal(menus,0);
+  assert.equal(points,0);
+});
+
+test("a person can remove the member axes and keep a chosen camera when the next revision arrives",async()=>{
+  document.documentElement.dataset.theme="light";
+  const data=cantilever();
+  const read:ViewHost={...testHost().host,async send(name,_,expected){
+    assert.equal(name,"read_model");
+    return {...data,revision:expected.model,geometry:{...data.geometry,revision:expected.model}};
+  }};
+  const editor=(rev:number)=><Viewport host={read} revision={rev} previews={[]} onSelect={()=>{}}/>;
+  const ui=render(editor(4));
+  await screen.findByLabelText("Drawing revision");
+  await waitFor(()=>assert.equal(revision(),"4"));
+  const gpu=WebGLRenderer.last;
+  click("More view controls");
+  change("Element axes","global");
+  const axisCount=()=>{
+    let count=0;
+    gpu.scene!.traverseVisible(part=>{
+      if(part instanceof InstancedMesh && part.name.startsWith("viewport-element-axis-")) count+=part.count;
+    });
+    return count;
+  };
+  assert.equal(axisCount(),6);
+  change("Element axes","");
+  assert.equal(axisCount(),0);
+  fireEvent.wheel(gpu.domElement,{deltaY:100,clientX:350,clientY:287});
+  const after=gpu.camera!.position.clone();
+  width=680;
+  fireEvent(window,new Event("resize"));
+  assert.ok(gpu.camera!.position.distanceTo(after)<1e-5);
+  ui.rerender(editor(5));
+  await waitFor(()=>assert.equal(revision(),"5"));
+  assert.ok(gpu.camera!.position.distanceTo(after)<1e-5);
+});
+
+test("a style read refused after canvas creation releases the renderer and all listeners",async()=>{
+  const original=globalThis.getComputedStyle;
+  document.documentElement.dataset.theme="light";
+  try {
+    globalThis.getComputedStyle=(element,...rest)=>{
+      if (element.matches(".figure-canvas")) throw Error("Theme read refused");
+      return original(element,...rest);
+    };
+    render(<Viewport host={testHost().host} revision={4} previews={[]} onSelect={()=>{}}/>);
+    await screen.findByText("Theme read refused");
+    const gpu=WebGLRenderer.last;
+    assert.equal(revision(),"Waiting");
+    assert.ok(gpu.disposed && gpu.retired && gpu.lost);
+    assert.equal(gpu.domElement.isConnected,false);
+  } finally {
+    globalThis.getComputedStyle=original;
+  }
+});
+
+test("an incomplete displacement cannot move a label, and absent values supply no colour key or support",async()=>{
+  const view=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:1,y:0,z:0}]]),[]);
+  const source=readings(view,{a:[0,null,0],b:[0,null,-1]},[]);
+  const {host}=testHost(source);
+  await mounted(host);
+  click("Show results on model");
+  await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+  assert.equal(labels("node b").textContent,"b");
+  assert.ok(screen.getByText("No readings of this quantity"));
+  assert.ok(!screen.queryByLabelText("Colour peak at"));
+  assert.ok(!screen.queryByLabelText("Drawing support"));
+  assert.ok(screen.getAllByText("No simultaneous signed displacement at a").length>0);
+});
+
+test("only a submitted revision can hover or accept one uninterrupted primary gesture",async()=>{
+  const {Drawing}=await import("./display.js");
+  const {PipeViewport}=await import("./PipeViewport.js");
+  const {ViewportSizeWatch}=await import("./viewportSizeWatch.js");
+  const {entityKey}=await import("./geometry.js");
+  const original=Drawing.open;
+  const drawing:{current:ReturnType<typeof Drawing.open>|null}={current:null};
+  const watch=new ViewportSizeWatch();
+  const options={hidden:new Set<never>(),grid:true,ghost:false,isolate:null,radii:new Map()};
+  let status!:Parameters<typeof Drawing.open>[2], frame!:Parameters<typeof Drawing.open>[3];
+  const points:unknown[]=[], hover:unknown[]=[];
+  const model=geometry(cantilever());
+  const renderAt=(revision:number)=><PipeViewport index={{...model,revision}} options={options}
+    overlays={{}} labels={false} drawing={drawing} watch={watch} onSelect={()=>{}}
+    onPoint={(_point,key)=>points.push(key)}/>;
+  Drawing.open=(host,sizes,notify,submitted)=>{
+    status=notify;
+    frame=submitted;
+    return original(host,sizes,()=>{},()=>{});
+  };
+  document.documentElement.dataset.theme="light";
+  try {
+    const ui=render(renderAt(4));
+    const view=drawing.current!;
+    assert.ok(view);
+    const container=view.resource.host;
+    const mark=()=>document.querySelector(".figure")!.getAttribute("aria-busy");
+    const move=(type:string,x=40,id=1,primary=true,button=0)=>
+      pointer(type,{clientX:x,clientY:70},id,primary,button,container);
+    view.resource.pick=()=>({type:"node",id:"b"});
+    view.resource.setHoverPresentation=key=>{hover.push(key);};
+    assert.equal(mark(),"false");
+    assert.ok(screen.getByText("Starting 3D view"));
+    assert.ok(screen.queryByText("0 incomplete")===null);
+    act(()=>status("ready"));
+    assert.equal(mark(),"true");
+    assert.ok(screen.getByText("Drawing…"));
+    move("move");
+    move("down");
+    assert.deepEqual(hover,[]);
+    act(()=>frame(4));
+    assert.equal(mark(),"false");
+    assert.equal(revision(),"4");
+    move("up");
+    move("move");
+    view.resource.pick=()=>null;
+    move("move");
+    view.resource.pick=()=>({type:"node",id:"b"});
+    move("move");
+    move("out");
+    const key=entityKey({type:"node",id:"b"});
+    assert.deepEqual(hover,[key,null,key,null]);
+    move("down"); move("move",72); move("up");
+    move("down"); move("out"); move("up");
+    move("down"); move("cancel"); move("up");
+    move("down",40,1,false); move("up");
+    move("down",40,1,true,2); move("up");
+    move("down"); move("up",40,9); move("up");
+    move("down");
+    ui.rerender(renderAt(5));
+    assert.equal(mark(),"true");
+    assert.equal(revision(),"Waiting");
+    assert.ok(screen.getByText("Drawing…"));
+    act(()=>frame(5));
+    move("up");
+    assert.deepEqual(points,[]);
+    move("down"); move("up"); move("up");
+    assert.deepEqual(points,[{kind:"node",id:"b"}]);
+    ui.unmount();
+    assert.ok(drawing.current===null);
+  } finally { Drawing.open=original; }
+});
+
+test("inspection on an earlier solve cannot open the editing menu on the current model",async()=>{
+  const {host}=testHost();
+  const earlier={...cantilever(),revision:3,current:false,geometry:{...cantilever().geometry,revision:3}};
+  const inspect:ViewHost={...host,async send(name,raw,expected){
+    if(name==="read_solved_view") return earlier;
+    const answer=await host.send(name,raw,expected);
+    if(name==="read_view_array") return {...answer as object,identity:earlier,current:false};
+    return answer;
+  }};
+  document.documentElement.dataset.theme="light";
+  const menus:CanvasMenu[]=[], selections:SelectionKey[]=[];
+  render(<Viewport host={inspect} revision={4} previews={[{solve:earlier.solve,revision:3}]}
+    onSelect={entry=>selections.push(entry)} menu={entry=>menus.push(entry)}/>);
+  await waitFor(()=>assert.equal(revision(),"4"));
+  click("Show results on model");
+  await waitFor(()=>assert.equal(revision(),"3"));
+  assert.equal(screen.getByLabelText("Drawing results").textContent,"Earlier revision");
+  const canvas=WebGLRenderer.last.domElement;
+  fireEvent.click(labels("node b"));
+  fireEvent.keyDown(canvas,{key:"ContextMenu"});
+  fireEvent.contextMenu(canvas,projected(2));
+  assert.deepEqual(menus,[]);
+  assert.deepEqual(selections,[]);
+  click("Return to model");
+  await waitFor(()=>assert.equal(revision(),"4"));
+  fireEvent.contextMenu(canvas,projected(2));
+  assert.equal(menus.length,1);
+});
+
+test("a failed frame releases the editor's drawing reference before the component unmounts",async()=>{
+  const {PipeViewport}=await import("./PipeViewport.js");
+  const {Drawing}=await import("./display.js");
+  const {ViewportSizeWatch}=await import("./viewportSizeWatch.js");
+  const original=Drawing.prototype.show;
+  const drawing:{current:ReturnType<typeof Drawing.open>|null}={current:null};
+  document.documentElement.dataset.theme="light";
+  try {
+    Drawing.prototype.show=()=>{throw Error("Refused geometry");};
+    render(<PipeViewport index={geometry(cantilever())} options={{hidden:new Set(),grid:false,
+      ghost:false,isolate:null,radii:new Map()}} overlays={{}} watch={new ViewportSizeWatch()} drawing={drawing}
+      labels={false} onPoint={()=>{}} onSelect={()=>{}}/>);
+    assert.ok(screen.getByText("Refused geometry"));
+    assert.ok(WebGLRenderer.last.disposed);
+    assert.ok(drawing.current===null);
+    assert.equal(revision(),"Waiting");
+  } finally {Drawing.prototype.show=original;}
+});
+
+test("an outside diameter is used only for its own model and a late conversion cannot repaint a newer one",async()=>{
+  const {Drawing}=await import("./display.js");
+  const {entityKey}=await import("./geometry.js");
+  const pipe=entityKey({type:"pipe",id:"ab"});
+  const calls:{revision:number;value:number;finish:(value:unknown)=>void}[]=[];
+  const data=(revision:number)=>{
+    const view=cantilever([record("section","size",{outside_diameter:{value:revision*50,unit:"mm"}}),
+      record("pipe","ab",{section:"size"})]);
+    return {...view,revision,geometry:{...view.geometry,revision}};
+  };
+  const target:ViewHost={...testHost().host,async send(name,raw,expected){
+    if (name==="read_model") return data(expected.model);
+    assert.equal(name,"convert_quantities");
+    const {items}=JSON.parse(raw);
+    assert.deepEqual(items,[{id:"ab",value:expected.model*50,dimension_id:"length",from_unit:"mm",to_unit:"m"}]);
+    return new Promise(done=>calls.push({revision:expected.model,value:items[0].value,finish:done}));
+  }};
+  const complete=async(i:number)=>{
+    const call=calls[i];
+    await act(async()=>call.finish({items:[{id:"ab",unit:"m",status:"converted",value:call.value/1000}]}));
+  };
+  const frames:{revision:number;radius:number|undefined}[]=[];
+  const original=Drawing.prototype.show;
+  Drawing.prototype.show=function(index,layers,options){
+    frames.push({revision:index.revision,radius:options.radii.get(pipe)});
+    original.call(this,index,layers,options);
+  };
+  const editor=(rev:number)=><Viewport host={target} revision={rev} previews={[]} onSelect={()=>{}}/>;
+  document.documentElement.dataset.theme="light";
+  try {
+    const ui=render(editor(4));
+    await waitFor(()=>assert.equal(revision(),"4"));
+    click("More view controls");
+    click("Outside diameter");
+    await waitFor(()=>assert.equal(calls.length,1));
+    assert.equal(frames.at(-1)?.radius,undefined);
+    await complete(0);
+    assert.deepEqual(frames.at(-1),{revision:4,radius:0.1});
+    ui.rerender(editor(5));
+    await waitFor(()=>assert.equal(calls.length,2));
+    assert.deepEqual(frames.at(-1),{revision:5,radius:undefined});
+    assert.ok(screen.getByText("Reading section diameters…"));
+    ui.rerender(editor(6));
+    await waitFor(()=>assert.equal(calls.length,3));
+    assert.deepEqual(calls.map(call=>call.revision),[4,5,6]);
+    await complete(2);
+    assert.deepEqual(frames.at(-1),{revision:6,radius:0.15});
+    await complete(1);
+    assert.deepEqual(frames.at(-1),{revision:6,radius:0.15});
+    assert.ok(screen.queryByText("Reading section diameters…")===null);
+    assert.ok(frames.every(f=>f.radius===undefined || f.radius===f.revision*50/2000));
+    if(!screen.queryByRole("button",{name:"Outside diameter"}))fireEvent.click(screen.getByRole("button",{name:/^More view controls/}));
+    click("Outside diameter");
+    assert.equal(frames.at(-1)?.radius,undefined);
+  } finally {Drawing.prototype.show=original;}
+});
+
+test("labels clear the fitted clamp, both leaders and both arrows on a folded run",async()=>{
+  const points=new Map([["n0",new Vector3()],["n2",new Vector3(1.16,1.08,.8)],["n5",new Vector3(2.56,1.28,2.2)]]);
+  const input=fixture(points,[
+    {kind:"support",id:"clamp",nodes:{node:"n0"}},
+    {kind:"support",id:"hold",nodes:{node:"n5"}},
+  ],[record("support","clamp",{node:"n0",family:"anchor"}),record("support","hold",{node:"n5",family:"anchor"})]);
+  const model={...input,document:{...input.document,project:record("project","p",{up:"+Z"})}};
+  const data=readings(model,{n0:[0,0,0],n2:[0,.1,0],n5:[0,0,0]},[
+    ...components("clamp",[-26,-730,461,531,-281,-436]),...components("hold",[566,-278,704,102,217,-43]),
+  ]);
+  const {gpu}=await mounted(testHost(data).host);
+  click("Show results on model");
+  await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+  change("Drawing support","clamp");
+  const before=gpu.submitted;
+  click("Fit load arrows");
+  await waitFor(()=>assert.ok(gpu.submitted>before));
+  assert.ok(gpu.scene!.getObjectByName("support-attachment"));
+  const clamp=labels("support clamp");
+  assert.equal(clamp.style.visibility,"visible");
+  assert.equal(clamp.querySelector("b")!.textContent,"support clamp · node n0");
+  const visible=[...document.querySelectorAll<HTMLElement>(".figure-labels button")]
+    .filter(label=>label.style.visibility==="visible");
+  const origin=createRenderTransform(geometry(model).geometryBounds).origin;
+  const anchor=new Vector3().sub(origin).project(gpu.camera!);
+  const check=(point:Vector3)=>{
+    const x=(point.x+1)*width/2,y=(1-point.y)*height/2;
+    for(const label of visible) {
+      const [left,top]=label.style.transform.match(/-?\d+/g)!.map(Number);
+      assert.ok(x<left || x>left+label.offsetWidth || y<top || y>top+label.offsetHeight,label.textContent!);
+    }
+  };
+  for (const part of ["force-shaft","moment-head"]) {
+    const mesh=gpu.scene!.getObjectByName("viewport-reaction-"+part) as InstancedMesh;
+    const pose=mesh.matrix.clone();
+    mesh.getMatrixAt(0,pose);
+    const end=new Vector3(0,part==="force-shaft"?-.5:.5,0).applyMatrix4(pose).project(gpu.camera!);
+    for(let i=0;i<=20;i++) check(anchor.clone().lerp(end,i/20));
+  }
+});
+
+test("Show all restores the other loads after a profile with nothing hidden or isolated",async()=>{
+  const input=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[
+    {kind:"pipe",id:"ab",nodes:{from_node:"a",to_node:"b"}},
+    {kind:"support",id:"left",nodes:{node:"a"}},
+    {kind:"support",id:"right",nodes:{node:"b"}},
+  ],[record("support","left",{node:"a",family:"anchor"}),record("support","right",{node:"b",family:"anchor"})]);
+  const {host,calls}=testHost(readings(input,undefined,[
+    ...components("left",[0,2,0,0,0,-4]),...components("right",[0,-3,0,0,0,2]),
+  ]));
+  const {gpu,selections}=await mounted(host);
+  click("Show results on model");
+  await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+  const before=calls.length;
+  const owners=(name:string)=>gpu.scene!.getObjectByName(name)!.userData.instanceEntityKeys.map(
+    (key:string)=>JSON.parse(key)[1]);
+  const lines=()=>gpu.scene!.getObjectsByProperty("name","support-attachment").length;
+  assert.deepEqual(owners("viewport-reaction-force-head"),["left","right"]);
+  click("Fit load arrows");
+  const pose=gpu.camera!.position.clone();
+  assert.equal(lines(),1);
+  assert.deepEqual(owners("symbol-anchor-dimmed"),["right"]);
+  assert.deepEqual(owners("viewport-reaction-force-head-dimmed"),["right"]);
+  fireEvent.click(screen.getByRole("button",{name:/^More view controls/}));
+  const frame=gpu.submitted;
+  Object.defineProperty(document,"visibilityState",{value:"hidden",configurable:true});
+  try {
+    click("Show all");
+    assert.ok(gpu.submitted>frame);
+  } finally {
+    Reflect.deleteProperty(document,"visibilityState");
+  }
+  assert.equal(lines(),0);
+  assert.deepEqual(owners("symbol-anchor-dimmed"),[]);
+  assert.deepEqual(owners("viewport-reaction-force-head-dimmed"),[]);
+  assert.deepEqual(owners("viewport-reaction-force-head"),["left","right"]);
+  assert.ok(gpu.camera!.position.equals(pose));
+  assert.equal(calls.length,before);
+  assert.deepEqual(selections,[]);
+});
+
+test("fit load arrows faces the signed vectors and never edits, resolves or borrows a zero direction",async()=>{
+  const up=new Vector3(0,0,1);
+  const data=cantilever();
+  const view={...data,document:{...data.document,project:record("project","p",{up:"+Z"})}};
+  for(const values of [
+    [3,-4,5,6,7,-8],[0,0,-2,0,0,0],[0,0,0,0,9,0],[1,1,0,-2,-2,0],[1,0,0,0,1,0],
+    [0,0,0,0,0,0],[0,null,3,null,0,0],
+  ]){
+    const {host,calls}=testHost(readings(view,undefined,components("fixed",values)));
+    const {gpu,selections,ui}=await mounted(host);
+    click("Show results on model");
+    await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+    const vectors=[values.slice(0,3),values.slice(3)].filter(row=>row.some(Boolean)&&!row.includes(null));
+    const before=calls.length;
+    if(vectors.length) {
+      click("Fit load arrows");
+      const camera=gpu.camera!;
+      const normal=camera.getWorldDirection(new Vector3());
+      assert.ok(camera.up.equals(up));
+      const anchor=new Vector3(-1,0,0);
+      assert.ok(normal.dot(anchor)<.00001);
+      const center=anchor.clone().project(camera);
+      assert.ok(Math.hypot(center.x,center.y)<.001);
+      for(const row of vectors) {
+        const direction=new Vector3().fromArray(row as number[]).normalize();
+        assert.ok(Math.abs(normal.dot(direction))<.00001,JSON.stringify({values,normal,direction}));
+        for (const sign of [1,-1]) {
+          const p=anchor.clone().addScaledVector(direction,sign*1.68).project(camera);
+          assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<.91);
+        }
+      }
+      click("Front");
+      assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(new Vector3(0,1,0))<1e-6);
+      fireEvent.click(screen.getByLabelText("Support loads"));
+    }
+    assert.equal(screen.queryAllByRole("button",{name:"Fit load arrows"}).length,0);
+    assert.equal(calls.length,before);
+    assert.deepEqual(selections,[]);
+    ui.unmount();
+  }
+});

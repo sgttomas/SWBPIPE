@@ -1,0 +1,7 @@
+{
+  "name": "open_model",
+  "description": "Open a model file in this window.",
+  "handler": "replace_document",
+  "layers": ["window"],
+  "arguments": {}
+}

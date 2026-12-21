@@ -1,0 +1,41 @@
+.case-entry, .case-entry form, .case-entry fieldset {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+.case-entry fieldset { padding: 0; border: none; margin: 0; }
+.case-entry .case-actions, .case-entry .action-frame {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.case-entry .case-actions button[aria-pressed=true] { border-color: var(--accent-fill); }
+.case-entry label { display: grid; min-width: 0; gap: var(--space-2); color: var(--text-secondary); }
+.case-entry input, .case-entry select {
+  min-width: 0;
+  width: 100%;
+  height: 30px;
+  padding-inline: var(--space-4);
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+}
+.case-entry .components { gap: var(--space-3); }
+.case-entry legend { padding: 0 0 var(--space-3); }
+.case-entry .component { display: grid; grid-template-columns: 1.15fr 1fr; gap: var(--space-4); }
+.case-entry .component label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.case-entry .component input { text-align: end; font-variant-numeric: tabular-nums; }
+.case-entry .primary { justify-content: center; }
+.case-entry .issue { margin: 0; overflow-wrap: anywhere; }
+.case-entry .case-members { border-top: 1px solid var(--border-hairline); padding-top: var(--space-5); }
+.case-entry .case-members h3 { margin: 0 0 var(--space-3); font-size: inherit; }
+.case-entry .case-members ul { list-style: none; margin: 0; padding: 0; }
+.case-entry .case-members li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); overflow-wrap: anywhere; }
+.case-entry .case-members output { color: var(--text-secondary); text-align: end; }
+.case-entry .load-details { display: grid; gap: var(--space-2); overflow-wrap: anywhere; border-top: 1px solid var(--border-hairline); padding-top: var(--space-4); }
+.case-entry .load-details p { color: var(--accent-text); }
+.case-entry .load-reading { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; align-items: center; gap: var(--space-2); }
+.case-entry .load-reading output { font-variant-numeric: tabular-nums; text-align: end; }
+.case-entry .load-reading small { grid-column: 1 / -1; }
+.case-entry .load-change { background: var(--surface-sunken); padding: var(--space-4); border-radius: var(--radius-card); overflow-wrap: anywhere; }

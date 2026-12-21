@@ -10,20 +10,22 @@ import os
 import re
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
 
 from product.checks import assurance_run, verdict, window_assets
-from . import supplied
+from . import engine_action, scene, supplied
 
 
-def executable(output: str, target: Path) -> Path:
+def executable(output: str, target: Path, *, engine=False) -> Path:
+    name, kind = ("tool_window", "example") if engine else ("swbpipe-app", "bin")
     programs = []
     for line in output.splitlines():
         message = json.loads(line)
         if (message.get("reason") == "compiler-artifact" and message.get("executable")
-                and message["target"]["name"] == "swbpipe-app" and "bin" in message["target"]["kind"]
+                and message["target"]["name"] == name and kind in message["target"]["kind"]
                 and "native-smoke" in message["features"]):
             programs.append(Path(message["executable"]).resolve())
     if len(programs) != 1 or not programs[0].is_relative_to(target.resolve()):
@@ -31,14 +33,26 @@ def executable(output: str, target: Path) -> Path:
     return programs[0]
 
 
-def build(product: Path, target: Path) -> Path:
+def build(product: Path, target: Path, *, engine=False) -> Path:
     window_assets.assemble(product)
     env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(target)))
+    program = ["-p", "swbpipe-app"]
+    if engine:
+        node = subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()
+        env["SWBPIPE_TEST_NODE"] = str(Path(node).resolve(strict=True))
+        program = ["-p", "swbpipe-assistant-tools", "--example", "tool_window"]
     output = subprocess.check_output(
-        ["cargo", "build", "--locked", "-p", "swbpipe-app", "--features", "native-smoke",
+        ["cargo", "build", "--locked", *program, "--features", "native-smoke",
          "--config", "profile.dev.debug=false", "--message-format=json-render-diagnostics"],
         cwd=product, env=env, text=True, stderr=sys.stdout)
-    return executable(output, target)
+    binary = executable(output, target, engine=engine)
+    if engine:
+        notices = "THIRD_PARTY_NOTICES.md"
+        supplied = binary.parent.parent / notices
+        if supplied.read_bytes() != (product.parent / "docs" / notices).read_bytes():
+            raise ValueError("Different product notices in the scripted build")
+        shutil.copyfile(supplied, binary.parent / notices)
+    return binary
 
 
 def check_export(step, receipt, table, solved):
@@ -118,6 +132,7 @@ def check_actions(launch, expected, setup, fixtures, known):
     if setup and (type(opened) is not int or opened < 2):
         raise ValueError("Missing opening model revision")
     changed = None
+    last, sequence = None, 0
     solves = {}
     jobs = set()
     latest = None
@@ -137,19 +152,21 @@ def check_actions(launch, expected, setup, fixtures, known):
             raise ValueError("CSV source must name a previous solve in this launch")
         check_choice(step, action, fixtures, known, solved=solves.get(source))
         if "call" in step:
-            call = step["call"]
-            request = call["arguments"]["request"]
-            previous = call["arguments"]["expected"]["model"]
-            tool = action["tool"]
-            if (tool["name"] != call["tool"] or tool["route"] != "interim" or tool["request"] != request
-                    or tool["author"] != "assistant" or tool["recorded"] != request
-                    or type(tool["model"]) is not int or type(tool["changed"]) is not int
-                    or tool["model"] != tool["changed"] or tool["model"] <= previous
-                    or (setup and changed is None and previous != opened)):
-                raise ValueError("Wrong scripted edit or attribution")
-            changed = tool["model"]
+            try:
+                if step["call"].get("via") != "engine" or (setup and not sequence and action["tool"]["before"]["revision"] != opened):
+                    raise ValueError("Wrong route or initial model revision")
+                if step["call"]["tool"] not in launch["identity"]["capabilities"]:
+                    raise ValueError("Engine trial needs an installed window command")
+                sequence = engine_action.check(step, action["tool"], last, sequence, solve=action.get("solve"))
+            except (KeyError, TypeError, IndexError, AttributeError) as exc:
+                raise ValueError("Incomplete Engine receipt") from exc
+            if action["tool"]["events"]:
+                changed = action["tool"]["after"]["revision"]
+        elif "toolCheck" in step:
+            raise ValueError("Unexpected Engine verification")
         if "solve" in step:
             solve = action["solve"]
+            last = solve["job"]
             native = solve["native"]
             revision = native["revision"]
             worker = native["worker"]
@@ -269,6 +286,10 @@ def verify(result, built, steps: Path) -> int:
     return len(result["steps"])
 
 
+def needs_engine(actions):
+    return any(step.get("call", {}).get("via") == "engine" for step in actions)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path)
@@ -280,12 +301,17 @@ def main() -> None:
         work = Path(folder).resolve()
         assurance_run.export(root, head, work, native_inputs=True)
         product = work / "product"
-        app = build(product, work / "target")
+        steps = product / "checks/real-window/steps"
+        actions = [step for file in steps.glob("*/*.json") for step in json.loads(file.read_bytes())["steps"]]
+        if any(isinstance(step.get("read"), dict) and step["read"].get("list", "").startswith("drawing ")
+               for step in actions):
+            scene.capture(product, pictures=False)
+        app = build(product, work / "target", engine=needs_engine(actions))
         built = {"head": head, "invocation": invocation, "app": str(app), "sha256": sha256(app.read_bytes()).hexdigest()}
         command = ["node", "checks/real-window/product-check.mjs", head, invocation, str(work / "results.json")]
         subprocess.run(command, input=json.dumps(built), cwd=product, text=True, check=True)
         result = json.loads((work / "results.json").read_bytes())
-        count = verify(result, built, product / "checks/real-window/steps")
+        count = verify(result, built, steps)
         if args.results:
             with args.results.open("x", encoding="utf8") as stream:
                 json.dump(result, stream, ensure_ascii=False, indent=2)

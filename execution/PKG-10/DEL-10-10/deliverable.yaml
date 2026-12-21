@@ -18,16 +18,19 @@ needs:
       served to the window with no second declaration, and the boundary IF-22,
       over which each edit reaches the model the native side holds and the
       model is read back (DEL-10-01: AC-001, AC-004, AC-010). The entry
-      reaches the model through capabilities already on the list and
-      declares none, and the checks read the model from the native side
-      (this piece's REQ-003, REQ-005, AC-001, AC-006, VER-002).
+      reads the current cases, load identities, values, units and pending
+      marks at that revision. It reaches the model through capabilities
+      already on the list and declares none. The checks read the model from
+      the native side (this piece's REQ-003, REQ-005, AC-001, AC-006,
+      VER-002).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, holding the change that creates a
       load case, the explicit declaration of no pressure regions
-      (DEL-05-02/AC-018) and the change that puts a force or moment
-      at a node among the loads, applied directly to the open model held
-      natively, the model then holding what the operation asked for
+      (DEL-05-02/AC-018), the change that puts a force or moment at a node
+      among the loads and the change that corrects one existing component
+      in place. Each applies directly to the open model held natively,
+      the model then holding what the operation asked for
       (DEL-05-02: AC-002, AC-004, AC-008, AC-011). The entry makes its
       changes through these operations and adds none (this piece's CLM-001,
       REQ-003, AC-001).
@@ -112,12 +115,15 @@ needs:
       Exercise it in the real window alongside IF-08 direct application.
   - from: DEL-06-04
     gating: false
-    when: Checking the entered cantilever with PKG-10 in phase 2
+    when: Checking a shared load and the entered cantilever in phase 2
     condition: >-
-      Open the invented properties-only fixture in the real window.
-      Show material, section, corrosion allowance, pressure treatment and
-      signed up axis. No geometry, restraint, case or load is supplied.
-      None of these properties defaults into a new model (section 16).
+      Open a separate invented model with two cases referencing one load
+      to check correction, undo and redo. For the cantilever with PKG-10,
+      open the invented properties-only fixture in the real window.
+      Show material, section, corrosion allowance, pressure treatment,
+      shear model and signed up axis. The cantilever fixture supplies no
+      geometry, restraint, case or load. None of these properties defaults
+      into a new model (section 16).
   - from: DEL-01-04
     gating: false
     when: Running the real-window steps

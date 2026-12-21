@@ -33,6 +33,30 @@ test("discard targets the one preview and its original revision", async () => {
   assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments, {solve: "second", revision: 2});
 });
 
+test("a new job is visible after reading and discarding an older preview", async () => {
+  const { session, emit } = await trial();
+  const panel = () => <SolvePanel session={session} snapshot={session.snapshot()} close={() => {}} />;
+  for (const id of ["first", "second", "third", "fourth"]) {
+    emit({ event: "outcome", revision: 1, report: outcome(id), current: true });
+  }
+  const page = render(panel());
+  page.container.scrollTop = 440;
+  emit({ event: "preview_discarded", solve: "first" });
+  page.rerender(panel());
+  assert.equal(page.container.scrollTop, 440);
+  emit({ event: "progress", solve: "new", revision: 1, state: "queued" });
+  page.rerender(panel());
+  assert.equal(page.container.scrollTop, 0);
+  assert.equal(screen.getAllByLabelText("Job")[0].textContent, "new");
+  page.container.scrollTop = 100;
+  emit({ event: "progress", solve: "new", revision: 1, state: "running" });
+  page.rerender(panel());
+  assert.equal(page.container.scrollTop, 100);
+  emit({ event: "outcome", revision: 1, report: outcome("new"), current: true });
+  page.rerender(panel());
+  assert.equal(page.container.scrollTop, 100);
+});
+
 test("a refused disposal keeps the preview and allows retry", async () => {
   const { session } = await trial({ discard_solve_preview: service("Release") }, () => { throw Error("Still in use"); });
   const snapshot = { ...session.snapshot(), runs: [run()] };

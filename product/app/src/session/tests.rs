@@ -9,8 +9,13 @@ use std::process::Command;
 use std::time::Duration;
 use swbpipe_solve_process::WorkerLauncher;
 
+#[path = "../../tests/support/solve_wait.rs"]
+mod solve_wait;
+use solve_wait::wait_for_job;
+
 #[path = "../../tests/support/example.rs"]
 mod example;
+mod files;
 use example::{construction, properties, request};
 
 const MODE: &str = "sparse_interactive";
@@ -77,6 +82,53 @@ fn packet(args: Value) -> String {
 }
 
 #[test]
+fn the_end_signal_belongs_to_one_request_without_subscribing_to_model_events() {
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    let list = Capabilities::installed().unwrap();
+    let s = build(&list, SolveJobRegistry::native().unwrap());
+    let mut cx = Context::from_waker(Waker::noop());
+    let first = s.begin("model", "R").unwrap();
+    let mut stopped = pin!(first.ended());
+    assert!(stopped.as_mut().poll(&mut cx).is_pending());
+    let rename = list.operations.operation("rename_node").unwrap();
+    s.window(&rename.name, &packet(json!({"target":"tip","values":{"name":"Outlet"}}))).unwrap();
+    assert_eq!(s.current().0, 3);
+    assert!(s.0.events.lock().unwrap().readers.is_empty());
+    assert!(stopped.as_mut().poll(&mut cx).is_pending());
+    let stop = packet(json!(first.key()));
+    s.window("stop_request", &stop).unwrap();
+
+    let next = s.begin("model", "R").unwrap();
+    let mut finished = pin!(next.ended());
+    assert!(stopped.as_mut().poll(&mut cx).is_ready());
+    assert!(pin!(first.ended()).as_mut().poll(&mut cx).is_ready());
+    assert!(s.window("stop_request", &stop).is_err());
+    assert!(next.end(" ").is_err());
+    assert!(finished.as_mut().poll(&mut cx).is_pending());
+    next.end("Completed").unwrap();
+    assert!(finished.as_mut().poll(&mut cx).is_ready());
+
+    let current = s.begin("model", "R").unwrap();
+    let mut replaced = pin!(current.ended());
+    let open = request(json!({}), 3).to_string();
+    s.window_with_dialog("open_model", &open, &|_| Ok(None)).unwrap();
+    assert!(replaced.as_mut().poll(&mut cx).is_pending());
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    s.window_with_dialog("open_model", &open, &|_| Ok(Some(file.clone()))).unwrap();
+    assert!(replaced.as_mut().poll(&mut cx).is_ready());
+    assert!(current.tools().is_err());
+    let last = s.begin("model", "R").unwrap();
+    let mut closed = pin!(last.ended());
+    assert!(closed.as_mut().poll(&mut cx).is_pending());
+    s.disconnect();
+    assert!(closed.as_mut().poll(&mut cx).is_ready());
+    assert!(last.tools().is_err());
+}
+
+#[test]
 fn publication_keeps_component_provenance_and_refuses_a_short_grant_and_nonfinite_values() {
     use crate::publication;
     use swbpipe_case_solving::{ComponentBody, PreviewSolverMode, solve_straight_model};
@@ -130,18 +182,61 @@ fn solve(s: &Session<'_, ()>) -> String {
         .to_string()
 }
 
-fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
-    let progress = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+fn outcome(session: &Session<'_, ()>, rx: &mpsc::Receiver<Value>, job: &str) -> Value {
+    let progress = wait_for_job(session, job, rx, Duration::from_secs(10));
     assert_eq!(progress["event"], "progress");
     assert_eq!(progress["solve"], job);
     assert_eq!(progress["revision"], 2);
-    let end = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let end = wait_for_job(session, job, rx, Duration::from_secs(10));
     assert_eq!(end["event"], "outcome");
+    assert_ne!(end["report"]["state"], "refused", "{end}");
     assert_eq!(end["report"]["job_id"], job);
     assert_eq!(end["revision"], 2);
     assert_eq!(end["current"], true);
     assert!(rx.try_recv().is_err());
     end["report"].clone()
+}
+
+#[test]
+fn only_the_checked_file_supplies_a_reopened_solver_request() {
+    let list = Capabilities::installed().unwrap();
+    let jobs = || SolveJobRegistry::native().unwrap();
+    let mut input = build(&list, jobs())
+        .current()
+        .1
+        .straight_static_input()
+        .unwrap();
+    input["model"]["nodes"][0]["position"]["x"] = json!(-0.0);
+    // Why: The file spells this value as 2. Returning the original JSON would leave it as 2.0.
+    input["model"]["nodes"][1]["position"]["x"] = json!(2.0);
+    let (fresh, file) = Session::reopened_translation(&list, &input, 17, jobs()).unwrap();
+    let state = fresh.state();
+    let (request, identity) = state.document.projection().unwrap();
+    assert_eq!(state.revision, 17);
+    assert_eq!(file.state, identity);
+    assert_eq!(file.name, "model.json");
+    assert!(input["model"]["nodes"][1]["position"]["x"].is_f64());
+    assert_eq!(
+        request["model"]["nodes"][1]["position"]["x"].as_u64(),
+        Some(2)
+    );
+    assert_eq!(
+        request["model"]["nodes"][0]["position"]["x"]
+            .as_f64()
+            .unwrap()
+            .to_bits(),
+        (-0.0f64).to_bits()
+    );
+    assert_eq!(request["materials"], input["materials"]);
+    assert!(Model::open(&request.to_string()).is_err());
+    for changed in [
+        json!(null),
+        json!({"model":null}),
+        json!({"model":input["model"],"materials":[{}]}),
+        json!({"model":input["model"],"results":[]}),
+    ] {
+        assert!(Session::reopened_translation(&list, &changed, 17, jobs()).is_err());
+    }
 }
 
 #[test]
@@ -223,6 +318,14 @@ fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
             "{name}"
         );
     }
+    for name in ["open_model", "save_model"] {
+        assert_eq!(
+            session
+                .window_with_dialog(name, &raw(json!({})), &|_| panic!("Unexpected file choice"))
+                .unwrap_err(),
+            reason
+        );
+    }
     assert!(events.try_recv().is_err());
     let result = crate::native_replay_tests::solve_open_model(&session, 17, MODE).unwrap();
     assert_eq!(result.state, expected);
@@ -246,11 +349,15 @@ fn a_solved_translation_cannot_supply_an_editable_record() {
     let session = Session::translated(&list, Arc::new(input), 2, jobs).unwrap();
     let events = session.subscribe();
     let id = solve(&session);
-    assert_eq!(outcome(&events, &id)["result_available"], true);
+    assert_eq!(outcome(&session, &events, &id)["result_available"], true);
     let args = packet(json!({"solve":id,"revision":2}));
     assert_eq!(
         session.window("read_results", &args).unwrap()["current"],
         true
+    );
+    assert_eq!(
+        session.window("read_solved_view", &args).unwrap_err(),
+        "The translated model has no editable records"
     );
     assert_eq!(
         session
@@ -264,6 +371,55 @@ fn a_solved_translation_cannot_supply_an_editable_record() {
     assert!(session.solved(&id, 2).is_ok());
     session.window("discard_solve_preview", &args).unwrap();
     assert!(session.solved(&id, 2).is_err());
+}
+
+#[test]
+fn a_timed_out_wait_reports_pressure_while_the_worker_is_queued() {
+    use crate::memory_pool::PressureLevel;
+    use std::time::Instant;
+    let list = Capabilities::installed().unwrap();
+    let host = ScriptedHost::normal();
+    let (send, pending) = mpsc::channel();
+    let spawn: SpawnFn = Arc::new(move |job| {
+        send.send(job).unwrap();
+        Ok(())
+    });
+    let registry =
+        SolveJobRegistry::with_hooks(MemoryPool::new(host.clone()), Arc::new(Reply), spawn);
+    let session = build(&list, registry);
+    let events = session.subscribe();
+    let job = solve(&session);
+    let bound = Duration::from_secs(10);
+    assert_eq!(
+        wait_for_job(&session, &job, &events, bound)["event"],
+        "progress"
+    );
+    let work = pending.recv_timeout(bound).unwrap();
+    host.set(|sample| sample.pressure = PressureLevel::Warning);
+    let worker = std::thread::spawn(work);
+    let deadline = Instant::now() + bound;
+    while session.0.jobs.status(&job).unwrap().queue_reason.is_none() {
+        assert!(Instant::now() < deadline, "Missing queue reason");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for_job(&session, &job, &events, Duration::ZERO)
+    }));
+    host.set(|sample| sample.pressure = PressureLevel::Normal);
+    let outcome = wait_for_job(&session, &job, &events, bound);
+    worker.join().unwrap();
+    assert_eq!(outcome["report"]["state"], "completed", "{outcome}");
+    let failure = failure.unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    for key in [
+        job.as_str(),
+        "Timeout",
+        "queue_reason",
+        "pressure_elevated",
+        "warning",
+    ] {
+        assert!(message.contains(key), "{message}");
+    }
 }
 
 #[test]
@@ -315,7 +471,7 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
     let session = build(&list, jobs);
     let rx = session.subscribe();
     let first = solve(&session);
-    let receipt = outcome(&rx, &first);
+    let receipt = outcome(&session, &rx, &first);
     assert_eq!(receipt["state"], "completed", "{receipt}");
     let reserved = session.solved(&first, 2).unwrap().reserved();
     assert!(reserved > 0 && reserved >= receipt["result_bytes"].as_u64().unwrap());
@@ -348,7 +504,7 @@ fn rejected_worker_frames_leave_the_previous_signed_result_and_its_reservation_i
         "publication refused",
     ] {
         let id = solve(&session);
-        let report = outcome(&rx, &id);
+        let report = outcome(&session, &rx, &id);
         assert_eq!(report["state"], "failed", "{report}");
         assert_eq!(report["result_available"], false);
         assert!(
@@ -378,7 +534,7 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
     let mut ids = Vec::new();
     for _ in 0..MAX_TERMINAL_RECORDS + 2 {
         let job = solve(&s);
-        let report = outcome(&rx, &job);
+        let report = outcome(&s, &rx, &job);
         assert_eq!(report["state"], "failed");
         assert!(
             report["error_message"]
@@ -410,20 +566,6 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
 }
 
 #[test]
-fn only_the_result_export_uses_the_native_dialog() {
-    let list = Capabilities::installed().unwrap();
-    let session = build(&list, SolveJobRegistry::native().unwrap());
-    for name in list.descriptions(Layer::Window).keys() {
-        assert_eq!(
-            session.opens_file_dialog(name),
-            name == "save_result_table",
-            "{name}"
-        );
-    }
-    assert!(!session.opens_file_dialog("unlisted"));
-}
-
-#[test]
 fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     use crate::command_webview::{dispatch_with, main_webview_only};
     use crate::native_dispatch_tests::dispatch;
@@ -439,9 +581,9 @@ fn a_save_request_reaches_the_native_picker_only_for_the_prepared_solve() {
     let session = build(list, jobs);
     let rx = session.subscribe();
     let id = solve(&session);
-    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    assert_eq!(outcome(&session, &rx, &id)["state"], "completed");
     let other = solve(&session);
-    assert_eq!(outcome(&rx, &other)["state"], "completed");
+    assert_eq!(outcome(&session, &rx, &other)["state"], "completed");
     let args = json!({"solve":id, "revision":2, "query":{"offset":0,"limit":8},"units":"stored"});
     let page = session
         .window("prepare_result_table", &packet(args))
@@ -518,9 +660,9 @@ fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let first = solve(&s);
-    assert_eq!(outcome(&rx, &first)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &first)["state"], "completed");
     let second = solve(&s);
-    assert_eq!(outcome(&rx, &second)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &second)["state"], "completed");
     let page = json!({"solve": second, "revision": 2, "query":{"offset":0,"limit":1}});
     let mut table = page.clone();
     table["units"] = json!("si");
@@ -528,9 +670,17 @@ fn mismatched_holdings_do_not_reach_the_readers_or_personal_chooser() {
     let save = packet(json!({"solve": second, "revision": 2, "selection": selected["selection"]}));
     s.0.jobs.misplace_for_test(&first, &second);
     let wrong = "Result belongs to a different solve";
+    let read = |id| s.with_solution(&s.state().solved, id, 2, |source, result| {
+        Ok((source.records()?.state_id(), result.job.clone()))
+    });
+    assert_eq!(read(&first).unwrap(), (s.current().1.state_id(), first.clone()));
+    assert_eq!(read(&second).unwrap_err(), wrong);
     for (name, args) in [
         ("read_result_page", page),
         ("prepare_result_table", table),
+        ("read_solved_view", json!({"solve":second,"revision":2})),
+        ("read_view_array", json!({"solve":second,"revision":2,"kind":"global_nodal_displacement_y",
+            "basis":{"ref_type":"load_case","ref_id":"case"}})),
         ("read_result_array", json!({"solve":second,"revision":2,"kind":"global_nodal_displacement_y",
             "basis":{"ref_type":"load_case","ref_id":"case"}})),
     ] {
@@ -553,13 +703,14 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let id = solve(&s);
-    assert_eq!(outcome(&rx, &id)["state"], "completed");
+    assert_eq!(outcome(&s, &rx, &id)["state"], "completed");
     assert_eq!(s.solved(&id, 2).unwrap().context(), "{}");
     let result = s.solved(&id, 2).unwrap();
     let basis = json!({"ref_type":"load_case","ref_id":"case"});
     assert_eq!(
         crate::publication::read(
             &result,
+            Some(&s.current().1),
             true,
             &list.kinds,
             Handler::ResultArray,
@@ -608,6 +759,8 @@ fn report_identity_and_result_custody_are_checked_before_reading_a_source_record
     );
     for (name, args) in [
         ("read_result_array", json!({"solve": id, "revision": 2, "kind": "global_nodal_displacement_y", "basis": basis})),
+        ("read_solved_view", json!({"solve":id,"revision":2})),
+        ("read_view_array", json!({"solve":id,"revision":2,"kind":"global_nodal_displacement_y","basis":basis})),
         (
             "read_solved_record",
             json!({"solve":id,"revision":2,"record":"a"}),
@@ -633,9 +786,9 @@ fn discarding_only_removes_an_announced_preview_and_its_own_source() {
     let s = build(&list, jobs);
     let rx = s.subscribe();
     let first = solve(&s);
-    assert_eq!(outcome(&rx, &first)["result_available"], true);
+    assert_eq!(outcome(&s, &rx, &first)["result_available"], true);
     let second = solve(&s);
-    assert_eq!(outcome(&rx, &second)["result_available"], true);
+    assert_eq!(outcome(&s, &rx, &second)["result_available"], true);
     let discard = |job: &str| {
         s.window(
             "discard_solve_preview",
@@ -680,7 +833,7 @@ fn the_application_publishes_an_asynchronous_refusal_without_retaining_a_model()
     );
     let rx = s.subscribe();
     let id = solve(&s);
-    let report = outcome(&rx, &id);
+    let report = outcome(&s, &rx, &id);
     assert_eq!(report["state"], "failed");
     assert!(!report["result_available"].as_bool().unwrap());
     assert!(
@@ -965,11 +1118,13 @@ fn the_very_first_request_and_solve_use_the_opening_revision() {
         .call("solve", &request(json!({"mode":MODE}), 1).to_string())
         .unwrap();
     assert_eq!(start["revision"], 1);
-    let p = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    let id = start["job_id"].as_str().unwrap();
+    let p = wait_for_job(&s, id, &updates, Duration::from_secs(10));
     assert_eq!(p["revision"], 1);
     assert_eq!(p["solve"], start["job_id"]);
-    let done = updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    let done = wait_for_job(&s, id, &updates, Duration::from_secs(10));
     assert_eq!(done["event"], "outcome");
+    assert_eq!(done["report"]["state"], "completed", "{done}");
     assert_eq!(done["revision"], 1);
     assert_eq!(done["current"], true);
     assert_eq!(done["report"]["revision"], 1);
@@ -1063,4 +1218,132 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
         applied.try_recv(),
         Err(mpsc::TryRecvError::Disconnected)
     ));
+}
+
+#[test]
+fn only_the_two_model_files_and_the_result_export_use_native_dialogs() {
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    for name in list.descriptions(Layer::Window).keys() {
+        assert_eq!(
+            session.opens_file_dialog(name),
+            matches!(
+                name.as_str(),
+                "open_model" | "save_model" | "save_result_table"
+            ),
+            "{name}"
+        );
+    }
+    assert!(!session.opens_file_dialog("unlisted"));
+    for name in ["open_model", "save_model"] {
+        let refusal = session.window_with_chooser(name, &packet(json!({})), &|| panic!("export choice"));
+        assert_eq!(refusal.unwrap_err(), "Expected an export choice");
+    }
+}
+
+#[test]
+fn a_worker_finishing_during_model_replacement_cannot_announce_an_abandoned_solve() {
+    let (submit, waiting) = mpsc::channel();
+    let spawn: SpawnFn = Arc::new(move |job| {
+        submit.send(job).unwrap();
+        Ok(())
+    });
+    let mut jobs = SolveJobRegistry::with_hooks(
+        MemoryPool::new(ScriptedHost::normal()),
+        Arc::new(Reply),
+        spawn,
+    );
+    // Why: Run the actual queued task as soon as the reset wakes it, before the picker returns.
+    let waiting = Mutex::new(waiting);
+    jobs.after_disposal = Some(Arc::new(move || {
+        if let Ok(job) = waiting.lock().unwrap().try_recv() {
+            let (finished, done) = mpsc::channel();
+            std::thread::spawn(move || {
+                job();
+                finished.send(()).unwrap();
+            });
+            done.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+    }));
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, jobs);
+    let events = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(events.try_recv().unwrap()["event"], "progress");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    let opened = session
+        .window_with_dialog("open_model", &packet(json!({})), &|_| {
+            Ok(Some(file.clone()))
+        })
+        .unwrap();
+    assert_eq!(opened["revision"], 3);
+    let abandoned = session.0.jobs.status(&id).unwrap();
+    assert!(abandoned.cancellation_requested);
+    assert_eq!(abandoned.state, "cancelled");
+    assert!(!abandoned.result_available);
+    assert_eq!(abandoned.resource.worker_pid, None);
+    let sent: Vec<_> = events.try_iter().collect();
+    assert_eq!(
+        sent.iter()
+            .map(|event| event["event"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["preview_discarded", "view"]
+    );
+    assert_eq!(sent[0]["solve"], id);
+    assert_eq!(sent[1]["view"]["revision"], 3);
+}
+
+#[test]
+fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusal() {
+    use swbpipe_model_records::model::Entry;
+    #[derive(Serialize)]
+    struct Pack(bool);
+    impl Clone for Pack {
+        fn clone(&self) -> Self {
+            Self(false)
+        }
+    }
+    impl Document for Pack {
+        fn write(&mut self, _: &str, _: &str, _: &BTreeMap<String, Entry>) -> Result<(), String> {
+            unreachable!()
+        }
+        fn validate(&self) -> Result<(), String> {
+            self.0
+                .then_some(())
+                .ok_or_else(|| "Invalid second document".into())
+        }
+    }
+    let list = Capabilities::installed().unwrap();
+    let s = Session::open(
+        &list,
+        blank(),
+        Pack(true),
+        Sources::default(),
+        SolveJobRegistry::native().unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    let prior = s.current().1.state_id();
+    let receiver = s.subscribe();
+    for (revision, reason) in [
+        (1, "Invalid second document"),
+        (u64::MAX, "No further revision number is available"),
+    ] {
+        s.state().revision = revision;
+        let args = request(json!({}), revision).to_string();
+        assert_eq!(
+            s.window_with_dialog("open_model", &args, &|choice| {
+                assert!(matches!(choice, services::Prompt::Open { unsaved: false, .. }));
+                Ok(Some(file.clone()))
+            })
+            .unwrap_err(),
+            reason
+        );
+        assert_eq!(s.current().0, revision);
+        assert_eq!(s.current().1.state_id(), prior);
+        assert!(receiver.try_recv().is_err());
+    }
 }

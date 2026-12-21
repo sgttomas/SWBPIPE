@@ -27,7 +27,9 @@ The table and CSV use one set of cells. A leading apostrophe marks a text
 label that a spreadsheet might otherwise evaluate. A label that already
 begins with an apostrophe gets a second one. For example, the node `-N1`
 appears as `'-N1` in both places. Filtering uses the original identifier.
-Result pages and arrays retain the unmodified source names. The numeric
+Use `Held::record_refs` with a table row's publication ordinal to read
+its original entity id and optional case or combination id. Result
+pages and arrays retain the unmodified source names. The numeric
 column and the entered number with its declared unit keep their signs.
 `TableRow.value` holds the original number in the stored unit even when
 the displayed cells show the converted number and SI unit.

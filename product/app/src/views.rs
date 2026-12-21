@@ -35,6 +35,7 @@ struct Selection<'a> {
     revision: u64,
     state: String,
     record: &'a Record,
+    names: crate::names::Names<'a>,
 }
 
 fn point(row: &Record) -> Point<'_> {
@@ -103,5 +104,6 @@ pub(crate) fn details(model: &Model, revision: u64, args: &Value) -> Result<Valu
         revision,
         state: model.state_id(),
         record: row,
+        names: crate::names::Names::record(model, row),
     }))
 }

@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { callTool } from "./client.mjs";
 
-function adapter(client) {
+function adapter() {
   return async (invoke, plan, report, until, pause) => {
     const payload = (args, expected) => ({ id: "runner", request: "fixture", arguments: args, expected });
     const command = (name, input) => invoke(name, new TextEncoder().encode(JSON.stringify(input)));
@@ -31,34 +30,36 @@ function adapter(client) {
     await invoke("plugin:event|listen", { event, target: { kind: "WebviewWindow", label: "main" }, handler });
     return {
       async tool(call) {
-        const request = call.arguments.request;
+        if (call.via !== "engine") throw Error("Expected an Engine call");
         const start = events.length;
-        const bridge = (name, input) => invoke("native_smoke_assistant", { session: "trial", request, name, input });
-        const key = await bridge("begin", "");
-        const send = client(async (url, options) => {
-          const { jsonrpc, id, method, params } = JSON.parse(options.body);
-          if (method !== "tools/call" || url.hostname !== "127.0.0.1" || options.method !== "POST"
-              || options.headers.authorization !== "Bearer " + plan.nonce) throw Error("Wrong scripted request");
-          const result = await bridge(params.name, JSON.stringify(params.arguments));
-          return Response.json({ jsonrpc, id, result });
-        });
-        let reason = "failed";
-        try {
-          const result = await send({ url: "http://127.0.0.1", secret: plan.nonce, name: call.tool, args: call.arguments });
-          const changeForRequest = () => events.slice(start).find(e => e.event === "change" && e.change.request === request);
-          await until(changeForRequest, 15000, "the scripted change");
-          const change = changeForRequest();
-          afterTool = events.indexOf(change) + 1;
-          reason = "completed";
-          return { route: "interim", name: change.change.operation, request: key.request, model: result.model,
-            changed: change.model, author: change.change.author, recorded: change.change.request };
-        } finally {
-          await bridge("finish", reason);
+        const input = structuredClone(call.arguments);
+        if (input.arguments.solve === "@last") {
+          const outcome = events.findLast(e => e.event === "outcome");
+          if (!outcome?.current || !outcome.report?.job_id) throw Error("No current solve for this call");
+          input.arguments.solve = outcome.report.job_id;
         }
+        const replies = await invoke("native_smoke_tool", {calls: [[call.tool, JSON.stringify(input)]]});
+        if (replies.length !== 1) throw Error("Expected exactly one Engine reply");
+        const [receipt] = replies;
+        if (call.tool === "solve" && receipt.result) delete receipt.result.backend_cancellation_token;
+        await until(() => events.slice(start).some(e => e.event === "ended" && e.key.sequence === receipt.key.sequence),
+          15000, "the Engine request to end");
+        const session = events.slice(start);
+        const snapshot = await command("read_model", payload({}));
+        const changes = session.filter(e => e.event === "change" || e.event === "history").map(e => ({
+          event: e.event, model: e.model, author: (e.change ?? e.movement).author,
+          request: (e.change ?? e.movement).request, operation: e.change?.operation, redo: e.movement?.redo,
+        }));
+        if (changes.length) afterTool = events.length;
+        return {...receipt, started: session.find(e => e.event === "started")?.key,
+          ended: session.find(e => e.event === "ended")?.key, events: changes,
+          visible: {revision: snapshot.revision, state: snapshot.state}};
       },
       async before() {
         const current = await command("read_model", payload({}));
-        const person = events.slice(afterTool).findLast(e => e.event === "change" && e.change.author === "person");
+        const person = events.slice(afterTool).findLast(e =>
+          (e.event === "change" && e.change.author === "person") ||
+          (e.event === "history" && e.movement.author === "person"));
         return { revision: current.revision, modelState: current.state, start: events.length, laterPersonEdit: person?.model };
       },
       async solution(before) {
@@ -84,8 +85,7 @@ function adapter(client) {
 export function productDriver(directory) {
   const target = join(directory, "product-driver.js");
   const driver = readFileSync(new URL("./driver.js", import.meta.url), "utf8");
-  const client = "(fetch) => { let sequence = 0; return " + callTool.toString() + "; }";
-  const source = "(() => { const productSession = (" + adapter.toString() + ")(" + client + ");\n" + driver + "\n})();";
+  const source = "(() => { const productSession = (" + adapter.toString() + ")();\n" + driver + "\n})();";
   writeFileSync(target, source, {flag: "wx"});
   return target;
 }

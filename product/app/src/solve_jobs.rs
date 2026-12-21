@@ -263,6 +263,8 @@ pub struct SolveJobRegistry {
     delivered:Arc<dyn Fn(SolveJobStatusReport)+Send+Sync>,
     #[cfg(test)]
     pub(crate) reference_output: bool,
+    #[cfg(test)]
+    pub(crate) after_disposal: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 fn thread_spawn(job: Box<dyn FnOnce() + Send + 'static>) -> std::io::Result<()> {
@@ -420,6 +422,8 @@ impl SolveJobRegistry {
             delivered:Arc::new(|_|{}),
             #[cfg(test)]
             reference_output: false,
+            #[cfg(test)]
+            after_disposal: None,
         }
     }
 
@@ -801,6 +805,10 @@ impl SolveJobRegistry {
         // Why: Closing changes no job to a terminal state and must not repeat an interrupted trim.
         drop(table);
         self.pool.wake_waiters();
+        #[cfg(test)]
+        if let Some(observe) = &self.after_disposal {
+            observe();
+        }
     }
 
     pub(crate) fn known(&self, job_id: &str) -> bool {

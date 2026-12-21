@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import { callTool } from "./client.mjs";
 import { serveStub } from "./stub.mjs";
 
+test("the same client discovers a server's offer without invoking a tool", async t => {
+  const seen=[];
+  t.mock.method(globalThis,"fetch",async (_url,options)=>{
+    assert.equal(options.redirect,"error");
+    const packet=JSON.parse(options.body);
+    seen.push(packet);
+    return Response.json({jsonrpc:"2.0",id:packet.id,result:{tools:[{name:"inspect"}]}});
+  });
+  const result=await callTool({url:"http://127.0.0.1",secret:"trial",list:true});
+  assert.deepEqual(result.tools,[{name:"inspect"}]);
+  assert.equal(seen.length,1);
+  assert.equal(seen[0].method,"tools/list");
+  assert.deepEqual(seen[0].params,{});
+  await assert.rejects(callTool({url:"http://127.0.0.1",secret:"trial",list:true,name:"unintended"}),/separate/);
+  assert.equal(seen.length,1);
+});
+
 test("the stub receives the tool name and arguments the client sent, and the client reports what the stub returned", async (t) => {
   const stub = await serveStub();
   t.after(stub.close);

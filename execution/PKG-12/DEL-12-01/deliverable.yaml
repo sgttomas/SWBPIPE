@@ -46,7 +46,7 @@ needs:
     gating: false
     condition: >-
       The §16 invented properties fixture (DEL-06-04: AC-003) with material, section, corrosion
-      allowance, pressure treatment and signed up axis, without geometry,
+      allowance, pressure treatment, shear model and signed up axis, without geometry,
       restraint, case or load. These inputs are used in the current format.
   - from: DEL-06-01
     when: Running VER-003 on NI-12.

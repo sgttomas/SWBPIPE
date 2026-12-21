@@ -130,6 +130,24 @@ fn ordinals(table: &Held, query: &Query) -> Vec<usize> {
 }
 
 #[test]
+fn model_keys_do_not_come_from_the_spreadsheet_text() {
+    let mut first = value(0);
+    first.entity_ref = "-N1".into();
+    first.basis_ref = Some(Basis::new("load_case", "A:1"));
+    let mut second = value(1);
+    second.entity_ref = "'-N1".into();
+    second.basis_ref = None;
+    let held = table(vec![first, second], ("A", "state", 1));
+    let shown = held.table(&page(), DisplayUnits::Stored).unwrap();
+    assert_eq!(shown.rows[0].cells[1], "'-N1");
+    assert_eq!(shown.rows[1].cells[1], "''-N1");
+    assert_eq!(held.record_refs(0).unwrap(), ("-N1", Some("A:1")));
+    assert_eq!(held.record_refs(1).unwrap(), ("'-N1", None));
+    assert!(held.record_refs(2).is_err());
+    assert!(held.record_refs(usize::MAX).is_err());
+}
+
+#[test]
 fn every_shipped_kind_has_a_working_example_in_pages_and_arrays() {
     let all = kinds();
     let rows: Vec<_> = all.declarations().map(|d| d.example.clone()).collect();
@@ -150,6 +168,88 @@ fn every_shipped_kind_has_a_working_example_in_pages_and_arrays() {
         assert_eq!(points.entries[0].ordinal, i);
         assert_eq!(&points.entries[0].row, original);
     }
+}
+
+#[test]
+fn the_geometry_client_reads_only_its_basis_with_the_table_labels_and_the_original_values() {
+    let all = kinds();
+    let examples: Vec<_> = all
+        .declarations()
+        .map(|kind| kind.example.clone())
+        .collect();
+    let held = table(examples.clone(), ("live", "known", 27));
+    let stored = held.table(&page(), DisplayUnits::Stored).unwrap();
+    let si = held.table(&page(), DisplayUnits::Si).unwrap();
+    for (i, original) in examples.iter().enumerate() {
+        let definition = all.get(&original.kind).unwrap();
+        let fields = held
+            .view_array(original.basis_ref.as_ref().unwrap(), &original.kind)
+            .unwrap();
+        assert_eq!(fields.identity, held.identity());
+        assert_eq!(fields.quantity, definition.label);
+        assert_eq!(fields.sign, definition.sign);
+        assert_eq!(fields.place, definition.place);
+        assert_eq!(fields.combine, definition.combine);
+        let [seen] = fields.entries.as_slice() else {
+            panic!("{}", original.kind)
+        };
+        assert_eq!(seen.source.ordinal, i);
+        assert_eq!(&seen.source.row, original);
+        let label = |table: &TablePage<'_>| {
+            let cells = &table.rows[i].cells;
+            original.value.map(|_| format!("{} {}", cells[6], cells[7]))
+        };
+        assert_eq!(seen.shown, label(&stored));
+        assert_eq!(seen.si_shown, label(&si));
+        assert_eq!(seen.si_unit, si.rows[i].cells[7]);
+    }
+    let mut row = all
+        .get("global_nodal_displacement_y")
+        .unwrap()
+        .example
+        .clone();
+    let mut rows = Vec::new();
+    for (i, number) in [None, Some(-0.0), Some(1.25)].into_iter().enumerate() {
+        row.id = format!("v-{i}");
+        row.value = number;
+        rows.push(row.clone());
+    }
+    let mut outside = row.clone();
+    outside.basis_ref = Some(Basis::new("load_case", "another"));
+    rows.push(outside);
+    let data = table(rows, ("solve", "state", 1));
+    let result = data
+        .view_array(row.basis_ref.as_ref().unwrap(), &row.kind)
+        .unwrap();
+    assert_eq!(result.entries.len(), 3);
+    let missing = &result.entries[0];
+    assert!(missing.shown.is_none() && missing.si_value.is_none() && missing.si_shown.is_none());
+    assert_eq!(
+        result.entries[1].si_value.unwrap().to_bits(),
+        (-0.0f64).to_bits()
+    );
+    assert_eq!(result.entries[2].si_value, Some(0.00125));
+    assert_eq!(result.entries[2].shown.as_deref(), Some("1.25000 mm"));
+    assert_eq!(result.entries[2].si_shown.as_deref(), Some("0.00125000 m"));
+}
+
+#[test]
+fn a_view_never_returns_a_prefix_when_a_later_unit_is_invalid() {
+    let first = value(0);
+    let kind = first.kind.clone();
+    let basis = first.basis_ref.clone().unwrap();
+    let mut next = value(1);
+    next.unit = "Pa".into();
+    let held = table(vec![first, next], ("load", "known", 3));
+    let reason = format!("Undeclared unit Pa for {kind}");
+    assert_eq!(held.array(&basis, &kind).unwrap_err(), reason);
+    assert_eq!(held.view_array(&basis, &kind).unwrap_err(), reason);
+    assert_eq!(
+        held.view_array(&basis, "missing").unwrap_err(),
+        "Undeclared result kind missing"
+    );
+    let other = Basis::new("load_case", "another");
+    assert!(held.view_array(&other, &kind).unwrap().entries.is_empty());
 }
 
 #[test]
@@ -867,6 +967,12 @@ fn an_overflowing_conversion_cannot_supply_an_infinite_cell_or_a_successful_expo
         assert_eq!(stored.rows[0].cells[7], "MPa");
         let reason = "The converted result is outside the display range";
         assert_eq!(data.table(&page(), DisplayUnits::Si).unwrap_err(), reason);
+        let basis = stress.basis_ref.as_ref().unwrap();
+        assert_eq!(data.view_array(basis, &stress.kind).unwrap_err(), reason);
+        assert_eq!(
+            data.array(basis, &stress.kind).unwrap().entries[0].row,
+            stress
+        );
         let mut csv = Vec::new();
         assert_eq!(
             data.write_csv(&page(), DisplayUnits::Si, &mut csv)

@@ -1,0 +1,388 @@
+//! Project the current session's assistant declarations and IF-02 field schemas onto the Engine.
+use chirality_engine_core::api::{AppTool, ToolApproval, ToolNamespace};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const NAMESPACE: &str = "swbpipe";
+pub const NAMESPACE_DESCRIPTION: &str = "SWBPIPE tools.";
+const MODEL: &str = include_str!("../generated/model/model.schema.json");
+
+pub struct Catalog(pub(crate) ToolNamespace);
+
+impl Catalog {
+    pub fn from_descriptions(descriptions: BTreeMap<String, Value>) -> Result<Self, String> {
+        Self::project(descriptions, MODEL)
+    }
+
+    fn project(descriptions: BTreeMap<String, Value>, schema: &str) -> Result<Self, String> {
+        let model: Value = serde_json::from_str(schema).map_err(|e| e.to_string())?;
+        let definitions = &model["$defs"];
+        let mut tools = Vec::new();
+        for (name, item) in descriptions {
+            if item["name"] != name
+                || !item["layers"]
+                    .as_array()
+                    .is_some_and(|layers| layers.iter().any(|l| l == "assistant"))
+            {
+                return Err("Expected an assistant capability".into());
+            }
+            let description = item["description"]
+                .as_str()
+                .ok_or("Missing capability description")?
+                .to_owned();
+            let input_schema = input(&item, definitions)?;
+            tools.push(AppTool {
+                name,
+                description,
+                input_schema,
+                approval: ToolApproval::PreApproved,
+            });
+        }
+        let namespace = ToolNamespace {
+            name: NAMESPACE.into(),
+            description: NAMESPACE_DESCRIPTION.into(),
+            tools,
+        };
+        namespace.check().map_err(|e| e.to_string())?;
+        Ok(Self(namespace))
+    }
+
+    pub fn declarations(&self) -> Value {
+        let tools = self
+            .0
+            .tools
+            .iter()
+            .map(|tool| Offered {
+                name: &tool.name,
+                description: &tool.description,
+                input_schema: &tool.input_schema,
+            })
+            .collect();
+        serde_json::to_value(Offer { tools }).unwrap()
+    }
+}
+
+#[derive(Serialize)]
+struct Offer<'a> {
+    tools: Vec<Offered<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Offered<'a> {
+    name: &'a str,
+    description: &'a str,
+    input_schema: &'a Value,
+}
+
+fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+    )
+}
+
+fn typed(kind: &str) -> Value {
+    object([("type", kind.into())])
+}
+
+fn envelope(arguments: Value) -> Value {
+    let version = object([
+        ("type", "object".into()),
+        (
+            "properties",
+            object([("model", typed("integer")), ("pack", typed("integer"))]),
+        ),
+        ("additionalProperties", false.into()),
+    ]);
+    let next = object([
+        ("type", "string".into()),
+        (
+            "description",
+            "Continue the previous page of this tool by its cursor.".into(),
+        ),
+    ]);
+    let properties = object([
+        ("id", typed("string")),
+        ("request", typed("string")),
+        ("expected", version),
+        ("arguments", arguments),
+        ("next", next),
+    ]);
+    let standard = object([("required", Value::from(["id", "request", "arguments"]))]);
+    let page = object([
+        ("required", Value::from(["next"])),
+        ("maxProperties", 1.into()),
+    ]);
+    object([
+        ("type", "object".into()),
+        ("properties", properties),
+        ("oneOf", Value::from([standard, page])),
+        ("additionalProperties", false.into()),
+    ])
+}
+
+fn input(item: &Value, model: &Value) -> Result<Value, String> {
+    let mut defs = Map::new();
+    let arguments = if let Some(fields) = item["arguments"].as_object() {
+        let mut properties = Map::new();
+        for (name, kind) in fields {
+            let ty = match kind.as_str() {
+                Some("text") => "string",
+                Some("flag") => "boolean",
+                Some(ty @ ("number" | "integer" | "array" | "object")) => ty,
+                _ => return Err(format!("Unsupported tool parameter {name}")),
+            };
+            properties.insert(name.clone(), typed(ty));
+        }
+        object([
+            ("type", "object".into()),
+            ("properties", Value::Object(properties)),
+            (
+                "required",
+                fields.keys().cloned().collect::<Vec<_>>().into(),
+            ),
+            ("additionalProperties", false.into()),
+        ])
+    } else {
+        operation(item, model, &mut defs)?
+    };
+    let mut schema = envelope(arguments);
+    if !defs.is_empty() {
+        schema["$defs"] = Value::Object(defs);
+    }
+    Ok(schema)
+}
+
+fn operation(item: &Value, model: &Value, defs: &mut Map<String, Value>) -> Result<Value, String> {
+    let effect = item["operation"]
+        .as_object()
+        .ok_or("Missing operation declaration")?;
+    let example = item["example"]
+        .as_object()
+        .ok_or("Missing operation example")?;
+    let mut props = Map::new();
+    for (key, value) in example {
+        let ty = match value {
+            Value::String(_) => "string",
+            Value::Number(_) => "integer",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+            Value::Bool(_) => "boolean",
+            Value::Null => continue,
+        };
+        props.insert(key.clone(), typed(ty));
+    }
+    let action = effect
+        .get("action")
+        .and_then(Value::as_str)
+        .ok_or("Missing operation action")?;
+    if ["create", "assign"].contains(&action) {
+        props.insert(
+            "carried".into(),
+            object([
+                ("type", "array".into()),
+                ("items", typed("string")),
+                ("uniqueItems", true.into()),
+            ]),
+        );
+    }
+    if action == "modify" {
+        props.insert(
+            "remove".into(),
+            object([("type", "array".into()), ("items", typed("string"))]),
+        );
+    }
+    let mut kinds = BTreeSet::new();
+    match effect.get("record") {
+        Some(Value::String(kind)) => {
+            kinds.insert(kind.as_str());
+        }
+        Some(Value::Array(rows)) => kinds.extend(rows.iter().filter_map(Value::as_str)),
+        Some(Value::Object(group)) => {
+            kinds.insert(
+                group
+                    .get("default")
+                    .and_then(Value::as_str)
+                    .ok_or("Missing default record")?,
+            );
+            kinds.extend(
+                group
+                    .get("alternatives")
+                    .and_then(Value::as_array)
+                    .ok_or("Missing other records")?
+                    .iter()
+                    .filter_map(Value::as_str),
+            );
+        }
+        _ => {}
+    }
+    if kinds.len() > 1 {
+        props.insert(
+            "record".into(),
+            object([(
+                "enum",
+                Value::from(kinds.iter().copied().collect::<Vec<_>>()),
+            )]),
+        );
+    }
+    if props.contains_key("values") && !kinds.is_empty() {
+        let mut fields = Map::new();
+        for kind in kinds {
+            let record = &model[format!("Record_{kind}")];
+            let declarations = record["properties"]["fields"]["properties"]
+                .as_object()
+                .ok_or_else(|| format!("Missing model schema for {kind}"))?;
+            for (name, reference) in declarations {
+                if effect
+                    .get("fields")
+                    .and_then(Value::as_array)
+                    .is_some_and(|keys| !keys.iter().any(|key| key == name))
+                {
+                    continue;
+                }
+                let domain = reference["$ref"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("#/$defs/Field_"))
+                    .ok_or("Missing model field reference")?;
+                let field = &model[format!("Field_{domain}")];
+                let entered = field["oneOf"]
+                    .as_array()
+                    .and_then(|forms| {
+                        forms
+                            .iter()
+                            .find(|form| form["properties"].get("entered").is_some())
+                    })
+                    .unwrap_or(field);
+                let shape = &entered["properties"]["entered"]["properties"]["value"];
+                if !shape.is_object() {
+                    return Err(format!("Missing model field schema for {domain}"));
+                }
+                defs.entry(domain).or_insert_with(|| shape.clone());
+                let rule = object([("$ref", format!("#/$defs/{domain}").into())]);
+                if fields.get(name).is_some_and(|earlier| earlier != &rule) {
+                    return Err(format!("Inconsistent input domains for {name}"));
+                }
+                fields.insert(name.clone(), rule);
+            }
+        }
+        props.insert(
+            "values".into(),
+            object([
+                ("type", "object".into()),
+                ("properties", Value::Object(fields)),
+            ]),
+        );
+    }
+    Ok(object([
+        ("type", "object".into()),
+        ("properties", Value::Object(props)),
+        ("examples", Value::from([item["example"].clone()])),
+    ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unlisted_layers_bad_names_and_unreadable_inputs_are_refused_before_startup() {
+        let description = json!({"name":"fixture","description":"Short example","layers":["assistant"],"arguments":{}});
+        let list = |item| BTreeMap::from([("fixture".to_owned(), item)]);
+        let err = |item| Catalog::from_descriptions(list(item)).err().unwrap();
+        assert!(Catalog::project(list(description.clone()), "{").is_err());
+        assert!(
+            Catalog::from_descriptions(BTreeMap::new())
+                .err()
+                .unwrap()
+                .contains("at least one")
+        );
+        for (key, bad) in [
+            ("name", json!("wrong")),
+            ("layers", json!(["window"])),
+            ("layers", Value::Null),
+        ] {
+            let mut invalid = description.clone();
+            invalid[key] = bad;
+            assert_eq!(err(invalid), "Expected an assistant capability");
+        }
+        let mut invalid = description.clone();
+        invalid["description"] = Value::Null;
+        assert_eq!(err(invalid), "Missing capability description");
+        invalid = description;
+        invalid["arguments"] = json!({"destination":"path"});
+        assert_eq!(
+            err(invalid.clone()),
+            "Unsupported tool parameter destination"
+        );
+        invalid["arguments"] = json!({"valve":"flag","count":"integer","size":"number","values":"array","body":"object"});
+        let declared: Vec<_> = invalid["arguments"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        let offer = Catalog::from_descriptions(list(invalid)).unwrap();
+        let tool = &offer.declarations()["tools"][0];
+        assert_eq!(tool["name"], "fixture");
+        assert_eq!(tool["description"], "Short example");
+        let parameters = &tool["inputSchema"]["properties"]["arguments"];
+        assert_eq!(parameters["additionalProperties"], false);
+        assert_eq!(parameters["required"], json!(declared));
+        assert_eq!(parameters["properties"]["valve"]["type"], "boolean");
+        assert_eq!(parameters["properties"]["count"]["type"], "integer");
+    }
+
+    #[test]
+    fn only_resolved_if_02_fields_enter_the_schema() {
+        let example = json!({"values":{},"names":["branch"],"use":true,"load":null});
+        let item =
+            |record| json!({"operation":{"action":"create","record":record},"example":example});
+        for (invalid, reason) in [
+            (json!({}), "Missing operation declaration"),
+            (json!({"operation":{}}), "Missing operation example"),
+            (
+                json!({"operation":{},"example":{}}),
+                "Missing operation action",
+            ),
+            (item(json!({})), "Missing default record"),
+            (item(json!({"default":"joint"})), "Missing other records"),
+            (item(json!("joint")), "Missing model schema for joint"),
+        ] {
+            assert_eq!(input(&invalid, &json!({})).unwrap_err(), reason);
+        }
+        let mut model = json!({"Record_joint":{"properties":{"fields":{"properties":{"x":{}}}}}});
+        let operation = item(json!("joint"));
+        assert_eq!(
+            input(&operation, &model).unwrap_err(),
+            "Missing model field reference"
+        );
+        model["Record_joint"]["properties"]["fields"]["properties"]["x"] =
+            json!({"$ref":"#/$defs/Field_input"});
+        assert_eq!(
+            input(&operation, &model).unwrap_err(),
+            "Missing model field schema for input"
+        );
+        let entry = json!({"properties":{"entered":{"properties":{"value":{"type":"number"}}}}});
+        model["Field_input"] = entry.clone();
+        let schema = input(&operation, &model).unwrap();
+        assert_eq!(schema["$defs"]["input"], json!({"type":"number"}));
+        let args = &schema["properties"]["arguments"]["properties"];
+        assert_eq!(args["names"]["type"], "array");
+        assert_eq!(args["use"]["type"], "boolean");
+        assert!(args.get("load").is_none());
+        assert_eq!(args["values"]["properties"]["x"]["$ref"], "#/$defs/input");
+        model["Record_rest"] = model["Record_joint"].clone();
+        model["Record_rest"]["properties"]["fields"]["properties"]["x"] =
+            json!({"$ref":"#/$defs/Field_other"});
+        model["Field_other"] = entry;
+        assert_eq!(
+            input(&item(json!(["joint", "rest"])), &model).unwrap_err(),
+            "Inconsistent input domains for x"
+        );
+    }
+}

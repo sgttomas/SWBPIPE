@@ -1,0 +1,33 @@
+import { example,assert,client,model,render,read,screen,act,waitFor } from "./test/window.js";
+import { ModelDocumentSaveDialog } from "./ModelDocumentSaveDialog.js";
+
+example("a late model cannot replace the fields of the revision adopted after it",async()=>{
+  const pending:{resolve:(data:unknown)=>void; reject:(error:Error)=>void}[]=[];
+  const {props,send}=await client(()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
+  const panel=render(<ModelDocumentSaveDialog {...props()} />);
+  await waitFor(()=>assert.equal(pending.length,1));
+  const newer=model(2,"next",[]);
+  send(newer);
+  panel.rerender(<ModelDocumentSaveDialog {...props()} />);
+  await act(async()=>pending[1].resolve(newer));
+  assert.equal(await read("Model records"),"0");
+  await act(async()=>pending[0].resolve(model()));
+  assert.equal(await read("Model records"),"0");
+  assert.ok(screen.queryByText("Material · M9")===null);
+  send(model(3));
+  panel.rerender(<ModelDocumentSaveDialog {...props()}/>);
+  assert.ok(screen.queryByLabelText("Model records")===null);
+  send(model(4));
+  panel.rerender(<ModelDocumentSaveDialog {...props()}/>);
+  await act(async()=>pending[2].reject(Error("Old request")));
+  assert.ok(screen.queryByRole("alert")===null);
+  await act(async()=>pending[3].reject(Error("Unexpected revision")));
+  assert.equal(screen.getByRole("alert").textContent,"Unexpected revision");
+  assert.equal(screen.getByRole("alert").closest("[aria-busy]")?.getAttribute("aria-busy"),"false");
+  send(model(5));
+  panel.rerender(<ModelDocumentSaveDialog {...props()}/>);
+  assert.ok(screen.queryByRole("alert")===null);
+  assert.equal(screen.getByRole("button", {name:"Open model"}).closest("[aria-busy]")?.getAttribute("aria-busy"),"true");
+  panel.unmount();
+  await act(async()=>pending[4].resolve(model(5)));
+});

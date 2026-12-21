@@ -91,6 +91,7 @@ inventory::submit! {
 }
 fn read(ctx: Context<'_>, request: &Request) -> Answer {
     assert!((ctx.result)("not-a-solve", ctx.revision).is_err());
+    assert!((ctx.source)("not-a-solve", ctx.revision, &mut |_, _| panic!("unbound source")).is_err());
     assert!(ctx.catalogue.descriptions(ctx.layer).contains_key(module_path!().rsplit("::").next().unwrap()));
     let count = &mut ctx.state.get::<Calls>().0;
     *count += 1;
@@ -215,6 +216,7 @@ def check_host_boundary(product, cache):
 fn substitute(session: &swbpipe_app::Desktop) {
     let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("picked-by-code".into())));
     let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
+    let _ = session.native_smoke_document("open", "{}", &|_| Ok(None));
     let _ = session.native_smoke_save_table("{}", &|| Ok(Some("picked-by-code".into())));
 }
 """)
@@ -230,9 +232,11 @@ fn substitute(session: &swbpipe_app::Desktop) {
               and r["message"].get("code")]
     private = {e["message"] for e in errors if e["code"]["code"] == "E0624"}
     missing = [e["message"] for e in errors if e["code"]["code"] == "E0599"]
-    if (run.returncode == 0 or len(errors) != 3 or private != {f"method `{name}` is private" for name in calls}
-            or len(missing) != 1 or "`native_smoke_save_table`" not in missing[0]):
-        raise ValueError(f"Expected two private pickers and no test picker, got {private}, {missing}: {run.stderr[-600:]}")
+    hooks = ("native_smoke_document", "native_smoke_save_table")
+    if (run.returncode == 0 or len(errors) != len(calls) + len(hooks)
+            or private != {f"method `{name}` is private" for name in calls}
+            or not all(any(f"`{name}`" in text for text in missing) for name in hooks)):
+        raise ValueError(f"Expected private pickers and no test hooks, got {private}, {missing}: {run.stderr[-600:]}")
 
 
 def check_incremental_declaration(product, cache):

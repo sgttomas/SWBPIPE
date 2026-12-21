@@ -58,6 +58,31 @@ test("only positive exact revision numbers can change a session snapshot", async
   }
 });
 
+test("an open retires old activity while edits keep the jobs of the same document", async () => {
+  const {session,emit} = await trial();
+  const queued = {event:"progress",revision:1,solve:"first",state:"queued"};
+  emit(queued);
+  emit({event:"view",view:view(2)});
+  assert.equal(session.snapshot().runs[0].id,"first");
+  emit({event:"view",view:view(3),opened_at:3});
+  const opened = session.snapshot();
+  assert.equal(opened.openedAt,3);
+  assert.equal(opened.pack,6);
+  assert.deepEqual(opened.runs,[]);
+  emit(queued);
+  emit({event:"outcome",revision:1,current:false,report:outcome("first")});
+  assert.equal(session.snapshot(),opened);
+  emit({event:"outcome",revision:3,current:true,report:outcome("next",3)});
+  const jobs = session.snapshot().runs;
+  assert.equal(jobs[0].id,"next");
+  emit({event:"view",view:view(4),opened_at:3});
+  assert.equal(session.snapshot().runs,jobs);
+  for (const opened_at of [0,2,6]) {
+    assert.throws(() => emit({event:"view",view:view(5),opened_at}), /revision/);
+  }
+  assert.equal(session.snapshot().runs,jobs);
+});
+
 test("a completed job cannot gain later progress or a replacement outcome", async () => {
   const { session, emit } = await trial();
   const completed = {event: "outcome", revision: 1, current: true, report: outcome("first")};
@@ -136,4 +161,24 @@ test("events retain per-job order and identity including interleaving, failure a
   assert.deepEqual(session.snapshot().runs.map(run => run.id), ["A"]);
   emit({event: "outcome", revision: 5, current: true, report: outcome("C", 5)});
   assert.deepEqual(session.snapshot().runs[0].progress, []);
+});
+
+test("only a first available outcome gets a name and an empty preview list does not reset the count", async () => {
+  const {session, emit} = await trial();
+  const complete = (id: string, available = true) => ({
+    event: "outcome", revision: 1, current: true, report: {...outcome(id), result_available: available},
+  });
+  const names = () => session.snapshot().runs.map(run => [run.id, run.previewName]);
+  emit({event: "progress", revision: 1, solve: "waiting", state: "queued"});
+  emit(complete("failed", false));
+  assert.deepEqual(names(), [["failed", undefined], ["waiting", undefined]]);
+  emit(complete("first"));
+  emit(complete("first"));
+  assert.equal(session.snapshot().runs[0].previewName, "Solve 1");
+  emit({event: "preview_discarded", solve: "first"});
+  emit(complete("waiting"));
+  assert.deepEqual(names(), [["waiting", "Solve 2"], ["failed", undefined]]);
+  const fresh = await trial();
+  fresh.emit(complete("another"));
+  assert.equal(fresh.session.snapshot().runs[0].previewName, "Solve 1");
 });

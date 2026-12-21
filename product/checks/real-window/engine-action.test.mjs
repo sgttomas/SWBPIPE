@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { actionOf } from "./run.mjs";
+import { engineAnswer } from "./engine-action.mjs";
+import { productFailures, challenge } from "./product.mjs";
+
+const identity={title:"SWBPIPE",capabilities:["read_capabilities","add","read_record","save_model","undo"]};
+const key={session:"window",request:"entry",sequence:1};
+const before={revision:3,state:"a".repeat(64)};
+const after={revision:4,state:"b".repeat(64)};
+const edit={tool:"add",via:"engine",arguments:{id:"add-1",expected:{model:3},request:"entry",arguments:{target:"tip"}}};
+const proof={effect:"change",fields:{"changes.0.operation":"add","model":4}};
+const report={route:"engine",key,started:key,ended:key,name:"add",input:edit.arguments,before,after,visible:after,
+  events:[{event:"change",model:4,request:"entry",author:"assistant",operation:"add"}],
+  result:{model:4,changes:[{operation:"add",request:"entry",author:"assistant"}]},refusal:null};
+
+test("the Engine receipt must start the job displayed by this window without editing the model", () => {
+  const input = {...edit.arguments, arguments:{mode:"sparse_interactive"}};
+  const call = {via:"engine", tool:"solve", arguments:input};
+  const toolCheck = {effect:"solve", fields:{state:"queued"}};
+  const plan = {steps:[{id:"run", call, toolCheck, solve:{}}]};
+  const tool = {...report, name:"solve", input, after:before, visible:before, events:[],
+    result:{job_id:"job", revision:3, state:"queued", resource:{received:false}}};
+  const status = {id:"job", revision:3, current:true, phase:"completed"};
+  const native = {...status, status, solved:3, worker:45, available:true, progress:[{revision:3,state:"queued"}]};
+  const solve = {job:"job", native, revision:"3", progress:["Queued"], outcome:"Completed",
+    panel:"Job job\nQueued\nOutcome for job\nCompleted"};
+  const good = {identity:{...identity,capabilities:[...identity.capabilities,"solve"]},steps:[{id:"run",tool,solve}]};
+  assert.deepEqual(productFailures(plan,good,40),[]);
+  challenge(plan,good,40);
+  assert.equal(engineAnswer(plan.steps[0],tool,"job",solve),false);
+  for (const change of [s=>{s.tool.result.job_id="other";},s=>{s.tool.result.revision=2;},
+    s=>{s.tool.events=report.events;},s=>{s.tool.result.resource.received=true;},
+    s=>{s.solve.panel += "\nNumerical standing";},
+    s=>{s.solve.native.progress[0].state="running";s.solve.progress[0]="Running";}]) {
+    const bad = structuredClone(good);
+    change(bad.steps[0]);
+    assert.ok(productFailures(plan,bad,40).length);
+  }
+});
+
+test("a value from the preceding job at the same revision cannot stand in for the selected result", () => {
+  const input = {...edit.arguments, arguments:{solve:"@last",revision:3}};
+  const call = {via:"engine", tool:"read_view_array", arguments:input};
+  const step = {call, read:"Shown value", toolCheck:{effect:"read", fields:{current:true}}};
+  const sent = {...input,arguments:{...input.arguments,solve:"second"}};
+  const tool = {...report,name:call.tool,input:sent,after:before,visible:before,events:[],tableJob:"second",
+    result:{current:true,identity:{...before,solve:"second"}}};
+  assert.ok(engineAnswer(step, tool, "second"));
+  for (const tableJob of ["first", undefined]) {
+    assert.equal(engineAnswer(step, {...tool,tableJob}, "second"),false);
+  }
+  assert.equal(engineAnswer(step, tool, "first"),false);
+  tool.result.identity.solve = "first";
+  assert.equal(engineAnswer(step, tool, "second"),false);
+});
+
+function exercise(call,toolCheck,tool) {
+  const step={id:"item",call,toolCheck,read:"Revision",expect:"4"};
+  const plan={steps:[step]};
+  const good={identity,steps:[{id:"item",tool}]};
+  assert.equal(actionOf(step).toolCheck,undefined);
+  assert.deepEqual(productFailures(plan,good,40),[]);
+  challenge(plan,good,40);
+  return bad=>{
+    const trial=structuredClone(good);
+    bad(trial.steps[0].tool);
+    assert.ok(productFailures(plan,trial,40).some(item=>item.includes("PRODUCT-TOOL")));
+  };
+}
+
+test("a real Engine change needs the exact call, the native event, and the same visible revision",()=>{
+  const reject=exercise(edit,proof,report);
+  for(const change of [t=>{t.route="interim";},t=>{t.input.arguments.target="wrong";},
+    t=>{t.events=[];},t=>{t.key.request="other";},t=>{t.key.sequence=0;},
+    t=>{t.after.state=before.state;},t=>{t.events[0].author="person";},
+    t=>{t.result.changes[0].operation="other";},t=>{t.result.model=5;},
+    t=>{t.started=null;},t=>{t.ended=null;},t=>{t.visible={...after,revision:5};}]) reject(change);
+});
+
+test("reads and refusals preserve the model, while undo needs the assistant's history event",()=>{
+  const observation={...report,name:"read_record",after:before,visible:before,events:[],result:{...before,record:{id:"tip"}}};
+  const read=exercise({...edit,tool:"read_record"},{effect:"read",fields:{"record.id":"tip"}},observation);
+  read(t=>{t.result.record.id="elsewhere";});
+  read(t=>{t.result.state=after.state;});
+  read(t=>{t.after={...after};t.visible=t.after;});
+  const denied=exercise({...edit,tool:"save_model"},{effect:"refused",fields:{reason:"unknown_tool"}},
+    {...observation,name:"save_model",result:null,refusal:{reason:"unknown_tool"}});
+  denied(t=>{t.refusal.reason="unavailable";});
+  denied(t=>{t.events=report.events;});
+  const undo=exercise({...edit,tool:"undo"},{effect:"history",fields:{model:4}},
+    {...report,name:"undo",result:{model:4,event:"history",movement:{request:"entry",author:"assistant",redo:false}},
+      events:[{event:"history",author:"assistant",request:"entry",model:4,redo:false}]});
+  undo(t=>{t.events[0].redo=true;});
+  undo(t=>{t.events[0].request="other";});
+  undo(t=>{t.result.movement.author="person";});
+});

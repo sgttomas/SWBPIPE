@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.0.0",
+  "project": {
+    "id": "study",
+    "kind": "project",
+    "source": {
+      "origin": {
+        "kind": "entered"
+      },
+      "author": "person",
+      "pending": false,
+      "note": "All properties in this cantilever exercise are invented."
+    },
+    "fields": {
+      "up": {
+        "entered": {
+          "value": "+Z",
+          "source": {
+            "origin": {
+              "kind": "entered"
+            },
+            "author": "person",
+            "pending": false
+          }
+        }
+      },
+      "pressure_treatment": {
+        "entered": {
+          "value": "exact_pressure_v3",
+          "source": {
+            "origin": {
+              "kind": "entered"
+            },
+            "author": "person",
+            "pending": false
+          }
+        }
+      },
+      "shear_model": {
+        "entered": {
+          "value": "euler_bernoulli",
+          "source": {
+            "origin": {
+              "kind": "entered"
+            },
+            "author": "person",
+            "pending": false
+          }
+        }
+      }
+    }
+  },
+  "records": [
+    {
+      "id": "material",
+      "kind": "material",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "constitutive_basis": {
+          "entered": {
+            "value": "homogeneous_isotropic_E_nu_v1",
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "elastic_modulus": {
+          "entered": {
+            "value": {
+              "value": 200,
+              "unit": "GPa"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "poisson_ratio": {
+          "entered": {
+            "value": {
+              "value": 0.3,
+              "unit": "1"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "section",
+      "kind": "section",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "outside_diameter": {
+          "entered": {
+            "value": {
+              "value": 200,
+              "unit": "mm"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "wall_thickness": {
+          "entered": {
+            "value": {
+              "value": 10,
+              "unit": "mm"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "corrosion_allowance": {
+          "entered": {
+            "value": {
+              "value": 0,
+              "unit": "mm"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

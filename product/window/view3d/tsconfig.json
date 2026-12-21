@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.json",
   "include": [
     "**/*.ts",
-    "**/*.tsx"
+    "**/*.tsx",
+    "src/*.fixture.json"
   ],
   "exclude": [
     "dist",
@@ -12,5 +13,9 @@
     {
       "path": "../../app"
     }
-  ]
+  ],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
+  }
 }

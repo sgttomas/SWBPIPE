@@ -2,6 +2,17 @@ id: DEL-10-03
 name: The 3D view
 code_paths:
   - product/window/view3d/**
+  - product/checks/view_drawing.py
+  - product/checks/view_offset.py
+  - product/checks/view_readings.py
+  - product/checks/view_revisions.py
+  - product/checks/view_reactions.py
+  - product/checks/view_spans.py
+  - product/checks/view_sample.py
+  - product/checks/view_supports.py
+  - product/checks/view_overlays.py
+  - product/checks/view_window.py
+  - product/checks/shell_extensions.py
   - product/checks/real-window/steps/DEL-10-03/**
 needs:
   - from: DEL-10-01
@@ -210,9 +221,10 @@ needs:
     when: Checking the entered cantilever with PKG-10 in phase 2
     condition: >-
       Open the invented properties-only fixture in the real window.
-      Show material, section, corrosion allowance, pressure treatment and
-      signed up axis. No geometry, restraint, case or load is supplied.
-      None of these properties defaults into a new model (section 16).
+      Show material, section, corrosion allowance, pressure treatment,
+      shear model and signed up axis. No geometry, restraint, case or load
+      is supplied. None of these properties defaults into a new model
+      (section 16).
   - from: DEL-07-01
     condition: >-
       IF-04 retains component meaning, operation, factors, governing sources

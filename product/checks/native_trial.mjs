@@ -1,8 +1,7 @@
 import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { callTool } from "./real-window/client.mjs";
 
-async function observe(client, probe) {
+async function observe(probe) {
   const invoke = (name, args) => window.__TAURI_INTERNALS__.invoke(name, args);
   const plan = await invoke("native_smoke_plan");
   const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, completed: false };
@@ -30,22 +29,29 @@ async function observe(client, probe) {
   };
   const input = { id: "change", request: "visit", arguments: {}, expected: { model: 1 } };
   const bytes = (value) => new TextEncoder().encode(JSON.stringify(value));
-  const bridge = (name, value, session = "check", request = input.request) =>
-    invoke("native_smoke_assistant", { session, request, name, input: value });
-  // Why: The interim bridge carries JSON-RPC without contacting a provider.
-  const send = client(async (url, options) => {
-    const { id, jsonrpc, method, params } = JSON.parse(options.body);
-    check(method === "tools/call" && options.method === "POST" && url.hostname === "127.0.0.1", "client request");
-    check(options.headers.authorization === "Bearer " + plan.nonce, "client session");
-    let reply;
-    try {
-      reply = { result: await bridge(params.name, JSON.stringify(params.arguments)) };
-    } catch (error) {
-      reply = { error: { code: -32000, message: String(error) } };
-    }
-    return Response.json({ id, jsonrpc, ...reply });
-  });
-  const call = (name, args) => send({ url: "http://127.0.0.1", secret: plan.nonce, name, args });
+  const windowCall = (name, value) => invoke(name, bytes(value));
+  const turns = [];
+  const turn = async commands => {
+    const calls = commands.map(([name, args]) => [name, JSON.stringify(args)]);
+    const replies = await invoke("native_smoke_tool", { calls });
+    check(replies.length > 0 && replies.length <= calls.length
+      && (replies.length === calls.length || replies.at(-1).refusal), "missing tool reply");
+    const key = replies[0].key;
+    check(key.session === "window" && key.sequence === turns.length + 1, "wrong Engine turn");
+    turns.push(key);
+    return replies.map((reply, i) => {
+      check(reply.route === "engine" && reply.name === commands[i][0] && reply.key.request === commands[i][1].request
+        && reply.key.sequence === key.sequence && reply.key.session === key.session, "wrong Engine route or request");
+      if (reply.refusal) {
+        check(i === replies.length - 1 && reply.before.revision === reply.after.revision
+          && reply.before.state === reply.after.state, "call continued after refusal");
+        throw Error(reply.refusal.reason);
+      }
+      return reply.result;
+    });
+  };
+  const call = plan.engine ? async (name, args) => (await turn([[name, args]]))[0] : windowCall;
+  const author = plan.engine ? "assistant" : "person";
   try {
     const messages = [];
     const event = "session-change";
@@ -56,9 +62,9 @@ async function observe(client, probe) {
     await refuse(invoke("plugin:event|emit_to", { event, target, payload: { event: "ended" } }), "not allowed");
     const afterEdit = async revision => {
       const read = await call("read_model", input);
-      check(read.revision === revision, "wrong revision after assistant change");
+      check(read.revision === revision, "wrong revision after edit");
       check(messages.some(m => m.event === "change" && m.model === revision
-        && m.change.author === "assistant" && m.change.request === "visit"), "missing change at next reply");
+        && m.change.author === author && m.change.request === "visit"), "missing change at next reply");
     };
     report.title = document.title;
     if (plan.observeNetwork) report.openingRevision = await displayedRevision(1);
@@ -68,17 +74,24 @@ async function observe(client, probe) {
     await refuse(invoke("read_model", input), "original UTF-8");
     await refuse(invoke("read_model", new Uint8Array([255])), "utf-8");
     await refuse(invoke("save_report_package", bytes(input)), "Unknown or unavailable");
-    await refuse(bridge("read_model", ""), "Start the scripted request");
-    const started = await bridge("begin", "");
-    check(started.sequence === 1 && started.request === "visit", "request identity");
-    await refuse(bridge("begin", ""), "new session and request");
-    await refuse(bridge("read_model", "", "stale"), "another request");
-    await refuse(bridge("read_model", "", "check", "old"), "another request");
-    const same = await call("read_model", input);
-    check(view.state === same.state && same.revision === 1, "different open documents");
-    await refuse(call("save_report_package", input), "Unknown or unavailable");
+    if (plan.engine) {
+      const same = await call("read_model", input);
+      check(view.state === same.state && same.revision === 1, "different open documents");
+      await refuse(call("save_report_package", input), "unknown_tool");
+      await refuse(turn([["open_model", input], [plan.node.name, { ...input, arguments: plan.node.example }]]),
+        "unknown_tool");
+      const refused = await windowCall("read_model", input);
+      check(refused.revision === view.revision && refused.state === view.state, "refused turn changed the model");
+      await refuse(turn([[plan.node.name, { ...input, arguments: plan.node.example }],
+        ["read_model", { ...input, request: "other" }]]),
+        "same request");
+      const unchanged = await windowCall("read_model", input);
+      check(unchanged.revision === view.revision && unchanged.state === view.state,
+        "mixed requests changed the model");
+    } else {
+      await refuse(turn([["read_model", input]]), "No scripted client in this window");
+    }
     const packet = (model, args = {}) => ({ ...input, arguments: args, expected: { model } });
-    const windowCall = (name, value) => invoke(name, bytes(value));
     const solveAt = async (invoke, revision) => {
       const job = await invoke("solve", packet(revision, { mode: "sparse_interactive" }));
       const solve = job.job_id;
@@ -113,7 +126,7 @@ async function observe(client, probe) {
         const kind = "global_nodal_displacement_y";
         const query = { offset: 0, limit: 1, filter: { kinds: [kind], entities: ["b"] } };
         const values = [];
-        for (const client of [windowCall, call]) {
+        for (const client of plan.engine ? [windowCall, call] : [windowCall]) {
           const page = await client("read_result_page", packet(model, { solve, revision: 3, query }));
           const array = await client("read_result_array", packet(model, { solve, revision: 3, basis, kind }));
           for (const part of [page, array]) {
@@ -127,7 +140,7 @@ async function observe(client, probe) {
             "displacement array lost the requested row");
           values.push(item.row.value);
         }
-        check(values[0] === values[1], "different results across clients");
+        if (plan.engine) check(values[0] === values[1], "different results across clients");
         return values[0];
       };
       const displacement = await readings(3);
@@ -149,12 +162,12 @@ async function observe(client, probe) {
       const after = await invoke("read_model", bytes(input));
       const node = after.document.records[0];
       check(after.revision === 2 && node.id === plan.node.example.target, "missing edit");
-      check(node.source.author === "assistant" && node.source.pending, "wrong author");
-      await refuse(call(plan.node.name, edit), "current model revision");
+      check(node.source.author === author && node.source.pending === !!plan.engine, "wrong author");
+      await refuse(call(plan.node.name, edit), plan.engine ? "stale" : "current model revision");
       report.node = node.id;
     }
-    let ending = started;
     if (plan.history) {
+      check(plan.engine, "the grouped history trial needs the installed Engine client");
       const tools = await call("read_capabilities", input);
       const commands = await windowCall("read_capabilities", input);
       const service = handler => {
@@ -164,20 +177,21 @@ async function observe(client, probe) {
       };
       const edit = plan.history.at(-1);
       const batch = service("batch");
-      const settings = await call(batch, packet(1, { changes: plan.history.slice(0, 3) }));
-      const setup = await call(batch, packet(2, { changes: plan.history.slice(3, -1) }));
+      const [settings, setup, before] = await turn([
+        [batch, packet(1, { changes: plan.history.slice(0, 3) })],
+        [batch, packet(2, { changes: plan.history.slice(3, -1) })],
+        ["read_model", input],
+      ]);
+      const built = turns.at(-1);
       check(settings.step === 1 && setup.step === 2 && setup.model === 3, "cantilever setup");
-      const before = await call("read_model", input);
-      const finished = await bridge("finish", "built");
-      check(finished.key.sequence === 1, "lost earlier request");
       input.request = "revise";
-      ending = await bridge("begin", "");
-      check(ending.sequence === 2 && ending.request === input.request, "second request");
-      const first = await call(edit.operation, packet(3, edit.arguments));
-      const single = await call("read_model", input);
       const changed = { ...edit.arguments, values: { force_y: { value: 2, unit: "kN" } } };
-      const last = await call(edit.operation, packet(4, changed));
-      const both = await call("read_model", input);
+      const [first, single, last, both] = await turn([
+        [edit.operation, packet(3, edit.arguments)], ["read_model", input],
+        [edit.operation, packet(4, changed)], ["read_model", input],
+      ]);
+      const revised = turns.at(-1);
+      check(revised.sequence === built.sequence + 1, "request boundary");
       check(first.step === 3 && last.step === 4 && last.model === 5, "change identity");
       const solve = await solveAt(call, 5);
       const result = packet(5, { solve, revision: 5 });
@@ -198,26 +212,31 @@ async function observe(client, probe) {
       await compare("undo_request", 7, [3, 4], before, { step: first.step });
       const history = await call(service("history"), input);
       check(history.steps.length === 4 && history.steps.every((row, i) =>
-        row.applied === (i < 2) && row.author === "assistant" && row.scope.sequence === (i < 2 ? 1 : 2)
+        row.applied === (i < 2) && row.author === "assistant" && row.scope.sequence === (i < 2 ? built : revised).sequence
         && row.request === (i < 2 ? "visit" : "revise")), "lost request groups");
       report.revision = history.model;
     }
-    await refuse(bridge("finish", ""), "ending reason");
-    const end = await bridge("finish", "trial complete");
-    check(end.reason === "trial complete", "missing ending");
     const limit = Date.now() + 4000;
-    while (messages.at(-1)?.event !== "ended" && Date.now() < limit) {
+    const count = plan.history ? plan.history.length + 1 : plan.solve || plan.edit ? 1 : 0;
+    const expectedViews = plan.history ? 7 : plan.solve ? 3 : count;
+    while ((messages.filter(m => m.event === "ended").length < turns.length
+      || messages.filter(m => m.event === "view").length < expectedViews) && Date.now() < limit) {
       await new Promise(resolve => setTimeout(resolve, 15));
     }
-    const first = messages[0], last = messages.at(-1);
-    check(first?.event === "started" && first.key.sequence === started.sequence && first.key.request === "visit",
-      "missing request start");
-    check(last?.event === "ended" && last.reason === end.reason && last.key.sequence === ending.sequence,
-      "missing request ending");
-    const edits = messages.filter(m => m.event === "change" && m.change.author === "assistant");
-    const count = plan.history ? plan.history.length + 1 : plan.solve || plan.edit ? 1 : 0;
-    check(edits.length === count && edits.every((m, i) =>
-      m.change.request === (plan.history && i >= count - 2 ? "revise" : "visit")), "wrong assistant changes");
+    const events = messages.filter(m => m.event === "started" || m.event === "ended");
+    check(events.length === turns.length * 2, "unexpected request events");
+    for (const [i, key] of turns.entries()) {
+      const pair = events.slice(2 * i, 2 * i + 2);
+      check(pair[0].event === "started" && pair[1].event === "ended"
+        && pair[1].reason === "Scripted window call finished"
+        && pair.every(m => m.key.request === key.request && m.key.sequence === key.sequence
+          && m.key.session === key.session), "missing or misbound request events");
+    }
+    report.engineTurns = turns.length;
+    const edits = messages.filter(m => m.event === "change" && m.change.author === author);
+    const expectedEdits = plan.solve && !plan.engine ? plan.solve.length + 1 : count;
+    check(edits.length === expectedEdits && edits.every((m, i) =>
+      m.change.request === (plan.history && i >= count - 2 ? "revise" : "visit")), "wrong changes");
     const views = messages.filter(m => m.event === "view").map(m => m.view);
     check(views.length === (plan.history ? 7 : plan.solve ? 3 : count), "missing or unexpected view");
     check(views.every((view, index) => view.revision === index + 2 && view.geometry.revision === view.revision),
@@ -235,7 +254,6 @@ async function observe(client, probe) {
     }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, eventId);
     await invoke("plugin:event|unlisten", { event, eventId });
-    await refuse(call("read_model", input), "Start the scripted request");
     if (plan.discard === false) {
       await invoke("native_smoke_request_close", { kind: "quit" });
       const kept = await invoke("read_model", bytes(input));
@@ -266,8 +284,7 @@ export function prepareTrial(binary, base, label, plan, probe) {
   cpSync(binary, app);
   chmodSync(app, 0o755);
   const driver = join(home, "read.js"), reportPath = join(home, "response.json");
-  const install = "(fetch) => { let sequence = 0; return " + callTool.toString() + "; }";
-  const run = "(" + observe.toString() + ")(" + install + ", " + (probe?.toString() ?? "undefined") + ");";
+  const run = "(" + observe.toString() + ")(" + (probe?.toString() ?? "undefined") + ");";
   writeFileSync(driver, run);
   return { app, home, tmpdir, driver, plan, reportPath };
 }

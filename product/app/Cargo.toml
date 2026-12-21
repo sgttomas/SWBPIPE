@@ -47,5 +47,6 @@ automod = "1.0.17"
 inventory = "0.3.25"
 
 [dev-dependencies]
+swbpipe-project-store = { path = "../crates/project-store", features = ["compare-translations"] }
 tauri = { version = "=2.11.1", features = ["test"] }
 swbpipe-solve-process = { path = "../crates/solve-process", features = ["measure-ingress"] }

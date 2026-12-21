@@ -6,6 +6,7 @@ mod ingress;
 mod memory_pool;
 mod solve_jobs;
 
+mod names;
 mod publication;
 pub use swbpipe_solve_process::WORKER_FLAG as SOLVE_WORKER_FLAG;
 
@@ -24,6 +25,8 @@ pub use close_guard::{CloseDecision, CloseKind, Work};
 pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJobStatusReport};
 mod services;
 mod session;
+#[cfg(feature = "native-smoke")]
+pub use session::DocumentChoice;
 mod views;
 mod wire;
 pub use session::{Assistant, Binding, Bindings, Checkpoint, RequestKey, Session};
@@ -123,11 +126,10 @@ fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         native_smoke::native_smoke_log,
         native_smoke::native_smoke_pause,
         native_smoke::native_smoke_request_close,
-        native_smoke::native_smoke_assistant,
+        native_smoke::native_smoke_tool,
         native_smoke::native_smoke_finish
     ];
     native_smoke::install(builder)
-        .manage(native_smoke::Scripted::default())
         .invoke_handler(command_webview::main_webview_only(move |invoke| {
             if invoke.message.command().starts_with("native_smoke_") {
                 driver(invoke)

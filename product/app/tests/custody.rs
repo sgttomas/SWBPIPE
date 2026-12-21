@@ -38,10 +38,13 @@ fn only_the_last_session_handle_releases_the_held_result() {
     let session = open(&catalogue, registry.clone());
     let events = session.subscribe();
     let id = solve(&session);
-    assert_eq!(events.recv_timeout(WAIT).unwrap()["event"], "progress");
-    let completed = events.recv_timeout(WAIT).unwrap();
+    assert_eq!(
+        wait_for_job(&session, &id, &events, WAIT)["event"],
+        "progress"
+    );
+    let completed = wait_for_job(&session, &id, &events, WAIT);
     assert_eq!(completed["report"]["job_id"], id);
-    assert_eq!(completed["report"]["state"], "completed");
+    assert_eq!(completed["report"]["state"], "completed", "{completed}");
     let result = Arc::downgrade(&session.solved(&id, 2).unwrap());
     let reader = session.clone();
     let assistant = session.begin("trial", "R").unwrap();
@@ -72,8 +75,8 @@ fn dropping_the_session_abandons_an_in_flight_child_without_publishing_its_resul
     let session = open(&catalogue, registry.clone());
     let events = session.subscribe();
     let id = solve(&session);
-    assert_eq!(events.recv_timeout(WAIT).unwrap()["solve"], id);
-    assert_eq!(ready.recv_timeout(WAIT).unwrap(), 2);
+    assert_eq!(wait_for_job(&session, &id, &events, WAIT)["solve"], id);
+    assert_eq!(wait_for_job(&session, &id, &ready, WAIT), 2);
     drop(session);
     release.send(()).unwrap();
     let outcome = events.recv_timeout(WAIT).unwrap();
@@ -81,7 +84,7 @@ fn dropping_the_session_abandons_an_in_flight_child_without_publishing_its_resul
     assert_eq!(outcome["revision"], 2);
     let report = &outcome["report"];
     assert_eq!(report["job_id"], id);
-    assert_eq!(report["state"], "cancelled");
+    assert_eq!(report["state"], "cancelled", "{report}");
     assert_eq!(report["result_available"], false);
     assert!(
         report["cancellation_status"]
@@ -90,4 +93,33 @@ fn dropping_the_session_abandons_an_in_flight_child_without_publishing_its_resul
             .starts_with("abandoned_by_session_reset")
     );
     drop(registry);
+}
+
+#[test]
+fn a_missing_notification_reports_the_job_and_still_fails() {
+    let list = catalogue();
+    let session = open(&list, jobs());
+    let events = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(
+        wait_for_job(&session, &id, &events, WAIT)["event"],
+        "progress"
+    );
+    let done = wait_for_job(&session, &id, &events, WAIT);
+    assert_eq!(done["report"]["state"], "completed", "{done}");
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_for_job(&session, &id, &events, Duration::ZERO)
+    }))
+    .unwrap_err();
+    let reason = failure.downcast_ref::<String>().unwrap();
+    for field in [
+        "Timeout",
+        "job_id",
+        id.as_str(),
+        "completed",
+        "resource_refusal",
+        "queue_reason",
+    ] {
+        assert!(reason.contains(field), "{reason}");
+    }
 }

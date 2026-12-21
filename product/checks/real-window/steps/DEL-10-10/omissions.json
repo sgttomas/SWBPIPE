@@ -1,0 +1,35 @@
+{
+  "window": "product",
+  "setup": [
+    {"id": "n1", "operation": "create_node", "arguments": {"target": "n1", "position": 0, "values": {"x": {"value": 0, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "n2", "operation": "create_node", "arguments": {"target": "n2", "position": 1, "values": {"x": {"value": 1, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "n3", "operation": "create_node", "arguments": {"target": "n3", "position": 2, "values": {"x": {"value": 2, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}},
+    {"id": "n4", "operation": "create_node", "arguments": {"target": "n4", "position": 3, "values": {"x": {"value": 3, "unit": "m"}, "y": {"value": 0, "unit": "m"}, "z": {"value": 0, "unit": "m"}}}}
+  ],
+  "steps": [
+    {"id": "workspace", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "2"},
+    {"id": "panel", "requirements": ["REQ-003"], "items": ["SOW-014"], "click": "Cases and loads", "read": "Case ID", "expect": ""},
+    {"id": "omit-case-id-category", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Category", "text": "Free form"}, "read": "Category", "expect": "Free form"},
+    {"id": "omit-case-id-initial-loads", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Initial loads", "text": "Start empty"}, "read": "Initial loads", "expect": "Start empty"},
+    {"id": "omit-case-id-pressure-regions", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Pressure regions", "text": "No pressure regions"}, "read": "Pressure regions", "expect": "No pressure regions"},
+    {"id": "omit-case-id-refused", "requirements": ["REQ-003"], "items": ["SOW-014"], "click": "Define case", "read": "Revision", "expect": "2"},
+    {"id": "omit-category-out", "requirements": [], "items": [], "click": "Point load", "read": "Revision", "expect": "2"},
+    {"id": "omit-category-in", "requirements": [], "items": [], "click": "New case", "read": "Revision", "expect": "2"},
+    {"id": "omit-category-case-id", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Case ID", "text": "tidal"}, "read": "Case ID", "expect": "tidal"},
+    {"id": "omit-category-initial-loads", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Initial loads", "text": "Start empty"}, "read": "Initial loads", "expect": "Start empty"},
+    {"id": "omit-category-pressure-regions", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Pressure regions", "text": "No pressure regions"}, "read": "Pressure regions", "expect": "No pressure regions"},
+    {"id": "omit-category-refused", "requirements": ["REQ-003"], "items": ["SOW-014"], "click": "Define case", "read": "Revision", "expect": "2"},
+    {"id": "omit-initial-loads-out", "requirements": [], "items": [], "click": "Point load", "read": "Revision", "expect": "2"},
+    {"id": "omit-initial-loads-in", "requirements": [], "items": [], "click": "New case", "read": "Revision", "expect": "2"},
+    {"id": "omit-initial-loads-case-id", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Case ID", "text": "tidal"}, "read": "Case ID", "expect": "tidal"},
+    {"id": "omit-initial-loads-category", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Category", "text": "Free form"}, "read": "Category", "expect": "Free form"},
+    {"id": "omit-initial-loads-pressure-regions", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Pressure regions", "text": "No pressure regions"}, "read": "Pressure regions", "expect": "No pressure regions"},
+    {"id": "omit-initial-loads-refused", "requirements": ["REQ-003"], "items": ["SOW-014"], "click": "Define case", "read": "Revision", "expect": "2"},
+    {"id": "omit-pressure-regions-out", "requirements": [], "items": [], "click": "Point load", "read": "Revision", "expect": "2"},
+    {"id": "omit-pressure-regions-in", "requirements": [], "items": [], "click": "New case", "read": "Revision", "expect": "2"},
+    {"id": "omit-pressure-regions-case-id", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Case ID", "text": "tidal"}, "read": "Case ID", "expect": "tidal"},
+    {"id": "omit-pressure-regions-category", "requirements": ["REQ-011"], "items": ["SOW-052"], "enter": {"label": "Category", "text": "Free form"}, "read": "Category", "expect": "Free form"},
+    {"id": "omit-pressure-regions-initial-loads", "requirements": ["REQ-011"], "items": ["SOW-052"], "select": {"label": "Initial loads", "text": "Start empty"}, "read": "Initial loads", "expect": "Start empty"},
+    {"id": "omit-pressure-regions-refused", "requirements": ["REQ-003"], "items": ["SOW-014"], "click": "Define case", "read": "Revision", "expect": "2"}
+  ]
+}

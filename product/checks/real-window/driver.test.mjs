@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout, session = {}, productSession = async () => session }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout, channel = MessageChannel, session = {}, productSession = async () => session }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -58,63 +58,15 @@ function drive(plan, { document, timer = setTimeout, session = {}, productSessio
         return reply(command, args);
       },
     };
-    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
+    const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({
+      content: node[pseudo] ?? "none", pointerEvents: node.pointerEvents, getPropertyValue: name => node[name] ?? "",
+    }) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
-      Error, String, JSON, TextEncoder, productSession });
+      Error, String, JSON, TextEncoder, MessageChannel:channel, Event, productSession });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
-
-test("the supplied job must be visible and its grid must show exactly the filtered row", async () => {
-  const script = {window:"product", supplied:"cantilever", ...plan([{id:"tip", read:"Shown value"}])};
-  const observe = async change => {
-    const trial = page();
-    trial.all[0].textContent = "Shown value";
-    trial.count.textContent = "0.493647 mm";
-    const job = element({text:"job-A"});
-    job.attributes.title = "job-A";
-    job.position = trial.all.length * 10;
-    trial.all.push(job);
-    const header = element({tag:"button"});
-    header.firstChild = {textContent:"Value"};
-    const cell = element({text:"0.493647"});
-    cell.attributes["data-column"] = "value";
-    const row = element({tag:"tr"});
-    row.cells = [cell];
-    const grid = element({tag:"table"});
-    grid.querySelectorAll = selector => selector === "th button" ? [header] : [row];
-    const digits = element({text:"6 significant digits"});
-    const query = trial.document.querySelectorAll;
-    trial.document.querySelectorAll = selector => {
-      if (selector === ".result-state span[title]") return [job];
-      if (selector === ".result-count > span:not(.result-reading)") return [digits];
-      if (selector === 'table[aria-label="Solved results"]') return [grid];
-      return query.call(trial.document, selector);
-    };
-    trial.productSession = async (_call, _plan, report) => { report.supplied = {}; return {}; };
-    change({job, row, cell, digits, header, grid});
-    return (await drive(script, trial, () => ({}))).report;
-  };
-  const ok = await observe(() => {});
-  assert.equal(ok.completed, true, ok.error);
-  assert.deepEqual(ok.supplied, {visible:"job-A", drawn:[{id:"tip", job:"job-A",
-    rounding:"6 significant digits", columns:[["value","Value"]], cells:["0.493647"]}]});
-  for (const [change, failure] of [
-    [({job}) => { job.hidden = true; }, /expected one job above the table/],
-    [({job}) => { job.position = 0; }, /covered or off screen/],
-    [({job}) => { job.attributes.title = "job-B"; }, /title differ/],
-    [({digits}) => { digits.hidden = true; }, /rounding rule/],
-    [({cell}) => { cell.hidden = true; }, /header or cell/],
-    [({header}) => { header.hidden = true; }, /header or cell/],
-    [({row}) => { row.hidden = true; }, /filtered result row/],
-    [({grid}) => { grid.hidden = true; }, /results table/],
-  ]) {
-    const failed = await observe(change);
-    assert.equal(failed.completed, false);
-    assert.match(failed.error, failure);
-  }
-});
 
 test("the solve step reads only the job whose outcome it received, even with another preview open", async () => {
   const trial = page();
@@ -185,6 +137,159 @@ test("the solve step reads only the job whose outcome it received, even with ano
   assert.equal((await exercise()).completed, false);
 });
 
+test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
+  const table = element({ tag: "table" });
+  const rows = [
+    ["p1", "Straight pipe", "start", "n1", "10", "2", "0", "0"],
+    ["p2", "Bend", "n1", "n2", "20", "0", "-1.5", "0"],
+  ];
+  table.tBodies = [{ rows: rows.map(values => ({
+    ...element({ tag: "tr" }), cells: [...values, "extra"].map(text => element({ text })),
+  })) }];
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === 'table[aria-label="Layout rows"]' ? [table] : [];
+  const script = plan([{ id: "shown", read: { list: "layout rows" } }]);
+  const { report } = await drive(script, trial);
+  assert.deepEqual(report.steps[0].observed, [{ label: "Window layout rows", value: JSON.stringify(rows) }]);
+  table.tBodies[0].rows[1].cells[6].hidden = true;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+test("the drawing inventory reads the submitted model instances in global axes", async () => {
+  const canvas = element({ tag: "canvas" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === ".figure-canvas canvas" ? [canvas] : [];
+  const script = plan([{ id: "mesh", read: { list: "drawing nodes" } }]);
+  const instance = (id, xyz, layer = "model", kind = "node") => ({
+    key: JSON.stringify([kind, id]), layer, matrix: [1,0,0,0, 0,1,0,0, 0,0,1,0, ...xyz,1],
+  });
+  const meshes = [instance("n2", [2, -3, 4]), instance("n1", [-1, 0, 0]),
+    instance("n2", [3, 8, 2], "result"), instance("p", [2, 0, 0], "model", "pipe")];
+  canvas.drawingObservation = { meshes, width: 800, height: 400, revision: 7, calls: 1, origin: { x: 1, y: 1.5, z: -1 } };
+  const { report } = await drive(script, trial);
+  const values = [["revision", "7"], ["n1", "0", "1.5", "-1"], ["n2", "3", "-1.5", "3"]];
+  assert.deepEqual(report.steps[0].observed, [{ label: "Window drawing nodes", value: JSON.stringify(values) }]);
+  canvas.drawingObservation.width = 1;
+  assert.equal((await drive(script, trial)).report.completed, false);
+  canvas.drawingObservation.width = 800;
+  for (const w of [0,1]) {
+    meshes.push({...instance("hidden", [0,0,0]), matrix:Array(16).fill(0).with(15,w)});
+    assert.deepEqual((await drive(script, trial)).report.steps[0].observed, report.steps[0].observed);
+    meshes.pop();
+  }
+  meshes.push(meshes[0]);
+  assert.equal((await drive(script, trial)).report.completed, false);
+  meshes.pop();
+  meshes[0].matrix[13] = null;
+  assert.equal((await drive(script, trial)).report.completed, false);
+  delete canvas.drawingObservation;
+  assert.equal((await drive(script, trial)).report.completed, false);
+});
+
+test("drawing readings follow the submitted symbols, signed vectors and scale colour", async () => {
+  const canvas = element({ tag: "canvas" });
+  const trial = page();
+  trial.document.querySelectorAll = selector => selector === ".figure-canvas canvas" ? [canvas] : [];
+  const matrix = (x, y, z) => [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1];
+  const instance = (layer, kind, id, role, name = "") => ({
+    key: JSON.stringify([kind, id]), layer, role, name, matrix: matrix(2, 3, 4),
+  });
+  const meshes = [instance("model", "pipe", "p", "pipe"),
+    instance("model", "support", "s", "support", "symbol-guide"),
+    instance("model", "component", "e", "componentRigid", "symbol-bend"),
+    instance("model", "node", "n", "node"), instance("result", "node", "n", "deformedShape"),
+    instance("result", "support", "s", "reactionForce", "viewport-reaction-force-head"),
+    instance("result", "support", "s", "reactionForce", "viewport-reaction-force-shaft")];
+  canvas["--result-scale-7"] = "#876543";
+  meshes[3].colour = 0x876543;
+  meshes[4].matrix = matrix(2.5, 3, -1);
+  for (const m of meshes.slice(5)) m.matrix.splice(0, 11, 0,1,0,0, -1,0,2,0, 2,0,1);
+  const scene = { meshes, width: 400, height: 200, revision: 17, calls: 2 };
+  canvas.drawingObservation = scene;
+  async function check(name, rows) {
+    const list = "drawing " + name;
+    const { report } = await drive(plan([{ id: "read", read: { list } }]), trial);
+    if (!rows) assert.equal(report.completed, false);
+    else assert.deepEqual(report.steps[0].observed, [{ label: "Window " + list, value: JSON.stringify(rows) }]);
+  }
+  await check("symbols", [["e", "bend"], ["p", "pipe"], ["s", "guide"]]);
+  await check("shape", [["n", "+", "0", "-"]]);
+  await check("reactions", [["s", "force-head", "-", "0", "+"], ["s", "force-shaft", "-", "0", "+"]]);
+  meshes[5].name += "-dimmed";
+  meshes[6].name += "-dimmed";
+  await check("reactions", [["s", "force-head", "-", "0", "+"], ["s", "force-shaft", "-", "0", "+"]]);
+  await check("peak", [["node", "n"]]);
+  const visible=meshes.map(m=>m.matrix);
+  for (const m of meshes) m.matrix=Array(16).fill(0).with(15,1);
+  for (const list of ["symbols","shape","reactions","peak"]) await check(list,[]);
+  meshes.forEach((m,i)=>{ m.matrix=visible[i]; });
+  meshes[1].name = "symbol-line_stop";
+  meshes[2].matrix.fill(0);
+  meshes[6].matrix[4] = 1;
+  meshes[3].colour = 0x123456;
+  meshes[4].matrix = matrix(1, 3, 5);
+  await check("symbols", [["p", "pipe"], ["s", "line_stop"]]);
+  await check("reactions", [["s", "force-head", "-", "0", "+"], ["s", "force-shaft", "+", "0", "+"]]);
+  await check("shape", [["n", "-", "0", "+"]]);
+  await check("peak", []);
+  delete canvas["--result-scale-7"];
+  await check("peak", null);
+  meshes.splice(3, 1);
+  await check("shape", null);
+  scene.width = 2;
+  await check("symbols", null);
+});
+
+test("the supplied job must be visible and its grid must show exactly the filtered row", async () => {
+  const script = {window:"product", supplied:"cantilever", ...plan([{id:"tip", read:"Shown value"}])};
+  const observe = async change => {
+    const trial = page();
+    trial.all[0].textContent = "Shown value";
+    trial.count.textContent = "0.493647 mm";
+    const job = element({text:"job-A"});
+    job.attributes.title = "job-A";
+    job.position = trial.all.length * 10;
+    trial.all.push(job);
+    const header = element({tag:"button"});
+    header.firstChild = {textContent:"Value"};
+    const cell = element({text:"0.493647"});
+    cell.attributes["data-column"] = "value";
+    const row = element({tag:"tr"});
+    row.cells = [cell];
+    const grid = element({tag:"table"});
+    grid.querySelectorAll = selector => selector === "th button" ? [header] : [row];
+    const digits = element({text:"6 significant digits"});
+    const query = trial.document.querySelectorAll;
+    trial.document.querySelectorAll = selector => {
+      if (selector === ".result-state span[title]") return [job];
+      if (selector === ".result-count > span:not(.result-reading)") return [digits];
+      if (selector === 'table[aria-label="Solved results"]') return [grid];
+      return query.call(trial.document, selector);
+    };
+    trial.productSession = async (_call, _plan, report) => { report.supplied = {}; return {}; };
+    change({job, row, cell, digits, header, grid});
+    return (await drive(script, trial, () => ({}))).report;
+  };
+  const ok = await observe(() => {});
+  assert.equal(ok.completed, true, ok.error);
+  assert.deepEqual(ok.supplied, {visible:"job-A", drawn:[{id:"tip", job:"job-A",
+    rounding:"6 significant digits", columns:[["value","Value"]], cells:["0.493647"]}]});
+  for (const [change, failure] of [
+    [({job}) => { job.hidden = true; }, /expected one job above the table/],
+    [({job}) => { job.position = 0; }, /covered or off screen/],
+    [({job}) => { job.attributes.title = "job-B"; }, /title differ/],
+    [({digits}) => { digits.hidden = true; }, /rounding rule/],
+    [({cell}) => { cell.hidden = true; }, /header or cell/],
+    [({header}) => { header.hidden = true; }, /header or cell/],
+    [({row}) => { row.hidden = true; }, /filtered result row/],
+    [({grid}) => { grid.hidden = true; }, /results table/],
+  ]) {
+    const failed = await observe(change);
+    assert.equal(failed.completed, false);
+    assert.match(failed.error, failure);
+  }
+});
+
 test("a covered product window can become ready and settle without WebKit timers", async () => {
   const script = { window: "product", ...plan([{ id: "change", click: "Add one", read: "Count" }]) };
   const trial = page({ ready: false });
@@ -214,6 +319,84 @@ test("a covered product window can become ready and settle without WebKit timers
   });
   assert.equal(failed.report.completed, false);
   assert.equal(failed.report.steps[0].error, "Native wait failed");
+});
+
+test("a local choice yields to the page, then waits for any busy work before reading", async () => {
+  for (const mode of ["local", "busy", "dependent", "covered"]) {
+    const trial = page();
+    const field = element({tag:"select"});
+    field.attributes["aria-label"] = "Axis";
+    field.options = [element({text:"X"}), element({text:"Y"})];
+    field.options.forEach((option,index) => { option.label = option.innerText; option.index = index; });
+    field.position = trial.all.length * 10;
+    trial.all.push(field);
+    field.focus = () => {};
+    field.blur = () => {};
+    const events = [];
+    let busy = false;
+    trial.timer = () => { throw Error("WebKit timer unavailable"); };
+    trial.document.querySelector = selector => selector === '[aria-busy="true"]' && busy;
+    field.dispatchEvent = event => events.push(event.type);
+    field.selectedOptions = [field.options[0]];
+    trial.channel = class {
+      port1 = {close() { events.push("close 1"); }};
+      port2 = {
+        close() { events.push("close 2"); },
+        postMessage: () => setImmediate(() => {
+          events.push("page");
+          busy = mode === "busy";
+          if (mode === "covered") trial.document.elementFromPoint = () => trial.add;
+          field.selectedOptions = [field.options[field.selectedIndex]];
+          this.port1.onmessage();
+        }),
+      };
+    };
+    const read = mode === "dependent" ? "Count" : "Axis";
+    const script = {window:"product", ...plan([{id:"axis",select:{label:"Axis",text:"Y"},read}])};
+    const {report} = await drive(script,trial,name => {
+      if (name === "read_capabilities") return {};
+      if (name !== "native_smoke_pause") return;
+      events.push("native");
+      if (mode === "busy") {
+        busy = false;
+        field.selectedOptions = [field.options[0]];
+      }
+      trial.count.textContent = "1";
+    });
+    if (mode === "dependent") {
+      assert.deepEqual(events, ["input","change","native"]);
+      assert.deepEqual(report.steps[0].observed, [{label:"Count",value:"1"}]);
+      continue;
+    }
+    const expected = ["input","change","page","close 1","close 2"];
+    if (mode === "busy") expected.push("native");
+    assert.deepEqual(events, expected, mode);
+    if (mode === "covered") {
+      assert.equal(report.completed, false);
+      assert.match(report.steps[0].error, /covered/);
+    } else {
+      assert.equal(report.completed, true, report.steps[0].error);
+      assert.deepEqual(report.steps[0].observed, [{label:"Axis",value:mode === "busy" ? "X" : "Y"}]);
+    }
+  }
+});
+
+test("a product scroll must find the same drawn output on the next page turn", async () => {
+  const trial = page();
+  let turns = 0;
+  trial.count.scrollIntoView = () => { setImmediate(() => { trial.all[1] = {...trial.count}; }); };
+  trial.channel = class {
+    port1 = {close() {}};
+    port2 = {close() {}, postMessage: () => setImmediate(() => { turns++; this.port1.onmessage(); })};
+  };
+  const script = {window:"product", ...plan([{id:"move",scroll:"Count",read:"Count"}])};
+  const {report} = await drive(script,trial,name => {
+    if (name === "read_capabilities") return {};
+    if (name === "native_smoke_pause") throw Error("Unexpected native wait");
+  });
+  assert.equal(turns,1);
+  assert.equal(report.completed,false);
+  assert.match(report.steps[0].error,/changed while scrolling/);
 });
 
 test("each product action waits for its own native progress message before touching the window", async () => {
@@ -405,4 +588,129 @@ test("a hidden, covered or ambiguous control cannot act, and a hidden value cann
   covered.document.elementFromPoint = () => covered.add;
   const behind = await drive(plan([{ id: "x", read: "Count" }]), covered);
   assert.match(behind.report.steps[0].error, /covered or off screen/);
+});
+
+test("the real work areas must show both ends of every entered span", async () => {
+  const script = plan([{id:"spans",read:{list:"drawing spans"}}]);
+  const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  const instance = (kind, id, y) => ({
+    key:JSON.stringify([kind,id]), role:kind, layer:"model", matrix:identity.with(13,y),
+  });
+  const original = {
+    revision:4, calls:1, width:400, height:200, origin:{x:4,y:8,z:2},
+    view:identity.with(12,.25), projection:identity.with(0,2),
+    meshes:[instance("node","a",-.5),instance("node","b",.5),instance("pipe","feed",0)],
+  };
+  const trial = page();
+  const {document} = trial;
+  const table = element({tag:"table"});
+  const pipe = ["feed","Straight pipe","a","b","10","0","1","0"];
+  const cells = pipe.map((text,i)=>({...element({tag:"td",text}),getBoundingClientRect:()=>({
+    left:i*25,top:130,width:25,height:30,right:(i+1)*25,bottom:160,
+  })}));
+  table.tBodies = [{rows:[{...element({tag:"tr"}),cells}]}];
+  const box = {left:0,top:0,width:200,height:100,right:200,bottom:100};
+  const canvas = {...element({tag:"canvas"}),getBoundingClientRect:()=>box};
+  const grid = {...element({tag:"div"}),clientLeft:0,clientTop:0,clientWidth:200,clientHeight:100,
+    getBoundingClientRect:()=>({...box,top:100,bottom:200})};
+  const figure = {...element({tag:"div"}),getBoundingClientRect:()=>box,contains:item=>item!==null};
+  table.contains = item => item===table || cells.includes(item);
+  const selectors = {".figure-canvas canvas":canvas,".figure":figure,".sheet-scroll":grid,
+    'table[aria-label="Layout rows"]':table};
+  document.documentElement = {clientWidth:200,clientHeight:200};
+  document.querySelectorAll = name => selectors[name] ? [selectors[name]] : [];
+  const hit = (x,y) => y < 100 ? canvas : y>=130 && y<160 ? cells[Math.floor(x/25)] : grid;
+  document.elementFromPoint = hit;
+  const observe = async (scene=original) => {
+    canvas.drawingObservation=scene;
+    canvas.width=scene.width;
+    canvas.height=scene.height;
+    return (await drive(script,trial)).report.steps[0];
+  };
+  const expected = [["revision","4"],["feed","a","b"]];
+  assert.deepEqual((await observe()).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  const [a,b,run]=original.meshes;
+  const anchored = {...original,meshes:[a,b,run,instance("support","anchor",-.5)]};
+  assert.deepEqual((await observe(anchored)).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  const centered = {...original,meshes:[a,instance("node","b",0),{...run,matrix:identity.with(5,.5).with(13,-.25)}]};
+  assert.deepEqual((await observe(centered)).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  centered.meshes[1].matrix=Array(16).fill(0).with(15,1);
+  assert.match((await observe(centered)).error,/drawn node at pipe end/);
+  for (const meshes of [[a,b],[a,b,run,run],[a,run],[a,b,{...run,role:"node"}],[a,b,{...run,matrix:Array(16).fill(0)}],
+    [a,b,instance("pipe","other",0)],[a,b,instance("pipe","feed",.2)],
+    [a,b,{...run,matrix:identity.with(0,0).with(10,0)}],
+    [a,b,{...run,matrix:identity.with(0,0).with(2,1)}],
+    [a,b,{...run,matrix:identity.with(5,-1)}],[a,b,instance("node","copy",.5),run]]) {
+    assert.ok((await observe({...original,meshes})).error);
+  }
+  for (const change of [{projection:identity.with(15,-1)},{projection:identity.with(5,3)},
+    {view:identity.with(12,1)},{view:identity.with(14,-2)},{view:identity.with(0,NaN)},
+    {view:[]},{height:0},{width:0}]) {
+    assert.ok((await observe({...original,...change})).error);
+  }
+  for (const [u,v] of [[150,25],[150,75],[100,50],[100,150]]) {
+    document.elementFromPoint=(x,y)=>x===u && y===v ? null : hit(x,y);
+    assert.match((await observe()).error,/Covered/);
+  }
+  document.elementFromPoint=hit;
+  const cellBox=cells[2].getBoundingClientRect;
+  for (const position of [{top:200,bottom:230},{top:85,bottom:115},{left:-2},{right:204}]) {
+    cells[2].getBoundingClientRect=()=>({...cellBox(),...position});
+    assert.match((await observe()).error,/Clipped layout row/);
+  }
+  cells[2].getBoundingClientRect=cellBox;
+  grid.clientWidth=197;
+  assert.match((await observe()).error,/Clipped layout row/);
+  grid.clientWidth=200;
+  grid.clientHeight=59;
+  assert.match((await observe()).error,/Clipped layout row/);
+  grid.clientHeight=100;
+  const cover=element({tag:"div"});
+  document.elementFromPoint=(x,y)=>y===131 ? cover : hit(x,y);
+  assert.match((await observe()).error,/Covered layout row/);
+  document.elementFromPoint=(x,y)=>y<100 ? cover : hit(x,y);
+  assert.match((await observe()).error,/Covered work area/);
+  document.elementFromPoint=(x,y)=>x===150 && y===25 ? cover : hit(x,y);
+  assert.match((await observe()).error,/Covered pipe end/);
+  const chip=element({tag:"button",text:"Select node b in drawing"});
+  cover.closest=selector=>selector===".figure-labels button" ? chip : null;
+  assert.deepEqual((await observe()).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  document.elementFromPoint=hit;
+  selectors["body *"]={...element({tag:"div"}),pointerEvents:"none",getBoundingClientRect:()=>box};
+  assert.match((await observe()).error,/Covered work area/);
+  selectors["body *"]={...element({tag:"div"}),pointerEvents:"none",getBoundingClientRect:grid.getBoundingClientRect};
+  assert.match((await observe()).error,/Covered work area/);
+  for (const patch of [
+    {left:20,top:10,right:84,bottom:42,width:64,height:32},
+    {left:0,top:100,right:6,bottom:200,width:6,height:100},
+  ]) {
+    const blocker={...element({tag:"div"}),getBoundingClientRect:()=>patch};
+    selectors["body *"]=blocker;
+    document.elementFromPoint=(x,y)=> x>=patch.left && x<patch.right && y>=patch.top && y<patch.bottom ? blocker : hit(x,y);
+    assert.match((await observe()).error,/Covered work area/);
+  }
+  delete selectors["body *"];
+  for (const edge of [1,24]) {
+    document.elementFromPoint=(x,y)=>x===edge && y===145 ? cover : hit(x,y);
+    assert.match((await observe()).error,/Covered layout row/);
+  }
+  document.elementFromPoint=hit;
+  const revision={...element({tag:"div"}),pointerEvents:"none",
+    closest:selector=>selector.split(",").includes(".drawing-revision") ? revision : null};
+  selectors["body *"]=revision;
+  revision.getBoundingClientRect=()=>({left:0,top:80,right:36,bottom:100,width:36,height:20});
+  assert.deepEqual((await observe()).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  revision.getBoundingClientRect=()=>({left:142,top:20,right:178,bottom:40,width:36,height:20});
+  assert.match((await observe()).error,/Covered pipe end/);
+  delete selectors["body *"];
+  let resizing=true;
+  canvas.getBoundingClientRect=()=>resizing ? {...box,height:40,bottom:40} : box;
+  setTimeout(()=>{resizing=false;},10);
+  assert.deepEqual((await observe()).observed,[{label:"Window drawing spans",value:JSON.stringify(expected)}]);
+  assert.equal(resizing,false);
+  document.documentElement.clientHeight=199;
+  assert.match((await observe()).error,/outside window/);
+  document.documentElement.clientHeight=200;
+  box.width=0;
+  assert.match((await observe()).error,/expected one drawing canvas, found 0/);
 });

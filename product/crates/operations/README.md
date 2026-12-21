@@ -58,7 +58,10 @@ place of a selection or assign their own origin.
 - When creating an element or its operating values, list the columns
   to carry in `carried` alongside `values`. Each column belongs in just
   one of those lists. The editor takes the original value and unit from
-  the row ending at the starting node. When no row ends there, it looks
+  the row ending at the starting node. An expansion joint supplies its
+  row's values and sources. The pipe it replaces cannot supply a second
+  set of values or provide the joint's own inputs when it is inserted.
+  When no row ends there, the editor looks
   at the other elements meeting there through their start, branch or
   run connection. Multiple candidates must agree
   on each requested column, down to the stored bits and unit. The first

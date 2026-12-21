@@ -14,7 +14,7 @@ pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
-pub use table::{DisplayUnits, TablePage, TableRow, CSV_ROWS_PER_CHUNK};
+pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
 
@@ -113,6 +113,17 @@ impl Held {
         &self.kinds
     }
 
+    /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.
+    pub fn record_refs(&self, ordinal: usize) -> Result<(&str, Option<&str>), String> {
+        if ordinal >= self.len() {
+            return Err(format!("Unknown result ordinal {ordinal}"));
+        }
+        Ok((
+            self.frame.text(ordinal, frame::Field::Entity)?,
+            self.frame.optional_text(ordinal, frame::Field::Set)?,
+        ))
+    }
+
     fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
         let row = self.frame.row(ordinal)?;
         let declaration = self.kinds.get(&row.kind)?;
@@ -125,12 +136,24 @@ impl Held {
         Ok(Published { ordinal, row })
     }
 
-    pub fn array(&self, basis: &Basis, kind: &str) -> Result<Array<'_>, String> {
-        self.kinds.get(kind)?;
-        let mut entries = Vec::new();
-        for ordinal in self.frame.group(basis, kind)? {
-            entries.push(self.published(ordinal)?);
+    fn project_array<T>(
+        &self,
+        basis: &Basis,
+        kind: &str,
+        project: impl Fn(Published, &Unit) -> Result<T, String>,
+    ) -> Result<(&Declaration, Vec<T>), String> {
+        let definition = self.kinds.get(kind)?;
+        let ordinals = self.frame.group(basis, kind)?;
+        let mut entries = Vec::with_capacity(ordinals.len());
+        for ordinal in ordinals {
+            let (row, _, unit) = self.checked_row(ordinal)?;
+            entries.push(project(Published { ordinal, row }, unit)?);
         }
+        Ok((definition, entries))
+    }
+
+    pub fn array(&self, basis: &Basis, kind: &str) -> Result<Array<'_>, String> {
+        let (_, entries) = self.project_array(basis, kind, |source, _| Ok(source))?;
         Ok(Array {
             identity: &self.identity,
             entries,

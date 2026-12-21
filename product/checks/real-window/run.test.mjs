@@ -18,6 +18,34 @@ function steps(t, files) {
   return root;
 }
 
+test("only product steps can request a view or layout inventory", t => {
+  for (const list of ["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape", "drawing reactions", "drawing peak"]) {
+    const record = read("observe", { list }, [["one", "1"]]);
+    const files = window => steps(t, { "DEL-10-03/test.json": { window, steps: [record] } });
+    const [product] = discover(files("product"));
+    assert.deepEqual(product.steps[0], record);
+    assert.throws(() => discover(files("purpose-built")), /window list/);
+  }
+});
+
+test("extra inspections have their own steps and cannot stand in for product coverage", t => {
+  const ordinary = read("enter", "Elements", "1");
+  const trial = read("before", "Revision", "1");
+  const source = (inspections, window = "product") => steps(t, {
+    "DEL-10-03/entry.json": { window, steps: [ordinary], inspections },
+  });
+  const [plan] = discover(source({ symbols: [trial] }));
+  assert.deepEqual(plan.steps, [ordinary]);
+  assert.deepEqual(plan.inspections.symbols, [trial]);
+  assert.throws(() => discover(source({ symbols: [trial] }, "purpose-built")), /invalid inspections/);
+  for (const invalid of [null, [], {}, { "../bad": [trial] }, { a: [] }, { a: [trial, trial] },
+    { a: [{ ...trial, requirements: ["REQ-006"] }] }, { a: [{ ...trial, items: ["SOW-019"] }] },
+    { a: [{ ...trial, click: "Open model", choose: { fixture: "a.json" } }] },
+    { a: [trial, { restart: "quit" }, ordinary] }]) {
+    assert.throws(() => discover(source(invalid)));
+  }
+});
+
 test("every step file in a piece's folder is found without any list of them", (t) => {
   const root = steps(t, { "DEL-01-04/a.json": { steps: [read("one", "Count", "0")] },
     "DEL-99-99/second.json": { steps: [read("two", "Count", "0")] } });

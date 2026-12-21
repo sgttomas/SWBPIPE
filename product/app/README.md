@@ -54,6 +54,13 @@ the start event, including its sequence. A delayed stop cannot end a
 later request with reused names. Completed edits remain in the model.
 For an ordinary finish, give the handle's `end` method the reason.
 
+A host that needs to retire a request's endpoint can await
+`handle.ended()`. The signal stays bound to that request through edits,
+even if the next request reuses its name. Stop, an ordinary finish,
+model replacement and application disconnect resolve it. Cancelling
+the file chooser leaves the current request active. The signal carries
+no model data. The window still receives the normal events and reasons.
+
 ## Undo a change or a request
 
 Keep the `step` number returned by an edit or batch. Both callers can
@@ -132,12 +139,31 @@ publication ordinal to locate are optional. An array takes a basis
 `current` flag. The flag can change while the rows and their identity
 stay fixed.
 
+Result pages, arrays and prepared table pages include a `names` map
+keyed by the original record ids on that page or array. Each entry
+gives the record kind, its entered name (`null` when unnamed) and its
+number if entered. The names come from the model identified by the
+solve, even if a record has since been renamed or removed.
+`read_record` and `read_solved_record` include names for the record
+and the records it references. A load also identifies every case that
+uses it. Full model views already include the records and case membership
+in `document`. The names do not alter the stored result or CSV cells.
+
 The close guard records outstanding work by kind and version. A save
 acknowledgement clears only the matching version. Window close and quit
 hold the original request before asking about unsaved work. A reply to
 an obsolete prompt cannot discard a later edit.
 
 ## Add and check a capability
+
+The view takes a `NativeModelView` for the open revision. To inspect a
+previous solve, `read_solved_view` returns that solve's original snapshot,
+identity and currency. `read_view_array` reads the requested basis and kind
+from the same binary frame as the table. The source row and ordinal stay
+intact. The native reader supplies the SI value and both table labels.
+Missing values have no label. Neither read changes the table selected for
+export. The declared combination rule describes the kind. It does not
+establish that a particular combination has simultaneous signed components.
 
 Model operations come from the [editor declarations](../crates/operations/declarations/).
 The application build watches that folder and the
@@ -168,12 +194,31 @@ Use `session_read` with `Implementation::Read` for both callers or
 Declare top-level integers in the service JSON. For nested integers
 use the registration’s paths relative to a declared container argument.
 Both are checked before conversion to engineering values. The supplied
-result lookup checks the solve and revision against this session.
-A service can keep
-typed state in the open session. Reopening starts with fresh service state.
+result lookup checks the job, revision and model state against this
+session. For a projection of the solved model, pass the same identity
+and a function to `Context::source`. It borrows the matching original
+model together with the held result. The function runs under the
+session lock and must finish before making another command.
+A service can keep typed state in the open session. Reopening starts with fresh service state.
 Prepare a save using validated arguments and a pinned snapshot. The
 session lock is released before the returned function asks the person
 for a destination. Only the native window supplies the chooser.
+
+A document service uses `Implementation::Document`. Pair
+`replace_document` with `DocumentFile::Replace` or
+`persist_document` with `DocumentFile::Persist`. Both declarations
+take empty arguments and serve only the window. Supply the dialog
+settings and a function that reads a snapshot or writes one. The
+session supplies the chosen path, checks the requested revision and
+returns the revision with the receipt. The window never supplies a
+file path. A document choice and a table export cannot overlap.
+
+When opening a replacement, the session asks about unsaved model
+changes before choosing a source. It waits for a valid replacement
+before ending the active request, retiring old jobs and clearing
+history and service state. The working pack keeps its own revision
+and unsaved edits. A save writes a snapshot outside the session lock.
+A later edit stays unsaved even when the earlier write succeeds.
 
 From the repository root, with the workspace toolchain installed, run
 
@@ -182,13 +227,20 @@ cargo fetch --locked --manifest-path product/Cargo.toml
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app --all-features --all-targets
 python3 -B -m unittest product.checks.native_history product.checks.native_examples
+python3 -B -m unittest product.checks.result_window
 ```
 
-The default executable excludes the window driver. The explicit test
-build drives isolated WebKit launches with invented records and a
-scripted assistant. Its temporary bridge exercises the native tool
-layer without a provider, a provider key or an external assistant
-endpoint. To see which changes have a successful solve immediately
+The default executable excludes the window driver. The app's startup
+test drives the person's commands in isolated WebKit windows. It checks
+that a tool call fails when the desktop has no assistant host.
+
+The result-window check builds the assistant tools' `tool_window`
+example with the same test feature. Its scripted client sends calls
+through the Engine endpoint on the window's own session. It checks
+edits, file refusals, grouped undo, a solve and reads of the prior
+result after another edit. No provider or provider key is needed.
+
+To see which changes have a successful solve immediately
 before the edit, run the result-currency test with `-- --nocapture`.
 It reports missing solver mappings and incomplete mechanics separately.
 

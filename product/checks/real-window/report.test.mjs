@@ -353,3 +353,152 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
     assert.ok(save.items.some(item => item.item === "SOW-154"));
   }
 });
+
+test("the product declarations alone prove nothing and a direct edit needs both observations", () => {
+  const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  assert.deepEqual(declared.items["SOW-144"], {observe: ["Model records", "Revision"]});
+  const product = steps => report({...real, window:"product", coverage:declared.items, results:{...results(steps),window:"product"}});
+  const none = product([]);
+  assert.deepEqual(none.unproved.map(row=>row.id), [...realIds]);
+  assert.deepEqual(none.coverageProblems, []);
+  const records=step("REQ-070","SOW-144","DEL-11-01",observation("Model records","8"));
+  const revision={...step("REQ-070","SOW-144","DEL-11-01",observation("Revision","8")),id:"revision"};
+  const gaps = steps => product(steps).unproved.find(row=>row.id==="REQ-070").missing.map(gap=>gap.item);
+  for (const supplied of [[records],[revision]]) assert.ok(gaps(supplied).includes("SOW-144"));
+  assert.ok(!gaps([records,revision]).includes("SOW-144"));
+  assert.ok(gaps([records,revision]).includes("SOW-143"));
+});
+
+test("the shell observes both work areas after each entered row without claiming shared selection", () => {
+  const {steps} = JSON.parse(readFileSync(new URL("./steps/DEL-10-06/rows.json", import.meta.url), "utf8"));
+  const {items} = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  assert.ok(items["SOW-020"].parts["layout to drawing"].includes("Window drawing spans"));
+  const spans = [];
+  for (const step of steps) {
+    const claims = step.items.map(entry => entry.item ?? entry);
+    assert.ok(claims.length > 0, step.id);
+    assert.ok(!claims.includes("SOW-021"), step.id);
+    if (step.id === "first-open") {
+      assert.ok(claims.includes("SOW-001"));
+      continue;
+    }
+    assert.deepEqual(step.requirements, ["REQ-006"]);
+    if (!step.read.list) {
+      assert.ok(claims.includes("SOW-018"), step.id);
+      continue;
+    }
+    assert.ok(step.items.some(entry => entry.item === "SOW-020" && entry.part === "layout to drawing"), step.id);
+    if (step.read.list === "drawing spans") {
+      assert.ok(claims.includes("SOW-001") && claims.includes("SOW-209"), step.id);
+      spans.push(step.expect.length - 1);
+    }
+  }
+  assert.deepEqual(spans, [1,2,3]);
+});
+
+test("the drawing needs submitted geometry and visible results, while shared selection stays separate", () => {
+  const {items} = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  for (const [id, own, others] of [
+    ["REQ-006", ["SOW-019", "SOW-020"], ["SOW-018", "SOW-021"]],
+    ["REQ-041", ["SOW-109"], ["SOW-110"]],
+  ]) {
+    const prd = real.prd.filter(r => r.id === id);
+    const coverage = Object.fromEntries(own.map(name => [name, items[name]]));
+    const rows = own.flatMap(item => Object.entries(coverage[item].parts).flatMap(([part, labels]) =>
+      labels.map(label => step(id, {item, part}, "DEL-10-03", observation(label, "sample")))));
+    const missing = steps => check(steps, {...real, prd, coverage}).unproved[0].missing;
+    assert.deepEqual(missing(rows), others.map(item => ({item, reason:"no step"})));
+    for (const row of rows) {
+      const [{item, part}] = row.items;
+      const gap = missing(rows.filter(r => r !== row)).find(g => g.item === item);
+      assert.deepEqual(gap?.missingParts, [part], part + " " + row.observed[0].label);
+    }
+    const labelsOnly = rows.filter(r => !r.observed[0].label.startsWith("Window drawing "));
+    assert.deepEqual(missing(labelsOnly).map(g => g.item).sort(), [...own, ...others].sort());
+  }
+  const drawn = items["SOW-019"].parts;
+  assert.ok(drawn["Drawn node positions"].includes("Window drawing nodes"));
+  for (const [name, labels] of Object.entries(drawn)) {
+    if (name !== "Drawn node positions") assert.ok(labels.includes("Window drawing symbols"), name);
+  }
+  const results = items["SOW-109"].parts;
+  for (const phase of ["first", "other", "again", "sum"]) {
+    const labels = results["five spans " + phase];
+    for (const list of ["shape", "reactions", "peak"]) assert.ok(labels.includes("Window drawing " + list));
+  }
+});
+
+test("dropping any required reading leaves its own carry or trace incomplete", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const prd = real.prd.filter(row => row.id === "REQ-090");
+  const coverage = { "SOW-025": items["SOW-025"], "SOW-026": items["SOW-026"] };
+  const samples = Object.entries(coverage).flatMap(([item, declaration]) =>
+    Object.entries(declaration.parts).flatMap(([part, labels]) => labels.map(label =>
+      step("REQ-090", { item, part }, "DEL-10-02", observation(label, "sample")))));
+  const gaps = steps => check(steps, { ...real, prd, coverage }).unproved;
+  assert.deepEqual(gaps(samples), []);
+  for (const omitted of samples) {
+    const [{ item, part }] = omitted.items;
+    const remaining = samples.filter(row => row !== omitted);
+    assert.deepEqual(gaps(remaining), [{ ...prd[0], missing: [{ item, reason: "missing clauses", missingParts: [part] }] }]);
+  }
+});
+
+test("every connection and support reading matters and layout alone leaves drawing and result gaps", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  for (const [id, supplied, other] of [
+    ["REQ-001", ["SOW-004", "SOW-005", "SOW-006", "SOW-007", "SOW-008", "SOW-009", "SOW-010"], []],
+    ["REQ-006", ["SOW-018"], ["SOW-019", "SOW-020", "SOW-021"]],
+    ["REQ-044", ["SOW-007"], ["SOW-105", "SOW-106", "SOW-107", "SOW-116"]],
+  ]) {
+    const requirement = real.prd.find(row => row.id === id);
+    const samples = supplied.flatMap(item => Object.entries(items[item].parts).flatMap(([part, labels]) =>
+      labels.map(label => step(id, { item, part }, "DEL-10-02", observation(label, "sample")))));
+    const coverage = Object.fromEntries(supplied.map(item => [item, items[item]]));
+    const gaps = steps => {
+      const result = check(steps, { ...real, prd: [requirement], coverage });
+      assert.deepEqual(result.coverageProblems, []);
+      return result.unproved;
+    };
+    const missing = other.map(item => ({ item, reason: "no step" }));
+    assert.deepEqual(gaps(samples), missing.length ? [{ ...requirement, missing }] : []);
+    for (const omitted of samples) {
+      const [{ item, part }] = omitted.items;
+      const gap = { item, reason: "missing clauses", missingParts: [part] };
+      assert.deepEqual(gaps(samples.filter(row => row !== omitted)), [{ ...requirement, missing: [gap, ...missing] }]);
+    }
+  }
+});
+
+test("the recorded number and offsets, the traced field and the stored carries need observations of their own", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const parts = id => items[id].parts;
+  const columns = parts("SOW-018");
+  assert.equal(Object.keys(columns).length, 12);
+  for (const [name, required] of Object.entries(columns)) {
+    const read = name === "Change the proposed number" ? ["Last element"] : ["ΔX (m)", "ΔY (m)", "ΔZ (m)"];
+    for (const label of [...read, "Inspected element", "Stored end number"]) {
+      assert.ok(required.includes(label), name + " " + label);
+    }
+  }
+  assert.ok(parts("SOW-005").Tee.includes("Stored branch node"));
+  const carried = parts("SOW-025");
+  for (const phase of ["Entered on r2", "Offered from r2", "Pressure changed on r3", "Offered from the entered r3"]) {
+    assert.ok(carried[phase].includes("Revision"), phase);
+  }
+  for (const row of ["r3", "r4"]) {
+    const stored = carried["Stored on " + row];
+    assert.ok(stored.includes("Inspected element"));
+    for (const label of carried["Entered on r1"]) {
+      if (label !== "Last element" && !label.endsWith(" source")) assert.ok(stored.includes(label), row + " " + label);
+    }
+  }
+  const traces = parts("SOW-026");
+  for (const [part, labels] of Object.entries(traces)) {
+    if (!part.startsWith("Save ") && !part.startsWith("Reopen ")) {
+      assert.deepEqual(labels, ["Inspected element", "Traced field", "Carried into"], part);
+    }
+    if (part.includes(" · Hot ")) assert.deepEqual(traces[part.replace(" · Hot ", " · Cold ")], labels);
+  }
+  assert.ok(traces["Material across the expansion joint"] && carried["Across the expansion joint"]);
+});

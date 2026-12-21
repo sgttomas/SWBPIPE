@@ -1,0 +1,76 @@
+import {axes,display,entered,idsForNumber,elements,numberText,supportIdFor,value,
+  type Key,type Row,type RunSheetNumbering,type Sheet} from "./runSheetModel.js";
+import {supportKinds} from "./runSheetComponents.js";
+import {cell,columns,owner,visibleRows,type Column,type Offers,type Typed} from "./runSheetLedger.js";
+
+export function rowsOf(sheet: Sheet) {
+  const rows=sheet.document.records;
+  const byId=new Map<string,Row>(rows.map(row=>[row.id,row]));
+  const points=new Map<string,readonly (number|null)[]>(sheet.geometry.points.map(point=>[point.id,point.metres]));
+  const supports=new Map<string,string[]>();
+  for (const row of rows.filter(item=>item.kind==="support")) {
+    const key=String(value(row,"node"));
+    const group:string[]=supports.get(key) || [];
+    const family=String(value(row,"family"));
+    group.push(row.id+" · "+(supportKinds.get(family) || family));
+    supports.set(key,group);
+  }
+  return visibleRows(sheet).map(row=>{
+    const start=display(value(row,"from_node")), end=display(value(row,"to_node"));
+    const a=points.get(start), b=points.get(end);
+    const delta=axes.map((_,i)=>{
+      const first=a?.[i],last=b?.[i];
+      if (first==null) return "—";
+      if (last==null) return "—";
+      return String(last-first);
+    });
+    const node=byId.get(end);
+    const label=node && display(value(node,"number"));
+    const section=value(row,"use_pipe_section")===false ? "Without section" : display(value(row,"section"));
+    return {row,start,end,delta,label:label || "",section,material:display(value(row,"material")),
+      name:display(value(row,"name")), title:elements.get(row.kind)!,
+      startSupports:supports.get(start) || [],endSupports:supports.get(end) || []};
+  });
+}
+
+export function details(sheet:Sheet,row:Row) {
+  const rows=sheet.document.records;
+  const data:{label:string;text:string;origin:string;column?:Column}[]=[];
+  const shown=new Set<string>();
+  for (const column of columns(rows)) {
+    const record=owner(rows,row,column);
+    if (!record) continue;
+    const entry=entered(record,column.field);
+    if (!entry) continue;
+    const {origin,pending,author}=entry.source;
+    const credit=origin.kind==="carried" ? "Carried from "+origin.record : "Entered by "+author;
+    data.push({label:column.label,text:display(entry.value),origin:credit+(pending ? " · pending" : ""),column});
+    if (record===row) shown.add(column.field);
+  }
+  for (const [name,field] of Object.entries(row.fields)) {
+    if (!field.entered) continue;
+    if (shown.has(name)) continue;
+    const {source,value:amount}=field.entered;
+    const label=name==="branch_node" ? "Stored branch node" : name.replaceAll("_"," ");
+    data.push({label,text:display(amount),origin:source.author});
+  }
+  return data;
+}
+
+export function newRow(sheet:Sheet,n: number,numbering:RunSheetNumbering) {
+  const last=visibleRows(sheet).at(-1);
+  const from=last ? display(value(last,"to_node")) : "";
+  const ids=idsForNumber(numbering,n);
+  return {
+    from,number:numberText(numbering,n),nodeId:ids.node,pipeId:ids.pipe,
+  };
+}
+
+export function newSupport(selected:Key | undefined) {
+  const node=selected && selected.kind==="node" ? selected.id : "";
+  return {node,id:node ? supportIdFor(node) : ""};
+}
+
+export function carryCell(input:Typed, proposed:Offers, column:Column) {
+  return cell(input,proposed,column.key);
+}

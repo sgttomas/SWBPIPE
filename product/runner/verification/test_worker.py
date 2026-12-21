@@ -357,7 +357,8 @@ class NativeComparison(unittest.TestCase):
     def test_the_session_route_is_checked_separately_from_result_bytes(self):
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
         for typed, route, allowed in [
-            (False, "session", True), (False, "refusal", True), (True, "typed", True),
+            (False, "session", True), (False, "reopened", True), (False, "refusal", True), (True, "typed", True),
+            (True, "reopened", False),
             (True, "session", False), (False, "typed", False), (False, "other", False),
         ]:
             with self.subTest(route=route, typed=typed), patch.object(worker.subprocess, "Popen") as start:
@@ -377,7 +378,7 @@ class NativeComparison(unittest.TestCase):
 
     def test_a_route_without_a_payload_cannot_become_an_untagged_reply(self):
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
-        for typed, route in [(False, b"session"), (False, b"refusal"), (True, b"typed")]:
+        for typed, route in [(False, b"session"), (False, b"reopened"), (False, b"refusal"), (True, b"typed")]:
             for ending in (b"\t\n", b"\t \r\n"):
                 with self.subTest(route=route, ending=ending), patch.object(worker.subprocess, "Popen") as start:
                     proc = start.return_value
@@ -390,6 +391,18 @@ class NativeComparison(unittest.TestCase):
                     self.assertFalse(host.routes)
                     host.close()
 
+    def test_an_untagged_reply_has_no_session_or_reopen_evidence(self):
+        programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
+        with patch.object(worker.subprocess, "Popen") as start:
+            proc = start.return_value
+            proc.stdout = BytesIO(b'SWBPIPE_OBSERVATION 1 {"v":-0.0}\n')
+            proc.stdin = BytesIO()
+            proc.wait.return_value = 0
+            host = worker.Host(programs, False)
+            self.assertEqual(host.solve(b"{}", "sparse_interactive"), b'{"v":-0.0}')
+            self.assertEqual(host.routes, {"legacy": 1})
+            host.close()
+
     def test_a_direct_or_untagged_recorded_request_cannot_count_as_a_session_solve(self):
         recorded = dict(requests=2, cases=5)
         clean = Counter(session=2)
@@ -397,21 +410,39 @@ class NativeComparison(unittest.TestCase):
         with TemporaryDirectory() as path, redirect_stdout(StringIO()) as output:
             summary = Path(path) / "summary"
             with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
-                worker.session_report("base", recorded, Counter(legacy=2), Counter(legacy=4))
+                worker.session_report("base", recorded, Counter(legacy=2), Counter(legacy=4), reopens=False)
                 self.assertFalse(summary.exists())
                 for route in [Counter(legacy=2), Counter(session=1, refusal=1), Counter(session=1, typed=1),
                               Counter(session=1), Counter(session=3)]:
-                    with self.assertRaisesRegex(ValueError, "outside the native session"):
-                        worker.session_report("head", recorded, route, total)
+                    with self.assertRaisesRegex(ValueError, "outside the required session route"):
+                        worker.session_report("head", recorded, route, total, reopens=False)
                 with self.assertRaisesRegex(ValueError, "mixed"):
-                    worker.session_report("base", recorded, Counter(legacy=2), total)
+                    worker.session_report("base", recorded, Counter(legacy=2), total, reopens=False)
                 with self.assertRaisesRegex(ValueError, "missing application"):
-                    worker.session_report("head", recorded, clean, Counter(session=1))
+                    worker.session_report("head", recorded, clean, Counter(session=1), reopens=False)
                 self.assertFalse(summary.exists())
-                worker.session_report("head", recorded, clean, total)
+                worker.session_report("head", recorded, clean, total, reopens=False)
             self.assertEqual(output.getvalue().strip(), summary.read_text().strip())
             self.assertIn("all 2 recorded requests (5 cases)", summary.read_text())
-            self.assertIn("4 in sessions, 3 direct input refusals and 8 at the typed entry", summary.read_text())
+            self.assertIn("4 in sessions without a file round trip, 3 direct input refusals and 8 at the typed entry",
+                          summary.read_text())
+
+    def test_an_in_memory_or_refused_recorded_input_cannot_replace_a_file_round_trip(self):
+        recorded = dict(requests=2, cases=5)
+        total = Counter(reopened=6, refusal=3, typed=8)
+        with redirect_stdout(StringIO()) as output, patch.dict(os.environ, GITHUB_STEP_SUMMARY=""):
+            for side in ("base", "head"):
+                for bound in [Counter(session=2), Counter(legacy=2), Counter(reopened=1, session=1),
+                              Counter(reopened=1, refusal=1), Counter(reopened=1, typed=1)]:
+                    with self.assertRaisesRegex(ValueError, "outside the required reopened route"):
+                        worker.session_report(side, recorded, bound, total, reopens=True)
+                with self.assertRaisesRegex(ValueError, "outside the required session route"):
+                    worker.session_report(side, recorded, Counter(reopened=2), total, reopens=False)
+                with self.assertRaisesRegex(ValueError, "missing application route evidence"):
+                    worker.session_report(side, recorded, Counter(reopened=2), total + Counter(session=1), reopens=True)
+                worker.session_report(side, recorded, Counter(reopened=2), total, reopens=True)
+        self.assertEqual(output.getvalue().count("all 2 recorded requests (5 cases) in native sessions after saving "
+                                                  "and reopening each input"), 2)
 
     def test_misbound_missing_and_duplicate_outputs_fail(self):
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
@@ -599,7 +630,7 @@ sys.exit(2)
         models = [dict(id=str(i), request={"example": i}) for i in (1, 2)]
         programs = worker.Executables(Path("app"), Path("host"), Path("typed"))
         ready = Barrier(2, timeout=5)
-        hosts = [Mock(observed=set(), routes=Counter(session=1)) for _ in range(2)]
+        hosts = [Mock(observed=set(), routes=Counter(reopened=1)) for _ in range(2)]
         hosts.append(Mock(observed=set(), routes=Counter()))
         completed = Event()
         reported = []
@@ -628,6 +659,7 @@ sys.exit(2)
         with (redirect_stdout(StringIO()), patch.object(worker.os, "chdir"), patch.object(worker, "Host", side_effect=hosts),
               patch.object(worker, "run", side_effect=inspect), patch.object(worker, "freeze"),
               patch.object(worker, "inventory", return_value=[]),
+              patch.object(worker.structure, "read", return_value=({"MOD-14": SimpleNamespace(planned=False)}, set())),
               patch.object(replay, "recorded", return_value=dict(requests=2, cases=5)),
               patch.dict(os.environ, GITHUB_STEP_SUMMARY=""),
               patch.object(Build, "invoke", side_effect=lambda verb, *, data, timeout: data)):

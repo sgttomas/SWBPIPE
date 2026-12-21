@@ -1,24 +1,544 @@
 {
   "items": {
-    "SOW-112": {
+    "SOW-004": {
       "parts": {
-        "Filtered and sorted results": [
-          "Table status",
-          "Result rows",
-          "Quantity",
-          "Entity",
-          "Case",
-          "Frame"
+        "Straight pipe": [
+          "Element kind", "From node", "End node ID", "Element ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
         ],
-        "Save in SI": [
-          "Shown value",
-          "CSV save"
-        ],
-        "Save in stored units": [
-          "Shown value",
-          "CSV save"
+        "Bend": [
+          "Element kind", "From node", "End node ID", "Element ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
         ]
       }
+    },
+    "SOW-005": {
+      "parts": {
+        "Tee": [
+          "Element kind", "From node", "End node ID", "Element ID", "Branch node", "Stored branch node",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ],
+        "Branch from n2": [
+          "Element kind", "From node", "End node ID", "Element ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ]
+      }
+    },
+    "SOW-006": {
+      "parts": {
+        "Reducer": [
+          "Element kind", "From node", "End node ID", "Element ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ]
+      }
+    },
+    "SOW-007": {
+      "parts": {
+        "Valve with section": [
+          "Element kind", "From node", "End node ID", "Element ID", "Pipe section",
+          "Row section", "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ],
+        "Flange with section": [
+          "Element kind", "From node", "End node ID", "Element ID", "Pipe section",
+          "Row section", "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ],
+        "Valve without section": [
+          "Element kind", "From node", "End node ID", "Element ID", "Pipe section",
+          "Row section", "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ],
+        "Flange without section": [
+          "Element kind", "From node", "End node ID", "Element ID", "Pipe section",
+          "Row section", "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ]
+      }
+    },
+    "SOW-008": {
+      "parts": {
+        "Expansion joint": [
+          "Element kind", "From node", "End node ID", "Element ID", "Replaced pipe ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ]
+      }
+    },
+    "SOW-009": {
+      "parts": {
+        "Rigid element": [
+          "Element kind", "From node", "End node ID", "Element ID",
+          "Last element", "Inspected element", "Row kind", "Start node", "End node"
+        ]
+      }
+    },
+    "SOW-010": {
+      "parts": {
+        "Anchor": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Guide": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Line stop": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Rest with lift-off": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Gap": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Friction support": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Linear spring": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Variable spring": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Constant-effort hanger": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ],
+        "Snubber": [
+          "Support node", "Support kind", "Support ID", "Supports",
+          "Inspected element", "Start node", "Supports at start", "End node", "Supports at end"
+        ]
+      }
+    },
+    "SOW-018": {
+      "parts": {
+        "Straight pipe": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Bend": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Tee": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Reducer": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Rigid element": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Valve with section": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Flange with section": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Expansion joint": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Valve without section": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Branch from n2": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Flange without section": [
+          "End number source", "End number", "From node", "Offset unit", "Offset X", "Offset Y", "Offset Z",
+          "Element kind", "End node ID", "Element ID", "Elements", "Inspected element", "Row kind", "Start node", "End node",
+          "Stored end number", "ΔX (m)", "ΔY (m)", "ΔZ (m)"
+        ],
+        "Change the proposed number": ["End number", "End number source", "Last element", "Inspected element", "Stored end number"]
+      }
+    },
+    "SOW-019": {
+      "parts": {
+        "Pipe from the existing run": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Anchor": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Bend": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Guide": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Tee": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Line stop": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Branch": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Rest with lift-off": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Reducer": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Gap": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Valve": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Friction support": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Flange": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Linear spring": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Expansion joint": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Variable spring": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Rigid element": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Constant-effort hanger": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Pipe from a new point": ["Draw kind", "Draw Element ID", "Draw Start ID", "Draw Start X", "Draw Start Y", "Draw Start Z", "Draw Start unit", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Snubber": ["Draw kind", "Draw Support ID", "Draw Start node", "Supports", "Drawing revision", "Inspected element", "End node", "Supports at start", "Supports at end", "Window drawing symbols"],
+        "Pipe along +X": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Pipe along -Y": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Pipe along +Z": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Elements", "Drawing revision", "Inspected element", "Row kind", "Start node", "End node", "Window drawing symbols"],
+        "Drawn node positions": ["Window drawing nodes"]
+      }
+    },
+    "SOW-020": {
+      "parts": {
+        "layout to drawing": ["Drawing revision", "Window layout rows", "Window drawing nodes", "Window drawing spans"],
+        "drawing to layout": ["Elements", "Supports", "Window layout rows", "Window drawing symbols"],
+        "Draw pipe 1": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
+        "Draw pipe 2": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
+        "Draw pipe 3": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
+        "Draw pipe 4": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
+        "Change the second offset": ["Inspected element", "Offset unit", "Offset Y", "Drawing revision", "Window layout rows", "Window drawing nodes"],
+        "Undo the offset": ["Drawing revision", "Window layout rows", "Window drawing nodes"],
+        "Redo the offset": ["Drawing revision", "Window layout rows", "Window drawing nodes"],
+        "Draw pipe 5": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
+        "Draw pipe 6": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"]
+      }
+    },
+    "SOW-025": {
+      "parts": {
+        "Entered on r1": [
+          "Material", "Material source",
+          "Section", "Section source",
+          "Installation temperature", "Installation temperature source",
+          "Wind exposure", "Wind exposure source",
+          "Insulation thickness", "Insulation thickness source",
+          "Insulation density", "Insulation density source",
+          "Lining thickness", "Lining thickness source",
+          "Lining density", "Lining density source",
+          "Coating thickness", "Coating thickness source",
+          "Coating density", "Coating density source",
+          "Temperature · Cold", "Temperature · Cold source",
+          "Pressure · Cold", "Pressure · Cold source",
+          "Contents · Cold", "Contents · Cold source",
+          "Contents density · Cold", "Contents density · Cold source",
+          "Temperature · Hot", "Temperature · Hot source",
+          "Pressure · Hot", "Pressure · Hot source",
+          "Contents · Hot", "Contents · Hot source",
+          "Contents density · Hot", "Contents density · Hot source",
+          "Last element"
+        ],
+        "Entered on r2": [
+          "Revision",
+          "Material", "Material source",
+          "Section", "Section source",
+          "Installation temperature", "Installation temperature source",
+          "Wind exposure", "Wind exposure source",
+          "Insulation thickness", "Insulation thickness source",
+          "Insulation density", "Insulation density source",
+          "Lining thickness", "Lining thickness source",
+          "Lining density", "Lining density source",
+          "Coating thickness", "Coating thickness source",
+          "Coating density", "Coating density source",
+          "Temperature · Cold", "Temperature · Cold source",
+          "Pressure · Cold", "Pressure · Cold source",
+          "Contents · Cold", "Contents · Cold source",
+          "Contents density · Cold", "Contents density · Cold source",
+          "Temperature · Hot", "Temperature · Hot source",
+          "Pressure · Hot", "Pressure · Hot source",
+          "Contents · Hot", "Contents · Hot source",
+          "Contents density · Hot", "Contents density · Hot source",
+          "Last element"
+        ],
+        "Offered from r2": [
+          "Revision",
+          "Material", "Material source",
+          "Section", "Section source",
+          "Installation temperature", "Installation temperature source",
+          "Wind exposure", "Wind exposure source",
+          "Insulation thickness", "Insulation thickness source",
+          "Insulation density", "Insulation density source",
+          "Lining thickness", "Lining thickness source",
+          "Lining density", "Lining density source",
+          "Coating thickness", "Coating thickness source",
+          "Coating density", "Coating density source",
+          "Temperature · Cold", "Temperature · Cold source",
+          "Pressure · Cold", "Pressure · Cold source",
+          "Contents · Cold", "Contents · Cold source",
+          "Contents density · Cold", "Contents density · Cold source",
+          "Temperature · Hot", "Temperature · Hot source",
+          "Pressure · Hot", "Pressure · Hot source",
+          "Contents · Hot", "Contents · Hot source",
+          "Contents density · Hot", "Contents density · Hot source"
+        ],
+        "Pressure changed on r3": ["Pressure · Hot", "Pressure · Hot source", "Last element", "Revision"],
+        "Offered from the entered r3": [
+          "Revision",
+          "From node",
+          "Material", "Material source",
+          "Section", "Section source",
+          "Installation temperature", "Installation temperature source",
+          "Wind exposure", "Wind exposure source",
+          "Insulation thickness", "Insulation thickness source",
+          "Insulation density", "Insulation density source",
+          "Lining thickness", "Lining thickness source",
+          "Lining density", "Lining density source",
+          "Coating thickness", "Coating thickness source",
+          "Coating density", "Coating density source",
+          "Temperature · Cold", "Temperature · Cold source",
+          "Pressure · Cold", "Pressure · Cold source",
+          "Contents · Cold", "Contents · Cold source",
+          "Contents density · Cold", "Contents density · Cold source",
+          "Temperature · Hot", "Temperature · Hot source",
+          "Pressure · Hot", "Pressure · Hot source",
+          "Contents · Hot", "Contents · Hot source",
+          "Contents density · Hot", "Contents density · Hot source"
+        ],
+        "Stored on r3": [
+          "Inspected element",
+          "Material", "Section", "Installation temperature", "Wind exposure",
+          "Insulation thickness", "Insulation density", "Lining thickness", "Lining density",
+          "Coating thickness", "Coating density", "Temperature · Cold", "Pressure · Cold",
+          "Contents · Cold", "Contents density · Cold", "Temperature · Hot", "Pressure · Hot",
+          "Contents · Hot", "Contents density · Hot"
+        ],
+        "Stored on r4": [
+          "Inspected element",
+          "Material", "Section", "Installation temperature", "Wind exposure",
+          "Insulation thickness", "Insulation density", "Lining thickness", "Lining density",
+          "Coating thickness", "Coating density", "Temperature · Cold", "Pressure · Cold",
+          "Contents · Cold", "Contents density · Cold", "Temperature · Hot", "Pressure · Hot",
+          "Contents · Hot", "Contents density · Hot"
+        ],
+        "Across the expansion joint": [
+          "Material source", "Insulation thickness", "Insulation thickness source", "Wind exposure", "Wind exposure source"
+        ],
+        "Branch from r1": [
+          "From node",
+          "Material", "Material source",
+          "Section", "Section source",
+          "Installation temperature", "Installation temperature source",
+          "Wind exposure", "Wind exposure source",
+          "Insulation thickness", "Insulation thickness source",
+          "Insulation density", "Insulation density source",
+          "Lining thickness", "Lining thickness source",
+          "Lining density", "Lining density source",
+          "Coating thickness", "Coating thickness source",
+          "Coating density", "Coating density source",
+          "Temperature · Cold", "Temperature · Cold source",
+          "Pressure · Cold", "Pressure · Cold source",
+          "Contents · Cold", "Contents · Cold source",
+          "Contents density · Cold", "Contents density · Cold source",
+          "Temperature · Hot", "Temperature · Hot source",
+          "Pressure · Hot", "Pressure · Hot source",
+          "Contents · Hot", "Contents · Hot source",
+          "Contents density · Hot", "Contents density · Hot source",
+          "Last element"
+        ]
+      }
+    },
+    "SOW-026": {
+      "parts": {
+        "Material across the expansion joint": ["Inspected element", "Traced field", "Carried into"],
+        "Save material": ["File name"],
+        "Reopen material": ["File name"],
+        "Material from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Material from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Material from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Material from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Material from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Material from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save section": ["File name"],
+        "Reopen section": ["File name"],
+        "Section from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Section from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Section from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Section from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Section from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Section from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save temperature": ["File name"],
+        "Reopen temperature": ["File name"],
+        "Installation temperature from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Installation temperature from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Installation temperature from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Installation temperature from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Installation temperature from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Installation temperature from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Cold from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Temperature · Hot from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save pressure": ["File name"],
+        "Reopen pressure": ["File name"],
+        "Pressure · Cold from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Cold from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Cold from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Cold from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Cold from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Cold from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Pressure · Hot from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save contents": ["File name"],
+        "Reopen contents": ["File name"],
+        "Contents · Cold from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Cold from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Cold from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Cold from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Cold from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Cold from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents · Hot from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Cold from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Contents density · Hot from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save insulation": ["File name"],
+        "Reopen insulation": ["File name"],
+        "Insulation thickness from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation thickness from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation thickness from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation thickness from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation thickness from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation thickness from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Insulation density from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save lining": ["File name"],
+        "Reopen lining": ["File name"],
+        "Lining thickness from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Lining thickness from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Lining thickness from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Lining thickness from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Lining thickness from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Lining thickness from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Lining density from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save coating": ["File name"],
+        "Reopen coating": ["File name"],
+        "Coating thickness from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Coating thickness from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Coating thickness from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Coating thickness from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Coating thickness from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Coating thickness from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Coating density from r9 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Save wind": ["File name"],
+        "Reopen wind": ["File name"],
+        "Wind exposure from r1": ["Inspected element", "Traced field", "Carried into"],
+        "Wind exposure from r7": ["Inspected element", "Traced field", "Carried into"],
+        "Wind exposure from r9": ["Inspected element", "Traced field", "Carried into"],
+        "Wind exposure from r1 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Wind exposure from r7 after reopening": ["Inspected element", "Traced field", "Carried into"],
+        "Wind exposure from r9 after reopening": ["Inspected element", "Traced field", "Carried into"]
+      }
+    },
+    "SOW-052": {
+      "parts": {
+        "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
+        "west case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case west"],
+        "west moment": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case west"],
+        "east force": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case east"],
+        "west force": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case west"],
+        "east moment": ["Load ID", "Load case", "Target node", "Action", "Axes", "X unit", "X", "Y unit", "Y", "Z unit", "Z", "Case east"],
+        "one solve": ["Revision", "Preview", "Table status", "Result family"],
+        "east Fx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Fy": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Fz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Mx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east My": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "east Mz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fy": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Fz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Mx": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west My": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"],
+        "west Mz": ["Result rows", "Quantity", "Entity", "Case", "Frame", "Component", "Shown value"]
+      }
+    },
+    "SOW-109": {
+      "parts": {
+        "signed cantilever": ["Drawing results", "Colour peak at", "Colour by", "Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reopened cantilever": ["Drawing results", "Colour peak at", "Colour by", "Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "signed range": ["Colour scale", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
+        "case changes": ["Drawing results", "Drawing case", "Window drawing shape"],
+        "five spans first": ["Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions", "Colour by", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
+        "five spans other": ["Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions", "Colour by", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
+        "five spans again": ["Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions", "Colour by", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
+        "five spans sum": ["Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions", "Colour by", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
+        "maximum rotation for out": ["Colour by", "Window drawing peak", "Colour scale", "Colour maximum", "Colour maximum at"],
+        "maximum force for out": ["Colour by", "Window drawing peak", "Colour scale", "Colour maximum", "Colour maximum at"],
+        "maximum moment for out": ["Colour by", "Window drawing peak", "Colour scale", "Colour maximum", "Colour maximum at"],
+        "maximum stress for out": ["Colour by", "Window drawing peak", "Colour peak at"],
+        "maximum moment for back": ["Colour by", "Window drawing peak", "Colour scale", "Colour maximum", "Colour maximum at"],
+        "reactions out clamp": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions out slide": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions out hold": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions back clamp": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions back slide": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions back hold": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions total clamp": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions total slide": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
+        "reactions total hold": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"]
+      }
+    },
+    "SOW-112": {
+      "parts": {
+        "Filtered and sorted results": ["Table status", "Result rows", "Quantity", "Entity", "Case", "Frame"],
+        "Save in SI": ["Shown value", "CSV save"],
+        "Save in stored units": ["Shown value", "CSV save"]
+      }
+    },
+    "SOW-144": {
+      "observe": [
+        "Model records",
+        "Revision"
+      ]
     }
   }
 }

@@ -34,13 +34,15 @@ fn prepare(context: Context<'_>, request: &Request) -> Answer {
     let revision = args["revision"]
         .as_u64()
         .ok_or("Name the solved revision")?;
-    let result = (context.result)(job, revision)?;
-    result.with_reader(context.catalogue.kinds.clone(), |table| {
-        context.state.tables().preview.prepare(
-            table,
-            revision == context.revision,
-            context.layer == Layer::Window,
-            args,
-        )
+    (context.source)(job, revision, &mut |source, result| {
+        result.with_reader(context.catalogue.kinds.clone(), |table| {
+            context.state.tables().preview.prepare(
+                table,
+                source,
+                revision == context.revision,
+                context.layer == Layer::Window,
+                args,
+            )
+        })
     })
 }

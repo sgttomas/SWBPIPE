@@ -4,5 +4,26 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[package.metadata.swbpipe]
+test-optimised = false
+
+[features]
+native-smoke = ["swbpipe-app/native-smoke"]
+
+[[example]]
+name = "tool_window"
+path = "tests/support/window.rs"
+required-features = ["native-smoke"]
+
+[[example]]
+name = "tool_session"
+path = "tests/support/host.rs"
+required-features = ["native-smoke"]
+
 [dependencies]
 swbpipe-app = { path = "../../app" }
+chirality-engine-core = { git = "https://github.com/sgttomas/chirality-engine.git", rev = "c453129dd3ef078bbe10ebc1a93c69133d566558" }
+chirality-engine-mcp = { git = "https://github.com/sgttomas/chirality-engine.git", rev = "c453129dd3ef078bbe10ebc1a93c69133d566558" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

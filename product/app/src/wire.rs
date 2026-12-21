@@ -69,6 +69,8 @@ pub(crate) enum Event<'a> {
     },
     View {
         view: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        opened_at: Option<u64>,
     },
     Pack {
         revision: u64,

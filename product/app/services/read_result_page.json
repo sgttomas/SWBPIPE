@@ -1,6 +1,6 @@
 {
   "name": "read_result_page",
-  "description": "Read a page at a solved revision with its total and located row.",
+  "description": "Read rows at the solved revision. Start with query {\"offset\":0,\"limit\":20}. Advance offset by the number returned until total. Use locate for the position of a row ordinal. Inside query, filter.set takes a bare ID and filter.case takes a qualified key such as load_case:<id>. In filter, entities is a list of node, member or support IDs. Set family to displacement for translations or reaction for support loads. Use row.kind and row.basis_ref for arrays.",
   "handler": "result_page",
   "layers": [
     "window",
