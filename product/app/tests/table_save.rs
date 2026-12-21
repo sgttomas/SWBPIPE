@@ -1,13 +1,18 @@
 //! Exercise preparation, author permissions and the native destination on an actual child solve.
 pub mod support;
+#[cfg(feature = "native-smoke")]
 use std::cell::Cell;
+#[cfg(feature = "native-smoke")]
 use std::fs;
+#[cfg(feature = "native-smoke")]
 use std::path::PathBuf;
 use std::time::Duration;
 use support::*;
 
+#[cfg(feature = "native-smoke")]
 struct Folder(PathBuf);
 
+#[cfg(feature = "native-smoke")]
 impl Folder {
     fn new() -> Self {
         let mut nonce = [0; 16];
@@ -18,6 +23,7 @@ impl Folder {
     }
 }
 
+#[cfg(feature = "native-smoke")]
 impl Drop for Folder {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
@@ -43,6 +49,26 @@ fn solve(session: &Session<'_, ()>, revision: u64) -> String {
     id
 }
 
+#[test]
+fn a_session_holder_cannot_choose_a_file_on_behalf_of_the_window() {
+    let list = catalogue();
+    let s = start(&list, properties());
+    command(&s, None, "apply_changes", &construction()).unwrap();
+    let id = solve(&s, 2);
+    let table = request(json!({"solve":id,"revision":2,"units":"stored",
+        "query":{"offset":0,"limit":3}}), 2);
+    let page = command(&s, None, "prepare_result_table", &table).unwrap();
+    let save = request(json!({"solve":id,"revision":2,"selection":page["selection"]}), 2);
+    assert!(page["selection"].is_u64());
+    assert_eq!(
+        command(&s, None, "save_result_table", &save).unwrap_err(),
+        "Save results from the native window"
+    );
+    let host = s.begin("demo", "R").unwrap();
+    assert!(command(&s, Some(&host), "save_result_table", &save).is_err());
+}
+
+#[cfg(feature = "native-smoke")]
 #[test]
 fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from_a_caller() {
     let list = catalogue();
@@ -73,8 +99,7 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
     };
     let save_args = |id: &str, number: Value| json!({"solve":id,"revision":2,"selection":number});
     let save = |args: Value| {
-        s.window_with_chooser(
-            "save_result_table",
+        s.native_smoke_save_table(
             &request(args, s.current().0).to_string(),
             &choose,
         )
@@ -121,23 +146,23 @@ fn the_window_saves_the_pinned_selection_without_trusting_any_bytes_or_path_from
     let wire = request(chosen.clone(), 2).to_string();
     let absent = folder.0.join("absent/results.csv");
     assert_eq!(
-        s.window_with_chooser("save_result_table", &wire, &|| Ok(Some(absent.clone())))
+        s.native_smoke_save_table(&wire, &|| Ok(Some(absent.clone())))
             .unwrap_err(),
         "Local result save did not complete. CREATE_NEW_FAILED (cleanup not_needed)"
     );
     assert!(!absent.exists());
     assert_eq!(
-        s.window_with_chooser("save_result_table", &wire, &|| Ok(None))
+        s.native_smoke_save_table(&wire, &|| Ok(None))
             .unwrap(),
         Value::Null
     );
     assert_eq!(
-        s.window_with_chooser("save_result_table", &wire, &|| Err("chooser failed".into()))
+        s.native_smoke_save_table(&wire, &|| Err("chooser failed".into()))
             .unwrap_err(),
         "chooser failed"
     );
     let saved = s
-        .window_with_chooser("save_result_table", &wire, &|| {
+        .native_smoke_save_table(&wire, &|| {
             assert!(save(chosen.clone()).unwrap_err().contains("in progress"));
             assert_eq!(s.current().0, 2);
             choose()
