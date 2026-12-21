@@ -4,7 +4,7 @@ mod fixture;
 #[path = "support/requests.rs"]
 mod requests;
 use open_pipe_stress_canonical_json::model::Author;
-use open_pipe_stress_operation_applier::editor::Editor;
+use open_pipe_stress_operation_applier::editor::{Catalogue, Editor};
 use requests::*;
 use serde_json::{json, Value};
 
@@ -22,13 +22,14 @@ fn attachment(kind: &str, id: &str, values: Value) -> Value {
     request
 }
 
-fn remove(kind: &str, id: &str) -> Value {
-    let name = if kind == "expansion_joint" {
-        "delete_component"
+fn remove(list: &Catalogue, kind: &str, id: &str) -> Value {
+    let operation = if kind == "expansion_joint" {
+        list.operation("delete_component")
     } else {
-        "delete_joint_input"
-    };
-    let mut step = call(name, id);
+        list.operation("delete_joint_input")
+    }
+    .unwrap();
+    let mut step = call(&operation.name, id);
     step["arguments"]["record"] = json!(kind);
     step
 }
@@ -106,6 +107,36 @@ fn pressurized() -> Value {
 }
 
 #[test]
+fn a_joint_cannot_carry_from_its_own_replacement_span_while_being_created() {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, fixture::document(), ()).unwrap();
+        apply(&mut editor, actor, &json!([frame(), span()]));
+        let mut insert = joint();
+        insert["arguments"]["carried"] = json!(["section"]);
+        assert!(reject(&mut editor, actor, &insert).contains("No preceding row at origin"));
+        let mut adjacent = span();
+        adjacent["arguments"]["target"] = json!("neighbour");
+        adjacent["arguments"]["values"]["to_node"] = json!("bend-start");
+        adjacent["arguments"]["values"]["local_y_y"] = q(0., "1");
+        adjacent["arguments"]["values"]["local_y_z"] = q(1., "1");
+        adjacent["arguments"]["values"]["exposed_to_wind"] = json!(true);
+        apply(&mut editor, actor, &adjacent);
+        insert["arguments"]["carried"] = json!(["section", "exposed_to_wind"]);
+        let receipt = apply(&mut editor, actor, &insert);
+        for field in ["section", "exposed_to_wind"] {
+            assert_eq!(
+                receipt[0].entries[field].source.origin,
+                open_pipe_stress_canonical_json::model::Origin::Carried {
+                    record: "neighbour".into(),
+                    field: field.into(),
+                }
+            );
+        }
+    }
+}
+
+#[test]
 fn all_twenty_one_terms_frames_and_rod_inputs_survive_edits_and_reopening() {
     let list = catalogue();
     for actor in AUTHORS {
@@ -156,7 +187,7 @@ fn all_twenty_one_terms_frames_and_rod_inputs_survive_edits_and_reopening() {
             ("joint_axes", "spare-frame"),
             ("tie_rod", "rod"),
         ] {
-            reject(&mut editor, actor, &remove(kind, id));
+            reject(&mut editor, actor, &remove(&list, kind, id));
         }
         reject(&mut editor, actor, &call("delete_pipe_run", "span"));
         apply(
@@ -187,9 +218,9 @@ fn all_twenty_one_terms_frames_and_rod_inputs_survive_edits_and_reopening() {
             &mut editor,
             actor,
             &json!([
-                remove("expansion_joint", "joint"),
-                remove("tie_rod", "rod"),
-                remove("joint_axes", "local"),
+                remove(&list, "expansion_joint", "joint"),
+                remove(&list, "tie_rod", "rod"),
+                remove(&list, "joint_axes", "local"),
                 call("delete_pipe_run", "span")
             ]),
         );

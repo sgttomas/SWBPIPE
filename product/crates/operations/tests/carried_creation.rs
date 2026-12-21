@@ -108,6 +108,62 @@ fn created_values_and_their_receipts_identify_the_actual_source_and_condition() 
 }
 
 #[test]
+fn a_joint_supplies_the_following_row_and_its_condition_instead_of_the_replaced_pipe() {
+    let list = catalogue();
+    let mut data = starting();
+    let rows = data["records"].as_array_mut().unwrap();
+    let span = rows.iter_mut().find(|row| row["id"] == "pipe").unwrap();
+    let mut joint = json!({"kind":"expansion_joint","id":"joint","source":span["source"],
+        "fields":{"replaces_span":field(json!("pipe"))}});
+    for key in ["material", "section", "from_node", "to_node"] {
+        joint["fields"][key] = span["fields"][key].clone();
+    }
+    for key in [
+        "installation_temperature",
+        "insulation_thickness",
+        "exposed_to_wind",
+    ] {
+        joint["fields"][key] = span["fields"].as_object_mut().unwrap().remove(key).unwrap();
+    }
+    rows.push(joint);
+    let hot = rows
+        .iter_mut()
+        .find(|row| row["id"] == "hot-source")
+        .unwrap();
+    hot["fields"]["element"] = field(json!("joint"));
+    for actor in AUTHORS {
+        let start = model(&data);
+        let mut editor = Editor::new(&list, start.clone(), ()).unwrap();
+        let batch = json!([branch("end"), condition("hot")]);
+        let changes = apply(&mut editor, actor, &batch);
+        for (index, source) in ["joint", "hot-source"].iter().enumerate() {
+            for field in batch[index]["arguments"]["carried"].as_array().unwrap() {
+                let name = field.as_str().unwrap();
+                let entry = &changes[index].entries[name];
+                assert_eq!(
+                    &entry.value,
+                    start.get(source).unwrap().entered(name).unwrap()
+                );
+                assert_eq!(
+                    entry.source.origin,
+                    Origin::Carried {
+                        record: source.to_string(),
+                        field: name.into(),
+                    }
+                );
+            }
+        }
+        assert!(reject(&mut editor, actor, &condition("cold")).contains("No matching row on joint"));
+        let mut other = data.clone();
+        secondary(&mut other, "pipe", "to_node", "end");
+        other["records"].as_array_mut().unwrap().last_mut().unwrap()["fields"]["section"] =
+            field(json!("bound-size"));
+        let mut conflicted = Editor::new(&list, model(&other), ()).unwrap();
+        assert!(reject(&mut conflicted, actor, &branch("end")).contains("disagree on section"));
+    }
+}
+
+#[test]
 fn an_ambiguous_root_refuses_only_the_columns_on_which_the_incident_elements_differ() {
     let list = catalogue();
     let mut data = starting();
