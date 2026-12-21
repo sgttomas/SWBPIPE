@@ -140,6 +140,35 @@ windowTest("a panel can report a direct command without replacing the current ed
   assert.deepEqual(calls.slice(3).map(call => call.name), ["inspect", "label", "create", "solve"]);
 });
 
+windowTest("only an opened document clears drafts on both surfaces and the active panel", async () => {
+  let cancelled = true;
+  const {session,emit} = await trial({open_model:service("Open model")}, () => {
+    if (cancelled) return null;
+    throw Error("Invalid file");
+  });
+  const surface = (label:string):Surface => ({
+    content: () => <input aria-label={label}/>, select() {},
+  });
+  const editor = {...panel, content: () => <input aria-label="Case"/>};
+  render(<Window session={session} additions={[editor]} surfaces={{viewport:surface("View"),table:surface("Row")}}/>);
+  const click = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
+  click("Panels");
+  click("Inspection");
+  const values = () => ["View","Row","Case"].map(label => screen.getByLabelText(label) as HTMLInputElement);
+  const original = values();
+  for (const field of original) fireEvent.change(field,{target:{value:"old"}});
+  assert.equal(await session.send("open_model","{}"), null);
+  cancelled = false;
+  await assert.rejects(session.send("open_model","{}"), /Invalid file/);
+  act(() => emit({event:"view",view:view(2)}));
+  assert.deepEqual(values().map(field => field.value), ["old","old","old"]);
+  act(() => emit({event:"view",view:{...view(3),state:"model-2"},opened_at:3}));
+  assert.deepEqual(values().map(field => field.value), ["","",""]);
+  for (const field of values()) fireEvent.change(field,{target:{value:"new"}});
+  act(() => emit({event:"view",view:view(4),opened_at:3}));
+  assert.deepEqual(values().map(field => field.value), ["new","new","new"]);
+});
+
 windowTest("the menu alone sends the selected command and a refusal cannot report success", async () => {
   let finish!: (value: unknown) => void;
   let reject!: (error: Error) => void;

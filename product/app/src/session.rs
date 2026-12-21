@@ -654,8 +654,10 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             }));
         }
         if documents.model {
+            // Why: Opening the same bytes again still starts a different document.
             events.send(value(Event::View {
                 view: views::model_view(editor.model(), state.revision),
+                opened_at: (events.opened_at != 0).then_some(events.opened_at),
             }));
         }
         if documents.pack {

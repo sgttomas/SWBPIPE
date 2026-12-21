@@ -16,10 +16,13 @@ function checkRoundTrip({window, steps}) {
     return step;
   }
 
-  const begin = steps.findIndex(step => step.click === "Add row");
+  const start = observation("row-begin", "Start node ID");
+  const begin = cursor;
+  assert.equal(start.click, "Add row", "Start the saved row");
   const entered = observation("row-entered", {list:"layout rows"});
-  assert.ok(begin >= 0 && begin < cursor && entered.click === "Enter row", "Enter the layout row");
+  assert.equal(entered.click, "Enter row", "Enter the layout row");
   const fields = steps.slice(begin + 1, cursor);
+  assert.ok(!fields.some(step => ["Add row", "Cancel"].includes(step.click)), "Finish the same row");
   function input(label) {
     const field = fields.find(step => (step.enter ?? step.select)?.label === label);
     const text = (field?.enter ?? field?.select)?.text;
@@ -66,6 +69,9 @@ function checkRoundTrip({window, steps}) {
 const plan = JSON.parse(readFileSync("product/checks/real-window/steps/DEL-06-04/properties.json", "utf8"));
 checkRoundTrip(plan);
 const controls = [
+  ["row-begin", step => { delete step.click; }, /Start the saved row/],
+  ["row-suggested", step => { step.click = "Cancel"; }, /Finish the same row/],
+  ["row-suggested", step => { step.expect = "25"; }, /Entered row differs/],
   ["row-reopened", step => { step.requirements = []; }, /must name REQ-080/],
   ["row-reopened-label", step => { step.read = "Row section"; }, /row-reopened-label/],
   ["row-removed", step => { delete step.click; }, /Change the open model/],

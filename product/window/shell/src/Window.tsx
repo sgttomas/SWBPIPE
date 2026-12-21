@@ -71,6 +71,10 @@ export function Window({ session, additions, surfaces }: {
     let before = session.snapshot();
     return session.subscribe(() => {
       const after = session.snapshot();
+      if (before.openedAt !== after.openedAt) {
+        input.current = null;
+        show(current => current && { panel: current.panel });
+      }
       for (const candidate of registry.values()) {
         if (!candidate.reveal?.(before, after)) continue;
         // Why: An event can arrive after the person has started typing or moved on from a running job.
@@ -110,7 +114,7 @@ export function Window({ session, additions, surfaces }: {
       </nav>
       <Commands key={session.windowKey} session={session} directCommands={directCommands} />
     </header>
-    <div className="work">
+    <div className="work" key={session.windowKey + "/" + (snapshot.openedAt ?? 0)}>
       <div className="surfaces">
         <section className="viewport" aria-label="3D view">
           <h2>3D view</h2>

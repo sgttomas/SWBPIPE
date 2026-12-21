@@ -58,6 +58,31 @@ test("only positive exact revision numbers can change a session snapshot", async
   }
 });
 
+test("an open retires old activity while edits keep the jobs of the same document", async () => {
+  const {session,emit} = await trial();
+  const queued = {event:"progress",revision:1,solve:"first",state:"queued"};
+  emit(queued);
+  emit({event:"view",view:view(2)});
+  assert.equal(session.snapshot().runs[0].id,"first");
+  emit({event:"view",view:view(3),opened_at:3});
+  const opened = session.snapshot();
+  assert.equal(opened.openedAt,3);
+  assert.equal(opened.pack,6);
+  assert.deepEqual(opened.runs,[]);
+  emit(queued);
+  emit({event:"outcome",revision:1,current:false,report:outcome("first")});
+  assert.equal(session.snapshot(),opened);
+  emit({event:"outcome",revision:3,current:true,report:outcome("next",3)});
+  const jobs = session.snapshot().runs;
+  assert.equal(jobs[0].id,"next");
+  emit({event:"view",view:view(4),opened_at:3});
+  assert.equal(session.snapshot().runs,jobs);
+  for (const opened_at of [0,2,6]) {
+    assert.throws(() => emit({event:"view",view:view(5),opened_at}), /revision/);
+  }
+  assert.equal(session.snapshot().runs,jobs);
+});
+
 test("a completed job cannot gain later progress or a replacement outcome", async () => {
   const { session, emit } = await trial();
   const completed = {event: "outcome", revision: 1, current: true, report: outcome("first")};

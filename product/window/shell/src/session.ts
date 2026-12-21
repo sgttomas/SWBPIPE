@@ -39,7 +39,7 @@ export type Run = Readonly<{
 }>;
 
 type Notice =
-  | { event: "view"; view: View }
+  | { event: "view"; view: View; opened_at?: number }
   | { event: "pack"; revision: number }
   | { event: "progress"; revision: number; solve: string; state: string }
   | { event: "outcome"; revision: number; current: boolean; report: Report }
@@ -47,6 +47,7 @@ type Notice =
 
 export type Snapshot = Readonly<{
   view?: View;
+  openedAt?: number;
   pack?: number;
   runs: readonly Run[];
 }>;
@@ -62,7 +63,15 @@ function project(before: Snapshot, notice: Notice, nextPreview: () => string): S
       checkRevision(revision);
       if (geometry.revision !== revision) throw Error("Geometry and model revisions differ");
       if (before.view && before.view.revision >= revision) return before;
-      return { ...before, view: { revision, state, geometry } };
+      const view = { revision, state, geometry };
+      const openedAt = notice.opened_at;
+      if (openedAt === undefined || openedAt === before.openedAt) return { ...before, view };
+      checkRevision(openedAt);
+      if (openedAt > revision || openedAt < (before.openedAt ?? 0)) throw Error("Invalid document revision");
+      // Why: A replaced document can still have a failed or unfinished job in the panel.
+      const runs = before.runs.some(run => run.revision < openedAt)
+        ? before.runs.filter(run => run.revision >= openedAt) : before.runs;
+      return { ...before, openedAt, view, runs };
     }
     case "pack":
       checkRevision(notice.revision);
@@ -75,6 +84,7 @@ function project(before: Snapshot, notice: Notice, nextPreview: () => string): S
     case "progress":
     case "outcome": {
       checkRevision(notice.revision);
+      if (before.openedAt !== undefined && notice.revision < before.openedAt) return before;
       const id = notice.event === "progress" ? notice.solve : notice.report.job_id;
       const prior = before.runs.find(run => run.id === id);
       const run: Run = prior || { id, revision: notice.revision, progress: [] };

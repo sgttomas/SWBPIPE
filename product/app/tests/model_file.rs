@@ -97,7 +97,7 @@ mod choices {
 
     #[test]
     fn the_file_holds_the_input_and_a_fresh_session_must_solve_it_again() {
-        let _guard = FILES.lock().unwrap();
+        let _guard = FILES.lock().unwrap_or_else(|failure| failure.into_inner());
         let list = catalogue();
         let folder = Folder::new();
         let path = folder.file();
@@ -149,6 +149,7 @@ mod choices {
         assert_eq!(opening["revision"], 2);
         let view = messages.try_recv().unwrap();
         assert_eq!(view["event"], "view");
+        assert_eq!(view["opened_at"], 2);
         assert_eq!(view["view"]["state"], built.state_id());
         assert_eq!(view["view"]["revision"], 2);
         assert!(messages.try_recv().is_err());
@@ -168,7 +169,7 @@ mod choices {
 
     #[test]
     fn opening_retires_the_old_preview_and_the_old_assistant_request_without_clearing_pack_work() {
-        let _guard = FILES.lock().unwrap();
+        let _guard = FILES.lock().unwrap_or_else(|failure| failure.into_inner());
         let list = catalogue();
         let dir = Folder::new();
         let s = start(&list, properties());
@@ -195,6 +196,7 @@ mod choices {
             json!({"event":"preview_discarded","revision":2,"current":false,"solve":id})
         );
         assert_eq!(received[2]["event"], "view");
+        assert_eq!(received[2]["opened_at"], 3);
         assert_eq!(received[2]["view"]["revision"], 3);
         assert_eq!(received[2]["view"]["state"], properties().state_id());
         assert_eq!(
@@ -205,11 +207,17 @@ mod choices {
         assert!(command(&s, None, "solve_status", &request(json!({"solve":id}), 3)).is_err());
         assert_eq!(s.current().1.stored(), properties().stored());
         assert!(s.begin("next", "R").is_ok());
+        let mut edit = construction();
+        edit["expected"]["model"] = json!(3);
+        command(&s, None, "apply_changes", &edit).unwrap();
+        let edited = messages.try_iter().find(|m| m["event"] == "view").unwrap();
+        assert_eq!(edited["view"]["revision"], 4);
+        assert_eq!(edited["opened_at"], 3);
     }
 
     #[test]
     fn model_and_result_choices_cannot_overlap_or_outlive_the_open_model() {
-        let _guard = FILES.lock().unwrap();
+        let _guard = FILES.lock().unwrap_or_else(|failure| failure.into_inner());
         let list = catalogue();
         let dir = Folder::new();
         swbpipe_project_store::save(&dir.file(), &properties()).unwrap();
@@ -314,7 +322,7 @@ mod choices {
 
     #[test]
     fn a_late_chooser_cannot_replace_or_mark_saved_a_newer_state() {
-        let _guard = FILES.lock().unwrap();
+        let _guard = FILES.lock().unwrap_or_else(|failure| failure.into_inner());
         let list = catalogue();
         let dir = Folder::new();
         swbpipe_project_store::save(&dir.file(), &properties()).unwrap();
@@ -364,7 +372,7 @@ mod choices {
     #[test]
     fn opening_during_a_solve_frees_the_old_result_without_announcing_it_as_the_new_model() {
         use std::sync::{Mutex, mpsc};
-        let _guard = FILES.lock().unwrap();
+        let _guard = FILES.lock().unwrap_or_else(|failure| failure.into_inner());
         let dir = Folder::new();
         swbpipe_project_store::save(&dir.file(), &properties()).unwrap();
         let list = catalogue();
