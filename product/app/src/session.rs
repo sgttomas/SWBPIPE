@@ -363,8 +363,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             Some(services::Implementation::ChooseSave(..)))
     }
 
-    /// A trusted native caller may supply a picker. A request never supplies its destination.
-    pub fn window_with_chooser(
+    pub(crate) fn window_with_chooser(
         &self,
         name: &str,
         raw: &str,

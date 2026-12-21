@@ -184,6 +184,22 @@ mod tests {
             implementation: Implementation::Read(|_, _| unreachable!()),
             integers: &[&["missing", "ordinal"]],
         };
+        static CHILD: Registration = Registration {
+            module: "test::reading",
+            implementation: Implementation::Read(|_, _| unreachable!()),
+            integers: &[&["options", "ordinal"]],
+        };
+        let mut scalar = declarations(Handler::SessionRead);
+        scalar
+            .get_mut("reading")
+            .unwrap()
+            .arguments
+            .insert("options".into(), Argument::Number);
+        assert_eq!(
+            bind_modules(&scalar, [&CHILD]).unwrap_err(),
+            "Invalid nested integer path for reading"
+        );
+        assert!(bind_modules(&declarations(Handler::SessionRead), [&CHILD]).is_ok());
         for module in [&ROOT, &ABSENT] {
             assert_eq!(
                 bind_modules(&declarations(Handler::SessionRead), [module]).unwrap_err(),
