@@ -83,9 +83,11 @@ Use a new file outside the checkout for
 `--results` to keep the observations for the coverage report.
 
 Before each product step, the driver waits for the native hook to log
-the step identifier. This keeps long sequences of timers moving when
-the window is covered. The log marks the start of an attempt. Only the
-checked observations count toward coverage.
+the step identifier. The log marks the start of an attempt. Only checked
+observations count toward coverage. The hook also supplies the driver's
+25 ms waits on a background thread because WebKit can delay timers while
+the window is covered. The driver still checks readiness and waits for
+the window to settle within the same time limits.
 
 A product file can give an opening `setup` array of model changes. The
 window applies them as a single fixture before its first step. No setup
@@ -101,7 +103,9 @@ A product `click` can supply one file choice. A step with
 from `product/app/tests/fixtures/`. Use `{"save": "Study 2.json"}` to
 choose a fresh destination and `{"reopen": "Study 2.json"}` to select
 that saved file later in the same scenario, including after restart.
-Names are single JSON file names starting with a letter or digit.
+For a `Save CSV` click use `{"csv": "Tip SI.csv"}` and read `CSV save`.
+Only that click may choose a CSV file. A CSV cannot be opened as a model.
+Each name starts with a letter or digit and ends in `.json` or `.csv`.
 Use ASCII letters, digits, spaces, hyphens and underscores in the stem.
 
 The runner checks each choice path inside the scenario's private Downloads
@@ -109,7 +113,16 @@ folder before its launch. It requires the exact name on disk, including
 capitalization, and rejects stale queue entries, unconsumed answers, links,
 empty files and missing output. The independent reader checks the fixture
 name and bytes, refuses the empty digest and compares each reopen with
-the recorded save.
+the recorded save. The CSV step captures the complete selection on one
+page before the click and checks the saved solve, revision, state, column
+headings and cells. It checks the solve shown in the table and picker
+against the last solve in this launch. To export a different preview,
+select it and add `"csvFrom": "solve-reference"` to the save step,
+using the ID of the earlier solve step in the same launch. The model
+state comes from the start of that solve, even after a later edit.
+The separate presentation check compares a selection
+spanning several pages, including the assistant's preparation and refused
+write.
 
 The parent hashes selected files after the launch. A save and reopen
 in one launch therefore attest the same final bytes. The visible reading
@@ -119,9 +132,11 @@ bytes across launches.
 A step that clicks Solve can supply a `solve` object. Its `job` and
 `revision` name labelled values, `progress` names a list, and
 `outcome` gives the label prefix followed by the job identifier. The
-runner checks one displayed solve at a time. It compares these readings
-with the native events, the revision
-before the click and the job status. It also changes each type of
+runner finds the visible outcome for that job. It reads the identifier,
+revision, progress, outcome and the step's labelled value within the
+same job, even when earlier previews remain visible. It compares these
+readings with the native events, the revision before the click and the
+job status. It also changes each type of
 evidence in a copy and requires the comparison to fail. The application
 keeps its result data. The report records identifiers and status.
 

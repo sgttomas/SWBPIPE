@@ -1,0 +1,40 @@
+import { example, assert, client, render, screen, ready, view, page, outcome, fireEvent, waitFor } from "./test/window.js";
+import { ResultsPanel } from "./ResultsPanel.js";
+import { trial } from "../../test/session.js";
+
+example("only available solves can be opened, and a discarded one leaves no old rows behind", async () => {
+  const {session, emit} = await trial();
+  const {props, calls} = await client((_, args) => page({identity:{solve:args.solve,revision:args.revision,state:"stored"}}));
+  const base = { ...props.snapshot, runs: [] };
+  const panel = render(<ResultsPanel {...props} session={session} />);
+  assert.ok(screen.getByText("Result tables are unavailable."));
+  panel.rerender(<ResultsPanel {...props} snapshot={base} />);
+  assert.ok(screen.getByText("Run Solve to see results for this model."));
+  const snapshot = () => ({...session.snapshot(), view:view(3)});
+  emit({event:"outcome", revision:2, current:false, report:outcome("solve-1", 2)});
+  emit({event:"outcome", revision:3, current:true, report:{...outcome("failed",3),result_available:false}});
+  emit({event:"outcome", revision:3, current:true, report:outcome("solve-2", 3)});
+  emit({event:"progress", revision:3, solve:"pending", state:"queued"});
+  panel.rerender(<ResultsPanel {...props} snapshot={snapshot()} />);
+  await ready();
+  const picker = screen.getByLabelText("Result solve") as HTMLSelectElement;
+  assert.equal(picker.options.length, 2);
+  assert.deepEqual(Array.from(picker.options, option => [option.label,option.value]),
+    [["Revision 3 · Solve 2","solve-2"],["Revision 2 · Solve 1","solve-1"]]);
+  assert.equal(picker.value, "solve-2");
+  assert.equal(picker.selectedOptions[0].label, "Revision 3 · Solve 2");
+  assert.ok(screen.getByText("Current revision"));
+  fireEvent.change(picker, {target:{value:"solve-1"}});
+  await ready();
+  assert.ok(screen.getByText("Earlier revision"));
+  assert.equal(calls.at(-1)?.args.solve, "solve-1");
+  emit({event:"preview_discarded", solve:"solve-1"});
+  panel.rerender(<ResultsPanel {...props} snapshot={snapshot()} />);
+  await waitFor(() => assert.equal(calls.at(-1)?.args.solve, "solve-2"));
+  await ready();
+  panel.rerender(<ResultsPanel {...props} snapshot={{...snapshot(), view:undefined}} />);
+  assert.ok(screen.getByText("Earlier revision"));
+  emit({event:"preview_discarded", solve:"solve-2"});
+  panel.rerender(<ResultsPanel {...props} snapshot={snapshot()} />);
+  assert.ok(screen.queryByRole("table") === null);
+});

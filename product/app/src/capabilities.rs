@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 use swbpipe_model_records::binary64::engineering::Canonical;
+use swbpipe_results::reader::Kinds;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +62,8 @@ pub enum Handler {
     Solve,
     Status,
     Result,
+    ResultPage,
+    ResultArray,
     SolvedRecord,
     DiscardPreview,
     History,
@@ -209,13 +213,18 @@ impl Capability<'_> {
 pub struct Capabilities {
     pub(crate) operations: Catalogue,
     services: BTreeMap<String, Service>,
+    pub(crate) kinds: Arc<Kinds>,
     pub(crate) implementations: crate::services::Implementations,
 }
 
 impl Capabilities {
-    pub fn discover(operations: &Path, services: &Path) -> Result<Self, String> {
+    pub fn discover(operations: &Path, services: &Path, kinds: &Path) -> Result<Self, String> {
         let operations = Catalogue::discover(operations)?;
-        Self::combine(operations, resources::read(services)?)
+        Self::combine(
+            operations,
+            resources::read(services)?,
+            Arc::new(Kinds::discover(kinds)?),
+        )
     }
 
     /// The installed catalogue is fixed at build time, even after an incremental removal.
@@ -236,7 +245,9 @@ impl Capabilities {
         get: impl Fn(&str) -> Option<std::borrow::Cow<'a, [u8]>>,
     ) -> Result<Self, String> {
         const OPERATIONS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));
+        const KINDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kinds.json"));
         let commands: Files = serde_json::from_slice(OPERATIONS).unwrap();
+        let declarations: Files = serde_json::from_slice(KINDS).unwrap();
         let mut extra = Files::new();
         for key in keys {
             if !key.ends_with(".json") {
@@ -246,14 +257,21 @@ impl Capabilities {
             let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
             extra.insert(Path::new(key.as_ref()).to_owned(), text.to_owned());
         }
-        Self::from_bundle([commands, extra])
+        Self::from_bundle([commands, extra], declarations.into_values().collect())
     }
 
-    pub(crate) fn from_bundle([operations, services]: [Files; 2]) -> Result<Self, String> {
-        Self::combine(Catalogue::from_resources(operations)?, services)
+    pub(crate) fn from_bundle(
+        [operations, services]: [Files; 2],
+        declarations: Vec<String>,
+    ) -> Result<Self, String> {
+        Self::combine(
+            Catalogue::from_resources(operations)?,
+            services,
+            Arc::new(Kinds::from_resources(declarations)?),
+        )
     }
 
-    fn combine(operations: Catalogue, services: Files) -> Result<Self, String> {
+    fn combine(operations: Catalogue, services: Files, kinds: Arc<Kinds>) -> Result<Self, String> {
         let mut map = BTreeMap::new();
         for raw in services.into_values() {
             let spec: Service =
@@ -271,6 +289,7 @@ impl Capabilities {
             operations,
             implementations: crate::services::bind(&map)?,
             services: map,
+            kinds,
         })
     }
 

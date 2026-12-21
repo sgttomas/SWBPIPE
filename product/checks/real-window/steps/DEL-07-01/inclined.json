@@ -1,0 +1,382 @@
+{
+  "window": "product",
+  "setup": [
+    {
+      "id": "up",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "up": "+Z"
+        }
+      }
+    },
+    {
+      "id": "pressure",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "pressure_treatment": "exact_pressure_v3"
+        }
+      }
+    },
+    {
+      "id": "shear",
+      "operation": "set_model_setting",
+      "arguments": {
+        "target": "project",
+        "values": {
+          "shear_model": "euler_bernoulli"
+        }
+      }
+    },
+    {
+      "id": "mat:N",
+      "operation": "create_material",
+      "arguments": {
+        "target": "mat:N",
+        "position": 0,
+        "values": {
+          "constitutive_basis": "homogeneous_isotropic_E_nu_v1",
+          "elastic_modulus": {
+            "unit": "Pa",
+            "value": 200000000000.0
+          },
+          "poisson_ratio": {
+            "unit": "1",
+            "value": 0.25
+          }
+        }
+      }
+    },
+    {
+      "id": "size",
+      "operation": "create_section",
+      "arguments": {
+        "target": "size",
+        "position": 0,
+        "values": {
+          "corrosion_allowance": {
+            "unit": "m",
+            "value": 0.0
+          },
+          "outside_diameter": {
+            "unit": "m",
+            "value": 0.2
+          },
+          "wall_thickness": {
+            "unit": "m",
+            "value": 0.01
+          }
+        }
+      }
+    },
+    {
+      "id": "N0",
+      "operation": "create_node",
+      "arguments": {
+        "target": "N0",
+        "position": 0,
+        "values": {
+          "x": {
+            "value": 0.0,
+            "unit": "m"
+          },
+          "y": {
+            "value": 0.0,
+            "unit": "m"
+          },
+          "z": {
+            "value": 0.0,
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "id": "N1",
+      "operation": "create_node",
+      "arguments": {
+        "target": "N1",
+        "position": 1,
+        "values": {
+          "x": {
+            "value": 1.0,
+            "unit": "m"
+          },
+          "y": {
+            "value": 2.0,
+            "unit": "m"
+          },
+          "z": {
+            "value": 2.0,
+            "unit": "m"
+          }
+        }
+      }
+    },
+    {
+      "id": "M1",
+      "operation": "connect_pipe_run",
+      "arguments": {
+        "target": "M1",
+        "position": 0,
+        "values": {
+          "from_node": "N0",
+          "to_node": "N1",
+          "section": "size",
+          "material": "mat:N",
+          "local_y_x": {
+            "value": 1.0,
+            "unit": "1"
+          },
+          "local_y_y": {
+            "value": 0.0,
+            "unit": "1"
+          },
+          "local_y_z": {
+            "value": 0.0,
+            "unit": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "rigid:N0",
+      "operation": "create_support",
+      "arguments": {
+        "target": "rigid:N0",
+        "position": 0,
+        "values": {
+          "family": "anchor",
+          "node": "N0",
+          "restraints": [
+            "UX",
+            "UY",
+            "UZ",
+            "RX",
+            "RY",
+            "RZ"
+          ]
+        }
+      }
+    },
+    {
+      "id": "case",
+      "operation": "create_load_case",
+      "arguments": {
+        "target": "case",
+        "position": 0,
+        "values": {
+          "category": "RF-ZERO-TORSION",
+          "loads": [],
+          "pressure_regions": []
+        }
+      }
+    },
+    {
+      "id": "l0",
+      "operation": "create_primitive_load",
+      "arguments": {
+        "target": "l0",
+        "position": 0,
+        "values": {
+          "node": "N1",
+          "axes": "model",
+          "moment_x": {
+            "unit": "N*m",
+            "value": 1.0
+          }
+        },
+        "case": "case"
+      }
+    },
+    {
+      "id": "l1",
+      "operation": "create_primitive_load",
+      "arguments": {
+        "target": "l1",
+        "position": 1,
+        "values": {
+          "node": "N1",
+          "axes": "model",
+          "moment_y": {
+            "unit": "N*m",
+            "value": 2.0
+          }
+        },
+        "case": "case"
+      }
+    },
+    {
+      "id": "l2",
+      "operation": "create_primitive_load",
+      "arguments": {
+        "target": "l2",
+        "position": 2,
+        "values": {
+          "node": "N1",
+          "axes": "model",
+          "moment_z": {
+            "unit": "N*m",
+            "value": 2.0
+          }
+        },
+        "case": "case"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "solve-reference",
+      "requirements": [],
+      "items": [
+        {
+          "item": "SOW-208",
+          "part": "solve the inclined member in RF-ZERO-TORSION"
+        }
+      ],
+      "click": "Solve",
+      "solve": {
+        "job": "Job",
+        "revision": "Model revision",
+        "progress": "Progress",
+        "outcome": "Outcome for "
+      },
+      "read": "Preview",
+      "expect": "Current revision"
+    },
+    {
+      "id": "panels",
+      "requirements": [],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "retain the solved revision"
+        }
+      ],
+      "read": "Preview",
+      "expect": "Current revision",
+      "click": "Panels"
+    },
+    {
+      "id": "results",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "open the result table"
+        }
+      ],
+      "read": "Table status",
+      "expect": "Current revision",
+      "click": "Results"
+    },
+    {
+      "id": "search",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "find the rotation at the free end"
+        }
+      ],
+      "read": "Result rows",
+      "expect": "1–1 of 1",
+      "enter": {
+        "label": "Search results",
+        "text": "result:disp:N1:rx"
+      }
+    },
+    {
+      "id": "quantity",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "quantity label"
+        }
+      ],
+      "read": "Quantity",
+      "expect": "Nodal rotation X"
+    },
+    {
+      "id": "tip",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "node at loaded end"
+        }
+      ],
+      "read": "Entity",
+      "expect": "N1"
+    },
+    {
+      "id": "case",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "source case"
+        }
+      ],
+      "read": "Case",
+      "expect": "load_case:case"
+    },
+    {
+      "id": "frame",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "result axes"
+        }
+      ],
+      "read": "Frame",
+      "expect": "global"
+    },
+    {
+      "id": "stored",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "rotation about global X in radians at six significant digits"
+        }
+      ],
+      "read": "Shown value",
+      "expect": "6.94191e-7 rad"
+    },
+    {
+      "id": "sign",
+      "requirements": [
+        "REQ-040"
+      ],
+      "items": [
+        {
+          "item": "SOW-104",
+          "part": "rotation convention"
+        }
+      ],
+      "read": "Sign convention",
+      "expect": "Positive by the right-hand rule about model X.",
+      "scroll": "Sign convention"
+    }
+  ]
+}

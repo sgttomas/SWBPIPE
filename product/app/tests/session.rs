@@ -59,7 +59,11 @@ impl Temporary {
         Self(path)
     }
     fn list(&self) -> Result<Capabilities, String> {
-        Capabilities::discover(&self.0.join("declarations"), &self.0.join("services"))
+        Capabilities::discover(
+            &self.0.join("declarations"),
+            &self.0.join("services"),
+            &root().join("../crates/results/kinds"),
+        )
     }
     fn put(&self, path: &str, entry: &Value) {
         std::fs::write(self.0.join(path), entry.to_string()).unwrap();
@@ -556,11 +560,13 @@ fn the_catalogue_rejects_a_missing_or_ambiguous_source_and_non_json_files() {
     let forms = t.0.join("declarations");
     let services = t.0.join("services");
     let absent = t.0.join("absent");
-    assert!(Capabilities::discover(&absent, &services).is_err());
-    assert!(Capabilities::discover(&forms, &absent).is_err());
+    let kinds = root().join("../crates/results/kinds");
+    assert!(Capabilities::discover(&absent, &services, &kinds).is_err());
+    assert!(Capabilities::discover(&forms, &absent, &kinds).is_err());
+    assert!(Capabilities::discover(&forms, &services, &absent).is_err());
     std::fs::create_dir(&absent).unwrap();
     assert_eq!(
-        Capabilities::discover(&forms, &absent).unwrap_err(),
+        Capabilities::discover(&forms, &absent, &kinds).unwrap_err(),
         "No capabilities supplied"
     );
     let extra = services.join("extra.json");
@@ -1228,7 +1234,7 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
             assert_eq!(answer["state"], model.state_id());
             assert_eq!(answer["revision"], 2);
         }
-        assert_eq!(s.solved(job, 2).unwrap().text, result.text);
+        assert!(Arc::ptr_eq(&s.solved(job, 2).unwrap(), &result));
     };
     check(true);
     let previous = |revision: u64, args: Value| {

@@ -97,7 +97,10 @@ fn unreadable_directories_and_malformed_bundled_declarations_cannot_publish_a_pa
         collect([Err(bad)]).unwrap_err(),
         "directory entry unavailable"
     );
-    let failed = Capabilities::from_bundle([Files::from([(path, "{}".into())]), Files::new()]);
+    let failed = Capabilities::from_bundle(
+        [Files::from([(path, "{}".into())]), Files::new()],
+        Vec::new(),
+    );
     assert!(failed.is_err());
 }
 
@@ -159,11 +162,77 @@ fn the_packaged_reader_requires_available_utf8_json_and_preserves_the_source_tex
     let from_files = Capabilities::discover(
         &root.join("../crates/operations/declarations"),
         &root.join("services"),
+        &root.join("../crates/results/kinds"),
     )
     .unwrap();
+    let declarations = |list: &Capabilities| {
+        list.kinds
+            .declarations()
+            .map(crate::wire::value)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(declarations(&actual), declarations(&from_files));
+    let bundle = || {
+        [
+            crate::resources::read(&root.join("../crates/operations/declarations")).unwrap(),
+            crate::resources::read(&root.join("services")).unwrap(),
+        ]
+    };
+    assert!(
+        Capabilities::from_bundle(bundle(), Vec::new())
+            .unwrap_err()
+            .contains("No result declarations")
+    );
+    let declaration = serde_json::to_string(actual.kinds.declarations().next().unwrap()).unwrap();
+    assert!(
+        Capabilities::from_bundle(bundle(), vec![declaration.clone(), declaration])
+            .unwrap_err()
+            .contains("Duplicate result kind")
+    );
     for layer in [crate::Layer::Window, crate::Layer::Assistant] {
         assert_eq!(actual.descriptions(layer), from_files.descriptions(layer));
     }
+}
+
+#[test]
+fn installed_result_examples() {
+    use serde_json::json;
+    use swbpipe_results::reader::{Builder, DisplayUnits, Frame, Held, Identity, Query};
+
+    let kinds = crate::Capabilities::installed().unwrap().kinds;
+    let query: Query = serde_json::from_value(json!({"offset": 0, "limit": 1})).unwrap();
+    let mut observed = std::collections::BTreeMap::new();
+    for kind in kinds.declarations() {
+        let example = &kind.example;
+        let mut frame = Builder::new(1).unwrap();
+        frame.push(example.clone()).unwrap();
+        let table = Held::new(
+            Identity {
+                solve: "trial".into(),
+                revision: 1,
+                state: "original".into(),
+            },
+            Frame::open(frame.finish().unwrap()).unwrap(),
+            kinds.clone(),
+        )
+        .unwrap();
+        let page = table.page(&query).unwrap();
+        let array = table
+            .array(example.basis_ref.as_ref().unwrap(), &kind.kind)
+            .unwrap();
+        assert_eq!(&page.rows[0].row, example);
+        assert_eq!(&array.entries[0].row, example);
+        let shown = table.table(&query, DisplayUnits::Stored).unwrap();
+        let mut csv = Vec::new();
+        assert_eq!(table.write_csv(&query, DisplayUnits::Stored, &mut csv).unwrap(), 1);
+        observed.insert(
+            &kind.kind,
+            json!({"declaration": kind, "page": page, "array": array, "table": shown,
+                   "csv": String::from_utf8(csv).unwrap()}),
+        );
+    }
+    assert!(!observed.is_empty());
+    println!("SWBPIPE_RESULT_EXAMPLES {}", json!(observed));
 }
 
 #[test]

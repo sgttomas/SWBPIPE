@@ -86,7 +86,8 @@ mod tests {
 
     fn handler_commands() -> (Vec<String>, Vec<String>) {
         let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let list=crate::Capabilities::discover(&root.join("../crates/operations/declarations"),&root.join("services")).unwrap();
+        let list=crate::Capabilities::discover(&root.join("../crates/operations/declarations"),
+            &root.join("services"), &root.join("../crates/results/kinds")).unwrap();
         let own=list.descriptions(crate::Layer::Window).into_keys().collect();
         (own,Vec::new())
     }

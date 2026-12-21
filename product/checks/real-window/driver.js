@@ -4,7 +4,7 @@
   const READY_MS = 15000;
   const SETTLE_MS = 15000;
 
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 25));
+  let pause = () => new Promise((resolve) => setTimeout(resolve, 25));
 
   async function until(test, limit, what) {
     const end = Date.now() + limit;
@@ -17,7 +17,7 @@
   const text = element => element.innerText.trim();
   const drawn = element => [...element.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)
     && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
-  const elements = selector => [...document.querySelectorAll(selector)].filter(drawn);
+  const elements = (selector, scope = document) => [...scope.querySelectorAll(selector)].filter(drawn);
   const buttons = new Set(["button", "menuitem", "tab"]);
   const regions = new Set(["region", "dialog", "tabpanel", "complementary"]);
 
@@ -103,7 +103,7 @@
   }
 
   const editable = "textarea,input:not([type]),input[type=text],input[type=number],input[type=search]";
-  const fields = label => elements("input,textarea,select")
+  const fields = (label, scope) => elements("input,textarea,select", scope)
     .filter(e => (e.matches(editable) || e.matches("select")) && labelOf(e) === label);
 
   async function change({ label, text }, select) {
@@ -129,24 +129,43 @@
     await pause();
   }
 
-  function readingTarget(label) {
-    const targets = fields(label);
-    const terms = elements("[id]").filter(e => !e.children.length && !buttons.has(role(e)) && text(e) === label);
+  function readingTarget(label, scope) {
+    const targets = fields(label, scope);
+    const terms = elements("[id]", scope).filter(e => !e.children.length && !buttons.has(role(e)) && text(e) === label);
     if (terms.length || !targets.length) {
       const term = single(terms, `label "${label}"`);
-      targets.push(...elements("[aria-labelledby]").filter(e => !e.matches("input,select,textarea,button")
+      targets.push(...elements("[aria-labelledby]", scope).filter(e => !e.matches("input,select,textarea,button")
         && !buttons.has(role(e)) && e.getAttribute("aria-labelledby").split(/\s+/).includes(term.id)));
     }
     return single([...new Set(targets)], `value labelled "${label}"`);
   }
 
-  function read(label, scrolled) {
+  function read(label, scrolled, scope) {
     if (label.list) return inventory(label.list);
-    const target = readingTarget(label);
+    const target = readingTarget(label, scope);
     if (scrolled && target !== scrolled) throw new Error(`value labelled "${label}" changed while scrolling`);
     exposed(target, `value labelled "${label}"`);
     if (target.matches("select")) return { label, value: single([...target.selectedOptions], "selected option").label };
     return { label, value: target.matches("input,textarea") ? target.value : text(target) };
+  }
+
+  function displayedTable() {
+    // Why: An edit can advance the open model while this table still shows an earlier solve.
+    const picker = single(elements('select[aria-label="Result solve"]'), "result picker");
+    const heading = single(elements(".result-state > span[title]"), "displayed solve");
+    const solve = text(heading);
+    const selected = single([...picker.selectedOptions], "selected solve");
+    const number = /^Revision ([1-9]\d*) · /.exec(selected.label);
+    const revision = Number(number?.[1]);
+    if (!solve || solve !== selected.value || !Number.isSafeInteger(revision)
+        || !heading.previousElementSibling || !drawn(heading.previousElementSibling)
+        || text(heading.previousElementSibling) !== `Revision ${revision}`) {
+      throw Error("The displayed solve and revision disagree with the selection");
+    }
+    const grid = single(elements('table[aria-label="Solved results"]'), "results table");
+    const columns = [...grid.querySelectorAll("th button")].filter(drawn).map(cell => cell.firstChild.textContent.trim());
+    const rows = [...grid.querySelectorAll("tbody tr")].filter(drawn).map(row => [...row.cells].filter(drawn).map(text));
+    return { solve, revision, columns, rows, range: read("Result rows").value };
   }
 
   function solvePanel(list) {
@@ -167,6 +186,7 @@
       if (step.call) outcome.tool = await session.tool(step.call);
       const before = step.solve ? await session.before() : null;
       if (step.choice) {
+        if (step.choice.kind === "csv") outcome.table = displayedTable();
         if (await call("native_smoke_clear_choices") !== 0) throw Error("A previous file choice was not used");
         await call("native_smoke_choose", {path: step.choice.path});
       }
@@ -180,15 +200,20 @@
         await pause();
       }
       if (step.call) await pause();
+      let card;
       if (step.solve) {
         const native = await session.solution(before);
         await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "solve output to settle");
         const labels = step.solve;
-        const list = single(elements("ol,ul,[role=list]").filter(e => nameOf(e) === labels.progress), "progress list");
+        // Why: Earlier solves can have the same revision and progress labels. Bind every reading to this outcome.
+        card = readingTarget(labels.outcome + native.id).closest("article");
+        if (!card) throw Error("Solve outcome outside its job");
+        const list = single(elements("ol,ul,[role=list]", card).filter(e => nameOf(e) === labels.progress), "progress list");
         exposed(list, "progress list");
-        const job = read(labels.job).value;
-        outcome.solve = { native, job, panel: solvePanel(list), revision: read(labels.revision).value,
-          progress: [...list.children].filter(drawn).map(text), outcome: read(labels.outcome + job).value };
+        const value = label => read(label, undefined, card).value;
+        const job = value(labels.job);
+        outcome.solve = { native, job, panel: solvePanel(list), revision: value(labels.revision),
+          progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
       await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "the window to settle");
       if (step.choice) {
@@ -196,7 +221,7 @@
         if (remaining !== 0) throw Error("The product did not use the file choice");
         outcome.choice = { kind: step.choice.kind, name: step.choice.name, remaining };
       }
-      if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled));
+      if (step.read !== undefined) outcome.observed.push(read(step.read, scrolled, card));
     } catch (error) {
       outcome.error = String(error?.message ?? error);
     }
@@ -205,6 +230,8 @@
 
   async function run() {
     const plan = await call("native_smoke_plan");
+    // Why: WebKit can postpone a short timer for over a second in a covered window.
+    if (plan.window === "product") pause = () => call("native_smoke_pause");
     const report = { nonce: plan.nonce, head: plan.head, launch: plan.launch, steps: [] };
     try {
       await until(() => document.body?.dataset.ready === "true", READY_MS, "the page to be ready");
@@ -216,7 +243,6 @@
         session = await productSession(call, plan, report, until, pause);
       }
       for (const step of plan.steps) {
-        // Why: WebKit can throttle consecutive timers while the product window is covered.
         if (plan.window === "product") await call("native_smoke_log", { line: "Step " + JSON.stringify(step.id) });
         const outcome = await perform(step, session);
         report.steps.push(outcome);

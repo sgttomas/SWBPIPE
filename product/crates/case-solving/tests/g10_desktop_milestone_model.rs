@@ -133,9 +133,13 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     assert!(ordinary.split_once("Ok(result) =>").unwrap().1.contains("publish(result, limit)"));
     assert_eq!(solve.matches("publish(result, limit)").count(), 1);
     assert!(app.contains("swbpipe_solve_process::run_solve_worker(publication::encode)"));
-    assert!(publication.contains("serde_json::to_vec(&output)"));
-    assert!(publication.contains("if bytes.len() > limit"));
-    assert!(command.contains(".start(&raw, revision, mode)"));
+    let build = section(publication,
+        "let mut table = match Builder::with_context(results.len(), limit, labels) {",
+        "table.push(record(item))");
+    assert!(build.contains("Ok(table) =>") && build.contains("Err(error) =>"));
+    assert!(build.contains("return Err(error)"));
+    assert!(build.contains("for item in "));
+    assert!(command.contains(".start(&raw, revision, source_state, mode)"));
     for source in [native, original, worker, command, app, publication] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
     }

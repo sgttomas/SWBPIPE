@@ -925,13 +925,17 @@ def test_run_time_source_scans_and_original_inputs_reach_native_tests():
 
 
 @pytest.mark.parametrize("action", ["add", "edit", "delete"])
-def test_packaged_declarations_reach_the_desktop_even_on_removal(generated, action):
+@pytest.mark.parametrize("unit, folder, output", [
+    ("crates/operations", "declarations", "operations.json"),
+    ("crates/results", "kinds", "kinds.json"),
+])
+def test_packaged_declarations_reach_the_desktop_even_on_removal(generated, action, unit, folder, output):
     root, _ = generated
     source = "product/app/src/capabilities.rs"
     file = root / source
     file.parent.mkdir(parents=True)
-    file.write_text('const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/operations.json"));')
-    asset = "product/crates/operations/declarations/test.json"
+    file.write_text(f'const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/{output}"));')
+    asset = f"product/{unit}/{folder}/test.json"
     data = root / asset
     data.parent.mkdir(parents=True)
     if action != "add":
@@ -942,18 +946,18 @@ def test_packaged_declarations_reach_the_desktop_even_on_removal(generated, acti
     else:
         data.write_text("after")
     commit(root)
-    graph = {"app": set(), "crates/operations": set(), "runner": set()}
+    graph = {"app": set(), unit: set(), "runner": set()}
     selected = change.plan(root, Namespace(event="pull_request", base=base, head="HEAD"), graph, {})
-    assert selected.units == {"app", "crates/operations"} and not selected.fallback
+    assert selected.units == {"app", unit} and not selected.fallback
 
     def readers(name):
         return change.native_readers.readers(root, graph, {source}, {name}, {}, {}, set())
 
     assert readers(asset) == {"app"}
-    assert readers("product/crates/operations/declarations/.json") == {"app"}
-    assert readers("product/crates/operations/declarations/nested/record.json") == set()
-    assert readers("product/crates/operations/tests/test.json") == set()
-    assert readers("product/crates/operations/declarations/test.txt") == set()
+    assert readers(f"product/{unit}/{folder}/.json") == {"app"}
+    assert readers(f"product/{unit}/{folder}/nested/record.json") == set()
+    assert readers(f"product/{unit}/tests/test.json") == set()
+    assert readers(f"product/{unit}/{folder}/test.txt") == set()
 
 
 @pytest.mark.parametrize("source, expression", [

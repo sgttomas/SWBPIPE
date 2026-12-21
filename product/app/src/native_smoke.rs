@@ -340,6 +340,24 @@ mod strict_chooser_tests {
         }
     }
 }
+#[test]
+fn a_queued_result_destination_is_taken_once_before_the_dialog() {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    let state = SmokeState::default();
+    let destination = PathBuf::from(std::env::var_os("HOME").unwrap()).join("selected.csv");
+    state.chosen.lock().unwrap().push_back(destination.clone());
+    let app = mock_builder()
+        .manage(state)
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let list = crate::Capabilities::installed().unwrap();
+    let crate::services::Implementation::ChooseSave(dialog, _) =
+        list.implementations["save_result_table"].implementation else { panic!("missing save dialog") };
+    let chosen = crate::command_webview::choose(app.handle(), dialog, |_| panic!("unexpected dialog"));
+    assert_eq!(chosen.unwrap(), Some(destination));
+    assert!(app.state::<SmokeState>().chosen.lock().unwrap().is_empty());
+}
+
 #[tauri::command]
 pub fn native_smoke_choose(app: AppHandle, path: String) -> Result<(), String> {
     app.state::<SmokeState>()
@@ -388,6 +406,18 @@ pub fn native_smoke_plan() -> Result<Value, String> {
 #[tauri::command]
 pub fn native_smoke_log(line: String) {
     eprintln!("[native-smoke] {line}");
+}
+
+#[tauri::command]
+pub async fn native_smoke_pause() -> tauri::Result<()> {
+    tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(25))).await
+}
+
+#[test]
+fn the_hook_replies_only_after_the_driver_wait_has_elapsed() {
+    let started = std::time::Instant::now();
+    tauri::async_runtime::block_on(native_smoke_pause()).unwrap();
+    assert!(started.elapsed() >= std::time::Duration::from_millis(25));
 }
 
 #[tauri::command]

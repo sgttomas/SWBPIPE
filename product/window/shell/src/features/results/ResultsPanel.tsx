@@ -1,0 +1,24 @@
+import { useState } from "react";
+import type { Panel, PanelProps } from "../../panels.js";
+import { NativeResultsPanel } from "./NativeResultsPanel.js";
+import registration from "./panel.json" with { type: "json" };
+
+export function ResultsPanel({ session, snapshot }: PanelProps) {
+  const [choice, choose] = useState<string>();
+  if (!session.offered.has("prepare_result_table")) return <p>Result tables are unavailable.</p>;
+  const completed = snapshot.runs.filter(run => run.outcome?.report.result_available);
+  if (!completed.length) return <p>Run Solve to see results for this model.</p>;
+  const active = completed.find(run => run.id === choice) || completed[0];
+  return <div className="results-workspace">
+    <label className="result-picker">Solve
+      <select aria-label="Result solve" value={active.id} onChange={event => choose(event.currentTarget.value)}>
+        {completed.map((run, i) => <option key={run.id} value={run.id}>
+          Revision {run.revision} · Solve {completed.length - i}
+        </option>)}
+      </select>
+    </label>
+    <NativeResultsPanel key={active.id} session={session} run={active} revision={snapshot.view?.revision} />
+  </div>;
+}
+
+export default { ...registration, content: ResultsPanel } satisfies Panel;

@@ -43,31 +43,36 @@ pub struct Unit {
 }
 
 impl Unit {
-    fn check(&self, symbol: &str) -> bool {
-        let dimension = match self.dimension.as_str() {
+    pub(super) fn physical(&self) -> Option<Dimension> {
+        Some(match self.dimension.as_str() {
             "length" => Dimension::Length,
             "rotation" => Dimension::Rotation,
             "force" => Dimension::Force,
             "moment" => Dimension::Moment,
             "stress" => Dimension::Stress,
-            "work" => return symbol == "N*m",
             "linear_stiffness" => Dimension::LinearStiffness,
             "rotational_stiffness" => Dimension::RotationalStiffness,
-            "dimensionless" => {
-                return [
-                    "unitless",
-                    "count",
-                    "state_code",
-                    "mode_code",
-                    "record",
-                    "boolean",
-                    "1",
-                ]
-                .contains(&symbol);
-            }
-            _ => return false,
-        };
-        unit_by_symbol(symbol, dimension).is_ok()
+            _ => return None,
+        })
+    }
+
+    fn check(&self, symbol: &str) -> bool {
+        match self.dimension.as_str() {
+            "work" => symbol == "N*m",
+            "dimensionless" => [
+                "unitless",
+                "count",
+                "state_code",
+                "mode_code",
+                "record",
+                "boolean",
+                "1",
+            ]
+            .contains(&symbol),
+            _ => self
+                .physical()
+                .is_some_and(|dimension| unit_by_symbol(symbol, dimension).is_ok()),
+        }
     }
 }
 

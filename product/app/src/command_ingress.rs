@@ -100,6 +100,13 @@ impl Request {
             {
                 Some(0..=usize::MAX as i128)
             }
+            [args, query, key]
+                if args == "arguments" && query == "query"
+                    && ["offset", "limit", "locate"].contains(&key.as_str())
+                    && matches!(capability, Capability::Service(s) if s.handler == crate::Handler::ResultPage) =>
+            {
+                Some(0..=usize::MAX as i128)
+            }
             [group, nested @ ..]
                 if group == "arguments" && integers.iter().any(|p| nested == *p) =>
             {

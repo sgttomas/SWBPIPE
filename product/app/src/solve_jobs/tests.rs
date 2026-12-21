@@ -25,16 +25,45 @@ fn queued() -> (SolveJobRegistry, Receiver<Task>) {
 }
 
 fn submit(jobs: &SolveJobRegistry, revision: u64) -> SolveJobStartReceipt {
-    jobs.start(b"{}", revision, PreviewSolverMode::SparseInteractive)
-        .unwrap()
+    jobs.start(
+        b"{}",
+        revision,
+        format!("source-{revision}"),
+        PreviewSolverMode::SparseInteractive,
+    )
+    .unwrap()
 }
 
 fn response(jobs: &SolveJobRegistry, revision: u64, data: &[u8]) -> WorkerOutcome<Lease> {
     WorkerOutcome::Completed {
         revision,
-        result: data.to_vec(),
+        result: match std::str::from_utf8(data) {
+            Ok(label) => swbpipe_results::reader::Builder::with_context(0, 64, label.into())
+                .unwrap()
+                .finish()
+                .unwrap(),
+            Err(_) => data.to_vec(),
+        },
         lease: jobs.pool().acquire(64, LeasePurpose::Result).unwrap(),
     }
+}
+
+#[test]
+fn a_registry_entry_without_a_source_cannot_identify_rows() {
+    let (jobs, queue) = queued();
+    let first = jobs
+        .start(
+            b"{}",
+            9,
+            String::new(),
+            PreviewSolverMode::SparseInteractive,
+        )
+        .unwrap();
+    drop(queue.recv().unwrap());
+    jobs.complete(first.job_id.clone(), 9, Ok(response(&jobs, 9, b"retained")));
+    let record = jobs.result(&first.job_id).unwrap();
+    let list = crate::Capabilities::installed().unwrap();
+    assert!(record.with_reader(list.kinds.clone(), |_| Ok(())).is_err());
 }
 
 #[test]
@@ -44,13 +73,24 @@ fn unexpected_worker_exits_bound_the_terminal_history_while_the_session_is_open(
     for revision in 1..=MAX_TERMINAL_RECORDS as u64 + 2 {
         let id = submit(&jobs, revision).job_id;
         drop(queue.recv().unwrap());
-        drop(WorkerExit { registry: jobs.clone(), job_id: id.clone() });
+        drop(WorkerExit {
+            registry: jobs.clone(),
+            job_id: id.clone(),
+        });
         let status = jobs.status(&id).unwrap();
         assert_eq!(status.state, "failed");
         assert_eq!(status.revision, revision);
-        assert!(status.error_message.unwrap().contains("SOLVE-WORKER-EXITED"));
+        assert!(
+            status
+                .error_message
+                .unwrap()
+                .contains("SOLVE-WORKER-EXITED")
+        );
         ids.push(id);
-        assert_eq!(jobs.table().records.len(), ids.len().min(MAX_TERMINAL_RECORDS));
+        assert_eq!(
+            jobs.table().records.len(),
+            ids.len().min(MAX_TERMINAL_RECORDS)
+        );
     }
     for (index, id) in ids.iter().enumerate() {
         assert_eq!(jobs.known(id), index >= 2);
@@ -79,7 +119,8 @@ fn the_registry_keeps_the_bound_revision_through_all_terminal_states_and_release
     jobs.complete(id.clone(), 9, Ok(response(&jobs, 9, b"retained")));
     let original = jobs.result(&id).unwrap();
     assert_eq!(original.revision, 9);
-    assert_eq!(original.text, "retained");
+    assert_eq!(original.state, "source-9");
+    assert_eq!(original.context(), "retained");
     assert_eq!(original.reserved(), 64);
     assert!(
         !jobs
@@ -102,7 +143,11 @@ fn the_registry_keeps_the_bound_revision_through_all_terminal_states_and_release
                 "failed",
                 "revision changed",
             ),
-            1 => (Ok(response(&jobs, rev, &[255])), "failed", "not UTF-8"),
+            1 => (
+                Ok(response(&jobs, rev, &[255])),
+                "failed",
+                "Invalid solved table",
+            ),
             2 => (
                 Ok(WorkerOutcome::ResultTooLarge {
                     result_bytes: 88,
@@ -167,7 +212,7 @@ fn the_registry_keeps_the_bound_revision_through_all_terminal_states_and_release
     );
     task();
     assert_eq!(jobs.status(&pending.job_id).unwrap().state, "cancelled");
-    assert_eq!(jobs.result(&id).unwrap().text, "retained");
+    assert_eq!(jobs.result(&id).unwrap().context(), "retained");
     assert!(jobs.dispose_result(&id).unwrap());
     assert!(!jobs.dispose_result(&id).unwrap());
     let status = jobs.status(&id).unwrap();
@@ -296,7 +341,10 @@ fn the_session_tag_is_in_every_issued_identifier_and_reset_drops_held_bytes() {
         19,
         Ok(response(&jobs, 19, b"complete")),
     );
-    assert_eq!(jobs.status(&first.job_id).unwrap().result_bytes, Some(8));
+    assert_eq!(
+        jobs.status(&first.job_id).unwrap().result_bytes,
+        Some(24 + 4 + 8)
+    );
     assert_eq!(pool.reserved_total(), 64);
     let second = submit(&jobs, 20);
     assert_eq!(second.job_id, "backend-solve-job-2121212121212121-2");
@@ -308,4 +356,39 @@ fn the_session_tag_is_in_every_issued_identifier_and_reset_drops_held_bytes() {
     assert!(jobs.result(&first.job_id).is_err());
     take.recv().unwrap()();
     assert_eq!(pool.reserved_total(), 0);
+}
+
+impl SolveJobRegistry {
+    pub(crate) fn misplace_for_test(&self, source: &str, target: &str) {
+        let frame = self.result(source).unwrap();
+        self.table().records.get_mut(target).unwrap().result = Some(frame);
+    }
+}
+
+#[test]
+fn a_frame_cannot_be_read_under_a_different_job_at_the_same_revision() {
+    let (jobs, queue) = queued();
+    let first = submit(&jobs, 9).job_id;
+    let second = submit(&jobs, 9).job_id;
+    for id in [&first, &second] {
+        drop(queue.recv().unwrap());
+        jobs.complete(id.clone(), 9, Ok(response(&jobs, 9, id.as_bytes())));
+        assert_eq!(jobs.result(id).unwrap().job, *id);
+    }
+    jobs.misplace_for_test(&first, &second);
+    let status = jobs.status(&second).unwrap();
+    assert!(!status.result_available);
+    assert_eq!(status.result_bytes, None);
+    assert_eq!(
+        jobs.result(&second).unwrap_err().message(),
+        "Result belongs to a different solve"
+    );
+    assert_eq!(jobs.result(&first).unwrap().context(), first);
+    let status = jobs.status(&first).unwrap();
+    assert!(status.result_available);
+    assert_eq!(status.result_bytes, Some(jobs.result(&first).unwrap().bytes() as u64));
+
+    jobs.table().records.get_mut(&first).unwrap().revision += 1;
+    assert!(jobs.result(&first).is_err());
+    assert!(!jobs.status(&first).unwrap().result_available);
 }

@@ -392,7 +392,13 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         if solved.get(job) != Some(&revision) {
             return Err("Unknown solve or revision".into());
         }
-        self.result_at(job, revision)
+        let held = self.result_at(job, revision)?;
+        let events = self.0.events.lock().unwrap();
+        let source = events.sources.get(job).ok_or("Solved source is no longer held")?;
+        if held.state != source.state_id() {
+            return Err("Result belongs to a different model state".into());
+        }
+        Ok(held)
     }
 
     fn result_at(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -647,6 +653,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let receipt = solve_command::start_preview_mechanics_job(
                     jobs,
                     open.revision,
+                    open.editor.model().state_id(),
                     &input,
                     text(args, "mode")?,
                 )?;
@@ -672,7 +679,12 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 }
                 Ok(value(receipt))
             }
-            Handler::Status | Handler::Result | Handler::SolvedRecord | Handler::DiscardPreview => {
+            Handler::Status
+            | Handler::Result
+            | Handler::ResultPage
+            | Handler::ResultArray
+            | Handler::SolvedRecord
+            | Handler::DiscardPreview => {
                 let id = text(args, "solve")?;
                 let revision = open.solved.get(id).ok_or("Unknown solve")?;
                 let status = solve_command::poll_preview_mechanics_job(jobs, id)?;
@@ -709,21 +721,34 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     events.send(discarded.clone());
                     return Ok(discarded);
                 }
-                let _held = self.result_at(id, *revision)?;
+                let held = self.result_at(id, *revision)?;
                 let events = self.0.events.lock().unwrap();
                 let source = events
                     .sources
                     .get(id)
                     .ok_or("Solved source is no longer held")?;
+                let state = source.state_id();
+                if held.state != state {
+                    return Err("Result belongs to a different model state".into());
+                }
                 if service.handler == Handler::SolvedRecord {
                     let mut detail = views::details(source, *revision, args)?;
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());
                     return Ok(detail);
                 }
+                if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
+                    return crate::publication::read(
+                        &held,
+                        current,
+                        &self.0.list.kinds,
+                        service.handler,
+                        args,
+                    );
+                }
                 Ok(value(Outcome {
                     solve: id,
-                    state: Some(source.state_id()),
+                    state: Some(state),
                     revision: *revision,
                     current,
                     report: &status,

@@ -1,4 +1,6 @@
 """Compile the installed Tauri handler and generated window client together."""
+import csv
+import io
 from pathlib import Path
 import json
 import os
@@ -29,21 +31,24 @@ def earlier_operations():
 
 
 def check_assets(product, binary, messages):
+    product = product.resolve()
     dependencies = set(rust_inputs._dependencies(product, binary.with_suffix(".d")))
-    folder = product.parent / native_client.OPERATIONS
-    operations = {p.name: p.read_bytes().decode("utf8") for p in folder.glob("*.json")}
-    if any(path.is_relative_to(folder) for path in dependencies):
-        raise ValueError("The application compiled another package's operation declarations")
     package, = [r["package_id"] for r in messages if r.get("executable") == str(binary)]
-    output, = [Path(r["out_dir"]) for r in messages
+    output, = [Path(r["out_dir"]).resolve() for r in messages
                if r["reason"] == "build-script-executed" and r["package_id"] == package]
-    asset = output / "operations.json"
-    inputs = {product / "app/tauri.conf.json", asset, *(product.parent / native_client.SERVICES).glob("*.json")}
+    inputs = {product / "app/tauri.conf.json", *(product.parent / native_client.SERVICES).glob("*.json")}
+    for name, source in native_client.PACKAGED.items():
+        folder = product.parent / source
+        if any(path.is_relative_to(folder) for path in dependencies):
+            raise ValueError(f"The application compiled another package's declarations under {folder}")
+        texts = {p.name: p.read_bytes().decode("utf8") for p in folder.glob("*.json")}
+        asset = output / name
+        inputs.add(asset)
+        if not texts or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != texts:
+            raise ValueError(f"Stale or altered declaration in the application asset {name}")
     inputs.update((product / "app/src/services").glob("*.rs"))
     if missing := inputs - dependencies:
         raise ValueError(f"Missing desktop compilation inputs: {sorted(missing)}")
-    if not operations or json.loads(asset.read_bytes(), object_pairs_hook=native_client.unique) != operations:
-        raise ValueError("Stale or altered operation declaration in the application asset")
 
 
 def compile_session(product, cache, incremental, *, application=False):
@@ -174,8 +179,35 @@ def install_inputs(product):
     workspace.install_window(product)
 
 
+def installed_examples(product, binary):
+    name = "native_ledger_tests::installed_result_examples"
+    trial = subprocess.run([binary, "--exact", name, "--show-output", "--test-threads=1"],
+                           cwd=product, text=True, capture_output=True, timeout=90)
+    lines = trial.stdout.splitlines()
+    prefix = "SWBPIPE_RESULT_EXAMPLES "
+    evidence = [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
+    if (trial.returncode or lines.count(f"test {name} ... ok") != 1 or len(evidence) != 1
+            or not any(line.startswith("test result: ok. 1 passed; 0 failed; 0 ignored;") for line in lines)):
+        raise ValueError(f"Missing installed examples: {trial.stdout[-1200:]} {trial.stderr[-800:]}")
+    return json.loads(evidence[0], object_pairs_hook=native_client.unique)
+
+
+def result_additions():
+    examples = {}
+    for name, label, unit, dimension, place, combine, value in [
+        ("trial_schedule", "Hanger load", "N", "force", "schedule", "separate", 12.5),
+        ("trial_component", "Travel along Y", "mm", "length", "node", "signed_component", -2.25),
+    ]:
+        examples[name] = dict(
+            kind=name, label=label, units={unit: dict(dimension=dimension, family=name)},
+            sign="Positive along model Y.", axes="model", place=place, section="not_applicable", combine=combine,
+            example=dict(id=name + "_example", kind=name, unit=unit, entity_ref=name + "_place", value=value,
+                         basis_ref=dict(ref_type="load_case", ref_id="Example")))
+    return examples
+
+
 def check_host_boundary(product, cache):
-    """Compile a host using only the published session API. Both ways of supplying a picker must be private."""
+    """Check the API from outside. The linker can omit a public picker unused by the binary."""
     probe = product / "app/tests/outside_picker.rs"
     calls = ("window_with_chooser", "window_with_dialog")
     with probe.open("x") as output:
@@ -183,6 +215,7 @@ def check_host_boundary(product, cache):
 fn substitute(session: &swbpipe_app::Desktop) {
     let _ = session.window_with_chooser("save", "{}", &|| Ok(Some("picked-by-code".into())));
     let _ = session.window_with_dialog("save", "{}", &|_| Ok(None));
+    let _ = session.native_smoke_save_table("{}", &|| Ok(Some("picked-by-code".into())));
 }
 """)
     cmd = ["cargo", "test", "--no-run", "--offline", "--locked", "-p", "swbpipe-app", "--test", probe.stem,
@@ -196,8 +229,10 @@ fn substitute(session: &swbpipe_app::Desktop) {
               if r.get("target", {}).get("name") == probe.stem and r.get("message", {}).get("level") == "error"
               and r["message"].get("code")]
     private = {e["message"] for e in errors if e["code"]["code"] == "E0624"}
-    if run.returncode == 0 or private != {f"method `{name}` is private" for name in calls}:
-        raise ValueError(f"Expected both private picker refusals, got {private}: {run.stderr[-600:]}")
+    missing = [e["message"] for e in errors if e["code"]["code"] == "E0599"]
+    if (run.returncode == 0 or len(errors) != 3 or private != {f"method `{name}` is private" for name in calls}
+            or len(missing) != 1 or "`native_smoke_save_table`" not in missing[0]):
+        raise ValueError(f"Expected two private pickers and no test picker, got {private}, {missing}: {run.stderr[-600:]}")
 
 
 def check_incremental_declaration(product, cache):
@@ -221,6 +256,74 @@ def check_incremental_declaration(product, cache):
 
 
 class InstalledClient(unittest.TestCase):
+    def check_examples(self, reports, declarations):
+        self.assertEqual(set(reports), set(declarations), "Stale result kinds")
+        for name, expected in declarations.items():
+            item = reports[name]
+            self.assertEqual(item["declaration"], expected, name)
+            rows = [{"ordinal": 0, "row": expected["example"]}]
+            self.assertEqual(item["page"]["rows"], rows, name)
+            self.assertEqual(item["array"]["entries"], rows, name)
+            table = item["table"]
+            self.assertEqual(table["identity"], item["page"]["identity"])
+            self.assertEqual(table["identity"], item["array"]["identity"])
+            shown, = table["rows"]
+            cells = shown["cells"]
+            self.assertEqual((cells[0], cells[7], cells[9], cells[10]),
+                             (expected["label"], expected["example"]["unit"], name, expected["example"]["id"]))
+            self.assertEqual(shown["value"], expected["example"]["value"])
+            self.assertEqual(shown["sign"], expected["sign"])
+            if name == "trial_schedule":
+                self.assertEqual(cells[6], "12.5000")
+            if name == "trial_component":
+                self.assertEqual(cells[6], "-2.25000")
+            self.assertTrue(item["csv"].startswith("\ufeff"))
+            saved = list(csv.reader(io.StringIO(item["csv"][1:], newline=""), strict=True))
+            self.assertEqual(saved, [["Solve", "trial"], ["State", "original"], ["Revision", "1"],
+                                     [label for _, label in table["columns"]], cells], name)
+
+    def exercise_result_kinds(self, product, work):
+        folder = product.parent / native_client.RESULTS
+        original = {item["kind"]: item for item in
+                    (json.loads(path.read_bytes()) for path in folder.glob("*.json"))}
+        additions = result_additions()
+        first, second = additions
+        for name in (first, second, "trial_duplicate"):
+            self.assertNotIn(name, original)
+            self.assertFalse((folder / (name + ".json")).exists())
+        baseline = previous = None
+        # Why: Only result files change between these builds, independently of the service and edit additions.
+        for stage in [(), (first,), (first, second), (second,), (first, second), (first,), ()]:
+            expected = original.copy()
+            for name, item in additions.items():
+                path = folder / (name + ".json")
+                if name in stage:
+                    expected[name] = item
+                    if not path.exists():
+                        path.write_text(json.dumps(item), encoding="utf8")
+                else:
+                    path.unlink(missing_ok=True)
+            if previous is not None:
+                with self.assertRaisesRegex(AssertionError, "Stale result kinds"):
+                    self.check_examples(previous, expected)
+            for incremental in (True, False):
+                binary = compile_session(product, work / ("incremental" if incremental else "fresh"), incremental)
+                current = installed_examples(product, binary)
+                self.check_examples(current, expected)
+                if baseline is None:
+                    baseline = current
+                self.assertEqual({key: current[key] for key in original}, baseline)
+                if incremental:
+                    previous = current
+                else:
+                    self.assertEqual(current, previous)
+        duplicate = folder / "trial_duplicate.json"
+        duplicate.write_bytes(next(folder.glob("*.json")).read_bytes())
+        binary = compile_session(product, work / "incremental", True)
+        with self.assertRaisesRegex(ValueError, "Duplicate result kind"):
+            installed_examples(product, binary)
+        duplicate.unlink()
+
     def test_desktop_trials_follow_build_dependencies_and_actual_check_inputs(self):
         name = "product/app/swbpipe-checks.json"
         checks = selection.parse(name, (ROOT / name).read_text(encoding="utf8"))
@@ -241,6 +344,7 @@ class InstalledClient(unittest.TestCase):
         for source in ("generation", "native_examples", "rust_inputs", "selection", "inherited", "model_projections"):
             self.assertTrue(includes(f"product/checks/{source}.py", trial), source)
         self.assertTrue(includes("product/checks/real-window/client.mjs", trial))
+        self.assertTrue(includes(native_client.RESULTS + "additional.json", trial))
         self.assertFalse(includes("product/checks/native_network.py", trial))
         self.assertTrue(includes("product/reference/raw/sources.py", "native-history"))
         self.assertTrue(includes("product/checks/hygiene.py", "native-history"))
@@ -271,6 +375,11 @@ class InstalledClient(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate application asset"):
                 native_client.generate(source, work / "collision")
             collision.unlink()
+            shadow = source / native_client.RESULTS / "READ_MODEL.json"
+            shadow.write_bytes(next((source / native_client.RESULTS).glob("*.json")).read_bytes())
+            with self.assertRaisesRegex(ValueError, "duplicate application asset"):
+                native_client.generate(source, work / "shadow")
+            shadow.unlink()
             generated = source / OUTPUT / "read_model.d.ts"
             generated.write_text("declare const stale: number;\n")
             with self.assertRaisesRegex(ValueError, "Stale generated file .*read_model"):
@@ -298,6 +407,7 @@ class InstalledClient(unittest.TestCase):
                             self.assertEqual((output / entry).read_bytes(), (previous / entry).read_bytes(), stage)
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
+            self.exercise_result_kinds(product, work)
             check_incremental_declaration(product, work / "incremental")
             check_host_boundary(product, work / "incremental")
             module = app / "src/lib.rs"

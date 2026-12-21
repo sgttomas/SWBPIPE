@@ -1,0 +1,77 @@
+.work aside:has(.results-workspace) {
+  flex: 0 1 clamp(680px, 62vw, 1180px);
+}
+.panel-body:has(.results-workspace) { padding: 0; }
+.results-workspace {
+  --gutter: var(--space-5);
+  padding: var(--gutter);
+  font-variant-numeric: tabular-nums;
+}
+.result-picker, .result-controls, .result-count, .result-save, .csv-action,
+.result-state, .result-order, .result-summary, .result-place, .result-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.result-picker { font-weight: var(--type-weight-semibold); }
+.results-workspace select, .results-workspace input {
+  font: inherit;
+  font-weight: normal;
+  height: 32px;
+  padding-inline: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  background: var(--surface-panel);
+}
+.result-detail { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-4); }
+.result-state { padding-top: var(--space-3); color: var(--text-secondary); font-size: var(--type-size-chip); }
+.result-state > span:last-child { margin-inline-start: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result-state .active-state { color: var(--accent-text); }
+.result-controls { align-items: end; }
+.result-controls label { display: grid; min-width: 0; font-size: var(--type-size-chip); gap: var(--space-2); color: var(--text-secondary); }
+.result-controls label:first-child { flex: 1; }
+.result-controls input { min-width: 0; width: 100%; }
+.result-controls button { min-height: 32px; }
+.result-count, .result-save, .result-order { justify-content: space-between; font-size: var(--type-size-chip); }
+.result-count > span:nth-child(2) { color: var(--text-secondary); }
+.result-count > div { display: flex; gap: var(--space-2); }
+.result-reading { display: inline-flex; gap: var(--space-3); align-items: baseline; overflow-wrap: anywhere; }
+.result-reading > span { color: var(--text-secondary); font-weight: normal; font-size: var(--type-size-chip); }
+.result-reading > output { font-weight: var(--type-weight-semibold); white-space: pre-wrap; }
+.results-grid {
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  max-height: 39vh;
+}
+.results-grid table { border-spacing: 0; width: 100%; font-size: var(--type-size-chip); white-space: nowrap; }
+.results-grid :is(th, td) { padding: var(--space-3) var(--space-4); text-align: start; }
+.results-grid th { position: sticky; top: 0; padding: 0; background: var(--surface-header); z-index: 1; }
+.results-grid th button { background: transparent; border: 0; width: 100%; text-align: left; padding: 0 var(--space-4); }
+.results-grid th[aria-sort] button { color: var(--accent-text); font-weight: var(--type-weight-semibold); }
+.results-grid th button span { color: var(--text-muted); }
+.results-grid td { border-top: 1px solid var(--border-hairline); white-space: pre; }
+.results-grid [data-column=value], .results-grid [data-column=source_value] {
+  font-family: var(--font-mono); text-align: right;
+}
+.results-grid [data-column=value] { font-weight: var(--type-weight-semibold); }
+.results-grid tr:nth-child(even) td { background: var(--surface-rowAlt); }
+.results-grid tr:hover td { background: var(--hover-wash); }
+.results-grid tr[aria-selected=true] td { background: var(--selection-band); }
+.results-grid tr[aria-selected=true] td:first-child { box-shadow: inset 3px 0 var(--selection-bar); }
+.results-grid tr:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.result-selection {
+  display: grid; gap: var(--space-3); padding: var(--space-4);
+  background: var(--surface-sunken); border-radius: var(--radius-card);
+}
+.result-summary { justify-content: space-between; font-size: var(--type-size-heading); }
+.result-summary > span:last-child output { color: var(--accent-text); font-family: var(--font-mono); }
+.result-place, .result-filters { flex-wrap: wrap; }
+.result-selection p { color: var(--text-secondary); }
+.result-selection details summary { color: var(--text-link); cursor: pointer; }
+.result-selection .readings { margin-top: var(--space-4); overflow-wrap: anywhere; }
+.result-selection dd { margin-inline-start: var(--space-2); white-space: pre-wrap; }
+.result-save { padding-top: var(--space-4); border-top: 1px solid var(--border-hairline); }
+.csv-action { justify-content: end; overflow-wrap: anywhere; }
+.csv-action .primary { flex-shrink: 0; }
