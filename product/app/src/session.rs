@@ -34,11 +34,17 @@ pub struct RequestKey {
     pub sequence: u64,
 }
 
+struct ActiveRequest {
+    key: RequestKey,
+    // Why: Dropping the receiver wakes only this request's observers. No event payload is queued.
+    _lifetime: tauri::async_runtime::Receiver<std::convert::Infallible>,
+}
+
 struct Open<'a, D> {
     document: Held<History<'a, D>>,
     revision: u64,
     pack_revision: u64,
-    active: Option<RequestKey>,
+    active: Option<ActiveRequest>,
     next_request: u64,
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
@@ -57,6 +63,10 @@ impl<'a, D> Open<'a, D> {
             solved: BTreeMap::new(),
             services: services::State::default(),
         }
+    }
+
+    fn active_key(&self) -> Option<&RequestKey> {
+        self.active.as_ref().map(|active| &active.key)
     }
 
     fn expect(&self, call: &Request, documents: Documents) -> Result<(), String> {
@@ -161,6 +171,8 @@ struct Core<'a, D> {
     jobs: SolveJobRegistry,
     bindings: Bindings,
     picker: Mutex<()>,
+    #[cfg(feature = "native-smoke")]
+    client: std::sync::OnceLock<WindowClient>,
 }
 
 impl<D> Drop for Core<'_, D> {
@@ -173,6 +185,21 @@ pub struct Session<'a, D>(Arc<Core<'a, D>>);
 
 #[cfg(feature = "native-smoke")]
 mod supplied;
+
+#[cfg(feature = "native-smoke")]
+type WindowClient = fn(crate::Desktop, Vec<(String, String)>) -> Result<Vec<Value>, String>;
+
+#[cfg(feature = "native-smoke")]
+impl Session<'static, ()> {
+    pub fn install_scripted_client(&self, client: WindowClient) -> Result<(), String> {
+        self.0.client.set(client).map_err(|_| "A scripted client is already installed".into())
+    }
+
+    pub(crate) fn scripted_turn(&self, calls: Vec<(String, String)>) -> Result<Vec<Value>, String> {
+        let client = self.0.client.get().ok_or("No scripted client in this window")?;
+        client(self.clone(), calls)
+    }
+}
 
 /// A private in-memory copy of acknowledged work, without jobs or active requests.
 pub struct Checkpoint<'a, D> {
@@ -189,6 +216,7 @@ impl<D> Clone for Session<'_, D> {
 pub struct Assistant<'a, D> {
     session: Session<'a, D>,
     key: RequestKey,
+    lifetime: tauri::async_runtime::Sender<std::convert::Infallible>,
 }
 
 impl<'a, D: Document + Serialize> Session<'a, D> {
@@ -270,6 +298,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             jobs,
             bindings,
             picker: Mutex::new(()),
+            #[cfg(feature = "native-smoke")]
+            client: std::sync::OnceLock::new(),
         })))
     }
 
@@ -278,6 +308,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub(crate) fn disconnect(&self) {
+        self.state().active = None;
         let mut events = self.0.events.lock().unwrap();
         events.readers.clear();
         events.window = None;
@@ -345,7 +376,11 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             request: request.to_owned(),
             sequence: state.next_request,
         };
-        state.active = Some(key.clone());
+        let (lifetime, guard) = tauri::async_runtime::channel(1);
+        state.active = Some(ActiveRequest {
+            key: key.clone(),
+            _lifetime: guard,
+        });
         self.0
             .events
             .lock()
@@ -356,6 +391,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         Ok(Assistant {
             session: self.clone(),
             key,
+            lifetime,
         })
     }
 
@@ -365,7 +401,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         key: &RequestKey,
         reason: &str,
     ) -> Result<Value, String> {
-        if open.active.as_ref() != Some(key) || reason.trim().is_empty() {
+        if open.active_key() != Some(key) || reason.trim().is_empty() {
             return Err("The assistant request is no longer active or has no ending reason".into());
         }
         open.active = None;
@@ -463,7 +499,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             return Err("The application is closing".into());
         }
         if let Some(key) = assistant {
-            if open.active.as_ref() != Some(key) || call.request != key.request {
+            if open.active_key() != Some(key) || call.request != key.request {
                 return Err("The call does not belong to the active assistant request".into());
             }
         }
@@ -582,7 +618,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         let changes = match writer {
             Author::Person => editor.apply(writer, &call.request, &raw)?,
             Author::Assistant => {
-                let key = state.active.as_ref().unwrap();
+                let key = &state.active.as_ref().unwrap().key;
                 let scope = RequestScope {
                     session: key.session.clone(),
                     sequence: key.sequence,
@@ -833,9 +869,15 @@ impl<D: Document + Serialize> Assistant<'_, D> {
     pub fn key(&self) -> &RequestKey {
         &self.key
     }
+    /// Wait for this request to end without subscribing to model or result events.
+    pub fn ended(&self) -> impl std::future::Future<Output = ()> + Send + 'static + use<D> {
+        let lifetime = self.lifetime.clone();
+        async move { lifetime.closed().await }
+    }
+
     pub fn tools(&self) -> Result<BTreeMap<String, Value>, String> {
         let state = self.session.state();
-        if state.active.as_ref() != Some(&self.key) || state.close.closing {
+        if state.active_key() != Some(&self.key) || state.close.closing {
             return Err("The request has ended".into());
         }
         Ok(self.session.0.list.descriptions(Layer::Assistant))

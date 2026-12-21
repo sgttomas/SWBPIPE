@@ -82,6 +82,53 @@ fn packet(args: Value) -> String {
 }
 
 #[test]
+fn the_end_signal_belongs_to_one_request_without_subscribing_to_model_events() {
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    let list = Capabilities::installed().unwrap();
+    let s = build(&list, SolveJobRegistry::native().unwrap());
+    let mut cx = Context::from_waker(Waker::noop());
+    let first = s.begin("model", "R").unwrap();
+    let mut stopped = pin!(first.ended());
+    assert!(stopped.as_mut().poll(&mut cx).is_pending());
+    let rename = list.operations.operation("rename_node").unwrap();
+    s.window(&rename.name, &packet(json!({"target":"tip","values":{"name":"Outlet"}}))).unwrap();
+    assert_eq!(s.current().0, 3);
+    assert!(s.0.events.lock().unwrap().readers.is_empty());
+    assert!(stopped.as_mut().poll(&mut cx).is_pending());
+    let stop = packet(json!(first.key()));
+    s.window("stop_request", &stop).unwrap();
+
+    let next = s.begin("model", "R").unwrap();
+    let mut finished = pin!(next.ended());
+    assert!(stopped.as_mut().poll(&mut cx).is_ready());
+    assert!(pin!(first.ended()).as_mut().poll(&mut cx).is_ready());
+    assert!(s.window("stop_request", &stop).is_err());
+    assert!(next.end(" ").is_err());
+    assert!(finished.as_mut().poll(&mut cx).is_pending());
+    next.end("Completed").unwrap();
+    assert!(finished.as_mut().poll(&mut cx).is_ready());
+
+    let current = s.begin("model", "R").unwrap();
+    let mut replaced = pin!(current.ended());
+    let open = request(json!({}), 3).to_string();
+    s.window_with_dialog("open_model", &open, &|_| Ok(None)).unwrap();
+    assert!(replaced.as_mut().poll(&mut cx).is_pending());
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    s.window_with_dialog("open_model", &open, &|_| Ok(Some(file.clone()))).unwrap();
+    assert!(replaced.as_mut().poll(&mut cx).is_ready());
+    assert!(current.tools().is_err());
+    let last = s.begin("model", "R").unwrap();
+    let mut closed = pin!(last.ended());
+    assert!(closed.as_mut().poll(&mut cx).is_pending());
+    s.disconnect();
+    assert!(closed.as_mut().poll(&mut cx).is_ready());
+    assert!(last.tools().is_err());
+}
+
+#[test]
 fn publication_keeps_component_provenance_and_refuses_a_short_grant_and_nonfinite_values() {
     use crate::publication;
     use swbpipe_case_solving::{ComponentBody, PreviewSolverMode, solve_straight_model};

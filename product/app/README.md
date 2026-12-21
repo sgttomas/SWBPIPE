@@ -54,6 +54,13 @@ the start event, including its sequence. A delayed stop cannot end a
 later request with reused names. Completed edits remain in the model.
 For an ordinary finish, give the handle's `end` method the reason.
 
+A host that needs to retire a request's endpoint can await
+`handle.ended()`. The signal stays bound to that request through edits,
+even if the next request reuses its name. Stop, an ordinary finish,
+model replacement and application disconnect resolve it. Cancelling
+the file chooser leaves the current request active. The signal carries
+no model data. The window still receives the normal events and reasons.
+
 ## Undo a change or a request
 
 Keep the `step` number returned by an edit or batch. Both callers can
@@ -220,13 +227,20 @@ cargo fetch --locked --manifest-path product/Cargo.toml
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app
 cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-app --all-features --all-targets
 python3 -B -m unittest product.checks.native_history product.checks.native_examples
+python3 -B -m unittest product.checks.result_window
 ```
 
-The default executable excludes the window driver. The explicit test
-build drives isolated WebKit launches with invented records and a
-scripted assistant. Its temporary bridge exercises the native tool
-layer without a provider, a provider key or an external assistant
-endpoint. To see which changes have a successful solve immediately
+The default executable excludes the window driver. The app's startup
+test drives the person's commands in isolated WebKit windows. It checks
+that a tool call fails when the desktop has no assistant host.
+
+The result-window check builds the assistant tools' `tool_window`
+example with the same test feature. Its scripted client sends calls
+through the Engine endpoint on the window's own session. It checks
+edits, file refusals, grouped undo, a solve and reads of the prior
+result after another edit. No provider or provider key is needed.
+
+To see which changes have a successful solve immediately
 before the edit, run the result-currency test with `-- --nocapture`.
 It reports missing solver mappings and incomplete mechanics separately.
 

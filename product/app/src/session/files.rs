@@ -75,7 +75,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 let mut events = self.0.events.lock().unwrap();
                 if let Some(active) = state.active.take() {
                     events.send(value(Event::Ended {
-                        key: &active,
+                        key: &active.key,
                         reason: "Opened another model",
                     }));
                 }
