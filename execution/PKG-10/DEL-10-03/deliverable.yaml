@@ -221,9 +221,10 @@ needs:
     when: Checking the entered cantilever with PKG-10 in phase 2
     condition: >-
       Open the invented properties-only fixture in the real window.
-      Show material, section, corrosion allowance, pressure treatment and
-      signed up axis. No geometry, restraint, case or load is supplied.
-      None of these properties defaults into a new model (section 16).
+      Show material, section, corrosion allowance, pressure treatment,
+      shear model and signed up axis. No geometry, restraint, case or load
+      is supplied. None of these properties defaults into a new model
+      (section 16).
   - from: DEL-07-01
     condition: >-
       IF-04 retains component meaning, operation, factors, governing sources
