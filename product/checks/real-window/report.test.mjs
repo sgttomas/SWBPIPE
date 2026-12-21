@@ -353,3 +353,85 @@ test("CSV coverage needs the filtered table and the save receipts in both unit s
     assert.ok(save.items.some(item => item.item === "SOW-154"));
   }
 });
+
+test("the product declarations alone prove nothing", () => {
+  const declared = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const none = report({ ...real, coverage: declared.items, results: { ...results([]), window: "product" } });
+  assert.deepEqual(none.unproved.map(row => row.id), [...realIds]);
+  assert.deepEqual(none.coverageProblems, []);
+});
+
+test("dropping any required reading leaves its own carry or trace incomplete", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const prd = real.prd.filter(row => row.id === "REQ-090");
+  const coverage = { "SOW-025": items["SOW-025"], "SOW-026": items["SOW-026"] };
+  const samples = Object.entries(coverage).flatMap(([item, declaration]) =>
+    Object.entries(declaration.parts).flatMap(([part, labels]) => labels.map(label =>
+      step("REQ-090", { item, part }, "DEL-10-02", observation(label, "sample")))));
+  const gaps = steps => check(steps, { ...real, prd, coverage }).unproved;
+  assert.deepEqual(gaps(samples), []);
+  for (const omitted of samples) {
+    const [{ item, part }] = omitted.items;
+    const remaining = samples.filter(row => row !== omitted);
+    assert.deepEqual(gaps(remaining), [{ ...prd[0], missing: [{ item, reason: "missing clauses", missingParts: [part] }] }]);
+  }
+});
+
+test("every connection and support reading matters and layout alone leaves drawing and result gaps", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  for (const [id, supplied, other] of [
+    ["REQ-001", ["SOW-004", "SOW-005", "SOW-006", "SOW-007", "SOW-008", "SOW-009", "SOW-010"], []],
+    ["REQ-006", ["SOW-018"], ["SOW-019", "SOW-020", "SOW-021"]],
+    ["REQ-044", ["SOW-007"], ["SOW-105", "SOW-106", "SOW-107", "SOW-116"]],
+  ]) {
+    const requirement = real.prd.find(row => row.id === id);
+    const samples = supplied.flatMap(item => Object.entries(items[item].parts).flatMap(([part, labels]) =>
+      labels.map(label => step(id, { item, part }, "DEL-10-02", observation(label, "sample")))));
+    const coverage = Object.fromEntries(supplied.map(item => [item, items[item]]));
+    const gaps = steps => {
+      const result = check(steps, { ...real, prd: [requirement], coverage });
+      assert.deepEqual(result.coverageProblems, []);
+      return result.unproved;
+    };
+    const missing = other.map(item => ({ item, reason: "no step" }));
+    assert.deepEqual(gaps(samples), missing.length ? [{ ...requirement, missing }] : []);
+    for (const omitted of samples) {
+      const [{ item, part }] = omitted.items;
+      const gap = { item, reason: "missing clauses", missingParts: [part] };
+      assert.deepEqual(gaps(samples.filter(row => row !== omitted)), [{ ...requirement, missing: [gap, ...missing] }]);
+    }
+  }
+});
+
+test("the recorded number and offsets, the traced field and the stored carries need observations of their own", () => {
+  const { items } = JSON.parse(readFileSync(new URL("./coverage.json", import.meta.url), "utf8"));
+  const parts = id => items[id].parts;
+  const columns = parts("SOW-018");
+  assert.equal(Object.keys(columns).length, 12);
+  for (const [name, required] of Object.entries(columns)) {
+    const read = name === "Change the proposed number" ? ["Last element"] : ["ΔX (m)", "ΔY (m)", "ΔZ (m)"];
+    for (const label of [...read, "Inspected element", "Stored end number"]) {
+      assert.ok(required.includes(label), name + " " + label);
+    }
+  }
+  assert.ok(parts("SOW-005").Tee.includes("Stored branch node"));
+  const carried = parts("SOW-025");
+  for (const phase of ["Entered on r2", "Offered from r2", "Pressure changed on r3", "Offered from the entered r3"]) {
+    assert.ok(carried[phase].includes("Revision"), phase);
+  }
+  for (const row of ["r3", "r4"]) {
+    const stored = carried["Stored on " + row];
+    assert.ok(stored.includes("Inspected element"));
+    for (const label of carried["Entered on r1"]) {
+      if (label !== "Last element" && !label.endsWith(" source")) assert.ok(stored.includes(label), row + " " + label);
+    }
+  }
+  const traces = parts("SOW-026");
+  for (const [part, labels] of Object.entries(traces)) {
+    if (!part.startsWith("Save ") && !part.startsWith("Reopen ")) {
+      assert.deepEqual(labels, ["Inspected element", "Traced field", "Carried into"], part);
+    }
+    if (part.includes(" · Hot ")) assert.deepEqual(traces[part.replace(" · Hot ", " · Cold ")], labels);
+  }
+  assert.ok(traces["Material across the expansion joint"] && carried["Across the expansion joint"]);
+});

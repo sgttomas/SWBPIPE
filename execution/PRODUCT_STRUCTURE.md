@@ -102,7 +102,7 @@ its build unit, which marks it built.
 | MOD-21 | Assistant tools | `product/crates/assistant-tools/` | planned |
 | MOD-22 | Assistant host | `product/crates/assistant-host/` | planned |
 | MOD-23 | 3D view | `product/window/view3d/` | planned |
-| MOD-24 | Tables | `product/window/tables/` | planned |
+| MOD-24 | Tables | `product/window/tables/` | built |
 | MOD-25 | Window shell | `product/window/shell/` | built |
 
 - DEL-03-01 populates the solver kernel and loads in their own roots.

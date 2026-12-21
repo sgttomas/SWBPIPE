@@ -1,172 +1,158 @@
-// Model document 0.9.0 S3b (DEL-02-01 Work `model-document-0.9.0.md` §4.1; DEL-07-02 Work
-// `run-sheet-entry.md` §1.2, §2.1, §3.3): the run sheet's Condition set column. The basis is
-// the committed run-sheet fixture with two sets created and assigned through the wasm
-// engine's own operations (no document is authored here); each built batch is applied by
-// the engine.
-import { describe, expect, it } from "vitest";
-import fixtureJson from "../../../../../../fixtures/model_operations/run_sheet_authoring.json";
-import { canonicalJsonString, computeModelHash } from "../../../services/hashService";
-import { applyModelOperation } from "../../../services/operationService";
-import { applyOperationBatch, type OperationBatch } from "../../../services/operationBatchService";
-import type { ConditionSet, EditorOperationIntent, PreviewModel } from "../../../types";
-import { cornerContext } from "../../bend-authoring/BendAuthoringForms";
-import { assignConditionSetIntent, createConditionSetIntent } from "../../condition-sets/conditionSetIntents";
-import { buildRunSheetBatch } from "./runSheetBatch";
-import {
-  DEFAULT_NUMBERING, MESSAGES, assignRowNumber, initialIdState, modelIds, resolveRunSheet, resolveRunSheetWithEngine,
-  type ResolvedRunSheet, type RunSheetIdState, type RunSheetInput, type RunSheetRowInput,
-} from "./runSheetModel";
-import { SHEET_COLUMNS, cellView, effectiveText } from "./runSheetView";
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {cell,columns,offers,reached} from "./runSheetLedger.js";
+import {buildRunSheetBatch} from "./runSheetBatch.js";
+import {row,pipe,node,fields,q,proposed,model,trial} from "./test/trial.js";
 
-const fixture = fixtureJson as unknown as { basis_model: PreviewModel };
-const SOURCE = "invented S3b run-sheet input";
-const set = (id: string): ConditionSet => ({ id, provenance: SOURCE, installation_temperature: { value: 20, unit: "degC" }, conditions: [{ key: "OPE1", temperature: { value: 150, unit: "degC" } }] });
-
-async function applyOne(model: PreviewModel, intent: EditorOperationIntent): Promise<PreviewModel> {
-  const outcome = await applyModelOperation(model, intent, await computeModelHash(model));
-  expect(outcome.diagnostics.filter((item) => item.severity === "blocking")).toEqual([]);
-  return outcome.applied_model as PreviewModel;
-}
-/** The fixture basis with sets cs:a and cs:b; pipe:AB and pipe:BC carry cs:a and pipe:CD carries cs:b. */
-async function basisWithSets(): Promise<PreviewModel> {
-  let model = JSON.parse(JSON.stringify(fixture.basis_model)) as PreviewModel;
-  model = await applyOne(model, createConditionSetIntent(set("cs:a")));
-  model = await applyOne(model, createConditionSetIntent(set("cs:b")));
-  for (const [pipe, id] of [["pipe:AB", "cs:a"], ["pipe:BC", "cs:a"], ["pipe:CD", "cs:b"]]) {
-    model = await applyOne(model, await assignConditionSetIntent(canonicalJsonString, model.pipe_segments.find((item) => item.id === pipe)!, id));
-  }
-  return model;
-}
-function idStateFor(input: RunSheetInput, model: PreviewModel): RunSheetIdState {
-  const taken = new Set(modelIds(model));
-  return input.rows.reduce((state, row) => assignRowNumber(state, DEFAULT_NUMBERING, row.key, taken), initialIdState(DEFAULT_NUMBERING));
-}
-const sheet = (rows: RunSheetRowInput[]): RunSheetInput => ({ sheetKey: "cs", batchSeq: 1, source: SOURCE, rows });
-const resolveSync = (input: RunSheetInput, model: PreviewModel) => resolveRunSheet(input, { model, idState: idStateFor(input, model) });
-async function resolveWithEngine(input: RunSheetInput, model: PreviewModel): Promise<ResolvedRunSheet> {
-  return (await resolveRunSheetWithEngine(input, { model, idState: idStateFor(input, model) })).resolved;
-}
-const ELEMENT = { od: "0.1143", wall: "0.00602", material: "material:steel", orientation: "0 0 1" };
-const startE: RunSheetRowInput = { key: "r1", kind: "F", node: "node:E" };
-const BEND = { bendRadius: "0.5", k: "1.5", kSource: "invented k (user entry)" };
-
-describe("Condition set column: inheritance (§4.1, run-sheet §2.1–§2.4)", () => {
-  it("inherits like Material; `-` means absent, ends inheritance, and the absence inherits", async () => {
-    const model = await basisWithSets();
-    const resolved = resolveSync(sheet([startE,
-      { key: "r2", dx: "2", ...ELEMENT, conditionSet: "cs:a" },
-      { key: "r3", dy: "2" },
-      { key: "r4", dx: "2", conditionSet: "-" },
-      { key: "r5", dy: "2" },
-      { key: "r6", dx: "2", conditionSet: "cs:b" },
-    ]), model);
-    const cells = resolved.rows.map((row) => row.cells.conditionSet);
-    expect(cells[1]).toEqual({ value: "cs:a", origin: { kind: "entered" } });
-    expect(cells[2]).toEqual({ value: "cs:a", origin: { kind: "inherited", row: 2 } });
-    expect(cells[3]).toEqual({ absent: true, origin: { kind: "entered" } });
-    expect(cells[4]).toEqual({ absent: true, origin: { kind: "inherited", row: 4 } });
-    expect(cells[5]).toEqual({ value: "cs:b", origin: { kind: "entered" } });
-    expect(resolved.rows.flatMap((row) => row.refusals)).toEqual([]);
-  });
-
-  it("an F row from a stored node inherits only when every meeting pipe carries the same set", async () => {
-    const model = await basisWithSets();
-    const agreeing = resolveSync(sheet([{ key: "r1", kind: "F", node: "node:B" }, { key: "r2", dz: "2" }]), model);
-    expect(agreeing.rows[0].cells.conditionSet).toEqual({ value: "cs:a", origin: { kind: "stored", pipe: "pipe:AB" } });
-    expect(agreeing.rows[1].cells.conditionSet).toEqual({ value: "cs:a", origin: { kind: "stored", pipe: "pipe:AB" } });
-    const disagreeing = resolveSync(sheet([{ key: "r1", kind: "F", node: "node:C" }]), model);
-    expect(disagreeing.rows[0].cells.conditionSet).toEqual({ origin: { kind: "blank" } });
-    const none = resolveSync(sheet([startE]), model);
-    expect(none.rows[0].cells.conditionSet).toEqual({ origin: { kind: "blank" } });
-  });
-
-  it("an id that names no set of the model is refused by name in the Condition set column", async () => {
-    const model = await basisWithSets();
-    const resolved = resolveSync(sheet([startE, { key: "r2", dx: "2", ...ELEMENT, conditionSet: "cs:absent" }]), model);
-    expect(resolved.rows[1].refusals).toContainEqual({ rule: "condition-set", column: "Condition set", message: MESSAGES.unknownConditionSet("cs:absent") });
-    expect(resolved.queueable).toBe(false);
-  });
-
-  it("shows origin and absence in the cell, and Fill down copies the effective value", async () => {
-    const model = await basisWithSets();
-    const resolved = resolveSync(sheet([startE, { key: "r2", dx: "2", ...ELEMENT, conditionSet: "cs:a" }, { key: "r3", dy: "2" }, { key: "r4", dx: "2", conditionSet: "-" }]), model);
-    const column = SHEET_COLUMNS.find((item) => item.key === "conditionSet")!;
-    expect(column.label).toBe("Condition set");
-    const view = { resolved } as never;
-    const viewRow = (index: number) => ({ resolved: resolved.rows[index], values: {}, refusals: resolved.rows[index].refusals, status: "draft" }) as never;
-    expect(cellView(view, viewRow(2), column, () => "")).toMatchObject({ text: "cs:a", muted: true, origin: "inherited from row 2" });
-    expect(cellView(view, viewRow(3), column, () => "")).toMatchObject({ text: "—", origin: "absent" });
-    expect(effectiveText(resolved.rows[2], "conditionSet", "")).toBe("cs:a");
-    expect(effectiveText(resolved.rows[3], "conditionSet", "")).toBe("-");
-  });
+test("an entry carries the actual values of each condition independently from the row ending at the node", async()=>{
+  const up=pipe("left","a","b"), down=pipe("right","b","c");
+  const rows=[node("a"),node("b"),node("c"),up,down,row("condition","hot"),row("condition","cold"),
+    row("operating_values","h",{condition:"hot",element:"left",temperature:q(24,"degC"),
+      pressure:q(17,"bar"),contents_name:"water",contents_density:q(1001,"kg/m^3")}),
+    row("operating_values","c1",{element:"left",condition:"cold",pressure:q(12,"psi")}),
+    row("operating_values","h2",{condition:"hot",element:"right",temperature:q(59,"degC")})];
+  const above=offers(rows,"b");
+  assert.equal(cell({},above,"hot.temperature").text,"24 degC");
+  assert.deepEqual(cell({},above,"cold.pressure"),{text:"12 psi",mark:"Carried from c1"});
+  assert.deepEqual(cell({"cold.pressure":""},above,"cold.pressure"),{text:"",mark:"Cleared"});
+  assert.deepEqual(cell({"hot.pressure":"17 bar"},above,"hot.pressure"),{text:"17 bar",mark:"Entered"});
+  assert.deepEqual(cell({},above,"cold.contents_name"),{text:"",mark:""});
+  const data=model(rows);
+  const {changes}=await buildRunSheetBatch(trial().host,data,{...proposed,from:"b",
+    "hot.temperature":"308 K","hot.pressure":"","hot.contents_name":"process water"});
+  const [hot,cold]=changes.slice(2);
+  assert.deepEqual(hot.arguments,{target:"segment.hot",position:rows.length+2,values:{element:"segment",condition:"hot",
+    temperature:q(308,"K"),contents_name:"process water"},carried:["contents_density"]});
+  assert.equal(hot.operation,"loading");
+  assert.deepEqual(cold.arguments,{target:"segment.cold",position:rows.length+3,values:{element:"segment",condition:"cold"},
+    carried:["pressure"]});
 });
 
-describe("Condition set column: emission, bends and the record projection (§4.1, run-sheet §3.3)", () => {
-  it("emits one assign_condition_set after connect_pipe_run and assign_section, only where the effective value is present", async () => {
-    const model = await basisWithSets();
-    const input = sheet([startE,
-      { key: "r2", dx: "2", section: "section:sch-a", material: "material:steel", orientation: "0 0 1", conditionSet: "cs:a" },
-      { key: "r3", dy: "2", conditionSet: "-" },
-      { key: "r4", dx: "2" },
-    ]);
-    const resolved = await resolveWithEngine(input, model);
-    expect(resolved.queueable).toBe(true);
-    const build = await buildRunSheetBatch(resolved);
-    const kinds = (rowKey: string) => build.batch.operations.filter((op) => op.operation_id.startsWith(`op:run-sheet:${rowKey}:`)).map((op) => op.change.change_kind);
-    expect(kinds("r2")).toEqual(["create_node", "connect_pipe_run", "assign_section", "assign_condition_set"]);
-    expect(kinds("r3")).toEqual(["create_node", "connect_pipe_run", "assign_section"]);
-    expect(kinds("r4")).toEqual(["create_node", "connect_pipe_run", "assign_section"]);
-    const assign = build.batch.operations.find((op) => op.change.change_kind === "assign_condition_set")!;
-    expect(assign.target).toEqual({ object_type: "Element", ref: resolved.rows[1].ids.pipe });
-    expect(assign.change).toMatchObject({ field_path: "condition_set_ref", before: "not_present", after: JSON.stringify({ condition_set_ref: "cs:a" }), unit: "none", dimension: "dimensionless" });
-    // connect_pipe_run's payload is unchanged: it never carries condition_set_ref.
-    for (const op of build.batch.operations.filter((item) => item.change.change_kind === "connect_pipe_run")) expect(JSON.parse(op.change.after)).not.toHaveProperty("condition_set_ref");
+test("a root offers only matching quantities with identical units and signed bits on every incident element",()=>{
+  const a=pipe("one","a","b");
+  const b=row("tee","two",{branch_node:"a",section:"S",material:"M"});
+  const c=row("olet","three",{run_node:"a",section:"S",material:"M"});
+  const key="lining_density";
+  a.fields[key]={entered:fields(q(-0,"kg/m^3"))};
+  b.fields[key]={entered:fields(q(0,"kg/m^3"))};
+  assert.ok(!offers([a,b],"a").has(key));
+  b.fields[key]={entered:fields(q(-0,"lb/ft^3"))};
+  assert.ok(!offers([a,b],"a").has(key));
+  b.fields[key]=a.fields[key];
+  assert.equal(offers([a,b],"a").get(key)?.record,"one");
+  c.fields.section={entered:fields("different")};
+  assert.deepEqual([...offers([a,b,c],"a").keys()],["material"]);
+  assert.equal(offers([a,b,c],"unknown").size,0);
+  assert.equal(offers([a],"").size,0);
+  a.fields.material={entered:fields("M",undefined,undefined,true)};
+  assert.deepEqual(cell({},offers([a],"b"),"material"),{text:"M",mark:"Carried from one · assistant, pending"});
+});
 
-    const outcome = await applyOperationBatch(model, build.batch, await computeModelHash(model));
-    expect(outcome.validation.application_status, JSON.stringify(outcome.diagnostics)).toBe("applied_to_session_model");
-    const stored = (id: string) => outcome.applied_model!.pipe_segments.find((pipe) => pipe.id === id)!;
-    expect(stored(resolved.rows[1].ids.pipe!).condition_set_ref).toBe("cs:a");
-    expect(stored(resolved.rows[2].ids.pipe!)).not.toHaveProperty("condition_set_ref");
-    expect(stored(resolved.rows[3].ids.pipe!)).not.toHaveProperty("condition_set_ref");
-    // The projection holds exactly the pipe records the engine stored.
-    for (const row of resolved.rows.slice(1)) expect(build.projection.pipe_segments.find((pipe) => pipe.id === row.ids.pipe)).toEqual(stored(row.ids.pipe!));
-  });
+test("trace a value by its native source chain without including equal typed values or following cycles twice",()=>{
+  const rows=Array.from({length:8},(_,index)=>pipe("p"+index,"n"+index,"n"+(index+1)));
+  for(const i of [1,2,4,5,7])rows[i].fields.material={entered:fields("M","p"+(i-1),"material")};
+  rows[0].fields.material={entered:fields("M","p2","material")};
+  const material=columns(rows).find(c=>c.key==="material")!;
+  assert.deepEqual([...reached(rows,rows[0],material)],["p1","p2"]);
+  assert.deepEqual([...reached(rows,rows[3],material)],["p4","p5"]);
+  assert.deepEqual([...reached(rows,rows[6],material)],["p7"]);
+  const state=row("condition","warm");
+  const pressure=columns([state]).find(c=>c.field==="pressure")!;
+  assert.equal(reached(rows,rows[0],pressure).size,0);
+  rows.push(state,row("operating_values","a",{condition:"warm",element:"p4",pressure:q(2,"bar")}));
+  const ref=row("operating_values","b",{condition:"warm",element:"p5"});
+  ref.fields.pressure={entered:fields(q(2,"bar"),"a","pressure")};
+  rows.push(ref);
+  assert.deepEqual([...reached(rows,rows[4],pressure)],["p5"]);
+});
 
-  it("a bend row and its next run row need the same effective set, or none on both", async () => {
-    const model = await basisWithSets();
-    const refused = resolveSync(sheet([startE, { key: "r2", kind: "B", dx: "3", ...ELEMENT, ...BEND, conditionSet: "cs:a" }, { key: "r3", dy: "3", conditionSet: "-" }]), model);
-    expect(refused.rows[1].refusals).toContainEqual({ rule: "bend", message: MESSAGES.bendConditionSetMismatch(3) });
-    const other = resolveSync(sheet([startE, { key: "r2", kind: "B", dx: "3", ...ELEMENT, ...BEND, conditionSet: "cs:a" }, { key: "r3", dy: "3", conditionSet: "cs:b" }]), model);
-    expect(other.rows[1].refusals).toContainEqual({ rule: "bend", message: MESSAGES.bendConditionSetMismatch(3) });
-    const absentAndBlank = resolveSync(sheet([startE, { key: "r2", kind: "B", dx: "3", ...ELEMENT, ...BEND, conditionSet: "-" }, { key: "r3", dy: "3", conditionSet: "" }]), model);
-    expect(absentAndBlank.rows[1].refusals.filter((item) => item.rule === "bend")).toEqual([]);
-  });
+test("a condition belongs to its element and a root cannot offer a value missing from any connection",()=>{
+  const first=pipe("left","root","end");
+  const second=pipe("right","root","other");
+  const one=row("operating_values","left.warm",{element:"left",condition:"warm",pressure:q(3,"bar")});
+  const other=row("operating_values","right.warm",{element:"right",condition:"warm",pressure:q(3,"bar")});
+  const data=[row("condition","warm"),row("condition","cold"),first,second];
+  for (const record of [one,other]) {
+    assert.equal(offers([...data,record],"root").has("warm.pressure"),false);
+  }
+  assert.equal(offers([...data,one,other],"root").get("warm.pressure")?.record,"left.warm");
+  first.fields.coating_thickness={entered:fields(q(1,"mm"))};
+  second.fields.coating_thickness={entered:fields("1 mm")};
+  assert.equal(offers(data,"root").has("coating_thickness"),false);
+});
 
-  it("projects condition_set_ref into the pipe records a later bend's before context holds, and the engine applies the chain", async () => {
-    const model = await basisWithSets();
-    const input = sheet([startE,
-      { key: "r2", kind: "B", dx: "3", ...ELEMENT, ...BEND, conditionSet: "cs:a" },
-      { key: "r3", kind: "B", dy: "3", k: "1.5", kSource: "invented k (user entry)" },
-      { key: "r4", dz: "3", orientation: "1 0 0" },
-    ]);
-    const resolved = await resolveWithEngine(input, model);
-    expect(resolved.rows.flatMap((row) => row.refusals)).toEqual([]);
-    const build = await buildRunSheetBatch(resolved);
-    const operations = build.batch.operations;
-    const inserts = operations.map((op, index) => [op, index] as const).filter(([op]) => op.change.change_kind === "insert_bend_at_corner");
-    expect(inserts).toHaveLength(2);
-    for (const [op, index] of inserts) {
-      // Each bend's before context names its straights' condition_set_ref, as the engine holds them.
-      expect(op.change.before).toContain('"condition_set_ref":"cs:a"');
-      const prefix = await applyOperationBatch(model, { batch_id: `batch:prefix-${index}`, operations: operations.slice(0, index) } as OperationBatch, await computeModelHash(model));
-      expect(prefix.applied_model, JSON.stringify(prefix.diagnostics)).not.toBeNull();
-      expect(op.change.before).toBe(await canonicalJsonString(cornerContext(prefix.applied_model!, op.target.ref)));
-    }
-    const outcome = await applyOperationBatch(model, build.batch, await computeModelHash(model));
-    expect(outcome.validation.application_status, JSON.stringify(outcome.diagnostics)).toBe("applied_to_session_model");
-    const created = outcome.applied_model!.pipe_segments.filter((pipe) => !model.pipe_segments.some((item) => item.id === pipe.id));
-    // Every created pipe, the arcs included (the bend carries its straights' set), carries cs:a.
-    expect(created.length).toBe(5);
-    expect(created.map((pipe) => pipe.condition_set_ref)).toEqual(created.map(() => "cs:a"));
+test("tracing follows the field identity and the carried origin through every actual branch",()=>{
+  const source=pipe("supplied","A","B");
+  const list=[source];
+  for(const [kind,field] of [["carried","material"],["carried","section"],["imported","material"]]) {
+    const child=pipe(kind+field,"B","C");
+    child.fields.material={entered:{value:"M",source:{author:"person",pending:false,origin:{
+      kind,record:source.id,field,
+    }}}};
+    list.push(child);
+  }
+  assert.deepEqual([...reached(list,source,columns(list)[0])],["carriedmaterial"]);
+});
+
+test("the complete set of thermal, pressure, contents and layer columns keeps units and sources",async()=>{
+  const first=pipe("first","a","b");
+  const values: Record<string, ReturnType<typeof q> | boolean>={
+    installation_temperature:q(293,"K"),exposed_to_wind:false,
+    insulation_thickness:q(12,"mm"),insulation_density:q(55,"kg/m^3"),
+    lining_thickness:q(1,"mm"),lining_density:q(905,"kg/m^3"),
+    coating_thickness:q(2,"mm"),coating_density:q(830,"kg/m^3"),
+  };
+  for(const [key,v] of Object.entries(values))first.fields[key]={entered:fields(v)};
+  const data=[node("a"),node("b"),first,row("condition","H"),row("operating_values","first.H",
+    {element:"first",condition:"H",temperature:q(120,"degC"),pressure:q(1.5,"MPa"),contents_name:"Water",
+      contents_density:q(950,"kg/m^3")})];
+  const labels=columns(data).map(c=>[c.label,c.key,c.field,c.condition,c.quantity,c.choices]);
+  const expected:[string,string,string,string|undefined,boolean|undefined,string[]|undefined][]=[
+    ["Material","material","material",undefined,undefined,[]],["Section","section","section",undefined,undefined,[]],
+    ["Installation temperature","installation_temperature","installation_temperature",undefined,true,undefined],
+    ["Wind exposure","exposed_to_wind","exposed_to_wind",undefined,undefined,["true","false"]],
+  ];
+  for(const label of ["Insulation thickness","Insulation density","Lining thickness","Lining density","Coating thickness","Coating density"]) {
+    const name=label.toLowerCase().replace(" ","_");
+    expected.push([label,name,name,undefined,true,undefined]);
+  }
+  for(const [key,label] of [["temperature","Temperature"],["pressure","Pressure"],["contents_name","Contents"],["contents_density","Contents density"]]){
+    expected.push([label+" · H","H."+key,key,"H",key!=="contents_name",undefined]);
+  }
+  assert.deepEqual(labels,expected);
+  const offered=offers(data,"b");
+  assert.deepEqual(cell({},offered,"installation_temperature"),{text:"293 K",mark:"Carried from first"});
+  assert.deepEqual(cell({},offered,"exposed_to_wind"),{text:"false",mark:"Carried from first"});
+  assert.deepEqual(cell({},offered,"H.temperature"),{text:"120 degC",mark:"Carried from first.H"});
+  const input={...proposed,from:"b"};
+  const {changes}=await buildRunSheetBatch(trial().host,model(data),input);
+  assert.deepEqual(changes[1].arguments.carried,Object.keys(values));
+  assert.deepEqual(changes[2].arguments.carried,["temperature","pressure","contents_name","contents_density"]);
+});
+
+test("the active expansion joint carries into the next row without exposing its replaced pipe", async()=>{
+  const first=pipe("supply","root","a");
+  const span=pipe("hidden","a","b");
+  const joint=row("expansion_joint","joint",{replaces_span:"hidden",from_node:"a",to_node:"b",
+    section:"S",material:"M",exposed_to_wind:false,insulation_thickness:q(7,"mm")});
+  for (const member of [span,joint]) member.fields.material={entered:fields("M","supply","material")};
+  const warm=row("operating_values","joint.warm",{condition:"warm",element:"joint",pressure:q(3,"bar")});
+  const children=pipe("after","b","c");
+  children.fields.material={entered:fields("M","joint","material")};
+  const data=[node("a"),node("b"),node("c"),row("condition","warm"),first,span,joint,warm,children];
+  const next=offers(data,"b");
+  assert.deepEqual(cell({},next,"material"),{text:"M",mark:"Carried from joint"});
+  assert.deepEqual(cell({},next,"exposed_to_wind"),{text:"false",mark:"Carried from joint"});
+  assert.deepEqual(cell({},next,"insulation_thickness"),{text:"7 mm",mark:"Carried from joint"});
+  assert.deepEqual(cell({},next,"warm.pressure"),{text:"3 bar",mark:"Carried from joint.warm"});
+  assert.deepEqual([...reached(data,first,columns(data)[0])],["joint","after"]);
+  const {changes}=await buildRunSheetBatch(trial().host,model(data),{
+    ...proposed,from:"b",nodeId:"tail",pipeId:"branch",
   });
+  assert.deepEqual(changes[1].arguments.carried,["exposed_to_wind","insulation_thickness"]);
+  assert.deepEqual(changes[2].arguments.carried,["pressure"]);
+  const other=pipe("other","root","b");
+  other.fields.material={entered:fields("M2")};
+  assert.equal(offers([...data,other],"b").has("material"),false);
+  assert.equal(offers([...data,other],"b").has("insulation_thickness"),false);
 });

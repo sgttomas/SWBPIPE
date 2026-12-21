@@ -42,7 +42,12 @@ needs:
       records the person as its author and "carried from the row above" for
       exactly the carried values and "entered" for the typed ones, the same
       origins as the values hold (this piece's REQ-007, REQ-010, AC-008,
-      AC-011, VER-006).
+      AC-011, VER-006). When a joint replaces a span, the joint supplies
+      the preceding row and its condition assignments. The underlying pipe
+      remains in the model without becoming a second source for that row.
+      For the single pipe offset in DEL-10-03/VER-003, IF-08 applies the
+      corresponding node coordinates together at the expected revision.
+      The table defines no block operation or choice of a range.
   - from: DEL-10-01
     condition: >-
       The native side holding the open model with its revision number, the
@@ -82,7 +87,10 @@ needs:
       tables, arranging the layout table in the real window
       (`Deliverables.csv`, DEL-10-06; DEL-10-06: REQ-001, AC-001). This
       piece's real-window checks run the layout table in that window
-      (REQ-015, AC-001 to AC-011, AC-013). It does not stop this piece
+      (REQ-015, AC-001 to AC-011, AC-013). DEL-10-06 mounts the table in
+      MOD-25, passes the revision and selection keys, and checks the
+      opening window and shell extensions. DEL-10-02 supplies the rows
+      and controls in MOD-24. It does not stop this piece
       starting; those checks cannot pass until the shell has landed.
       DEL-10-06 rests on this piece for the layout table its VER-001
       arranges, and this piece rests on DEL-10-06 for the shell its

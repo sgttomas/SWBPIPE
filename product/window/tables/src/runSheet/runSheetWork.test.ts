@@ -1,84 +1,58 @@
-import { describe, expect, it } from "vitest";
-import { applySessionEvent, initialRunSheetState, reconcileRunSheet, runSheetWork, type RunSheetState } from "./runSheetLedger";
-import { setCell } from "./runSheetView";
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {trial,model,proposed} from "./test/trial.js";
+import {commitRow} from "./runSheetBatch.js";
 
-// What the unsaved-changes guard counts on the run sheet (DEL-07-11 REQ-006): every piece of
-// entered work that is neither queued nor in the model, whatever layer holds it.
+test("every required field must be set before submission and no partial edit is sent",async()=>{
+  const t=trial();
+  for(const key of ["kind","startId","startx","starty","startz","startunit","dx","dy","dz","dunit","orientation",
+    "pipeId","nodeId","number"]) {
+    await assert.rejects(commitRow(t.host,model(),{...proposed,[key]:""},false),/Enter/);
+  }
+  await assert.rejects(commitRow(t.host,model(),{...proposed,kind:"unknown"},false),/Unknown element/);
+  await assert.rejects(commitRow(t.host,model(),{...proposed,orientation:"0 1"},false),/three direction/);
+  t.offered.set("also",t.offered.get("place")!);
+  await assert.rejects(commitRow(t.host,model(),proposed,false),{message:"Cannot identify a creation command for node."});
+  t.offered.delete("also");
+  t.offered.delete("connect");
+  await assert.rejects(commitRow(t.host,model(),proposed,false),/creation command for pipe/);
+  assert.equal(t.calls.filter(call=>call.name==="apply_changes").length,0);
+});
 
-const none = () => undefined;
-const work = (state: RunSheetState, editing: Parameters<typeof runSheetWork>[2] = null) => runSheetWork(state, reconcileRunSheet(state, none), editing);
+test("a refusal names the blank field or the coordinate that is not a number",async()=>{
+  const {host,calls}=trial();
+  const submit=(entry:Record<string,string>,placing=false)=>commitRow(host,model(),entry,placing);
+  for (const [key,label] of Object.entries({kind:"the element kind",startId:"the start node ID",
+    startunit:"Start unit",dunit:"Offset unit",orientation:"the local Y direction",pipeId:"the element ID",
+    nodeId:"the end node ID",number:"the node number"})) {
+    await assert.rejects(submit({...proposed,[key]:" "}),{message:"Enter "+label+"."});
+  }
+  for(const axis of ["X","Y","Z"]) {
+    for (const [prefix,title] of [["d","Offset"],["start","Start"]]) {
+      await assert.rejects(submit({...proposed,[prefix+axis.toLowerCase()]:"?"}),
+        {message:"Enter a finite number for "+title+" "+axis+"."});
+    }
+  }
+  await assert.rejects(submit({...proposed,orientation:"1 v 3"}),{message:"Enter a finite number for local Y."});
+  await assert.rejects(submit({...proposed,kind:"expansion_joint"}),{message:"Enter the replaced pipe ID."});
+  const resting={family:"rest",node:"A",id:"shoe",restraints:"UZ"};
+  for(const [key,label] of Object.entries({family:"the support kind",node:"a node for the support",
+    id:"the support ID",restraints:"the restraints"})) {
+    await assert.rejects(submit({...resting,[key]:""},true),{message:"Enter "+label+"."});
+  }
+  assert.equal(calls.some(call=>call.name==="apply_changes"),false);
+});
 
-describe("run sheet work at stake", () => {
-  it("counts a draft row whose values an Undo put back (row.restored), not only typed edits", () => {
-    const base = initialRunSheetState("project:test");
-    const restored: RunSheetState = { ...base, rows: [{ ...base.rows[0], restored: { dx: "3" } }] };
-    expect(work(restored)).toMatchObject({ draftRows: 1, editedRows: 0 });
-  });
-
-  it("does not count a row whose cells were entered and cleared again (ids {} or component { weight: \"\" })", () => {
-    let state = initialRunSheetState("project:test");
-    const key = state.rows[0].key;
-    state = setCell(state, key, "nodeId", "node:N-99");
-    state = setCell(state, key, "nodeId", "");
-    expect(work(state).draftRows).toBe(0);
-    let other = initialRunSheetState("project:test");
-    other = setCell(other, key, "component.weight", "42");
-    other = setCell(other, key, "component.weight", "");
-    expect(work(other).draftRows).toBe(0);
-  });
-
-  it("counts a cell whose editor holds text that differs from its committed value", () => {
-    const state = initialRunSheetState("project:test");
-    const key = state.rows[0].key;
-    expect(work(state, { rowKey: key, column: "dx", text: "21.75", committed: "" })).toMatchObject({ draftRows: 1 });
-    expect(work(state, { rowKey: key, column: "dx", text: "", committed: "" }).draftRows).toBe(0);
-    // A typed row with an open editor is still one row; the typing is its own fingerprint.
-    const typed = setCell(state, key, "dx", "2");
-    const fingerprints = work(typed, { rowKey: key, column: "dy", text: "4", committed: "" });
-    expect(fingerprints.draftRows).toBe(1);
-    expect(fingerprints.items.some((item) => item.startsWith("typing:"))).toBe(true);
-  });
-
-  it("counts an applied row with a value edited and not applied, including a stored value cleared", () => {
-    const base = initialRunSheetState("project:test");
-    const key = base.rows[0].key;
-    const entry = { batchId: "b1", action: "create" as const, ownedIds: [], removedIds: [], valuesAfter: { dx: "3", label: "Run" }, expected: [] };
-    const applied: RunSheetState = { ...base, ledger: { base: { [key]: entry }, records: [], cursor: 0 } };
-    expect(work(applied)).toMatchObject({ draftRows: 0, editedRows: 0 });
-    const edited: RunSheetState = { ...applied, rows: [{ ...applied.rows[0], edits: { label: "Field change" } }] };
-    expect(work(edited)).toMatchObject({ draftRows: 0, editedRows: 1 });
-    const cleared: RunSheetState = { ...applied, rows: [{ ...applied.rows[0], edits: { dx: "" } }] };
-    expect(work(cleared)).toMatchObject({ editedRows: 1 });
-  });
-
-  it("counts a cell being typed on an applied row as an edit the sheet cannot queue, once per row", () => {
-    const base = initialRunSheetState("project:test");
-    const key = base.rows[0].key;
-    const entry = { batchId: "b1", action: "create" as const, ownedIds: [], removedIds: [], valuesAfter: { dx: "3" }, expected: [] };
-    const applied: RunSheetState = { ...base, ledger: { base: { [key]: entry }, records: [], cursor: 0 } };
-    expect(work(applied, { rowKey: key, column: "dx", text: "99.5", committed: "3" })).toMatchObject({ draftRows: 0, editedRows: 1 });
-    expect(work(applied, { rowKey: key, column: "dx", text: "3", committed: "3" })).toMatchObject({ draftRows: 0, editedRows: 0 });
-    const edited: RunSheetState = { ...applied, rows: [{ ...applied.rows[0], edits: { label: "Field change" } }] };
-    expect(work(edited, { rowKey: key, column: "dx", text: "99.5", committed: "3" })).toMatchObject({ editedRows: 1 });
-  });
-
-  it("does not change its fingerprints when the sheet records state that enters no value (pipe ids shown, the header)", () => {
-    const state = setCell(initialRunSheetState("project:test"), "r1", "dx", "3");
-    const recorded: RunSheetState = { ...state, idState: { ...state.idState, pipes: { r1: { id: "P-1", rule: "end" } } }, header: { ...state.header, source: "invented" } };
-    expect(work(recorded).items).toEqual(work(state).items);
-  });
-
-  it("Save as a new project (a history reset that renames) keeps the rows, drafts and applied entries; another project starts empty", () => {
-    const base = initialRunSheetState("project:test");
-    const key = base.rows[0].key;
-    const entry = { batchId: "b1", action: "create" as const, ownedIds: [], removedIds: [], valuesAfter: { dx: "3" }, expected: [] };
-    const state: RunSheetState = { ...base, rows: [...base.rows, { ...base.rows[0], key: "r9", edits: { dx: "5" } }], ledger: { base: { [key]: entry }, records: [], cursor: 0 } };
-    const renamed = applySessionEvent(state, { type: "history-reset", projectId: "project:test:copy-1", renamedFrom: "project:test" });
-    expect(renamed.projectId).toBe("project:test:copy-1");
-    expect(renamed.rows).toEqual(state.rows);
-    expect(renamed.ledger.base[key]).toEqual(entry);
-    expect(work(renamed).draftRows).toBe(1);
-    const other = applySessionEvent(state, { type: "history-reset", projectId: "project:other" });
-    expect(work(other).draftRows).toBe(0);
-  });
+test("the pressure tangent, pipe section and wind exposure have explicit true and false states",async()=>{
+  const {host, calls}=trial();
+  for(const choice of ["true","false"]){
+    await commitRow(host,model(),{...proposed,kind:"expansion_joint",span:"span",exposed_to_wind:choice,
+      includes_pressure_dependent_tangent:choice},false);
+    const [,,span,joint]=JSON.parse(calls.at(-1)!.source).changes;
+    assert.equal(span.arguments.values.material,"M");
+    assert.equal(span.arguments.values.section,"S");
+    assert.equal(span.arguments.values.exposed_to_wind,undefined);
+    assert.equal(joint.arguments.values.includes_pressure_dependent_tangent,choice==="true");
+    assert.equal(joint.arguments.values.exposed_to_wind,choice==="true");
+  }
 });

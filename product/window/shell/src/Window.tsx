@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { RunSheet } from "@swbpipe/tables";
 import { Commands } from "./Commands.js";
 import { registerPanels, type Panel } from "./panels.js";
 import type { Geometry, Session } from "./session.js";
@@ -27,8 +28,12 @@ function View({ geometry }: Pick<SurfaceProps, "geometry">) {
   </div>;
 }
 
-function Table() {
-  return <div className="empty-table">Layout entry pending</div>;
+function Table({session,revision}: {session:Session;revision?:number}) {
+  const [selected,select] = useState<RecordKey>();
+  const unavailable = <div className="empty-table">Layout entry unavailable</div>;
+  if (!revision) return unavailable;
+  if (!session.offered.has("convert_quantities") || !session.offered.has("apply_changes")) return unavailable;
+  return <RunSheet host={session} revision={revision} selected={selected} onSelect={select}/>;
 }
 
 export function Window({ session, additions, surfaces }: {
@@ -90,7 +95,8 @@ export function Window({ session, additions, surfaces }: {
         </section>
         <section className="layout" aria-label="Layout table">
           <h2>Layout table</h2>
-          {table ? <table.content {...props} selected={table.selected} select={table.select} /> : <Table />}
+          {table ? <table.content {...props} selected={table.selected} select={table.select} /> :
+            <Table session={session} revision={snapshot.view?.revision}/>}
         </section>
       </div>
       {active && <aside aria-label={active.title}>

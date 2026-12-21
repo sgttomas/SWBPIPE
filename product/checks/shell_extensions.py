@@ -18,6 +18,7 @@ RUNNER = import_module("product.checks.real-window.product_window")
 SHELL = Path("window/shell")
 OPEN = [["region", "3D view"], ["region", "Layout table"]]
 BUTTONS = [["button", "Commands"], ["button", "Solve"]]
+LAYOUT = [["button", title] for title in ("Add row", "Add support", "Numbering")]
 PICKER = ["button", "Panels"]
 
 
@@ -51,11 +52,11 @@ def shell_inputs(product):
 
 def panel_steps(features, panels):
     titles = [json.loads(path.read_bytes())["title"] for path in sorted(features.glob("*/panel.json"))]
-    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS]
+    buttons = [PICKER, *[["button", title] for title in titles], *BUTTONS, *LAYOUT]
     steps = [
         read("regions", {"list": "regions"}, OPEN),
         read("controls", {"list": "controls"}, buttons, click="Panels"),
-        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS], click="Panels"),
+        read("close-menu", {"list": "controls"}, [PICKER, *BUTTONS, *LAYOUT], click="Panels"),
     ]
     for i, (title, content, _) in enumerate(panels):
         steps.extend([
@@ -208,6 +209,8 @@ def command_steps(names, actions):
     if "solve" in names:
         choices.append(["button", "Solve"])
     choices.extend(["menuitem", caption(name)] for name in sorted(names - {"solve"}))
+    if {"apply_changes", "convert_quantities"} <= names:
+        choices.extend(LAYOUT)
     return [read("available", {"list": "controls"}, choices, click="Commands"),
             read("return", {"list": "regions"}, OPEN, click="Commands"), *actions]
 
@@ -270,8 +273,13 @@ inventory::submit! {
         for launch, group in zip(data["launches"], groups, strict=True):
             identity = launch["identity"]
             self.assertEqual(identity["capabilities"], sorted(names))
+            invoked = []
+            for name in group:
+                invoked.append(name)
+                if name == "open_model":
+                    invoked.append("read_model")
             self.assertEqual(identity["native_calls"], ["read_capabilities", "read_model", "read_pack",
-                                                        "read_capabilities", *group])
+                                                        "read_model", "read_capabilities", *invoked])
         self.assertEqual(self.base, shell_inputs(self.product))
         operations_by_file = {path: json.loads(path.read_bytes()) for path in operations.glob("*.json")}
         create, = (item for item in operations_by_file.values()

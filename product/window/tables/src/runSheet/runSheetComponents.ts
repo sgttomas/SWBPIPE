@@ -1,72 +1,111 @@
-// Component rows carry the same explicit inputs as the creation forms. No
-// engineering value inherits. Unit choices alone use the existing project keys.
-import type { PreviewComponent, PreviewModel } from "../../../types";
-import { defaultComponentDraft, rigidGeometryIssues, type ComponentDraft } from "../../component-creation/componentIntent";
+import type {Row} from "./runSheetModel.js";
 
-export const COMPONENT_FIELDS = [
-  { key: "id", label: "Component id" },
-  { key: "label", label: "Component label" },
-  { key: "rigidBodyLength", label: "Body length" },
-  { key: "lengthUnit", label: "Body length unit", dimension: "length" },
-  { key: "endASize", label: "End A size" },
-  { key: "endASizeUnit", label: "End A size unit", dimension: "length" },
-  { key: "endBSize", label: "End B size" },
-  { key: "endBSizeUnit", label: "End B size unit", dimension: "length" },
-  { key: "weight", label: "Weight" },
-  { key: "forceUnit", label: "Weight unit", dimension: "force" },
-  { key: "centerOfGravityX", label: "COG X" },
-  { key: "centerOfGravityY", label: "COG Y" },
-  { key: "centerOfGravityZ", label: "COG Z" },
-  { key: "centerOfGravityUnit", label: "COG unit", dimension: "length" },
-  { key: "connectionEndAReference", label: "End A reference" },
-  { key: "connectionEndBReference", label: "End B reference" },
-  { key: "stiffnessBehaviorReference", label: "Stiffness behavior reference" },
-  { key: "rigidStiffnessScale", label: "Stiffness scale" },
-  { key: "rigidScaleSourceReference", label: "Stiffness scale source" },
-  { key: "rigidSolverConsumption", label: "Solver consumption" },
-  { key: "geometrySourceReference", label: "Component geometry source" },
-  { key: "provenance", label: "Component provenance" },
-] as const;
-export type ComponentField = typeof COMPONENT_FIELDS[number]["key"];
-export type ComponentRowInput = Partial<Pick<ComponentDraft, ComponentField>>;
-export type ComponentColumnKey = `component.${ComponentField}`;
-export const componentColumn = (key: ComponentField): ComponentColumnKey => `component.${key}`;
-export const componentField = (column: string): ComponentField | null => COMPONENT_FIELDS.find((field) => componentColumn(field.key) === column)?.key ?? null;
+export type Field = Readonly<{key:string; label:string; quantity?:boolean; choices?:string[]}>;
 
-export function componentRowDraft(model: PreviewModel, kind: "valve" | "flange", values: ComponentRowInput, node: string, pipe: string): ComponentDraft {
-  const draft = defaultComponentDraft(model, null, [], kind);
-  const units = model.project.units as Record<string, string | undefined> | undefined;
-  // The form's id/label/source defaults are deliberately not inputs to a row:
-  // every field is entered, except unit choices derived visibly below.
-  for (const field of COMPONENT_FIELDS) draft[field.key] = values[field.key]?.trim() ?? "";
-  for (const field of COMPONENT_FIELDS) {
-    if ("dimension" in field && !draft[field.key]) draft[field.key] = units?.[field.dimension] ?? "";
+const named = (key:string, label:string):Field => ({key, label});
+const measure = (key:string, label:string):Field => ({key,label,quantity:true});
+const pick = (key:string, label:string, choices:string[]):Field => ({key,label,choices});
+
+const rigid = ():Field[] => [
+  measure("rigid_body_length","Body length"),
+  measure("end_a_size","End A size"),
+  measure("end_b_size","End B size"),
+  measure("component_weight","Weight"),
+  measure("centre_of_gravity_x","COG X"),
+  measure("centre_of_gravity_y","COG Y"),
+  measure("centre_of_gravity_z","COG Z"),
+  named("stiffness_behaviour_reference","Stiffness behaviour reference"),
+  named("geometry_source","Geometry source"),
+  measure("stiffness_scale","Stiffness scale"),
+  named("modifier_source","Stiffness scale source"),
+];
+
+const bend = ():Field[] => [
+  measure("radius","Bend radius"), measure("angle","Bend angle"),
+  named("geometry_source","Geometry source"),
+  measure("flexibility_in_plane","In-plane flexibility"),
+  measure("flexibility_out_of_plane","Out-of-plane flexibility"),
+  named("modifier_source","Flexibility source"),
+];
+
+const branch = ():Field[] => [
+  named("branch_node","Branch node"), named("connection_type","Connection type"),
+  measure("connection_angle","Connection angle"), measure("run_size","Run size"),
+  measure("header_size","Header size"), named("geometry_source","Geometry source"),
+];
+
+const joint = ():Field[] => [
+  named("motion_basis","Motion basis"), named("reference_state","Reference state"),
+  named("end_i_axes","Start axes ID"), named("end_j_axes","End axes ID"),
+  named("joint_axes","Joint axes ID"), named("source_reference","Joint source"),
+  named("measurement_restraints","Measurement restraints"),
+  named("basis_transform_reference","Basis transform reference"),
+  named("validity_statement","Validity statement"),
+  named("temperature_applicability","Temperature applicability"),
+  measure("installed_reference_temperature","Installed temperature"),
+  named("calibration","Calibration"), named("installed_geometry","Installed geometry"),
+  pick("includes_pressure_dependent_tangent","Pressure-dependent tangent",["true","false"]),
+  named("stiffness_representation","Stiffness representation"),
+  named("stiffness_source_reference","Stiffness source"),
+  named("stiffness_measurement_restraints","Stiffness measurement restraints"),
+  named("stiffness_basis_transform_reference","Stiffness basis transform"),
+  measure("translation_scale","Translation scale"), measure("rotation_scale","Rotation scale"),
+  named("pressure_model","Pressure model"), named("hardware","Hardware"),
+];
+
+const workAxes = ["tx","ty","tz","rx","ry","rz"];
+const coordinates = ["x","y","z"];
+function jointFields() {
+  const list = joint();
+  for (const [key,label] of [["end_i_offset","Start offset"],["end_j_offset","End offset"],
+    ["reference_translation","Reference translation"],["reference_rotation","Reference rotation"]]) {
+    for (const axis of coordinates) list.push(measure(key+"_"+axis,label+" "+axis.toUpperCase()));
   }
-  return { ...draft, node, primaryPipeRef: pipe };
-}
-
-export function componentRowIssues(draft: ComponentDraft): Array<{ field: ComponentField; message: string }> {
-  const issues = rigidGeometryIssues(draft) as Array<{ field: ComponentField; message: string }>;
-  for (const field of ["id", "label", "geometrySourceReference", "provenance"] as const) {
-    if (!draft[field].trim()) issues.push({ field, message: "Enter the value." });
+  for (const [i,x] of workAxes.entries()) {
+    for (const y of workAxes.slice(i)) list.push(measure("work_"+x+"_"+y,"Work "+x+" / "+y));
   }
-  return issues;
+  return list;
 }
 
-/** Applied rows read their component's actual quantities, not current header
- * units or historical buffers. A foreign change is still marked detached. */
-export function componentCellsFromRecord(component: PreviewComponent): ComponentRowInput {
-  const g = component.geometry ?? {};
-  const str = (value: unknown) => value === undefined || value === null ? "" : String(value);
-  return {
-    id: component.id, label: component.label,
-    rigidBodyLength: str(g.rigid_body_length?.value), lengthUnit: str(g.rigid_body_length?.unit),
-    endASize: str(g.end_a_size?.value), endASizeUnit: str(g.end_a_size?.unit),
-    endBSize: str(g.end_b_size?.value), endBSizeUnit: str(g.end_b_size?.unit),
-    weight: str(g.weight?.value), forceUnit: str(g.weight?.unit),
-    centerOfGravityX: str(g.center_of_gravity?.x), centerOfGravityY: str(g.center_of_gravity?.y), centerOfGravityZ: str(g.center_of_gravity?.z), centerOfGravityUnit: str(g.center_of_gravity?.unit),
-    connectionEndAReference: str(g.connection_end_a_reference), connectionEndBReference: str(g.connection_end_b_reference), stiffnessBehaviorReference: str(g.stiffness_behavior_reference),
-    rigidStiffnessScale: str(component.modifiers?.stiffness_scaling_user_value?.value), rigidScaleSourceReference: str(component.modifiers?.source_reference), rigidSolverConsumption: str(component.mechanics_interface?.solver_consumption),
-    geometrySourceReference: str(g.rigid_component_source_reference), provenance: component.provenance,
-  };
+const components = new Map([
+  ["bend",bend], ["branch",branch], ["tee",branch], ["expansion_joint",jointFields],
+  ["reducer",rigid], ["valve",rigid],
+  ["flange",rigid], ["rigid",rigid],
+]);
+function describe(catalogue: ReadonlyMap<string, () => Field[]>, kind: string): Field[] {
+  const makeFields = catalogue.get(kind) || emptyFields;
+  return makeFields();
 }
+
+function emptyFields(): Field[] {
+  return [];
+}
+
+export const componentFields = (kind:string):Field[] => describe(components,kind);
+export const needsSectionChoice = (kind:string) => ["valve","flange"].includes(kind);
+
+export const supportKinds = new Map([
+  ["anchor","Anchor"], ["guide","Guide"], ["line_stop","Line stop"],
+  ["rest","Rest with lift-off"], ["gap","Gap"], ["friction","Friction support"],
+  ["linear_spring","Linear spring"], ["variable_spring_hanger","Variable spring"],
+  ["constant_effort_support","Constant-effort hanger"], ["snubber","Snubber"],
+]);
+
+export const RESTRAINT_TOKENS = ["UX","UY","UZ","RX","RY","RZ"];
+const sense = () => pick("sense","Sense",["positive","negative","both"]);
+const spring = ():Field[] => [pick("stiffness_axis","Stiffness axis",["UX","UY","UZ"]),
+  measure("spring_stiffness","Spring stiffness")];
+const travel = ():Field[] => [measure("travel","Travel"),named("source_reference","Support source")];
+const supports = new Map([
+  ["rest",()=>[sense()]], ["gap",()=>[sense(),measure("gap","Clearance")]],
+  ["friction",()=>[measure("friction_coefficient","Friction coefficient"),measure("reference_load","Normal load")]],
+  ["linear_spring",spring],
+  ["variable_spring_hanger",()=>[pick("hanger_type","Hanger type",["variable_spring_hanger"]),...spring(),
+    measure("installed_load","Installed load"), measure("cold_load","Cold load"),measure("hot_load","Hot load"),...travel()]],
+  ["constant_effort_support",()=>[pick("hanger_type","Hanger type",["constant_effort_support"]),
+    measure("constant_load","Constant load"),...travel()]],
+  ["snubber",()=>[pick("snubber_response","Response",["rigid","elastic"]),measure("snubber_stiffness","Elastic stiffness")]],
+]);
+
+export const supportFields = (family:string):Field[] => describe(supports,family);
+export const nodeChoices = (rows:Row[]):string[] => rows.filter(row => row.kind==="node").map(row => row.id);

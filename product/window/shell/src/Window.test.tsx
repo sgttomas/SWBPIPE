@@ -418,3 +418,35 @@ windowTest("each reveal compares the latest two views and keeps an open panel wh
   fireEvent.keyDown(screen.getByRole("complementary"), {key: "Escape"});
   assert.ok(screen.queryByRole("complementary") === null);
 });
+
+windowTest("the layout waits for the model even if both editing services are offered", async()=>{
+  const calls:string[]=[];
+  const session=await openSession(async name=>{
+    calls.push(name);
+    return {convert_quantities:service("Units"),apply_changes:service("Edit")};
+  },async()=>()=>{});
+  render(<Window session={session} additions={[]}/>);
+  assert.ok(screen.getByText("Layout entry unavailable"));
+  assert.ok(!screen.queryByRole("button",{name:"Add row"}));
+  assert.deepEqual(calls,["read_capabilities"]);
+});
+
+windowTest("the desktop hosts layout entry only with the native edit and conversion services", async()=>{
+  for (const names of [[],["convert_quantities"],["apply_changes"],["convert_quantities","apply_changes"]]) {
+    const capabilities=Object.fromEntries(names.map(name=>[name,service("Example")]));
+    const {session}=await trial(capabilities);
+    const content=render(<Window session={session} additions={[]}/>);
+    if(names.length===2) {
+      const add=await screen.findByRole("button",{name:"Add row"});
+      assert.ok(screen.getByRole("table",{name:"Layout rows"}));
+      fireEvent.click(add);
+      assert.ok(screen.getByLabelText("Start node ID"));
+      fireEvent.keyDown(screen.getByLabelText("Offset X"),{key:"Escape"});
+      assert.ok(!screen.queryByLabelText("Offset X"));
+    } else {
+      screen.getByText("Layout entry unavailable");
+      assert.ok(!screen.queryByRole("button",{name:"Add row"}));
+    }
+    content.unmount();
+  }
+});

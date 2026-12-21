@@ -1,345 +1,170 @@
-// Run-sheet entry, slice S1 (DEL-07-02 Design `run-sheet-entry.md` §3.3): the
-// row-to-operation mapping and the record projection. Its only input is the
-// resolver's output (`runSheetModel.ts`). It emits ordinary operations of the
-// existing vocabulary and computes no number: coordinates are the resolver's
-// normalized values (§6.2), and tangent points are the engine's.
-//
-// The record projection is the basis model plus the records this batch's own
-// earlier steps write, by id and verbatim payload only (O10). It forms the
-// `before` texts of `assign_section`, `insert_bend_at_corner` and a bend's
-// `bend_realization` (its directional SIF pair); a wrong
-// projection cannot change the model, since the engine compares each `before`
-// with its own state and refuses a mismatch.
-import { buildCreateComponentIntent } from "../../component-creation/componentIntent";
-import { realizationProjection, realizedBendAfter } from "../../bend-authoring/BendAuthoringForms";
-import { canonicalJsonString } from "../../../services/hashService";
-import type { OperationBatch, OperationBatchOutcome } from "../../../services/operationBatchService";
-import type { EditorOperationIntent, OperationOutcomeDiagnostic, PreviewModel } from "../../../types";
-import { isExactPressureContract } from "../../pressure-authoring/pressureContract";
-import { RUN_SHEET_EXACT_SOURCE_NOTE } from "../../../services/exactModelWords";
-import { MESSAGES, OPTIONAL_SECTION_COLUMNS, QUANTITY_COLUMNS, normalizeZero, type ResolvedRunSheet, type ResolvedRunSheetRow } from "./runSheetModel";
+import {axes, convertLengths, endpoint, kinds, nodePosition, number, quantity, type Key,
+  type RunSheetHost, type Sheet, type Value, type Vec3} from "./runSheetModel.js";
+import {componentFields, needsSectionChoice, RESTRAINT_TOKENS, supportFields, supportKinds,
+  type Field} from "./runSheetComponents.js";
+import {columns, offers, type Typed} from "./runSheetLedger.js";
 
-export const RUN_SHEET_SOURCE = {
-  source_ref: "apps/desktop/src/features/model-tree/runSheet/runSheetBatch.ts",
-  source_channel: "local_desktop_preview",
-  source_role: "gui_editor",
-} as const;
-/** The stored source note of each operation the sheet builds; on an exact-route document it also names the
- * allowance default (`RUN_SHEET_EXACT_SOURCE_NOTE`). */
-export const RUN_SHEET_SOURCE_NOTE = "Run-sheet row values as entered or shown inherited; no value is suggested or defaulted.";
-/** The form's labels for a bend's records (§3.2, `InsertBendAtCornerForm`). */
-export const BEND_LABELS = { start: "Bend start", end: "Bend end", arc: "Bend arc", component: "Bend" } as const;
+type Values = Record<string,Value>;
+type Input = {target:string;position:number;values:Values;record?:string;carried?:string[]};
+type Change = {id:string;operation:string;arguments:Input};
 
-type NodeRecord = PreviewModel["nodes"][number];
-type PipeRecord = PreviewModel["pipe_segments"][number];
-type ComponentRecord = PreviewModel["components"][number];
-/** The solver consumption `insert_bend_at_corner` gives a new bend (`bend_authoring.rs` CURVED). */
-const CURVED = "curved_bend_macro_element";
-
-export type RunSheetRowBuild = {
-  key: string;
-  operationIds: string[];
-  /** §3.4 ownership: the ids this row's operations leave in the model. Never a node the row did not create. */
-  ownedIds: string[];
-};
-export type RunSheetBuild = { batch: OperationBatch; rows: RunSheetRowBuild[]; projection: PreviewModel };
-
-/** The canonical corner context `insert_bend_at_corner` names (`bend_authoring.rs`
- * `corner_context`; TS `cornerContext`): the corner, its pipes in model order and
- * the bend markers at it. */
-export function projectedCornerContext(model: PreviewModel, corner: string) {
-  return {
-    node: model.nodes.find((node) => node.id === corner) ?? null,
-    pipes: model.pipe_segments.filter((pipe) => pipe.from === corner || pipe.to === corner),
-    markers: model.components.filter((component) => (component.kind === "bend" || component.kind === "elbow") && component.node === corner),
-  };
+function required(input: Typed, key:string, label:string) {
+  const text = input[key];
+  if (!text?.trim()) throw Error("Enter " + label + ".");
+  return text;
 }
 
-const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-
-function intent(input: {
-  rowKey: string; index: number; operationKind: EditorOperationIntent["operation_kind"];
-  objectType: EditorOperationIntent["target"]["object_type"]; ref: string;
-  changeKind: string; fieldLabel: string; fieldPath: string; before: string; after: unknown; unit: string; dimension: string; sourceNote: string;
-}): EditorOperationIntent {
-  return {
-    operation_id: `op:run-sheet:${input.rowKey}:${input.index}`,
-    operation_kind: input.operationKind,
-    operation_status: "proposed",
-    author_type: "user",
-    source: { ...RUN_SHEET_SOURCE },
-    target: { object_type: input.objectType, ref: input.ref },
-    change: {
-      change_id: `change:run-sheet:${input.rowKey}:${input.index}`,
-      change_kind: input.changeKind,
-      field_label: input.fieldLabel,
-      field_path: input.fieldPath,
-      before: input.before,
-      after: JSON.stringify(input.after),
-      unit: input.unit,
-      dimension: input.dimension,
-      source_note: input.sourceNote,
-    },
-    validation: {
-      schema_validation: "not_run",
-      constraint_validation: "not_run",
-      unit_validation: "not_run",
-      diff_preview_status: "not_generated",
-      application_status: "not_applied",
-    },
-    audit_boundary: {
-      mutation_route: "structured_operations_only",
-      direct_model_mutation_allowed: false,
-      requires_user_acceptance: true,
-      mutates_accepted_model_state: false,
-    },
-    professional_boundary: {
-      human_review_required: true,
-      software_makes_compliance_claim: false,
-      software_makes_certification_claim: false,
-      software_makes_sealing_claim: false,
-      software_makes_approval_claim: false,
-      software_makes_authentication_claim: false,
-    },
-    rationale: "Run-sheet entry: explicit user rows mapped to structured operations; requires review before apply.",
-  } as EditorOperationIntent;
-}
-
-/** The node record `create_node` writes, as the applier stores it. The resolver
- * already normalized −0 (§6.2), so the displayed value is the emitted one; the
- * normalization is repeated here so no −0 can reach a payload or the projection. */
-export function nodeRecord(row: ResolvedRunSheetRow, source: string): NodeRecord {
-  const { x, y, z } = row.end!.position;
-  return { id: row.ids.node!, label: row.label!.value, position: { x: normalizeZero(x), y: normalizeZero(y), z: normalizeZero(z) }, provenance: source };
-}
-
-/** The pipe record `connect_pipe_run` writes, as the applier stores it (no `section_ref`). */
-export function pipeRecord(row: ResolvedRunSheetRow, source: string): PipeRecord {
-  const cells = row.cells;
-  const section: PipeRecord["section"] = {
-    outside_diameter: { ...cells.od.value! },
-    wall_thickness: { ...cells.wall.value! },
-  };
-  for (const column of OPTIONAL_SECTION_COLUMNS) {
-    const value = cells[column].value;
-    if (value !== undefined && !cells[column].absent) section[QUANTITY_COLUMNS[column].member!] = { ...value };
-  }
-  const y = cells.orientation.value!;
-  return {
-    id: row.ids.pipe!,
-    label: row.labels.pipe!,
-    from: row.start!,
-    to: row.end!.id,
-    section,
-    material: cells.material.value!,
-    y_reference: { x: y.x, y: y.y, z: y.z },
-    provenance: source,
-  };
-}
-
-/** Build the one batch for the resolved rows (§3.3). Refuses a sheet the rules refuse. */
-export async function buildRunSheetBatch(resolved: ResolvedRunSheet): Promise<RunSheetBuild> {
-  if (!resolved.queueable) throw new Error("The run sheet has refused rows, sheet-level findings or pending conversions; nothing is built.");
-  const source = resolved.source;
-  const projection = clone(resolved.basis);
-  const operations: EditorOperationIntent[] = [];
-  const rows: RunSheetRowBuild[] = [];
-  const counters = new Map<string, number>();
-  const sourceNote = isExactPressureContract(resolved.basis) ? RUN_SHEET_EXACT_SOURCE_NOTE : RUN_SHEET_SOURCE_NOTE;
-  const push = (row: ResolvedRunSheetRow, made: Omit<Parameters<typeof intent>[0], "rowKey" | "index" | "sourceNote">) => {
-    const index = counters.get(row.key) ?? 0;
-    counters.set(row.key, index + 1);
-    const op = intent({ ...made, rowKey: row.key, index, sourceNote });
-    operations.push(op);
-    rows.find((item) => item.key === row.key)!.operationIds.push(op.operation_id);
-  };
-
-  const createNode = (row: ResolvedRunSheetRow) => {
-    const record = nodeRecord(row, source);
-    push(row, { operationKind: "create", objectType: "Node", ref: record.id, changeKind: "create_node", fieldLabel: "Run-sheet end node", fieldPath: "nodes", before: "not_present", after: record, unit: resolved.storedLengthUnit, dimension: "length" });
-    projection.nodes.push(clone(record));
-  };
-  const createSupport = (row: ResolvedRunSheetRow, node: string) => {
-    const support = row.support!;
-    const after = { id: row.ids.support!, label: row.labels.support!, node, restraints: [...support.restraints], family: support.family, provenance: source };
-    push(row, { operationKind: "create", objectType: "Support", ref: after.id, changeKind: "create_support", fieldLabel: "Run-sheet support", fieldPath: "supports", before: "not_present", after, unit: "none", dimension: "dimensionless" });
-  };
-  const connect = async (row: ResolvedRunSheetRow) => {
-    const record = pipeRecord(row, source);
-    push(row, { operationKind: "connect", objectType: "Element", ref: record.id, changeKind: "connect_pipe_run", fieldLabel: "Run-sheet pipe", fieldPath: "pipe_segments", before: "not_present", after: record, unit: record.section.outside_diameter.unit, dimension: "length" });
-    projection.pipe_segments.push(clone(record));
-    const sectionId = row.cells.section.value;
-    if (sectionId !== undefined) {
-      const stored = projection.pipe_segments.find((pipe) => pipe.id === record.id)!;
-      const before = await canonicalJsonString(stored);
-      push(row, { operationKind: "modify", objectType: "Element", ref: record.id, changeKind: "assign_section", fieldLabel: "Run-sheet shared section", fieldPath: "section_ref", before, after: { section_ref: sectionId }, unit: "none", dimension: "dimensionless" });
-      // `assign_section` adds `section_ref` and copies the section's OD and wall verbatim.
-      const section = (projection.sections ?? []).find((item) => item.id === sectionId)!;
-      stored.section_ref = sectionId;
-      stored.section.outside_diameter = clone(section.properties.outside_diameter!);
-      stored.section.wall_thickness = clone(section.properties.wall_thickness!);
-    }
-    // Model document 0.9.0 §4.1: one `assign_condition_set` after `connect_pipe_run` (and
-    // `assign_section`), only when the effective value is present. `connect_pipe_run` never
-    // carries `condition_set_ref`, so `before` is `not_present`; the projection adds the
-    // reference, since a later bend's `before` context holds full pipe records.
-    const conditionSet = row.cells.conditionSet;
-    if (conditionSet.value !== undefined && !conditionSet.absent) {
-      const stored = projection.pipe_segments.find((pipe) => pipe.id === record.id)!;
-      push(row, { operationKind: "modify", objectType: "Element", ref: record.id, changeKind: "assign_condition_set", fieldLabel: "Run-sheet condition set", fieldPath: "condition_set_ref", before: "not_present", after: { condition_set_ref: conditionSet.value }, unit: "none", dimension: "dimensionless" });
-      stored.condition_set_ref = conditionSet.value;
-    }
-  };
-  const insertBend = async (row: ResolvedRunSheetRow) => {
-    const corner = row.end!.id;
-    const bend = row.bend!;
-    const ids = row.ids.bend!;
-    const context = projectedCornerContext(projection, corner);
-    const before = await canonicalJsonString(context);
-    const after = {
-      radius: { value: bend.radius.value, unit: bend.radius.unit },
-      flexibility_factor: { value: bend.k, unit: "none" },
-      flexibility_source_reference: bend.kSource,
-      new_nodes: [
-        { id: ids.start, label: BEND_LABELS.start, provenance: source },
-        { id: ids.end, label: BEND_LABELS.end, provenance: source },
-      ],
-      new_pipe: { id: ids.arc, label: BEND_LABELS.arc, provenance: source },
-      component: { id: ids.component, label: BEND_LABELS.component, provenance: source, geometry_source_reference: row.bendSource!.value },
-    };
-    push(row, { operationKind: "modify", objectType: "Node", ref: corner, changeKind: "insert_bend_at_corner", fieldLabel: "Run-sheet bend at corner", fieldPath: "bend_at_corner", before, after, unit: "none", dimension: "dimensionless" });
-    // The corner leaves `nodes`; the first pipe in model order now ends at T1 and the second at
-    // T2, by the ids the row shows (entered or derived), so a later corner's context names them.
-    projection.nodes = projection.nodes.filter((node) => node.id !== corner);
-    context.pipes.forEach((meeting, order) => {
-      const pipe = projection.pipe_segments.find((item) => item.id === meeting.id)!;
-      const replacement = order === 0 ? ids.start : ids.end;
-      if (pipe.from === corner) pipe.from = replacement;
-      if (pipe.to === corner) pipe.to = replacement;
+function request(host:RunSheetHost, sheet:Sheet) {
+  const changes: Change[] = [];
+  const create = (kind:string, id:string, values:Values, carried:string[] = []) => {
+    const candidates = [...host.offered].filter(([,description]) => {
+      const {action,record} = (description.operation || {}) as {action?:string;record?:unknown};
+      if (action !== "create" && action !== "assign") return false;
+      if (Array.isArray(record)) return record.includes(kind);
+      return record === kind;
     });
-    // The new bend component, as `insert_at_corner` stores it: ids and verbatim payload members
-    // only (no tangent point or arc geometry), so a realization step can name its projection.
-    projection.components.push({
-      id: ids.component, label: BEND_LABELS.component, kind: "bend", node: ids.start,
-      geometry: { bend_pipe_ref: ids.arc, bend_radius: { ...after.radius }, bend_geometry_source_reference: after.component.geometry_source_reference },
-      modifiers: { flexibility_factor_user_value: { ...after.flexibility_factor }, source_reference: after.flexibility_source_reference },
-      mechanics_interface: { solver_consumption: CURVED },
-      provenance: source,
-    } as ComponentRecord);
+    if (candidates.length !== 1) throw Error("Cannot identify a creation command for " + kind + ".");
+    const [[operation, description]] = candidates;
+    const args:Input = {target:id,position:sheet.document.records.length+changes.length,values};
+    if (Array.isArray((description.operation as {record:unknown}).record)) args.record=kind;
+    if (carried.length) args.carried=carried;
+    changes.push({id, operation, arguments:args});
   };
-  /** A bend row's directional SIF pair (T4-U4b): one `bend_realization` on the component just
-   * inserted, with the realization editor's payload, the row's k and k source (the one
-   * `source_reference` the engine keeps for k and SIFs) and `before` from the projection. */
-  const realizeSifs = async (row: ResolvedRunSheetRow) => {
-    const bend = row.bend!;
-    const sifs = bend.sifs!;
-    const ids = row.ids.bend!;
-    const component = projection.components.find((item) => item.id === ids.component)!;
-    const before = await canonicalJsonString(realizationProjection(component));
-    const after = realizedBendAfter(bend.k, bend.kSource, sifs);
-    push(row, { operationKind: "modify", objectType: "Component", ref: ids.component, changeKind: "set_field", fieldLabel: "Run-sheet bend realization", fieldPath: "bend_realization", before, after, unit: "none", dimension: "dimensionless" });
-    component.modifiers = { ...component.modifiers, ...clone(sifs) };
-  };
+  return {changes,create};
+}
 
-  let pendingBend: ResolvedRunSheetRow | null = null;
-  for (const row of resolved.rows) {
-    const built: RunSheetRowBuild = { key: row.key, operationIds: [], ownedIds: [] };
-    rows.push(built);
-    switch (row.kind) {
-      case "run":
-      case "valve":
-      case "flange":
-      case "bend": {
-        if (!row.end!.existing) {
-          createNode(row);
-          if (row.kind !== "bend") built.ownedIds.push(row.ids.node!);
-        }
-        await connect(row);
-        built.ownedIds.push(row.ids.pipe!);
-        if (row.support && row.ids.support) {
-          createSupport(row, row.end!.id);
-          built.ownedIds.push(row.ids.support!);
-        }
-        break;
-      }
-      case "support":
-        // The resolver refuses an S row without a support; a support-less row emits nothing.
-        if (row.support && row.ids.support && row.start) {
-          createSupport(row, row.start);
-          built.ownedIds.push(row.ids.support);
-        }
-        break;
-      case "from":
-        if (row.support && row.ids.support) {
-          createSupport(row, row.end!.id);
-          built.ownedIds.push(row.ids.support!);
-        }
-        break;
-      case "point":
-        createNode(row);
-        built.ownedIds.push(row.ids.node!);
-        if (row.support && row.ids.support) {
-          createSupport(row, row.end!.id);
-          built.ownedIds.push(row.ids.support!);
-        }
-        break;
-      default:
-        throw new Error(`Row ${row.number} has no kind.`);
-    }
-    // A bend run's insertion follows the next run row's operations (§3.3).
-    if (pendingBend) {
-      await insertBend(pendingBend);
-      if (pendingBend.bend!.sifs) await realizeSifs(pendingBend);
-      const ids = pendingBend.ids.bend!;
-      rows.find((item) => item.key === pendingBend!.key)!.ownedIds.push(ids.start, ids.end, ids.arc, ids.component);
-      pendingBend = null;
-    }
-    // A component on the outgoing straight is inserted after bend realization,
-    // so it does not become an attachment that prevents that realization.
-    if (row.component) {
-      const created = buildCreateComponentIntent({ draft: row.component, model: projection, sourceRef: RUN_SHEET_SOURCE.source_ref, sourceRole: RUN_SHEET_SOURCE.source_role, unitValidation: "not_run" });
-      const after = JSON.parse(created.change.after);
-      push(row, { operationKind: created.operation_kind, objectType: "Component", ref: row.ids.component!, changeKind: "insert_component_symbol", fieldLabel: created.change.field_label, fieldPath: "components", before: "not_present", after, unit: "none", dimension: "dimensionless" });
-      projection.components.push(clone(after));
-      built.ownedIds.push(row.ids.component!);
-    }
-    if (row.kind === "bend") pendingBend = row;
+function position(point:Vec3):Values {
+  return Object.fromEntries(axes.map(key=>[key,{value:point[key],unit:"m"}]));
+}
+
+async function metres(host:RunSheetHost, sheet:Sheet, input:Typed, prefix:string, label:string) {
+  const vector = {
+    x:number(input[prefix+"x"],label+" X"),
+    y:number(input[prefix+"y"],label+" Y"),
+    z:number(input[prefix+"z"],label+" Z"),
+  };
+  return convertLengths(host,sheet.revision,vector,required(input,prefix+"unit",label+" unit"));
+}
+
+function data(input: Typed, specs: Field[]) {
+  const values:Values = {};
+  for (const spec of specs) {
+    const raw=input[spec.key];
+    if (!raw) continue;
+    if (spec.key==="includes_pressure_dependent_tangent") values[spec.key]=raw==="true";
+    else values[spec.key] = spec.quantity ? quantity(raw,spec.label) : raw;
   }
-  if (pendingBend) throw new Error(MESSAGES.bendNeedsNextRun);
-  return {
-    batch: { batch_id: `batch:run-sheet-${resolved.sheetKey}-${resolved.batchSeq}`, operations },
-    rows,
-    projection,
+  return values;
+}
+
+function restraints(raw: string) {
+  if (raw.trim()==="*") return [...RESTRAINT_TOKENS];
+  if (raw.trim()==="-") return [];
+  return raw.trim().split(/[,\s]+/);
+}
+
+export function support(host:RunSheetHost,sheet:Sheet,input:Typed) {
+  const {changes,create}=request(host,sheet);
+  const node=required(input,"node","a node for the support");
+  const id=required(input,"id","the support ID");
+  const family=required(input,"family","the support kind");
+  if (!supportKinds.has(family)) throw Error("Unknown support kind.");
+  const values:Values = {
+    node, family, restraints:restraints(required(input,"restraints","the restraints")),
+    ...data(input,supportFields(family)),
   };
+  if (input.name) values.name=input.name;
+  create("support",id,values);
+  return {changes,target:{kind:"support",id}};
 }
 
-/** The row an operation acts for: `op:run-sheet:⟨rowKey⟩:⟨n⟩`. */
-export function rowKeyOfOperation(operationId: string): string | null {
-  const match = /^op:run-sheet:(.+):(\d+)$/.exec(operationId);
-  return match ? match[1] : null;
+function properties(sheet:Sheet,input:Typed,kind:string,start:string) {
+  const rows=sheet.document.records;
+  const inherit=offers(rows,start);
+  const values:Values = {};
+  const carried:string[] = [];
+  const operating = new Map<string,{values:Values;carried:string[]}>();
+  const optional=needsSectionChoice(kind);
+  if (optional) {
+    const decision=required(input,"use_pipe_section","whether to use a pipe section");
+    values.use_pipe_section=decision==="Use section";
+  }
+  for (const spec of columns(rows)) {
+    if (spec.field==="section" && values.use_pipe_section===false) continue;
+    const selected=Object.hasOwn(input,spec.key);
+    const raw=input[spec.key];
+    if (selected ? !raw : !inherit.has(spec.key)) continue;
+    const part=spec.condition ? operating.get(spec.condition) || {values:{},carried:[]} : {values,carried};
+    if (!selected) part.carried.push(spec.field);
+    else if (spec.field==="exposed_to_wind") part.values[spec.field]=raw==="true";
+    else part.values[spec.field]=spec.quantity ? quantity(raw,spec.label) : raw;
+    if (spec.condition) operating.set(spec.condition,part);
+  }
+  if (values.use_pipe_section===true && !values.section && !carried.includes("section")) {
+    throw Error("Choose the pipe section.");
+  }
+  return {values,carried,operating};
 }
 
-export type RunSheetRowCheck =
-  | { status: "passed"; diagnostics: OperationOutcomeDiagnostic[] }
-  | { status: "refused"; diagnostics: OperationOutcomeDiagnostic[] }
-  | { status: "not_checked"; message: string };
+function localY(input:Typed) {
+  const parts=required(input,"orientation","the local Y direction").trim().split(/[,\s]+/);
+  if (parts.length!==3) throw Error("Local Y needs three direction components.");
+  return Object.fromEntries(axes.map((axis,i)=>["local_y_"+axis,{value:number(parts[i],"local Y"),unit:"1"}]));
+}
 
-/** §4.2 Map an engine outcome to rows through the `rowKey` in each `operation_id`.
- * The batch stops at its first blocked step, so a row with an operation the
- * engine did not reach, or a row after the refused one, is "not checked". */
-export function mapOutcomeToRows(outcome: Pick<OperationBatchOutcome, "operation_outcomes">, build: Readonly<{ batch: OperationBatch; rows: readonly RunSheetRowBuild[] }>): Map<string, RunSheetRowCheck> {
-  const checks = new Map<string, RunSheetRowCheck>();
-  const reached = new Map(outcome.operation_outcomes.map((step) => [step.operation_id, step]));
-  const blocked = outcome.operation_outcomes.find((step) => step.simulation_status === "blocked");
-  const blockedRow = blocked ? rowKeyOfOperation(blocked.operation_id) : null;
-  const blockedIndex = blockedRow ? build.rows.findIndex((row) => row.key === blockedRow) : -1;
-  build.rows.forEach((row, index) => {
-    const steps = row.operationIds.map((id) => reached.get(id));
-    const diagnostics = steps.flatMap((step) => step?.diagnostics ?? []);
-    if (row.key === blockedRow) checks.set(row.key, { status: "refused", diagnostics });
-    else if (steps.some((step) => step === undefined) || (blockedIndex >= 0 && index > blockedIndex && steps.length === 0) || (outcome.operation_outcomes.length === 0 && build.batch.operations.length > 0)) {
-      checks.set(row.key, { status: "not_checked", message: MESSAGES.notChecked });
-    } else checks.set(row.key, { status: "passed", diagnostics });
-  });
-  return checks;
+export async function buildRunSheetBatch(host:RunSheetHost,sheet:Sheet,input:Typed) {
+  const {changes,create}=request(host,sheet);
+  const kind=required(input,"kind","the element kind");
+  if (!kinds.has(kind)) throw Error("Unknown element kind.");
+  const id=required(input,"pipeId","the element ID");
+  const end=required(input,"nodeId","the end node ID");
+  const label=required(input,"number","the node number");
+  const from=input.from || required(input,"startId","the start node ID");
+  const start=input.from ? nodePosition(sheet,from) : await metres(host,sheet,input,"start","Start");
+  if (!input.from) create("node",from,position(start));
+  const offset=await metres(host,sheet,input,"d","Offset");
+  const point=endpoint(start,offset);
+  create("node",end,{number:label,...position(point)});
+  const {values,carried,operating}=properties(sheet,input,kind,from);
+  const ends={from_node:from,to_node:end};
+  if (kind==="pipe" || input.orientation) Object.assign(values,localY(input));
+  if (kind==="expansion_joint") {
+    const span=required(input,"span","the replaced pipe ID");
+    const {material,section}=values;
+    const supplied:Values={...ends,...localY(input)};
+    if (material) supplied.material=material;
+    if (section) supplied.section=section;
+    create("pipe",span,supplied,carried.filter(key=>["section","material"].includes(key)));
+    values.replaces_span=span;
+  }
+  if (input.name) values.name=input.name;
+  create(kind,id,{...ends,...values,...data(input,componentFields(kind))},carried);
+  for (const [condition,part] of operating) {
+    create("operating_values",id+"."+condition,{element:id,condition,...part.values},part.carried);
+  }
+  if (kind==="bend" && (input.inPlane || input.outOfPlane || input.place)) {
+    create("intensification",id+".sif",{
+      element:id,place:required(input,"place","the factor location"),
+      in_plane:quantity(required(input,"inPlane","the in-plane factor"),"in-plane factor"),
+      out_of_plane:quantity(required(input,"outOfPlane","the out-of-plane factor"),"out-of-plane factor"),
+    });
+  }
+  return {changes,target:{kind,id}};
+}
+
+type Payload = string | number | boolean | Payload[] | {[key:string]:Payload};
+
+export function encode(input:Payload):string {
+  if (Object.is(input,-0)) return "-0.0";
+  if (Array.isArray(input)) return "["+input.map(encode).join(",")+"]";
+  if (typeof input==="object") {
+    return "{"+Object.entries(input).map(([key,v])=>JSON.stringify(key)+":"+encode(v)).join(",")+"}";
+  }
+  return JSON.stringify(input);
+}
+
+export async function commitRow(host:RunSheetHost,sheet:Sheet,input:Typed,placement:boolean):Promise<Key> {
+  const edit=placement ? support(host,sheet,input) : await buildRunSheetBatch(host,sheet,input);
+  await host.send("apply_changes",encode({changes:edit.changes}),{model:sheet.revision});
+  return edit.target;
 }
