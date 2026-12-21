@@ -47,7 +47,7 @@ function page({ ready = true } = {}) {
   return { document, all, count, add };
 }
 
-function drive(plan, { document, timer = setTimeout }, reply = () => null) {
+function drive(plan, { document, timer = setTimeout, session = {} }, reply = () => null) {
   return new Promise((resolve) => {
     const calls = [];
     const ipc = {
@@ -60,11 +60,80 @@ function drive(plan, { document, timer = setTimeout }, reply = () => null) {
     };
     const window = { __TAURI_INTERNALS__: ipc, getComputedStyle: (node, pseudo) => ({content: node[pseudo] ?? "none"}) };
     vm.runInNewContext(DRIVER, { window, document, setTimeout: timer, Date, Promise,
-      Error, String, JSON, TextEncoder, productSession:async()=>({}) });
+      Error, String, JSON, TextEncoder, productSession:async()=>session });
   });
 }
 
 const plan = (steps, ending = "quit") => ({ nonce: "n", head: "h", launch: 1, ending, steps });
+
+test("the solve step reads only the job whose outcome it received, even with another preview open", async () => {
+  const trial = page();
+  const lists = "ol,ul,[role=list]";
+  const query = trial.document.querySelectorAll;
+  trial.document.querySelectorAll = selector => selector === lists ? trial.all.filter(e => e.tag === "ol") : query(selector);
+  const panel = element({ tag: "aside", text: "Job new\nRunning new\nOutcome for new\nCompleted" });
+  const icon = element({ tag: "span" });
+  icon.attributes = { "aria-label": "Details", title: "Memory use" };
+  panel.querySelectorAll = () => [icon];
+  const job = (id, revision, preview) => {
+    const card = element({ tag: "article" });
+    const rows = [];
+    function add(row) {
+      row.position = trial.all.length * 10;
+      trial.all.push(row);
+      rows.push(row);
+      row.closest = selector => selector === "article" ? card : selector.includes("aside") ? panel : null;
+      return row;
+    }
+    function reading(name, value) {
+      const label = add(element({ id: id + "-" + rows.length, text: name }));
+      return add(element({ labelledBy: label.id, text: value }));
+    }
+    const number = reading("Job", id);
+    const model = reading("Model revision", revision);
+    const state = reading("Preview", preview);
+    const progress = add(element({ tag: "ol" }));
+    progress.attributes["aria-label"] = "Progress";
+    progress.children = [element({ tag: "li", text: "Running " + id })];
+    const outcome = reading("Outcome for " + id, "Completed");
+    card.querySelectorAll = selector => trial.document.querySelectorAll(selector).filter(e => rows.includes(e));
+    return { number, model, progress, outcome, state };
+  };
+  job("old", "1", "Earlier revision");
+  const current = job("new", "2", "Current revision");
+  trial.session = { before: () => ({}), solution: () => ({ id: "new" }) };
+  const solve = { job: "Job", revision: "Model revision", progress: "Progress", outcome: "Outcome for " };
+  const script = { window: "product", ...plan([{id: "solve", click: "Add one", solve, read: "Preview"}]) };
+  const exercise = async () => (await drive(script, trial, () => ({}))).report;
+  const report = await exercise();
+  assert.equal(report.completed, true, report.steps[0].error);
+  assert.deepEqual(report.steps[0].solve, {
+    native: { id: "new" }, job: "new", revision: "2", progress: ["Running new"], outcome: "Completed",
+    panel: panel.textContent + "\nDetails\nMemory use",
+  });
+  assert.deepEqual(report.steps[0].observed, [{label: "Preview", value: "Current revision"}]);
+  panel["::before"] = '"Numerical health"';
+  icon["::after"] = '"1 sensitive"';
+  assert.equal((await exercise()).steps[0].solve.panel,
+    panel.textContent + '\n"Numerical health"\n"1 sensitive"\nDetails\nMemory use');
+  delete panel["::before"];
+  icon.hidden = true;
+  assert.equal((await exercise()).steps[0].solve.panel, panel.textContent);
+  panel.hidden = true;
+  assert.equal((await exercise()).completed, false);
+  panel.hidden = false;
+  for (const field of Object.values(current)) {
+    field.hidden = true;
+    assert.equal((await exercise()).completed, false);
+    field.hidden = false;
+  }
+  const parent = current.outcome.closest;
+  current.outcome.closest = () => null;
+  assert.equal((await exercise()).completed, false);
+  current.outcome.closest = parent;
+  job("new", "2", "Current revision");
+  assert.equal((await exercise()).completed, false);
+});
 
 test("a covered product window can become ready and settle without WebKit timers", async () => {
   const script = { window: "product", ...plan([{ id: "change", click: "Add one", read: "Count" }]) };
@@ -127,7 +196,7 @@ test("each product action waits for its own native progress message before touch
   assert.ok(ordinary.calls.every(([name])=>name!=="native_smoke_log" && name!=="native_smoke_pause"));
 });
 
-test("the CSV witness reads the displayed values before the save click changes them", async () => {
+test("CSV captures the selected solve and its cells even after an edit to the open model", async () => {
   const trial = page();
   trial.add.textContent = "Save CSV";
   trial.all[0].textContent = "Result rows";
@@ -143,19 +212,36 @@ test("the CSV witness reads the displayed values before the save click changes t
   const row = { ...element({ tag: "tr" }), cells: [value] };
   table.querySelectorAll = key => key === "th button" ? [header] : key === "tbody tr" ? [row] : [];
   const query = trial.document.querySelectorAll;
-  trial.document.querySelectorAll = key => key === 'table[aria-label="Solved results"]' ? [table] : query(key);
+  const heading = element({ text: "job-2" });
+  heading.previousElementSibling = element({ text: "Revision 3" });
+  const picker = element({ tag: "select" });
+  picker.selectedOptions = [{ value: "job-2", label: "Revision 3 · Solve 1" }];
+  trial.document.querySelectorAll = key => {
+    if (key === 'table[aria-label="Solved results"]') return [table];
+    if (key === 'select[aria-label="Result solve"]') return [picker];
+    if (key === ".result-state > span[title]") return [heading];
+    return query(key);
+  };
   trial.add.onclick = () => {
     value.textContent = "other";
     saved.textContent = "Saved 1 row to Tip.csv";
   };
   const choice = { kind: "csv", name: "Tip.csv", path: "/home/Downloads/Tip.csv" };
-  const { report } = await drive(plan([{ id:"save", click:"Save CSV", choice, read:"CSV save" }]), trial, name =>
-    name === "read_model" ? { revision:3, state:"d".repeat(64) } : 0);
+  const exercise = () => drive(plan([{ id:"save", click:"Save CSV", choice, read:"CSV save" }]), trial, name =>
+    name === "read_model" ? { revision:4, state:"d".repeat(64) } : 0);
+  const { report } = await exercise();
   assert.equal(report.completed, true);
   assert.deepEqual(report.steps[0].table, {
-    revision:3, state:"d".repeat(64), columns:["Value"], rows:[["-2.00000"]], range:"1–1 of 1",
+    revision:3, solve:"job-2", columns:["Value"], rows:[["-2.00000"]], range:"1–1 of 1",
   });
   assert.equal(report.steps[0].observed[0].value, "Saved 1 row to Tip.csv");
+  for (const [id, label] of [["job-1", "Revision 3"], ["job-2", "Revision 4"]]) {
+    heading.textContent = id;
+    heading.previousElementSibling.textContent = label;
+    const bad = await exercise();
+    assert.match(bad.report.steps[0].error, /disagree with the selection/);
+    assert.ok(!bad.calls.some(([name]) => name === "native_smoke_choose"));
+  }
 });
 
 test("check the queue before the click and after its asynchronous file work settles", async () => {
