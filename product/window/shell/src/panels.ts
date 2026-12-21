@@ -14,7 +14,7 @@ export type CommandNotice = Readonly<{
   update?: (snapshot: Snapshot) => { note?: string; warning?: string };
 }>;
 
-// The shell sends the command. A panel can observe the request and its reply.
+// Why: The shell owns the send so a panel cannot redirect a menu item to another command.
 export type DirectCommand = (read: Session["snapshot"]) => {
   complete(reply: unknown): CommandNotice;
   fail(reason: unknown): void;
@@ -43,6 +43,7 @@ export function registerPanels(additions: readonly Panel[]) {
     if (registry.has(addition.id)) throw Error("Duplicate panel " + addition.id);
     registry.set(addition.id, addition);
     for (const [name, run] of addition.directCommands ?? []) {
+      if (!name.trim()) throw Error("A panel command needs a capability name");
       if (directCommands.has(name)) throw Error("Duplicate panel command " + name);
       directCommands.set(name, run);
     }

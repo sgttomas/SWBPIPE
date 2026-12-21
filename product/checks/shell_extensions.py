@@ -320,6 +320,12 @@ inventory::submit! {
             self.assertEqual(listing["capabilities"], sorted(names))
             self.assertEqual(listing["native_calls"], ["read_capabilities", "read_model", "read_capabilities", *tasks])
         shutil.rmtree(addition)
+        restored = self.drive(target, [
+            read("menu-restored", {"list": "regions"}, OPEN, click="Commands"),
+            read("ordinary-answer", "Commands", caption(window) + " requested", click=caption(window)),
+        ])
+        self.assertEqual(restored["launches"][0]["identity"]["native_calls"],
+                         ["read_capabilities", "read_model", "read_capabilities", window])
         self.assertEqual(self.base, shell_inputs(self.product))
 
 

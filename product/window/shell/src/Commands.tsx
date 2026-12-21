@@ -56,7 +56,8 @@ export function Commands({ session, directCommands }: {
       close();
       setNotice(result);
     } catch (error) {
-      setFailure(String(error));
+      const reason = error instanceof Error ? error.message : String(error ?? "");
+      setFailure(reason.trim() ? String(error) : caption(name) + " failed");
       action?.fail(error);
     } finally {
       pending.current = false;
@@ -93,13 +94,13 @@ export function Commands({ session, directCommands }: {
       }}>
         <h2>{caption(input.name)}</h2>
         <p>{session.offered.get(input.name)!.description}</p>
-        <label>Arguments (JSON)<textarea name="arguments" rows={6} required defaultValue="{}" /></label>
+        <label>Arguments (JSON)<textarea name="arguments" rows={6} required disabled={busy} defaultValue="{}" /></label>
         <div className="form-actions">
-          <button type="button" onClick={close}>Cancel</button>
+          <button type="button" disabled={busy} onClick={close}>Cancel</button>
           <button type="submit" disabled={busy} className="primary">Run</button>
         </div>
       </form> : <>
-        <input type="search" placeholder="Find a command" aria-label="Find a command" value={filter}
+        <input type="search" placeholder="Find a command" aria-label="Find a command" value={filter} disabled={busy}
           onChange={event => setFilter(event.currentTarget.value)} />
         <div role="menu" aria-label="Available commands">
           {choices.map(([name, info]) => (

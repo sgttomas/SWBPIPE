@@ -92,6 +92,7 @@ windowTest("a panel can report a direct command without replacing the current ed
     ["create", unexpected], ["solve", unexpected],
   ])};
   assert.throws(() => panels([inspector, {...inspector, id: "other"}]), /Duplicate panel command inspect/);
+  assert.throws(() => panels([{...panel, directCommands:new Map([[" ", unexpected]])}]), /capability name/);
   const editor = {...panel, id: "edit", title: "Edit", content: () => <label>Draft<input /></label>};
   render(<Window additions={[inspector, editor]} session={session}/>);
   const press = (name: string) => fireEvent.click(screen.getByRole("button", {name}));
@@ -121,7 +122,7 @@ windowTest("a panel can report a direct command without replacing the current ed
 windowTest("the menu alone sends the selected command and a refusal cannot report success", async () => {
   let finish!: (value: unknown) => void;
   let reject!: (error: Error) => void;
-  const { session, calls, emit } = await trial({inspect: service("Inspect")}, () =>
+  const { session, calls, emit } = await trial({inspect: service("Inspect"), solve: service("Solve")}, () =>
     new Promise((resolve, fail) => { finish = resolve; reject = fail; }));
   const until = new AbortController();
   const errors: unknown[] = [];
@@ -139,8 +140,10 @@ windowTest("the menu alone sends the selected command and a refusal cannot repor
   const menu = screen.getByRole("button", {name: "Commands"});
   const choose = () => fireEvent.click(screen.getByRole("menuitem", {name: "Inspect"}));
   fireEvent.click(menu);
-  choose();
-  choose();
+  const item = screen.getByRole("menuitem", {name: "Inspect"});
+  const solve = screen.getByRole("button", {name: "Solve"});
+  act(() => { item.click(); item.click(); solve.click(); });
+  assert.ok(item.hasAttribute("disabled") && solve.hasAttribute("disabled") && menu.hasAttribute("disabled"));
   assert.equal(screen.getByRole("status").textContent, "");
   assert.equal(calls.length, 4);
   assert.equal(calls[3].name, "inspect");
@@ -163,7 +166,69 @@ windowTest("the menu alone sends the selected command and a refusal cannot repor
   choose();
   await act(async () => finish("  "));
   assert.match(screen.getByRole("alert").textContent!, /No confirmation/);
-  assert.deepEqual(calls.slice(3).map(c => c.name), ["inspect","inspect","inspect"]);
+  fireEvent.click(screen.getByRole("button", {name:"Dismiss"}));
+  choose();
+  await act(async () => reject(Error("")));
+  assert.match(screen.getByRole("alert").textContent!, /Inspect failed/);
+  assert.deepEqual(calls.slice(3).map(c => c.name), ["inspect","inspect","inspect","inspect"]);
+});
+
+windowTest("a late cancellation leaves the editor intact and a pending form submits once", async () => {
+  let finish!: (reply: unknown) => void;
+  const { session, calls } = await trial({pick: service("Pick"), edit: service("Edit", {name: "text"})},
+    () => new Promise(resolve => { finish = resolve; }));
+  const editor: Panel = {...panel, content: () => <label>Draft<input/></label>,
+    directCommands: new Map([["pick", () => ({
+      complete: value => ({message: value === null ? "Cancelled" : "Chosen"}), fail: assert.fail,
+    })]])};
+  render(<Window session={session} additions={[editor]}/>);
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", {name}));
+  press("Panels");
+  press("Inspection");
+  press("Commands");
+  const choice = screen.getByRole("menuitem", {name:"Pick"});
+  fireEvent.click(choice);
+  fireEvent.keyDown(choice, {key:"Escape"});
+  assert.equal(screen.queryByRole("menu"), null);
+  const draft = screen.getByLabelText("Draft") as HTMLInputElement;
+  fireEvent.change(draft, {target:{value:"during the request"}});
+  await act(async () => finish(null));
+  assert.equal(screen.getByRole("status").textContent, "Cancelled");
+  assert.equal((screen.getByLabelText("Draft") as HTMLInputElement).value, "during the request");
+  press("Commands");
+  fireEvent.click(screen.getByRole("menuitem", {name:"Edit"}));
+  const form = screen.getByLabelText("Arguments (JSON)").closest("form")!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  assert.deepEqual(calls.slice(3).map(c => c.name), ["pick", "edit"]);
+  await act(async () => finish({}));
+  assert.equal(screen.getByRole("status").textContent, "Edit requested");
+});
+
+windowTest("a replacement session cannot inherit a busy menu or the previous session's reply", async () => {
+  let finish!: (value: string) => void;
+  const first = await trial({pick: service("Pick")}, () => new Promise<string>(resolve => { finish = resolve; }));
+  const next = await trial({pick: service("Pick")}, () => "Second");
+  const inspector: Panel = {...panel, directCommands: new Map([["pick", () => ({
+    complete: value => ({message:String(value)}), fail: assert.fail,
+  })]])};
+  const show = (session: typeof first.session) => <Window session={session} additions={[inspector]}/>;
+  const window = render(show(first.session));
+  const open = () => fireEvent.click(screen.getByRole("button", {name:"Commands"}));
+  const pick = () => fireEvent.click(screen.getByRole("menuitem", {name:"Pick"}));
+  open();
+  pick();
+  window.rerender(show(next.session));
+  assert.ok(!screen.getByRole("button", {name:"Commands"}).hasAttribute("disabled"));
+  assert.equal(screen.queryByRole("menu"), null);
+  open();
+  pick();
+  await screen.findByText("Second");
+  open();
+  await act(async () => finish("First"));
+  assert.ok(screen.getByRole("menu"));
+  assert.equal(screen.getByRole("status").textContent, "Second");
+  assert.equal(screen.queryByRole("alert"), null);
 });
 
 windowTest("Solve is available before any panel opens and targets the latest revision", async () => {
@@ -260,6 +325,14 @@ windowTest("a repeated registration is identified before a native connection is 
   assert.equal(document.body.dataset.ready, undefined);
   assert.match(host.querySelector('[role=alert]')!.textContent!, /Could not open the window.*Duplicate panel inspector/);
   host.remove();
+  const other = document.body.appendChild(document.createElement("div"));
+  const registered = {...panel, directCommands: new Map([["inspect", () => { throw Error("Unexpected"); }]])};
+  await act(async () => start(other, [registered, {...registered, id:"second"}],
+    async () => { calls++; }, async () => () => {}));
+  assert.equal(calls, 0);
+  assert.equal(document.body.dataset.ready, undefined);
+  assert.match(other.querySelector('[role=alert]')!.textContent!, /Duplicate panel command inspect/);
+  other.remove();
 });
 
 windowTest("start subscribes before readiness, detaches on close and reports a refused connection", async () => {

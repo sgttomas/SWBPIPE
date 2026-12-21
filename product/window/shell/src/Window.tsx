@@ -79,7 +79,7 @@ export function Window({ session, additions, surfaces }: {
             }}>{panel.title}</button>)}
         </div>}
       </nav>
-      <Commands session={session} directCommands={directCommands} />
+      <Commands key={session.windowKey} session={session} directCommands={directCommands} />
     </header>
     <div className="work">
       <div className="surfaces">
