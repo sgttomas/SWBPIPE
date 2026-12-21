@@ -60,8 +60,11 @@ def observe_messages(product):
     after(app / "lib.rs", "mod command_webview;", '#[path = "../tests/support/window_transfers.rs"] mod transfers;')
     after(app / "lib.rs", "session.connect(move |event| {",
           'transfers::record(serde_json::json!({"notice":&event}));')
-    insert(app / "command_webview.rs", "    match reply{",
-           "    crate::transfers::window(&invoke, &reply);\n    match reply{")
+    webview = app / "command_webview.rs"
+    sites = re.findall(r"^    match reply[ \t]*\{", webview.read_text(), flags=re.MULTILINE)
+    if len(sites) != 1:
+        raise ValueError(f"Expected one reply dispatch in {webview.name}")
+    insert(webview, sites[0], "    crate::transfers::window(&invoke, &reply);\n" + sites[0])
     insert(app / "native_smoke.rs", "    handle.call(&name,&input)",
            """    let result = handle.call(&name,&input);
     crate::transfers::tool(&name,&input,&result);
@@ -130,6 +133,26 @@ def observe_storage(product, target):
 
 
 class StorageObservation(unittest.TestCase):
+    def test_the_current_dispatcher_has_exactly_one_reply_observation_site(self):
+        with tempfile.TemporaryDirectory() as folder:
+            product = Path(folder)
+            app = product / "app/src"
+            app.mkdir(parents=True)
+            for name in ("lib.rs", "command_webview.rs", "native_smoke.rs"):
+                (app / name).write_bytes((ROOT / "product/app/src" / name).read_bytes())
+            webview = app / "command_webview.rs"
+            original = webview.read_text()
+            observe_messages(product)
+            probe = "crate::transfers::window(&invoke, &reply);"
+            text = webview.read_text()
+            self.assertEqual(text.count(probe), 1)
+            self.assertLess(text.index("let reply ="), text.index(probe))
+            self.assertLess(text.index(probe), text.index("invoke.resolver.resolve"))
+            for ambiguous in ("", original + original):
+                webview.write_text(ambiguous)
+                with self.assertRaisesRegex(ValueError, "command_webview.rs"):
+                    observe_messages(product)
+
     def test_single_thread_progress_can_precede_the_observation_but_still_needs_the_named_pass(self):
         name = "reading_access::one_worker_frame_supplies_limited_reads_and_a_bounded_stream"
         observation = "Observed one worker frame, 137 rows, 26 arrays and streams of 14 and 137 rows"
