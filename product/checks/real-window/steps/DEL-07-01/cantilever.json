@@ -604,6 +604,21 @@
       },
       "read": "CSV save",
       "expect": "Saved 6 rows to Tip stored.csv"
-    }
+    },
+    {"id": "edit-with-table-open", "requirements": [], "items": [], "call": {
+      "tool": "update_load", "arguments": {"id": "reverse", "request": "reverse-pull", "expected": {"model": 2},
+        "arguments": {"target": "pull", "values": {"force_y": {"value": 1000, "unit": "N"}}}}
+    }, "read": "Revision", "expect": "3"},
+    {"id": "earlier-status", "requirements": [], "items": [], "read": "Table status", "expect": "Earlier revision"},
+    {"id": "earlier-value", "requirements": [], "items": [], "read": "Shown value", "expect": "-0.493647 mm"},
+    {"id": "save-after-edit", "requirements": [], "items": [], "click": "Save CSV", "choose": {"csv": "Before edit.csv"}, "read": "CSV save", "expect": "Saved 6 rows to Before edit.csv"},
+    {"id": "close-old", "requirements": [], "items": [], "click": "Close panel", "read": "Revision", "expect": "3"},
+    {"id": "solve-again", "requirements": [], "items": [], "click": "Solve", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for "}, "read": "Preview", "expect": "Current revision"},
+    {"id": "choose-table", "requirements": [], "items": [], "click": "Panels", "read": "Revision", "expect": "3"},
+    {"id": "new-table", "requirements": [], "items": [], "click": "Results", "read": "Result solve", "expect": "Revision 3 · Solve 2"},
+    {"id": "new-tip", "requirements": [], "items": [], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Shown value", "expect": "0.493647 mm"},
+    {"id": "return-to-first", "requirements": [], "items": [], "select": {"label": "Result solve", "text": "Revision 2 · Solve 1"}, "read": "Table status", "expect": "Earlier revision"},
+    {"id": "old-tip", "requirements": [], "items": [], "enter": {"label": "Search results", "text": "result:disp:b:uy"}, "read": "Shown value", "expect": "-0.493647 mm"},
+    {"id": "save-after-solve", "requirements": [], "items": [], "click": "Save CSV", "choose": {"csv": "Earlier tip.csv"}, "csvFrom": "solve-reference", "read": "CSV save", "expect": "Saved 1 row to Earlier tip.csv"}
   ]
 }

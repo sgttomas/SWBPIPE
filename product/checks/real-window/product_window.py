@@ -46,11 +46,11 @@ def check_export(step, receipt, table, solved):
     if (not solved or step["click"] != "Save CSV" or step.get("read") != "CSV save"
             or not isinstance(table, dict) or not isinstance(receipt["csv"], str)):
         raise ValueError("A CSV save must follow a solve and display its receipt")
-    solve, revision = solved
-    state = table.get("state")
+    solve, revision, state = solved
     if (not isinstance(state, str) or not re.fullmatch(r"[0-9a-f]{64}", state)
+            or table.get("solve") != solve
             or type(table.get("revision")) is not int or table["revision"] != revision):
-        raise ValueError("CSV comes from another model revision")
+        raise ValueError("CSV table does not match the requested solve and revision")
     columns, rows = table.get("columns"), table.get("rows")
     if (not isinstance(columns, list) or not columns or not all(isinstance(c, str) and c for c in columns)
             or not isinstance(rows, list) or not rows or table.get("range") != f"1–{len(rows)} of {len(rows)}"
@@ -119,7 +119,9 @@ def check_actions(launch, expected, setup, fixtures, known):
     if setup and (type(opened) is not int or opened < 2):
         raise ValueError("Missing opening model revision")
     changed = None
-    solved = None
+    solves = {}
+    jobs = set()
+    latest = None
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
@@ -130,7 +132,11 @@ def check_actions(launch, expected, setup, fixtures, known):
             raise ValueError("Scroll must name only the value being read")
         if "table" in action and not (isinstance(step.get("choose"), dict) and "csv" in step["choose"]):
             raise ValueError("Missing or unexpected results table")
-        check_choice(step, action, fixtures, known, solved=solved)
+        source = step.get("csvFrom", latest)
+        if "csvFrom" in step and (not isinstance(source, str) or source not in solves
+                                 or "csv" not in step.get("choose", {})):
+            raise ValueError("CSV source must name a previous solve in this launch")
+        check_choice(step, action, fixtures, known, solved=solves.get(source))
         if "call" in step:
             call = step["call"]
             request = call["arguments"]["request"]
@@ -147,7 +153,6 @@ def check_actions(launch, expected, setup, fixtures, known):
             solve = action["solve"]
             native = solve["native"]
             revision = native["revision"]
-            solved = solve["job"], revision
             worker = native["worker"]
             if type(worker) is not int or worker < 1 or worker == launch["pid"]:
                 raise ValueError("The solve did not use a separate process")
@@ -156,6 +161,9 @@ def check_actions(launch, expected, setup, fixtures, known):
                     or native["phase"] != "completed" or not native["id"] or native["id"] != solve["job"]
                     or solve["revision"] != str(revision) or solve["outcome"] != "Completed"):
                 raise ValueError("Wrong native or displayed outcome")
+            if not isinstance(solve["job"], str) or solve["job"] in jobs:
+                raise ValueError("Invalid or repeated solve identity")
+            jobs.add(solve["job"])
             panel = solve.get("panel")
             if (not isinstance(panel, str) or solve["job"] not in panel or solve["outcome"] not in panel
                     or re.search(r"\b(standing|numerical health|not assessed|sensitive|quality unresolved|solve failed|"
@@ -176,6 +184,9 @@ def check_actions(launch, expected, setup, fixtures, known):
                            or item["state"].replace("_", " ") != visible.lower()
                            for item, visible in zip(messages, solve["progress"]))):
                 raise ValueError("Progress differs from the solve messages")
+            # Why: An earlier preview retains its own state across edits, undo and later solves.
+            latest = action["id"]
+            solves[latest] = solve["job"], revision, native.get("modelState")
 
 
 def verify(result, built, steps: Path) -> int:
