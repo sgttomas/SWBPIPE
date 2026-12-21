@@ -53,6 +53,7 @@ export function discover(stepsDir) {
 function validSteps(file, document) {
   const steps = document?.steps;
   const saved = new Map();
+  const solves = new Set();
   if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
   const ids = new Set();
   let afterRestart = false;
@@ -62,6 +63,7 @@ function validSteps(file, document) {
       if (!ENDINGS.has(step.restart) || Object.keys(step).length !== 1) throw new Error(`${file}: a restart is {"restart": "quit" | "kill"}`);
       if (!observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
       afterRestart = true;
+      solves.clear();
       observedSince = false;
       continue;
     }
@@ -69,7 +71,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -89,6 +91,10 @@ function validSteps(file, document) {
     if (actions.length > 1 || (actions.length && step.call !== undefined)) throw new Error(`${file} ${step.id}: only one action per step`);
     const action = actions[0];
     if (Object.hasOwn(step, "choose")) validateChoice(step, saved);
+    if (Object.hasOwn(step, "csvFrom") && (!step.choose?.csv || !solves.has(step.csvFrom))) {
+      throw Error(`${file} ${step.id}: CSV source must name a previous solve in this launch`);
+    }
+    if (step.solve) solves.add(step.id);
     if (action === "scroll" && (!nonempty(step.scroll) || step.scroll !== step.read)) {
       throw new Error(`${file} ${step.id}: scroll must name the label being read`);
     }
