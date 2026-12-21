@@ -102,9 +102,7 @@ fn section<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
     let suffix = &s[s.find(start).unwrap_or_else(|| panic!("missing {start}"))..];
     &suffix[..suffix.find(end).unwrap_or_else(|| panic!("missing {end} after {start}"))]
 }
-// Why: R-1 kept this check from tests/retained_precision_admission.rs. The capped worker
-// (DEL-04-07) and the original serializer now publish differently. Neither can acquire
-// retained admission, and both must use the ordinary solver entry in the requested mode.
+// Why: R-1 preserved this check from retained_precision_admission.rs to keep both workers on the ordinary solver entry.
 #[test]
 fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     let pp = include_str!("../src/lib.rs");
