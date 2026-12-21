@@ -91,7 +91,7 @@ inventory::submit! {
 }
 fn read(ctx: Context<'_>, request: &Request) -> Answer {
     assert!((ctx.result)("not-a-solve", ctx.revision).is_err());
-    assert!((ctx.source)("not-a-solve", ctx.revision, |_, _| panic!("unbound source")).is_err());
+    assert!((ctx.source)("not-a-solve", ctx.revision, &mut |_, _| panic!("unbound source")).is_err());
     assert!(ctx.catalogue.descriptions(ctx.layer).contains_key(module_path!().rsplit("::").next().unwrap()));
     let count = &mut ctx.state.get::<Calls>().0;
     *count += 1;
