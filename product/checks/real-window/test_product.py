@@ -165,6 +165,7 @@ class Product(unittest.TestCase):
                 assert.equal(output.drawingPending, true);
                 line.geometry.index={};
                 assert.throws(()=>trial.onAfterMainFrame(resource,0,4,{calls:17}),/support line geometry/);
+                assert.equal(output.drawingPending, true);
                 line.geometry.index=null;
                 pixels = "withdrawn";
                 Object.assign(mesh.material, {opacity:1, transparent:false, depthWrite:true});

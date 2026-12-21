@@ -211,7 +211,7 @@ test("a new colour key at the same revision needs its own submitted frame", asyn
     ]) };
     const {report} = await drive(script, trial, (name, args) => {
       if (name === "read_capabilities") return {};
-      // The observer takes the picture on the ordinary legend read, before the peak read starts.
+      // Why: The observer takes the picture on the ordinary legend read, before the peak read starts.
       if (name === "native_smoke_log" && args.line === 'Step "peak"') atFrame = canvas.drawingObservation;
       if (name === "native_smoke_pause" && ++pauses === 2 && next) {
         canvas.drawingObservation = scene(next);

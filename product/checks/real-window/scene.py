@@ -50,8 +50,7 @@ def capture(product, *, pictures):
           view:resource.camera.matrixWorldInverse.toArray(),projection:resource.camera.projectionMatrix.toArray(),
           width:canvas.width,height:canvas.height,calls:mainFrame.calls};
         Object.assign(canvas,{drawingObservation:scene});"""
-    # Why: Changing quantity can replace the key without changing the model revision.
-    # Mark the request before presentChange, which can submit synchronously when covered.
+    # Why: A covered window can submit the frame synchronously inside presentChange.
     pending = "Object.assign(r.renderer.domElement, {drawingPending:true});"
     if pictures:
         # Why: WebKit may discard the drawing buffer after the frame callback.

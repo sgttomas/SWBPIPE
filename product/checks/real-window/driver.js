@@ -433,7 +433,7 @@
         outcome.solve = { native, job, panel: solvePanel(list), revision: value(labels.revision),
           progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
-      // The key can settle before the renderer submits the matching colours.
+      // Why: The key can settle before the renderer submits the matching colours.
       await until(() => !document.querySelector('[aria-busy="true"]')
         && !document.querySelector(".figure-canvas canvas")?.drawingPending, SETTLE_MS, "the window to settle");
       if (step.read?.list === "drawing spans") {
