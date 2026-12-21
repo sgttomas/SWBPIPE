@@ -100,7 +100,7 @@ fn decode_request(bytes: &[u8; REQUEST_BYTES]) -> Option<Request> {
 /// solves it under the capped allocator and writes one terminal frame.
 /// Returns the process exit code. A cap refusal never returns: it exits with
 /// [`WORKER_CAP_EXIT`] from inside the allocator.
-pub fn run_solve_worker() -> i32 {
+pub fn run_solve_worker(publish: crate::Publish) -> i32 {
     #[cfg(unix)]
     {
         // SIGHUP keeps its default action (terminate) even if the app was
@@ -134,7 +134,7 @@ pub fn run_solve_worker() -> i32 {
         if needed > request.max_grant {
             crate::worker_alloc::refuse_need_above_budget(needed, request.max_grant);
         }
-        let Ok(raw_len) = usize::try_from(request.raw_len) else {
+        let (Ok(raw_len), Ok(limit)) = (usize::try_from(request.raw_len), usize::try_from(request.max_grant)) else {
             return WORKER_PROTOCOL_EXIT;
         };
         let mut raw = vec![0u8; raw_len];
@@ -149,7 +149,9 @@ pub fn run_solve_worker() -> i32 {
             return WORKER_PROTOCOL_EXIT;
         }
         crate::worker_alloc::arm(request.initial_grant, request.max_grant, request.reserve);
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| workload(raw, request.task)));
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            workload(raw, request.task, publish, limit)
+        }));
         let sent = match outcome {
             Ok(Ok(result)) => send_result(request.revision, &result),
             Ok(Err(error)) => send_error(&error),
@@ -176,13 +178,13 @@ pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 }
 
 
-fn send_result(revision:u64, result: &str) -> bool {
+fn send_result(revision:u64, result: &[u8]) -> bool {
     crate::worker_alloc::send_frame(
         TAG_RESULT,
         result.len() as u64,
         crate::worker_alloc::lifetime_max_footprint(),
         revision,
-        result.as_bytes(),
+        result,
     )
 }
 
@@ -388,15 +390,18 @@ fn close_inherited_fds(keep: &[i32]) {
 }
 
 
-fn workload(raw: Vec<u8>, task: WorkerTask) -> Result<String, String> {
+fn workload(raw: Vec<u8>, task: WorkerTask, publish: crate::Publish, limit: usize) -> Result<Vec<u8>, String> {
     let WorkerTask::Solve(mode) = task;
     #[cfg(test)]
     if let Ok(workload) = std::env::var(tests::WORKLOAD_ENV) {
-        return tests::trial(&workload, &raw, mode);
+        return tests::trial(&workload, &raw, mode).map(String::into_bytes);
     }
     let request: serde_json::Value = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
     drop(raw);
-    crate::mechanics::solve_preview_mechanics_with_mode(request, mode)
+    match swbpipe_case_solving::run_linear_static_preview_value_with_mode(request, mode) {
+        Ok(result) => publish(result, limit),
+        Err(error) => Err(error),
+    }
 }
 
 // ---------------------------------------------------------------------------
