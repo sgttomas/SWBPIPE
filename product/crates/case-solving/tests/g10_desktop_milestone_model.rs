@@ -123,7 +123,8 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     let original = section(comparison, "if workload == \"original\"", "if workload == \"typed\"");
     assert!(original.contains("crate::mechanics::solve_preview_mechanics_with_mode(request, mode)"));
     let child = section(worker, "pub fn run_solve_worker(", "fn send_result(");
-    assert!(child.contains("workload(raw, request.task, publish, request.max_grant as usize)"));
+    assert!(child.contains("usize::try_from(request.max_grant)"));
+    assert!(child.contains("workload(raw, request.task, publish, limit)"));
     let solve = section(worker, "fn workload(", "pub trait WorkerLauncher");
     assert_eq!(solve.matches("run_linear_static_preview_value_with_mode(").count(), 1);
     let ordinary = section(solve,
@@ -139,7 +140,7 @@ fn legacy_native_and_typed_call_graphs_stay_on_the_ordinary_entry() {
     assert!(build.contains("return Err(error)"));
     assert!(build.contains("for item in "));
     assert!(command.contains(".start(&raw, revision, source_state, mode)"));
-    for source in [native, original, worker, command, publication] {
+    for source in [native, original, worker, command, app, publication] {
         assert!(!source.contains("with_retained_direct") && !source.contains("with_retained_headless"));
     }
     let typed: LinearStaticPreviewRequest = serde_json::from_str(REQUEST).unwrap();
