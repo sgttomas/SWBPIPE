@@ -134,7 +134,7 @@ pub fn run_solve_worker(publish: crate::Publish) -> i32 {
         if needed > request.max_grant {
             crate::worker_alloc::refuse_need_above_budget(needed, request.max_grant);
         }
-        let Ok(raw_len) = usize::try_from(request.raw_len) else {
+        let (Ok(raw_len), Ok(limit)) = (usize::try_from(request.raw_len), usize::try_from(request.max_grant)) else {
             return WORKER_PROTOCOL_EXIT;
         };
         let mut raw = vec![0u8; raw_len];
@@ -150,7 +150,7 @@ pub fn run_solve_worker(publish: crate::Publish) -> i32 {
         }
         crate::worker_alloc::arm(request.initial_grant, request.max_grant, request.reserve);
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            workload(raw, request.task, publish, request.max_grant as usize)
+            workload(raw, request.task, publish, limit)
         }));
         let sent = match outcome {
             Ok(Ok(result)) => send_result(request.revision, &result),

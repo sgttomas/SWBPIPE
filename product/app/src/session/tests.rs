@@ -30,7 +30,18 @@ revision=request[-1]
 source.read(request[-2])
 os.write(1,struct.pack('<4s3Q',b'RDY!',0,0,revision))
 assert struct.unpack('<4s3Q',source.read(28))==(b'STRT',0,0,revision)
-os.write(1,struct.pack('<4s3Q',b'RSLT',2,0,revision)+b'{}')
+action=sys.argv[1] if len(sys.argv)>1 else 'empty'
+frame=b'{}' if action=='empty' else b'{"signed":-0.25}'
+if action=='refuse':
+    reason=b'publication refused'
+    os.write(1,struct.pack('<4s3Q',b'FAIL',len(reason),0,0)+reason)
+    sys.exit(0)
+if action=='corrupt': frame=b'\xff'
+size=request[2]+1 if action=='oversize' else len(frame)
+if action=='short': frame=frame[:-1]
+if action=='wrong': revision+=1
+if action=='trailing': frame+=b'!'
+os.write(1,struct.pack('<4s3Q',b'RSLT',size,0,revision)+frame)
 "#,
         ]);
         Ok(cmd)
@@ -92,6 +103,61 @@ fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
     assert_eq!(end["current"], true);
     assert!(rx.try_recv().is_err());
     end["report"].clone()
+}
+
+#[test]
+fn failed_replies_return_their_reservation_and_keep_an_earlier_signed_result() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Replies(AtomicUsize);
+    impl WorkerLauncher for Replies {
+        fn command(&self) -> std::io::Result<Command> {
+            let cases = [
+                "valid", "short", "wrong", "oversize", "trailing", "corrupt", "refuse",
+            ];
+            let mut command = Reply.command()?;
+            command.arg(cases[self.0.fetch_add(1, Ordering::Relaxed)]);
+            Ok(command)
+        }
+    }
+
+    let list = Capabilities::installed().unwrap();
+    let pool = MemoryPool::new(ScriptedHost::normal());
+    let jobs = SolveJobRegistry::new(pool.clone())
+        .unwrap()
+        .process(Arc::new(Replies(AtomicUsize::new(0))));
+    let session = build(&list, jobs);
+    let rx = session.subscribe();
+    let first = solve(&session);
+    let receipt = outcome(&rx, &first);
+    assert_eq!(receipt["state"], "completed", "{receipt}");
+    let reserved = session.solved(&first, 2).unwrap().reserved();
+    assert!(reserved > 0);
+    for reason in [
+        "truncated",
+        "another revision",
+        "exceeds the worker's grant",
+        "output after the result",
+        "not UTF-8",
+        "publication refused",
+    ] {
+        let id = solve(&session);
+        let report = outcome(&rx, &id);
+        assert_eq!(report["state"], "failed", "{report}");
+        assert!(
+            report["error_message"].as_str().unwrap().contains(reason),
+            "{report}"
+        );
+        assert_eq!(report["result_available"], false);
+        assert!(session.solved(&id, 2).is_err());
+        assert!(!session.0.events.lock().unwrap().sources.contains_key(&id));
+        let retained = session.solved(&first, 2).unwrap();
+        assert_eq!(retained.revision, 2);
+        assert_eq!(retained.text, r#"{"signed":-0.25}"#);
+        assert_eq!(pool.reserved_total(), reserved);
+    }
+    drop(session);
+    assert_eq!(pool.reserved_total(), 0);
 }
 
 #[test]
