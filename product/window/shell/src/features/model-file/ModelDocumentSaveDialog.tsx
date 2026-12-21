@@ -1,121 +1,90 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { MODEL_DOCUMENT_SAVE_INTENT_LABEL } from "./modelDocumentSave";
-import { STORED_DOCUMENT_EXPORT_INTENT_LABEL } from "./storedDocumentExport";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import type { Panel, PanelProps } from "../../panels.js";
+import { diagnosticList } from "./diagnosticList.js";
+import { overview, type Overview } from "./modelDocumentShape.js";
+import { chooseModel, fileActions, fileCommand, fileUpdate } from "./modelDocumentSave.js";
+import registration from "./panel.json" with { type: "json" };
 
-/** The open Save Model Document… dialog: its opener (focus returns there) and
- * the two answers. `save` carries the dialog's own explicit intent. */
-export type ModelDocumentSaveDialogRequest = {
-  projectName: string;
-  opener: HTMLElement | null;
-  cancel: () => void;
-  save: (explicitLocalPrivateIntent: boolean) => void;
-  /** W-17 recovery export (`storedDocumentExport.ts`): a stored document the
-   * open refused, saved to a file as stored instead of the session's model. */
-  recovery?: { description: string; refusal: string };
-};
-
-/** File > Save Model Document… (DEL-15-01 W-6a). The save is the local-private
- * context: the file chooser alone is not the intent, so the dialog asks for it
- * with its own control, as the report package save does. It is modal like the
- * replace prompt: the workspace is inert while it is open (App.tsx), Tab stays
- * on its controls, window shortcuts are held back, Cancel has focus and Escape
- * cancels. Choosing the file and writing it happen only after the explicit
- * choice. */
-export function ModelDocumentSaveDialog({ request }: { request: ModelDocumentSaveDialogRequest | null }) {
-  const dialog = useRef<HTMLElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const [intent, setIntent] = useState(false);
-  useLayoutEffect(() => {
-    setIntent(false);
-    if (!request) return;
-    const opener = request.opener;
-    cancel.current?.focus();
-    const hold = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        request.cancel();
-        return;
-      }
-      if (event.key === "Tab") {
-        const controls = [...(dialog.current?.querySelectorAll<HTMLElement>("input, button:not(:disabled)") ?? [])];
-        if (controls.length === 0) return;
-        const at = controls.indexOf(document.activeElement as HTMLElement);
-        const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at + 1) % controls.length;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        controls[next].focus();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    window.addEventListener("keydown", hold, true);
-    return () => {
-      window.removeEventListener("keydown", hold, true);
-      if (opener?.isConnected) requestAnimationFrame(() => opener.focus());
-    };
-  }, [request]);
-  if (!request) return null;
-  return createPortal(
-    <div className="replace-project-backdrop" data-testid="model-document-save-backdrop">
-      <section
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="model-document-save-title"
-        aria-describedby="model-document-save-detail"
-        className="replace-project-prompt panel"
-        data-testid="model-document-save-dialog"
-      >
-        {request.recovery ? (
-          <>
-            <h2 id="model-document-save-title">Save the stored document to a file</h2>
-            <p id="model-document-save-detail" data-testid="model-document-save-detail">
-              Not opened: {request.recovery.refusal} You can save {request.recovery.description} to a file you choose,
-              exactly as the local store holds it, starting in your Documents folder. Add project.units to the file, then
-              use File &gt; Open Model Document… to open it. It holds your private project data. Nothing is sent anywhere, the store
-              is opened read-only and is not changed, and the session's model and results are unchanged.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 id="model-document-save-title">Save Model Document</h2>
-            <p id="model-document-save-detail" data-testid="model-document-save-detail">
-              Saves the model document of "{request.projectName}" as its canonical JSON (RFC 8785) to a file you
-              choose, starting in your Documents folder. The file's SHA-256 is the session's model hash, and File &gt;
-              Open Model Document… opens the file again. It holds your private project data. Nothing is sent anywhere, and
-              the session's model and results are unchanged.
-            </p>
-          </>
-        )}
-        <label className="model-document-save-intent">
-          <input
-            type="checkbox"
-            checked={intent}
-            data-testid="model-document-save-intent"
-            onChange={(event) => setIntent(event.currentTarget.checked)}
-          />
-          {request.recovery ? STORED_DOCUMENT_EXPORT_INTENT_LABEL : MODEL_DOCUMENT_SAVE_INTENT_LABEL}
-        </label>
-        <div className="report-actions">
-          <button type="button" ref={cancel} data-testid="model-document-save-cancel" onClick={() => request.cancel()}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            data-testid="model-document-save-confirm"
-            disabled={!intent}
-            onClick={() => { if (intent) request.save(true); }}
-          >
-            {request.recovery ? "Save the stored document to a file…" : "Choose file and save…"}
-          </button>
-        </div>
-      </section>
-    </div>,
-    document.body
-  );
+function Reading({label, text}: {label:string; text:string}) {
+  const id = useId();
+  return <div className="file-reading"><span id={id}>{label}</span><output aria-labelledby={id}>{text}</output></div>;
 }
+
+function Errors({items}: {items:string[]}) {
+  return <ul role="alert" className="issue">{items.map((message,index) => <li key={index}>{message}</li>)}</ul>;
+}
+
+export function ModelDocumentSaveDialog({session, snapshot}: PanelProps) {
+  const view = snapshot.view;
+  const [data, setData] = useState<Overview>();
+  const [loadError, setLoadError] = useState<string[]>();
+  const actions = fileActions(session.snapshot);
+  const {pending, last:note, cancelled, problem} = useSyncExternalStore(actions.subscribe, actions.snapshot);
+  useEffect(() => {
+    if (!view) return;
+    let obsolete = false;
+    setLoadError(undefined);
+    async function read(current: NonNullable<typeof view>) {
+      try {
+        const lines = await overview(session,current);
+        if (!obsolete) setData(lines);
+      } catch (error) {
+        if (!obsolete) setLoadError(diagnosticList(error));
+      }
+    }
+    void read(view);
+    return () => { obsolete = true; };
+  }, [session,view]);
+  if (!view) return <p>Waiting for the native model.</p>;
+  const waiting = !!note && view.revision < note.revision;
+  const busy = !!pending || waiting;
+  const selected = !waiting && data?.state === view.state ? data : undefined;
+  const update = note && fileUpdate(note, snapshot);
+  const choose = async (opening:boolean) => {
+    const action = actions.begin(view, opening);
+    if (typeof action === "string") return;
+    try {
+      action.finish(await chooseModel(session, view, opening));
+    } catch (error) {
+      action.fail(error);
+    }
+  };
+  return <div className="model-file-panel" aria-busy={busy || (!selected && !loadError)}>
+    <div className="file-actions">
+      {session.offered.has("open_model") && <button type="button" disabled={busy} onClick={()=>choose(true)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15V4h6l2 2h7v3M2 16l3-7h13l-3 7z"/></svg>Open model
+      </button>}
+      {session.offered.has("save_model") && <button type="button" className="primary" disabled={busy} onClick={()=>choose(false)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h11l3 3v11H3zM6 3v5h7V3M6 17v-6h8v6"/></svg>Save model as…
+      </button>}
+    </div>
+    {pending && <p role="status">{pending}</p>}
+    {cancelled && <Reading label="File action" text={cancelled}/>}
+    {problem && <Errors items={problem}/>}
+    {note && <div className="file-result">
+      <Reading label={cancelled || problem ? "Last successful action" : "File action"} text={note.summary}/>
+      <Reading label="File name" text={note.file.name}/>
+      {update?.note && (waiting ? <p role="status">{update.note}</p>
+        : <Reading label="File comparison" text={update.note}/>)}
+      {update?.warning && <p role="alert">{update.warning}</p>}
+    </div>}
+    {!waiting && loadError && <Errors items={loadError}/>}
+    {selected?.groups.map(group => <div key={group.title} className="file-properties">
+      <h3>{group.title}</h3>
+      {group.readings.map(([label,text])=><Reading key={label} label={label} text={text}/>)}
+    </div>)}
+    {note && <details className="file-identity">
+      <summary>File details</summary>
+      <Reading label="File version" text={note.file.schema_version}/>
+      <Reading label="Bytes" text={String(note.file.bytes)}/>
+      <Reading label="File SHA-256" text={note.file.sha256}/>
+      <Reading label="Model state" text={note.file.state}/>
+    </details>}
+  </div>;
+}
+
+export default {
+  ...registration,
+  content: ModelDocumentSaveDialog,
+  directCommands: new Map([["open_model", fileCommand(true)], ["save_model", fileCommand(false)]]),
+} satisfies Panel;

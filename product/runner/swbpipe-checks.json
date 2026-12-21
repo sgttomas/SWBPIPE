@@ -19,6 +19,7 @@
         "product/crates/case-solving/**",
         "product/crates/combinations/**",
         "product/crates/solve-process/**",
+        "product/crates/project-store/**",
         "product/app/**",
         "docs/THIRD_PARTY_NOTICES.md",
         "product/checks/changeset.py",

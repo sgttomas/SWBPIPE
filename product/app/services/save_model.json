@@ -1,0 +1,7 @@
+{
+  "name": "save_model",
+  "description": "Save the current model to a file you choose.",
+  "handler": "persist_document",
+  "layers": ["window"],
+  "arguments": {}
+}

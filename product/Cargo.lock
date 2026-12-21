@@ -3168,8 +3168,12 @@ dependencies = [
 name = "swbpipe-project-store"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.3.4",
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_result_export",
+ "serde",
+ "serde_json",
+ "sha2",
  "swbpipe-operations",
 ]
 

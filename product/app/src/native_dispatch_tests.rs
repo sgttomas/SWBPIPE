@@ -384,3 +384,78 @@ fn installed_client() {
     disconnect(app.handle());
     disconnect(app.handle());
 }
+
+#[test]
+fn only_a_revision_checked_main_window_can_reach_a_model_picker() {
+    use crate::command_webview::{COMMAND_WEBVIEW_REFUSED, main_webview_only, route};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SAVES: AtomicUsize = AtomicUsize::new(0);
+    static OPENS: AtomicUsize = AtomicUsize::new(0);
+    let app = mock_builder()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(main_webview_only(|invoke| {
+            route(
+                invoke,
+                |builder| {
+                    let settings = format!("{builder:?}");
+                    assert!(settings.contains("Save model") && settings.contains("model.json"));
+                    SAVES.fetch_add(1, Ordering::SeqCst);
+                    None
+                },
+                |_, dialog, unsaved| {
+                    assert_eq!(dialog.title, "Open model");
+                    assert_eq!(dialog.warning, "Open another model?");
+                    assert!(dialog.message.contains("discard unsaved model changes"));
+                    assert!(!unsaved);
+                    OPENS.fetch_add(1, Ordering::SeqCst);
+                    Ok(None)
+                },
+            )
+        }))
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let other = WebviewWindowBuilder::new(&app, "other", Default::default())
+        .build()
+        .unwrap();
+    let held = desktop(
+        slot(),
+        Capabilities::installed(),
+        SolveJobRegistry::native(),
+        Bindings::new(),
+    )
+    .unwrap();
+    attach(app.handle(), held, drop);
+    let input = |revision| {
+        raw(
+            &json!({"id":"f","request":"R","expected":{"model":revision},"arguments":{}})
+                .to_string(),
+        )
+    };
+    for name in ["open_model", "save_model"] {
+        assert_eq!(
+            dispatch(&other, name, input(1)).unwrap_err(),
+            COMMAND_WEBVIEW_REFUSED
+        );
+        assert!(
+            dispatch(&window, name, input(2))
+                .unwrap_err()
+                .contains("Expected the current model")
+        );
+    }
+    assert_eq!(SAVES.load(Ordering::SeqCst), 0);
+    assert_eq!(OPENS.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        dispatch(&window, "open_model", input(1)).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        dispatch(&window, "save_model", input(1)).unwrap(),
+        Value::Null
+    );
+    assert_eq!(SAVES.load(Ordering::SeqCst), 1);
+    assert_eq!(OPENS.load(Ordering::SeqCst), 1);
+    disconnect(app.handle());
+}

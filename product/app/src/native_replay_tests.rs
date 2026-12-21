@@ -380,17 +380,17 @@ pub(crate) fn solve_open_model(
 // Why: Negative controls that cannot open as a model still owe a worker refusal on the original input.
 fn public_solve<T>(
     admission: &Result<swbpipe_case_solving::SolveInputChecks, String>,
-    from_session: impl FnOnce() -> Result<T, String>,
+    from_reopened_session: impl FnOnce() -> Result<T, String>,
     raw: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
+) -> (&'static str, Result<T, String>) {
     match admission {
-        Ok(_) => from_session(),
+        Ok(_) => ("reopened", from_reopened_session()),
         Err(reason) => {
             let Err(observed) = raw() else {
                 panic!("The worker solved a request refused at admission");
             };
             assert_eq!(&observed, reason);
-            Err(observed)
+            ("refusal", Err(observed))
         }
     }
 }
@@ -402,7 +402,7 @@ fn a_malformed_input_still_has_to_reach_the_worker_and_fail_for_the_same_reason(
     };
     let request = json!({"model":{"nodes":[{}]},"materials":[]});
     let check = LinearStaticPreviewRequest::solve_input_checks_value(request.clone());
-    let observed = public_solve(
+    let (route, observed) = public_solve(
         &check,
         || panic!("Cannot open an incomplete record"),
         || {
@@ -410,6 +410,7 @@ fn a_malformed_input_still_has_to_reach_the_worker_and_fail_for_the_same_reason(
                 .map(drop)
         },
     );
+    assert_eq!(route, "refusal");
     assert_eq!(observed.unwrap_err(), "request: missing field `id`");
     for changed in [Ok(()), Err("other".to_owned())] {
         let outcome = std::panic::catch_unwind(|| public_solve(&check, || Ok(()), || changed));
@@ -424,11 +425,12 @@ fn an_admitted_request_must_keep_the_native_sessions_own_answer_or_refusal() {
         load_generation: vec![],
     });
     for reply in [Ok(17), Err("session refused".to_owned())] {
-        let actual = public_solve(
+        let (route, actual) = public_solve(
             &admitted,
             || reply.clone(),
             || panic!("Bypassed the session"),
         );
+        assert_eq!(route, "reopened");
         assert_eq!(actual, reply);
     }
 }
@@ -543,26 +545,28 @@ fn translated_request_comparison() {
                 }
             }
         };
-        let mut opened = false;
-        let reply = if let Some(oracle) = &reference {
+        let (route, reply) = if let Some(oracle) = &reference {
             let check =
                 LinearStaticPreviewRequest::solve_input_checks_value(request.as_ref().clone());
+            // Why: Submit the original bytes before the round trip, independent of the reopened records.
             let original = start_comparison(oracle.clone());
-            let actual = public_solve(
+            let mut reopened = None;
+            let (route, actual) = public_solve(
                 &check,
                 || {
-                    let session =
-                        Session::translated(&list, Arc::clone(&request), revision, native.clone())
+                    let (session, file) =
+                        Session::reopened_translation(&list, &request, revision, native.clone())
                             .unwrap();
-                    let answer = solve_open_model(&session, revision, &mode);
-                    opened = true;
-                    answer
+                    reopened = Some(file);
+                    solve_open_model(&session, revision, &mode)
                 },
                 || start_comparison(native.clone())(),
             );
-            assert_eq!(opened, check.is_ok());
+            assert_eq!(route == "reopened", check.is_ok());
+            assert_eq!(check.is_ok(), reopened.is_some());
             let published = match (actual, original()) {
                 (Ok(saved), Ok(prior)) => {
+                    assert_eq!(saved.state, reopened.unwrap().state);
                     let text = published::compare(&saved, prior.context(), kinds.clone());
                     format!("{{\"Ok\":{text}}}")
                 }
@@ -573,23 +577,22 @@ fn translated_request_comparison() {
                 _ => panic!("The application and reference worker disagreed on publication"),
             };
             let inputs = check.map(|report| (report.before_formation, report.load_generation));
-            format!(
-                "[{},{}]",
-                serde_json::to_string(&inputs).unwrap(),
-                published
+            (
+                route,
+                format!(
+                    "[{},{}]",
+                    serde_json::to_string(&inputs).unwrap(),
+                    published
+                ),
             )
         } else {
-            start_comparison(native.clone())()
-                .unwrap()
-                .context()
-                .to_owned()
-        };
-        let route = if typed {
-            "typed"
-        } else if opened {
-            "session"
-        } else {
-            "refusal"
+            (
+                "typed",
+                start_comparison(native.clone())()
+                    .unwrap()
+                    .context()
+                    .to_owned(),
+            )
         };
         // Why: The observer must distinguish a session solve from a direct refusal without changing result bytes.
         println!("SWBPIPE_OBSERVATION {revision} {route}\t{reply}");

@@ -1286,3 +1286,27 @@ fn changing_only_the_pack_keeps_the_solved_model_current_and_undo_never_saves_a_
     assert_eq!(s.unsaved().len(), 2);
     check(false);
 }
+
+#[test]
+fn the_file_service_schema_never_accepts_a_destination_or_a_tool_layer() {
+    for handler in ["persist_document", "replace_document"] {
+        for (arguments, layers, reason) in [
+            (
+                json!({"path":"path"}),
+                json!(["window"]),
+                "A document choice takes no arguments: replacement",
+            ),
+            (
+                json!({}),
+                json!(["window", "assistant"]),
+                "Invalid layers for replacement",
+            ),
+        ] {
+            let source = Temporary::new();
+            let service = json!({"name":"replacement","description":"Test only","handler":handler,
+                "layers":layers,"arguments":arguments});
+            source.put("services/extra.json", &service);
+            assert_eq!(source.list().err().unwrap(), reason);
+        }
+    }
+}

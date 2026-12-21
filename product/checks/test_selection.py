@@ -552,8 +552,43 @@ def numerical_project():
         ("python3", "-B", "-m", "product.runner.verification.numerical"),
         ("product/reference/**", "product/runner/**", "product/Cargo.toml", "product/Cargo.lock",
          "fixtures/**", classification, "tools/software_workflow/numerical_outputs.py",
-         *(f"product/{live[name].path}/**" for name in sorted(expected))))
+         *(f"product/{live[name].path}/**" for name in sorted(expected | {"MOD-19"}))))
     return live, locations, reader, census
+
+
+def test_reopening_is_part_of_one_validated_numerical_comparison(numerical_project, monkeypatch, capsys):
+    parts, locations, reader, _ = numerical_project
+    store = parts["MOD-14"].path
+    app = parts["MOD-19"].path
+    graph = {store: set(), app: {store}}
+    inputs = {f"product/{unit}/src/lib.rs" for unit in graph}
+    checks = [reader]
+    monkeypatch.setattr(selection, "inventory", lambda *args: (checks, inputs))
+    monkeypatch.setattr(change, "layout", lambda root: (parts, locations, {}))
+    monkeypatch.setattr(change.native_readers, "readers", lambda *args: set())
+
+    def inspect(path):
+        result = change.plan(ROOT, Namespace(), graph, {}, candidate=("base", {path}))
+        return result, capsys.readouterr().out
+
+    for path in sorted(inputs):
+        result, text = inspect(path)
+        assert result.checks == (reader,) and not result.fallback
+        assert "(reopen)" not in text
+        assert "Solve from reopened inputs is included in numerical-comparison" in text
+    result, text = inspect("docs/notes.md")
+    assert result.checks == () and "(reopen)" not in text
+    assert "included in numerical-comparison" not in text
+    for unit in graph:
+        checks[:] = [replace(reader, inputs=tuple(p for p in reader.inputs if p != f"product/{unit}/**"))]
+        with pytest.raises(ValueError, match="missing numerical comparison inputs"):
+            inspect(f"product/{unit}/src/lib.rs")
+    checks[:] = [reader]
+    for name in ("MOD-14", "MOD-19"):
+        built = parts[name]
+        parts[name] = replace(built, planned=True)
+        assert "(reopen)" in inspect("docs/notes.md")[1]
+        parts[name] = built
 
 
 @pytest.mark.parametrize("populated", [("MOD-03",), ("MOD-07",), ("MOD-03", "MOD-07")])

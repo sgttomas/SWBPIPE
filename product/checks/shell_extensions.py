@@ -249,7 +249,10 @@ inventory::submit! {
                 actions.append({"restart": "quit"})
             for name in group:
                 actions.append(read("expand-" + name, {"list": "regions"}, OPEN, click="Commands"))
-                actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name)))
+                choice = {"open_model": {"fixture": "cantilever-properties.json"},
+                          "save_model": {"save": "Command trial.json"}}.get(name)
+                actions.append(read("choose-" + name, {"list": "regions"}, OPEN, click=caption(name),
+                                    **({"choose": choice} if choice else {})))
                 if name in {"undo", "redo", "preview_conditions"}:
                     # Why: These calls fail in the new session and leave the menu open even at the end of a group.
                     actions.append(read("empty-model-" + name, {"list": "regions"}, OPEN, click="Dismiss"))

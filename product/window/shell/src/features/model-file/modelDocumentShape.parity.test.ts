@@ -1,19 +1,17 @@
-// The webview half of the shared shape corpus (DEL-15-01 W-6a repair 1): the
-// native save runs a port of `modelDocumentShapeDiagnostics`
-// (`src-tauri/src/model_document_shape.rs`), whose test reads the same invented
-// cases. Findings compare as sets.
-import { describe, expect, it } from "vitest";
-import { SHAPE_CASES, shapeCaseDocument, type ShapeFinding } from "../../test/shapeCorpus";
-import { modelDocumentShapeDiagnostics } from "./modelDocumentShape";
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {client,hash,model} from "./test/model.js";
+import {overview} from "./modelDocumentShape.js";
 
-const sorted = (items: ShapeFinding[]) => items.map(({ code, path, message }) => [code, path, message].join("\u0000")).sort();
-
-describe("desktop shape corpus shared with the native save", () => {
-  it("has the invented cases", () => {
-    expect(SHAPE_CASES.length).toBeGreaterThanOrEqual(10);
-  });
-
-  it.each(SHAPE_CASES.map((item) => [item.case_id, item] as const))("%s", (_id, item) => {
-    expect(sorted(modelDocumentShapeDiagnostics(shapeCaseDocument(item)))).toEqual(sorted(item.expected));
-  });
+test("only the current native revision and state supply the displayed properties",async()=>{
+  const good=await client(()=>model());
+  assert.deepEqual(await overview(good.session,good.view),{state:hash,groups:[
+    {title:"Model",readings:[["Model records","2"],["Up axis","+Z"],["Pressure treatment","Exact pressure v3"],["Shear model","Euler–Bernoulli"]]},
+    {title:"Material · M9",readings:[["Constitutive basis","Isotropic, E and ν"],["Elastic modulus","200 GPa"],["Poisson ratio","0.3"]]},
+    {title:"Section · S1",readings:[["Outside diameter","200 mm"],["Wall thickness","10 mm"],["Corrosion allowance","0 mm"]]},
+  ]});
+  for(const actual of [model(2),model(1,"older")]){
+    const {session,view}=await client(()=>actual);
+    await assert.rejects(overview(session,view),/open model changed/);
+  }
 });

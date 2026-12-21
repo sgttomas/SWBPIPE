@@ -146,6 +146,48 @@ fn outcome(rx: &mpsc::Receiver<Value>, job: &str) -> Value {
 }
 
 #[test]
+fn only_the_checked_file_supplies_a_reopened_solver_request() {
+    let list = Capabilities::installed().unwrap();
+    let jobs = || SolveJobRegistry::native().unwrap();
+    let mut input = build(&list, jobs())
+        .current()
+        .1
+        .straight_static_input()
+        .unwrap();
+    input["model"]["nodes"][0]["position"]["x"] = json!(-0.0);
+    // Why: The file spells this value as 2. Returning the original JSON would leave it as 2.0.
+    input["model"]["nodes"][1]["position"]["x"] = json!(2.0);
+    let (fresh, file) = Session::reopened_translation(&list, &input, 17, jobs()).unwrap();
+    let state = fresh.state();
+    let (request, identity) = state.document.projection().unwrap();
+    assert_eq!(state.revision, 17);
+    assert_eq!(file.state, identity);
+    assert_eq!(file.name, "model.json");
+    assert!(input["model"]["nodes"][1]["position"]["x"].is_f64());
+    assert_eq!(
+        request["model"]["nodes"][1]["position"]["x"].as_u64(),
+        Some(2)
+    );
+    assert_eq!(
+        request["model"]["nodes"][0]["position"]["x"]
+            .as_f64()
+            .unwrap()
+            .to_bits(),
+        (-0.0f64).to_bits()
+    );
+    assert_eq!(request["materials"], input["materials"]);
+    assert!(Model::open(&request.to_string()).is_err());
+    for changed in [
+        json!(null),
+        json!({"model":null}),
+        json!({"model":input["model"],"materials":[{}]}),
+        json!({"model":input["model"],"results":[]}),
+    ] {
+        assert!(Session::reopened_translation(&list, &changed, 17, jobs()).is_err());
+    }
+}
+
+#[test]
 fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
     use swbpipe_model_records::binary64::engineering::Canonical;
     struct CheckInput(String);
@@ -222,6 +264,14 @@ fn a_translated_model_owns_the_input_and_revision_of_the_registered_solve() {
             session.window(name, &raw(args)).unwrap_err(),
             reason,
             "{name}"
+        );
+    }
+    for name in ["open_model", "save_model"] {
+        assert_eq!(
+            session
+                .window_with_dialog(name, &raw(json!({})), &|_| panic!("Unexpected file choice"))
+                .unwrap_err(),
+            reason
         );
     }
     assert!(events.try_recv().is_err());
@@ -408,20 +458,6 @@ fn failed_starts_release_models_and_keep_only_a_bounded_terminal_history() {
         .window("solve_status", &packet(json!({"solve":ids[0]})))
         .unwrap_err();
     assert!(expired.contains("unknown solve job"));
-}
-
-#[test]
-fn only_the_result_export_uses_the_native_dialog() {
-    let list = Capabilities::installed().unwrap();
-    let session = build(&list, SolveJobRegistry::native().unwrap());
-    for name in list.descriptions(Layer::Window).keys() {
-        assert_eq!(
-            session.opens_file_dialog(name),
-            name == "save_result_table",
-            "{name}"
-        );
-    }
-    assert!(!session.opens_file_dialog("unlisted"));
 }
 
 #[test]
@@ -1064,4 +1100,132 @@ fn a_window_can_read_while_publishing_and_a_second_writer_cannot_overtake_its_ch
         applied.try_recv(),
         Err(mpsc::TryRecvError::Disconnected)
     ));
+}
+
+#[test]
+fn only_the_two_model_files_and_the_result_export_use_native_dialogs() {
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, SolveJobRegistry::native().unwrap());
+    for name in list.descriptions(Layer::Window).keys() {
+        assert_eq!(
+            session.opens_file_dialog(name),
+            matches!(
+                name.as_str(),
+                "open_model" | "save_model" | "save_result_table"
+            ),
+            "{name}"
+        );
+    }
+    assert!(!session.opens_file_dialog("unlisted"));
+    for name in ["open_model", "save_model"] {
+        let refusal = session.window_with_chooser(name, &packet(json!({})), &|| panic!("export choice"));
+        assert_eq!(refusal.unwrap_err(), "Expected an export choice");
+    }
+}
+
+#[test]
+fn a_worker_finishing_during_model_replacement_cannot_announce_an_abandoned_solve() {
+    let (submit, waiting) = mpsc::channel();
+    let spawn: SpawnFn = Arc::new(move |job| {
+        submit.send(job).unwrap();
+        Ok(())
+    });
+    let mut jobs = SolveJobRegistry::with_hooks(
+        MemoryPool::new(ScriptedHost::normal()),
+        Arc::new(Reply),
+        spawn,
+    );
+    // Why: Run the actual queued task as soon as the reset wakes it, before the picker returns.
+    let waiting = Mutex::new(waiting);
+    jobs.after_disposal = Some(Arc::new(move || {
+        if let Ok(job) = waiting.lock().unwrap().try_recv() {
+            let (finished, done) = mpsc::channel();
+            std::thread::spawn(move || {
+                job();
+                finished.send(()).unwrap();
+            });
+            done.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+    }));
+    let list = Capabilities::installed().unwrap();
+    let session = build(&list, jobs);
+    let events = session.subscribe();
+    let id = solve(&session);
+    assert_eq!(events.try_recv().unwrap()["event"], "progress");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    let opened = session
+        .window_with_dialog("open_model", &packet(json!({})), &|_| {
+            Ok(Some(file.clone()))
+        })
+        .unwrap();
+    assert_eq!(opened["revision"], 3);
+    let abandoned = session.0.jobs.status(&id).unwrap();
+    assert!(abandoned.cancellation_requested);
+    assert_eq!(abandoned.state, "cancelled");
+    assert!(!abandoned.result_available);
+    assert_eq!(abandoned.resource.worker_pid, None);
+    let sent: Vec<_> = events.try_iter().collect();
+    assert_eq!(
+        sent.iter()
+            .map(|event| event["event"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["preview_discarded", "view"]
+    );
+    assert_eq!(sent[0]["solve"], id);
+    assert_eq!(sent[1]["view"]["revision"], 3);
+}
+
+#[test]
+fn opening_cannot_partly_reset_the_session_on_revision_exhaustion_or_pack_refusal() {
+    use swbpipe_model_records::model::Entry;
+    #[derive(Serialize)]
+    struct Pack(bool);
+    impl Clone for Pack {
+        fn clone(&self) -> Self {
+            Self(false)
+        }
+    }
+    impl Document for Pack {
+        fn write(&mut self, _: &str, _: &str, _: &BTreeMap<String, Entry>) -> Result<(), String> {
+            unreachable!()
+        }
+        fn validate(&self) -> Result<(), String> {
+            self.0
+                .then_some(())
+                .ok_or_else(|| "Invalid second document".into())
+        }
+    }
+    let list = Capabilities::installed().unwrap();
+    let s = Session::open(
+        &list,
+        blank(),
+        Pack(true),
+        Sources::default(),
+        SolveJobRegistry::native().unwrap(),
+        Bindings::new(),
+    )
+    .unwrap();
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cantilever-properties.json");
+    let prior = s.current().1.state_id();
+    let receiver = s.subscribe();
+    for (revision, reason) in [
+        (1, "Invalid second document"),
+        (u64::MAX, "No further revision number is available"),
+    ] {
+        s.state().revision = revision;
+        let args = request(json!({}), revision).to_string();
+        assert_eq!(
+            s.window_with_dialog("open_model", &args, &|choice| {
+                assert!(matches!(choice, services::Prompt::Open { unsaved: false, .. }));
+                Ok(Some(file.clone()))
+            })
+            .unwrap_err(),
+            reason
+        );
+        assert_eq!(s.current().0, revision);
+        assert_eq!(s.current().1.state_id(), prior);
+        assert!(receiver.try_recv().is_err());
+    }
 }

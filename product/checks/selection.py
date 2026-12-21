@@ -263,7 +263,7 @@ def select(graph: dict[str, set[str]], checks: list[Check], tracked: set[str], p
     return Plan(affected, selected, regressions or bool(touched), (), workspace_target, registers)
 
 
-def report(plan: Plan, checks: list[Check]) -> None:
+def report(plan: Plan, checks: list[Check], *, numerical_reopens: bool = False) -> None:
     if plan.fallback:
         print("Unclassified paths, all tests selected:", *plan.fallback)
     print("Test units:", *sorted(plan.units))
@@ -275,6 +275,10 @@ def report(plan: Plan, checks: list[Check]) -> None:
     declared = {c.id for c in checks}
     if any(c.id == "native-client" and c.output for c in checks):
         declared.add("capability-client")
+    if numerical_reopens and NUMERICAL in declared:
+        declared.add("reopen")
+        if any(c.id == NUMERICAL for c in plan.checks):
+            print("Solve from reopened inputs is included in", NUMERICAL)
     for key, kind in KINDS.items():
         if not any(name == key or (key != NUMERICAL and name.startswith(key + ".")) for name in declared):
             print(f"No check yet for {kind} ({key})")

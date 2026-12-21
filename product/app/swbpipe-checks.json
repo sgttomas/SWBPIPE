@@ -11,8 +11,11 @@
       ],
       "inputs": [
         "apps/desktop/src-tauri/**",
+        "apps/desktop/src/features/model-file/**",
+        "product/window/shell/src/features/model-file/**",
         "execution/_Decomposition/EarlierVersionAccount.csv",
         "product/app/**",
+        "product/crates/project-store/**",
         "product/crates/solve-process/**",
         "product/checks/changeset.py",
         "product/checks/departures.py",

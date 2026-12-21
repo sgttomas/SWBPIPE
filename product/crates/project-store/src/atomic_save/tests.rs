@@ -1,0 +1,492 @@
+//! Exercise the real write path with controlled failures at each filesystem operation.
+#![cfg(test)]
+use super::*;
+use crate::{FileError, model_document_save::save_bytes, open};
+use std::{
+    os::unix::fs::{MetadataExt, symlink},
+    sync::atomic::AtomicU64,
+};
+use swbpipe_model_records::model::Model;
+
+// Why: The comparison and the held save both use the process-wide directory worker.
+static SYSTEM_SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+thread_local! {
+    pub(super) static HOLD_NEXT_SYNC: std::cell::Cell<Option<mpsc::Sender<Job>>> = const { std::cell::Cell::new(None) };
+}
+
+const MODEL: &str = r#"{"schema_version":"1.0.0","project":{"id":"trial","kind":"project","fields":{},"source":{"origin":{"kind":"entered"},"author":"person","pending":false}},"records":[]}"#;
+
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        static SERIAL: AtomicU64 = AtomicU64::new(0);
+        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("model-{}-{serial}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+    fn path(&self) -> PathBuf {
+        self.0.join("My beam Δ.json")
+    }
+    fn entries(&self) -> usize {
+        fs::read_dir(&self.0).unwrap().count()
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(feature = "compare-translations")]
+#[test]
+fn a_comparison_reopens_the_actual_file_and_cannot_store_results_or_replace_an_input_on_error() {
+    use crate::comparison;
+    use serde_json::json;
+    use swbpipe_model_records::binary64::engineering::Canonical;
+
+    let _serial = SYSTEM_SAVE.lock().unwrap();
+    let folder = Folder::new();
+    let file = folder.path();
+    let model = json!({
+        "schema_version": "0.9.0", "document_kind": "openpipestress.product_preview.model",
+        "project": {"id": "invented"},
+        "analysis_status": {"mechanics": "ready_for_preview_diagnostics", "rule_check": "not_performed_user_rule_inputs_missing",
+                            "professional_acceptance": "not_provided"},
+        "nodes": [{"id":"point","position":{"x":-0.0,"y":1.0,"z":0.0}}],
+        "supports": [], "pipe_segments": [], "load_cases": []
+    });
+    for input in [
+        json!({"model":model}),
+        json!({"model":model,"materials":[]}),
+    ] {
+        let bytes = Canonical::parse(&input.to_string()).unwrap();
+        let receipt = comparison::save(&file, &input).unwrap();
+        let (identity, read) = comparison::open(&file).unwrap();
+        assert_eq!(identity, receipt.file);
+        assert_eq!(identity.schema_version, "0.9.0");
+        assert_eq!(identity.sha256, bytes.sha256());
+        assert_eq!(identity.state, bytes.sha256());
+        assert_eq!(fs::read(&file).unwrap(), bytes.text().as_bytes());
+        assert_eq!(read.get("materials"), input.get("materials"));
+        assert_eq!(read["model"]["nodes"][0]["position"]["y"].as_u64(), Some(1));
+        assert!(open(&file).is_err());
+        for (bad, reason) in [
+            (json!(null), "Expected a model request"),
+            (
+                json!({"model":model, "results":[]}),
+                "Only model inputs belong in the file",
+            ),
+            (json!({"model":model, "materials":[{}]}), "missing field"),
+            (json!({"model":{}}), "missing field"),
+        ] {
+            let failed = comparison::save(&file, &bad).unwrap_err().to_string();
+            assert!(failed.contains(reason), "{failed}");
+            assert_eq!(fs::read(&file).unwrap(), bytes.text().as_bytes());
+        }
+    }
+    for damaged in ["{", r#"{"model":{},"model":{}}"#, MODEL] {
+        fs::write(&file, damaged).unwrap();
+        assert!(comparison::open(&file).is_err());
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Point {
+    Inspect,
+    Entropy,
+    Create,
+    Write,
+    Flush,
+    Sync,
+    Rename,
+    Directory,
+}
+
+#[derive(Default)]
+struct Trial {
+    events: Vec<Point>,
+    fail: Option<Point>,
+    cleanup_failure: bool,
+    folder_sync: Option<fn() -> io::Result<()>>,
+}
+
+impl Trial {
+    fn at(&mut self, point: Point) -> io::Result<()> {
+        self.events.push(point);
+        if self.fail == Some(point) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+}
+
+impl AtomicSaveIo for Trial {
+    fn inspect(&mut self, path: &Path) -> io::Result<fs::Metadata> {
+        if self.events.is_empty() {
+            self.events.push(Point::Inspect);
+        } else {
+            self.at(Point::Inspect)?;
+        }
+        SystemAtomicSaveIo.inspect(path)
+    }
+    fn nonce(&mut self, bytes: &mut [u8]) -> Result<(), getrandom::Error> {
+        self.at(Point::Entropy)
+            .map_err(|_| getrandom::Error::UNSUPPORTED)?;
+        bytes.fill(0);
+        Ok(())
+    }
+    fn create(&mut self, path: &Path) -> io::Result<File> {
+        self.at(Point::Create)?;
+        SystemAtomicSaveIo.create(path)
+    }
+    fn write_all(&mut self, target: &mut File, bytes: &[u8]) -> io::Result<()> {
+        let (start, end) = bytes.split_at(bytes.len() / 2);
+        target.write_all(start)?;
+        self.at(Point::Write)?;
+        SystemAtomicSaveIo.write_all(target, end)
+    }
+    fn flush(&mut self, target: &mut File) -> io::Result<()> {
+        self.at(Point::Flush)?;
+        SystemAtomicSaveIo.flush(target)
+    }
+    fn sync_temp(&mut self, target: &File) -> io::Result<()> {
+        self.at(Point::Sync)?;
+        SystemAtomicSaveIo.sync_temp(target)
+    }
+    fn rename(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+        assert_eq!(source.parent(), destination.parent());
+        assert_ne!(source, destination);
+        self.at(Point::Rename)?;
+        SystemAtomicSaveIo.rename(source, destination)
+    }
+    fn cleanup_temp(&mut self, path: &Path) -> io::Result<()> {
+        if self.cleanup_failure {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        SystemAtomicSaveIo.cleanup_temp(path)
+    }
+    fn sync_parent(&mut self, _: &Path) -> io::Result<()> {
+        self.at(Point::Directory)?;
+        self.folder_sync.map_or(Ok(()), |sync| sync())
+    }
+}
+
+fn input() -> Vec<u8> {
+    Model::open(MODEL).unwrap().stored().as_bytes().to_vec()
+}
+
+#[test]
+fn the_old_inode_or_absence_survives_each_failure_and_sync_always_precedes_rename() {
+    use Point::*;
+    let steps = [
+        Inspect, Inspect, Entropy, Create, Write, Flush, Sync, Rename, Directory,
+    ];
+    let model = input();
+    for replace in [false, true] {
+        for (at, stage) in [
+            (1, Stage::Destination),
+            (2, Stage::Create),
+            (3, Stage::Create),
+            (4, Stage::Write),
+            (5, Stage::Flush),
+            (6, Stage::FileSync),
+            (7, Stage::Rename),
+            (8, Stage::Rename),
+        ] {
+            let dir = Folder::new();
+            let path = dir.path();
+            let prior = replace.then(|| {
+                fs::write(&path, b"the earlier contents").unwrap();
+                fs::metadata(&path).unwrap().ino()
+            });
+            let mut trial = Trial {
+                fail: (at < 8).then_some(steps[at]),
+                ..Trial::default()
+            };
+            let mut log = Vec::new();
+            let result = save_bytes::<Model>(&path, &model, &mut trial, &mut log);
+            assert_eq!(trial.events, &steps[..=at]);
+            assert!(log.is_empty());
+            if at < 8 {
+                let refusal = result.unwrap_err();
+                assert!(refusal.to_string().contains("Could not save"));
+                let FileError::Write(error) = refusal else {
+                    panic!("expected a write failure")
+                };
+                assert_eq!(error.stage, stage);
+                assert!(error.cleanup.is_none());
+                if let Some(inode) = prior {
+                    assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
+                    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+                } else {
+                    assert!(!path.exists());
+                }
+                assert_eq!(dir.entries(), usize::from(replace));
+            } else {
+                let saved = result.unwrap();
+                assert_eq!(saved.durability, Durability::Synced);
+                assert_eq!(saved.replaced, replace);
+                assert_eq!(fs::read(&path).unwrap(), model);
+                assert_eq!(open(&path).unwrap().file, saved.file);
+                assert_eq!(dir.entries(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cleanup_failure_preserves_the_primary_failure_and_the_destination() {
+    let dir = Folder::new();
+    let mut trial = Trial {
+        fail: Some(Point::Sync),
+        cleanup_failure: true,
+        ..Trial::default()
+    };
+    let err = save_bytes::<Model>(&dir.path(), &input(), &mut trial, &mut Vec::new()).unwrap_err();
+    assert!(err.to_string().contains("Temporary file cleanup failed"));
+    let FileError::Write(error) = err else {
+        panic!("expected a write failure")
+    };
+    assert_eq!(error.stage, Stage::FileSync);
+    assert_eq!(
+        error.cleanup.unwrap().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    assert!(!dir.path().exists());
+    assert_eq!(dir.entries(), 1);
+}
+
+#[test]
+fn a_temporary_path_cannot_be_the_chosen_name_or_an_unrelated_existing_file() {
+    let dir = Folder::new();
+    let temp = dir.0.join(".swbpipe-00000000000000000000000000000000.tmp");
+    for path in [&temp, &dir.path()] {
+        let mut trial = Trial::default();
+        let err = write(path, &input(), &mut trial, &mut Vec::new()).unwrap_err();
+        assert_eq!(err.stage, Stage::Create);
+        assert_eq!(err.cause.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            trial
+                .events
+                .iter()
+                .filter(|p| **p == Point::Entropy)
+                .count(),
+            128
+        );
+        assert!(!path.exists());
+        fs::write(&temp, b"unrelated").unwrap();
+    }
+    assert_eq!(fs::read(&temp).unwrap(), b"unrelated");
+}
+
+#[test]
+fn a_destination_is_a_regular_file_in_a_real_folder() {
+    let dir = Folder::new();
+    let own = dir.path();
+    fs::write(&own, b"existing").unwrap();
+    let link = dir.0.join("link");
+    let linked_folder = dir.0.join("linked-folder");
+    symlink(&own, &link).unwrap();
+    symlink(&dir.0, &linked_folder).unwrap();
+    let error = write(&link, &input(), &mut SystemAtomicSaveIo, &mut Vec::new()).unwrap_err();
+    assert_eq!(error.cause.to_string(), "Choose a regular file.");
+    for path in [
+        PathBuf::from("/"),
+        dir.0.clone(),
+        link,
+        linked_folder.join("beam.json"),
+        own.join("child"),
+        dir.0.join("absent/beam.json"),
+    ] {
+        let err = write(&path, &input(), &mut SystemAtomicSaveIo, &mut Vec::new()).unwrap_err();
+        assert_eq!(err.stage, Stage::Destination);
+    }
+    assert_eq!(fs::read(&own).unwrap(), b"existing");
+    assert_eq!(dir.entries(), 3);
+}
+
+#[test]
+fn a_short_diagnostic_sink_reports_failure_including_during_cleanup() {
+    struct Reject(&'static str);
+    impl fmt::Write for Reject {
+        fn write_str(&mut self, part: &str) -> fmt::Result {
+            if part.contains(self.0) {
+                Err(fmt::Error)
+            } else {
+                Ok(())
+            }
+        }
+    }
+    let mut failure = failure(Stage::FileSync, io::Error::other("cannot sync"));
+    failure.cleanup = Some(io::Error::other("cannot remove"));
+    for phrase in ["Could not save", "Temporary file"] {
+        assert!(fmt::write(&mut Reject(phrase), format_args!("{failure}")).is_err());
+    }
+    let invalid = FileError::Invalid(Model::open("{}").unwrap_err());
+    assert!(fmt::write(&mut Reject(""), format_args!("{invalid}")).is_err());
+}
+
+#[test]
+fn the_system_save_returns_before_its_held_directory_worker_is_released() {
+    let _serial = SYSTEM_SAVE.lock().unwrap();
+    let dir = Folder::new();
+    let path = dir.path();
+    fs::write(&path, b"previous").unwrap();
+    let (hold, worker) = mpsc::channel();
+    let (respond, response) = mpsc::channel();
+    let target = path.clone();
+    let writer = thread::spawn(move || {
+        // Why: Holding only this save lets the real worker guard and timeout control the outcome.
+        HOLD_NEXT_SYNC.set(Some(hold));
+        let mut log = Vec::new();
+        let start = std::time::Instant::now();
+        let saved = save_bytes::<Model>(&target, &input(), &mut SystemAtomicSaveIo, &mut log);
+        respond.send((saved, log, start.elapsed())).unwrap();
+    });
+    let bound = Duration::from_secs(5);
+    let sync = worker
+        .recv_timeout(bound)
+        .expect("the system save never scheduled the directory sync");
+    let returned = response.recv_timeout(bound);
+    let held = SYNCING.load(Ordering::Acquire);
+    let bytes = fs::read(&path);
+    sync();
+    writer.join().unwrap();
+    let (saved, log, elapsed) = returned.expect("the save waited for directory sync to finish");
+    assert!(held && !SYNCING.load(Ordering::Acquire));
+    assert!(elapsed >= DIRECTORY_SYNC_TIMEOUT && elapsed < bound);
+    let saved = saved.unwrap();
+    assert!(saved.replaced);
+    assert_eq!(saved.durability, Durability::Uncertain);
+    assert_eq!(log, b"Model saved. Directory sync incomplete (TimedOut).\n");
+    assert_eq!(bytes.unwrap(), input());
+    assert_eq!(open(&path).unwrap().file, saved.file);
+    assert_eq!(
+        crate::save(&path, &Model::open(MODEL).unwrap())
+            .unwrap()
+            .durability,
+        Durability::Synced
+    );
+}
+
+#[test]
+fn failed_and_stalled_folder_sync_are_logged_after_a_successful_rename() {
+    fn stalled() -> io::Result<()> {
+        static ACTIVE: AtomicBool = AtomicBool::new(false);
+        let (release, wait) = mpsc::channel();
+        let (finished, done) = mpsc::channel();
+        let result =
+            run_directory_sync_guarded(&ACTIVE, Duration::from_millis(40), launch, move || {
+                wait.recv().unwrap();
+                finished.send(()).unwrap();
+                Ok(())
+            });
+        assert_eq!(
+            run_directory_sync_guarded(&ACTIVE, Duration::from_secs(1), launch, || panic!(
+                "no second worker"
+            ))
+            .unwrap_err()
+            .kind(),
+            io::ErrorKind::WouldBlock
+        );
+        release.send(()).unwrap();
+        done.recv_timeout(Duration::from_secs(2)).unwrap();
+        result
+    }
+    for (fail, folder_sync, kind) in [
+        (Some(Point::Directory), None, "PermissionDenied"),
+        (None, Some(stalled as fn() -> io::Result<()>), "TimedOut"),
+    ] {
+        let dir = Folder::new();
+        let mut log = Vec::new();
+        let mut io = Trial {
+            fail,
+            folder_sync,
+            ..Trial::default()
+        };
+        let before = std::time::Instant::now();
+        let outcome = save_bytes::<Model>(&dir.path(), &input(), &mut io, &mut log).unwrap();
+        assert!(before.elapsed() < Duration::from_secs(5));
+        assert_eq!(outcome.durability, Durability::Uncertain);
+        assert_eq!(open(&dir.path()).unwrap().file, outcome.file);
+        assert_eq!(fs::read(dir.path()).unwrap(), input());
+        assert_eq!(io.events.last(), Some(&Point::Directory));
+        assert_eq!(
+            String::from_utf8(log).unwrap(),
+            format!("Model saved. Directory sync incomplete ({kind}).\n")
+        );
+    }
+}
+
+#[test]
+fn a_failed_worker_start_or_disconnect_releases_the_guard() {
+    static ACTIVE: AtomicBool = AtomicBool::new(false);
+    let timeout = Duration::from_secs(2);
+    for (spawn, kind) in [
+        (
+            (|_: Job| Err(io::ErrorKind::PermissionDenied.into())) as Spawn,
+            io::ErrorKind::PermissionDenied,
+        ),
+        ((|_: Job| Ok(())) as Spawn, io::ErrorKind::BrokenPipe),
+    ] {
+        assert_eq!(
+            run_directory_sync_guarded(&ACTIVE, timeout, spawn, || Ok(()))
+                .unwrap_err()
+                .kind(),
+            kind
+        );
+        assert!(!ACTIVE.load(Ordering::Acquire));
+    }
+    run_directory_sync_guarded(&ACTIVE, timeout, launch, || Ok(())).unwrap();
+    assert!(!ACTIVE.load(Ordering::Acquire));
+    assert_eq!(DIRECTORY_SYNC_TIMEOUT, Duration::from_secs(2));
+}
+
+#[test]
+fn every_model_refusal_precedes_path_inspection_and_matches_open() {
+    let original = input();
+    let valid = std::str::from_utf8(&original).unwrap();
+    for data in [
+        vec![255],
+        b"{".to_vec(),
+        b"[]".to_vec(),
+        b"{}".to_vec(),
+        valid.replace("1.0.0", "99.0.0").into_bytes(),
+        valid.replace("trial", "").into_bytes(),
+        valid
+            .replace("\"records\":[]", "\"records\":[],\"results\":[]")
+            .into_bytes(),
+        valid
+            .replace("\"records\":[]", "\"records\":[],\"records\":[]")
+            .into_bytes(),
+    ] {
+        assert_ne!(data, original);
+        for existing in [false, true] {
+            let dir = Folder::new();
+            let file = dir.0.join("invalid.json");
+            fs::write(&file, &data).unwrap();
+            let refused = open(&file).unwrap_err();
+            if let Ok(text) = std::str::from_utf8(&data) {
+                let FileError::Invalid(notes) = &refused else {
+                    panic!("wrong refusal")
+                };
+                assert_eq!(*notes, Model::open(text).unwrap_err());
+                assert!(!notes.is_empty());
+            } else {
+                assert!(matches!(refused, FileError::Encoding(_)));
+            }
+            let path = dir.path();
+            if existing {
+                fs::write(&path, b"before").unwrap();
+            }
+            let mut trial = Trial::default();
+            let error = save_bytes::<Model>(&path, &data, &mut trial, &mut Vec::new()).unwrap_err();
+            assert_eq!(error.to_string(), refused.to_string());
+            assert!(!trial.events.contains(&Point::Inspect));
+            assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
+            let saved = save_bytes::<Model>(&path, &original, &mut trial, &mut Vec::new()).unwrap();
+            assert_eq!(open(&path).unwrap().file, saved.file);
+        }
+    }
+}

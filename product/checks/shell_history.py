@@ -45,7 +45,10 @@ def population(earlier, rows):
         if not matches:
             raise ValueError("No earlier files for excluded panel " + folder)
         excluded.update(matches)
-    return set(names) | menu | solve | tables | writers, excluded
+    files = {name for name in earlier if name.startswith(FEATURES + "model-file/")}
+    if len(files) != 15 or FEATURES + "model-file/" not in rows["P-27"]:
+        raise ValueError("Check the earlier model-file panel allocation")
+    return set(names) | menu | solve | files | tables | writers, excluded
 
 
 def sources(root, head, path):

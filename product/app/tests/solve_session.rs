@@ -137,6 +137,16 @@ fn exercise_service(
             refuses(absent);
         }
     }
+    if matches!(name, "open_model" | "save_model") {
+        assert!(actor.is_none());
+        let refusal = command(session, None, name, &valid).unwrap_err();
+        assert_eq!(refusal, "Use the window to choose a model file");
+        assert!(exercised.insert(name.to_owned()));
+        #[cfg(feature = "native-smoke")]
+        return session.native_smoke_document(name, &valid.to_string(), &|_| Ok(None)).unwrap();
+        #[cfg(not(feature = "native-smoke"))]
+        return Value::String(refusal);
+    }
     if name == "save_result_table" {
         assert!(actor.is_none());
         let refusal = command(session, None, name, &valid).unwrap_err();
@@ -335,6 +345,13 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(discarded["current"], false);
         assert!(s.solved(id, 2).is_err());
         if !automated {
+            for action in ["open_model", "save_model"] {
+                let answer = call(action, json!({}));
+                #[cfg(feature = "native-smoke")]
+                assert_eq!(answer, Value::Null);
+                #[cfg(not(feature = "native-smoke"))]
+                assert_eq!(answer, "Use the window to choose a model file");
+            }
             assert_eq!(call("stop_request", json!(host.key()))["event"], "ended");
         }
 

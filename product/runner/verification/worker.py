@@ -14,6 +14,7 @@ import sys
 from tempfile import TemporaryFile
 from threading import Thread
 
+from product.checks import structure
 from product.reference.archive import encode, identity, inventory
 from . import replay
 from .expected import live, physics
@@ -111,7 +112,7 @@ class Host:
         reply = answer.partition(b" ")[2]
         route, separator, payload = reply.partition(b"\t")
         if separator:
-            require(route in ((b"typed",) if self.typed else (b"session", b"refusal")) and payload.strip(),
+            require(route in ((b"typed",) if self.typed else (b"session", b"reopened", b"refusal")) and payload.strip(),
                     f"invalid worker route at revision {self.revision}")
             self.routes[route.decode("ascii")] += 1
             reply = payload
@@ -268,18 +269,20 @@ def check_entries(rows, regular, typed):
                 require((key, mode) in typed, f"missing typed physics request {key} in {mode}")
 
 
-def session_report(side, recorded, bound, total):
+def session_report(side, recorded, bound, total, *, reopens):
     """Count routes at the end of the bound replay, before including supplemental probes."""
     count = recorded["requests"]
-    if side == "base" and bound == {"legacy": count}:
+    if side == "base" and not reopens and bound == {"legacy": count}:
         require(set(total) == {"legacy"}, "mixed earlier and session worker responses")
         return
-    require(count > 0 and bound == {"session": count}, f"{side}: recorded solves outside the native session: {bound}")
-    require(set(total) <= {"session", "refusal", "typed"} and total["session"] >= count,
+    route = "reopened" if reopens else "session"
+    require(count > 0 and bound == {route: count}, f"{side}: recorded solves outside the required {route} route: {bound}")
+    require(set(total) <= {route, "refusal", "typed"} and total[route] >= count,
             f"{side}: missing application route evidence")
-    text = (f"The {side} application ran all {count:,} recorded requests ({recorded['cases']:,} cases) in open "
-            f"native sessions. No recorded request used the direct route. Additional calls included "
-            f"{total['session'] - count:,} in sessions, {total['refusal']:,} direct input refusals and "
+    method = "after saving and reopening each input" if reopens else "without a file round trip"
+    text = (f"The {side} application ran all {count:,} recorded requests ({recorded['cases']:,} cases) in native "
+            f"sessions {method}. No recorded request used the direct route. Additional calls included "
+            f"{total[route] - count:,} in sessions {method}, {total['refusal']:,} direct input refusals and "
             f"{total['typed']:,} at the typed entry.")
     print(text, flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -302,5 +305,7 @@ def observe(tool, programs, prepared=None):
         print("Distinct application worker inputs by mode", len(regular),
               "typed", len(workers.typed.observed), flush=True)
         total = sum((host.routes for host in workers.regular), workers.typed.routes)
-    session_report(tool.root.name, recorded, bound, total)
+    # Why: Bind each side to its own exported project structure, independently of what its worker claims.
+    parts, _ = structure.read(tool.root)
+    session_report(tool.root.name, recorded, bound, total, reopens=not parts["MOD-14"].planned)
     return report, recorded

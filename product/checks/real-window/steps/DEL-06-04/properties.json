@@ -1,0 +1,33 @@
+{
+  "window": "product",
+  "steps": [
+    {"id": "picker-empty", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "empty session"}], "click": "Panels", "read": "Revision", "expect": "1"},
+    {"id": "file-empty", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "no supplied records in a new session"}], "click": "Model file", "read": "Model records", "expect": "0"},
+    {"id": "unset-empty", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "no automatic up direction"}], "read": "Up axis", "expect": "Not entered"},
+    {"id": "open", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "open the supplied properties"}], "click": "Open model", "choose": {"fixture": "cantilever-properties.json"}, "read": "File name", "expect": "cantilever-properties.json"},
+    {"id": "property-1", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied file action"}], "read": "File action", "expect": "Opened revision 2"},
+    {"id": "property-2", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied model records"}], "read": "Model records", "expect": "2"},
+    {"id": "property-3", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied up axis"}], "read": "Up axis", "expect": "+Z"},
+    {"id": "property-4", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied pressure treatment"}], "read": "Pressure treatment", "expect": "Exact pressure v3"},
+    {"id": "property-5", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied shear model"}], "read": "Shear model", "expect": "Euler–Bernoulli"},
+    {"id": "property-6", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied constitutive basis"}], "read": "Constitutive basis", "expect": "Isotropic, E and ν"},
+    {"id": "property-7", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied elastic modulus"}], "read": "Elastic modulus", "expect": "200 GPa"},
+    {"id": "property-8", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied poisson ratio"}], "read": "Poisson ratio", "expect": "0.3"},
+    {"id": "property-9", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied outside diameter"}], "read": "Outside diameter", "expect": "200 mm"},
+    {"id": "property-10", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied wall thickness"}], "read": "Wall thickness", "expect": "10 mm"},
+    {"id": "property-11", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "supplied corrosion allowance"}], "read": "Corrosion allowance", "expect": "0 mm"},
+    {"id": "writing", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "save the current model"}], "click": "Save model as…", "choose": {"save": "North line 93.json"}, "read": "File action", "expect": "Saved revision 2"},
+    {"id": "saved-name", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "save at the chosen name"}], "read": "File name", "expect": "North line 93.json"},
+    {"id": "later", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "change the open model after saving"}], "call": {"tool": "set_model_setting", "arguments": {"id": "later", "request": "change-axis", "expected": {"model": 2}, "arguments": {"target": "study", "values": {"up": "-Z"}}}}, "read": "Up axis", "expect": "-Z"},
+    {"id": "read-again", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "read the saved change back in place"}], "click": "Open model", "choose": {"reopen": "North line 93.json"}, "read": "Up axis", "expect": "+Z"},
+    {"id": "fourth", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "new revision after readback"}], "read": "File action", "expect": "Opened revision 4"},
+    {"restart": "quit"},
+    {"id": "picker-fresh", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "empty session"}], "click": "Panels", "read": "Revision", "expect": "1"},
+    {"id": "file-fresh", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "no supplied records in a new session"}], "click": "Model file", "read": "Model records", "expect": "0"},
+    {"id": "unset-fresh", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "no automatic up direction"}], "read": "Up axis", "expect": "Not entered"},
+    {"id": "reopen", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "choose the saved model in a new process"}], "click": "Open model", "choose": {"reopen": "North line 93.json"}, "read": "File name", "expect": "North line 93.json"},
+    {"id": "reopened-modulus", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "reopened material"}], "read": "Elastic modulus", "expect": "200 GPa"},
+    {"id": "reopened-wall", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "reopened wall thickness"}], "read": "Wall thickness", "expect": "10 mm"},
+    {"id": "reopened-axis", "requirements": ["REQ-080"], "items": [{"item": "SOW-163", "part": "reopened signed axis"}], "read": "Up axis", "expect": "+Z"}
+  ]
+}

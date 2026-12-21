@@ -1,0 +1,6 @@
+{
+  "id": "model-file",
+  "title": "Model file",
+  "example": "Open a model file, check its properties or save the current model under a chosen name.",
+  "entry": "ModelDocumentSaveDialog.tsx"
+}

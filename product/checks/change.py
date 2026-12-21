@@ -30,12 +30,13 @@ def populated_solver(root, parts, tracked) -> set[str]:
     return populated
 
 
-def require_numerical_reader(parts, checks, *, populated, separate=()):
+def require_numerical_reader(parts, checks, *, populated, separate=()) -> bool:
+    """Validate the comparison and report whether it includes the application file round trip."""
     reader = next((c for c in checks if c.id == NUMERICAL), None)
     if reader is None:
         if populated or separate:
             raise ValueError("missing numerical comparison declaration")
-        return
+        return False
     if (reader.declaration != "product/runner/swbpipe-checks.json" or reader.output or reader.requirements
             or reader.argv != ("python3", "-B", "-m", "product.runner.verification.numerical")):
         raise ValueError("invalid numerical comparison command")
@@ -45,9 +46,14 @@ def require_numerical_reader(parts, checks, *, populated, separate=()):
                 "tools/software_workflow/numerical_outputs.py"}
     required.update(f"product/{parts[name].path}/**" for name in NUMERICAL_PARTS
                     if name in populated or not parts[name].planned)
+    reopens = not parts["MOD-14"].planned and not parts["MOD-19"].planned
+    if reopens:
+        # Why: The store writes the file, but the native session reopens it and starts the new solve.
+        required.add(f"product/{parts['MOD-19'].path}/**")
     required.update(f"{path}/**" for path in separate)
     if missing := required.difference(reader.inputs):
         raise ValueError(f"missing numerical comparison inputs: {sorted(missing)}")
+    return reopens
 
 
 def arguments(parser: argparse.ArgumentParser):
@@ -73,7 +79,7 @@ def plan_from_inventory(root, native, window, paths, checks, tracked) -> selecti
     graph = workspace.combined(native, window)
     parts, locations, live = layout(root)
     separate = {row.unit for row in live.values() if row.operation == "separate" and row.caller in NUMERICAL_PARTS}
-    require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
+    reopens = require_numerical_reader(parts, checks, populated=populated_solver(root, parts, tracked), separate=separate)
     selected = selection.select(graph, checks, tracked, paths, locations=locations)
     if paths and not selected.fallback:
         readers = native_readers.readers(root, native, tracked, paths, parts, live, selected.units)
@@ -81,7 +87,7 @@ def plan_from_inventory(root, native, window, paths, checks, tracked) -> selecti
             selected = selection.Plan(set(graph), tuple(checks), True, tuple(sorted(paths)))
         else:
             selected = replace(selected, units=selected.units | readers)
-    selection.report(selected, checks)
+    selection.report(selected, checks, numerical_reopens=reopens)
     return selected
 
 

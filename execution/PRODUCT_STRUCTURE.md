@@ -92,7 +92,7 @@ its build unit, which marks it built.
 | MOD-11 | Libraries | `product/crates/libraries/` | planned |
 | MOD-12 | Rules | `product/crates/rules/` | planned |
 | MOD-13 | Hanger sizing | `product/crates/hanger-sizing/` | planned |
-| MOD-14 | Project store | `product/crates/project-store/` | planned |
+| MOD-14 | Project store | `product/crates/project-store/` | built |
 | MOD-15 | CAEPIPE exchange | `product/crates/caepipe-exchange/` | planned |
 | MOD-16 | PCF import | `product/crates/pcf-import/` | planned |
 | MOD-17 | Report | `product/crates/report/` | planned |
