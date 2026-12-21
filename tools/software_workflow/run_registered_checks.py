@@ -4,9 +4,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -14,13 +14,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from software_workflow_common import load_profile
-
-
-def as_text(value: str | bytes | None) -> str:
-    if value is None:
-        return ""
-    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+from software_workflow_common import handle_stops, load_profile, stop_group
 
 
 def interpolate(value: str, port: int) -> str:
@@ -89,23 +83,6 @@ def wait_for_service(process: subprocess.Popen[str], ready_url: str, timeout_sec
             last_error = str(error)
         time.sleep(0.1)
     raise TimeoutError(f"service readiness timed out after {timeout_seconds} seconds: {last_error}")
-
-
-def stop_service(process: subprocess.Popen[str], timeout_seconds: float) -> tuple[bool, int | None]:
-    if process.poll() is None:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            process.wait(timeout=timeout_seconds)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait(timeout=timeout_seconds)
-    return process.poll() is not None, process.returncode
 
 
 def run_check(
@@ -196,23 +173,19 @@ def run_check(
             )
             service_record["status"] = "READY"
 
-        try:
-            completed = subprocess.run(
-                command,
-                cwd=cwd,
-                env=check_env,
-                text=True,
-                capture_output=True,
-                shell=False,
-                timeout=float(timeout_seconds),
-            )
-            exit_code = completed.returncode
-            stdout = completed.stdout
-            stderr = completed.stderr
-        except subprocess.TimeoutExpired as error:
-            exit_code = 124
-            stdout = as_text(error.stdout)
-            stderr = as_text(error.stderr) + f"\ncheck timed out after {timeout_seconds} seconds"
+        with subprocess.Popen(command, cwd=cwd, env=check_env, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, start_new_session=True) as child:
+            try:
+                stdout, stderr = child.communicate(timeout=float(timeout_seconds))
+                exit_code = child.returncode
+            except subprocess.TimeoutExpired:
+                stop_group(child, 5)
+                stdout, stderr = child.communicate()
+                exit_code = 124
+                stderr += f"\ncheck timed out after {timeout_seconds} seconds"
+            except BaseException:
+                stop_group(child, 5)
+                raise
     except (OSError, RuntimeError, TimeoutError, ValueError) as error:
         exit_code = 125
         stderr = f"service setup failed: {error}"
@@ -220,7 +193,7 @@ def run_check(
             service_record["status"] = "FAIL"
     finally:
         if process is not None and service_record is not None:
-            stopped, service_exit = stop_service(process, float(service_record["shutdown_timeout_seconds"]))
+            stopped, service_exit = stop_group(process, float(service_record["shutdown_timeout_seconds"]))
             service_record["stopped_after_run"] = stopped
             service_record["exit_code"] = service_exit
             if service_stdout is not None:
@@ -262,8 +235,15 @@ def main() -> int:
     workspace_root = (profile_path.parent / profile.get("workspace_root", profile.get("project_root", "."))).resolve()
     project_root.relative_to(workspace_root)
     checks = profile.get("checks", {})
-    selected = args.check or list(checks)
-    unknown = sorted(set(selected) - set(checks))
+    defaults = profile.get("default_checks", list(checks))
+    always = profile.get("always_checks", [])
+    for names in (defaults, always):
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            parser.error("expected a list of registered check names")
+    if not defaults or not set(always).issubset(defaults):
+        parser.error("default checks must be nonempty and include every always check")
+    selected = args.check or defaults
+    unknown = sorted((set(defaults) | set(selected)) - set(checks))
     if unknown:
         parser.error(f"unknown check(s): {', '.join(unknown)}")
     results = []
@@ -304,4 +284,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        with handle_stops():
+            raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("Registered checks interrupted. No result.", file=sys.stderr)
+        raise SystemExit(130) from None

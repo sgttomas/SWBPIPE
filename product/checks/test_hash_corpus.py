@@ -6,7 +6,8 @@ import sys
 import pytest
 import yaml
 
-from product.checks import assurance, hash_corpus, lineage, selection, structure, test_assurance_trials
+from product.checks import hash_corpus, lineage, selection, structure
+from product.checks.test_export import seed
 from product.checks.test_lineage import git, save, write
 from tools.ci import crate_check
 
@@ -26,7 +27,7 @@ MOVED = "product/crates/results/tests/data.json"
 def candidate(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
-    test_assurance_trials.seed(Path(__file__).resolve().parents[2], repo)
+    seed(Path(__file__).resolve().parents[2], repo)
     for path, data in DATA.items():
         write(repo, path, data)
     for path in ("core/.hidden/a.json", "fixtures/dist/a.json", "core/a/target/skip.json",
@@ -142,7 +143,7 @@ def test_only_selected_result_commands_receive_the_corpus(candidate, tmp_path):
                 assert hash_corpus.VARIABLE not in env
 
 
-def test_workspace_and_assurance_use_identical_inputs(candidate, tmp_path, monkeypatch, capsys):
+def test_workspace_uses_the_committed_inputs(candidate, tmp_path, monkeypatch, capsys):
     repo, head = candidate
     monkeypatch.setenv(hash_corpus.VARIABLE, str(tmp_path / "untrusted"))
     with monkeypatch.context() as m:
@@ -158,8 +159,6 @@ def test_workspace_and_assurance_use_identical_inputs(candidate, tmp_path, monke
         assert crate_check.main() == 0
         output = capsys.readouterr().out
         assert "cargo test --locked -p swbpipe-results" in output and ": 1 passed" in output
-    report = assurance.run(repo, "local", lineage.BASELINE, head)
-    assert report["lines"] == report["killed"] == report["mutants"] == 1
 
 
 @pytest.mark.parametrize("workflow", ["governance-harness", "nightly-full-ci", "shallow-control"])
@@ -210,7 +209,7 @@ def test_result_manifest_must_be_regular(candidate, tmp_path):
 def test_runner_and_crate_moves_keep_their_original_names(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
-    test_assurance_trials.seed(Path(__file__).resolve().parents[2], repo)
+    seed(Path(__file__).resolve().parents[2], repo)
     moves = {
         "core/runner/headless": "product/runner",
         "core/product_physics": "product/crates/case-solving",

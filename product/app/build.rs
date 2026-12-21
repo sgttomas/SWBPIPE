@@ -7,6 +7,9 @@ const ASSETS: [(&str, &str); 2] = [
 ];
 
 fn main() {
+    // Why: Neither half of a new service has a compiler input entry until discovery runs again.
+    println!("cargo:rerun-if-changed=src/services");
+    println!("cargo:rerun-if-changed=services");
     let output = PathBuf::from(env::var_os(CARGO_OUTPUT).unwrap());
     let crates = PathBuf::from("../crates");
     for (folder, asset) in ASSETS {

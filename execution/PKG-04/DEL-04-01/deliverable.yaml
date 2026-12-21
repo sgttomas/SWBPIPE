@@ -3,6 +3,8 @@ name: Combinations by REQ-018
 code_paths:
   - product/crates/combinations/**
   - product/crates/case-solving/**
+  - product/crates/model-records/**
+  - product/crates/solve-process/**
   - product/crates/operations/**
   - product/app/**
   - product/runner/**
@@ -67,7 +69,8 @@ needs:
       IF-04 solved records and IF-05 declarations with common-station data,
       both sides of jumps and independent extension files. Form sums from
       those declarations without re-solving or changing MOD-08 for new kinds
-      (AC-023).
+      (AC-023). Use the IF-04 binding to publication, job storage and
+      IF-22 in MOD-19 for post-solve dispatch (AC-018, AC-020).
   - from: DEL-03-09
     condition: >-
       Member forces and moments and support loads given in the member's and
@@ -213,7 +216,10 @@ needs:
       after the change.
   - from: DEL-03-02
     condition: >-
-      The comparison of the two W8 wind inputs before removal, with and
+      The MOD-02 solve adapter after the test readers are removed.
+      Retire any interim sum request there with D-3, preserving IF-02
+      records and round trips (AC-010, VER-008). Use the comparison
+      of the two W8 wind inputs before removal, with and
       without the machinery (DEL-03-02 VER-016). Use the separate input,
       generation and publication readings for W8’s signed displacement
       difference in AC-022 and VER-006 here. Only combinations of solved
@@ -320,8 +326,12 @@ needs:
       (AC-022 and VER-006).
   - from: DEL-10-01
     condition: >-
-      Native post-solve dispatch and solve-bound reads through IF-22. Extend
-      MOD-19 to dispatch sums and serve values or reasons (AC-018, AC-020).
+      Native post-solve dispatch and solve-bound reads through IF-22.
+      IF-23 binds worker output to the job and revision under the grant.
+      Remove the temporary worker sum dispatch if present. MOD-19 uses
+      the solved snapshot to call IF-07 and serve values or reasons.
+      Retain memory accounting and stale-result handling across the
+      change (AC-010, AC-018, AC-020, VER-008 and VER-015).
   - from: DEL-01-04
     condition: >-
       Drive the real window to verify formation and refusal with falsifiable

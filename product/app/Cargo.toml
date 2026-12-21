@@ -43,6 +43,8 @@ swbpipe-caepipe-exchange = { path = "../crates/caepipe-exchange" }
 swbpipe-pcf-import = { path = "../crates/pcf-import" }
 swbpipe-report = { path = "../crates/report" }
 swbpipe-solve-process = { path = "../crates/solve-process" }
+automod = "1.0.17"
+inventory = "0.3.25"
 
 [dev-dependencies]
 tauri = { version = "=2.11.1", features = ["test"] }

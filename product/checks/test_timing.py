@@ -1,0 +1,61 @@
+"""Check service targets separately from the outcome of the tests."""
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from product.checks import timing
+
+
+START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+RUN = {"id": 91, "run_attempt": 2, "head_sha": "a" * 40, "run_started_at": START.isoformat(),
+       "event": "pull_request", "conclusion": "success"}
+YES = "Checking numerical-comparison from product/runner/swbpipe-checks.json"
+NO = "No numerical comparison selected for this change"
+
+
+def jobs(active):
+    def job(name, start, duration):
+        return {"run_id": 91, "run_attempt": 2, "id": start, "head_sha": RUN["head_sha"],
+                "name": name, "status": "completed", "conclusion": "success",
+                "started_at": (START + timedelta(seconds=start)).isoformat(),
+                "completed_at": (START + timedelta(seconds=start + duration)).isoformat()}
+    return [job("Route and document checks", 5, 10), job("Product workspace", 125, active - 15),
+            job("Numerical change and independent references (comparison)", 20, 45),
+            job("harness", 120 + active, 5)]
+
+
+@pytest.mark.parametrize("limit,log", [(1800, NO), (4500, YES)])
+def test_decision_is_per_attempt_and_waiting_is_not_work(limit, log):
+    at = timing.measure(RUN, jobs(limit), log)
+    assert at["active"] == limit and at["wait"] == 125 and at["elapsed"] == limit + 125
+    assert at["job_seconds"] == limit + 45
+    assert not at["decision"]
+    assert timing.measure(RUN, jobs(limit + 1), log)["decision"]
+
+
+def test_classification_requires_the_recorded_selection_and_the_right_attempt(tmp_path):
+    for event in ("schedule", "workflow_dispatch"):
+        assert "excluded" in timing.measure(dict(RUN, event=event), jobs(300), YES)
+    sample = jobs(300)
+    sample[1]["conclusion"] = "skipped"
+    assert "excluded" in timing.measure(RUN, sample, YES)
+    for log in ("", YES + NO):
+        with pytest.raises(ValueError, match="selection"):
+            timing.measure(RUN, jobs(300), log)
+    (tmp_path / "run.json").write_text(json.dumps(RUN))
+    (tmp_path / "20.log").write_text(YES)
+    for field in ("run_id", "run_attempt", "head_sha", "started_at", "completed_at"):
+        sample = jobs(300)
+        del sample[0][field]
+        (tmp_path / "jobs.json").write_text(json.dumps({"total_count": 4, "jobs": sample}))
+        assert "unmeasured" in timing.report([tmp_path])["attempts"][0]
+    with pytest.raises(ValueError, match="attempts"):
+        timing.measure(dict(RUN, run_attempt=1), jobs(300), YES)
+    with pytest.raises(ValueError, match="repeated attempt"):
+        timing.report([tmp_path, tmp_path])
+    (tmp_path / "jobs.json").write_text(json.dumps({"total_count": 4, "jobs": jobs(300)}))
+    assert timing.report([tmp_path])["medians"] == [
+        {"numerical": True, "attempts": 1, "target_minutes": 60, "median_active_minutes": 5}]
+    (tmp_path / "run.json").write_text(json.dumps(dict(RUN, conclusion="failure")))
+    assert timing.report([tmp_path])["medians"] == []

@@ -7,7 +7,7 @@ use crate::close_guard::{CloseDecision, CloseGuard, CloseKind, Work};
 use crate::command_ingress::{Request, admit_raw};
 use crate::solve_jobs::{SolveBytes, SolveJobRegistry};
 use crate::wire::{Changes, Event, HistoryView, Outcome, Pack, Step, value};
-use crate::{engineering, self_weight, solve_command, views};
+use crate::{engineering, self_weight, services, solve_command, views};
 use document::Held;
 use open_pipe_stress_operation_applier::editor::{
     Change, Document, Documents, Editor, History, RequestScope, Sources, Travel,
@@ -39,7 +39,7 @@ struct Open<'a, D> {
     next_request: u64,
     close: CloseGuard,
     solved: BTreeMap<String, u64>,
-    table: crate::native_csv_stream::Preview,
+    services: services::State,
 }
 
 impl<'a, D> Open<'a, D> {
@@ -52,7 +52,7 @@ impl<'a, D> Open<'a, D> {
             next_request: 0,
             close: CloseGuard::default(),
             solved: BTreeMap::new(),
-            table: Default::default(),
+            services: services::State::default(),
         }
     }
 
@@ -156,7 +156,6 @@ struct Core<'a, D> {
     events: Arc<Mutex<Events>>,
     jobs: SolveJobRegistry,
     bindings: Bindings,
-    csv: crate::native_result_download::SaveAdmission,
 }
 
 impl<D> Drop for Core<'_, D> {
@@ -213,7 +212,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 next_request: held.next_request,
                 close: held.close.reopened(),
                 solved: BTreeMap::new(),
-                table: Default::default(),
+                services: services::State::default(),
             },
         }
     }
@@ -262,7 +261,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             events,
             jobs,
             bindings,
-            csv: Default::default(),
         })))
     }
 
@@ -372,28 +370,50 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
     }
 
     pub(crate) fn opens_file_dialog(&self, name: &str) -> bool {
-        match self.0.list.resolve(Layer::Window, name) {
-            Ok(Capability::Service(service)) => service.handler == Handler::SaveTable,
-            _ => false,
-        }
+        matches!(self.0.list.implementations.get(name).map(|r| &r.implementation),
+            Some(services::Implementation::ChooseSave(..)))
     }
 
-    /// The trusted native window supplies the chooser. Its destination never comes from the caller's JSON.
+    /// A trusted native caller may supply a picker. A request never supplies its destination.
     pub fn window_with_chooser(
         &self,
         name: &str,
         raw: &str,
-        choose: &dyn Fn() -> Result<Option<std::path::PathBuf>, String>,
+        choose: &dyn Fn() -> services::Choice,
+    ) -> Result<Value, String> {
+        self.window_with_dialog(name, raw, &|_| choose())
+    }
+
+    pub(crate) fn window_with_dialog(
+        &self,
+        name: &str,
+        raw: &str,
+        choose: &dyn Fn(services::Dialog) -> services::Choice,
     ) -> Result<Value, String> {
         self.invoke(None, name, raw, Some(choose))
     }
 
     pub fn solved(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
         let state = self.state();
-        if state.solved.get(job) != Some(&revision) {
+        self.checked_result(&state.solved, job, revision)
+    }
+
+    fn checked_result(
+        &self,
+        solved: &BTreeMap<String, u64>,
+        job: &str,
+        revision: u64,
+    ) -> Result<Arc<SolveBytes>, String> {
+        if solved.get(job) != Some(&revision) {
             return Err("Unknown solve or revision".into());
         }
-        self.result_at(job, revision)
+        let held = self.result_at(job, revision)?;
+        let events = self.0.events.lock().unwrap();
+        let source = events.sources.get(job).ok_or("Solved source is no longer held")?;
+        if held.state != source.state_id() {
+            return Err("Result belongs to a different model state".into());
+        }
+        Ok(held)
     }
 
     fn result_at(&self, job: &str, revision: u64) -> Result<Arc<SolveBytes>, String> {
@@ -409,7 +429,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         assistant: Option<&RequestKey>,
         name: &str,
         raw: &str,
-        choose: Option<&dyn Fn() -> Result<Option<std::path::PathBuf>, String>>,
+        choose: Option<&dyn Fn(services::Dialog) -> services::Choice>,
     ) -> Result<Value, String> {
         let (layer, writer) = if assistant.is_some() {
             (Layer::Assistant, Author::Assistant)
@@ -418,7 +438,8 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
         };
         let capability = self.0.list.resolve(layer, name)?;
         let _lease = admit_raw(&self.0.jobs, raw.as_bytes()).map_err(|e| e.message())?;
-        let call = Request::parse(&capability, raw)?;
+        let binding = self.0.list.implementations.get(name);
+        let call = Request::parse_with_integers(&capability, raw, binding.map_or(&[], |r| r.integers))?;
         let mut open = self.state();
         if open.close.closing {
             return Err("The application is closing".into());
@@ -428,6 +449,26 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 return Err("The call does not belong to the active assistant request".into());
             }
         }
+        if let Some(binding) = binding {
+            let state = &mut *open;
+            let context = services::Context {
+                layer,
+                revision: state.revision,
+                model: state.document.records()?.model(),
+                catalogue: self.0.list,
+                result: &|job, revision| self.checked_result(&state.solved, job, revision),
+                state: &mut state.services,
+            };
+            return match binding.implementation {
+                services::Implementation::Read(read) => read(context, &call),
+                services::Implementation::ChooseSave(dialog, prepare) => {
+                    let choose = choose.ok_or(dialog.unavailable)?;
+                    let save = prepare(context, &call)?;
+                    drop(open);
+                    save(&|| choose(dialog))
+                }
+            };
+        }
         let result = match capability {
             Capability::Operation(_) => {
                 let step = value(Step {
@@ -436,14 +477,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     arguments: &call.arguments,
                 });
                 self.edit(&mut open, writer, &call, &[step], false)
-            }
-            Capability::Service(service) if service.handler == Handler::SaveTable => {
-                let plan = open.table.selected(&call.arguments)?;
-                let (job, revision) = plan.solve();
-                let held = self.result_at(job, revision)?;
-                drop(open);
-                let choose = choose.ok_or("Save results from the native window")?;
-                return plan.save(&held, self.0.list.kinds.clone(), &self.0.csv, choose);
             }
             Capability::Service(service) => self.service(&mut open, writer, service, &call),
         };
@@ -626,10 +659,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 engineering::document(text(args, "text")?, text(args, "scope")?)
             }
             Handler::PreviewConditionSource => engineering::preview(text(args, "text")?),
-            Handler::PreviewConditions => {
-                check_revision("model", call.expected.model, open.revision)?;
-                engineering::held(open.document.records()?.model(), open.revision)
-            }
             Handler::Batch | Handler::Preview => {
                 let changes = args["changes"]
                     .as_array()
@@ -686,7 +715,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
             | Handler::Result
             | Handler::ResultPage
             | Handler::ResultArray
-            | Handler::PrepareTable
             | Handler::SolvedRecord
             | Handler::DiscardPreview => {
                 let id = text(args, "solve")?;
@@ -741,12 +769,6 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                     detail["current"] = Value::Bool(current);
                     detail["solve"] = Value::String(id.into());
                     return Ok(detail);
-                }
-                if service.handler == Handler::PrepareTable {
-                    return held.with_reader(self.0.list.kinds.clone(), |table| {
-                        open.table
-                            .prepare(table, current, writer == Author::Person, args)
-                    });
                 }
                 if [Handler::ResultPage, Handler::ResultArray].contains(&service.handler) {
                     return crate::publication::read(
@@ -814,7 +836,7 @@ fn next(value: u64) -> Result<u64, String> {
         .ok_or_else(|| "No further revision number is available".into())
 }
 
-fn check_revision(name: &str, expected: Option<u64>, current: u64) -> Result<(), String> {
+pub(crate) fn check_revision(name: &str, expected: Option<u64>, current: u64) -> Result<(), String> {
     if expected != Some(current) {
         return Err(format!("Expected the current {name} revision {current}"));
     }

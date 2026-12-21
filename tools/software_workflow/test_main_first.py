@@ -1,4 +1,4 @@
-"""A failing main comes first (tools/ci/main_first.py): the decision from invented GitHub answers, the question it
+"""Check main-first decisions from invented GitHub answers, the question the tool
 asks, and its failure when GitHub cannot be asked. Nothing here reaches the network."""
 import importlib.util
 import json
@@ -97,7 +97,9 @@ def test_the_question_asks_for_open_nightly_issues_only_and_their_count():
     query = main_first.QUERY
     assert 'issues(states:OPEN,labels:["nightly"],first:100,' in query
     assert query.count('totalCount') == 2 and 'after:' not in query and 'page' not in query
-    assert 'pullRequest(number:$number){labels(first:100){totalCount nodes{name}}}' in query
+    assert 'pullRequest(number:$number){baseRefOid headRefOid labels(first:100){totalCount nodes{name}}}' in query
+    assert "body lastEditedAt author{__typename login}" in query
+    assert "comments(last:10){nodes{author{__typename login} authorAssociation body lastEditedAt}}" in query
     assert query.count('{') == query.count('}') and query.count('(') == query.count(')')
 
 

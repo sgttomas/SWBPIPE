@@ -217,6 +217,7 @@ def test_the_regressions_are_one_pytest_run_of_every_target(repo):
     assert (ROOT / "product/checks").is_dir()
     # A failing retained regression must fail the job.
     assert checks.regressions(repo, PY, Recorder(repo, fail='tools/validation/test_execution_boundary.py')) == 1
+    assert checks.regressions(repo, PY, Recorder(repo, fail='tools/software_workflow/test_hosted_ci_workflows.py')) == 1
 
 
 def test_the_head_must_be_the_checked_out_commit(monkeypatch):
@@ -238,17 +239,23 @@ def test_the_registry_names_the_documented_commands():
         'cwd': '.', 'command': ['python3', 'tools/ci/repository_checks.py', '--regressions']}
     assert profile['checks']['workspace'] == {
         'cwd': '.', 'command': ['python3', 'tools/ci/crate_check.py', '--run']}
-    assert set(profile['checks']) == {'repository-checks', 'repository-regressions', 'workspace'}
-    assert select_checks(profile, [])['checks'] == ['repository-checks']
+    assert profile['checks']['focus'] == {
+        'cwd': '.', 'command': ['python3', '-B', '-m', 'product.checks.local', 'focus']}
+    assert set(profile['checks']) == {'repository-checks', 'repository-regressions', 'workspace', 'focus'}
+    assert profile['default_checks'] == ['repository-checks', 'focus']
+    assert select_checks(profile, [])['checks'] == ['focus', 'repository-checks']
     for path in ('docs/note.md', 'README.md', 'AGENTS.md', '.gitignore'):
         assert 'repository-checks' in select_checks(profile, [path])['checks']
     for path in ('tools/ci/repository_checks.py', '.github/workflows/governance-harness.yml',
-                 'tools/software_workflow/hosted_ci.py', 'tools/deliverables/test_cli.py',
+                 'tools/software_workflow/hosted_ci.py',
+                 'tools/deliverables/test_cli.py',
                  'tools/validation/test_execution_boundary.py', 'software-workflow.json'):
         assert {'repository-checks', 'repository-regressions'} <= set(select_checks(profile, [path])['checks'])
     for path in ('product/crates/units/Cargo.toml', 'product/window/new/index.ts', 'product/app/src/lib.rs',
                  'docs/THIRD_PARTY_NOTICES.md', 'tools/ci/crate_check.py', 'product/checks/workspace.py'):
-        assert {'repository-checks', 'workspace'} <= set(select_checks(profile, [path])['checks'])
+        selected = select_checks(profile, [path])['checks']
+        assert {'repository-checks', 'focus'} <= set(selected)
+        assert 'workspace' not in selected
 
 
 def test_a_local_run_leaves_its_output_file_ignored():

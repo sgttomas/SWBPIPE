@@ -350,7 +350,10 @@ fn a_queued_result_destination_is_taken_once_before_the_dialog() {
         .manage(state)
         .build(mock_context(noop_assets()))
         .unwrap();
-    let chosen = crate::native_result_download::choose(app.handle(), |_| panic!("unexpected dialog"));
+    let list = crate::Capabilities::installed().unwrap();
+    let crate::services::Implementation::ChooseSave(dialog, _) =
+        list.implementations["save_result_table"].implementation else { panic!("missing save dialog") };
+    let chosen = crate::command_webview::choose(app.handle(), dialog, |_| panic!("unexpected dialog"));
     assert_eq!(chosen.unwrap(), Some(destination));
     assert!(app.state::<SmokeState>().chosen.lock().unwrap().is_empty());
 }

@@ -59,8 +59,19 @@ needs:
   - from: DEL-10-01
     condition: >-
       The IF-29 extension point, native file acts for the person alone and
-      test entry to the assistant layer. Add preparation for both and saving
-      only for the person (AC-009).
+      test entry to the assistant layer. Use the shared binding mechanism
+      for preparation by both layers and saving by the person alone
+      (AC-009). Test additions against the unchanged provider.
+  - from: DEL-10-01
+    gating: false
+    when: At integration of the native reader with the worker.
+    condition: >-
+      IF-23 carries a complete result bound to the job and revision under
+      its grant. DEL-10-01 supplies the hook and job checks. DEL-07-01
+      connects IF-04 to them in MOD-19 before its integration can pass.
+      Check single ownership, stale reads and failed publication
+      (AC-001, VER-001 and DEL-10-01 VER-011). The reader can be exercised
+      on supplied data before this integration.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel is added in files

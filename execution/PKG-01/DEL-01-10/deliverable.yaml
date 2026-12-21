@@ -1,5 +1,5 @@
 id: DEL-01-10
-name: Tracked paths and review triggers
+name: Tracked paths and review evidence
 code_paths:
   - product/checks/changeset.py
   - product/checks/structure.py
@@ -42,6 +42,6 @@ needs:
       AC-006. A historical move still requires DEL-03-01/VER-007 where applicable.
   - from: doc:AGENTS.md
     condition: >-
-      Follow product/checks/POLICY.md for the ordinary code exception. Apply
+      Apply independent review to every pull request. Apply
       the standing boundaries to governing prose. The report confers no merge
       authority.
