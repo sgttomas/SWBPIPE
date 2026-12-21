@@ -108,7 +108,9 @@ class MemberObservation(unittest.TestCase):
             env = verdict.isolate_cargo(dict(os.environ, CARGO_TARGET_DIR=str(work / "target"), RUST_TEST_THREADS="1"), args)
             result = subprocess.run(args, cwd=product, env=env, capture_output=True)
             self.assertEqual(result.returncode, 0, (result.stderr[-2000:] + result.stdout[-2000:]).decode(errors="replace"))
-            assurance_run.count(result, "cargo", complete=False)
+            out = list(verdict._lines(io.BytesIO(result.stdout)))
+            err = list(verdict._lines(io.BytesIO(result.stderr)))
+            self.assertGreater(verdict.cargo_outcome(out, err, complete=False).passed, 0)
             self.assertIn(b"test member::two_operands_remain_readable_at_common_stations_and_both_sides_of_a_jump ... ok",
                           result.stdout.splitlines())
 
