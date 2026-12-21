@@ -174,6 +174,26 @@ def install_inputs(product):
     workspace.install_window(product)
 
 
+def check_incremental_declaration(product, cache):
+    """A new declaration alone must invalidate the built application before it can advertise a command."""
+    orphan = product / "app/services/standalone_save.json"
+    orphan.write_text(json.dumps({"name": "standalone_save", "description": "No implementation",
+                                  "handler": "choose_save", "layers": ["window"], "arguments": {}}))
+    try:
+        binary = compile_session(product, cache, True)
+        trial = subprocess.run([binary, "--exact", "native_dispatch_tests::installed_client", "--nocapture"],
+                               cwd=product, capture_output=True, text=True, timeout=45)
+        if trial.returncode == 0 or "Missing service implementation for standalone_save" not in trial.stderr:
+            raise ValueError(f"A declaration without its module escaped registration: {trial.stderr[-600:]}")
+    finally:
+        orphan.unlink()
+    compiled = compile_session(product, cache, True)
+    restored = subprocess.run([compiled, "--exact", "native_dispatch_tests::installed_client"], cwd=product,
+                              text=True, capture_output=True, check=True, timeout=45)
+    if "test result: ok. 1 passed" not in restored.stdout:
+        raise ValueError("Restored declarations were not exercised")
+
+
 class InstalledClient(unittest.TestCase):
     def test_desktop_trials_follow_build_dependencies_and_actual_check_inputs(self):
         name = "product/app/swbpipe-checks.json"
@@ -207,6 +227,8 @@ class InstalledClient(unittest.TestCase):
             required = json.dumps(earlier_operations())
             product = assurance_run.export(ROOT, head, source, native_inputs=True)
             app = product / "app"
+            # Why: A missing Tauri capabilities folder can force a rebuild and mask a missed declaration.
+            (app / "capabilities").mkdir(exist_ok=True)
             self.assertNotIn("native-smoke", tomllib.loads((app / "Cargo.toml").read_text())["features"]["default"])
             config = json.loads((app / "tauri.conf.json").read_bytes())
             self.assertNotIn("native-smoke", config["build"].get("features", []))
@@ -250,6 +272,7 @@ class InstalledClient(unittest.TestCase):
                             self.assertEqual((output / entry).read_bytes(), (previous / entry).read_bytes(), stage)
                         shutil.rmtree(output)
             self.assertEqual(declarations(source / OUTPUT), initial)
+            check_incremental_declaration(product, work / "incremental")
             module = app / "src/lib.rs"
             original = module.read_text()
             changed = original.replace('#[cfg(feature = "native-smoke")]\nmod native_smoke;', 'mod native_smoke;')
