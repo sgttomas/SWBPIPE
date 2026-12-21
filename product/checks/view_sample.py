@@ -118,11 +118,11 @@ def install(product, after):
     }""")
     smoke = app / "src/native_smoke.rs"
     after(smoke, 'match plan.get("supplied") {', """
-        None if plan["drawingSample"] == "supports" =>
+        None if plan["inspection"] == "overlays" =>
             crate::Model::open(include_str!("../view-model.json")).map_err(|errors| format!("{errors:?}")),""")
     after(smoke, "pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Result<String, String> {", """
     let trial = native_smoke_plan()?;
-    if trial.get("supplied").is_none() && trial["drawingSample"] == "supports" {
+    if trial.get("supplied").is_none() && trial["inspection"] == "overlays" {
         return session.supply_drawing();
     }""")
     after(product / "window/shell/src/Window.tsx", "  const [selected,select] = useState<RecordKey>();\n  const revision=snapshot.view?.revision;", """

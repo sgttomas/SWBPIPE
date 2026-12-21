@@ -32,6 +32,12 @@ This is a development executable. The real-window check builds its own
 copy with the test hook enabled. The 3D view and the layout table follow
 the same native model revision. Each keeps its own selection.
 
+Right-click a layout row, or focus the row and press **Shift+F10**.
+You can select the element or inspect its details. On a straight pipe,
+**Change offset** opens the existing offset editor. Check which nodes
+would move before applying the change. Opening the menu and cancelling
+the editor leave the model alone.
+
 ## Try the cantilever
 
 1. Open **Panels**, then **Model file**. Open a copy of
@@ -98,7 +104,13 @@ For styles specific to the panel, add `panel.css` beside its registration.
 Scope the selectors to the panel and use the shared design tokens.
 The bundle discovers entries and their styles on every build. The Panels menu offers each
 registration. A panel may also supply `reveal(before, after)` to open on a
-native change. Use `session.send` for a capability offered to the window.
+native change. An update to a running job leaves another open panel
+in place. If the person changes a field, even the start of a new job
+leaves that panel open for the current model revision. The status bar
+names the panel that received the update. The person can still switch
+or close panels at any time.
+
+Use `session.send` for a capability offered to the window.
 Pass the original argument text so integer precision survives the call.
 
 A panel can share feedback with the Commands menu for a native command
@@ -117,7 +129,14 @@ To open a panel from a completed preview, supply `solveAction(session)`.
 Return a button label when the session offers the required command and
 `undefined` otherwise. The panel receives the job ID as `initialSolve`.
 Use that ID to distinguish two solves of the same revision. An ordinary
-menu opening has no initial job.
+menu opening starts with the newest available preview. A later completion
+adds a choice to the list while the displayed table keeps its job, search,
+units and selected row.
+
+Solve activity, the results table and the drawing share each preview's
+`previewName`. The window numbers available previews in completion order.
+Discarding a preview leaves the others' numbers unchanged. A new window
+session starts at Solve 1. Commands and exports keep the native job ID.
 
 ## Exercise the shell
 
@@ -135,6 +154,8 @@ The command trial compares calls received on the native side with the list
 shown in the window. It sends empty arguments to exercise refusals and
 checks a valid node edit with a reduced list. The panel trials add and
 remove independent registrations in clean and incremental builds. The
-surface trials supply two test components to check distinct selection
-keys, menu actions and named CSS properties. The cantilever trial uses
-the installed table and 3D view.
+surface trials first supply two test components, then use the installed
+table and 3D view with distinct selection keys. They check the returned
+keys, actions supplied by the shell and rendered colours when the named
+CSS properties change. The row-entry trial checks both ends of every
+drawn span after each of the first three rows.

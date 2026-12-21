@@ -137,3 +137,23 @@ test("events retain per-job order and identity including interleaving, failure a
   emit({event: "outcome", revision: 5, current: true, report: outcome("C", 5)});
   assert.deepEqual(session.snapshot().runs[0].progress, []);
 });
+
+test("only a first available outcome gets a name and an empty preview list does not reset the count", async () => {
+  const {session, emit} = await trial();
+  const complete = (id: string, available = true) => ({
+    event: "outcome", revision: 1, current: true, report: {...outcome(id), result_available: available},
+  });
+  const names = () => session.snapshot().runs.map(run => [run.id, run.previewName]);
+  emit({event: "progress", revision: 1, solve: "waiting", state: "queued"});
+  emit(complete("failed", false));
+  assert.deepEqual(names(), [["failed", undefined], ["waiting", undefined]]);
+  emit(complete("first"));
+  emit(complete("first"));
+  assert.equal(session.snapshot().runs[0].previewName, "Solve 1");
+  emit({event: "preview_discarded", solve: "first"});
+  emit(complete("waiting"));
+  assert.deepEqual(names(), [["waiting", "Solve 2"], ["failed", undefined]]);
+  const fresh = await trial();
+  fresh.emit(complete("another"));
+  assert.equal(fresh.session.snapshot().runs[0].previewName, "Solve 1");
+});

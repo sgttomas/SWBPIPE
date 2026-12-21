@@ -152,8 +152,8 @@ def check_overlays(work):
         change(trial, data)
         try:
             verify(trial, data)
-        except ValueError:
-            return
+        except ValueError as error:
+            return str(error)
         raise ValueError("Undetected change to " + name)
 
     def suppress(trial, _):
@@ -163,7 +163,8 @@ def check_overlays(work):
     def hide_spring_moment(trial, _):
         meshes = trial["supports"]["s15"]["scene"]["meshes"]
         meshes[:] = [m for m in meshes if m["role"] != "reactionMoment" or json.loads(m["key"])[1] != "s15"]
-    reject("moment at a non-anchor support", hide_spring_moment)
+    reason = reject("moment at a non-anchor support", hide_spring_moment)
+    require(reason == "missing moment shaft at support s15 (1)", "wrong spring diagnostic " + reason)
     reject("missing moment attachment", lambda t, _: t["supports"]["s14"]["scene"]["leaders"].clear())
     def alter_emphasis(trial, role, name, faded):
         scene = trial["supports"]["s14"]["scene"]

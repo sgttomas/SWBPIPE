@@ -90,7 +90,7 @@ def single(value):
     return struct.unpack(">f",struct.pack(">f",value))[0]
 
 
-def shape(scene,view,*,fittings=RUN):
+def shape(scene,view,*,fittings=RUN,focus=None):
     require(scene["revision"]==view["revision"], "stale drawing")
     records = view["document"]["records"]
     positions = {r["id"]:[number(r,a) for a in "xyz"] for r in records if r["kind"]=="node"}
@@ -124,6 +124,8 @@ def shape(scene,view,*,fittings=RUN):
         if kind=="support":
             at=local(value("node"))
             symbol=value("family")
+            if focus is not None and key != focus:
+                symbol += "-dimmed"
         elif kind in fittings and kind!="pipe":
             start,end=local(value("from_node")),local(value("to_node"))
             at=[a/2+b/2 for a,b in zip(start,end,strict=True)]

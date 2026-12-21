@@ -6,7 +6,7 @@ export type ViewHost = Readonly<{
   offered: ReadonlyMap<string,{operation?:object}>;
   send:(name:string,source:string,expected:{model:number})=>Promise<unknown>;
 }>;
-export type Preview = Readonly<{solve:string;revision:number}>;
+export type Preview = Readonly<{solve:string;revision:number;name?:string}>;
 type Operand = Readonly<{id:string;factor:number;rows:ReadonlyMap<string,ViewReading>}>;
 export type Sources = Readonly<{view:SolvedView;basis:ResultBasis;arrays:Readings;operands?:readonly Operand[]}>;
 
@@ -30,7 +30,8 @@ export function cases(view:NativeModelView):ResultBasis[] {
 export const caseName=(basis:ResultBasis)=>basis.ref_type+":"+basis.ref_id;
 
 export async function solvedView(host:ViewHost,wanted:Preview,revision:number):Promise<SolvedView> {
-  const view=await host.send("read_solved_view",JSON.stringify(wanted),{model:revision}) as SolvedView;
+  const request = {solve:wanted.solve, revision:wanted.revision};
+  const view=await host.send("read_solved_view",JSON.stringify(request),{model:revision}) as SolvedView;
   if (view.solve!==wanted.solve || view.revision!==wanted.revision || view.geometry.revision!==wanted.revision ||
       view.current!==(wanted.revision===revision) || !view.state) {
     throw Error("The selected solve and geometry do not agree.");

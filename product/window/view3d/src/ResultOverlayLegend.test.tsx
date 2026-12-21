@@ -18,6 +18,8 @@ test("the source, axis, sign and body for each arrow and the peak reference are 
   }
   await open(testHost({...data,arrays}).host);
   await show();
+  const selector = screen.getByLabelText("Drawing solve") as HTMLSelectElement;
+  assert.equal(selector.selectedOptions[0].label, "Revision 4 · preview-1");
   assert.equal(screen.getByLabelText("3D UX").textContent,"0 mm");
   assert.ok(screen.getByText("Support on pipe · global axes"));
   assert.ok(screen.getByText("Single arrow for force · Double arrow for moment"));
@@ -65,6 +67,16 @@ test("the last node is the initial focus and absent data retains its source with
   assert.equal(screen.getByLabelText("3D UY").textContent,"1 mm");
 });
 
+test("the drawing identifies an unnamed preview by its job ID", async () => {
+  const {host} = testHost();
+  render(<Viewport revision={4} host={host} previews={[{revision:4,solve:"preview-1",name:""}]}
+    onSelect={()=>{}}/>);
+  await screen.findByRole("button",{name:"Draw"});
+  await show();
+  const picker = screen.getByLabelText("Drawing solve") as HTMLSelectElement;
+  assert.equal(picker.selectedOptions[0].label, "Revision 4 · preview-1");
+});
+
 test("pending preview selection states its revision and cannot accept drawing input",async()=>{
   const {host}=testHost();
   let deliver!:(model:unknown)=>void;
@@ -73,7 +85,8 @@ test("pending preview selection states its revision and cannot accept drawing in
     if(name==="read_solved_view") return pending;
     return host.send(name,raw,expected);
   }};
-  render(<Viewport revision={4} host={openHost} previews={[{revision:4,solve:"preview-1"},{revision:2,solve:"earlier"}]}
+  render(<Viewport revision={4} host={openHost} previews={[
+    {revision:4,solve:"preview-1",name:"Solve 2"}, {revision:2,solve:"earlier",name:"Solve 1"}]}
     onSelect={()=>{}}/>);
   await screen.findByRole("button",{name:"Draw"});
   press("Show results on model");

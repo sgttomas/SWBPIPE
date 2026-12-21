@@ -42,6 +42,7 @@
         "product/window/view3d/**",
         "product/checks/view_window.py",
         "product/checks/view_readings.py",
+        "product/checks/view_reactions.py",
         "product/checks/view_drawing.py",
         "product/checks/view_offset.py",
         "product/checks/view_revisions.py",

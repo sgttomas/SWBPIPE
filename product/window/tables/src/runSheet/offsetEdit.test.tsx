@@ -1,5 +1,5 @@
 import { RunSheet } from "./RunSheet.js";
-import { assert, button, cell, example, fill, model, node, pipe, press, read, ready, render, row, screen, trial, waitFor } from "./test/actions.js";
+import { act, assert, fireEvent, button, cell, example, fill, model, node, pipe, press, read, ready, render, row, screen, trial, waitFor } from "./test/actions.js";
 
 function branch(closed = false) {
   const nodes = ["a","b","c","d","e","f","spare"];
@@ -138,4 +138,24 @@ example("failed offset edits retain the entry and make no partial change",async(
   assert.equal(app.calls.filter(call=>call.name==="apply_changes").length,1);
   press("Cancel");
   await ready();
+});
+
+example("the row menu opens the same branch offset editor and makes no change on cancel",async()=>{
+  const app=branch();
+  let open!:()=>void;
+  render(<RunSheet {...app.props} menu={request=>{
+    assert.deepEqual(request.key,{kind:"pipe",id:"leg"});
+    open=request.entries.find(item=>item.label==="Change offset of leg")!.run;
+  }}/>);
+  await ready();
+  const before=app.calls.length;
+  fireEvent.contextMenu(screen.getByRole("rowheader",{name:"leg"}));
+  act(open);
+  assert.equal(read("Nodes to move"),"4");
+  assert.ok(screen.getByText("Offset of leg"));
+  fill("Offset Y","2.5");
+  press("Cancel");
+  assert.equal(app.calls.length,before);
+  assert.equal(app.selected.length,0);
+  assert.equal(read("Elements"),"5");
 });

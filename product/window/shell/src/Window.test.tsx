@@ -58,6 +58,27 @@ windowTest("only named registrations appear and each owns its example and identi
   assert.ok(screen.queryByRole("complementary") === null);
 });
 
+windowTest("a changed field protects only the open panel until the person moves on", async () => {
+  const {session, emit} = await trial();
+  const editor = {...panel, content: () => <label>Name<input /></label>};
+  const reader: Panel = {...panel, id:"reader", title:"Read changes",
+    reveal: (before, after) => before.pack !== after.pack};
+  render(<Window session={session} additions={[reader, editor]}/>);
+  const click = (name:string) => fireEvent.click(screen.getByRole("button", {name}));
+  const enter = () => { click("Panels"); click("Inspection"); };
+  enter();
+  fireEvent.change(screen.getByLabelText("Name"), {target:{value:"line 5"}});
+  act(() => emit({event:"pack", revision:7}));
+  assert.equal((screen.getByLabelText("Name") as HTMLInputElement).value, "line 5");
+  assert.ok(screen.getByText("Read changes updated"));
+  click("Close panel");
+  enter();
+  assert.equal((screen.getByLabelText("Name") as HTMLInputElement).value, "");
+  act(() => emit({event:"pack", revision:8}));
+  assert.ok(screen.getByRole("complementary", {name:"Read changes"}));
+  assert.ok(screen.queryByText("Read changes updated") === null);
+});
+
 windowTest("a window without a view or solve can still offer an added read and omits assistant commands", async () => {
   const calls: string[] = [];
   const session = await openSession(async name => {
@@ -243,6 +264,67 @@ windowTest("Solve is available before any panel opens and targets the latest rev
   assert.deepEqual(JSON.parse(calls.at(-1)!.source), { id: "window-3", request: "window",
     expected: {model: 9, pack: 6}, arguments: {mode: "sparse_interactive"} });
   assert.ok(screen.queryByRole("complementary") === null);
+});
+
+windowTest("a memory warning leaves Solve available and never retries or hides a different refusal", async () => {
+  const warning = "Memory unavailable: PressureElevated { level: Warning }";
+  const refusals = [warning, warning.replace("Warning", "Critical"), "Missing load case", warning + " after input"];
+  const { session, calls } = await trial({solve: service("Run")}, () => { throw refusals.shift(); });
+  render(<Window additions={[]} session={session} />);
+  const button = screen.getByRole("button", { name:"Solve" });
+  const message = "The system is under memory pressure. Try Solve again when memory pressure returns to normal.";
+  for (const [index, expected] of [message, message, "Missing load case", warning + " after input"].entries()) {
+    fireEvent.click(button);
+    const error = await screen.findByRole("alert");
+    assert.equal(error.textContent, expected + "Dismiss");
+    assert.ok(!button.hasAttribute("disabled"));
+    assert.equal(calls.filter(item => item.name === "solve").length, index + 1);
+    assert.equal(session.snapshot().runs.length, 0);
+    fireEvent.click(screen.getByText("Dismiss"));
+    assert.equal(screen.queryByRole("alert"), null);
+  }
+});
+
+windowTest("another command retains its own native error even during memory pressure", async () => {
+  const warning = "Memory unavailable: PressureElevated { level: Warning }";
+  const { session } = await trial({inspect: service("Inspect")}, () => { throw warning; });
+  render(<Window additions={[]} session={session} />);
+  fireEvent.click(screen.getByRole("button", {name:"Commands"}));
+  fireEvent.click(screen.getByRole("menuitem", {name:"Inspect"}));
+  assert.equal((await screen.findByRole("alert")).textContent, warning + "Dismiss");
+});
+
+windowTest("a refused start explains how to continue without discarding or retrying a solve", async () => {
+  const full = "Memory unavailable: RetentionFull { retained: 4, limit: 4 }";
+  const queued = "Memory unavailable: QueueFull { queued: 4, limit: 4 }";
+  const cases: [unknown, string][] = [
+    [full, "Discard a completed preview in Solve activity before starting another solve."],
+    [queued, "The solve queue is full. Wait for a job to finish, then try Solve again."],
+    ["Memory unavailable: PressureUnknown", "The system could not report memory pressure. Try Solve again later."],
+    [full + " after input", full + " after input"],
+    ["Other error: " + queued, "Other error: " + queued],
+    [new Error(full), "Error: " + full],
+    [{ toString: () => full }, full],
+  ];
+  let reason: unknown;
+  const { session, emit, calls } = await trial({ solve: service("Run"), discard_solve_preview: service("Release") },
+    () => { throw reason; });
+  for (const id of ["first", "second", "third", "fourth"]) {
+    emit({ event: "outcome", revision: 1, report: outcome(id), current: true });
+  }
+  const saved = session.snapshot();
+  render(<Window additions={[]} session={session} />);
+  const button = screen.getByRole("button", { name: "Solve" });
+  for (const [message, shown] of cases) {
+    reason = message;
+    const count = calls.length;
+    fireEvent.click(button);
+    assert.equal((await screen.findByRole("alert")).textContent, shown + "Dismiss");
+    fireEvent.click(screen.getByText("Dismiss"));
+    assert.deepEqual(calls.slice(count).map(item => item.name), ["solve"]);
+    assert.ok(session.snapshot() === saved);
+    assert.ok(!button.hasAttribute("disabled"));
+  }
 });
 
 windowTest("a command keeps the revision at which entry began and a refused entry can be corrected", async () => {
@@ -468,4 +550,65 @@ windowTest("the drawing offers completed previews only and removes a discarded s
   assert.ok(show());
   act(()=>emit({event:"preview_discarded",solve:"visible"}));
   assert.ok(show()===null);
+});
+
+windowTest("the drawing keeps each solve number when an older preview is discarded", async () => {
+  const {session, emit, calls} = await trial({
+    convert_quantities: service("Units"), apply_changes: service("Edit"),
+    read_solved_view: service("Geometry of the solve"),
+  }, () => new Promise(() => {}));
+  render(<Window session={session} additions={[]} />);
+  await screen.findByRole("button", {name: "Draw"});
+  for (const id of ["old", "kept", "new"]) {
+    act(() => emit({event: "outcome", revision: 1, current: true, report: outcome(id)}));
+  }
+  fireEvent.click(screen.getByRole("button", {name: "Show results on model"}));
+  const picker = screen.getByLabelText("Drawing solve") as HTMLSelectElement;
+  act(() => emit({event: "preview_discarded", solve: "old"}));
+  assert.deepEqual(Array.from(picker.options, option => [option.value, option.label]), [
+    ["new", "Revision 1 · Solve 3"], ["kept", "Revision 1 · Solve 2"],
+  ]);
+  assert.equal(picker.value, "new");
+  fireEvent.change(picker, {target: {value: "kept"}});
+  assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments, {solve: "kept", revision: 1});
+});
+
+windowTest("the real layout opens the shell menu for its row and discards it on revision change", async () => {
+  const { session, emit } = await trial({apply_changes: service("Apply"), convert_quantities: service("Convert")});
+  const field = (value: string) => ({entered:{value,source:{origin:{kind:"entered"},author:"person"}}});
+  const first = {kind:"node",id:"a",fields:{number:field("10")}};
+  const second = {kind:"node",id:"b",fields:{number:field("20")}};
+  const pipe = {kind:"pipe",id:"east",fields:{from_node:field("a"),to_node:field("b")}};
+  const calls: string[] = [];
+  const client = {...session, async send(name:string) {
+    calls.push(name);
+    assert.equal(name,"read_model");
+    const revision=session.snapshot().view!.revision;
+    return {revision,state:"test-"+revision,
+      document:{project:{kind:"project",id:"project",fields:{}},records:[first,second,pipe]},
+      geometry:{revision,points:[{id:"a",metres:[0,0,0]},{id:"b",metres:[1,0,0]}],
+        connections:[{id:"east",kind:"pipe",nodes:{from_node:"a",to_node:"b"}}]}};
+  }};
+  render(<Window additions={[]} session={client}/>);
+  const row=(await screen.findByRole("rowheader",{name:"east"})).closest("tr")!;
+  const before=calls.length;
+  assert.equal(row.getAttribute("aria-selected"),"false");
+  fireEvent.contextMenu(row.cells[1],{clientX:145,clientY:255});
+  const menu=screen.queryByRole("menu",{name:"Commands for pipe east"});
+  assert.ok(menu);
+  assert.equal(row.getAttribute("aria-selected"),"false");
+  fireEvent.click(screen.getByRole("menuitem",{name:"Select east"}));
+  assert.equal(screen.queryAllByRole("menu").length,0);
+  assert.equal(row.getAttribute("aria-selected"),"true");
+  row.focus();
+  fireEvent.keyDown(row,{key:"F10",shiftKey:true});
+  fireEvent.click(screen.getByRole("menuitem",{name:"Show details for east"}));
+  assert.equal(screen.getByLabelText("Inspected element").textContent,"east");
+  assert.equal(calls.length,before);
+  fireEvent.keyDown(row,{key:"ContextMenu"});
+  assert.ok(screen.getByRole("menuitem",{name:"Hide details for east"}));
+  act(()=>emit({event:"view",view:view(2)}));
+  await screen.findByRole("rowheader",{name:"east"});
+  assert.equal(screen.queryAllByRole("menu").length,0);
+  assert.equal(screen.queryAllByLabelText("Inspected element").length,0);
 });

@@ -1,4 +1,4 @@
-import {example,model,node,pipe,trial,assert,fill,press,ready,render,screen,cell,read,button,fireEvent,waitFor,straight} from "./test/actions.js";
+import {act,example,model,node,pipe,trial,assert,fill,press,ready,render,screen,cell,read,button,fireEvent,waitFor,straight} from "./test/actions.js";
 import {RunSheet} from "./RunSheet.js";
 
 example("the layout enters the two new nodes and the run at once with no model writes while typing",async()=>{
@@ -80,4 +80,63 @@ example("selection and fit address the exact element, independent of its positio
   press("Add row");
   assert.equal(cell("From node").value,"D");
   assert.equal(read("From node source"),"Offered");
+});
+
+example("a row opens the host menu at the pointer or row header without selecting or writing",async()=>{
+  const data=model([node("A"),node("B"),node("C"),
+    pipe("s9","A","B"),{...pipe("turn","B","C"),kind:"bend"}]);
+  const t=trial(data);
+  type Menu=Parameters<NonNullable<Parameters<typeof RunSheet>[0]["menu"]>>[0];
+  const seen: Menu[]=[];
+  const mounted=render(<RunSheet {...t.props} menu={m=>seen.push(m)}/>);
+  await ready();
+  const entries=screen.getAllByRole("row").slice(1) as HTMLTableRowElement[];
+  const [straightRow,bend]=entries;
+  const before=t.calls.length;
+  assert.equal(straightRow.getAttribute("aria-keyshortcuts"),"Shift+F10");
+  assert.equal(fireEvent.contextMenu(straightRow.cells[2],{clientX:37,clientY:159}),false);
+  const first=seen[0];
+  assert.ok(first.request.returnFocus===straightRow);
+  assert.deepEqual(first.key,{kind:"pipe",id:"s9"});
+  assert.deepEqual(first.request.anchor,{x:37,y:159});
+  assert.deepEqual(first.entries.map(item=>[item.kind,item.id,item.label]),[
+    ["command","select","Select s9"],["command","details","Show details for s9"],
+    ["command","offset","Change offset of s9"],
+  ]);
+  assert.equal(t.selected.length,0);
+  assert.equal(screen.queryAllByLabelText("Inspected element").length,0);
+  const header=bend.cells[0];
+  header.getBoundingClientRect=()=>new window.DOMRect(13,51,84,30);
+  for(const other of [{key:"F10"},{key:"F9",shiftKey:true},{key:"ContextMenu",ctrlKey:true},
+    {key:"F10",shiftKey:true,metaKey:true},{key:"F10",shiftKey:true,altKey:true},
+    {key:"ContextMenu",isComposing:true}]) assert.equal(fireEvent.keyDown(bend,other),true);
+  fireEvent.keyDown(button("Inspect turn"),{key:"ContextMenu"});
+  assert.equal(seen.length,1);
+  for (const keys of [{key:"ContextMenu"},{key:"F10",shiftKey:true}]) {
+    bend.focus();
+    assert.equal(fireEvent.keyDown(bend,keys),false);
+    const last=seen.at(-1)!;
+    assert.ok(last.request.returnFocus===bend);
+    assert.deepEqual(last.request.anchor,{x:13,y:81});
+    assert.deepEqual(last.key,{kind:"bend",id:"turn"});
+    assert.deepEqual(last.entries.map(e=>e.label),["Select turn","Show details for turn"]);
+    fireEvent.click(button("Inspect s9"));
+    assert.equal(read("Inspected element"),"s9");
+    act(()=>last.entries[1].run());
+    await waitFor(()=>assert.equal(read("Inspected element"),"turn"));
+    fireEvent.contextMenu(bend);
+    const hidden=seen.at(-1)!.entries[1];
+    assert.equal(hidden.label,"Hide details for turn");
+    act(()=>hidden.run());
+    await waitFor(()=>assert.equal(screen.queryAllByLabelText("Inspected element").length,0));
+    act(()=>last.entries[0].run());
+  }
+  assert.deepEqual(t.selected,[{kind:"bend",id:"turn"},{kind:"bend",id:"turn"}]);
+  mounted.rerender(<RunSheet {...t.props}/>);
+  const count=seen.length;
+  assert.equal(straightRow.hasAttribute("aria-keyshortcuts"),false);
+  assert.equal(fireEvent.contextMenu(straightRow),true);
+  assert.equal(fireEvent.keyDown(bend,{key:"ContextMenu"}),true);
+  assert.equal(seen.length,count);
+  assert.equal(t.calls.length,before);
 });

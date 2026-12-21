@@ -92,13 +92,14 @@ class WindowTrial(unittest.TestCase):
         (self.steps / "DEL-10-06/opening.json").write_text(json.dumps(example), encoding="utf8")
         solve_file = self.steps / "DEL-10-06/solve.json"
         solve_file.unlink(missing_ok=True)
-        length = sum("restart" not in step for step in actions)
+        requested = list(actions)
         if solve:
             scenario = self.original / "DEL-10-06/solve.json"
             shutil.copyfile(scenario, solve_file)
-            length += len(json.loads(scenario.read_bytes())["steps"])
+            requested.extend(json.loads(scenario.read_bytes())["steps"])
+        length = sum("restart" not in step for step in requested)
         invocation = secrets.token_hex(16)
-        program = RUNNER.build(self.product, target)
+        program = RUNNER.build(self.product, target, engine=RUNNER.needs_engine(requested))
         digest = sha256(program.read_bytes()).hexdigest()
         supplied = dict(head=self.head, invocation=invocation, app=str(program), sha256=digest)
         record = self.work / (invocation + ".json")
@@ -386,3 +387,55 @@ class Surfaces(WindowTrial):
                     read(name + "-choice", name + " reply", after, click=name + " " + label),
                 ])
             self.drive(self.work / "surface-target", actions, setup=setup)
+
+
+class RealSurfaces(WindowTrial):
+    maxDiff = None
+
+    def test_menu_and_selection_with_both_real_surfaces(self):
+        window = self.shell / "src/Window.tsx"
+        contents = window.read_text(encoding="utf8")
+        start = "const [selected,select] = useState<RecordKey>();"
+        receive = "onSelect={select}"
+        self.assertEqual(contents.count(start), 2)
+        self.assertEqual(contents.count(receive), 2)
+        # Why: Supply distinct initial keys and retain the reply before the shell can interpret it.
+        for surface, kind, key in [("view", "node", "n0"), ("table", "pipe", "p1")]:
+            contents = contents.replace(start, start.replace("()", f'({{kind:"{kind}",id:"{key}"}})'), 1)
+            contents = contents.replace(receive, "onSelect={key=>{document.documentElement.dataset."
+                                        + surface + "Reply=JSON.stringify(key);select(key);}}", 1)
+        window.write_text(contents, encoding="utf8")
+        insert(window, "entries: () => menu.entries", """entries: () => menu.entries.map(item=>{
+        if (item.kind!=="command" || item.id!=="select") return item;
+        const label=document.documentElement.dataset.menuAction+" · "+item.label;
+        return {...item,label,run:()=>{
+          item.run();
+          document.documentElement.dataset.action=label;
+        }};
+      })""")
+        driver = self.product / "checks/real-window/driver.js"
+        marker = "report.completed = report.steps.length === plan.steps.length && report.steps.every((s) => !s.error);"
+        exercise = (self.product / "checks/shell_pair.js").read_text(encoding="utf8")
+        insert(driver, marker, marker + "\n" + exercise)
+        setup = json.loads((self.original / "DEL-10-03/five-spans.json").read_bytes())["setup"]
+        data = self.drive(self.work / "pair-target", [
+            read("view", "Drawing revision", "2"), read("table", "Elements", "5"),
+        ], setup=setup)
+        actual = data["launches"][0]["identity"]["surfaces"]
+        self.assertEqual(len(actual), 2)
+        blue, green = "rgb(5, 74, 138)", "rgb(0, 116, 90)"
+        for observed, label, border, band, first, last, previous, current in [
+            (actual[0], "Choose", blue, green, "n0", "n2", "p1", "p4"),
+            (actual[1], "Use", green, blue, "n2", "n4", "p4", "p3"),
+        ]:
+            def selection(node, pipe):
+                return ["Select node " + node + " in drawing", pipe, border, band]
+
+            def command(kind, identifier):
+                name = label + " · Select " + identifier
+                return ["Commands for " + kind + " " + identifier, name, name]
+
+            self.assertEqual(observed, dict(initial=selection(first, previous), view=command("node", first),
+                                             chosen=dict(kind="node", id=first), afterView=selection(last, previous),
+                                             table=command("pipe", current), afterTable=selection(last, current),
+                                             picked=dict(kind="node", id=last), selected=dict(kind="pipe", id=current)))

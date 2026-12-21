@@ -7,6 +7,11 @@ import { MemoryPoolPanel } from "./MemoryPoolPanel.js";
 import { SolveProgressPanel, solveJobStateLabel } from "./SolveProgressPanel.js";
 import { SolveWithheldNotice } from "./SolveWithheldNotice.js";
 
+// Why: After discarding an older preview, reveal the new job once without moving the reader on every update.
+function revealNewJob(card: HTMLElement | null) {
+  if (card) card.parentElement!.scrollTop = 0;
+}
+
 function Job({ run, session, snapshot, solveActions }: Pick<PanelProps, "session" | "snapshot" | "solveActions"> & { run: Run }) {
   const label = useId();
   const [failure, setFailure] = useState("");
@@ -21,7 +26,7 @@ function Job({ run, session, snapshot, solveActions }: Pick<PanelProps, "session
       setBusy(false);
     }
   };
-  return <article className="solve-job">
+  return <article className="solve-job" ref={revealNewJob}>
     <LoadReferenceStatesBlock run={run} revision={snapshot.view?.revision} />
     <SolveProgressPanel run={run} />
     {report && <>

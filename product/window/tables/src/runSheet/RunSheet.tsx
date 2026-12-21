@@ -5,12 +5,20 @@ import {details,rowsOf} from "./runSheetView.js";
 import {useRunSheetStore,type Store} from "./runSheetStore.js";
 import {EditorCell,RowEditor} from "./RowEditor.js";
 
+type Command = Readonly<{kind:"command";id:string;label:string;run:()=>void}>;
+type RowMenu = {
+  key: Key;
+  request: {returnFocus:HTMLElement;anchor:{x:number;y:number}};
+  entries: readonly Command[];
+};
+
 export type RunSheetProps = Readonly<{
   host: RunSheetHost;
   revision: number;
   selected?: Key;
   onSelect: (target:Key)=>void;
   onFit?: (target:Key)=>void;
+  menu?: (request:RowMenu)=>void;
 }>;
 
 function Reading({label,text}:{label:string;text:string}) {
@@ -71,7 +79,7 @@ function Fit({row,fitToView}:{row:Row;fitToView:(target:Key)=>void}) {
   }}>Fit</button>;
 }
 
-function Rows({sheet,selected,onSelect,onFit,rows,editOffset}:RunSheetProps & {
+function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps & {
   sheet:Sheet;rows:ReturnType<typeof rowsOf>;editOffset:(id:string)=>void;
 }) {
   const [inspection,setInspection]=useState<string>();
@@ -81,8 +89,32 @@ function Rows({sheet,selected,onSelect,onFit,rows,editOffset}:RunSheetProps & {
     setTraced(undefined);
     onSelect({kind:row.kind,id:row.id});
   }
+  function inspect(id:string) {
+    setTraced(undefined);
+    setInspection(inspection===id ? undefined : id);
+  }
+  function actions(row:Row,returnFocus:HTMLElement,x:number,y:number) {
+    const {id,kind}=row;
+    const detail=inspection===id ? "Hide details for " : "Show details for ";
+    const entries:Command[]=[
+      {kind:"command",id:"select",label:"Select "+id,run:()=>choose(row)},
+      {kind:"command",id:"details",label:detail+id,run:()=>inspect(id)},
+    ];
+    if (kind==="pipe") {
+      entries.push({kind:"command",id:"offset",label:"Change offset of "+id,run:()=>editOffset(id)});
+    }
+    menu!({key:{id,kind},request:{returnFocus,anchor:{x,y}},entries});
+  }
   function navigate(event:KeyboardEvent<HTMLTableRowElement>,row:Row) {
     if (event.target!==event.currentTarget || event.nativeEvent.isComposing) return;
+    const shortcut=event.shiftKey && event.key==="F10";
+    if (menu && (event.key==="ContextMenu" || shortcut)) {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault();
+      const cell=event.currentTarget.cells[0].getBoundingClientRect();
+      actions(row,event.currentTarget,cell.left,cell.bottom);
+      return;
+    }
     if (["Enter"," "].includes(event.key)) {
       event.preventDefault();
       choose(row);
@@ -108,6 +140,12 @@ function Rows({sheet,selected,onSelect,onFit,rows,editOffset}:RunSheetProps & {
           {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,name})=>{
             const active = selectedId===row.id && selectedKind===row.kind;
             return <tr key={row.id} tabIndex={0} aria-selected={active}
+              aria-keyshortcuts={menu ? "Shift+F10" : undefined}
+              onContextMenu={event=>{
+                if (!menu) return;
+                event.preventDefault();
+                actions(row,event.currentTarget,event.clientX,event.clientY);
+              }}
               data-carried={traced?.rows.includes(row.id)}
               onClick={()=>choose(row)}
               onKeyDown={event=>navigate(event,row)}>
@@ -118,8 +156,7 @@ function Rows({sheet,selected,onSelect,onFit,rows,editOffset}:RunSheetProps & {
               <td>
                 <button type="button" aria-label={"Inspect "+row.id} onClick={event=>{
                   event.stopPropagation();
-                  setTraced(undefined);
-                  setInspection(inspection===row.id ? undefined : row.id);
+                  inspect(row.id);
                 }}>Details</button>
                 {onFit && <Fit row={row} fitToView={onFit}/>}
               </td>

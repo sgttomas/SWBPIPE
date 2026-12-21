@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from math import ceil, dist, floor, hypot
 
-from .view_readings import require
+from .view_readings import require, sign
 from .view_sample import AXES, NODES, SUPPORTS
 
 # Why: The supplied drawing trial fits these two moment arrows in profile, then returns to Front.
@@ -54,11 +54,26 @@ def profile_context(scene, focus, supports, pipes):
     require(sorted(displaced) == sorted(pipes), "wrong displaced pipes in profile")
 
 
+def check_arrow(scene, mesh, vector, point, outward, where):
+    axis = mesh["matrix"][4:7]
+    length = hypot(*axis)
+    require(length > 0, "collapsed " + where)
+    # Why: The instance matrix uses binary32, while the native readings retain binary64 precision.
+    unit = [v / hypot(*vector) for v in vector]
+    signed = all(sign(v) == sign(d) for v, d in zip(vector, axis, strict=True) if v)
+    require(signed and dist(unit, [d / length for d in axis]) <= 2**-22, "wrong direction of " + where)
+    offset = [x - origin for x, origin in zip(position(scene, mesh), point, strict=True)]
+    along = sum(d*v for d, v in zip(offset, unit, strict=True))
+    require(outward * along > 0 and dist(offset, [along * v for v in unit]) <= 2**-20,
+            "wrong attachment or sense of " + where)
+
+
 def directions(scene, reactions, *, revision=1, attachments=None, focus=None):
     """Each available force arrives at its own support and each moment points outwards."""
     require(scene["calls"] > 0 and scene["revision"] == revision, "wrong submitted scene")
     if focus is None:
         require(scene["leaders"] == [], "a support leader remained after leaving the profile")
+    faults = {}
     for name, start, outward in [("force", 0, -1), ("moment", 3, 1)]:
         vectors = {}
         for support, values in reactions.items():
@@ -71,23 +86,29 @@ def directions(scene, reactions, *, revision=1, attachments=None, focus=None):
             meshes = [mesh for mesh in scene["meshes"] if mesh["layer"] == "result"
                       and mesh["name"].removesuffix("-dimmed") == label]
             count = 2 if name == "moment" and part == "head" else 1
-            expected = sorted([["support", key] for key in vectors] * count)
-            require(sorted(json.loads(m["key"]) for m in meshes) == expected, label + " population")
+            expected = Counter(dict.fromkeys(vectors, count))
+            actual = Counter()
+            for mesh in meshes:
+                owner = json.loads(mesh["key"])
+                require(isinstance(owner, list) and len(owner) == 2 and owner[0] == "support" and isinstance(owner[1], str),
+                        f"{label} has invalid owner {owner}")
+                actual[owner[1]] += 1
+            if actual != expected:
+                differences = [f"{reason} {name} {part} at support {key} ({number})"
+                               for reason, delta in (("missing", expected - actual), ("extra", actual - expected))
+                               for key, number in delta.items()]
+                raise ValueError(", ".join(differences))
             for mesh in meshes:
                 support = json.loads(mesh["key"])[1]
-                faded = focus is not None and support != focus
-                emphasis(mesh, faded, 1 if name == "force" else .9)
-                vector = vectors[support]
+                where = f"{name} {part} at support {support}"
                 point = NODES[SUPPORTS[support][0]] if attachments is None else attachments[support]
-                axis = mesh["matrix"][4:7]
-                require(hypot(*axis) > 0, label + " collapsed")
-                # Why: The instance matrix uses binary32, while the native readings retain binary64 precision.
-                unit = [v / hypot(*vector) for v in vector]
-                require(dist(unit, [v / hypot(*axis) for v in axis]) <= 2**-22, label + " direction")
-                offset = [x - origin for x, origin in zip(position(scene, mesh), point, strict=True)]
-                along = sum(d*v for d, v in zip(offset, unit, strict=True))
-                require(outward * along > 0 and dist(offset, [along * v for v in unit]) <= 2**-20,
-                        label + " attachment and body")
+                try:
+                    check_arrow(scene, mesh, vectors[support], point, outward, where)
+                    emphasis(mesh, focus is not None and support != focus, 1 if name == "force" else .9)
+                except ValueError as error:
+                    # Why: An exchange can affect both anchors. Report each vector once even when both heads fail.
+                    faults.setdefault((name, support), str(error))
+    require(not faults, ", ".join(sorted(faults.values())))
 
 
 def in_profile(scene, support):
@@ -189,8 +210,9 @@ def support_states(samples):
     for support, sample in samples.items():
         selected(sample["mark"], "support", support)
         require(sample["labels"]["Reaction node"] == SUPPORTS[support][0], "attachment " + support)
-        body = sample["body"][-1]
-        require("Support on pipe · global axes" in body, "wrong body")
+        bodies = sample.get("body") or []
+        require(bodies and "Support on pipe · global axes" in bodies[-1], "missing or wrong body at support " + support)
+        body = bodies[-1]
         require(("Locked in this case" in body) == (support == "s11"), "locked state")
         require(("Left out of this case" in body) == (support == "s13"), "omitted state")
         if support == "s13":
@@ -201,8 +223,8 @@ def support_states(samples):
             require("Force has no complete signed vector · Double arrow for moment" in body, "partial force")
         if support == "s15":
             require("Force is zero · Double arrow for moment" in body, "missing rotational spring moment")
+        directions(sample["scene"], {key: values for key, (_, _, values) in SUPPORTS.items()},
+                   focus=support if support in PROFILES else None)
         if support in PROFILES:
             in_profile(sample["scene"], support)
         profile_context(sample["scene"], support if support in PROFILES else None, SUPPORTS, SAMPLE_PIPES)
-        directions(sample["scene"], {key: values for key, (_, _, values) in SUPPORTS.items()},
-                   focus=support if support in PROFILES else None)

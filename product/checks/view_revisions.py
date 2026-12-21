@@ -26,11 +26,15 @@ def location(x, y):
 
 def symbols():
     rows = []
+    # Why: The project uses +Z for up. Lay out the catalogue in its front plane.
+    def front(x, z):
+        return {"x": q(x, "m"), "y": q(0, "m"), "z": q(z, "m")}
+
     for index, kind in enumerate((*FITTINGS, "valve", "pipe")):
         x, y = 1.5 * (index % 7), 3 - index // 7
         start, end = f"a{index}", f"b{index}"
-        rows.append(entered("node", start, location(x, y)))
-        rows.append(entered("node", end, location(x + 1, y)))
+        rows.append(entered("node", start, front(x, y)))
+        rows.append(entered("node", end, front(x + 1, y)))
         values = dict(from_node=start, to_node=end)
         if kind == "expansion_joint":
             rows.append(entered("pipe", "replaced", values))
@@ -38,7 +42,7 @@ def symbols():
         rows.append(entered(kind, f"part{index}", values))
     for index, kind in enumerate((*SUPPORTS, "guide")):
         node = f"n{index}"
-        rows.append(entered("node", node, location(1.5 * (index % 7) + .5, 1 - index // 7)))
+        rows.append(entered("node", node, front(1.5 * (index % 7) + .5, 1 - index // 7)))
         rows.append(entered("support", f"seat{index}", dict(node=node, family=kind)))
     return dict(schema_version="1.0.0", project=entered("project", "study", {"up": "+Z"}), records=rows)
 
@@ -55,21 +59,30 @@ def spring(product):
     return model
 
 
-def changes():
-    move = ["set_field", dict(record="node", target="b", values={"x": q(2.25, "m")})]
+def changes(product):
+    def declared(path):
+        return json.loads((product / path).read_bytes())["name"]
+
+    move_node = declared("crates/operations/declarations/set_field.json")
+    load = declared("crates/operations/declarations/update_load.json")
+    support = declared("crates/operations/declarations/update_support.json")
+    label = declared("crates/operations/declarations/rename_node.json")
+    create = declared("crates/operations/declarations/create_node.json")
+    attach = declared("crates/operations/declarations/connect_pipe_run.json")
+    move = [move_node, dict(record="node", target="b", values={"x": q(2.25, "m")})]
     connect = dict(from_node="b", to_node="c", section="section", material="material",
                    local_y_x=q(0, "1"), local_y_y=q(1, "1"), local_y_z=q(0, "1"))
     return {
         "length": [move],
-        "load": [["update_load", dict(target="pull", values={"force_y": q(825, "N")})]],
-        "stiffness": [["update_support", dict(record="support", target="spring",
-                                              values={"spring_stiffness": q(24000, "N/m")})]],
-        "label": [["rename_node", dict(target="b", values={"name": "East tip"})]],
-        "symbols": [["update_support", dict(record="support", target="seat1",
-                                           values=dict(family="line_stop", restraints=["UX"]))]],
+        "load": [[load, dict(target="pull", values={"force_y": q(825, "N")})]],
+        "stiffness": [[support, dict(record="support", target="spring",
+                                     values={"spring_stiffness": q(24000, "N/m")})]],
+        "label": [[label, dict(target="b", values={"name": "East tip"})]],
+        "symbols": [[support, dict(record="support", target="seat1",
+                                   values=dict(family="line_stop", restraints=["UX"]))]],
         "extension": [move, ["apply_changes", dict(changes=[
-            dict(id="end", operation="create_node", arguments=dict(target="c", position=0, values=location(3, 1))),
-            dict(id="attach", operation="connect_pipe_run", arguments=dict(target="next", position=1, values=connect)),
+            dict(id="end", operation=create, arguments=dict(target="c", position=0, values=location(3, 1))),
+            dict(id="attach", operation=attach, arguments=dict(target="next", position=1, values=connect)),
         ])]],
     }
 
@@ -80,17 +93,17 @@ def install(product, after):
     schema = json.loads((product / "crates/model-records/schemas/records.json").read_bytes())
     fittings = {name for name, row in schema["records"].items() if "element" in row["groups"]} - {"pipe"}
     require(fittings == set(FITTINGS) and set(schema["types"]["family"]["of"]) == set(SUPPORTS), "symbol inventory")
-    for name, data in (("symbols", symbols()), ("spring", spring(product)), ("edits", changes())):
+    for name, data in (("symbols", symbols()), ("spring", spring(product)), ("edits", changes(product))):
         (app / f"drawing-{name}.json").write_text(json.dumps(data))
     smoke = app / "src/native_smoke.rs"
     after(smoke, 'match plan.get("supplied") {', """
-        None if plan["drawingSample"] == "symbols" =>
+        None if plan["inspection"] == "symbols" =>
             crate::Model::open(include_str!("../drawing-symbols.json")).map_err(|errors| format!("{errors:?}")),
-        None if plan["drawingSample"] == "spring" =>
+        None if matches!(plan["inspection"].as_str(), Some("length"|"load"|"stiffness"|"label"|"extension")) =>
             crate::Model::open(include_str!("../drawing-spring.json")).map_err(|errors| format!("{errors:?}")),""")
     after(smoke, "pub fn native_smoke_supplied(session: tauri::State<'_, crate::Desktop>) -> Result<String, String> {", """
     let plan = native_smoke_plan()?;
-    if let Some(action) = plan["drawingEdit"].as_str() {
+    if let Some(action) = plan["inspection"].as_str().filter(|name| *name != "overlays") {
         let edits: Value = serde_json::from_str(include_str!("../drawing-edits.json")).unwrap();
         let client = session.begin("external", "drawing-change")?;
         let mut receipts = Vec::new();
@@ -114,7 +127,7 @@ def install(product, after):
               shapes.set(mesh.name,mesh.geometry.getAttribute("position").array);
             }
           });
-          Object.assign(canvas,{revisionFrame:{sequence,shapes,image:canvas.toDataURL("image/png")}});
+          Object.assign(canvas,{revisionFrame:{sequence,shapes,image:Reflect.get(canvas,"drawingImage")}});
         }""")
 
 
@@ -210,6 +223,7 @@ def withdrawn(report, palette):
     require(not after["legend"] and not after["colour"], "stale drawing key")
     meshes = after["scene"]["meshes"]
     require(all(m["layer"] != "result" for m in meshes), "stale overlay")
+    require(not after["scene"]["leaders"], "stale support attachment")
     require(len({m["colour"] for m in meshes if m["role"] == "node"}) == 1, "stale colour")
     require(before["image"] != after["image"], "unchanged drawing after the edit")
 
@@ -256,6 +270,7 @@ def check_revisions(work):
             reject(lambda t: t["after"].update(legend=t["before"]["legend"]))
             reject(lambda t: t["after"]["scene"]["meshes"].extend(
                 m for m in t["before"]["scene"]["meshes"] if m["layer"]=="result"))
+            reject(lambda t: t["after"]["scene"].update(leaders=[[0,0,0],[0,1,0]]))
             reject(lambda t: next(m for m in t["after"]["scene"]["meshes"] if m["role"]=="node").update(colour=-1))
     require(len(jobs)==len(EDITS), "a spring solve was reused")
     print("Checked all 24 symbol kinds, a guide changed in place, two successive native edits and four fresh spring solves")
@@ -273,6 +288,7 @@ def review_images(work):
     spans = json.loads((work / "five-spans.json").read_bytes())
     steps = {row["id"]:row for row in spans["steps"]}
     for tag in ("first", "other", "again"):
+        save(tag+"-submitted-reactions", steps[tag+"-submitted-reactions"])
         for axis in "XYZ":
             name = f"{tag}-{axis}-case-frame"
             save(name, steps[name])
@@ -281,8 +297,14 @@ def review_images(work):
         save(name, steps[name])
     save("back-peak-moment-place-frame", steps["back-peak-moment-place-frame"])
     overlays = json.loads((work / "overlay.json").read_bytes())
-    for support in ("s10","s11","s12","s13","s14"):
+    for support in ("s10","s11","s12","s13","s14","s15"):
         save(support, overlays["supports"][support])
+    reactions = json.loads((work / "reactions.json").read_bytes())
+    frames = {row["id"]:row for row in reactions["steps"]}
+    for case in ("out", "back"):
+        for support in ("clamp", "hold", "slide"):
+            name = case + "-" + support + "-reaction-frame"
+            save(name, frames[name])
     for basis in ("load_case:east","load_case:west","combination:sum","combination:abs","combination:rss","envelope:peak"):
         save(basis.replace(":","-"), overlays["groups"][basis])
     for index in range(2):

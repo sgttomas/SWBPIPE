@@ -34,7 +34,7 @@ async function observeRevisions(report,plan) {
     const scene=target.drawingObservation;
     const {sequence,image,shapes}=target.revisionFrame;
     const positions={};
-    if (plan.drawingSample==="symbols") {
+    if (plan.inspection==="symbols") {
       for (const [name,coordinates] of shapes) {
         if (!scene.meshes.some(item=>item.name===name)) continue;
         const bytes=new Uint8Array(coordinates.buffer,coordinates.byteOffset,coordinates.byteLength);
@@ -49,41 +49,20 @@ async function observeRevisions(report,plan) {
   }
   window.observeRevision=true;
   await click("Front");
-  if (plan.drawingSample==="spring") await click("Iso");
+  if (plan.inspection!=="symbols") await click("Iso");
   report.before=await submitted(1);
   report.receipts=JSON.parse(await call("native_smoke_supplied"));
-  report.after=await submitted(plan.drawingEdit==="extension" ? 3 : 2);
+  report.after=await submitted(plan.inspection==="extension" ? 3 : 2);
 }
 
-export async function revisions(work, stage, app, build, pids) {
-  const {actionOf,judgeRead}=await import("../../../checks/real-window/run.mjs");
-  const {createThrowawayHome}=await import("../../../checks/real-window/launch-env.mjs");
-  const {judgedLaunch}=await import("../../../checks/real-window/judged-launch.mjs");
-  const {newNonce}=await import("../../../checks/real-window/launch-outcome.mjs");
-  const {productFailures,challenge}=await import("../../../checks/real-window/product.mjs");
+export async function revisions(work, stage, app, build, pids, inspections) {
+  const {inspectProduct}=await import("../../../checks/real-window/run.mjs");
   const {productDriver}=await import("../../../checks/real-window/session.mjs");
   const driver=productDriver(stage);
   writeFileSync(driver,driverForRevisions(readFileSync(driver,"utf8")));
-  const solve={job:"Job",revision:"Model revision",progress:"Progress",outcome:"Outcome for "};
   for (const edit of ["symbols","length","load","stiffness","label","extension"]) {
-    const steps=edit==="symbols" || edit==="extension" ? [{id:"start",read:"Revision",expect:"1"}] : [
-      {id:"solve",click:"Solve",solve,read:"Preview",expect:"Current revision"},
-      {id:"close",click:"Close panel",read:"Revision",expect:"1"},
-      {id:"show",click:"Show results on model",read:"Drawing results",expect:"Current revision"},
-    ];
-    const plan={nonce:newNonce(),head:build.head,launch:pids.size+1,window:"product",discard:true,ending:"quit",
-      drawingSample:edit==="symbols"?"symbols":"spring",drawingEdit:edit,steps:steps.map(actionOf)};
-    const reportPath=join(work,"revision-"+edit+".json");
-    const {report,pid,failures,stderr}=await judgedLaunch({app,...createThrowawayHome(stage),driver,plan,reportPath});
-    assert.deepEqual(failures,[],edit+" "+failures.join(", ")+" "+stderr);
-    assert.ok(Number.isSafeInteger(pid) && pid>0 && !pids.has(pid));
-    pids.add(pid);
-    assert.deepEqual(productFailures(plan,report,pid),[]);
-    challenge(plan,report,pid);
-    for (const [i,step] of steps.entries()) {
-      const result=judgeRead(step,report.steps[i],pid,failures);
-      assert.ok(result.passed && result.falsified==="failed",edit+" "+step.id+" "+result.reason);
-    }
+    const report=await inspectProduct({app,stage,driver,pids,inspections,id:edit,head:build.head,
+      reportPath:join(work,"revision-"+edit+".json")});
     console.log("Observed external edit",edit,report.before.view.revision,report.after.view.revision);
   }
 }

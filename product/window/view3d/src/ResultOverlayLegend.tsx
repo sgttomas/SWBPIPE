@@ -199,7 +199,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
       : current ? "Current revision" : "Earlier revision"}</Readout>
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
-        {previews.map((p,i)=><option key={p.solve} value={p.solve}>Revision {p.revision} · Solve {previews.length-i}</option>)}
+        {previews.map(p=><option key={p.solve} value={p.solve}>Revision {p.revision} · {p.name || p.solve}</option>)}
       </select>
     </label>
     {view.problem && <p role="alert">{view.problem}</p>}

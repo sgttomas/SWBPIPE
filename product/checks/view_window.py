@@ -25,8 +25,11 @@ def history(head):
     if len(paths) != 72 or git("ls-tree", head, "--", EARLIER):
         raise ValueError("Wrong earlier viewport population or old path still present")
     move, = git("log", "--format=%H", f"{BASELINE}..{head}", "--", EARLIER).splitlines()
-    if git("rev-parse", f"{move}:{LOCATION}") != git("rev-parse", f"{BASELINE}:{EARLIER}"):
-        raise ValueError("An earlier viewport file changed during its move")
+    before = git("rev-parse", f"{BASELINE}:{EARLIER}")
+    after = git("rev-parse", f"{move}:{LOCATION}")
+    if before != after:
+        files = git("diff", "--no-ext-diff", "--no-renames", "--name-only", before, after, "--")
+        raise ValueError(f"Viewport files changed during the move: {files}")
     for name in paths:
         path = f"{LOCATION}/{name}"
         trail = git("log", "--follow", "--name-only", "--format=", head, "--", path)
@@ -41,6 +44,14 @@ def instrument(product):
 
     install_sample(product, SCENE.after)
     install_revisions(product, SCENE.after)
+    # Why: A completed worker can return diagnostics and zero rows. Read the held frame's own context.
+    SCENE.after(product / "app/src/publication.rs", "let data = table.page(&query)?;", """
+            let path = std::path::PathBuf::from(std::env::var_os("SWBPIPE_NATIVE_SMOKE_REPORT").unwrap());
+            if path.file_name() == Some(std::ffi::OsStr::new("guide.json")) {
+                let context: Value = serde_json::from_str(saved.context()).unwrap();
+                let event = serde_json::json!({"identity":data.identity, "context":context});
+                std::fs::write(path.with_extension("diagnostics"), event.to_string()).unwrap();
+            }""")
     # Why: IPC text loses the pre-serialization binary64 representation.
     SCENE.after(product / "app/src/services/read_view_array.rs", "let data = table.view_array(&basis, kind)?;", """
             {
@@ -80,6 +91,7 @@ def run(work):
     from .view_drawing import check_drawing
     from .view_offset import check_offsets
     from .view_spans import check_spans
+    from .view_reactions import check_reactions
     from .view_overlays import check_overlays
     from .view_revisions import check_revisions, review_images
     product = work / "product"
@@ -103,7 +115,8 @@ def run(work):
         docs.append(report["model"]["document"])
     if docs[0] != docs[1]:
         raise ValueError("Records changed after reopening the saved model")
-    count = check(work, cases) + check_drawing(work) + check_offsets(work) + check_spans(work) + check_overlays(work)
+    count = check(work, cases) + check_drawing(work) + check_offsets(work) + check_spans(work)
+    count += check_reactions(work) + check_overlays(work)
     review_images(work)
     return count + check_revisions(work)
 

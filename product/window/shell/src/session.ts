@@ -1,4 +1,5 @@
 import { connect, observeSession, type Invoke, type Send } from "@swbpipe/app";
+import { commandFailure } from "./solveRefusal.js";
 
 export type Description = Readonly<{
   description: string;
@@ -14,6 +15,7 @@ export type Geometry = Readonly<{
 }>;
 
 type View = Readonly<{ revision: number; state: string; geometry: Geometry }>;
+export type ResourceRefusal = Readonly<{ kind: string; cause?: ResourceRefusal }>;
 export type Report = Readonly<{
   job_id: string;
   revision: number;
@@ -21,6 +23,7 @@ export type Report = Readonly<{
   result_available: boolean;
   result_bytes: number | null;
   error_message: string | null;
+  resource_refusal?: ResourceRefusal | null;
   resource: {
     pool_bytes: number;
     worker_peak_footprint_bytes: number | null;
@@ -31,6 +34,7 @@ export type Run = Readonly<{
   id: string;
   revision: number;
   progress: readonly string[];
+  previewName?: string;
   outcome?: Readonly<{ current: boolean; report: Report }>;
 }>;
 
@@ -51,7 +55,7 @@ function checkRevision(revision: number) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw Error("Invalid native revision");
 }
 
-function project(before: Snapshot, notice: Notice): Snapshot {
+function project(before: Snapshot, notice: Notice, nextPreview: () => string): Snapshot {
   switch (notice.event) {
     case "view": {
       const { revision, state, geometry } = notice.view;
@@ -82,7 +86,8 @@ function project(before: Snapshot, notice: Notice): Snapshot {
       }
       const { report, current } = notice;
       if (report.revision !== run.revision) throw Error("The result belongs to another revision");
-      return { ...before, runs: [{ ...run, outcome: { report, current } }, ...others] };
+      const previewName = report.result_available ? nextPreview() : undefined;
+      return { ...before, runs: [{ ...run, previewName, outcome: { report, current } }, ...others] };
     }
     default:
       return before;
@@ -105,9 +110,12 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
   const offered = new Map(Object.entries(descriptions).filter(([, info]) => info.layers.includes("window")));
   let snapshot: Snapshot = { runs: [] };
   let sequence = 0;
+  // Why: Removing one preview must never give its name to another solve.
+  let previews = 0;
+  const nextPreview = () => `Solve ${++previews}`;
   const watchers = new Set<() => void>();
   const update = (event: Notice) => {
-    const next = project(snapshot, event);
+    const next = project(snapshot, event, nextPreview);
     if (next === snapshot) return;
     snapshot = next;
     for (const watch of watchers) watch();
@@ -118,7 +126,9 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("Supply a JSON object");
     const envelope = JSON.stringify({ id: "window-" + ++sequence, request: "window", expected });
     // Why: Reprinting arguments would round large integers before native validation.
-    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}");
+    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}").catch(reason => {
+      throw commandFailure(name, reason);
+    });
   };
   const close = await observeSession(listen, event => {
     if (event != null) update(event as Notice);

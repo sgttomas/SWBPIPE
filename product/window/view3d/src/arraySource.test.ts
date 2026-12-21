@@ -18,7 +18,7 @@ test("the model, solve and geometry all have to describe the requested revision"
     assert.deepEqual(JSON.parse(query),preview);
     assert.deepEqual(expected,{model:current});
     return {...view,...patch};
-  }},preview,current);
+  }},{...preview,name:"Solve 5"},current);
   assert.deepEqual(cases(view).map(caseName),["combination:mix","envelope:peak","load_case:tip-load"]);
   assert.deepEqual(await load({}),view);
   assert.deepEqual(await load({current:false},6),{...view,current:false});

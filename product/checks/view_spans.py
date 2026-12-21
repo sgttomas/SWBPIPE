@@ -7,9 +7,11 @@ import struct
 from product.reference.comparison import compare_expected
 from .view_drawing import shape, single
 from .view_readings import binary, displayed, require, sign
+from .view_supports import in_profile, profile_context
 
 
 NODES = tuple(f"n{i}" for i in range(6))
+PIPES = tuple(f"p{i}" for i in range(1, 6))
 POINTS = ((0, 0, 0), (.36, .48, .8), (1.16, 1.08, .8), (1.16, 1.88, 1.4),
           (1.76, 1.88, 2.2), (2.56, 1.28, 2.2))
 LOADS = {"out": ((800, -530, 560), (-180, 450, -350)),
@@ -73,14 +75,14 @@ def independent(force, couple):
     return translations, rotations, reaction
 
 
-def check_inputs(view):
+def check_inputs(view, *, guided=False):
     records = view["document"]["records"]
     project = view["document"]["project"]["fields"]
     for key, want in (("shear_model", "euler_bernoulli"), ("pressure_treatment", "exact_pressure_v3"), ("up", "+Z")):
         require(project[key]["entered"]["value"] == want, "five-span project " + key)
     fields = {row["id"]: {k: f["entered"]["value"] for k, f in row["fields"].items() if "entered" in f}
               for row in records}
-    require(len(records) == len(fields) == 20, "five-span input population")
+    require(len(records) == len(fields) == (22 if guided else 20), "five-span input population")
     points = {point["id"]: tuple(point["metres"]) for point in view["geometry"]["points"]}
     require(points == dict(zip(NODES, POINTS, strict=True)), "five-span geometry")
     for i in range(5):
@@ -93,12 +95,19 @@ def check_inputs(view):
             and fields["material"]["poisson_ratio"] == dict(unit="1", value=.3), "five-span material")
     for label, value in (("outside_diameter", 200), ("wall_thickness", 10), ("corrosion_allowance", 0)):
         require(fields["section"][label] == dict(unit="mm", value=value), label)
-    for name, actions in LOADS.items():
+    loads = dict(LOADS)
+    if guided:
+        loads["out"] = ((500, -530, 560), (-180, 450, -350))
+        require(fields["hold"] == {**fields["clamp"], "node":"n5"}, "second anchor")
+        require(fields["slide"] == dict(family="guide", node="n4", restraints=["UY","UZ"]), "guide")
+    for name, actions in loads.items():
         case = fields[name]
         require(case["pressure_regions"] == [] and case["loads"] == [name+"-force", name+"-moment"], name)
         for kind, vector, unit in zip(("force", "moment"), actions, ("N","N*m"), strict=True):
             load = {kind+"_"+a: dict(unit=unit, value=v) for a, v in zip("xyz", vector, strict=True)}
-            require(fields[name+"-"+kind] == dict(node="n5", axes="model", **load), name + " " + kind)
+            require(fields[name+"-"+kind] == dict(node="n2" if guided else "n5", axes="model", **load),
+                    name + " " + kind)
+    return loads
 
 
 def readings(events, case, identity, table):
@@ -180,6 +189,8 @@ def colours(step, case, axis, values, palette):
 
 def shape_of_case(step, view, values, ids):
     scene, applied = step["scene"], step["deformation"]
+    require(not scene["leaders"], "stale reaction attachment on displaced shape")
+    profile_context(scene, None, ["clamp"], PIPES)
     require(scene["calls"] > 0 and scene["width"] > 0 and scene["height"] > 0, "no submitted frame")
     shape(scene,view)
     factor = applied["factor"]
@@ -306,6 +317,7 @@ def check_peak(event, case, kind, identity, steps, table, palette):
     require(values.get(source) == maximum, tag + " result identity")
     selected = next(r for r in entries if r["row"]["id"] == source)
     step = steps[tag+"-place-frame"]
+    require(not step["scene"]["leaders"], "stale reaction attachment on " + tag)
     require(step["colour"] == array["quantity"] + " · load_case:" + case, tag + " legend")
     require(table[tag+"-quantity"] == array["quantity"] and table[tag+"-entity"] == table[tag+"-place-frame"] == place,
             tag + " table")
@@ -352,14 +364,22 @@ def check_spans(work):
     extra = [event for event in events if event["kind"] in PEAKS]
     events = [event for event in events if event["kind"] not in PEAKS]
     require(len(events) == 12 and len(extra) == 5, "wrong result array population")
-    previous = {}
+    previous, sources = {}, {}
     for index, (tag, case) in enumerate([("first","out"), ("other","back"), ("again","out")]):
         arrays = events[4*index:4*index+4]
         values, ids, labels = readings(arrays, case, identity, table)
         require(previous.setdefault(case, values) == values, "return to first case changed the solve")
         require(table[tag+"-case"] == "load_case:" + case, "wrong selected case")
+        require(sources.setdefault(case, ids) == ids, "different source row for " + case)
+        for node in NODES[1:]:
+            vector = [values[node+"-"+axis] for axis in "xyz"]
+            require(min(vector) < 0 < max(vector), "need both signs at " + node)
         for action in ACTIONS:
             require(table[tag+"-"+action] == labels[action], "wrong support value " + action)
+        profile = steps[tag+"-submitted-reactions"]
+        arrows(profile, values)
+        in_profile(profile["scene"], "clamp")
+        profile_context(profile["scene"], "clamp", ["clamp"], PIPES)
         for axis in "xyz":
             prefix = tag+"-"+axis.upper()
             require(table[tag+"-U"+axis.upper()] == labels["n5-"+axis], "wrong tip value " + axis)
@@ -369,6 +389,8 @@ def check_spans(work):
                 require(table[prefix+suffix] == value, "wrong scale " + prefix + suffix)
             step = steps[prefix+"-case-frame"]
             ratios = shape_of_case(step, view, values, ids)
+            stale = dict(step, scene=dict(step["scene"], leaders=profile["scene"]["leaders"]))
+            reject(shape_of_case, stale, view, values, ids)
             colours(step, case, axis, values, palette)
             arrows(step, values)
             adverse(step, view, values, ids, case, axis, palette)
@@ -385,6 +407,10 @@ def check_spans(work):
             places.add(site)
         key = case+"-peak-"+PEAKS[kind][0]+"-value"
         reject(check_peak, event, case, kind, identity, steps, {**table,key:"0"}, palette)
+        frame = case+"-peak-"+PEAKS[kind][0]+"-place-frame"
+        stale = deepcopy(steps[frame])
+        stale["scene"]["leaders"] = steps["first-submitted-reactions"]["scene"]["leaders"]
+        reject(check_peak, event, case, kind, identity, {**steps,frame:stale}, table, palette)
     require(len(places) == 5, "the five peak quantities must distinguish five places")
     reject(readings, events[4:8], "out", identity, table)
     reject(readings, events[:4], "out", identity, {**table, "out-n1-y-value": "0.00000 mm"})

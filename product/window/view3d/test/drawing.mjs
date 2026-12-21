@@ -6,7 +6,7 @@ import {checkDrawingPlans} from "./drawing-coverage.mjs";
 import {sampleDriver} from "./overlay-probe.mjs";
 import {revisions} from "./revision-probe.mjs";
 
-function supportChanges(product) {
+function supportCommands(product) {
   const folder=join(product,"crates/operations/declarations");
   const operations=readdirSync(folder).filter(name=>name.endsWith(".json"))
     .map(name=>JSON.parse(readFileSync(join(folder,name),"utf8")));
@@ -15,10 +15,11 @@ function supportChanges(product) {
     assert.equal(found.length,1);
     return found[0].name;
   };
+  const create=command(effect=>effect.action==="create" && effect.record==="support");
   const move=command(effect=>effect.action==="modify" && effect.records?.support?.includes("node"));
   const remove=command(effect=>effect.action==="delete" && effect.record==="support");
   const values={node:"n15",restraints:["UX","UY","UZ","RX","RY","RZ"]};
-  return [[move,{target:"s10",record:"support",values}],[remove,{target:"s10"}]];
+  return {create, changes:[[move,{target:"s10",record:"support",values}],[remove,{target:"s10"}]]};
 }
 
 function observe(source) {
@@ -40,11 +41,17 @@ function observe(source) {
     if (step.solve) {
       const payload = new TextEncoder().encode(JSON.stringify({id:"drawing-observer",request:"view",arguments:{}}));
       report.model = await call("read_model",payload);
+      if (plan.inspection === "guide") {
+        const args={solve:outcome.solve.job,revision:report.model.revision,query:{offset:0,limit:10}};
+        report.page=await call("read_result_page",new TextEncoder().encode(JSON.stringify({
+          id:"guide-observer",request:"refusal",arguments:args,
+        })));
+      }
     }
     if (step.id.includes("-peak-") && step.id.endsWith("-value")) {
       outcome.rowId=text(single(elements('table[aria-label="Solved results"] tbody [data-column="id"]'),"result identity"));
     }
-    if (step.id.endsWith("-case-frame") || step.id.endsWith("-place-frame")) {
+    if (step.id.endsWith("-case-frame") || step.id.endsWith("-place-frame") || step.click==="Fit load arrows") {
       const canvas=single(elements(".figure-canvas canvas"),"case drawing");
       outcome.scene=canvas.drawingObservation;
       outcome.image=canvas.drawingImage;
@@ -66,6 +73,18 @@ function observe(source) {
       if (step.id.endsWith("-view-Mz")) report.image = canvas.drawingImage;
     }
   `);
+}
+
+function invalidGuide(source, setup, create) {
+  const changes=structuredClone(setup);
+  const guides=changes.filter(edit=>edit.operation===create && edit.arguments.values.family==="guide");
+  assert.equal(guides.length,1);
+  assert.equal(guides[0].arguments.target,"slide");
+  assert.deepEqual(guides[0].arguments.values.restraints,["UY","UZ"]);
+  guides[0].arguments.values.restraints.push("RX");
+  const start="session = await productSession(call, plan, report, until, pause);";
+  assert.equal(source.split(start).length,2);
+  return source.replace(start,()=>"plan.setup="+JSON.stringify(changes)+";\n"+start);
 }
 
 async function run(work) {
@@ -100,8 +119,8 @@ async function run(work) {
     const plan={nonce:newNonce(),head:build.head,launch:i+1,window:"product",discard:true,ending,
       steps:steps.map(step=>({...runner.actionOf(step),choice:picker.action(step.id)}))};
     const reportPath=join(work,"launch-"+plan.launch+".json");
-    const {pid,failures,report}=await judgedLaunch({app,driver,plan,home,tmpdir,reportPath});
-    assert.deepEqual(failures,[],"launch "+plan.launch+" near "+report?.steps?.at(-1)?.id+" "+failures.join(", "));
+    const {pid,failures,report,stderr}=await judgedLaunch({app,driver,plan,home,tmpdir,reportPath});
+    assert.deepEqual(failures,[],"launch "+plan.launch+" near "+report?.steps?.at(-1)?.id+" "+failures.join(", ")+"\n"+stderr);
     assert.ok(Number.isSafeInteger(pid) && pid>0 && !pids.has(pid));
     pids.add(pid);
     assert.deepEqual(productFailures(plan,report,pid),[]);
@@ -113,14 +132,14 @@ async function run(work) {
       if (step.choose) picker.receipt(step.id,answer.choice);
     }
   }
-  for (const name of ["drawing.json","offset.json","five-spans.json"]) {
+  for (const name of ["drawing.json","offset.json","five-spans.json","reactions.json"]) {
     const drawing=plans.find(plan=>plan.file==="steps/DEL-10-03/"+name);
     assert.equal(drawing.target,"product");
     const fresh=createThrowawayHome(stage);
     const plan={nonce:newNonce(),head:build.head,launch:pids.size+1,window:"product",discard:true,ending:"quit",
       setup:drawing.setup,steps:drawing.steps.map(runner.actionOf)};
-    const {report,pid,failures}=await judgedLaunch({app,...fresh,driver,plan,reportPath:join(work,name)});
-    assert.deepEqual(failures,[],report?.steps?.at(-1)?.id+" "+failures.join(", "));
+    const {report,pid,failures,stderr}=await judgedLaunch({app,...fresh,driver,plan,reportPath:join(work,name)});
+    assert.deepEqual(failures,[],name+" near "+report?.steps?.at(-1)?.id+" "+failures.join(", ")+"\n"+stderr);
     assert.ok(Number.isSafeInteger(pid) && pid>0 && !pids.has(pid));
     pids.add(pid);
     assert.deepEqual(productFailures(plan,report,pid),[]);
@@ -130,20 +149,19 @@ async function run(work) {
       assert.ok(result.passed && result.falsified==="failed",step.id+" "+result.reason);
     }
   }
+  const inspections=plans.find(plan=>plan.file.endsWith("/drawing.json")).inspections;
+  const control=mkdtempSync(join(work,"guide-"));
+  const refusal=productDriver(control);
+  const {setup}=plans.find(plan=>plan.file.endsWith("/reactions.json"));
+  const support=supportCommands(product);
+  writeFileSync(refusal,invalidGuide(observe(readFileSync(refusal,"utf8")),setup,support.create));
+  await runner.inspectProduct({app,stage:control,driver:refusal,pids,inspections,id:"guide",head:build.head,
+    reportPath:join(work,"guide.json")});
   // Why: Supplied readings must earn no credit in the solve or product coverage reports.
-  writeFileSync(driver,sampleDriver(readFileSync(driver,"utf8"),supportChanges(product)));
-  const step={id:"sample",read:"Revision",expect:"1"};
-  const plan={nonce:newNonce(),head:build.head,launch:pids.size+1,window:"product",discard:true,ending:"quit",
-    drawingSample:"supports",steps:[runner.actionOf(step)]};
-  const {report,pid,failures,stderr}=await judgedLaunch({app,...createThrowawayHome(stage),driver,plan,
+  writeFileSync(driver,sampleDriver(readFileSync(driver,"utf8"),support.changes));
+  await runner.inspectProduct({app,stage,driver,pids,inspections,id:"overlays",head:build.head,
     reportPath:join(work,"overlay.json")});
-  assert.deepEqual(failures,[],failures.join(", ")+" "+stderr);
-  assert.ok(Number.isSafeInteger(pid) && pid>0 && !pids.has(pid));
-  assert.deepEqual(productFailures(plan,report,pid),[]);
-  const result=runner.judgeRead(step,report.steps[0],pid,failures);
-  assert.ok(result.passed && result.falsified==="failed",result.reason);
-  pids.add(pid);
-  await revisions(work,mkdtempSync(join(work,"edits-")),app,build,pids);
+  await revisions(work,mkdtempSync(join(work,"edits-")),app,build,pids,inspections);
 }
 
 if (process.argv[2]==="--observe") await run(realpathSync(process.argv[3]));
