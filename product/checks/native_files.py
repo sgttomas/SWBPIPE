@@ -221,6 +221,57 @@ def observe(work, programs):
             observe_workers(work, command, programs["swbpipe-app"])
 
 
+def observe_chooser(source, work):
+    from . import native_examples
+
+    sample = native_examples.additions(source)["sample_beta"]
+    for path, data in sample:
+        if path.stem == "sample_save":
+            path.write_text(data if isinstance(data, str) else json.dumps(data))
+    check = source / "product/app/src/services/sample_save.rs"
+    with check.open("a") as file:
+        file.write("""
+#[test]
+fn only_a_person_can_choose_the_destination() {
+    use crate::{Bindings, Capabilities, Session, SolveJobRegistry};
+    use serde_json::json;
+    use std::cell::Cell;
+    let list = Capabilities::installed().unwrap();
+    let session = Session::open(
+        &list, crate::blank(), (), Default::default(), SolveJobRegistry::native().unwrap(), Bindings::new(),
+    ).unwrap();
+    let name = module_path!().rsplit("::").next().unwrap();
+    let actor = session.begin("demo", "R").unwrap();
+    let call = |ordinal| json!({"id":"sample", "request":"R", "expected":{"model":1},
+        "arguments":{"selection":{"ordinal":ordinal}}}).to_string();
+    let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join("chosen.txt");
+    let count = Cell::new(0);
+    let choose = || {
+        count.set(count.get()+1);
+        assert_eq!(session.current().0, 1);
+        Ok(Some(path.clone()))
+    };
+    assert!(!actor.tools().unwrap().contains_key(name));
+    assert!(actor.call(name, &call(7)).unwrap_err().contains("Unknown or unavailable"));
+    assert_eq!(session.window(name, &call(7)).unwrap_err(), "This action requires the native window");
+    assert_eq!(session.window_with_chooser(name, &call(6), &choose).unwrap_err(), "Unknown selection");
+    assert_eq!(count.get(), 0);
+    assert!(!path.exists());
+    assert_eq!(session.window_with_chooser(name, &call(7), &choose).unwrap(), json!({"saved":7}));
+    assert_eq!(count.get(), 1);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "row 7 at 1");
+}
+""")
+    program = build(source, work)["swbpipe_app"]
+    test = "services::sample_save::only_a_person_can_choose_the_destination"
+    trace, home, output = launch(work, "chooser", [program, "--exact", test, "--nocapture", "--test-threads=1"])
+    if tested(output, test):
+        raise ValueError("Unexpected worker during chooser observation")
+    written = read_trace(trace, home)
+    if written != [home / "chosen.txt"] or written[0].read_text() != "row 7 at 1":
+        raise ValueError(f"Expected just the chosen file, observed {written}")
+
+
 def main():
     head = changeset.commit(ROOT, "HEAD")
     with tempfile.TemporaryDirectory(prefix="swbpipe-files-") as folder:
@@ -228,6 +279,7 @@ def main():
         source = work / "source"
         assurance_run.export(ROOT, head, source, native_inputs=True)
         observe(work, build(source, work))
+        observe_chooser(source, work)
     print(f"Observed native files at {head}")
 
 
