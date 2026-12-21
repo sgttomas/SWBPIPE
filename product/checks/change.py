@@ -147,7 +147,7 @@ def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Futur
                         regressions.result()
                 argv[0] = environments[requirements]
             if check.output:
-                generation.compare(root, tuple(argv), check.output)
+                generation.compare(root, tuple(argv), check.output, inputs=check.inputs)
                 print(f"Matched {check.output}", flush=True)
             else:
                 verdict.run(argv, root, "external")

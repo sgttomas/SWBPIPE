@@ -14,6 +14,7 @@ EARLIER = "apps/desktop/src-tauri/"
 APP = "product/app/"
 WORKER = "product/crates/solve-process/"
 STORE = "product/crates/project-store/"
+TOOLS = "product/crates/assistant-tools/"
 WRITER = "src/atomic_report_package_save.rs"
 SHARED = "src/lib.rs"
 FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
@@ -137,11 +138,28 @@ class NativeHistory(unittest.TestCase):
             self.assertIn(APP + name, self.present)
             self.assertEqual(at_move[APP + name], self.prior[EARLIER + name])
             self.assertNotIn(EARLIER + name, at_move)
-        self.assertEqual(remaining, self.keep - models - csv)
+        tools = {name for name in self.keep if re.fullmatch(RESERVED["P-58"], name)
+                 and name != "src/embedded_agent/mod.rs"}
+        self.assertEqual(len(tools), 6)
+        moves = {}
+        for name in tools:
+            folder = "generated/catalogue/" if name.startswith("resources/") else "src/"
+            target = TOOLS + folder + Path(name).name
+            self.assertIn(target, self.present)
+            source = EARLIER + name
+            moves[source] = (target, moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
+            followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", target)
+            self.assertIn(source, followed.decode().splitlines(), source)
+        self.assertEqual(len({commit for _, commit in moves.values()}), 1)
+        before_edits = tree(self.root, next(iter(moves.values()))[1])
+        for source, (target, _) in moves.items():
+            self.assertNotIn(source, before_edits)
+            self.assertEqual(before_edits[target], self.prior[source], source)
+        self.assertEqual(remaining, self.keep - models - csv - tools)
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | models | csv), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools), 138)
 
     def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
         earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}

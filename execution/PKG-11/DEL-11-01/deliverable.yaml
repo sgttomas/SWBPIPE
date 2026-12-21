@@ -3,6 +3,15 @@ name: The assistant's tools
 code_paths:
   - product/crates/assistant-tools/**
   - product/checks/real-window/steps/DEL-11-01/**
+  - product/checks/real-window/session.mjs
+  - product/checks/native_launch.mjs
+  - product/checks/native_trial.mjs
+  - product/checks/result_window.py
+  - product/checks/engine_revision.py
+  - product/checks/tool_access.py
+  - product/checks/test_tool_access.py
+  - product/checks/tool_bridge.py
+  - product/checks/operation_transfer.py
 needs:
   - from: DEL-10-01
     condition: >-

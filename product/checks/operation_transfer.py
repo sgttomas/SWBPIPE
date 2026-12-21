@@ -28,6 +28,8 @@ LIBRARY_INPUTS = frozenset(OPERATIONS + path for path in (
 LIBRARY_MODULE = (OPERATIONS + "src/lib.rs", "item:library_apply")
 DEPARTURE = ("D-7", "DEL-06-03")
 CATALOG = "apps/desktop/src-tauri/resources/agent-capability-catalog.json"
+TOOLS = "product/crates/assistant-tools/"
+PROJECTION = TOOLS + "generated/catalogue/agent-capability-catalog.json"
 
 
 def blob(root, revision, path):
@@ -167,10 +169,15 @@ def scripted_calls(path, document):
     if document.keys() - {"window", "steps", "setup"} or not isinstance(document.get("steps"), list):
         return
     for step in document["steps"]:
-        if not isinstance(step, dict) or step.keys() != {"id", "call", "read", "expect", "requirements", "items"}:
+        if not isinstance(step, dict):
+            continue
+        fields = {"id", "call", "read", "expect", "requirements", "items"}
+        engine = "toolCheck" in step
+        if step.keys() != (fields | {"toolCheck"} if engine else fields):
             continue
         call = step["call"]
-        if not isinstance(call, dict) or call.keys() != {"tool", "arguments"}:
+        keys = {"tool", "arguments"}
+        if not isinstance(call, dict) or call.keys() != (keys | {"via"} if engine else keys):
             continue
         request = call["arguments"]
         if not isinstance(request, dict) or request.keys() != {"id", "request", "expected", "arguments"}:
@@ -182,7 +189,41 @@ def scripted_calls(path, document):
                 and isinstance(step["read"], (str, dict)) and step["read"]
                 and isinstance(request["arguments"], dict) and isinstance(expected, dict)
                 and expected.keys() == {"model"} and type(expected["model"]) is int and expected["model"] > 0):
-            yield id(call)
+            if engine:
+                proof = step["toolCheck"]
+                if call["via"] != "engine" or not isinstance(proof, dict) or proof.keys() != {"effect", "fields"}:
+                    continue
+                observed = proof["fields"]
+                if not isinstance(observed, dict):
+                    continue
+                if proof["effect"] == "change":
+                    if (observed.get("changes.0.operation") != call["tool"]
+                            or observed.get("changes.0.author") != "assistant"
+                            or observed.get("changes.0.request") != request["request"]
+                            or type(observed.get("model")) is not int or observed["model"] != expected["model"] + 1):
+                        continue
+                    yield id(observed), "changes.0.operation"
+                elif proof["effect"] != "refused" or observed.get("reason") not in ("stale", "unknown_tool"):
+                    continue
+            yield id(call), "tool"
+
+
+def catalogue_inputs(data, entries):
+    """Recognize only the names projected from assistant declarations. Inspect the rest normally."""
+    document = json.loads(data, object_pairs_hook=native_client.unique)
+    if (not isinstance(document, dict) or document.keys() != {"tools"} or not isinstance(document["tools"], list)
+            or json.dumps(document, sort_keys=True, indent=2, ensure_ascii=False) + "\n" != data.decode()):
+        raise ValueError("Unexpected generated catalogue")
+    tools = document["tools"]
+    if len(tools) != len(entries):
+        raise ValueError("Wrong generated tool population")
+    for item, name in zip(tools, sorted(entries), strict=True):
+        if (not isinstance(item, dict) or item.keys() != {"name", "description", "inputSchema"}
+                or item["name"] != name or item["description"] != entries[name]
+                or not isinstance(item["inputSchema"], dict) or item["inputSchema"].get("type") != "object"):
+            raise ValueError(f"Expected generated description of {name}")
+        del item["name"]
+    return json.dumps(document).encode()
 
 
 def other_declarations(path, data, names):
@@ -206,7 +247,7 @@ def other_declarations(path, data, names):
             for key, item in value.items():
                 if key in names:
                     refuse(key)
-                if (call and key == "operation") or (key == "tool" and id(value) in tools):
+                if (call and key == "operation") or (id(value), key) in tools:
                     continue
                 resource(item)
         elif isinstance(value, str) and value in names:
@@ -445,13 +486,29 @@ class Transfer(unittest.TestCase):
         earlier_names = {json.loads(blob(self.root, EARLIER_ENTRY, path))["name"] for path in prior
                          if path.startswith(OPERATIONS + "declarations/")}
         original_plan = blob(self.root, EARLIER_ENTRY, PLAN_SOURCE)
+        registry = TOOLS + "swbpipe-checks.json"
+        if PROJECTION in self.present or registry in self.present:
+            self.assertIn(registry, self.present)
+            generators = selection.parse(registry, blob(self.root, self.head, registry).decode())
+            generator, = [entry for entry in generators if entry.output == PROJECTION.rsplit("/", 1)[0]]
+            self.assertEqual(generator.id, "native-tools.catalogue")
+            self.assertEqual(generator.argv, ("python3", "-B", "-m", "product.checks.tool_bridge", "{output}"))
+            self.assertTrue(all(generator.matches(p) for p in [*declarations, PROJECTION, "product/checks/tool_bridge.py"]))
+            services = [json.loads(blob(self.root, self.head, path)) for path in self.present
+                        if path.startswith(native_client.SERVICES) and path.endswith(".json")]
+            entries = [json.loads(data) for data in declarations.values()]
+            entries.extend(s for s in services if "assistant" in s["layers"])
+            offered = {item["name"]: item["description"] for item in entries}
+            self.assertEqual(len(offered), len(entries))
+            self.assertIn(PROJECTION, files)
         for path, key in files.items():
             if path in fragments:
                 self.assertEqual(data[key], fragments[path], path)
                 continue
             unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
             unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
-            other_declarations(path, data[key], names - earlier_names if unchanged else names)
+            contents = catalogue_inputs(data[key], offered) if path == PROJECTION else data[key]
+            other_declarations(path, contents, names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
             for suffix, duplicate in [
@@ -470,6 +527,58 @@ class Transfer(unittest.TestCase):
                 with self.subTest(operation=name, planted=suffix), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations("product/unused/" + suffix, duplicate, names)
             other_declarations("product/caller.rs", f'fn client() {{ list.operation("{name}"); }}'.encode(), names)
+
+    def test_the_projection_can_only_repeat_the_exact_offered_names(self):
+        names = {"trial_edit": "An edit", "trial_read": "A reading"}
+        schema = {"type": "object"}
+        edit, read = [dict(name=name, description=description, inputSchema=schema) for name, description in names.items()]
+
+        def encode(tools):
+            return (json.dumps({"tools": tools}, sort_keys=True, indent=2) + "\n").encode()
+
+        exact = encode([edit, read])
+        other_declarations(PROJECTION, catalogue_inputs(exact, names), names.keys())
+        with self.assertRaisesRegex(ValueError, "second declaration"):
+            other_declarations("product/elsewhere.json", exact, names.keys())
+        for tools in [[read], [read, edit], [edit, edit], [edit, read, edit],
+                      [dict(edit, handler="edit"), read], [dict(edit, description="stale"), read],
+                      [dict(edit, name="other"), read], [dict(edit, inputSchema={}), read]]:
+            with self.subTest(tools=tools), self.assertRaises(ValueError):
+                catalogue_inputs(encode(tools), names)
+        with self.assertRaises(ValueError):
+            catalogue_inputs(exact.replace(b'"name":', b'"name": "trial_edit", "name":'), names)
+        for hidden in [{"trial_edit": 1}, {"nested": [{"operation": "trial_edit"}]}]:
+            polluted = encode([dict(edit, inputSchema={**schema, **hidden}), read])
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                other_declarations(PROJECTION, catalogue_inputs(polluted, names), names.keys())
+
+    def test_an_engine_operation_must_match_its_revision_and_request_evidence(self):
+        path = "product/checks/real-window/steps/DEL-11-01/entry.json"
+        name = "trial_edit"
+        request = dict(id="q", request="edit", expected={"model": 2}, arguments={"target": "node"})
+        call = dict(via="engine", tool=name, arguments=request)
+        fields = {"changes.0.author": "assistant", "changes.0.operation": name,
+                  "changes.0.request": "edit", "model": 3}
+        proof = dict(effect="change", fields=fields)
+
+        def check(invocation, evidence):
+            step = dict(id="one", requirements=[], items=[], call=invocation, toolCheck=evidence,
+                        read="Status", expect="Ready")
+            other_declarations(path, json.dumps(dict(window="product", steps=[step])).encode(), {name})
+
+        check(call, proof)
+        check(call, dict(effect="refused", fields={"reason": "stale"}))
+        for invalid in [dict(call, via="other"), dict(call, handler="edit"),
+                        dict(call, arguments=dict(request, expected={"model": True}))]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(invalid, proof)
+        for invalid in [{"model": 2}, {"model": True}, {"changes.0.operation": "other"},
+                        {"changes.0.request": "other"}, {"changes.0.author": "person"}, {"extra": name}]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(call, dict(proof, fields={**fields, **invalid}))
+        for invalid in [dict(proof, effect="read"), dict(proof, dispatch=name), dict(proof, fields={})]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(call, invalid)
 
     def test_only_a_scripted_product_call_can_name_an_operation_as_its_tool(self):
         path = "product/checks/real-window/steps/DEL-20-01/entry.json"

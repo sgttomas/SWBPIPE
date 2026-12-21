@@ -1,0 +1,197 @@
+//! Expected service values come from the model we built and its independent window readings.
+use super::support::OperationNames;
+use super::{Client, Desktop, packet, person, quantity};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+pub(super) fn compare(client: &mut Client, session: &Desktop, name: &str, args: Value) -> Value {
+    let revision = session.current().0;
+    let through_tool = client.call(name, packet(name, revision, args.clone()));
+    let window = person(session, name, revision, args);
+    assert_eq!(through_tool, window, "{name}");
+    assert_eq!(session.current().0, revision);
+    through_tool
+}
+
+pub fn readings(client: &mut Client, session: &Desktop) -> BTreeSet<String> {
+    let (revision, held) = session.current();
+    let list = client.call("read_capabilities", packet("list", revision, json!({})));
+    let commands = session.window_commands();
+    for (name, entry) in list.as_object().unwrap() {
+        assert_eq!(entry, &commands[name], "{name}");
+    }
+    let mut read = |name, args| compare(client, session, name, args);
+    assert_eq!(read("read_history", json!({}))["model"], revision);
+    assert_eq!(read("read_pack", json!({}))["revision"], 1);
+    for (record, x) in [("a", 0.), ("b", 2.)] {
+        let row = read("read_record", json!({"record":record,"revision":revision}));
+        assert_eq!(row["record"]["id"], record);
+        assert_eq!(
+            row["record"]["fields"]["x"]["entered"]["value"],
+            quantity(x, "m")
+        );
+        assert_eq!(row["state"], held.state_id());
+    }
+    let canonical = read("canonical_value", json!({"text":held.stored()}));
+    assert_eq!(canonical["sha256"], held.state_id());
+    assert_eq!(canonical["canonical"], held.stored());
+    assert_eq!(
+        read("display_numbers", json!({"numbers":[-0.0,1e-7,-123.25]})),
+        json!(["0", "0.0000001", "-123.25"])
+    );
+    let converted = read(
+        "convert_quantities",
+        json!({"items":[
+        {"id":"wall","value":10,"from_unit":"mm","to_unit":"m","dimension_id":"length"},
+        {"id":"tip","value":-1,"from_unit":"kN","to_unit":"N","dimension_id":"force"}]}),
+    );
+    assert_eq!(
+        converted["items"],
+        json!([
+        {"id":"wall","value":0.01,"unit":"m","status":"converted"},
+        {"id":"tip","value":-1000.,"unit":"N","status":"converted"}])
+    );
+    for (e, nu, shear) in [(200., 0.25, 80e9), (210., 0.4, 75e9)] {
+        let modulus = read(
+            "derive_shear_modulus",
+            json!({"unit":"GPa","elastic_modulus":e,"poisson_ratio":nu}),
+        );
+        assert_eq!(modulus["unit"], "Pa");
+        assert!((modulus["value"].as_f64().unwrap() - shear).abs() < 1e-4);
+    }
+    let validation = read(
+        "check_document",
+        json!({"scope":"model","text":held.stored()}),
+    );
+    assert_eq!(validation["report"]["blocking"], false);
+    let preview = read("preview_conditions", json!({}));
+    assert_eq!(preview["revision"], revision);
+    assert_eq!(preview["state"], held.state_id());
+    let input = held.straight_static_input().unwrap();
+    let reply = read(
+        "preview_condition_source",
+        json!({"text":input["model"].to_string()}),
+    );
+    assert_eq!(reply, preview["resolution"]);
+    assert_eq!(held.stored(), session.current().1.stored());
+    list.as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, entry)| entry.get("handler").is_some())
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+pub fn solved(client: &mut Client, session: &Desktop, job: &str) {
+    let revision = session.current().0;
+    let mut read = |name, args| compare(client, session, name, args);
+    let result = read("read_results", json!({"solve":job,"revision":revision}));
+    assert_eq!(result["current"], true);
+    assert_eq!(result["revision"], revision);
+    assert_eq!(result["state"], session.current().1.state_id());
+    for (id, x) in [("a", 0.), ("b", 2.)] {
+        let record = read(
+            "read_solved_record",
+            json!({"solve":job,"revision":revision,"record":id}),
+        );
+        assert_eq!(record["current"], true);
+        assert_eq!(record["record"]["id"], id);
+        assert_eq!(
+            record["record"]["fields"]["x"]["entered"]["value"],
+            quantity(x, "m")
+        );
+    }
+    let kind = "global_nodal_displacement_y";
+    let array = read(
+        "read_result_array",
+        json!({"solve":job,"revision":revision,"kind":kind,
+        "basis":{"ref_type":"load_case","ref_id":"tip-load"}}),
+    );
+    assert_eq!(array["identity"]["solve"], job);
+    assert_eq!(array["identity"]["revision"], revision);
+    assert_eq!(array["entries"].as_array().unwrap().len(), 2);
+    for entity in ["a", "b"] {
+        let page = read(
+            "read_result_page",
+            json!({"solve":job,"revision":revision,
+            "query":{"offset":0,"limit":1,"filter":{"kinds":[kind],"entities":[entity]}}}),
+        );
+        assert_eq!(page["identity"], array["identity"]);
+        assert_eq!(page["total"], 1);
+        let entry = &page["rows"][0];
+        assert_eq!(entry["row"]["entity_ref"], entity);
+        assert_eq!(entry["row"]["basis_ref"]["ref_id"], "tip-load");
+        assert_eq!(entry["row"]["unit"], "mm");
+        assert!(array["entries"].as_array().unwrap().contains(entry));
+        let value = entry["row"]["value"].as_f64().unwrap();
+        if entity == "a" {
+            assert_eq!(value, 0.);
+        } else {
+            assert!((value - 0.493647).abs() < 0.0000005);
+        }
+    }
+}
+
+pub fn discard(client: &mut Client, session: &Desktop, job: &str) {
+    let revision = session.current().0;
+    let discard = client.call(
+        "discard_solve_preview",
+        packet(
+            "discard",
+            revision,
+            json!({"solve":job,"revision":revision}),
+        ),
+    );
+    assert_eq!(discard["event"], "preview_discarded");
+    assert_eq!(discard["solve"], job);
+    client.refused(
+        "read_solved_view",
+        packet("gone", revision, json!({"solve":job,"revision":revision})),
+    );
+}
+
+pub fn travel_and_weight(client: &mut Client, session: &Desktop) {
+    let commands = session.window_commands();
+    let (revision, model) = session.current();
+    let change = client.call(
+        commands.operation("set_field"),
+        packet(
+            "density",
+            revision,
+            json!({"record":"material","target":"material",
+        "values":{"density":quantity(7850.,"kg/m^3")}}),
+        ),
+    );
+    let heavy = session.current().1;
+    let step = json!({"step":change["step"]});
+    assert_ne!(model.state_id(), heavy.state_id());
+    let args = json!({"case_id":"weight","label":"Invented gravity check","pipe_refs":["span"],
+        "gravity":{"axis":"global_z","value":-7.0,"unit":"m/s^2"},"provenance":"Invented material"});
+    let plan = compare(client, session, "generate_self_weight_operation_plan", args);
+    assert_eq!(plan["status"], "ready", "{plan}");
+    let source = &plan["plan"]["source_evidence"][0];
+    let mass = 7850. * std::f64::consts::PI * (0.2f64.powi(2) - 0.18f64.powi(2)) / 4.;
+    assert!((source["mass_kg_per_m"].as_f64().unwrap() - mass).abs() < 1e-10);
+    let load = &source["generated_payload"]["magnitude"];
+    assert_eq!(load["unit"], "N/m");
+    assert!((load["value"].as_f64().unwrap() + 7. * mass).abs() < 1e-9);
+    for (name, expected) in [("undo_change", model), ("redo_change", heavy)] {
+        let at = session.current().0;
+        let result = client.call(name, packet(name, at, step.clone()));
+        assert_eq!(result["model"], at + 1);
+        assert_eq!(session.current().1.stored(), expected.stored());
+        assert_eq!(
+            person(session, "read_model", at + 1, json!({}))["state"],
+            expected.state_id()
+        );
+    }
+    let at = session.current().0;
+    assert_eq!(
+        client.call("undo_request", packet("request", at, step))["model"],
+        at + 1
+    );
+    let restored = person(session, "read_model", at + 1, json!({}));
+    assert_eq!(restored["document"]["records"].as_array().unwrap().len(), 2);
+    assert_eq!(restored["document"]["records"][0]["id"], "material");
+    assert_eq!(restored["document"]["records"][1]["id"], "section");
+}

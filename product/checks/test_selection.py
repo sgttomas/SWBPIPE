@@ -41,7 +41,7 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
     meeting = Barrier(2, timeout=5)
     tests, checks = [], []
     generator_finished = Event()
-    generation = replace(check("next"), argv=("python3", "write.py", "{output}"), output=OUTPUT)
+    generation = replace(check("next", INPUT), argv=("python3", "write.py", "{output}"), output=OUTPUT)
     plan = selection.Plan(set(), (check("first"), generation), True, ())
 
     def finish(name):
@@ -63,7 +63,8 @@ def test_repository_regressions_overlap_the_ordered_readers_and_both_must_pass(m
             meeting.wait()
             finish("reader")
 
-    def compare(root, argv, output):
+    def compare(root, argv, output, *, inputs):
+        assert inputs == (INPUT,)
         assert (root, argv, output) == (ROOT, plan.checks[1].argv, OUTPUT)
         checks.append("generator")
         generator_finished.set()
@@ -335,6 +336,21 @@ def test_changes_to_the_window_builder_reach_each_trial_using_it():
         assert not plan.fallback
         selected = {c.id for c in plan.checks} & trials
         assert selected == (trials if path in inputs else set()), (path, trials - selected)
+
+
+@pytest.mark.parametrize("module,expected", [
+    ("product.checks.tool_bridge", {"native-tools.catalogue", "native-tools.scripted"}),
+    ("product.checks.engine_revision", {"native-tools.engine"}),
+])
+def test_the_assistant_checks_follow_their_actual_imports(module, expected):
+    checks, tracked = selection.inventory(ROOT, None, None)
+    inputs = imported_sources(module)
+    assert "product/checks/changeset.py" in inputs
+    for path in sorted(inputs | {"docs/README.md"}):
+        plan = selection.select({}, checks, tracked, {path})
+        assert not plan.fallback
+        actual = expected & {c.id for c in plan.checks}
+        assert actual == (expected if path in inputs else set()), (path, expected - actual)
 
 
 @pytest.mark.parametrize("edit", [{"id": ""}, {"argv": []}, {"inputs": []}, {"inputs": ["../escape"]},

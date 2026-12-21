@@ -1,0 +1,107 @@
+{
+  "checks": [
+    {
+      "id": "native-tools.catalogue",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.checks.tool_bridge",
+        "{output}"
+      ],
+      "inputs": [
+        "product/crates/assistant-tools/**",
+        "product/app/**",
+        "product/crates/operations/declarations/**",
+        "product/crates/results/kinds/**",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/checks/tool_bridge.py",
+        "product/checks/tool_access.py",
+        "product/checks/changeset.py",
+        "product/checks/departures.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/hygiene.py",
+        "product/checks/inherited.py",
+        "product/checks/lineage.py",
+        "product/checks/model_projections.py",
+        "product/checks/order.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
+        "product/checks/engine_revision.py",
+        "product/checks/workspace.py",
+        "product/checks/verdict.py",
+        "product/checks/view_readings.py",
+        "product/reference/__init__.py",
+        "product/reference/comparison/**",
+        "fixtures/diagnostics/solve_input_missing_codes.json",
+        "fixtures/results/**/semantic_contract*.json",
+        "fixtures/results/retained_precision_prepared*.json",
+        "schemas/results.v0.3.schema.yaml",
+        "schemas/retained_precision_mp_v2.schema.json",
+        "schemas/physics_source_recovery.schema.json",
+        "docs/THIRD_PARTY_NOTICES.md"
+      ],
+      "output": "product/crates/assistant-tools/generated/catalogue"
+    },
+    {
+      "id": "native-tools.scripted",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.checks.tool_bridge"
+      ],
+      "inputs": [
+        "product/crates/assistant-tools/**",
+        "product/app/**",
+        "product/crates/operations/declarations/**",
+        "product/crates/results/kinds/**",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/checks/tool_bridge.py",
+        "product/checks/tool_access.py",
+        "product/checks/changeset.py",
+        "product/checks/departures.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/hygiene.py",
+        "product/checks/inherited.py",
+        "product/checks/lineage.py",
+        "product/checks/model_projections.py",
+        "product/checks/order.py",
+        "product/checks/rust_inputs.py",
+        "product/checks/selection.py",
+        "product/checks/structure.py",
+        "product/checks/engine_revision.py",
+        "product/checks/workspace.py",
+        "product/checks/verdict.py",
+        "product/checks/view_readings.py",
+        "product/reference/__init__.py",
+        "product/reference/comparison/**",
+        "product/checks/real-window/client.mjs",
+        "product/checks/real-window/steps/DEL-10-03/cantilever.json",
+        "fixtures/diagnostics/solve_input_missing_codes.json",
+        "fixtures/results/**/semantic_contract*.json",
+        "fixtures/results/retained_precision_prepared*.json",
+        "schemas/results.v0.3.schema.yaml",
+        "schemas/retained_precision_mp_v2.schema.json",
+        "schemas/physics_source_recovery.schema.json",
+        "docs/THIRD_PARTY_NOTICES.md"
+      ]
+    },
+    {
+      "id": "native-tools.engine",
+      "argv": [
+        "python3",
+        "-B",
+        "-m",
+        "product.checks.engine_revision"
+      ],
+      "inputs": [
+        "product/**",
+        ".gitmodules"
+      ]
+    }
+  ]
+}

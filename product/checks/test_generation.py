@@ -187,3 +187,37 @@ def test_reject_invocations_outside_disposable_copy(repo):
 def test_require_a_product_subdirectory(repo, output):
     with pytest.raises(ValueError, match="Invalid generated directory"):
         compare(repo, ARGV, output)
+
+
+@pytest.mark.parametrize("tracked", [False, True])
+def test_the_native_generator_only_sees_declared_schema_and_fixture_inputs(repo, tracked):
+    paths = ["fixtures/read/kind.json", "schemas/result.yaml", "fixtures/private.json",
+             "docs/THIRD_PARTY_NOTICES.md", "docs/other.md", "unrelated/spec.json"]
+    for name in paths:
+        file = repo / name
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_text(name)
+    script = """
+for name in ["fixtures/read/kind.json", "schemas/result.yaml", "docs/THIRD_PARTY_NOTICES.md"]:
+    if Path(name).read_text() != name:
+        raise ValueError("wrong input " + name)
+for path in ["fixtures/private.json", "docs/other.md", "unrelated/spec.json", "product/reference/models/generated/first/client"]:
+    if Path(path).exists():
+        raise ValueError("unexpected input " + path)
+"""
+    (repo / SCRIPT).write_text(GENERATOR + script)
+    if tracked:
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    inputs = ("fixtures/read/*.json", "schemas/result.yaml", "docs/THIRD_PARTY_NOTICES.md")
+    compare(repo, ARGV, OUTPUT, inputs=inputs)
+    with pytest.raises(ValueError, match="Cannot verify"):
+        compare(repo, ARGV, OUTPUT)
+    changed = repo / paths[0]
+    changed.write_text("different value")
+    with pytest.raises(ValueError, match="Cannot verify"):
+        compare(repo, ARGV, OUTPUT, inputs=inputs)
+    changed.unlink()
+    changed.symlink_to(repo / paths[-1])
+    with pytest.raises(ValueError, match="link"):
+        compare(repo, ARGV, OUTPUT, inputs=inputs)

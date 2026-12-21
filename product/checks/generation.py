@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from . import model_projections
+from . import model_projections, selection
 
 
 def _files(directory: Path):
@@ -34,11 +34,15 @@ def _unlinked(root: Path, relative: Path) -> Path:
     return path
 
 
-def _stage(root: Path, source: Path, output: Path, expected: dict[Path, Path]) -> None:
+def _stage(root: Path, source: Path, output: Path, expected: dict[Path, Path], inputs=()) -> None:
+    # Why: A native generator can compile a declared fixture or schema from outside the product tree.
+    data = tuple(name for name in inputs if name.startswith(("fixtures/", "schemas/"))
+                 or name == "docs/THIRD_PARTY_NOTICES.md")
+    roots = {"product", *(name.split("/", 1)[0] for name in data)}
     # Use the index for membership, current bytes for local edits. Leave the
     # old product, untracked inputs, build caches and previous outputs behind.
     if (root / ".git").exists():
-        names = subprocess.check_output(["git", "ls-files", "-z", "--", "product"], cwd=root)
+        names = subprocess.check_output(["git", "ls-files", "-z", "--", *sorted(roots)], cwd=root)
         paths = {Path(os.fsdecode(name)) for name in names.split(b"\0") if name}
         # A prior build could otherwise hide an output missing from Git.
         tracked = {path for path in paths if path.is_relative_to(output)}
@@ -46,10 +50,12 @@ def _stage(root: Path, source: Path, output: Path, expected: dict[Path, Path]) -
         if changed:
             raise ValueError("Generated files differ between Git and checkout: " + ", ".join(map(str, sorted(changed))))
     else:
-        paths = (path.relative_to(root) for path in _files(root / "product"))
+        paths = (path.relative_to(root) for name in roots for path in _files(root / name))
     # Why: Neither model projection can use the committed copy of the other one as its source.
     omitted = model_projections.FOLDERS if output in model_projections.FOLDERS else {output}
     for relative in sorted(paths):
+        if relative.parts[0] != "product" and not any(p.fullmatch(relative.as_posix()) for p in selection.patterns(data)):
+            continue
         if any(relative.is_relative_to(directory) for directory in omitted):
             continue
         path = _unlinked(root, relative)
@@ -72,7 +78,7 @@ def _command(root: Path, argv: tuple[str, ...], fresh: Path) -> list[str]:
     return [str(fresh) if arg == "{output}" else arg for arg in argv]
 
 
-def compare(root: Path, argv: tuple[str, ...], output: str) -> None:
+def compare(root: Path, argv: tuple[str, ...], output: str, *, inputs=()) -> None:
     """Run a trusted generator with repository-relative inputs and compare every output."""
     folder = Path(output)
     if len(folder.parts) < 2 or folder.parts[0] != "product" or ".." in folder.parts:
@@ -88,7 +94,7 @@ def compare(root: Path, argv: tuple[str, ...], output: str) -> None:
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp).resolve() / "source"
             source.mkdir()
-            _stage(root, source, folder, expected)
+            _stage(root, source, folder, expected, inputs)
             fresh = source.parent / "output"
             fresh.mkdir()
             subprocess.run(_command(root, argv, fresh), cwd=source, check=True, env={

@@ -1,4 +1,4 @@
-//! Test-only main-window driver, queued choices and interim scripted access.
+//! Test-only main-window driver, queued choices and calls through the installed client.
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -619,31 +619,13 @@ pub fn install<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     })
 }
 
-#[derive(Default)]
-pub(crate) struct Scripted(pub Mutex<Option<crate::Assistant<'static,()>>>);
-
-#[tauri::command]
-pub fn native_smoke_assistant(
-    app:AppHandle, session:String, request:String, name:String, input:String,
-)->Result<Value,String>{
-    let scripted=app.state::<Scripted>();
-    let mut active=scripted.0.lock().unwrap();
-    if name=="begin"{
-        let handle=app.state::<crate::Desktop>().begin(&session,&request)?;
-        let reply=crate::wire::value(handle.key());
-        *active=Some(handle);
-        return Ok(reply);
-    }
-    let handle=active.as_ref().ok_or("Start the scripted request first")?;
-    if handle.key().session!=session||handle.key().request!=request{
-        return Err("The script targets another request".into());
-    }
-    if name=="finish"{
-        let result=handle.end(&input)?;
-        *active=None;
-        return Ok(result);
-    }
-    handle.call(&name,&input)
+#[cfg(feature = "native-smoke")]
+#[tauri::command(async)]
+pub fn native_smoke_tool(
+    session: tauri::State<'_, crate::Desktop>,
+    calls: Vec<(String, String)>,
+) -> Result<Vec<Value>, String> {
+    session.scripted_turn(calls)
 }
 
 pub(crate) fn close_display<R: Runtime>(
