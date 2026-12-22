@@ -21,7 +21,6 @@ fn code_text(code: SkewCode) -> &'static str {
     match code {
         SkewCode::DirectionInvalid => "SUPPORT_DIRECTION_INVALID",
         SkewCode::DirectionZero => "SUPPORT_DIRECTION_ZERO",
-        SkewCode::ExactUnsupported => "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED",
         SkewCode::NonlinearModelUnsupported => "SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED",
         SkewCode::RangeUnsupported => "SUPPORT_DIRECTION_RANGE_UNSUPPORTED",
         SkewCode::ImposedDisplacementSkewSupport => "IMPOSED_DISPLACEMENT_SKEW_SUPPORT_UNSUPPORTED",
@@ -586,7 +585,7 @@ fn direction_policy_matches_references_bit_for_bit() {
             if name == "non_finite_overflow_text" {
                 let d = [f64::INFINITY, 0.0, 0.0];
                 assert_eq!(SkewDirection::new(d), Err(DirectionError::NonFinite));
-                let facts = SkewRecordFacts { authored: d, pressure_contract: false, nonlinear_model: false };
+                let facts = SkewRecordFacts { authored: d, nonlinear_model: false };
                 assert_eq!(judge(&facts).unwrap_err().code, SkewCode::DirectionInvalid);
                 assert_eq!(code_text(SkewCode::DirectionInvalid), expect.at("code").text());
             }
@@ -594,7 +593,7 @@ fn direction_policy_matches_references_bit_for_bit() {
         };
         let a = authored.items();
         let d = [a[0].b64(), a[1].b64(), a[2].b64()];
-        let facts = SkewRecordFacts { authored: d, pressure_contract: false, nonlinear_model: false };
+        let facts = SkewRecordFacts { authored: d, nonlinear_model: false };
         match expect.at("class").text() {
             "skew" => {
                 let dir = SkewDirection::new(d).unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -684,29 +683,20 @@ fn direction_policy_matches_references_bit_for_bit() {
 fn judge_gate_order_and_named_codes() {
     let skew = [3.0, 4.0, 0.0];
     let range = policy("range_tiny_third");
-    let facts = |authored, pressure_contract, nonlinear_model| SkewRecordFacts {
-        authored,
-        pressure_contract,
-        nonlinear_model,
-    };
+    let facts = |authored, nonlinear_model| SkewRecordFacts { authored, nonlinear_model };
     let code = |f: SkewRecordFacts| judge(&f).unwrap_err().code;
-    // S-K5 (EX) and S-K4 (nonlinear) inputs, named.
-    assert_eq!(code(facts(skew, true, false)), SkewCode::ExactUnsupported);
-    assert_eq!(code(facts(skew, false, true)), SkewCode::NonlinearModelUnsupported);
-    // Gate order with two failing conditions: 2 before 3 before 4.
-    assert_eq!(code(facts(skew, true, true)), SkewCode::ExactUnsupported);
-    assert_eq!(code(facts(range, true, false)), SkewCode::ExactUnsupported);
-    assert_eq!(code(facts(range, false, true)), SkewCode::NonlinearModelUnsupported);
-    assert_eq!(code(facts(range, false, false)), SkewCode::RangeUnsupported);
-    // An axis-aligned direction is never a skewed record: no code at all.
-    assert_eq!(judge(&facts([0.0, -2.0, 0.0], true, true)), Ok(None));
-    // Every S-K1 code string is the references' (`negatives`).
+    assert_eq!(judge(&facts(skew, false)).unwrap().unwrap().authored(), skew);
+    assert_eq!(code(facts(skew, true)), SkewCode::NonlinearModelUnsupported);
+    assert_eq!(code(facts(range, true)), SkewCode::NonlinearModelUnsupported);
+    assert_eq!(code(facts(range, false)), SkewCode::RangeUnsupported);
+    assert_eq!(code(facts([0.0; 3], true)), SkewCode::DirectionZero);
+    assert_eq!(code(facts([f64::NAN, 1.0, 2.0], true)), SkewCode::DirectionInvalid);
+    assert_eq!(judge(&facts([0.0, -2.0, 0.0], true)), Ok(None));
     let refs = references();
     let codes: Vec<&str> = refs.at("negatives").items().iter().map(|n| n.at("code").text()).collect();
     for c in [
         SkewCode::DirectionInvalid,
         SkewCode::DirectionZero,
-        SkewCode::ExactUnsupported,
         SkewCode::NonlinearModelUnsupported,
         SkewCode::RangeUnsupported,
         SkewCode::ImposedDisplacementSkewSupport,

@@ -25,7 +25,7 @@ pub(super) fn before(model: &PreviewModel) -> Vec<Before> {
         .map(|case| Before {
             case: case.id.clone(),
             length: case.primitive_loads.len(),
-            tracks_case: model.pressure_contract.is_none() && case.condition_use.is_some(),
+            tracks_case: case.condition_use.is_some() && case.test_condition.is_none(),
             wind: case
                 .condition_use
                 .as_ref()

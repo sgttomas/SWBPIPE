@@ -26,6 +26,7 @@ use open_pipe_stress_sparse_direct::structural::{factor_sparse_structural_ldlt, 
 
 #[derive(Debug, Clone)]
 pub struct AssemblyEvidence {
+    pub(super) refine_on_repeat: bool,
     pub contributions: Vec<StiffnessContribution>,
     /// Each element's exclusive end offset in `contributions`, from the
     /// element walk (frames, connectors, rods, curved, then one per ground
@@ -119,6 +120,7 @@ impl AssemblyEvidence {
             },
         )?;
         Ok(Self {
+            refine_on_repeat: false,
             contributions: parts.contributions,
             contribution_groups: parts.groups,
             absolute_roundoff: parts.store.absolute_roundoff,
@@ -440,7 +442,9 @@ impl AssemblyEvidence {
                 basis: &symmetry_basis,
             }),
         };
-        solve_prepared(structural::prepare_structural_binary64(&system)?, mode)
+        let mut prepared = structural::prepare_structural_binary64(&system)?;
+        prepared.refine_once = self.refine_on_repeat;
+        solve_prepared(prepared, mode)
     }
 
     /// Typed sibling of `solve` (S11-K; dormant until S11-F): the force is the

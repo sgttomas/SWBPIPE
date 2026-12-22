@@ -1,0 +1,117 @@
+{
+  "basis": {
+    "rule": "PRD CON-02",
+    "axes": "model XYZ",
+    "section": "nominal",
+    "sign": "forces on pipe, right-handed moments and rotations",
+    "member_sign": "right acts on left, minus and plus denote limits from smaller and larger x"
+  },
+  "models": {
+    "Euler-Bernoulli": {
+      "axis": "+X",
+      "A_m": [
+        0,
+        0,
+        0
+      ],
+      "B_m": [
+        2,
+        0,
+        0
+      ],
+      "fixed": "A",
+      "up": "+Y",
+      "E_Pa": 200000000000.0,
+      "nu": 0,
+      "OD_m": 0.2,
+      "bore_m": 0.16,
+      "route": "exact",
+      "pressure_Pa": 0,
+      "bending": "Euler-Bernoulli"
+    },
+    "Timoshenko": {
+      "axis": "+X",
+      "A_m": [
+        0,
+        0,
+        0
+      ],
+      "B_m": [
+        2,
+        0,
+        0
+      ],
+      "fixed": "A",
+      "up": "+Y",
+      "E_Pa": 200000000000.0,
+      "nu": 0,
+      "OD_m": 0.2,
+      "bore_m": 0.16,
+      "route": "exact",
+      "pressure_Pa": 0,
+      "bending": "Timoshenko"
+    }
+  },
+  "cases": {
+    "Euler-Bernoulli": {
+      "model": "Euler-Bernoulli",
+      "source": "point",
+      "member": "AB",
+      "x_from_A_m": 0.75,
+      "Fy_N": -1200,
+      "free_couple_Nm": [
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "A.uy_m": 0,
+        "A.rz_rad": 0,
+        "B.uy_m": -6.368623866100993e-05,
+        "B.rz_rad": -3.639213637771996e-05,
+        "A.Ry_N": 1200,
+        "A.Rz_Nm": 900.0,
+        "applied.Fy_N": -1200,
+        "applied.Mz_about_A_Nm": -900.0,
+        "AB.A+.Fy_N": -1200,
+        "AB.A+.Mz_Nm": -900.0,
+        "AB.B-.Fy_N": 0,
+        "AB.B-.Mz_Nm": 0,
+        "AB.load-.Fy_N": -1200,
+        "AB.load-.Mz_Nm": 0,
+        "AB.load+.Fy_N": 0,
+        "AB.load+.Mz_Nm": 0
+      }
+    },
+    "Timoshenko": {
+      "model": "Timoshenko",
+      "source": "point",
+      "member": "AB",
+      "x_from_A_m": 0.75,
+      "Fy_N": -1200,
+      "free_couple_Nm": [
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "A.uy_m": 0,
+        "A.rz_rad": 0,
+        "B.uy_m": -6.524583402096308e-05,
+        "B.rz_rad": -3.639213637771996e-05,
+        "A.Ry_N": 1200,
+        "A.Rz_Nm": 900.0,
+        "applied.Fy_N": -1200,
+        "applied.Mz_about_A_Nm": -900.0,
+        "AB.A+.Fy_N": -1200,
+        "AB.A+.Mz_Nm": -900.0,
+        "AB.B-.Fy_N": 0,
+        "AB.B-.Mz_Nm": 0,
+        "AB.load-.Fy_N": -1200,
+        "AB.load-.Mz_Nm": 0,
+        "AB.load+.Fy_N": 0,
+        "AB.load+.Mz_Nm": 0
+      }
+    }
+  }
+}

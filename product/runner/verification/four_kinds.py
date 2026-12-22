@@ -1,0 +1,199 @@
+"""Compare the four restored input kinds on independent numerical builds."""
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+import tempfile
+
+from product.checks.changeset import commit, git
+from product.checks.lineage import BASELINE
+from product.reference.archive import encode, inventory
+from product.reference.raw.sources import MODES
+from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
+from . import restored_controls, route_bindings
+from .expected.combination.check import NL, Output
+from .expected.population import require
+from .history import SECOND, SOLVER, tree
+from .preservation import group, index, miss
+
+
+def history(root, head):
+    git(root, "merge-base", "--is-ancestor", BASELINE, head)
+    original = tree(root, BASELINE)
+    paths = {}
+    for name in ("operating_conditions.rs", "skew.rs"):
+        source = "core/product_physics/src/" + name
+        first = SOLVER + "src/" + name
+        target = SECOND.get(first, first)
+        route_history.follow(root, head, source, first, target, original[source][2])
+        paths[source] = target
+    return paths
+
+
+def side(tool, transition_base):
+    return dict(conditions=condition_trials.check(tool, base=transition_base),
+                refusals=refusal_trials.check(tool, base=transition_base),
+                lifted={} if transition_base else restored_controls.verify(tool),
+                direct=four_direct.check(tool))
+
+
+def start(pool, root, tools, head):
+    transition = not route_bindings.restored(tools[0].root)
+    population = route_inventory.report()
+    paths = history(root, head)
+    return dict(history=paths, transition=transition, tools=tools,
+                trials=pool.submit(four_entries.compare, tools, population, transition),
+                base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
+
+
+def readings(trials, report):
+    cases = defaultdict(list)
+    for case in report["cases"]:
+        cases[case["request"]].append(case)
+    shared = defaultdict(list)
+    for action in report["details"].get("combination", {}).get("shared_actions", []):
+        shared[action["request"]].append(action)
+    gap_checks = {r["id"] for r in report["details"].get("loads", {}).get("solved", [])
+                  if r["purpose"] == "gap state and prescribed motion"}
+    for key, trial in trials.items():
+        groups = cases[key]
+        trial["comparisons"] = groups
+        trial["new_shared_reactions"] = sum(g["measurements"] for g in shared[key])
+        trial["measurements"] = sum(g["current_count"] for g in groups) + trial["new_shared_reactions"]
+        trial["expected_values"] = sum(g["expected_values"] for g in groups) + trial["new_shared_reactions"]
+        trial["retained"] = sum(sum(g["retained_criteria"].values()) for g in groups)
+        trial["states"] = sum(len(g["states"]) for g in groups)
+        if key in gap_checks:
+            trial["separate_checks"] = ["inactive gap", "prescribed displacement"]
+            trial["retained"] += 1
+            trial["expected_values"] += 1
+            trial["states"] += 1
+        trial["no_expected_value"] = not trial["expected_values"]
+        trial["state_only"] = trial["no_expected_value"] and bool(trial["states"])
+        for name, difference in trial["modes"]["sparse_interactive"].get("formed", {}).items():
+            difference["expected_values"] = sum(
+                g["expected_values"] for g in groups if g["reference"] == "op1b_difference_basis"
+                and g["combination"] and g["case"] == name
+            )
+            require(not difference["held"] or not difference["expected_values"], key + " held credit")
+    return [k for k, t in trials.items() if t["no_expected_value"]]
+
+
+def references(report):
+    details = report["details"]
+    return dict(measurements=report["measurements"], missing=report["unpublished"],
+                issues=report["issues"], gaps=report["coverage_gaps"], omitted=report["omitted_fields"],
+                perturbations=report.get("perturbed", {}), first=report["first_applicable"],
+                **{name: details.get(name) for name in ("robustness", "contact", "operands", "annular", "supplemental", "hanger", "support")})
+
+
+def weak_boundaries(tools, trials, before, after):
+    """The product did not solve these at the base. Compare replay to replay and score the new solve."""
+    prior = index(before["cases"], group)
+    changed = {}
+    for row in after["cases"]:
+        key, case = row["request"], row["case"]
+        if key not in trials or row["reference"] != NL or not row["alternatives"]:
+            continue
+        old = prior[group(row)]
+        if old["states"] == row["states"]:
+            continue
+        entry = trials[key]
+        require(entry["modes"]["sparse_interactive"]["before"]["solve"], key + " already solved at base")
+        require((entry["project"], case) in {
+            ("project:w16nl-b1_translated", "load:BOUNDARY"),
+            ("project:w16nl-b2", "load:EQUAL"), ("project:w16nl-b2_positive", "load:EQUAL"),
+            ("project:w16nl-b2_translated", "load:EQUAL"),
+        }, f"{key} {case} unexplained support state change")
+        changed[key, case] = dict(product=row["states"], alternatives=row["alternatives"])
+    if not changed:
+        return []
+    requests = {r["id"]: r["request"] for r in inventory() if r["id"] in trials}
+    observations = []
+    for (key, case), facts in sorted(changed.items()):
+        data = encode(requests[key])
+        left, right = [route_bindings.driver(t).invoke("value", data=data) for t in tools]
+        four_entries.verify_bytes(key, left, right)
+        state = Output(four_entries.admission(right)[1], case, False).states
+        observations.append(dict(request=key, case=case, replay=state, **facts))
+    return observations
+
+
+def checked_reversals(controls, lifted, trials):
+    """Require an independent reading for each valid case behind a former refusal."""
+    remaining = {(key, mode) for key, modes in lifted.items() for mode in modes}
+    checked = 0
+    for control in controls:
+        if not control["solved"]:
+            continue
+        key, mode = control["request"], MODES[control["mode"]]
+        cases = control["exact_cases"]
+        if control["assignment"] == "intact input of injected law failure":
+            trial = trials[key]
+            require(control["original_faults"] and mode in trial["modes"], key + " missing support-law control")
+            verified = [c["case"] for c in trial["comparisons"] if c["reference"] == NL and
+                        c["current_passed"] and c["current_count"] and not c["combination"]]
+        else:
+            require((key, mode) in remaining, f"{key} {mode} missing independent control")
+            remaining.remove((key, mode))
+            result = lifted[key][mode]
+            verified = [c["case"] for c in result.get("operands", [result]) if c["values"] and c["reference"]]
+        require(cases and sorted(cases) == sorted(verified), f"{key} {mode} missing independent case")
+        checked += 1
+    require(not remaining, f"unmatched independent controls {remaining}")
+    return checked
+
+
+def finish(work, old, new, before, after, recorded, path, *, engineering=None):
+    results = work["trials"].result()
+    trials = results["requests"]
+    left, right = work["base"].result(), work["head"].result()
+    previous = index(before["misses"], miss)
+    current = index(after["misses"], miss)
+    weak = weak_boundaries(work["tools"], trials, before, after) if work["transition"] else []
+    results.update(weak_boundaries=weak, base=old, head=new, transition=work["transition"], history=work["history"],
+                   before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
+                   engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
+                   misses=[dict(before=previous.get(k), after=current.get(k)) for k in sorted(previous.keys() | current.keys())])
+    results["checked_reversals"] = checked_reversals(right["refusals"]["controls"], right["lifted"], trials)
+    if path:
+        with path.open("x") as out:
+            json.dump(results, out, allow_nan=False, indent=2, default=str)
+    bad = [error for t in trials.values() for error in t.get("errors", [])]
+    require(not bad, f"{len(bad)} failed inputs: {bad}")
+    require(recorded == dict(requests=1839, cases=2155, values=1194056), f"CON-01 population {recorded}")
+    four_direct.reconcile(left["direct"], right["direct"])
+    for report in (before, after):
+        require(report["perturbed"].keys() == results["by_package"].keys(), "missing package perturbation")
+    formed = [d for t in trials.values() for d in t["modes"]["sparse_interactive"].get("formed", {}).values()]
+    require(len(formed) == 29 and sum(d["held"] for d in formed) == 2
+            and sum(d["expected_values"] for d in formed) == 24, "incomplete differences")
+    require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
+    require(results["checked_reversals"] == 19, "missing control comparisons")
+    require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
+    return dict(weak_boundaries=weak, models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
+                no_expected_value=len(results["no_expected_value"]), differences=len(formed),
+                checked_reversals=results["checked_reversals"], controls=len(right["refusals"]["controls"]))
+
+
+def main():
+    from . import numerical
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    path = args.output.resolve()
+    root = prepare.ROOT
+    if path.is_relative_to(root) or path.exists() or not __debug__:
+        parser.error("use a new output path outside the repository with assertions enabled")
+    old, new = (commit(root, rev) for rev in (args.base, args.head))
+    git(root, "merge-base", "--is-ancestor", old, new)
+    with tempfile.TemporaryDirectory(prefix="four-kinds-") as tmp:
+        result = numerical.verify(root, Path(tmp).resolve(), old, new, False, numerical.CENSUS, four_report=path)
+    print(path, result["four_kinds"], result["recorded"], flush=True)
+
+
+if __name__ == "__main__":
+    main()

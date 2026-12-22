@@ -43,13 +43,13 @@ def trace(run):
             if s.startswith("held route: ")]
 
 
-def verify(rows, builds, *, isolated=False):
+def verify(rows, builds, *, isolated=False, replay_base=False):
     requests = [r for r in rows if any(c.get("subtrahend_support_state") == "minuend_final"
                                       for c in r["request"]["model"]["combinations"])]
     if len(requests) != 7:
         raise ValueError("held request population changed")
     with TemporaryDirectory() as temp:
-        observers = [instrument(b, Path(temp) / str(i), isolated and i == 1)
+        observers = [instrument(b, Path(temp) / str(i), isolated and (i == 1 or replay_base))
                      for i, b in enumerate(builds)]
         for row in requests:
             data = encode(row["request"])

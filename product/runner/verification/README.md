@@ -9,7 +9,52 @@ calculation dependencies in the Python environment used for the checks.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-## One solve route
+## Restored inputs on the exact route
+
+Use the merged isolation change as the base for the first comparison. On
+later changes use the PR base. Run in the candidate checkout with full
+Git history and a new report path outside it.
+
+```sh
+python3 -B -m product.runner.verification.four_kinds --base "$BASE" --head HEAD --output "$TMPDIR/four-kinds.json"
+```
+
+This runs the direct numerical comparison and writes the detailed report.
+The normal numerical selection also runs these checks on its own builds.
+It retains the selected application and reader checks. Allow both
+numerical builds to finish before reading a verdict.
+
+The input list comes from the reconciled undeclared inventory. Inspect
+`requests` for the original callers, both modes, standalone admission,
+solve outcomes, measurement counts, retained criteria and states. A
+state-only alternative or an imposed value checked for exact equality
+can contribute zero numerical measurements. A solve without an expected
+value provides no accuracy evidence. The five seismic condition variants
+exercise diagnostic controls. Their package perturbation uses a separate
+case with an independent numerical reading.
+
+The check forms every declared difference in the requested order from
+load-case rows, including the two declarations that request held states.
+It uses the cases as solved. Only applicable V-1 and V-2 readings are
+scored. The test subtraction gives no credit for product subtraction.
+The historical held derivation and standing are checked in the separate
+replay build through DEL-03-02’s measurement. Original direct contact and
+frame trials retain their replay checks alongside product comparisons.
+The controls with injected damage require the two original
+`support_law_gate_tests::table::round_two_` tests. The JSON identifies
+their original faults and checks the intact requests separately.
+
+For the first product solve of a W16 weak boundary, compare the original
+replay state and bytes across the two revisions. At B-1 translated and
+B-2 equality, report either change of weak choice in the product. Each
+entry must independently satisfy a complete permitted reading. This
+distinction applies only when the base product refused the input. Later
+product changes must preserve their product states. A-1 controls that
+now solve also check convergence, the imposed displacement or rotation
+and the response of a cantilever loaded at midspan. Agreement at the
+boundary gives no evidence of a strictly positive contact margin.
+
+## One solve route at DEL-03-11
 
 Use the separate test build for the original pressure-free cases. A normal
 Cargo build accepts no replay switch. The older mixed Rust tests exercise
@@ -24,6 +69,7 @@ python3 -B -m product.runner.verification.replay_tests
 python3 -B -m product.runner.verification.one_route --head HEAD --output "$TMPDIR/one-route.json"
 ```
 
+Use the last command at the isolation revision, where the four kinds still refuse.
 Choose a new output path outside the repository. The last command uses
 the fixed pre-isolation base and independent release builds. It compares
 the exact and replay entries byte for byte, runs the recorded comparison,

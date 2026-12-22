@@ -63,7 +63,12 @@ def reconcile(before, after, transfer):
     return len(expected) * 24
 
 
-def reactions(envelope, model, straight, mode):
+def reactions(envelope, model, straight, mode, *, product_route=False):
+    if product_route:
+        from ..route_replay import exact
+
+        exact(envelope, "annular " + straight)
+        return reaction_rows(envelope, model, mode)
     contract = "openpipestress.result_semantics/0.3.0/" + CONTRACTS[straight]
     require(envelope["producer"]["semantic_contract_id"] == contract, "wrong annular shear model")
     return reaction_rows(envelope, model, mode)
@@ -122,7 +127,7 @@ def compare(body, case, reference, observed):
     return max(float(m.error / m.allowance) for m in result.measurements)
 
 
-def check(inputs):
+def check(inputs, *, product_route=False):
     from product.reference.validation.references.annular_bend_elasticity.generators import frame_solver
 
     models = frames(Path("product/reference"))
@@ -149,7 +154,7 @@ def check(inputs):
                     trial = dict(request=body, reason="direct reference")
                     require(encode(envelope) == alternate.replay(trial, tool, mode, metadata),
                             name + " differs at the runner")
-                    observed = reactions(envelope, model, straight, mode)
+                    observed = reactions(envelope, model, straight, mode, product_route=product_route)
                     use = max(compare(body, case, reference["reactions"], observed) for case, reference in truth.items())
                     responses.append(raw)
                 require(live.agreed(responses), name + " changed during transfer")

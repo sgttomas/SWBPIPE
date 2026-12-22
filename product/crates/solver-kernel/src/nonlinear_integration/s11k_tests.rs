@@ -1988,10 +1988,13 @@ fn r2_confirmation_entry_violations(
         let body = function_body(code, "fn append_nonlinear_support_loop_results(");
         let in_helper = body.matches("confirm_converged_state(").count();
         let loop_call = body.find("solve_active_set_frame_with_mode_and_springs_assembled(");
+        let moving = body.find("solve_dense_moving_contact_assembled(");
+        let settled = body.find("if solve.converged {");
         let entry = body.find("confirm_converged_state(");
         if name != "lib.rs"
             || in_helper != here
-            || !matches!((loop_call, entry), (Some(a), Some(b)) if a < b)
+            || !matches!((loop_call, moving, settled, entry),
+                (Some(a), Some(b), Some(c), Some(d)) if a < c && b < c && c < d)
         {
             out.push(format!("{name}: confirm_converged_state is called once, in the nonlinear helper, after the loop"));
         }
@@ -2071,14 +2074,21 @@ fn r2_confirmation_entry_pin_kills_a_second_or_in_loop_entry() {
     );
     assert!(!r2_confirmation_entry_violations(&direct, &product).is_empty());
     // A product call before the loop has converged.
-    let mut early = product.clone();
-    let (_, code) = early.iter_mut().find(|(n, _)| n == "lib.rs").unwrap();
-    *code = code.replacen(
-        "match solve_active_set_frame_with_mode_and_springs_assembled(",
-        "let _ = confirm_converged_state(); match solve_active_set_frame_with_mode_and_springs_assembled(",
-        1,
-    );
-    assert!(!r2_confirmation_entry_violations(&modules, &early).is_empty());
+    for anchor in [
+        "solve_active_set_frame_with_mode_and_springs_assembled(",
+        "solve_dense_moving_contact_assembled(",
+        "if solve.converged {",
+    ] {
+        let mut early = product.clone();
+        let (_, code) = early.iter_mut().find(|(n, _)| n == "lib.rs").unwrap();
+        let body = function_body(code, "fn append_nonlinear_support_loop_results(");
+        let at = body.as_ptr() as usize - code.as_ptr() as usize + body.find(anchor).unwrap();
+        assert_eq!(code.matches("confirm_converged_state(").count(), 1);
+        *code = code.replacen("confirm_converged_state(", "other_call(", 1);
+        code.insert_str(at, "confirm_converged_state(); ");
+        assert_eq!(code.matches("confirm_converged_state(").count(), 1);
+        assert!(!r2_confirmation_entry_violations(&modules, &early).is_empty(), "{anchor}");
+    }
     // I1: the product calls the adapter entry directly, or names FK's
     // confirmation plumbing, beside its one `confirm_converged_state` call.
     for inserted in [

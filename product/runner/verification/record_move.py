@@ -190,6 +190,20 @@ def readers(prior, current, read):
     paths = {conditions + file for file in ("resolution.rs", "resolution_tests.rs")}
     items = {(settings, "item:" + name) for name in SETTING_ITEMS}
     required = prior[key].shared | items
+    # Why: The formerly pressure-free validator now checks primitive motion on both routes.
+    motion = SOLVER + "src/imposed_motion.rs"
+    original = motion, "item:validate_pressure_free"
+    shared = motion, "item:validate_primitives"
+    source = read(motion)
+    definitions = set(departures.rust_items(motion, source))
+    tree = hygiene.parse_source(motion, source)
+    calls = [node.child_by_field_name("function").text for f in tree.root_node.named_children
+             if f.type == "function_item" and f.child_by_field_name("name").text == b"validate"
+             for node in hygiene._walk(f) if node.type == "call_expression"]
+    require(original in required and original not in replay.shared and original[1] not in definitions
+            and shared in replay.shared and shared[1] in definitions and calls.count(b"validate_primitives") == 1,
+            "missing shared motion validation")
+    required = (required - {original}) | {shared}
     joint = SOLVER + "src/joint.rs"
     historical = (joint, "item:disclose_annotation_joints")
     if (SOLVER + "src/lib.rs", "item:replaying") in replay.shared:
