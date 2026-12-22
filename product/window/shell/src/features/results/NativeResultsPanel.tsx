@@ -51,7 +51,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   const [notice, setNotice] = useState<string>();
   const requested = useRef(0);
   useLayoutEffect(() => {
-    setNotice(undefined);
+    if (record || !page) setNotice(undefined);
     return () => { requested.current++; };
   }, [page, revision, record, onLocateResult]);
   useLayoutEffect(() => {
@@ -69,9 +69,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       const location = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
       if (!location) setNotice("This reading has no location on the drawing.");
-      else onLocateResult(location);
+      onLocateResult(location);
     } catch (error) {
-      if (requested.current === sequence) setNotice(error instanceof Error ? error.message : String(error));
+      if (requested.current === sequence && session.snapshot().view?.revision === revision) {
+        onLocateResult(undefined);
+        setNotice(error instanceof Error ? error.message : String(error));
+      }
     }
   }
   const filter = (patch: Filter) => request({ ...view, offset: 0, filter: { ...view.filter, ...patch } });

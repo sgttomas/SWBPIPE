@@ -10,7 +10,7 @@ export type PanelProps = Readonly<{
   initialSolve?: string;
   selected?: SelectionKey;
   onSelect?: (key: SelectionKey) => void;
-  onLocateResult?: (location: Location) => void;
+  onLocateResult?: (location: Location | undefined) => void;
   solveActions?: readonly { id: string; label: string; open: (solve: string) => void }[];
 }>;
 

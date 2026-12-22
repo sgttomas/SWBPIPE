@@ -73,7 +73,10 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     const found = position(session.snapshot().view, key);
     choose(key, found && {key: found});
   }, [choose, session]);
-  const locate = useCallback((location: Location) => choose(location.key, location), [choose]);
+  const locate = useCallback((location: Location | undefined) => {
+    if (location) choose(location.key, location);
+    else publish(null);
+  }, [choose, publish]);
   const clear = useCallback(() => publish(null), [publish]);
   return {document, selected, pick, select, locate, clear, request: active?.locate};
 }

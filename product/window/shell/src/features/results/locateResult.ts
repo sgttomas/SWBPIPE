@@ -26,7 +26,7 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
   const found = data.entries.filter(entry => entry.ordinal === item.ordinal);
   const row = found[0]?.row;
   if (found.length !== 1 || row.kind !== kind || row.entity_ref !== filterKey(page, item, "entity")
-      || row.id !== cell(page, item, "id").replace(/^'/, "") || row.basis_ref?.ref_type !== basis.ref_type
+      || row.id !== filterKey(page, item, "id") || row.basis_ref?.ref_type !== basis.ref_type
       || row.basis_ref.ref_id !== basis.ref_id) {
     throw Error("The selected reading is missing or ambiguous in the solved model.");
   }
