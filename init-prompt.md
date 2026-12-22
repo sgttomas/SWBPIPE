@@ -16,22 +16,18 @@ root, leave the checkout and local work in place.
 ```sh
 git status --short --branch
 git rev-parse HEAD
-git fetch origin refs/heads/main:refs/remotes/origin/main
-```
-
-Only after a successful fetch, use the commit from `git rev-parse origin/main`
-as the project revision. Run `git rev-list --left-right --count HEAD...origin/main`
-(ahead, behind) and, if off main and a local main exists,
-`git rev-list --left-right --count main...origin/main`. Compare the
-startup sources with
-
-```sh
-git diff --stat HEAD origin/main -- init-prompt.md AGENTS.md CLAUDE.md README.md \
+git fetch origin refs/heads/main:refs/remotes/origin/main &&
+  git rev-parse origin/main &&
+  git rev-list --left-right --count HEAD...origin/main &&
+  git diff --stat HEAD origin/main -- init-prompt.md AGENTS.md CLAUDE.md README.md \
   docs/PRD.md docs/PRD.sha256 docs/IP_AND_DATA_BOUNDARY.md \
   execution/_Decomposition/DECOMPOSITION.md execution/PRODUCT_STRUCTURE.md \
   tools/deliverables/README.md product/checks/README.md product/checks/POLICY.md
 ```
 
+After a successful fetch use the fetched commit as the project revision.
+Counts give ahead, then behind. If off main and a local main exists,
+also compare `git rev-list --left-right --count main...origin/main`.
 If fetch fails, use local `HEAD`, report currency unverified and skip
 comparisons with cached refs. Report differences and failed checks before
 relying on local instructions. Read the startup sources at the selected

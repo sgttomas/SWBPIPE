@@ -42,6 +42,30 @@ and return route. The result owner repairs it. The caller checks the return
 against the work and owns cleanup for its delegates. Type 1 alerts
 Agent 0 and the integrator when steering changes scope or fit.
 
+### Independent review
+
+Every pull request requires independent review. No agent approves its own
+work. The owner determines reviewer count. Keep independent examination at
+deliverable activation and completion. Assign each reviewer as a fresh
+non-author TASK in its own thread with `Skill: conduct-independent-review`
+from the selected Library. Give it the exact revision pair. Apply the
+preceding rules when a change revises how it will be judged. Examine
+primary sources directly, exercise the work where practical and identify
+what was and was not examined.
+
+A failing check, a reproduction including a miss in use, or a named unmet
+written criterion or contract blocks the change. Other findings are
+notes the integrator may drop. Capture reproduced defects as checks.
+Stop after one round if nothing was repaired. Otherwise continue **every
+original reviewer** by message with all findings, dispositions and the
+repair. Each verifies every repair and reruns only what failed,
+including any new check for a reproduced defect. Stop at two rounds. The integrator resolves what
+remains within its authority. No round waives a check or reserved choice.
+
+When instructions claim a change in agent behaviour, the author or reviewer
+also commissions a blind trial. A fresh agent tries representative work
+without the author's conclusions. Removing redundant text alone needs no trial.
+
 ## The selected Library and methods
 
 Use `sgttomas/chirality-library` edition 5.2.0, tag `library-v5.2.0`,
@@ -76,8 +100,12 @@ reserved choice, hold or check, and cannot replace independent review.
 Select methods in that same edition's `skills/index.json` with
 `Skill: <name>`. Check the source, `SKILL.md`, `execution.json`, role limits
 and required resources. Report same-name copies and use the qualified
-Library identity. A missing selection blocks only work that needs it. For example, from the verified Library root with
-Python 3.12+ and PyYAML 6+, a TASK reviewer can resolve the method with
+Library identity. Keep private drafts outside discovery and loaders.
+The resolver checks one root. Check the host's other matches separately.
+A malformed higher-priority copy blocks an unqualified choice. No role
+grants host permissions. Include the resolved source and revision in
+dependent results. From the verified Library root with Python 3.12+
+and PyYAML 6+, a TASK reviewer can resolve the method with
 
 ```sh
 python3 -B tools/skill_runtime/resolve_skill.py --root . --role TASK \
@@ -93,6 +121,8 @@ tests and CI independent of a sibling Library checkout.
 Each project decides within its own authority. When coordination is needed,
 identify the affected project's current Agent 0 in T3 Code and verify the
 thread before relying on it. A message grants no access or permission.
+SWBPIPE adopts no additional Root access, telemetry or publication grant
+from the Library template. The local boundaries below still apply.
 These instructions govern development agents. The product's assistant,
 tool access and containment remain governed by the PRD and their scopes.
 
@@ -106,7 +136,16 @@ and the integrator checks agreement. Use `create-skill` before writing
 or revising skills. Regenerate affected indexes from source. Refer questions of
 purpose or practice to Agent 0 and the human for `reflect-on-work`.
 
-## SWBPIPE deliverable queries
+A discrepancy between the scope and code is work or a finding to report.
+A changed commitment or criterion is the owner's unless an explicit delegation
+covers it. If a criterion looks wrong, cannot be met or no longer serves its
+purpose, say what you found and what you would change; without such a
+delegation the correction goes to the owner. Never weaken its check, build
+around it or present an unmet criterion as passed. Carry on with what it does
+not affect; the other criteria stay in force. Take an assumption you were given that proves false, and its
+consequence, to whoever integrates your work.
+
+### SWBPIPE deliverable queries
 
 Find the work by purpose in [the register](execution/_Decomposition/Deliverables.csv).
 Each `execution/PKG-nn/DEL-nn-nn/` contains only `ScopeOfWork.md` and
@@ -129,39 +168,24 @@ sources directly. Check unmapped paths, including changes to
 Locations, Git history and code before relying on a predecessor.
 `observed` and `unknown` describe only what the query found.
 
-A changed commitment or criterion is the owner's unless an explicit delegation
-covers it. If a criterion looks wrong, cannot be met or no longer serves its
-purpose, say what you found and what you would change; without such a
-delegation the correction goes to the owner. Never weaken its check, build
-around it or present an unmet criterion as passed. Carry on with what it does
-not affect; the other criteria stay in force. Take an assumption you were given that proves false, and its
-consequence, to whoever integrates your work.
+## Custody and recovery
 
-## Independent review
-
-Every pull request requires independent review. No agent approves its own
-work. The owner determines reviewer count. Keep independent examination at
-deliverable activation and completion. Assign each reviewer as a fresh
-non-author TASK in its own thread with `Skill: conduct-independent-review`
-from the selected Library. Give it the exact revision pair. Apply the
-preceding rules when a change revises how it will be judged. Examine
-primary sources directly, exercise the work where practical and identify
-what was and was not examined.
-
-A failing check, a reproduction including a miss in use, or an unmet
-written criterion or contract blocks the change. Other findings are
-notes the integrator may drop. Capture reproduced defects as checks.
-Stop after one round if nothing was repaired. Otherwise continue **every
-original reviewer** by message with all findings, dispositions and the
-repair. Each verifies every repair and repeats only the failed comparisons
-and added defect checks. Stop at two rounds. The integrator resolves what
-remains within its authority. No round waives a check or reserved choice.
-
-When instructions claim a change in agent behaviour, the author or reviewer
-also commissions a blind trial. A fresh agent tries representative work
-without the author's conclusions. Removing redundant text alone needs no trial.
+Before moving or retiring work, identify its users, replacement or
+historical purpose, recovery path and authority to remove it. After
+interruption check actual effects, what remains usable, who holds the
+work and who can resume or release it. Coordination alone does not
+exclude other writers. Silence and elapsed time grant no disposal right.
 
 ## Verification
+
+SWBPIPE retains its own review and main protection rules. It does not
+adopt the Library project entry's fresh recheck provision or replace
+the local interruption procedure with the generic Protecting main
+passage. Continue the original reviewers under [Independent review](#independent-review).
+Use the [standing Git grant](#standing-git-grant) for the same-commit
+retry and the assessment of unaffected work. Exposed changes stay blocked.
+If the owner overrides a standing rule, record the exception in the PR
+and ask once whether the standing rule should change.
 
 Prefer a check to a rule. When a test, a lint or the hosted check can
 enforce an instruction here, make the check and delete the instruction.
