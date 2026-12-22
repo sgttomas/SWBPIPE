@@ -51,6 +51,23 @@ and the display.
 The generator carries P-19c from `core/solver/performance_harness/rack/rack_model.py`
 at `a47e75ffc9` and produces the single invented NI-01 model specified in
 PRD §7. The older generator's four profiles belong to the historical
-measurements. To reproduce those, use the generator and its model format
-together at that earlier commit. The separate historical sparse-loop
-memory generator used the earlier profiles. It cannot supply this rack.
+measurements. The separate sparse-loop memory experiment also used
+those profiles. Its input generator needs both the original rack
+generator and the original model format.
+
+To reproduce the historical inputs from the repository root, export
+all three files together. This example builds the short set of 22 models
+and checks the generated SHA-256 sums.
+
+```sh
+work=$(mktemp -d)
+git archive a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1 -- \
+  core/solver/nonlinear_integration/tests/sparse_loop_memory/generate_models.py \
+  core/solver/performance_harness/rack/rack_model.py \
+  core/product_physics/src/model_format.rs | tar -xf - -C "$work"
+python3 -B "$work/core/solver/nonlinear_integration/tests/sparse_loop_memory/generate_models.py" "$work/models" --quick
+(cd "$work/models" && shasum -a 256 -c SHA256SUMS)
+```
+
+The historical inputs stay in `$work`. Use the committed NI-01 rack
+above for the current application checks.

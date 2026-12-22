@@ -2,6 +2,7 @@ id: DEL-02-05
 name: The 1,000-node rack committed
 code_paths:
   - product/reference/**
+  - product/app/Cargo.toml
   - product/app/tests/rack.rs
 checks:
   - product/reference/rack/check.py
