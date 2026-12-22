@@ -19,8 +19,7 @@ MIB = 1024**2
 
 
 def build(folder):
-    # Direct execution of the command-line host. launchd finds only its
-    # embedded private XPC helper, and drops the connection with the host.
+    # Why: The bundled helper is visible to launchd only for the life of this connection.
     host = folder / 'StandIn.app/Contents'
     identifier = 'org.swbpipe.memory-control'
     service = host / f'XPCServices/{identifier}.xpc/Contents'
@@ -85,7 +84,7 @@ def trial(folder, binary, mode):
                         times = read(app, b'+')
                         begin, finish = times[0], times[1 if mode == 'brief' else 2]
                         if mode == 'request':
-                            start = times[1]  # allocation held at request
+                            start = times[1]
                         end = next_sample(path, idle)
                         assert idle <= begin < finish < end and finish - begin < interval, times
                         assert times[-1] - unloaded[-1] >= (16 if mode == 'overlap' else 8) * MIB
@@ -138,8 +137,7 @@ def trial(folder, binary, mode):
     if mode == 'service':
         _, service, parent = ids
         assert parent == 1
-        # XPC can retain reply pages after release. Check the named helper's
-        # own allocation and the exact concurrent sum, including that helper.
+        # Why: XPC can retain reply pages after release, so also check the helper separately.
         for sample in records[1:-1]:
             helper, = [p for p in sample['p'] if p['pid'] == service]
             assert helper['ppid'] == 1 and helper['source'] == 'bundled XPC'

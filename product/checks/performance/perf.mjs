@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Desktop P-56 instrument. One fresh real window per measurement.
-//   node product/checks/performance/perf.mjs build NEW_DIRECTORY
-//   node product/checks/performance/perf.mjs rehearse BUILD NEW_OUTPUT
-//   node product/checks/performance/perf.mjs calibrate BUILD NEW_OUTPUT
-//   node product/checks/performance/perf.mjs regress BUILD NEW_OUTPUT BASELINE
-//   node product/checks/performance/perf.mjs probe BUILD NEW_OUTPUT
-// Use a coordinated window slot. Only probe uses macOS window capture.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -15,7 +8,7 @@ import { newNonce } from "../real-window/launch-outcome.mjs";
 import { installProduct } from "../real-window/product.mjs";
 import { judgedLaunch } from "../real-window/judged-launch.mjs";
 import { buildCapture, startCapture } from "./capture.mjs";
-import { distribution, judgeFrames, measureSolve, regression, turnSeries } from "./measure.mjs";
+import { distribution, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
 import { digest, rack, rackPath, root, verifyCase, verifyOpen, workload } from "./rack.mjs";
 import { auditCase } from "./audit.mjs";
 
@@ -51,7 +44,7 @@ function hardware() {
 }
 
 export function driver() {
-  const helpers = [measureSolve,turnSeries,verifyOpen,workload,verifyCase,auditCase].join("\n");
+  const helpers = [revealResults,measureSolve,turnSeries,verifyOpen,workload,verifyCase,auditCase].join("\n");
   const source = readFileSync(path.join(here, "perf-driver.js"), "utf8");
   return "(() => {\n" + helpers + "\n" + source + "\n})();";
 }
@@ -70,6 +63,16 @@ export function checkReport(report, request, pid) {
       display.drawn.at <= time.ready && time.elapsedMs === time.ready - time.requested &&
       display.drawn.revision === 2 && display.job === job.job_id && display.key.includes(display.basis) &&
       display.table.length === 8 && display.colour)) throw Error("Missing measured displays");
+  const bends = new Map(request.bends.map(b => [b.member,b]));
+  for (const row of report.bends) {
+    const expected = bends.get(row.member);
+    if (!expected || row.component !== expected.component || row.value !== expected.value ||
+        row.kind !== "curved_bend_macro_element_review" || row.unit !== "unitless" || row.basis !== "unstated") {
+      throw Error("Unexpected model-level bend reading " + row.member);
+    }
+    bends.delete(row.member);
+  }
+  if (bends.size) throw Error("Missing model-level bend reading");
   let total = request.count.bends;
   const expected = cases.map((result, i) => {
     const item = request.cases[i];
@@ -83,7 +86,9 @@ export function checkReport(report, request, pid) {
   return expected;
 }
 
-async function launch(build, output, launch, request, turn) {
+async function launch(build, output, launch, request, mode) {
+  const turn = mode === "probe";
+  const audit = turn || mode === "exercise";
   const directory = fresh(path.join(output, String(launch)));
   const scratch = fresh(path.join(directory, "window"));
   const {home,tmpdir} = createThrowawayHome(scratch);
@@ -97,7 +102,7 @@ async function launch(build, output, launch, request, turn) {
   const samples = path.join(directory, "samples.jsonl");
   const reportPath = path.join(directory,"window.json");
   const plan = {window:"product", head:build.head, nonce:newNonce(), launch, file, rack:request,
-    ending:"quit", turn, audit:turn};
+    ending:"quit", turn:audit, audit};
   if (turn) await buildCapture(directory);
   const baseline = python("--baseline");
   let sampling, capture, images, failure;
@@ -117,6 +122,8 @@ async function launch(build, output, launch, request, turn) {
       const lines = pending.split("\n");
       pending = lines.pop();
       for (const line of lines) {
+        if (line === "[native-smoke] rack-sampled") memory.kill("SIGTERM");
+        if (line.startsWith("[native-smoke] rack-audit ")) console.log(line);
         if (!turn) continue;
         if (line === "[native-smoke] rack-capture-start") {
           capture = startCapture(child.pid, directory).catch(e => {failure = e;});
@@ -131,7 +138,7 @@ async function launch(build, output, launch, request, turn) {
   }
   const started = Date.now();
   const result = await judgedLaunch({app, home, tmpdir, driver:script, plan, reportPath,
-    limitMs:turn ? 1200000 : 330000, start});
+    limitMs:audit ? 1200000 : 330000, start});
   const {report, pid, status, signal, failures, timedOut} = result;
   const sampled = await sampling;
   if (capture && !images) await (await capture)?.(null);
@@ -143,12 +150,14 @@ async function launch(build, output, launch, request, turn) {
   const expected = checkReport(report, request, pid);
   const {worker_pid:worker, worker_peak_footprint_bytes:maximum} = report.outcome.report.resource;
   const startMs = report.origin + report.time.requested;
-  const endMs = turn ? report.turn.region.endMs : report.origin + report.time.ready;
+  const endMs = audit ? report.turn.region.endMs : report.origin + report.time.ready;
   const memory = JSON.parse(python("--summarize", samples, "--start", startMs, "--end", endMs,
     "--worker", worker, ...(maximum ? ["--worker-peak", maximum] : [])));
-  const time = {...report.time, limitMs:60000, verdict:report.time.elapsedMs <= 60000 ? "met" : "not met"};
-  const frames = turn && captured?.rotates ? judgeFrames(report.turn.frames) : undefined;
-  writeJSON(path.join(directory,"measurement.json"), {time,memory,frames,expected,pid,worker});
+  const time = {...report.time};
+  if (turn) Object.assign(time, {limitMs:60000, verdict:time.elapsedMs <= 60000 ? "met" : "not met"});
+  const submitted = audit ? judgeFrames(report.turn.frames) : undefined;
+  const frames = turn && captured?.rotates ? submitted : undefined;
+  writeJSON(path.join(directory,"measurement.json"), {mode,time,memory,frames,expected,pid,worker});
   if (failure) throw failure;
   if (turn && !frames) throw Error("No captured turn");
   rmSync(scratch, {recursive:true});
@@ -162,13 +171,13 @@ async function main([mode, directory, out, baseline]) {
     execFileSync("python3", ["-B","-m","product.checks.performance.build",fresh(directory)], {cwd:root, stdio:"inherit"});
     return;
   }
-  if (!["probe","rehearse","regress","calibrate"].includes(mode)) throw Error("Unknown measurement");
+  if (!["probe","rehearse","exercise","regress","calibrate"].includes(mode)) throw Error("Unknown measurement");
   const machine = hardware();
   const turn = mode === "probe";
   if (turn && (machine.model !== "MacBook Air" || machine.chip !== "Apple M3" || machine.bytes !== 16 * 2 ** 30)) {
     throw Error("Probe requires a 16 GB M3 MacBook Air");
   }
-  if (mode !== "rehearse" && run("git","status","--porcelain","--untracked-files=all")) throw Error("Dirty checkout");
+  if (!["exercise","rehearse"].includes(mode) && run("git","status","--porcelain","--untracked-files=all")) throw Error("Dirty checkout");
   const reference = mode === "regress" ? readJSON(baseline) : null;
   if (mode === "regress" && (!reference || reference.failure || reference.instrument !== instrument || reference.mode !== "calibrate" || !isDeepStrictEqual(reference.machine, machine) ||
       !isDeepStrictEqual(reference.distribution, distribution(reference.samples)))) throw Error("Wrong calibration");
@@ -186,7 +195,7 @@ async function main([mode, directory, out, baseline]) {
   try {
     const count = reference ? reference.samples.length : mode === "calibrate" ? 5 : 1;
     for (let i = 1; i <= count; i++) {
-      const sample = await launch(build, output, i, request, turn);
+      const sample = await launch(build, output, i, request, mode);
       record.samples.push(sample);
       console.log(JSON.stringify(sample));
     }

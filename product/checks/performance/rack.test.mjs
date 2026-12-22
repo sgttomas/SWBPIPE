@@ -25,6 +25,7 @@ function complete() {
       resource:{received:true, worker_pid:20}}},
     display:{drawn:{at:80,revision:2}, job:"new", colour:"global_nodal_displacement_y",
       basis:"load_case:" + cases[0].id, key:"Y load_case:" + cases[0].id, table:Array(8).fill(["cell"])},
+    bends:request.bends.map(b => ({...b,kind:"curved_bend_macro_element_review", unit:"unitless", basis:"unstated"})),
     request:request.cases, cases, total, turn:true,
   };
 }
@@ -44,6 +45,7 @@ test("same-size edits, attached results, cached solves, stale displays and absen
     r => {r.open.state += "other";}, r => {r.open.queued++;}, r => {r.outcome.report.resource.worker_pid = 10;},
     r => {r.outcome.report.resource.received = false;}, r => {r.request = r.request.slice(1);},
     r => {r.cases[2].id = r.cases[0].id;}, r => {r.cases[0].converged = 0;}, r => {r.cases.pop();},
+    r => {r.bends.pop();}, r => {r.bends[0].value++;}, r => {r.bends[0].basis="other";},
     r => {r.total--;}, r => {r.display.table = [];}, r => {r.display.job = "old";},
     r => {r.time.ready = r.time.solved;}, r => {r.time.elapsedMs--;}, r => {delete r.time;},
   ]) {
@@ -92,7 +94,7 @@ test("table publication, signed reading, SI conversion, basis, place and roundin
   const check = (alter = () => {}) => auditCase({}, {required:{[kind]:1}}, [declaration],
     async () => reading, async (offset, limit, filter, units) => {
       const si = units === "si";
-      const item = {ordinal:1, sign, sources:[], value:si ? -0.002 : -2,
+      const item = {ordinal:1, sign, sources:[], value:-2,
         cells:[label,"n",basis,"node","global","UY",si ? "-0.00200000" : "-2.00000",si ? "m" : "mm","-2 mm",kind,"r"]};
       if (si) alter(item);
       return {rows:[item],offset,total:1};

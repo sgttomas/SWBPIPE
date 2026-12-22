@@ -1,4 +1,12 @@
-// Injected into the real webview and exercised with the stand-in's clock and drawing surface.
+export async function revealResults(click, tableActive) {
+  await click("Show results on model");
+  // Why: A new job can reveal Solve activity in place of the previously open table.
+  if (!tableActive()) {
+    await click("Panels");
+    await click("Results");
+  }
+}
+
 export async function measureSolve(clock, request, outcome, shown) {
   const requested = clock();
   request();

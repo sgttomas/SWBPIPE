@@ -1,4 +1,3 @@
-// Local controls. These operate on invented inputs without opening a window.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";

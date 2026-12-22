@@ -22,7 +22,7 @@ export function rack(head, bytes = readFileSync(join(root, rackPath))) {
     const {example, ...declaration} = JSON.parse(readFileSync(join(directory, file)));
     return declaration;
   });
-  // The file uses sorted keys. Native engineering canonicalization preserves negative zero.
+  // Why: Native engineering canonicalization preserves negative zero in the sorted rack file.
   const canonical = JSON.stringify(model, (_, value) => Object.is(value, -0) ? JSON.rawJSON("-0.0") : value);
   const supports = rows("support");
   const count = {
@@ -33,12 +33,12 @@ export function rack(head, bytes = readFileSync(join(root, rackPath))) {
       (field(r,"family") === "rest" && field(r,"sense") !== "both")).length,
   };
   return {sha256: digest(original), bytes: original.length, state: digest(canonical), count, kinds,
+    bends: rows("bend").map(b => ({member:b.id, component:"component:" + Buffer.byteLength(b.id) + ":" + b.id, value:field(b,"flexibility_in_plane").value})),
     cases: cases.map(c => ({id:c.id, category:field(c,"category"),
       modulus:!!field(c,"modulus_basis_temperature"), pressure:!!field(c,"pressure_regions")?.length}))};
 }
 
-// Applicable rows on the exact-pressure route. The rack requests nominal and
-// reduced sections, five stations per member and two surfaces per section.
+// Why: The rack uses nominal and reduced sections at five stations with two surfaces per section.
 export function workload({count, kinds}, item, iterations) {
   const {nodes, supports, members, bends, nonlinear, friction} = count;
   const stations = members * 5;

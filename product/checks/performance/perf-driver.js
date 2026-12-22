@@ -1,5 +1,3 @@
-// P-56. Evaluated in the application webview of one private native-smoke launch.
-// The runner supplies the same clock, frame and workload functions used by the controls.
 (() => {
   const ipc = window.__TAURI_INTERNALS__;
   const call = (command, args) => ipc.invoke(command, args ?? {});
@@ -54,9 +52,9 @@
     const send = (type, buttons) => surface.dispatchEvent(new PointerEvent(type, {
       bubbles:true, pointerId:42, pointerType:"mouse", isPrimary:true, button:0, buttons, clientX:x, clientY:y,
     }));
-    // Synthetic pointers cannot be captured by WebKit. Deliver every move and release
-    // to this canvas directly while OrbitControls handles the drag.
+    // Why: WebKit cannot capture synthetic pointers. All moves and the release go directly to this canvas.
     surface.setPointerCapture = surface.releasePointerCapture = () => {};
+    const observe = surface.observeSubmission;
     surface.observeSubmission = series.submitted;
     try {
       send("pointerdown", 1);
@@ -75,7 +73,7 @@
       report.turn = {region, frames};
       await log("rack-capture-end " + JSON.stringify(region));
     } finally {
-      delete surface.observeSubmission;
+      surface.observeSubmission = observe;
       send("pointerup", 0);
       delete surface.setPointerCapture;
       delete surface.releasePointerCapture;
@@ -142,8 +140,14 @@
     };
     const shown = async job => {
       const before = drawn?.sequence ?? 0;
-      await click("Show results on model");
+      await revealResults(click, () => document.querySelector('aside[aria-label="Results"]'));
       await waitFor("both result displays", () => {
+        report.pending = {drawn, before, attached:watch === canvas(), job, drawing:select("Drawing solve")?.value,
+          table:select("Result solve")?.value, drawingStatus:value("Drawing results"), tableStatus:value("Table status"),
+          scale:visible(document.querySelector(".drawing-key .colour-scale")), row:visible(document.querySelector(".results-grid tbody tr")),
+          peak:value("Colour peak at"), bases:[...(select("Drawing case")?.options ?? [])].map(o => o.value),
+          legend:document.querySelector(".view-legend")?.innerText.slice(0,650),
+          figure:document.querySelector(".figure-note")?.innerText};
         const problem = document.querySelector(".view-legend [role=alert], .result-detail [role=alert]");
         if (problem) throw Error(problem.innerText);
         return drawn?.revision === 2 && drawn.sequence > before &&
@@ -155,17 +159,22 @@
       });
       await paint();
       await paint();
+      delete report.pending;
       report.display = {drawn, job, basis:select("Drawing case").value, colour:select("Colour by").value,
         key:document.querySelector(".drawing-key").innerText,
         table:[...document.querySelectorAll(".results-grid tbody tr")].map(row => [...row.cells].map(e => e.textContent))};
     };
     report.time = await measureSolve(now, () => solve.click(), outcome, shown);
+    if (!plan.turn) await log("rack-sampled");
     const solveId = report.outcome.report.job_id;
     const status = await read("solve_status", {solve:solveId});
     if (!status.current || status.solve !== solveId || status.revision !== 2 || status.report.state !== "completed") {
       throw Error("Stale solve");
     }
-    if (plan.turn) await turn();
+    if (plan.turn) {
+      await turn();
+      await log("rack-sampled");
+    }
     const identity = {solve:solveId, revision:2, state:rack.state};
     const command = async (name, args) => {
       const data = await read(name, {solve:solveId, revision:2, ...args});
@@ -181,6 +190,11 @@
       throw Error("The displayed table does not match the fresh native table");
     }
     report.total = first.total;
+    const globalKind = "curved_bend_macro_element_review";
+    const bends = await table(0, 1000, {kinds:[globalKind]});
+    report.bends = bends.rows.map(({ordinal, cells, value}) => ({
+      ordinal, component:cells[1], basis:cells[2], member:cells[3], kind:cells[9], unit:cells[7], value,
+    }));
     for (const item of rack.cases) {
       const basis = {ref_type:"load_case", ref_id:item.id};
       const array = kind => command("read_view_array", {basis, kind});

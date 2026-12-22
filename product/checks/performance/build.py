@@ -18,7 +18,6 @@ def build(directory):
     head = changeset.commit(ROOT, "HEAD")
     product = assurance_run.export(ROOT, head, directory / "source", native_inputs=True)
     # Why: Keep the actual submission time and sequence, including unchanged drawings.
-    # This is the same disposable observation point the window's scene checks use.
     scene.after(product / "window/view3d/src/display.ts",
                 "this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);",
                 """Reflect.get(resource.renderer.domElement, "observeSubmission")?.(

@@ -23,7 +23,7 @@ def references(path, text):
     if path.endswith((".js", ".mjs")):
         if re.search(r"\b(?:import|require)\s*\(", text):
             raise ValueError("Dynamic runner dependency")
-        modules = re.findall(r'''\b(?:from|import)\s*["']([^"']+)["']''', text)
+        modules = re.findall(r'''^import\s+(?:[^;\n]+?\s+from\s+)?["']([^"']+)["']''', text, re.MULTILINE)
         scripts = re.findall(r'''["']([^"'\n ]+\.(?:js|mjs|py|swift|c))["']''', text)
         for name in set(modules + scripts):
             if name.startswith("node:") or name == ".test.mjs":

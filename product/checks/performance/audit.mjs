@@ -1,5 +1,4 @@
-// Run after the timed work. Read one kind at a time, compare both native display
-// projections by publication ordinal and retain a witness for each quantity.
+// Why: A complete comparison after timing avoids adding the cost of reading every page to the solve.
 export async function auditCase(result, expected, declarations, array, table, basisName, show) {
   result.counts = {};
   result.witnesses = {};
@@ -26,18 +25,25 @@ export async function auditCase(result, expected, declarations, array, table, ba
         const {ordinal, row, shown, si_shown, si_value, si_unit} = entry;
         if (ids.has(row.id) || !row.id || row.kind !== kind || !Object.hasOwn(units, row.unit) ||
             row.basis_ref?.ref_type + ":" + row.basis_ref?.ref_id !== basisName ||
-            !Number.isSafeInteger(ordinal) || ordinal <= (entries[offset + index - 1]?.ordinal ?? -1)) mismatch(kind, ordinal);
+            !Number.isSafeInteger(ordinal) || ordinal <= (entries[offset + index - 1]?.ordinal ?? -1)) {
+          result.mismatch = {entry,previous:entries[offset+index-1]?.ordinal,duplicate:ids.has(row.id)};
+          mismatch(kind, ordinal);
+        }
         ids.add(row.id);
         if (row.value !== null && (!peak || Math.abs(row.value) > Math.abs(peak.row.value))) peak = entry;
         for (const [item, value, unit, text] of [[stored,row.value,row.unit,shown], [si.rows[index],si_value,si_unit,si_shown]]) {
           const cells = item.cells;
-          if (item.ordinal !== ordinal || item.sign !== sign || item.value !== value || cells[0] !== label ||
+          // Why: TableRow.value always retains the source number. Only the cells change display units.
+          if (item.ordinal !== ordinal || item.sign !== sign || item.value !== row.value || cells[0] !== label ||
               cells[1] !== row.entity_ref || cells[2] !== basisName || cells[3] !== (row.metadata?.location ?? "") ||
               cells[4] !== (row.metadata?.coordinate_system || "unstated") || cells[5] !== (row.metadata?.component ?? "") ||
               cells[7] !== unit || cells[9] !== kind || cells[10] !== row.id ||
               JSON.stringify(item.sources) !== JSON.stringify(row.source_result_refs ?? []) ||
               (value === null ? text !== null || cells[6] !== "" :
-                !Number.isFinite(value) || text !== cells[6] + " " + unit)) mismatch(kind, ordinal);
+                !Number.isFinite(value) || text !== cells[6] + " " + unit)) {
+            result.mismatch = {entry, item};
+            mismatch(kind, ordinal);
+          }
         }
       }
     }

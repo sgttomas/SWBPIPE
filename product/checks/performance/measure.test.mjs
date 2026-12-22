@@ -1,6 +1,9 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureSolve, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
+import { measureSolve, revealResults, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
 
 test("the clock includes the stand-in worker and both displays", async () => {
   const run = (work, table, drawing) => {
@@ -25,7 +28,7 @@ function standIn(count, {delay = () => 0, unchanged = () => false, repeats = fal
   for (let i = 0; i <= count; i++) {
     pen.move(i, 20, now);
     if (repeats && i % 10 === 0) {
-      // The compositor holds the old surface for four refreshes with no render callback.
+      // Why: A compositor repeat has no render callback.
       for (let tick = 0; tick < 4; tick++) now += 16;
     }
     now += 16 + delay(i);
@@ -75,5 +78,36 @@ test("median increases must exceed the range, including one-step minima", () => 
       assert.throws(() => regression(baseline, invalid));
       assert.throws(() => regression(invalid, baseline));
     }
+  }
+});
+
+test("a live stand-in worker and a late drawing independently extend the measurement", async () => {
+  const run = async (work, drawing) => {
+    const child = spawn(process.execPath, ["-e",
+      'console.log("ready"); process.stdin.once("data", () => setTimeout(() => process.exit(0), Number(process.argv[1])))',
+      String(work)], {timeout:3000});
+    const end = once(child, "exit");
+    await once(child.stdout, "data");
+    return measureSolve(() => performance.now(), () => child.stdin.write("solve"), async () => {
+      assert.deepEqual(await end, [0,null]);
+    }, async () => { await pause(drawing); });
+  };
+  const ordinary = await run(0,0);
+  const worker = await run(140,0);
+  const display = await run(0,140);
+  const restored = await run(0,0);
+  assert.ok(worker.solved - worker.requested >= 125);
+  assert.ok(display.ready - display.solved >= 125);
+  for (const delayed of [worker,display]) {
+    assert.ok(delayed.elapsedMs - Math.max(ordinary.elapsedMs,restored.elapsedMs) >= 100);
+  }
+});
+
+test("reopen the table when a new job reveals Solve activity, without closing an active table", async () => {
+  for (const panel of ["Solve activity", "Results"]) {
+    const actions = [];
+    await revealResults(name => actions.push(name), () => panel === "Results");
+    assert.deepEqual(actions, panel === "Results" ? ["Show results on model"] :
+      ["Show results on model", "Panels", "Results"]);
   }
 });

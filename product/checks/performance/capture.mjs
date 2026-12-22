@@ -1,5 +1,3 @@
-// Images answer whether the rack turned. Only the driver's
-// submission observations determine the number and duration of drawn frames.
 import assert from "node:assert/strict";
 import {execFile} from "node:child_process";
 import {lstat, mkdtemp} from "node:fs/promises";
@@ -24,9 +22,8 @@ export async function buildCapture(directory) {
   return binary;
 }
 
-// A rightward horizontal orbit from Iso turns the projected header counterclockwise
-// in image coordinates (+y down). A line has no arrow, so unwrap modulo 180°.
-// Require a sustained change across the series. Repeated poses contribute zero.
+// Why: A rightward orbit from Iso turns the header counterclockwise in image coordinates.
+// Why: A line has no arrow, so its measured angle wraps every 180 degrees.
 function verdict(samples, {startMs, endMs}) {
   const visible = samples.filter(s => Number.isFinite(s.angleDeg));
   let forward = 0, backward = 0, moving = 0;
@@ -43,8 +40,6 @@ function verdict(samples, {startMs, endMs}) {
   return {rotates, forwardDeg: forward, backwardDeg: backward, samples};
 }
 
-// Start before the drag. Resolve only when the first complete window image has
-// arrived. stop(null) releases the stream without publishing images.
 export async function startCapture(pid, directory) {
   if (!Number.isInteger(pid) || pid <= 0) throw new Error("Expected the launched app PID");
   const binary = await helper(directory);
@@ -54,7 +49,7 @@ export async function startCapture(pid, directory) {
     child = execFile(binary, [String(pid), path], (error, stdout, stderr) => {
       done({error: error && new Error(stderr.trim() || error.message), stdout});
     });
-    // Window loss can close the helper's input before stop sends the crop.
+    // Why: Window loss can close the input pipe before the driver sends its crop.
     child.stdin.on("error", error => { inputError = error; });
   });
   const ready = "ready\n";

@@ -15,7 +15,7 @@ import time
 from memory_summary import summarize
 
 RUSAGE_INFO_V4 = 4
-# rusage_info_v4: a 16-byte uuid, then uint64 fields; indices below count uint64 words from the start.
+# Why: Two 64-bit words hold the UUID before the rusage counters.
 RESIDENT, FOOTPRINT, LIFETIME_MAX = 2 + 6, 2 + 7, 2 + 28
 PROC_PIDTBSDINFO = 3
 libproc = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
@@ -47,8 +47,8 @@ def rusage(pid):
 
 
 def identity(pid):
-    # Darwin proc_bsdinfo has 120 bytes through pbi_nice, then two uint64
-    # start-time fields. Keep the birth time to distinguish recycled PIDs.
+    # Why: Darwin places two 64-bit start-time fields at byte 120 of proc_bsdinfo.
+    # Why: The birth time distinguishes recycled PIDs.
     info = (ctypes.c_uint64 * 17)()
     size = ctypes.sizeof(info)
     if libproc.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info, size) != size:
@@ -91,20 +91,18 @@ class Census:
             elif owner == self.app:
                 source = 'responsibility'
             elif name.startswith('com.apple.WebKit.') and (owner == self.owner or owner <= 0):
-                # A direct launch can inherit the runner's responsibility ID.
-                # As in P-56, keep new WebKit candidates apart from descendants.
+                # Why: The app and WebKit can inherit the runner's responsibility ID.
                 source = 'new WebKit candidate'
             else:
                 source = None
             if prior and prior['bornUs'] == born:
                 name = name or prior['name']
                 if not source or prior['source'] == 'descendant':
-                    source = prior['source']  # retain even after the parent exits
+                    source = prior['source']
             current[pid] = dict(pid=pid, ppid=ppid, bornUs=born, name=name,
                                 source=source, sameExecutable=path == self.path)
 
-        # Resolve the entire tree in this census, independent of PID order.
-        # Direct ancestry takes precedence over inherited XPC responsibility.
+        # Why: Ancestry takes priority over inherited XPC responsibility, regardless of PID order.
         changed = True
         while changed:
             changed = False
@@ -142,7 +140,7 @@ def capture(args):
 
         emit(dict(appPid=args.app_pid, intervalMs=args.interval_ms))
         while True:
-            # Take one final census on stop to bracket the last measurement.
+            # Why: A final census brackets the last measurement.
             final = bool(stop)
             started = time.monotonic()
             before = time.time_ns() // 1_000_000

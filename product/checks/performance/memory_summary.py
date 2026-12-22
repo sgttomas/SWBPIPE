@@ -7,7 +7,7 @@ APPLICATION = ('app', 'descendant')
 
 
 def verdict(peak):
-    # Polling cannot rule out unobserved processes even with no failed reads.
+    # Why: Polling can miss short lives even when every read succeeds.
     return 'not met' if peak > LIMIT else 'not shown either way'
 
 
@@ -39,9 +39,7 @@ def summarize(records, start, end, worker, worker_peak=None):
             if (row['source'] == 'app') != (pid == app):
                 raise ValueError('inconsistent application identity')
             key = (pid, row['bornUs'])
-            # A process first seen after the final measurement can have
-            # started inside the span. Keep its high-water mark, never charge
-            # the later instantaneous footprint to an earlier sample.
+            # Why: A process first seen after the measurement can have started within it.
             if t > end and row['bornUs'] > end * 1000:
                 continue
             process = processes.setdefault(key, dict(
@@ -91,8 +89,7 @@ def summarize(records, start, end, worker, worker_peak=None):
         process['reportedWorkerPeakBytes'] = worker_peak
         process['lifetimeMaxBytes'] = max(worker_peak, process['lifetimeMaxBytes'] or 0)
 
-    # A last pre-request sighting alone does not tell us whether the process
-    # survived until the request. Include such ambiguity for one census gap.
+    # Why: The last pre-request sighting can straddle the request by one census gap.
     before = max(s['t'] for s in samples if s['t'] <= start)
     overlapping = [p for p in processes.values() if p['lastMs'] >= before]
     for process in overlapping:
