@@ -1,6 +1,7 @@
 from copy import deepcopy
 from importlib import import_module
 import json
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -27,8 +28,23 @@ class Product(unittest.TestCase):
                 check(data, {path: value})
 
 
+    def test_reduced_commands_do_not_require_an_absent_confirmation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "checks/real-window/engine_action.py"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(Path(reader.engine_action.__file__).read_bytes())
+            judge = runpy.run_path(str(path))
+            self.assertFalse(judge["is_confirmation"]("add"))
+            declaration = judge["DECLARATION"]
+            with self.assertRaises(FileNotFoundError):
+                judge["is_confirmation"](declaration.stem)
+            declaration.parent.mkdir(parents=True)
+            declaration.write_text(json.dumps(dict(name=declaration.stem, effect={"action": "modify"})))
+            with self.assertRaisesRegex(ValueError, "Invalid confirmation"):
+                judge["is_confirmation"](declaration.stem)
+
     def test_unchanged_confirmation_requires_the_original_pending_entry_and_matching_event(self):
-        name = reader.engine_action.CONFIRM["name"]
+        name = reader.engine_action.DECLARATION.stem
         request = dict(id="q", request="verify", expected={"model": 4}, arguments={"target": "tip", "field": "x"})
         step = dict(call=dict(via="engine", tool=name, arguments=request),
                     toolCheck=dict(effect="change", fields={"model": 5}))

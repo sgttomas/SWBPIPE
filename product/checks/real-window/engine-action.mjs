@@ -3,9 +3,15 @@ import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 
 const declaration = new URL("../../crates/operations/declarations/confirm_value.json", import.meta.url);
-const confirmation = JSON.parse(readFileSync(declaration, "utf8"));
-if (confirmation.name + ".json" !== declaration.pathname.split("/").at(-1)
-    || !isDeepStrictEqual(confirmation.effect, {action:"confirm"})) throw Error("Invalid confirmation declaration");
+
+function isConfirmation(name) {
+  if (name + ".json" !== declaration.pathname.split("/").at(-1)) return false;
+  const entry = JSON.parse(readFileSync(declaration, "utf8"));
+  if (entry.name !== name || !isDeepStrictEqual(entry.effect, {action:"confirm"})) {
+    throw Error("Invalid confirmation declaration");
+  }
+  return true;
+}
 
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
@@ -84,7 +90,7 @@ export function engineAnswer(step, tool, latest, solve) {
         || source.revision !== after.revision || sent.arguments.revision !== source.revision) return false;
   }
   if (effect === "read") return same;
-  const confirm = effect === "change" && tool.name === confirmation.name;
+  const confirm = effect === "change" && isConfirmation(tool.name);
   if (after.revision !== before.revision + 1 || (after.state === before.state) !== confirm || result.model !== after.revision
       || events.length !== 1 || events[0]?.model !== after.revision || events[0].request !== key.request
       || events[0].author !== "assistant") return false;

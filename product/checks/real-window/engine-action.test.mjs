@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -134,4 +137,22 @@ test("only the assistant's unchanged pending confirmation can keep the model has
     if(isDeepStrictEqual(bad.events,actual.events)) bad.events[0].change=structuredClone(bad.result.changes[0]);
     assert.equal(engineAnswer(plan,bad),false);
   }
+});
+
+test("a reduced command list needs a declaration only for a confirmation", async t => {
+  const root = mkdtempSync(join(tmpdir(), "window-operations-"));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const folder = join(root, "checks", "real-window");
+  mkdirSync(folder, {recursive:true});
+  const target = join(folder, "engine-action.mjs");
+  copyFileSync(new URL("./engine-action.mjs", import.meta.url), target);
+  const {engineAnswer: verify} = await import(pathToFileURL(target).href);
+  assert.ok(verify({call:edit, toolCheck:proof}, report));
+  const name = JSON.parse(readFileSync(new URL("../../crates/operations/declarations/confirm_value.json", import.meta.url))).name;
+  const trial = () => verify({call:{...edit, tool:name}, toolCheck:{effect:"change",fields:{model:4}}}, {...report,name});
+  assert.throws(trial, {code:"ENOENT"});
+  const files = join(root, "crates", "operations", "declarations");
+  mkdirSync(files, {recursive:true});
+  writeFileSync(join(files, name + ".json"), JSON.stringify({name,effect:{action:"modify"}}));
+  assert.throws(trial, /Invalid confirmation declaration/);
 });

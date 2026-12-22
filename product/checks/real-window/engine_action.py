@@ -5,9 +5,15 @@ import re
 from pathlib import Path
 
 DECLARATION = Path(__file__).resolve().parents[2] / "crates/operations/declarations/confirm_value.json"
-CONFIRM = json.loads(DECLARATION.read_bytes())
-if CONFIRM["name"] != DECLARATION.stem or CONFIRM["effect"] != {"action": "confirm"}:
-    raise ValueError("Invalid confirmation declaration")
+
+
+def is_confirmation(name):
+    if name != DECLARATION.stem:
+        return False
+    entry = json.loads(DECLARATION.read_bytes())
+    if entry["name"] != name or entry["effect"] != {"action": "confirm"}:
+        raise ValueError("Invalid confirmation declaration")
+    return True
 
 
 def same(a, b):
@@ -105,7 +111,7 @@ def check(step, tool, last, sequence, *, solve=None):
         if not unchanged:
             raise ValueError("Tool read changed the model")
         return key["sequence"]
-    confirm = proof["effect"] == "change" and call["tool"] == CONFIRM["name"]
+    confirm = proof["effect"] == "change" and is_confirmation(call["tool"])
     if (len(events) != 1 or type(result.get("model")) is not int or result["model"] != after["revision"]
             or after["revision"] != before["revision"] + 1 or (before["state"] == after["state"]) != confirm):
         raise ValueError("Missing tool mutation")
