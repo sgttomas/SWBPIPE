@@ -1,0 +1,60 @@
+.model-browser .record-inspector {
+  overflow: auto;
+  flex: 1.7;
+  min-height: 140px;
+  border-top: 1px solid var(--border-strong);
+  padding-inline-end: var(--space-1);
+}
+.model-browser .record-overview, .model-browser .record-attributes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+}
+.model-browser .record-attributes pre {
+  margin: var(--space-1) 0;
+  white-space: break-spaces;
+  background: var(--surface-sunken);
+  padding: var(--space-3);
+  font: inherit;
+  user-select: text;
+}
+.model-browser .record-field {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.model-browser .record-pair {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-content: center;
+  text-align: start;
+  padding: var(--space-2);
+  gap: var(--space-3);
+  white-space: normal;
+}
+.model-browser button.record-pair { border-color: transparent; }
+.model-browser button.record-pair:hover { border-color: var(--border-strong); }
+.model-browser .record-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: break-spaces;
+}
+.model-browser button .record-value { color: var(--accent-text); }
+.model-browser .record-edit fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+}
+.model-browser .record-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, auto);
+  gap: var(--space-2);
+}

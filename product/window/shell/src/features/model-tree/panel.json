@@ -1,0 +1,6 @@
+{
+  "id": "model-tree",
+  "title": "Model browser",
+  "example": "Choose Bends, select a bend and edit its radius or show it in the model.",
+  "entry": "ModelTree.tsx"
+}
