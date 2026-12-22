@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "id": "engineering-references",
+      "argv": ["python3", "-I", "-B", "product/reference/engineering/check.py"],
+      "inputs": ["product/reference/engineering/**"]
+    }
+  ]
+}

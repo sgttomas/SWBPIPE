@@ -1,0 +1,206 @@
+{
+  "model": "six arms",
+  "subjects": [
+    "e",
+    "f"
+  ],
+  "sign": "Model +Y up. Applied and support forces act on pipe.",
+  "rule": "PRD/CON-02",
+  "section": {
+    "E_Pa": 24000000000.0,
+    "OD_m": 0.1,
+    "ID_m": 0.08,
+    "nu": 0.25
+  },
+  "root_fixed_xyz_m": [
+    0,
+    0,
+    0
+  ],
+  "arms": {
+    "L1": {
+      "kind": "linear spring",
+      "tip_xyz_m": [
+        1,
+        0,
+        0
+      ],
+      "tip_Fy_N": -1800,
+      "rate_N_per_m": 110000,
+      "cold_Fy_N": 0
+    },
+    "L2": {
+      "kind": "linear spring",
+      "tip_xyz_m": [
+        -1,
+        0,
+        0
+      ],
+      "tip_Fy_N": -2100,
+      "rate_N_per_m": 130000,
+      "cold_Fy_N": 0
+    },
+    "V1": {
+      "kind": "variable spring",
+      "tip_xyz_m": [
+        0,
+        0,
+        1
+      ],
+      "tip_Fy_N": -1700,
+      "rate_N_per_m": 80000,
+      "cold_Fy_N": 640
+    },
+    "V2": {
+      "kind": "variable spring",
+      "tip_xyz_m": [
+        0,
+        0,
+        -1
+      ],
+      "tip_Fy_N": -2000,
+      "rate_N_per_m": 95000,
+      "cold_Fy_N": 750
+    },
+    "C1": {
+      "kind": "constant-effort hanger",
+      "tip_xyz_m": [
+        0.6,
+        0,
+        0.8
+      ],
+      "tip_Fy_N": -1650,
+      "rate_N_per_m": 0,
+      "cold_Fy_N": 810
+    },
+    "C2": {
+      "kind": "constant-effort hanger",
+      "tip_xyz_m": [
+        -0.6,
+        0,
+        -0.8
+      ],
+      "tip_Fy_N": -2200,
+      "rate_N_per_m": 0,
+      "cold_Fy_N": 970
+    }
+  },
+  "settings": {
+    "service": {
+      "L1": "as designed",
+      "L2": "as designed",
+      "V1": "as designed",
+      "V2": "as designed",
+      "C1": "as designed",
+      "C2": "as designed"
+    },
+    "maintenance": {
+      "L1": "locked",
+      "L2": "left out",
+      "V1": "locked",
+      "V2": "left out",
+      "C1": "locked",
+      "C2": "left out"
+    },
+    "reversed": {
+      "L1": "left out",
+      "L2": "locked",
+      "V1": "left out",
+      "V2": "locked",
+      "C1": "left out",
+      "C2": "locked"
+    }
+  },
+  "cases": {
+    "service": {
+      "L1": {
+        "state": "as designed",
+        "tip_y_m": -0.0056485724805536,
+        "support_Fy_N": 621.3429728609
+      },
+      "L2": {
+        "state": "as designed",
+        "tip_y_m": -0.0062008255332688,
+        "support_Fy_N": 806.10731932495
+      },
+      "V1": {
+        "state": "as designed",
+        "tip_y_m": -0.0036720819198628,
+        "support_Fy_N": 933.76655358903
+      },
+      "V2": {
+        "state": "as designed",
+        "tip_y_m": -0.0041163838842276,
+        "support_Fy_N": 1141.0564690016
+      },
+      "C1": {
+        "state": "as designed",
+        "tip_y_m": -0.0040255992832638,
+        "support_Fy_N": 810.0
+      },
+      "C2": {
+        "state": "as designed",
+        "tip_y_m": -0.005894627521922,
+        "support_Fy_N": 970.0
+      }
+    },
+    "maintenance": {
+      "L1": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 1800.0
+      },
+      "L2": {
+        "state": "left out",
+        "tip_y_m": -0.01006399820816
+      },
+      "V1": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 1700.0
+      },
+      "V2": {
+        "state": "left out",
+        "tip_y_m": -0.0095847601982472
+      },
+      "C1": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 1650.0
+      },
+      "C2": {
+        "state": "left out",
+        "tip_y_m": -0.010543236218072
+      }
+    },
+    "reversed": {
+      "L1": {
+        "state": "left out",
+        "tip_y_m": -0.0086262841784225
+      },
+      "L2": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 2100.0
+      },
+      "V1": {
+        "state": "left out",
+        "tip_y_m": -0.0081470461685101
+      },
+      "V2": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 2000.0
+      },
+      "C1": {
+        "state": "left out",
+        "tip_y_m": -0.007907427163554
+      },
+      "C2": {
+        "state": "locked",
+        "tip_y_m": 0.0,
+        "support_Fy_N": 2200.0
+      }
+    }
+  }
+}
