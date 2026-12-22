@@ -1,0 +1,50 @@
+# The 1,000-node rack
+
+Open [the generated model](generated/rack.json) as an ordinary model file.
+All geometry, properties and actions are invented. The model contains no
+previous solve. It has 999 members on a header with 24 expansion loops and
+branches with rigid valves and flanges. Alternate loops rise above the header.
+
+The sustained case SUS applies weight and pressure. OPE1 and OPE2 add
+thermal intervals of 160 K and 100 K. They select the elastic modulus at
+180 °C and 120 °C respectively. For each case the weight is already
+resolved into distributed forces and nodal forces and couples. The
+`is_weight` field identifies each such action. Recomputing weight as well
+would count it twice. No case selects an operating condition. The model
+also records OPE1 minus SUS, OPE2 minus SUS and OPE1 minus OPE2. This
+exercise uses the three solved cases. Product combination arithmetic
+belongs to DEL-04-01.
+
+## Run the checks
+
+From the repository root, run the following with a fresh output directory.
+
+```sh
+output=$(mktemp -d)
+python3 -B product/reference/rack/rack_model.py "$output"
+cmp "$output/rack.json" product/reference/rack/generated/rack.json
+python3 -B -m product.reference.rack.check
+```
+
+The last command exports the committed sources. It opens the model in a
+fresh application session and checks every record, identity and hash
+against the generator. It then solves all three cases with the production
+case solver. The test reads each final state from the result rows. It
+requires at least one gap to close, one rest to lift off and one friction
+support to slide. Three separate copies prevent those behaviours one at a
+time. Each copy must still solve, with only its intended observation missing.
+
+To see case counts and warnings directly, use
+`cargo test --locked --release --manifest-path product/Cargo.toml -p swbpipe-app --features native-smoke --test rack -- --nocapture`.
+The checked build also enables assertions. This test establishes the
+model properties. DEL-10-07 measures the application, including the worker
+and the display.
+
+## Source and purpose
+
+The generator carries P-19c from `core/solver/performance_harness/rack/rack_model.py`
+at `a47e75ffc9` and produces the single invented NI-01 model specified in
+PRD §7. The older generator's four profiles belong to the historical
+measurements. To reproduce those, use the generator and its model format
+together at that earlier commit. The separate historical sparse-loop
+memory generator used the earlier profiles. It cannot supply this rack.

@@ -221,6 +221,26 @@ Choices that define the product:
   the difference between no choice and an explicitly empty list. A uniform
   wind pressure and a profile are alternative inputs. Keep the entered
   shape factor, without assuming a pressure or an elevation.
+- Keep an already quantified weight distinct from an ordinary applied
+  force or moment. On a point or distributed action, `is_weight` true
+  carries that meaning. False and absence retain the ordinary action.
+  No setting generates an action or supplies a missing quantity. The
+  load editor belongs to DEL-05-02. Generated weight remains separate.
+- The ordinary static projection carries entered quantities into the
+  existing case solver. It adds no mechanics. In a pressurised study,
+  preserve the member sequence and the indicated wall transfer at each
+  closed end. Keep thermal interval separate from the temperature used
+  to select the modulus. Preserve a bend's two flexibility factors,
+  paired intensifications at the stated start and its physical member
+  identity. Valve and flange centres of gravity use model axes relative
+  to the member's end node. An eccentric weight applied as a load already
+  includes its stated couple.
+- Use the named translation on a support. A one-sided rest specifies
+  the sign of its reaction and a gap the sign of its closing displacement.
+  A bilateral rest constrains only that translation, including on X or Y.
+  A friction restraint identifies its bearing support and a distinct
+  orthogonal translation at the same node. Starting iteration states
+  belong to the solver. They supply no user input or final state.
 - Preserve the material selections used by the earlier solver. A named
   basis identifies one point for each material that uses it. Each point
   has its own identity. This lets different materials share the selection
