@@ -11,10 +11,16 @@
   gap: var(--space-2);
   padding-block: var(--space-4);
 }
-.model-browser .record-attributes pre {
+.model-browser .record-attributes :is(pre,textarea) {
+  display: block;
+  width: 100%;
   margin: var(--space-1) 0;
   white-space: break-spaces;
   background: var(--surface-sunken);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  resize: vertical;
   padding: var(--space-3);
   font: inherit;
   user-select: text;

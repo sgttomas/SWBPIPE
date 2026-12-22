@@ -23,14 +23,22 @@ function fileText(bytes: readonly number[]) {
   }
 }
 
+function AttributeValue({item}: {item: NonNullable<TableRow["kept"]>[number]}) {
+  const text = fileText(item.bytes);
+  // Why: A textarea normalises carriage returns. Keep the exact file text available for copying.
+  if (text.includes("\r")) return <pre role="textbox" aria-readonly="true" aria-label={item.key}
+    tabIndex={0} data-attribute-id={item.id}>{text}</pre>;
+  return <textarea readOnly aria-readonly="true" aria-label={item.key} data-attribute-id={item.id}
+    rows={Math.min(5, text.split("\n").length)} value={text}/>;
+}
+
 function Attributes({row}: Pick<Props,"row">) {
   if (!row.kept?.length) return null;
   return <div className="record-attributes">
     <strong>File attributes · Read only</strong>
     {row.kept.map(item => <div key={item.id}>
       <span>{item.key}</span>
-      <pre role="textbox" aria-readonly="true" aria-label={item.key} tabIndex={0}
-        data-attribute-id={item.id}>{fileText(item.bytes)}</pre>
+      <AttributeValue item={item}/>
       <small>{item.file} · {item.source_record}</small>
     </div>)}
   </div>;
