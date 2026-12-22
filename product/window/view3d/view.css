@@ -148,12 +148,14 @@
   overflow-wrap: anywhere;
 }
 .view-legend .linked-reading {
-  margin-block: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  margin-block: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   background: var(--selection-band);
   border-inline-start: 3px solid var(--selection-bar);
 }
-.linked-reading > span { color: var(--text-secondary); }
+.view-legend .linked-reading .view-reading { margin: 0; }
+.linked-reading strong { display: block; font-size: var(--type-size-caption); }
+.linked-reading output { color: var(--accent-text); }
 .view-legend fieldset {
   min-width: 0;
   border: none;

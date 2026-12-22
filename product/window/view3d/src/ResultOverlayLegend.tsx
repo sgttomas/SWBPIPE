@@ -201,10 +201,10 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
       : current ? "Current revision" : "Earlier revision"}</Readout>
-    {reading && <div className="linked-reading">
-      <strong>{reading.quantity}</strong>
+    {reading && <div className="linked-reading"
+      title={[selected?.id, reading.quantity, reading.component, reading.station, reading.frame].filter(Boolean).join(" · ")}>
       <Readout label="Table reading">{reading.value}</Readout>
-      <span>{[selected?.id, reading.station, reading.component, reading.frame].filter(Boolean).join(" · ")}</span>
+      <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}</strong>
     </div>}
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
