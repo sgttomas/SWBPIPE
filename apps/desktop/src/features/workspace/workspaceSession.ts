@@ -3355,17 +3355,6 @@ export function useWorkspaceSession() {
   // the control that was pressed and said there; the Review panel keeps no line about it.
   async function handleApplyIntent(intent: EditorOperationIntent, ownedOutcome?: { current?: Readonly<OperationOutcome> }): Promise<ApplyOutcome> {
     if (!model || operationRequest.current.busy) return { kind: "busy" };
-    // W-10, O6: an operation that requires preview (a reconnect, a bend
-    // insertion) is never applied without one; route it to batch review.
-    if (operationRequiresPreview(intent?.change?.change_kind)) {
-      const reconnect = intent.change.change_kind === "reconnect_pipe_run";
-      // Repair e (D F4): said after the queueing has returned, and as what it did: R9, on the row (outcomeWords.ts
-      // routedToBatchReview, which names batch review's panel as shown).
-      const queued = await handleQueueOperationBatch({ batch_id: `${reconnect ? "reconnect" : "preview"}-${intentKey(intent)}`, operations: [structuredClone(intent)] });
-      // A queued row's change is one the Review panel lists: its top keeps the line, in the row's words.
-      setOperationMessage(routedToBatchReview(intent.change.change_kind, queued));
-      return { kind: "routed", changeKind: intent.change.change_kind, queued };
-    }
     const revision = modelRevision.current;
     const request = ++operationRequest.current.sequence;
     operationRequest.current.busy = true;
@@ -3670,7 +3659,6 @@ export function useWorkspaceSession() {
     const stamped = stampEditorCommit(built, binding.builder.role);
     if ("refused" in stamped) return editorRefusal(`${binding.builder.name}: ${stamped.refused}`);
     const batch = deepFreeze(structuredClone(stamped.batch));
-    if (binding.form === "commit" && batchRequiresPreview(batch)) return editorRefusal(`Nothing was applied. ${PREVIEW_REQUIRED_REASON(batch)}`);
     const [basisHash, fingerprint] = await Promise.all([computeModelHash(basisModel), canonicalSha256Hex(batch)]);
     if (!stillCurrent()) return editorRefusal(EDITOR_SUPERSEDED);
     if (!basisHash) return editorRefusal("The current model hash is unavailable, so nothing was applied.");
