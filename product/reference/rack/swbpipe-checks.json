@@ -1,0 +1,13 @@
+{
+  "checks": [
+    {
+      "id": "rack",
+      "argv": ["python3", "-B", "product/reference/rack/rack_model.py", "{output}"],
+      "inputs": [
+        "product/reference/rack/rack_model.py",
+        "product/crates/model-records/schemas/records.json"
+      ],
+      "output": "product/reference/rack/generated"
+    }
+  ]
+}
