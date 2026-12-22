@@ -233,13 +233,12 @@ const BASELINE: &[(&str, &str, &str)] = &[
     ("not a reducer", "exact_outside_regions", "33d36abba97a5a421b2b66ade2b47c0627663f4b57bc78257746def35e349f26:33d36abba97a5a421b2b66ade2b47c0627663f4b57bc78257746def35e349f26"),
 ];
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn every_w15c_pf_control_keeps_its_pre_extraction_outcome() {
     let print = std::env::var("RT_A3_2B_PRINT_DIGESTS").is_ok();
     let mut observed = Vec::new();
     for (label, model) in controls() {
-        for route in [Route::Preview, Route::ExactOutsideRegions] {
+        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::ExactOutsideRegions] {
             let route_name = match route { Route::Preview => "preview", Route::ExactOutsideRegions => "exact_outside_regions" };
             let mut digests = Vec::new();
             for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
@@ -260,8 +259,11 @@ fn every_w15c_pf_control_keeps_its_pre_extraction_outcome() {
             println!("    (\"{label}\", \"{route}\", \"{digest}\"),");
         }
     }
-    assert_eq!(observed.len(), BASELINE.len(), "control count");
-    for ((label, route, digest), (b_label, b_route, b_digest)) in observed.iter().zip(BASELINE) {
+    let expected: Vec<_> = BASELINE.iter()
+        .filter(|(_, route, _)| cfg!(swbpipe_replay) || *route == "exact_outside_regions").collect();
+    assert_eq!(expected.len(), if cfg!(swbpipe_replay) { 46 } else { 23 });
+    assert_eq!(observed.len(), expected.len(), "control count");
+    for ((label, route, digest), (b_label, b_route, b_digest)) in observed.iter().zip(expected) {
         assert_eq!((label, route), (b_label, b_route));
         assert_eq!(digest, b_digest, "{label} {route}: the extracted W-15c method changed an observable outcome");
     }

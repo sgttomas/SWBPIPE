@@ -198,12 +198,17 @@ fn refused_by(document: &Value, code: &str, what: &str) {
 /// An inclined hanger has the reach of every skewed restraint (DEL-04-03 skew-restraints
 /// §2.2): refused on a document with a pressure contract, in a model with a nonlinear
 /// support, and under force scaling, by the existing skew codes.
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
     let inclined = case(&reference, "DA-INCLINED");
     refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined, exact route");
+    #[cfg(swbpipe_replay)]
+    inclined_hanger_preview_refusals(inclined);
+}
+
+#[cfg(swbpipe_replay)]
+fn inclined_hanger_preview_refusals(inclined: Value) {
     let mut nonlinear = case_document(&inclined, Route::PressureFree);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
         "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
@@ -221,12 +226,17 @@ fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
 
 /// An inclined constant-effort hanger (DA-CE, along (3, 0, 4)/5) is a skewed record and is
 /// refused where every skewed restraint is, by the same codes as an inclined spring hanger.
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_inclined_constant_effort_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
     let inclined = case(&reference, "DA-CE");
     refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined constant effort, exact route");
+    #[cfg(swbpipe_replay)]
+    inclined_constant_effort_preview_refusals(inclined);
+}
+
+#[cfg(swbpipe_replay)]
+fn inclined_constant_effort_preview_refusals(inclined: Value) {
     let mut nonlinear = case_document(&inclined, Route::PressureFree);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
         "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
@@ -354,7 +364,6 @@ fn same_rows(unit: &Value, scaled: &Value, what: &str) {
 /// The load acts along the line the stiffness is built along: (a)'s along-direction row
 /// and N3's displacements, which follow both, are the reference's. (b) is also authored
 /// as {0, 0, -5e-324}, a subnormal axis-aligned direction, which is exactly -Z.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_direction_at_any_scale_solves_as_its_unit_direction() {
     let reference = directed();
@@ -365,6 +374,7 @@ fn a_direction_at_any_scale_solves_as_its_unit_direction() {
             directions.push(("subnormal", json!({"x": 0.0, "y": 0.0, "z": -5e-324})));
         }
         for &route in routes {
+            if !cfg!(swbpipe_replay) && matches!(route, Route::PressureFree) { continue; }
             for mode in MODES {
                 let unit = solved(&case_document(&case, route), mode, &format!("{id} unit {route:?} {mode:?}"));
                 for (label, direction) in &directions {
@@ -430,7 +440,6 @@ fn a_directed_constant_effort_row_on_the_exact_route_states_its_direction() {
 /// pressure-free route (and the axis-aligned case on the exact route as well). Before the
 /// along-direction row of a skewed constant-effort hanger was published, DA-CE was refused
 /// here by `ALONG_DIRECTION_MISSING` although its rows matched the reference.
-#[cfg(swbpipe_replay)]
 #[test]
 fn every_directed_result_is_accepted_by_the_model_bound_reader() {
     let reference = directed();
@@ -438,7 +447,7 @@ fn every_directed_result_is_accepted_by_the_model_bound_reader() {
         let case = case(&reference, id);
         let inclined = case["hanger"]["unit_direction"].as_array().unwrap().iter().filter(|c| c.as_f64().unwrap() != 0.0).count() > 1;
         for scale in [1.0, 1.0e-160, 1.0e-200] {
-            for route in [Route::PressureFree, Route::Exact] {
+            for route in [#[cfg(swbpipe_replay)] Route::PressureFree, Route::Exact] {
                 if inclined && matches!(route, Route::Exact) {
                     continue; // an inclined hanger is refused on the exact route (LIM-054)
                 }

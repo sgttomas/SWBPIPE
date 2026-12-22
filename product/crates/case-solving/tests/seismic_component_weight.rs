@@ -403,12 +403,11 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
 /// fixed-ended model. The package's self-weight reference cases are not
 /// solved here, and its controls and limits are read as controls
 /// ([`the_product_disagrees_with_every_control`]).
-#[cfg(swbpipe_replay)]
 #[test]
 fn every_seismic_reference_case_is_reproduced() {
     let mut worst = 0usize;
     let mut compared = std::collections::BTreeSet::new();
-    for route in [Route::Pf, Route::Ex] {
+    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
         for model in [Model::Cant, Model::Fixed] {
             for mode in MODES {
                 for (id, out, _) in solve_all(route, model, mode) {
@@ -426,7 +425,11 @@ fn every_seismic_reference_case_is_reproduced() {
     assert!(worst > 0);
     let package: std::collections::BTreeSet<String> = refs()["cases"].as_array().unwrap().iter()
         .filter(|c| c["role"] == "reference" && c["load_kind"] == "seismic")
+        .filter(|c| cfg!(swbpipe_replay) || c["route"] == "EX")
         .map(|c| c["id"].as_str().unwrap().to_string()).collect();
+    #[cfg(not(swbpipe_replay))]
+    assert_eq!(compared.len(), 16);
+    #[cfg(swbpipe_replay)]
     assert_eq!(compared.len(), 32);
     assert_eq!(compared, package, "every seismic reference case of the package is compared");
 }
@@ -471,10 +474,9 @@ fn the_product_disagrees_with_every_control() {
 /// A zero g-factor keeps the replacement: entering k_x = 0 beside k_y gives
 /// exactly the SEISMIC-Y reference (BC carries no x load and C an x force of
 /// zero), not a member load.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_zero_g_factor_keeps_the_component_replacement() {
-    for route in [Route::Pf, Route::Ex] {
+    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-Y", route_tag(route));
         let mut case = case_of(reference(&id), "case:zero-x");
         case["equivalent_static"]["seismic"]["g_factor_x"] = qv(0.0, "1");
@@ -542,10 +544,9 @@ fn a_mapping_conflict_is_refused_by_name() {
 /// on BC does not block the case while the valve replaces BC; with the
 /// valve's weight entered as zero, BC keeps its distributed load by
 /// fallback, and the same missing density blocks the case by name.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_replaced_member_s_mass_is_not_read_and_a_fallback_member_s_is() {
-    for route in [Route::Pf, Route::Ex] {
+    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
         let without_density = |components: Components| {
             let mut wire = document(route, Model::Cant, components, vec![case_of(reference(&id), "case:s")]);
@@ -1283,17 +1284,14 @@ fn a_condition_s_added_weight_is_named_on_the_pressure_free_route() {
     }
 }
 
-/// The condition finding names only what the lowering appended (first
-/// reviewer of PR 536, finding 4): the added-weight primitive the operating
-/// condition resolves to (read from the condition preview), copied into the
-/// seismic case as an authored load with the condition's use removed, is an
-/// entered weight load, though its id and provenance are the resolution's.
-/// On both routes (the exact route admits no operating condition, so the copy
-/// is the only way such a load reaches it), both solver modes and the model
-/// checks.
+fn copied_weight() -> Value {
+    json!({"category":"weight", "target":{"type":"element","pipe":"CD"},
+        "direction":"global_z", "magnitude":qv(-50.0, "N/m"), "dimension":"force_per_length",
+        "provenance":r#"{"condition_set":"cs:insulated","method":"operating_condition_set_v1","quantity":"added_weight"}"#})
+}
+
 #[cfg(swbpipe_replay)]
-#[test]
-fn a_copied_condition_weight_is_an_entered_weight_load() {
+fn generated_weight() -> Value {
     let pf = "SCW-CANT-PF-SEISMIC-XYZ";
     let case_id = format!("case:{pf}");
     let mut case = case_of(reference(pf), &case_id);
@@ -1311,7 +1309,27 @@ fn a_copied_condition_weight_is_an_entered_weight_load() {
     let copy = resolved[0].clone();
     let load = format!("load:condition-added-weight:{}:{case_id}:2:CD", case_id.len());
     assert_eq!(copy["id"], load.as_str());
-    for route in [Route::Pf, Route::Ex] {
+    let mut entered = copied_weight();
+    entered["id"] = json!(load);
+    assert_eq!(copy, entered);
+    copy
+}
+
+/// The condition finding names only what the lowering appended (first
+/// reviewer of PR 536, finding 4): the added-weight primitive the operating
+/// condition resolves to (read from the condition preview), copied into the
+/// seismic case as an authored load with the condition's use removed, is an
+/// entered weight load, though its id and provenance are the resolution's.
+/// On both routes (the exact route admits no operating condition, so the copy
+/// is the only way such a load reaches it), both solver modes and the model
+/// checks.
+#[test]
+fn a_copied_condition_weight_is_an_entered_weight_load() {
+    #[cfg(swbpipe_replay)]
+    let copy = generated_weight();
+    #[cfg(not(swbpipe_replay))]
+    let copy = copied_weight();
+    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
         let case_id = format!("case:{id}");
         let mut case = case_of(reference(&id), &case_id);
@@ -1398,11 +1416,10 @@ fn an_override_supplies_no_gravity_for_the_comparison() {
 /// naming its own valve loads and 9.80665 m/s^2 only; carrying none, it has
 /// one naming the document's valve loads and 9.79 m/s^2. Both routes, both
 /// solver modes; the model checks raise the same finding, field for field.
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_case_s_own_component_weights_take_precedence_over_the_document_s() {
     let valve_ids = |loads: &[Value]| loads.iter().filter(|l| is_component_weight(l)).map(|l| json!(l["id"])).collect::<Vec<_>>();
-    for route in [Route::Pf, Route::Ex] {
+    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ-G10", route_tag(route));
         let case_id = format!("case:{id}");
         let alone = document(route, Model::Cant, ONE_MAPPED, vec![case_of(reference(&id), &case_id)]);

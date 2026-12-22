@@ -373,11 +373,10 @@ fn tip_loads(reference: &Value) -> Vec<Value> {
 /// The frozen rigid-link scales: s = 1, 1/4 and every decade from 1e3 to 1e8.
 const R_SCALES: [&str; 8] = ["1", "1_4", "1000", "10000", "100000", "1000000", "10000000", "100000000"];
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn w15_r_rigid_link_euler_bernoulli_both_routes() {
     for s in R_SCALES {
-        for route in [Route::Preview, Route::Exact] {
+        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::Exact] {
             run(&format!("W15-R-S{s}-EB"), route, |r| Authoring { loads: tip_loads(r), ..Default::default() });
         }
     }

@@ -15,11 +15,10 @@ use serde_json::json;
 /// W15C-R: the body member reversed (B → A), the reducer at A. Under option A the
 /// offset is still (0, −50, 0) mm from A, and the case solves as W15C-P.
 /// W15C-O: the reducer at B. Under option A the offset is (0, +50, 0) mm from B.
-#[cfg(swbpipe_replay)]
 #[test]
 fn option_a_convention_rows_solve_as_the_axial_step() {
     for id in ["W15C-R-S1000-EB", "W15C-O-S1000-EB"] {
-        for route in [Route::Preview, Route::Exact] {
+        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::Exact] {
             run(id, route, |r| Authoring { loads: tip_force(r), ..Default::default() });
         }
     }

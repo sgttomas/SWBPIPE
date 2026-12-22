@@ -726,11 +726,12 @@ fn f1b_w2_lef_large_analogue_scales_by_exact_powers_of_two() {
 /// `f1b_range_refusal_controls.rs`. The legacy pressure-thrust check, reachable
 /// through a zero-valued legacy pressure primitive until U3 refused such
 /// primitives before any solve, was removed with the legacy computation.)
-#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
     let evaluation = "Evaluation(Range(\"arithmetic outside normal range\"))";
+    #[cfg(swbpipe_replay)]
     let overflow = "Evaluation(Range(\"product overflow or underflow\"))";
+    #[cfg(swbpipe_replay)]
     let zero_term = exact_zero(
         None,
         vec![
@@ -739,6 +740,7 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         ],
     );
     let cases: Vec<(&str, Value, &[PreviewSolverMode], &str, &str, i32)> = vec![
+        #[cfg(swbpipe_replay)]
         (
             "uniform_element_load",
             cantilever_family("uniform_element_load", pow2(-1000)),
@@ -747,6 +749,7 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             evaluation,
             516,
         ),
+        #[cfg(swbpipe_replay)]
         (
             "thermal_or_eigen_load",
             cantilever_family("thermal_or_eigen_load", pow2(-1000)),
@@ -755,6 +758,7 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             evaluation,
             516,
         ),
+        #[cfg(swbpipe_replay)]
         (
             "constant_effort_support",
             cantilever_family("constant_effort_support", pow2(-1000)),
@@ -773,6 +777,7 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         ),
         // Re-derived (one row, both modes) after T4-U1 formed the arc angle without libm: the
         // old sparse row (2^-900, b 454) depended on the platform atan2's last bit (T4-RV24).
+        #[cfg(swbpipe_replay)]
         (
             "curved_bend_macro_element",
             curved_bend(pow2(-940)),
@@ -781,6 +786,7 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
             overflow,
             474,
         ),
+        #[cfg(swbpipe_replay)]
         (
             "zero_nodal_load_term",
             zero_term,
@@ -803,10 +809,14 @@ fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
         );
     }
     let twins = [
+        #[cfg(swbpipe_replay)]
         cantilever_family("uniform_element_load", 1.0),
+        #[cfg(swbpipe_replay)]
         cantilever_family("thermal_or_eigen_load", 1.0),
+        #[cfg(swbpipe_replay)]
         cantilever_family("constant_effort_support", 1.0),
         exact_pressure(1.0e6, (0.2, 0.01), (2.0e11, 0.3)),
+        #[cfg(swbpipe_replay)]
         curved_bend(1.0),
     ];
     for twin in twins {

@@ -572,7 +572,6 @@ fn the_preview_refuses_as_the_solve_does() {
 const PARITY_PATH: &str = "../../../fixtures/operating_conditions/preview_parity.json";
 const PARITY: &str = include_str!("../../../../fixtures/operating_conditions/preview_parity.json");
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_preview_checks_the_model_namespace_and_resolves_valid_no_ops() {
     let mut controls = Vec::new();
@@ -599,7 +598,7 @@ fn the_preview_checks_the_model_namespace_and_resolves_valid_no_ops() {
         }
         assert_eq!(d, before);
     }
-    for mut d in [document(), serde_json::from_str::<Value>(EXACT).unwrap()["model"].take()] {
+    for mut d in [#[cfg(swbpipe_replay)] document(), serde_json::from_str::<Value>(EXACT).unwrap()["model"].take()] {
         d["schema_version"] = json!(MODEL_SCHEMA_VERSION);
         for case in d["load_cases"].as_array_mut().unwrap() {
             case.as_object_mut().unwrap().remove("condition_use");

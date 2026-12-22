@@ -242,11 +242,10 @@ fn family_scale(name: &str) -> f64 {
     scale
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn v5_three_axis_static_seismic_on_both_routes() {
     let refs = v5();
-    for exact in [false, true] {
+    for exact in [#[cfg(swbpipe_replay)] false, true] {
         let wire = v5_model(exact, v5_combinations());
         for mode in MODES {
             let what = format!("V-5 exact={exact} {mode:?}");
@@ -921,10 +920,9 @@ fn overflow_model(exact: bool, combinations: Value) -> Value {
 /// that row, or its whole support group, as "load-case algebra refused", and every
 /// other result publishes. Before the fix the norm published as an infinity and the
 /// whole solve was refused.
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_overflowing_unsigned_magnitude_is_withheld_and_the_rest_publishes() {
-    for exact in [false, true] {
+    for exact in [#[cfg(swbpipe_replay)] false, true] {
         for mode in MODES {
             let what = format!("exact={exact} {mode:?}");
             // The tip displacement components of B, in the published unit.

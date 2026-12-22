@@ -415,7 +415,6 @@ fn a_spring_on_the_groups_dof_leaves_the_shoe_sticking() {
 /// pressure-free route the sparse mode refuses at +3 and the dense mode at +4 and +5. A refusal is
 /// allowed exactly there, as a cycle with no rows; at -1 to +7 elsewhere, and at P -/+ 50, every
 /// start publishes the state above, on both routes and in both modes.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     let k_b = 3.0 * 2.0e11 * std::f64::consts::PI / 64.0 * (0.12f64.powi(4) - 0.10f64.powi(4));
@@ -434,7 +433,7 @@ fn a_spring_carrying_force_beside_the_group_is_part_of_the_structure() {
     };
     for (load, gap_force, at_tie) in loads {
         let u = ((load - 3000.0) / (k_b + 1000.0)).min(0.001);
-        for exact in [true, false] {
+        for exact in [true, #[cfg(swbpipe_replay)] false] {
             for (gap0, shoe0) in STARTS {
                 let supports = vec![
                     spring("UY", 1000.0, false),
@@ -500,11 +499,10 @@ fn one(envelope: &Value, case: &str, kind: &str, entity: &str, component: Option
 /// in both modes: the status, the number of result rows, and every support, nonlinear-support and
 /// nodal-displacement row with its value bit for bit. (The whole replies were compared byte for
 /// byte, head against main, when this was captured; a whole-reply fixture would be 3 to 4 MB.)
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_lone_shoe_beside_a_stiff_stub_publishes_as_main_does() {
     let expected: Value = review_model("lone_shoe_beside_stiff_stub_main_rows.json");
-    for route in ["pf", "exact"] {
+    for route in [#[cfg(swbpipe_replay)] "pf", "exact"] {
         let doc = review_model(&format!("lone_shoe_beside_stiff_stub_{route}.json"));
         for (mode, name) in [(PreviewSolverMode::SparseInteractive, "sparse_interactive"), (PreviewSolverMode::DenseScrutiny, "dense_scrutiny")] {
             let at = format!("{route}/{name}");
@@ -701,11 +699,10 @@ fn a_shared_degree_of_freedom_keeps_the_case_short_of_checks_passed() {
 /// combination of the two, as entered and with the subtrahend held at the minuend's final support
 /// state; both routes, both modes. Every shares warning in the reply names exactly its holders, the
 /// node and its case, and none names a combination.
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_shares_warning_names_its_case_node_and_holders_never_a_combination() {
     let shoe = |id: &str| nonlinear(id, json!({"behavior": "friction", "dof": "UY", "initial_state": "sticking", "friction_coefficient": q(0.3, "1"), "normal_reaction": q(1000.0, "N")}));
-    for exact in [true, false] {
+    for exact in [true, #[cfg(swbpipe_replay)] false] {
         // The second case's load is one of the first's (as a held combination's sustained part must be).
         let mut doc = document(exact, 1.0, 0.12, 0.01, 0.25, vec![shoe("f1"), shoe("f2")], &[("global_y", 100.0), ("global_y", -60.0)]);
         let mut second = doc["model"]["load_cases"][0].clone();
@@ -847,7 +844,6 @@ fn a_grouped_shoe_on_a_normal_derived_beside_a_stiff_stub_settles_within_a_milli
 /// Publishing the gap's row on the pressure-free route is a later change, which opens
 /// the contract with the result's reader; that change makes this test fail, and changes
 /// it with its reason.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pressure_free_route() {
     let (length, od, wall, clearance, up) = (2.0_f64, 0.12_f64, 0.01_f64, 0.001, 3700.0);
@@ -859,7 +855,7 @@ fn a_group_member_whose_record_also_restrains_a_spring_dof_is_withheld_on_the_pr
     mixed["restraints"] = json!(["UZ"]);
     let spring = json!({"id": "support:k", "node": "node:S", "family": "spring", "restraints": [], "stiffness": {"dof": "UZ", "value": q(92000.0, "N/m")}, "provenance": PROV});
     let supports = vec![mixed, gap("lower", "negative_displacement", "inactive"), spring];
-    for exact in [false, true] {
+    for exact in [#[cfg(swbpipe_replay)] false, true] {
         let doc = document(exact, length, od, wall, 0.3, supports.clone(), &[("global_y", up), ("global_z", -6100.0)]);
         for mode in MODES {
             let at = format!("{} {mode:?}", if exact { "exact" } else { "pressure-free" });

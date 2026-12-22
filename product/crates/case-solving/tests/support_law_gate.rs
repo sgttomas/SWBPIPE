@@ -89,11 +89,11 @@ const COMMITTED: &[&str] = &[
 /// sparse loop does not converge): the gate is not reached there and adds nothing.
 const REFUSED_BEFORE_THE_GATE: &[(&str, PreviewSolverMode)] = &[("product/reference/validation/references/rt_a3_s6/requests/ls1_a1.json", PreviewSolverMode::SparseInteractive)];
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn committed_nonlinear_documents_publish_untouched() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut published = 0;
+    let mut exact = 0;
     for file in COMMITTED {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         let mut request: Value = serde_json::from_str(&text).unwrap();
@@ -102,6 +102,11 @@ fn committed_nonlinear_documents_publish_untouched() {
         }
         let mut document = json!({"model": request["model"].clone(), "materials": request.get("materials").cloned().unwrap_or(json!([]))});
         document["model"]["schema_version"] = json!(MODEL_SCHEMA_VERSION);
+        if document["model"]["pressure_contract"].is_object() {
+            exact += 1;
+        } else if !cfg!(swbpipe_replay) {
+            continue;
+        }
         for mode in MODES {
             let envelope = solve(&document, mode);
             assert!(law_codes(&envelope).is_empty(), "{file} [{mode:?}]: {:?}", law_codes(&envelope));
@@ -115,6 +120,10 @@ fn committed_nonlinear_documents_publish_untouched() {
             published += 1;
         }
     }
+    assert_eq!(exact, 13);
+    #[cfg(not(swbpipe_replay))]
+    assert_eq!(published, 2 * exact - REFUSED_BEFORE_THE_GATE.len());
+    #[cfg(swbpipe_replay)]
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
 

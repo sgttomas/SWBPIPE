@@ -298,8 +298,7 @@ fn every_condition_set_document_code_refuses_at_the_solve() {
 }
 
 #[cfg(swbpipe_replay)]
-#[test]
-fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_null_is_not_absence() {
+fn pressure_free_condition_refusals() {
     // S2 resolves temperature, added weight and wind exposure on the pressure-free
     // route (`model_document_0_9_0_s2.rs`); contents density and a pressure use stay
     // refused by name there, and S1's blanket code is gone from the solve.
@@ -312,6 +311,12 @@ fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_n
     for found in [&contents, &pressure] {
         assert!(!found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"), "{found:?}");
     }
+}
+
+#[test]
+fn the_interim_condition_uses_are_refused_by_name_on_both_routes_and_a_present_null_is_not_absence() {
+    #[cfg(swbpipe_replay)]
+    pressure_free_condition_refusals();
     let mut exact = with_unused_members(exact_model());
     exact["load_cases"][0]["condition_use"] = json!({"temperature": "OPE1"});
     let found = refused(&exact);

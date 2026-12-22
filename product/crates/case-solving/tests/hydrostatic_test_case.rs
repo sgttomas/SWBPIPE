@@ -760,11 +760,8 @@ fn two_span_held() -> Value {
     model
 }
 
-/// The three refusal scenarios of the package, each by name with no result,
-/// and the remaining named refusals of REQ-011 and REQ-014.
 #[cfg(swbpipe_replay)]
-#[test]
-fn each_refusal_is_raised_by_name_with_no_result() {
+fn pressure_free_test_refusal() {
     // REFUSE-TEST-ON-PRESSURE-FREE-ROUTE.
     let mut pressure_free = two_span_held();
     pressure_free.as_object_mut().unwrap().remove("pressure_contract");
@@ -778,6 +775,14 @@ fn each_refusal_is_raised_by_name_with_no_result() {
     pressure_free["materials"] = json!([{"id": "material:ht", "elastic_modulus": qv(input("E"), "Pa"),
         "shear_modulus": qv(input("E") / (2.0 * (1.0 + input("nu"))), "Pa"), "provenance": PROV}]);
     refused(&pressure_free, "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "REFUSE-TEST-ON-PRESSURE-FREE-ROUTE");
+}
+
+/// The three refusal scenarios of the package, each by name with no result,
+/// and the remaining named refusals of REQ-011 and REQ-014.
+#[test]
+fn each_refusal_is_raised_by_name_with_no_result() {
+    #[cfg(swbpipe_replay)]
+    pressure_free_test_refusal();
 
     // REFUSE-HELD-DUPLICATE-ON-ONE-DOF.
     let mut duplicate = two_span_held();

@@ -411,13 +411,17 @@ fn nozzle_movement_and_thermal_together_on_the_pressure_free_route() {
 /// PF against EX `boundary_motion` for the same model and motion, in both
 /// modes. EX is held to the same oracle first; parity then compares the two
 /// routes' published rows directly.
-#[cfg(swbpipe_replay)]
 #[test]
 fn route_parity_with_exact_boundary_motion() {
     for id in [MOTION, THERMAL, BOTH] {
+        #[cfg(swbpipe_replay)]
         let reference = case_ref(id);
+        #[cfg(swbpipe_replay)]
         let pf = oracle_case(id, Route::Preview);
         let ex = oracle_case(id, Route::Exact);
+        #[cfg(not(swbpipe_replay))]
+        assert_eq!(ex.len(), MODES.len());
+        #[cfg(swbpipe_replay)]
         for (k, mode) in MODES.iter().enumerate() {
             let (n, rel, zero) = compare_with(&pf[k], &reference, ("load_case", CASE), &format!("{id} parity {}", mode.as_str()),
                 |r| observed(&ex[k], ("load_case", CASE), r));

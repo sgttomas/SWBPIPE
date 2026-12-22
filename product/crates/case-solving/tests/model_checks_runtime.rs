@@ -393,10 +393,10 @@ fn a_skewed_restraint_counts_in_the_checks_as_in_the_solve() {
 
 /// The three steps the checks once restated or omitted: each refusal or
 /// warning the solve raises before formation is a finding of the checks.
-#[cfg(swbpipe_replay)]
 #[test]
 fn partial_spans_eccentric_offsets_and_junction_closures_are_found_before_formation() {
     let codes = |wire: &Value| checked(wire).iter().map(|d| d["code"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    #[cfg(swbpipe_replay)]
     assert!(codes(&timoshenko_wind_and_seismic(true)).contains(&"PF_TIMOSHENKO_PARTIAL_SPAN_UNSUPPORTED".to_string()));
     assert!(codes(&eccentric_offset_on_a_valve()).contains(&"RIGID_COMPONENT_ECCENTRIC_OFFSET_INVALID".to_string()));
     let cases = solve_input_cases();

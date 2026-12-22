@@ -303,7 +303,6 @@ fn axis_aligned_twins_are_byte_identical() {
 }
 
 /// Each §2.2 code of S-K1, named on its object, with the whole document withheld.
-#[cfg(swbpipe_replay)]
 #[test]
 fn s_k1_refusals_are_named() {
     let refused = |doc: &Value, code: &str, what: &str| {
@@ -315,9 +314,13 @@ fn s_k1_refusals_are_named() {
     };
     let ly = [0.0, -1024.0, 0.0];
     // Item 8 (P_R4_redundant) and item 7 (every P_K2_* case).
+    #[cfg(swbpipe_replay)]
     let reference = product_case("P_R4_redundant");
+    #[cfg(swbpipe_replay)]
     assert_eq!(reference["expect"]["code"], "SUPPORT_CONSTRAINT_REDUNDANT");
+    #[cfg(swbpipe_replay)]
     refused(&document(&[axis("ux_B", "UX"), axis("uy_B", "UY"), stop("stop_B", [3.0, 4.0, 0.0])], ly), "SUPPORT_CONSTRAINT_REDUNDANT", "P_R4_redundant");
+    #[cfg(swbpipe_replay)]
     for (name, a, b) in [
         ("P_K2_two_stops_3d", [3.0, 4.0, 0.0], [0.0, 3.0, 4.0]),
         ("P_K2_orthogonal_pair", [3.0, 4.0, 0.0], [-4.0, 3.0, 0.0]),
@@ -339,6 +342,12 @@ fn s_k1_refusals_are_named() {
     for mode in MODES {
         assert!(!codes(&run(&guide, mode)).iter().any(|c| c == "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED"), "{mode:?}: one code per object");
     }
+    #[cfg(swbpipe_replay)]
+    pressure_free_motion_refusals(ly, refused);
+}
+
+#[cfg(swbpipe_replay)]
+fn pressure_free_motion_refusals(ly: [f64; 3], refused: impl Fn(&Value, &str, &str)) {
     // Item 3: any nonlinear support in the model.
     let mut nonlinear = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "gap_B", "node": "B", "family": "nonlinear", "restraints": [], "provenance": PROV,
