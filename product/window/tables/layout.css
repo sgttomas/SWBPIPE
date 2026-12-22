@@ -60,7 +60,23 @@
   z-index: 1;
   font-weight: var(--type-weight-medium);
 }
-.run-grid tbody th { font-weight: var(--type-weight-medium); }
+.run-grid thead th:first-child { left: 0; z-index: 2; }
+.run-grid tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-panel);
+  font-weight: var(--type-weight-medium);
+}
+.run-grid tbody tr:nth-child(even) th { background: var(--surface-rowAlt); }
+.run-grid tbody tr[aria-selected=true] th { background: var(--selection-band); }
+.run-grid th .record-link {
+  display: block;
+  max-width: min(16ch, 18vw);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .run-grid td.numeric { text-align: end; }
 .run-grid tbody tr { cursor: pointer; }
 .run-grid tbody tr:nth-child(even) { background: var(--surface-rowAlt); }

@@ -91,7 +91,9 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
   }
   function link(row: Row, kind: string, id: string, label = id) {
     if (!id || id === "—") return label;
-    return <button type="button" className="record-link" aria-label={"Select " + kind.replaceAll("_"," ") + " " + id + " on " + row.id}
+    const place = row.id===id ? " in layout" : " on " + row.id;
+    return <button type="button" className="record-link" title={label}
+      aria-label={"Select " + kind.replaceAll("_"," ") + " " + id + place}
       aria-pressed={selected?.kind === kind && selected.id === id}
       onClick={event => {event.stopPropagation(); choose({kind, id});}}>{label}</button>;
   }
@@ -147,10 +149,15 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
     const bottom = clip.top + viewport.clientHeight;
     if (bounds.top < top) viewport.scrollTop -= top - bounds.top;
     else if (bounds.bottom > bottom) viewport.scrollTop += bounds.bottom - bottom;
-    const target = row.querySelector(".record-link[aria-pressed=true]") ?? row.cells[0];
+    const target = row.querySelector("td .record-link[aria-pressed=true]");
+    if (!target) {
+      viewport.scrollLeft = 0;
+      return;
+    }
     const {left, right} = target.getBoundingClientRect();
+    const start = row.cells[0].getBoundingClientRect().right;
     const end = clip.left + viewport.clientWidth;
-    if (left < clip.left) viewport.scrollLeft -= clip.left - left;
+    if (left < start) viewport.scrollLeft -= start - left;
     else if (right > end) viewport.scrollLeft += right - end;
   }, [location, selected]);
   return <div className="layout-browser">
@@ -174,7 +181,7 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
               data-carried={traced?.rows.includes(row.id)}
               onClick={()=>choose(row)}
               onKeyDown={event=>navigate(event,row)}>
-              <th scope="row">{row.id}</th>
+              <th scope="row">{link(row,row.kind,row.id)}</th>
               <td>{title}</td><td>{link(row,"node",start)}</td><td>{link(row,"node",end)}</td><td>{label}</td>
               {delta.map((n,i)=><td className="numeric" key={i}>{n}</td>)}
               <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].map(
