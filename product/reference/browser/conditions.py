@@ -32,8 +32,7 @@ def observer(product, target):
                       "    observed_conditions::after(&model, boundary, &diagnostics, split);"])
     try:
         shutil.copyfile(HERE / "lowering.rs", helper)
-        # Why: A unit test selects the historical route. A separate integration target links
-        # the ordinary library, with the same observations at the point each plan is applied.
+        # Why: Only the integration target links the ordinary solver. The unit test enables replay.
         source.write_text(before.replace(marker, call) + "\npub mod observed_conditions;\n")
         probe.parent.mkdir(exist_ok=True)
         probe.write_text("mod observed_conditions { #[test] fn actual_case_inputs() { "

@@ -318,8 +318,7 @@ class NativeAnswers(unittest.TestCase):
                 wrong[key]["sha256"] = "0" * 64
                 with self.assertRaisesRegex(ValueError, "hash or form changed"):
                     compare_document(call, texts, wrong)
-            # A stale earlier answer on a changed control, and one wrong
-            # diagnostic on an unaffected input, must fail independently.
+            # Why: Checking only unchanged controls would let an earlier reply mask a stale preview.
             def stale(name, **args):
                 if name == "preview_condition_source":
                     return {"Ok": model["preview"]}
