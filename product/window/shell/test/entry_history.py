@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from fnmatch import fnmatchcase
 from io import StringIO
 from pathlib import Path
+import json
 import posixpath
 import re
 import subprocess
@@ -244,6 +245,101 @@ def preview_consumers(root, head, paths):
     locate("bend-authoring/BendAuthoringForms.tsx", "entry/controls.js", "<Commit", "insert_bend_at_corner")
 
 
+def history_cycles(steps):
+    """Find a person's identical change, undone then restored in two successive revisions."""
+    states = defaultdict(list)
+    click = None
+    for row in steps:
+        if "click" in row:
+            click = row["click"]
+        call = row.get("call", {})
+        if call.get("tool") != "read_history" or call.get("via") != "engine":
+            continue
+        fields = row["toolCheck"]["fields"]
+        model = fields["model"]
+        if model != call["arguments"]["expected"]["model"]:
+            raise ValueError("History read at another revision in " + row["id"])
+        for key, operation in fields.items():
+            if not key.endswith(".operation"):
+                continue
+            prefix, _, entry = key.partition(".changes.")
+            target = fields.get(key.removesuffix("operation") + "target")
+            number = fields.get(prefix + ".step")
+            if not target or number != int(prefix.split(".")[1]) + 1 or fields.get(prefix + ".author") != "person":
+                raise ValueError("Unbound operation in " + row["id"])
+            states[(number, entry, operation, target)].append((model, fields[prefix + ".applied"], click))
+    for (_, _, operation, target), records in states.items():
+        for (revision, applied, button), undo, redo in zip(records, records[1:], records[2:]):
+            if (button and button not in {"Undo", "Redo"} and applied is True and
+                    undo == (revision + 1, False, "Undo") and redo == (revision + 2, True, "Redo")):
+                yield operation, target, button
+
+
+def caller_steps(root, head, files, sources, carried):
+    """Read actual earlier operation literals and bind each to window history assertions."""
+    from product.checks.operation_transfer import original_kinds
+
+    names, _ = original_kinds(root)
+    folder = "product/checks/real-window/steps/"
+    pieces = ("DEL-10-02", "DEL-10-03", "DEL-10-04", "DEL-10-08")
+    plans = {path: files[path][2] for path in files if path.startswith(tuple(folder + p + "/" for p in pieces))
+             and path.endswith(".json")}
+    blobs = changeset._blobs(root, set(plans.values()))
+    scripts = {path: json.loads(blobs[oid])["steps"] for path, oid in plans.items()}
+    for piece in pieces:
+        actions = {step.get("click") for path, steps in scripts.items() if path.startswith(folder + piece + "/")
+                   for step in steps}
+        if "Undo" not in actions:
+            raise ValueError(f"Missing earlier window undo for {piece}")
+    trials = {Path(path).stem: list(history_cycles(steps)) for path, steps in scripts.items()
+              if path.startswith(folder + "DEL-10-08/")}
+    by_kind = defaultdict(list)
+    for name, cycles in trials.items():
+        for kind, target, button in cycles:
+            by_kind[kind].append((name, button, target))
+    missing = []
+    for path in sorted(carried):
+        if ".test." in path or path not in sources:
+            continue
+        members = set(re.findall(r"""["']([a-z_]+)["']""", sources[path])) & names
+        for kind in sorted(members):
+            if not by_kind[kind]:
+                missing.append(f"{path} {kind}")
+            else:
+                print(f"Earlier operation {path} {kind} -> {by_kind[kind]}")
+    # Why: Several callers use the same kind. Exercising only the first would miss an entire form.
+    required = {
+        "geometry-reconnect": ["Commit Reconnect pipe"],
+        "geometry-bends": ["Commit Insert bend at corner", "Update bend realization"],
+        "geometry-split-transform": ["Split pipe", "Split into equal parts", "Transform run"],
+        "geometry-bulk": ["Apply bulk change"],
+        "conditions": ["Create condition set", "Apply condition use", "Assign condition set"],
+        "conditions-records": ["Create line", "Apply tags", "Apply notes", "Use with this model"],
+        "conditions-weight": ["Create self-weight case", "Update self-weight"],
+        "conditions-wind": ["Apply wind exposure"],
+        "parts-supports": ["Create boundary", "Create support", "Apply support configuration"],
+        "parts-components": ["Insert component"],
+        "parts-material": ["Apply pressure profile", "Create exact material", "Add temperature point", "Apply expansion law"],
+        "parts-pressure": ["Add pressure region"],
+        "parts-joint": ["Apply joint pressure model"],
+        "loads-direct": ["Create case", "Add load", "Change magnitude"],
+        "loads-combinations": ["Create combination", "Create term"],
+        "loads-seismic": ["Create seismic combinations"],
+        "loads-hydrostatic": ["Set test condition", "Apply test inputs"],
+        "loads-support-choice": ["Add support choice", "Change support choice hot-spring"],
+        "loads-method": ["Change Method", "Change Factor"],
+        "loads-envelope": ["Create envelope"],
+        "records-edits": ["Apply cell", "Create material", "Create section", "Delete support anchor"],
+        "settings-history": ["Set tolerance", "Clear tolerance"],
+        "units": ["Set length unit", "Apply unit preset"],
+    }
+    for plan, buttons in required.items():
+        exercised = {button for _, _, button in trials.get(plan, [])}
+        missing.extend(plan + " " + name for name in buttons if name not in exercised)
+    if missing:
+        raise ValueError("Missing direct commit, undo or redo: " + ", ".join(missing))
+
+
 def check(root, head, earlier, files, traces):
     rows = structure.earlier_locations(root, head)
     carried, queue, excluded = population(earlier, rows)
@@ -256,6 +352,7 @@ def check(root, head, earlier, files, traces):
     for path in paths:
         preview(root, head, *path)
     preview_consumers(root, head, paths)
+    caller_steps(root, head, files, sources, carried)
     destinations = {old: path for path, names in traces for old in names}
     callers_by_path = callers(sources, queue)
     for old, via in sorted(callers_by_path.items()):
@@ -314,6 +411,25 @@ class TransferControls(unittest.TestCase):
         })
         self.assertRegex("onQueueBatch!(change)", CALL)
         self.assertRegex("<Form onQueueIntent={handler}/>", CALL)
+
+    def test_a_split_edit_missing_undo_or_wrong_target_loses_its_witness(self):
+        steps = []
+        for revision, button in enumerate(["Edit", "Undo", "Redo"], 2):
+            fields = {"steps.0.step": 1, "steps.0.author": "person", "steps.0.applied": button != "Undo",
+                      "steps.0.changes.0.operation": "sample", "steps.0.changes.0.target": "point", "model": revision}
+            steps.extend([{"click": button}, {
+                "call": {"tool": "read_history", "via": "engine", "arguments": {"expected": {"model": revision}}},
+                "toolCheck": {"fields": fields}, "id": button
+            }])
+        self.assertEqual(list(history_cycles(steps)), [("sample", "point", "Edit")])
+        self.assertFalse(list(history_cycles(steps[:2] + steps[4:])))
+        proof = steps[3]["toolCheck"]["fields"]
+        proof["steps.0.changes.0.target"] = "wrong"
+        self.assertFalse(list(history_cycles(steps)))
+        proof["steps.0.changes.0.target"] = "point"
+        proof["steps.0.step"] = 2
+        with self.assertRaisesRegex(ValueError, "Unbound operation"):
+            list(history_cycles(steps))
 
     def test_a_replacement_with_the_same_bytes_has_no_history(self):
         from product.checks.shell_history import sources
