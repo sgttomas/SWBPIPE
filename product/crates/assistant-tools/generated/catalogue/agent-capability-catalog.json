@@ -9855,7 +9855,7 @@
       "name": "update_line"
     },
     {
-      "description": "Change signed components, station limits, thermal inputs or the elements and parameters for a generated action.",
+      "description": "Change signed components, station limits, thermal inputs or generated action settings. Use is_weight to identify a point or line action as already quantified weight.",
       "inputSchema": {
         "additionalProperties": false,
         "oneOf": [
