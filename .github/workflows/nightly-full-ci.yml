@@ -64,7 +64,7 @@ jobs:
       primary: ${{ steps.check.outputs.primary }}
       cases: ${{ steps.check.outputs.cases }}
     steps:
-      # Warrant: CON-04: Fetch history for departure retirement and the retained hash corpus.
+      # Warrant: CON-04: Resolve the complete workspace and check the dependency order at the pinned revision.
       - uses: actions/checkout@v4
         with: *workspace-checkout
       # Warrant: CON-04: Independently resolve the expected commands for each workspace job.
@@ -80,7 +80,7 @@ jobs:
     outputs:
       cases: ${{ steps.check.outputs.cases }}
     steps:
-      # Warrant: CON-04: Fetch history for departure retirement and the retained hash corpus.
+      # Warrant: CON-04: Fetch the same build inputs and history for the second Mac.
       - uses: actions/checkout@v4
         with: *workspace-checkout
       # Warrant: CON-04: Build every unit and run the selected case solving and window tests.

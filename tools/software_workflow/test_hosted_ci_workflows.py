@@ -859,12 +859,13 @@ def test_assignment_covers_only_selected_commands_with_both_app_surfaces(tmp_pat
     from tools.ci import crate_check
 
     product = tmp_path / "product"
-    native = {"app", "crates/results", "crates/case-solving", "crates/other"}
+    native = {"app", "crates/case-solving", "crates/other", *(f"crates/part{i}" for i in range(9))}
     window = {"app", "window/tables"}
     for name in native:
         path = product / name
         path.mkdir(parents=True)
-        (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\n[features]\nprobe = []\n')
+        features = "" if name in ("app", "crates/other") else "[features]\nprobe = []\n"
+        (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\n{features}')
 
     def commands(units):
         return [crate_check.Command(unit, kind, tuple(argv), False)
@@ -873,12 +874,12 @@ def test_assignment_covers_only_selected_commands_with_both_app_surfaces(tmp_pat
     all_units = native | window
     full = commands(all_units)
     plan = crate_check.assignments(full, all_units)
-    assert len(full) == 10
+    assert (len(plan["primary"]), len(plan["cases"])) == (20, 4)
     assert plan["primary"] == [c for c in full if c.kind == "cargo" and c.path != "crates/case-solving"]
     assert plan["cases"] == [c for c in full if c.kind == "node" or c.path == "crates/case-solving"]
     assert sorted(c.identity() for group in plan.values() for c in group) == sorted(c.identity() for c in full)
     for subset in (set(), {"app"}, {"crates/case-solving"}, {"window/tables"},
-                   all_units - {"crates/case-solving"}, native - {"crates/results"}, native - {"app"}):
+                   all_units - {"crates/case-solving"}, all_units - {"crates/other"}, native - {"app"}):
         work = commands(subset)
         assert crate_check.assignments(work, subset) == {"primary": work, "cases": []}
     for bad in (full + full[:1], [c for c in full if c.path != "crates/other"]):
@@ -900,7 +901,7 @@ def test_hosted_workspace_joins_real_cargo_and_node_only_after_they_pass(tmp_pat
     (product / "crates/results/src/lib.rs").write_text("#[test] fn result() {}")
     (product / "app/src/lib.rs").write_text("#[test] fn app() {}")
     head = save(root)
-    units = {"app", "crates/case-solving", "crates/results"}
+    units = set(workspace.native_graph(product))
     monkeypatch.setattr(crate_check, "ROOT", root)
     monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan(units, (), False, ()))
     monkeypatch.setattr(crate_check.order, "check", lambda *args: None)
@@ -909,7 +910,8 @@ def test_hosted_workspace_joins_real_cargo_and_node_only_after_they_pass(tmp_pat
     monkeypatch.setattr(workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(workspace, "install_window", lambda *args: None)
     monkeypatch.setattr(workspace, "window_graph", lambda stage: {"app": set()})
-    monkeypatch.setattr(crate_check.hash_corpus, "prepare", lambda *args: None)
+    corpus_units = []
+    monkeypatch.setattr(crate_check.hash_corpus, "prepare", lambda root, head, paths, scratch: corpus_units.append(paths))
     env = {**ATTEMPT, "GITHUB_EVENT_NAME": "push", "BASE_SHA": base, "HEAD_SHA": head}
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -939,11 +941,20 @@ def test_hosted_workspace_joins_real_cargo_and_node_only_after_they_pass(tmp_pat
         assert crate_check.main() == 0
         return dict(line.split("=", 1) for line in destination.read_text().splitlines())
 
+    with monkeypatch.context() as trial:
+        trial.delenv("GITHUB_OUTPUT", raising=False)
+        trial.setattr(sys, "argv", ["crate_check.py", "--hosted", "primary", "--event", "push",
+                                    "--base", base, "--head", head])
+        with pytest.raises(ValueError, match="GITHUB_OUTPUT"):
+            crate_check.main()
     expected = invoke("plan")
     assert not seen
     first, second = invoke("primary"), invoke("cases")
-    assert seen == [("cargo", "swbpipe-app", 1), ("cargo", "swbpipe-results", 1),
-                    ("node", "app", 1), ("cargo", "swbpipe-case-solving", 1)]
+    assert len(seen) == 22
+    assert [item for item in seen if item[-1]] == [
+        ("cargo", "swbpipe-app", 1), ("cargo", "swbpipe-results", 1),
+        ("node", "app", 1), ("cargo", "swbpipe-case-solving", 1)]
+    assert corpus_units == [units - {"crates/case-solving"}, {"app", "crates/case-solving"}]
     assert expected == {**first, **second}
     jobs = {"workspace-plan": {"result": "success", "outputs": expected},
             "workspace": {"result": "success", "outputs": first},
@@ -997,6 +1008,15 @@ def test_workspace_aggregate_requires_the_whole_same_attempt(suite, verdict, eve
 
     add_workspace(results, event)
     assert accepts(results)
+    if event in ("schedule", "workflow_dispatch"):
+        with pytest.raises(ValueError, match="full workspace"):
+            workspace_outputs.expected(env, "a" * 40, "b" * 40, {"primary": [1], "cases": []})
+        if suite == HARNESS:
+            documents = deepcopy(results)
+            documents["changes"]["outputs"] = {"mode": "documentation"}
+            for name in PRODUCT_JOBS:
+                documents[name] = {"result": "skipped"}
+            assert not accepts(documents)
     assert not accepts(results, GITHUB_RUN_ID="311")
     assert not accepts(results, GITHUB_RUN_ATTEMPT="3")
     for job, role in (("workspace", "primary"), ("workspace-cases", "cases")):

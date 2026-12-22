@@ -219,7 +219,9 @@ def main() -> int:
         except (KeyError, ValueError, RecursionError):
             print("Missing or malformed job results.", file=sys.stderr)
             return 1
-        if not require_results(results):
+        if (not require_results(results) or
+                (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                 and results["changes"]["outputs"]["mode"] != "product")):
             print("Selected verification did not succeed.", file=sys.stderr)
             return 1
         if not consistent(results["numerical"], os.environ, nightly=False):

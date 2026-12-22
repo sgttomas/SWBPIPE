@@ -387,6 +387,9 @@ def interruption(attempt, jobs, investigate):
                 step.get("conclusion") not in PASSED | STOPPED for step in steps):
             return None
         incomplete |= result in STOPPED
+    # Why: A dispatch must run the full product even if an unrelated job was interrupted.
+    if (documents or single) and attempt["event"] != "push":
+        return None
     if not route_stopped:
         expected = set()
         if documents:
@@ -394,7 +397,7 @@ def interruption(attempt, jobs, investigate):
             expected.add("Product workspace")
             if any(job.get("name") in ("Workspace selection", "Case solving and window tests") for job in jobs):
                 expected.update(("Workspace selection", "Case solving and window tests"))
-        elif (single and attempt["event"] != "workflow_dispatch") or (plan_stopped and skipped):
+        elif single or (plan_stopped and skipped):
             expected.add("Case solving and window tests")
         if set(skipped) != expected or len(skipped) != len(expected):
             return None

@@ -644,6 +644,10 @@ def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch)
     single = job("Workspace selection", "success", [("Confirm single Mac selection", "success")])
     split = job("Workspace selection", "success", [("Confirm single Mac selection", "skipped")])
     documents = job("Route and document checks", "success", [("Verify the route and parse changed specifications", "success")])
+    manual = run(1, "cancelled", event="workflow_dispatch")
+    failed = run(1, "failure", event="workflow_dispatch")
+    verdict = job("harness", "failure", [("Require every job of the route to have run and passed", "failure")])
+    no_build = [documents, halted, job("Product workspace", "skipped"), job("Workspace selection", "skipped"), cases]
     for attempt, jobs, expected in [
         (event, [halted, skipped], None),
         (event, [halted, single, cases], None),
@@ -652,11 +656,15 @@ def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch)
         (run(1, "cancelled"), [halted, cases], None),
         (run(1, "cancelled"), [job("Workspace selection", "cancelled"), cases], nightly_report.REQUIRED),
         (run(1, "cancelled"), [halted, single, cases, skipped], None),
-        (run(1, "cancelled", event="workflow_dispatch"), [halted, single, cases], None),
+        (manual, [halted, single, cases], None),
+        (manual, no_build, None),
+        (failed, [halted, single, cases, verdict], None),
+        (failed, [*no_build, verdict], None),
+        (manual, [job("Workspace selection", "cancelled"), cases], nightly_report.EXTRA),
+        (manual, [job("Route and document checks", "cancelled"), skipped], nightly_report.EXTRA),
         (run(1, "cancelled"), [documents, halted, job("Product workspace", "success"), split, cases], None),
         (run(1, "cancelled"), [documents, halted, job("Product workspace", "skipped"), cases], None),
-        (run(1, "cancelled"), [documents, halted, job("Product workspace", "skipped"),
-                               job("Workspace selection", "skipped"), cases], nightly_report.REQUIRED),
+        (run(1, "cancelled"), no_build, nightly_report.REQUIRED),
         ({**event, "conclusion": "failure"}, [halted], None),
         (run(1, "cancelled"), [halted, skipped], None),
         (run(1, "cancelled"), [job("Route and document checks", "cancelled"), skipped], nightly_report.REQUIRED),
@@ -668,4 +676,4 @@ def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch)
         reconcile(monkeypatch, history)
         issue, = history.issues
         assert nightly_report.disposition(issue) == expected
-        assert not gate_decision([gate_issue(issue["body"])])
+        assert gate_decision([gate_issue(issue["body"])]) == (expected == nightly_report.EXTRA)

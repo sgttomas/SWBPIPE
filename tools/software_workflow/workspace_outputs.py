@@ -34,6 +34,8 @@ def summary(commands):
 def expected(env, base, head, rows):
     key = coordinates(env, base, head)
     mode = SPLIT if rows["cases"] else SINGLE
+    if env["GITHUB_EVENT_NAME"] in ("schedule", "workflow_dispatch") and not all(rows.values()):
+        raise ValueError("The full workspace requires both Mac assignments")
     groups = {role: summary(commands) for role, commands in rows.items()}
     plan = digest(groups)
     return {role: NONE if role == "cases" and mode == SINGLE else f"{role}:{mode}:{key}:{plan}:{value}"

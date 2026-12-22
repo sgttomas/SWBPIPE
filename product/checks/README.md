@@ -327,8 +327,8 @@ every head, and runs the repository scans. The [review report](POLICY.md) never 
 For a product change the primary Mac starts alongside a Linux job that
 resolves the workspace plan. Each independently uses the same locked
 dependencies, change selector and feature sets. When the selection includes
-the native application, case solving and results, a second Mac takes both
-case-solving profiles and all selected Node commands. The primary Mac runs
+case solving and at least 20 other native test commands, a second Mac takes
+all case-solving profiles and all selected Node commands. The primary Mac runs
 the remaining native tests. Otherwise it runs the entire selection alone.
 Each participating Mac builds every unit and checks compiler inputs.
 Nightly and manual full runs use both Macs.
@@ -475,8 +475,7 @@ contributes to the median in minutes for its selection. The active path
 adds routing, the longest required chain and the final verdict. On the
 product route the second Mac waits for workspace selection, so those two
 durations add. Compare that sum with the primary Mac and the other parallel
-jobs. Elapsed
-time includes scheduling. The difference estimates waiting, while the
+jobs. Elapsed time includes scheduling. The difference estimates waiting, while the
 sum of job durations measures runner use.
 Review the window at phase close and the individual attempt as soon as
 a budget is exceeded. Follow the escalation rule in [AGENTS.md](../../AGENTS.md).

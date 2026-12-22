@@ -63,15 +63,19 @@ class Command:
         return self.path, self.kind, command, self.empty_ok
 
 
+# Why: The smallest measured large selection left twenty native commands on the primary Mac.
+MIN_PRIMARY_COMMANDS = 20
+CASE_SOLVING = "crates/case-solving"
+
+
 def assignments(commands, selected):
-    native = {test.path for test in commands if test.kind == "cargo"}
+    native = [test.path for test in commands if test.kind == "cargo"]
     if {test.path for test in commands} != selected or len({t.identity() for t in commands}) != len(commands):
         raise ValueError("Missing or duplicate workspace tests")
     groups = {"primary": [], "cases": []}
-    # Why: These selections leave a substantial native build and test load on each Mac.
-    split = {"app", "crates/case-solving", "crates/results"} <= native
+    split = CASE_SOLVING in native and len(native) - native.count(CASE_SOLVING) >= MIN_PRIMARY_COMMANDS
     for test in commands:
-        second = test.kind == "node" or test.path == "crates/case-solving"
+        second = test.kind == "node" or test.path == CASE_SOLVING
         groups["cases" if split and second else "primary"].append(test)
     if sorted(t.identity() for group in groups.values() for t in group) != sorted(t.identity() for t in commands):
         raise ValueError("Workspace assignment does not cover the selected commands exactly once")
@@ -119,6 +123,8 @@ def main() -> int:
     change.arguments(parser)
     args = parser.parse_args()
     destination = os.environ.pop("GITHUB_OUTPUT", None) if args.hosted else None
+    if args.hosted and not destination:
+        raise ValueError("Hosted workspace requires GITHUB_OUTPUT")
     product = ROOT / "product"
     detached = order.detached(ROOT)
     native = workspace.native_graph(product, detached=detached)
@@ -160,7 +166,7 @@ def main() -> int:
             commands = groups[args.hosted]
 
         build_workspace(product, window, native, stage, scratch, detached)
-        corpus = hash_corpus.prepare(ROOT, args.head, selected.units, Path(scratch))
+        corpus = hash_corpus.prepare(ROOT, args.head, {test.path for test in commands}, Path(scratch))
         completed = execute(commands, product, stage, target, detached, corpus)
         if args.hosted:
             if completed != rows[args.hosted]:
