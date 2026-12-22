@@ -2,6 +2,11 @@ id: DEL-02-05
 name: The 1,000-node rack committed
 code_paths:
   - product/reference/**
+  - product/app/tests/rack.rs
+checks:
+  - product/reference/rack/check.py
+  - product/reference/rack/swbpipe-checks.json
+  - product/app/tests/rack.rs
 needs:
   - from: external:invented-pipe-rack
     condition: >-
@@ -14,27 +19,26 @@ needs:
       given the model, compares every engineering input of the committed
       rack with it, setting aside only the file's format and the origin the
       records hold with each entered value (VER-006).
-  - from: doc:core/solver/performance_harness/rack/rack_model.py
+  - from: doc:product/reference/rack/rack_model.py
     condition: >-
-      The earlier version's 1,000-node rack generator (P-19c of
-      `EarlierVersionAccount.csv`, adapted), at its location as at
-      `a47e75ffc9`, with its four profiles, `nonlinear-pf` the one on the
-      pressure-free route. It is moved with its history into
-      `product/reference/` and changed only there, its pressure-free profile
-      taken out (this scope's REQ-007, AC-008, AC-009, VER-007, VER-008).
-    when: When the generator is moved.
+      P-19c of `EarlierVersionAccount.csv` was
+      `core/solver/performance_harness/rack/rack_model.py` at
+      `a47e75ffc9`. Trace its intact move before adaptation. The generator
+      produces the one NI-01 model and has no pressure-free profile
+      (REQ-007, AC-008, AC-009, VER-007, VER-008).
   - from: DEL-05-01
     condition: >-
       IF-02, the model’s records with all required fields including the signed
       up axis, weight basis, combination factors and kinds,
       written to their stored form and read back unchanged (DEL-05-01:
-      AC-002, AC-003). The rack is committed in that format and read through
-      the product's own reading of the records, the one the translated
-      reference models go through, with no reader of its own; its nodes,
-      bends, supports, its one sustained and two operating cases, and its
-      three differences as algebraic sums with factors one and minus one are
-      counted as that reading returns them (this scope's REQ-002, REQ-003,
-      AC-001 to AC-003, VER-001).
+      AC-002, AC-003). Count nodes, bends, supports, the sustained case,
+      two operating cases and three signed algebraic differences on the
+      records returned by the ordinary editable model reader. Pass the
+      opened records through the ordinary static projection and the
+      solver input reader used by translated references. No separate
+      rack reader or cached answer is permitted. Keep explicitly entered
+      weights distinct from applied forces and from generated weight
+      (REQ-002, REQ-003, AC-001 to AC-003, VER-001).
   - from: DEL-03-01
     condition: >-
       The unchanged exact route of IF-06 supplies the results, warnings
