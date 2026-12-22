@@ -1,0 +1,114 @@
+"""Reproduce the independent engineering packages without any product inputs."""
+import ast
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parent
+PACKAGES = ("cancellation",)
+MODULES = {"__future__", "collections", "copy", "dataclasses", "decimal", "fractions",
+           "functools", "itertools", "json", "math", "operator", "pathlib", "statistics",
+           "typing"}
+
+
+def inspect_source(source):
+    forbidden = re.search(
+        r"product[/\\.]|core/solver|recorded_results|caepipe|a47e75ffc9|"
+        r"baseline/|capture/|\.read_(?:bytes|text)\(", source, re.I)
+    if forbidden:
+        raise ValueError(f"outside dependency {forbidden[0]}")
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module if not node.level else None]
+        elif isinstance(node, ast.Name) and node.id in {"__import__", "eval", "exec", "compile"}:
+            raise ValueError(f"dynamic execution {node.id}")
+        else:
+            continue
+        for name in names:
+            if name not in MODULES:
+                raise ValueError(f"outside import {name}")
+
+
+def leaves(value, place):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from leaves(item, f"{place}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from leaves(item, f"{place}[{index}]")
+    else:
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"nonfinite {place}")
+        yield place, value
+
+
+def compare(actual, expected, name):
+    left = dict(leaves(json.loads(actual), name))
+    right = dict(leaves(json.loads(expected), name))
+    for key in left.keys() | right.keys():
+        if key not in left or key not in right or left[key] != right[key]:
+            raise ValueError(f"{key} differs from generator")
+    if actual != expected:
+        raise ValueError(f"{name} bytes differ from generator")
+
+
+def check(name):
+    folder = ROOT / name
+    readme = (folder / "README.md").read_text()
+    if "generate.py" not in readme or "CON-02" not in readme:
+        raise ValueError(f"{name} missing reproduction or agreement basis")
+    source = (folder / "generate.py").read_text()
+    inspect_source(source)
+    try:
+        inspect_source("import product\n" + source)
+    except ValueError as error:
+        if str(error) != "outside import product":
+            raise
+    else:
+        raise ValueError(f"{name} allowed planted import")
+
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory).resolve()
+        if ROOT.parents[2] in work.parents:
+            raise ValueError("use a temporary directory outside the repository")
+        (work / "generate.py").write_text(source)
+        subprocess.run([sys.executable, "-I", "-S", "-B", "generate.py"], cwd=work,
+                       env={}, check=True, timeout=30)
+        generated = (work / "expected.json").read_bytes()
+    committed = (folder / "expected.json").read_bytes()
+    compare(generated, committed, name)
+    data = json.loads(committed)
+    # Disturb one actual numerical leaf in memory, retaining its full identity.
+    numbers = [(key, x) for key, x in leaves(data, name) if type(x) in (int, float)]
+    key, _ = numbers[-1]
+    def disturb(value, place):
+        if place == key:
+            return 0 if value else 1
+        if isinstance(value, dict):
+            return {k: disturb(v, f"{place}.{k}") for k, v in value.items()}
+        if isinstance(value, list):
+            return [disturb(v, f"{place}[{i}]") for i, v in enumerate(value)]
+        return value
+
+    try:
+        compare(generated, json.dumps(disturb(data, name)).encode(), name)
+    except ValueError as error:
+        if key not in str(error):
+            raise
+    else:
+        raise ValueError(f"{name} accepted manual change to {key}")
+    print(f"{name} reproduced, {len(numbers)} numeric inputs and results, controls passed")
+
+
+if __name__ == "__main__":
+    for package in sys.argv[1:] or PACKAGES:
+        if package not in PACKAGES:
+            raise SystemExit(f"unknown package {package}")
+        check(package)

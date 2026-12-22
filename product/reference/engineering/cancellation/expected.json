@@ -1,0 +1,207 @@
+{
+  "models": {
+    "tip": {
+      "pipe": {
+        "length_m": 2,
+        "OD_m": 0.2,
+        "wall_m": 0.02,
+        "E_Pa": 200000000000,
+        "nu": 0.25,
+        "axis": "+X",
+        "bending": "Euler-Bernoulli",
+        "pressure_Pa": 0,
+        "route": "exact",
+        "up": "+Y"
+      },
+      "nodes_x_m": {
+        "A": 0,
+        "B": 2
+      },
+      "fixed": [
+        "A"
+      ]
+    },
+    "joint": {
+      "pipe": {
+        "length_m": 2,
+        "OD_m": 0.2,
+        "wall_m": 0.02,
+        "E_Pa": 200000000000,
+        "nu": 0.25,
+        "axis": "+X",
+        "bending": "Euler-Bernoulli",
+        "pressure_Pa": 0,
+        "route": "exact",
+        "up": "+Y"
+      },
+      "nodes_x_m": {
+        "A": 0,
+        "B": 2,
+        "C": 4
+      },
+      "fixed": [
+        "A",
+        "C"
+      ],
+      "fixed_translations": [
+        "B"
+      ]
+    }
+  },
+  "cases": {
+    "tip.+1": {
+      "model": "tip",
+      "actions": {
+        "B.Fy_N": [
+          1e+80,
+          1.0,
+          -1e+80
+        ]
+      },
+      "equivalent_joint_loads": {},
+      "order": [
+        1e+80,
+        1.0,
+        -1e+80
+      ],
+      "cancelling_first": [
+        1e+80,
+        -1e+80,
+        1.0
+      ],
+      "expected": {
+        "B.Fy_N": 1,
+        "B.uy_m": 2.87542805947417e-07,
+        "B.rz_rad": 2.1565710446056275e-07,
+        "A.Ry_N": -1,
+        "A.Rz_Nm": -2
+      }
+    },
+    "tip.-1": {
+      "model": "tip",
+      "actions": {
+        "B.Fy_N": [
+          1e+80,
+          -1.0,
+          -1e+80
+        ]
+      },
+      "equivalent_joint_loads": {},
+      "order": [
+        1e+80,
+        -1.0,
+        -1e+80
+      ],
+      "cancelling_first": [
+        1e+80,
+        -1e+80,
+        -1.0
+      ],
+      "expected": {
+        "B.Fy_N": -1,
+        "B.uy_m": -2.87542805947417e-07,
+        "B.rz_rad": -2.1565710446056275e-07,
+        "A.Ry_N": 1,
+        "A.Rz_Nm": 2
+      }
+    },
+    "joint.+1": {
+      "model": "joint",
+      "actions": {
+        "full_span_qy_N_per_m": {
+          "AB": [
+            1e+80,
+            1e+80,
+            1e+80
+          ],
+          "BC": [
+            1e+80,
+            1e+80,
+            1e+80
+          ]
+        },
+        "B.Mz_Nm": 1
+      },
+      "equivalent_joint_loads": {
+        "AB.j.Mz_Nm": -1e+80,
+        "BC.i.Mz_Nm": 1e+80
+      },
+      "order": [
+        1e+80,
+        1.0,
+        -1e+80
+      ],
+      "cancelling_first": [
+        1e+80,
+        -1e+80,
+        1.0
+      ],
+      "expected": {
+        "B.Mz_Nm": 1.0,
+        "B.rz_rad": 2.6957138057570343e-08,
+        "AB.i.Fy_N": -3e+80,
+        "AB.i.Mz_Nm": -1e+80,
+        "AB.j.Fy_N": -3e+80,
+        "AB.j.Mz_Nm": 1e+80,
+        "BC.i.Fy_N": -3e+80,
+        "BC.i.Mz_Nm": -1e+80,
+        "BC.j.Fy_N": -3e+80,
+        "BC.j.Mz_Nm": 1e+80,
+        "A.Ry_N": -3e+80,
+        "B.Ry_N": -6e+80,
+        "C.Ry_N": -3e+80,
+        "A.Rz_Nm": -1e+80,
+        "C.Rz_Nm": 1e+80
+      }
+    },
+    "joint.-1": {
+      "model": "joint",
+      "actions": {
+        "full_span_qy_N_per_m": {
+          "AB": [
+            1e+80,
+            1e+80,
+            1e+80
+          ],
+          "BC": [
+            1e+80,
+            1e+80,
+            1e+80
+          ]
+        },
+        "B.Mz_Nm": -1
+      },
+      "equivalent_joint_loads": {
+        "AB.j.Mz_Nm": -1e+80,
+        "BC.i.Mz_Nm": 1e+80
+      },
+      "order": [
+        1e+80,
+        -1.0,
+        -1e+80
+      ],
+      "cancelling_first": [
+        1e+80,
+        -1e+80,
+        -1.0
+      ],
+      "expected": {
+        "B.Mz_Nm": -1.0,
+        "B.rz_rad": -2.6957138057570343e-08,
+        "AB.i.Fy_N": -3e+80,
+        "AB.i.Mz_Nm": -1e+80,
+        "AB.j.Fy_N": -3e+80,
+        "AB.j.Mz_Nm": 1e+80,
+        "BC.i.Fy_N": -3e+80,
+        "BC.i.Mz_Nm": -1e+80,
+        "BC.j.Fy_N": -3e+80,
+        "BC.j.Mz_Nm": 1e+80,
+        "A.Ry_N": -3e+80,
+        "B.Ry_N": -6e+80,
+        "C.Ry_N": -3e+80,
+        "A.Rz_Nm": -1e+80,
+        "C.Rz_Nm": 1e+80
+      }
+    }
+  }
+}
