@@ -265,7 +265,7 @@ export function RunSheet(props: RunSheetProps) {
     }
   }}>
     {store.problem && <p role="alert" className="issue">
-      {store.refused && <Reading label="Layout entry" text="Refused"/>} {store.problem}
+      {store.refused && <><Reading label="Layout entry" text="Refused"/>{" "}</>}{store.problem}
     </p>}
     {draft && <RowEditor store={store}/>}
     {!draft && <>
