@@ -111,7 +111,7 @@
     {"id": "revision-moved", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support moved"}], "read": "Drawing revision", "expect": "2"},
     {"id": "leave-moved", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support moved"}], "read": "Drawing revision", "expect": "4", "click": "Return to model"},
     {"id": "live-load-moved", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support moved"}], "read": "Selected", "expect": "point load · out-force"},
-    {"id": "delete-clamp", "requirements": [], "items": [], "read": "Revision", "expect": "5", "call": {"tool": "delete_support", "via": "engine", "arguments": {"id": "delete-clamp", "request": "test-delete-clamp", "expected": {"model": 4}, "arguments": {"target": "clamp"}}}, "toolCheck": {"effect": "change", "fields": {"changes.0.operation": "delete_support", "model": 5}}},
+    {"id": "delete-clamp", "requirements": [], "items": [], "read": "Revision", "expect": "5", "call": {"tool": "delete_support", "via": "engine", "arguments": {"id": "delete-clamp", "request": "test-delete-clamp", "expected": {"model": 4}, "arguments": {"target": "clamp"}}}, "toolCheck": {"effect": "change", "fields": {"changes.0.operation": "delete_support", "model": 5, "changes.0.author": "assistant", "changes.0.request": "test-delete-clamp"}}},
     {"id": "close-table", "requirements": [], "items": [], "read": "Revision", "expect": "5", "click": "Close panel"},
     {"id": "panels-removed", "requirements": [], "items": [], "read": "Revision", "expect": "5", "click": "Panels"},
     {"id": "show-results-removed", "requirements": [], "items": [], "read": "Table status", "expect": "Earlier revision", "click": "Results"},

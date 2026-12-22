@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {test} from "node:test";
 import {copyFileSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {distant,inventory,junction,pairs,places,results} from "./navigation-cases.mjs";
@@ -58,7 +59,11 @@ function checkRetained(rows,model) {
     assert.equal(readOnly,true);
     if (id.startsWith("read-")) {
       assert.deepEqual(record,original);
-      assert.match(mark.refusal,/^(Arguments do not match (update_line|update_support)|Unknown or repeated edit to (pipe|valve|support)\.kept)$/);
+      const refusal="Unknown or repeated edit to "+record.kind+".kept";
+      const mismatch="Arguments do not match update_"+record.kind;
+      if (record.kind==="line") assert.equal(mark.refusal,mismatch);
+      else if (record.kind==="support") assert.ok([refusal,mismatch].includes(mark.refusal));
+      else assert.equal(mark.refusal,refusal);
     }
     const shown=new Map(mark.fields);
     for (const field of Object.keys(original.fields)) assert.ok(shown.has(field),field);
@@ -167,3 +172,13 @@ export async function checkNavigation(work, run, runner, schema) {
   console.log("Checked the browser inventory, retained fields, native history and shared locations in the installed window");
   return count;
 }
+
+if (import.meta.main) test("a repeated undo advances the revision of later edits", () => {
+  const revision=(id,expect)=>({id,read:"Revision",expect});
+  const steps=[revision("valve-undo","3"),revision("load-edit","4"),revision("load-undo","5")];
+  assert.deepEqual(redo(steps).map(({id,expect})=>[id,expect]),[
+    ["valve-undo","3"],["valve-redo","4"],["valve-again-undo","5"],
+    ["load-edit","6"],["load-undo","7"],["load-redo","8"],["load-again-undo","9"],
+  ]);
+  assert.deepEqual(steps.map(step=>step.expect),["3","4","5"]);
+});

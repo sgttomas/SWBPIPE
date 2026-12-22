@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -122,3 +124,11 @@ export function results() {
     "load-from-case":load,"other-load-at-tip":{...load,id:"back-moment"},
   };
 }
+
+if (import.meta.main) test("equal readings retain their own endpoint in both sort orders", () => {
+  const {steps,targets}=pairs();
+  const picks=steps.filter(step=>step.id.startsWith("node-"));
+  assert.deepEqual(picks.map(step=>step.expect),["a","b","b","a"]);
+  assert.deepEqual(picks.map(step=>targets[step.id].point[0]),[0,2,2,0]);
+  assert.equal(targets["also-b"].id,"b");
+});
