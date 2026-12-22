@@ -160,7 +160,10 @@ mod support_law_review_tests;
 pub use support_law_gate::probe as support_law_probe;
 /// Whether this build carries the support law gate's reviewer entry (`support-law-probe`).
 pub const SUPPORT_LAW_PROBE: bool = cfg!(feature = "support-law-probe");
-mod imposed_motion; mod held_status; mod skew; pub mod hydrostatic; // RT-A5 `minuend_final` (DEL-05-02 `operating-case.md` §7) and R-6/R-7 S-K1 (DEL-04-03 `skew-restraints.md`), on this line so that no line moves.
+mod imposed_motion;
+#[cfg(any(test, swbpipe_replay))]
+mod held_status;
+mod skew; pub mod hydrostatic;
 use validation::validate_model_inputs;
 mod rigid_component; mod seismic_component; mod seismic_warning; // DEL-05-01 static-equivalent seismic component force (LIM-028) and REQ-008's seismic model-check warning, on this line so that no line moves.
 #[cfg(test)]
@@ -177,16 +180,30 @@ mod exact_admission;
 mod exact_combinations;
 // RT-A3 (DEL-05-02 Work `combination-certificate.md`): the §4 combination certificate.
 mod combination_certificate;
-mod combination_plan; mod difference_basis; // Operating-case slice 1b (DEL-05-02 `operating-case.md` §6), on this line so that no line moves.
+mod combination_plan;
+#[cfg(any(test, swbpipe_replay))]
+mod difference_basis;
 mod bend_pressure;
 mod u4b_rows;
 mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
+mod component_associations;
+mod combination_messages;
+mod case_role;
+
+const fn replaying() -> bool {
+    cfg!(any(test, swbpipe_replay))
+}
+
+mod support_action;
+#[cfg(any(test, swbpipe_replay))]
 mod preview_physics;
 // DEL-04-03 REQ-014, DEL-04-11 REQ-014: the variable spring hanger preload law.
 mod spring_preload;
-mod pf_timoshenko; #[cfg(test)] mod o4_reference_tests; #[cfg(test)] mod retained_notice_reader_tests; // route-free checks kept from the deleted O4 and facade tests, on this line so that no line moves.
+#[cfg(any(test, swbpipe_replay))]
+mod pf_timoshenko;
+#[cfg(test)] mod o4_reference_tests; #[cfg(test)] mod retained_notice_reader_tests;
 pub use pressure_runtime::{PressureContractInput, PressureRegionInput, PressureTerminalInput};
 pub use joint::authoring_findings as validate_joint_pressure_authoring;
 
@@ -214,11 +231,6 @@ const DEC_046_PRODUCT_PREVIEW_ROTATION_DELTA_ABSOLUTE_LIMIT_RAD: f64 = 0.05;
 const DEC_046_PRODUCT_PREVIEW_FORCE_REACTION_DELTA_ABSOLUTE_LIMIT_N: f64 = 110_000.0;
 const DEC_046_PRODUCT_PREVIEW_MOMENT_REACTION_DELTA_ABSOLUTE_LIMIT_N_M: f64 = 110_000.0;
 
-// DEC-070 curved-bend macro-element realization (D-34 Option O-B): a bend
-// component with this solver-consumption mode is assembled as an
-// arc-consistent macro-element carrying the user-entered flexibility factor;
-// the legacy `mechanics_geometry_only` mode keeps the DEC-045 multiplier-only
-// behavior byte-identically.
 const DEC_070_CURVED_BEND_SOLVER_CONSUMPTION: &str = "curved_bend_macro_element";
 // Relative agreement demanded between the user-entered bend angle and the
 // included angle implied by the user chord and user bend radius.
@@ -531,17 +543,21 @@ pub fn mechanics_producer(semantic_contract_id: &str) -> MechanicsProducer {
 /// The identity follows the actual current model route; source selection
 /// changes it only at publication.
 fn mechanics_producer_for_model(model: &PreviewModel) -> MechanicsProducer {
-    mechanics_producer(if pressure_runtime::is_exact(model) {
-        PRESSURE_SEMANTIC_CONTRACT_ID
+    #[cfg(any(test, swbpipe_replay))]
+    if !pressure_runtime::is_exact(model) {
+        return mechanics_producer(pf_timoshenko::semantic_contract_id(model));
+    }
+    if pressure_runtime::is_exact(model) {
+        mechanics_producer(PRESSURE_SEMANTIC_CONTRACT_ID)
     } else {
-        pf_timoshenko::semantic_contract_id(model)
-    })
+        mechanics_producer("openpipestress.result_semantics/0.3.0/preview-physics-2")
+    }
 }
 
 fn formulation_basis_for_model(model: &PreviewModel) -> FormulationBasis {
-    formulation_basis_for_model_with_source(model, false)
+    formulation_basis_for_model_with_source(model, false, exact_admission::uses_implicit_material(model, &model.materials))
 }
-fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected: bool) -> FormulationBasis {
+fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected: bool, implicit_material: bool) -> FormulationBasis {
     let mut basis = if pressure_runtime::exact_contract(model) == Some(pressure_runtime::ExactContract::PressureV3) {
         // T4-U3: a model with an objective connector states its law; a model
         // without one keeps v3's text unchanged. The join's `source_selected`
@@ -550,8 +566,8 @@ fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected
         let connectors = model.components.iter().any(|c| c.objective_connector.is_some());
         // RT-L2: which pressure-elongation statement is true of the document.
         let elongation = exact_admission::ElongationStatement::of(model);
-        let mut basis = exact_admission::pressure_v3_formulation_basis_with_source(
-            load_state,
+        let mut basis = exact_admission::pressure_v3_formulation_basis_for_model(
+            model, implicit_material, load_state,
             connectors,
             source_selected,
             elongation,
@@ -1660,6 +1676,8 @@ pub struct Summary {
     pub max_open_formula_stress_nominal_section: Option<Option<LocatedQuantity>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_open_formula_stress_reduced_section: Option<Option<LocatedQuantity>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_open_formula_stress_mill_section: Option<Option<LocatedQuantity>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1816,7 +1834,9 @@ struct LoadCaseSolve {
     /// D-5: the exact route's reduced-basis case maximum (`None` on the
     /// preview route).
     max_stress_reduced: Option<LocatedQuantity>,
+    max_stress_mill: Option<LocatedQuantity>,
     component_stress_modifier_count: usize,
+    #[cfg(any(test, swbpipe_replay))]
     preview: Option<preview_physics::CaseRecord>,
     /// K-D5 (DEL-04-01 kd5-member-relative-bound.md §3.2): the named warning
     /// of each certified member whose open-formula (L1) summary row is
@@ -1825,6 +1845,7 @@ struct LoadCaseSolve {
     withheld_summaries: Vec<Diagnostic>,
     /// RT-A5 (DEL-05-02 `operating-case.md` §7.4): what this case lends a `minuend_final`
     /// combination's held solve, formed only when it is that combination's minuend.
+    #[cfg(any(test, swbpipe_replay))]
     held_status_source: Option<Box<held_status::HeldStatusSource>>,
     /// DEL-04-09 I2b-2 (decision B): see `NonlinearStateEvidence`.
     nonlinear_state: Option<Box<NonlinearStateEvidence>>,
@@ -1863,7 +1884,6 @@ struct CurvedBendMacroBuild {
     arc_length: f64,
     included_angle: f64,
     bend_radius: f64,
-    flexibility_factor: f64,
     source_reference: String,
     /// The validated macro-element itself, kept for the arc-consistent
     /// distributed-load and interior-station closed forms so every consumer
@@ -2000,6 +2020,7 @@ fn fail_closed_form(mut envelope: MechanicsEnvelope) -> MechanicsEnvelope {
         envelope.summary.max_open_formula_stress = None;
         envelope.summary.max_open_formula_stress_nominal_section = None;
         envelope.summary.max_open_formula_stress_reduced_section = None;
+        envelope.summary.max_open_formula_stress_mill_section = None;
     }
     envelope
 }
@@ -2026,12 +2047,17 @@ fn run_linear_static_preview_observed_inner(
     } else {
         request.materials
     };
+    // Why: Formation normalizes the selected list and fills its resolved constitutive basis.
+    let implicit_material = exact_admission::uses_implicit_material(&model, &materials);
     // DEL-04-06 REQ-013: every step before the first stiffness is `pre_formation`, which the on-demand model checks run too.
-    let (Formable { model, materials, resolved_cases, consumed_bases, built, boundary, test_contents }, mut diagnostics) = match pre_formation(model, materials, request_materials_supplied) {
+    let (formable, mut diagnostics) = match pre_formation(model, materials, request_materials_supplied) {
         PreFormation::Formable(formable, diagnostics) => (formable, diagnostics),
         PreFormation::Blocked(model, diagnostics) => return blocked_envelope(model, diagnostics),
     };
 
+    #[cfg(any(test, swbpipe_replay))]
+    let consumed_bases = formable.consumed_bases;
+    let Formable { model, materials, resolved_cases, built, boundary, test_contents, .. } = formable;
     // F1b (T3 D1 §4.8, W3): the kernel's sparse assembly per basis; no dense
     // matrix is held across cases or bases. F1b (§4.7, ROOT Q2): on a linear
     // invocation K2a's range refusal is deferred to the basis's cases.
@@ -2089,9 +2115,10 @@ fn run_linear_static_preview_observed_inner(
         Option<String>,
     )> = vec![(None, materials.clone(), built, stiffness, None)];
     // RT-A5 (operating-case §7.4): this document solve's invocation context.
-    let invocation = held_status::InvocationToken::mint(); let test_held = if model.load_cases.iter().any(hydrostatic::holds_supports) { hydrostatic::held_set(&model, "").0 } else { Vec::new() }; // DEL-05-01 REQ-014: the supports a test case holds, for its mark.
+    let invocation = case_role::InvocationToken::mint();
+    let test_held = if model.load_cases.iter().any(hydrostatic::holds_supports) { hydrostatic::held_set(&model, "").0 } else { Vec::new() };
     let mut load_case_solves = Vec::new();
-    for (case_index, load_case) in model.load_cases.iter().enumerate() { match hydrostatic::solve_held_case(&model, &materials, resolved_cases.as_ref().map(|cases| &cases[case_index]), &consumed_bases, load_case, solver_mode, source_budget, &mut diagnostics, invocation) { hydrostatic::HeldOutcome::NotHeld => {} hydrostatic::HeldOutcome::Solved(solve) => { load_case_solves.push(*solve); if has_blocking(&diagnostics) { return blocked_envelope(model, diagnostics); } continue; } hydrostatic::HeldOutcome::Blocked => return blocked_envelope(model, diagnostics), hydrostatic::HeldOutcome::Failed(error) => return solver_blocked(model, diagnostics, error) } // DEL-04-07 REQ-011: a held test case on its replaced system.
+    for (case_index, load_case) in model.load_cases.iter().enumerate() { match hydrostatic::solve_held_case(&model, &materials, resolved_cases.as_ref().map(|cases| &cases[case_index]), load_case, solver_mode, source_budget, &mut diagnostics, invocation) { hydrostatic::HeldOutcome::NotHeld => {} hydrostatic::HeldOutcome::Solved(solve) => { load_case_solves.push(*solve); if has_blocking(&diagnostics) { return blocked_envelope(model, diagnostics); } continue; } hydrostatic::HeldOutcome::Blocked => return blocked_envelope(model, diagnostics), hydrostatic::HeldOutcome::Failed(error) => return solver_blocked(model, diagnostics, error) }
         if let Some(resolved_cases) = &resolved_cases {
             // Each resolved case rebuilds stiffness from its own member pairs;
             // no matrix is reused under an unchanged label when inputs differ.
@@ -2140,7 +2167,7 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 Some(resolved),
                 &mut diagnostics,
-                held_status::CaseRole::Own(Some(invocation)),
+                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2170,7 +2197,7 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 None,
                 &mut diagnostics,
-                held_status::CaseRole::Own(Some(invocation)),
+                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2191,7 +2218,7 @@ fn run_linear_static_preview_observed_inner(
                 else {
                     return blocked_envelope(model, diagnostics);
                 };
-                let basis_built = build_model_for_basis(&model, &basis_materials, None, consumed_bases.selected(&basis_key), &mut diagnostics);
+                let basis_built = build_model_for_basis(&model, &basis_materials, None, #[cfg(any(test, swbpipe_replay))] consumed_bases.selected(&basis_key), &mut diagnostics);
                 if has_blocking(&diagnostics) {
                     return blocked_envelope(model, diagnostics);
                 }
@@ -2228,7 +2255,7 @@ fn run_linear_static_preview_observed_inner(
             source_budget,
             None,
             &mut diagnostics,
-            held_status::CaseRole::Own(Some(invocation)),
+            case_role::CaseRole::Own(Some(invocation)),
         ) {
             Ok(solve) => load_case_solves.push(solve),
             Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2241,6 +2268,7 @@ fn run_linear_static_preview_observed_inner(
     // RT-A5 (operating-case §7.5): each `minuend_final` subtraction's held solve after its G-1
     // and G-2, at the subtrahend's own basis state, with its own diagnostics (never the
     // document's); the gates, rows and evidence below read the outcomes.
+    #[cfg(any(test, swbpipe_replay))]
     let held_operands = if !pressure_runtime::is_exact(&model) && model.combinations.iter().any(held_status::is_minuend_final) {
         held_status::solve_held_combinations(
             &model,
@@ -2278,7 +2306,7 @@ fn run_linear_static_preview_observed_inner(
                     &mut SourceRecoveryBudget::default(),
                     resolved,
                     &mut local,
-                    held_status::CaseRole::Held(request),
+                    case_role::CaseRole::Held(request),
                 );
                 // A blocked held solve (by its own diagnostics, or its render's) records why.
                 let mut solve = solve.ok().filter(|_| !has_blocking(&local));
@@ -2296,6 +2324,7 @@ fn run_linear_static_preview_observed_inner(
         HashMap::new()
     };
     // Each held record's source standing, read before the case solves are published.
+    #[cfg(any(test, swbpipe_replay))]
     let held_sources: HashMap<String, serde_json::Value> = model
         .combinations
         .iter()
@@ -2308,6 +2337,7 @@ fn run_linear_static_preview_observed_inner(
     let source_selected = load_case_solves.iter().any(|solve| solve.source_selected);
     let source_cases: Vec<_> = load_case_solves.iter_mut().filter_map(|solve| solve.source_case.take()).collect();
     // B4/D1 (b): a preview-route model selects no source blocks, so it always renders.
+    #[cfg(any(test, swbpipe_replay))]
     let preview = (!pressure_runtime::is_exact(&model)).then(|| {
         preview_physics::render(&model, built, &boundary.restrained_dofs, &mut load_case_solves, &mut diagnostics)
     });
@@ -2316,7 +2346,7 @@ fn run_linear_static_preview_observed_inner(
         let arc_pipes = built.curved_bend_elements.iter().map(|bend| bend.pipe_id.as_str()).collect::<HashSet<_>>();
         u4b_rows::branch_model_diagnostics(&model, &arc_pipes, &mut diagnostics);
     }
-    if preview.is_none() {
+    if pressure_runtime::is_exact(&model) {
         withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);
     }
     let max_displacement = maximum_across_cases(&load_case_solves, false);
@@ -2325,6 +2355,8 @@ fn run_linear_static_preview_observed_inner(
     let exact_headlines = pressure_runtime::is_exact(&model);
     let max_stress = (!exact_headlines).then(|| maximum_across_cases(&load_case_solves, true)).flatten();
     let max_stress_nominal = exact_headlines.then(|| maximum_across_cases_of(&load_case_solves, |case| case.max_stress.as_ref()));
+    let max_stress_mill = built.exact_sections.values().any(|g| g.secondary() == Some(pressure_exact::SectionBasis::Mill))
+        .then(|| maximum_across_cases_of(&load_case_solves, |case| case.max_stress_mill.as_ref()));
     let max_stress_reduced = exact_headlines.then(|| maximum_across_cases_of(&load_case_solves, |case| case.max_stress_reduced.as_ref()));
     let component_stress_modifier_count = load_case_solves
         .iter()
@@ -2334,9 +2366,11 @@ fn run_linear_static_preview_observed_inner(
     let mut pressure_evidence = Vec::new();
     let mut exact_cases = Vec::new();
     let mut load_reference_states = Vec::new();
+    #[cfg(any(test, swbpipe_replay))]
     let mut rows_by_base_id: HashMap<String, HashMap<String, ResultItem>> = HashMap::new();
     // RT-A3 §4: the eligible operand cases' K-D5 groups (none without a combination).
     let mut certificate_operands: HashMap<String, combination_certificate::Operand> = HashMap::new();
+    #[cfg(any(test, swbpipe_replay))]
     let combining = preview.is_some() && !model.combinations.is_empty();
     #[cfg(test)]
     let combining = combining || (l5_tests::former_aggregation() && preview.is_some());
@@ -2369,10 +2403,10 @@ fn run_linear_static_preview_observed_inner(
             .map(|row| {
                 (
                     row.id.clone(),
-                    if is_default || ((pressure_runtime::is_exact(&model) || preview.is_some()) && skew::case_named_id(&row.kind)) {
+                    if is_default || skew::case_named_id(&row.kind) {
                         row.id.clone()
                     } else {
-                        qualified_load_case_result_id(&load_case_id, &row.id)
+                        case_result_id(&model, &load_case_id, &row.id)
                     },
                 )
             })
@@ -2383,8 +2417,8 @@ fn run_linear_static_preview_observed_inner(
                 ref_type: "load_case".to_string(),
                 ref_id: load_case_id.clone(),
             });
-            if !is_default && !((pressure_runtime::is_exact(&model) || preview.is_some()) && skew::case_named_id(&result.kind)) {
-                result.id = qualified_load_case_result_id(&load_case_id, &base_id);
+            if !is_default && !skew::case_named_id(&result.kind) {
+                result.id = id_map[&base_id].clone();
             }
             for source_ref in &mut result.source_result_refs {
                 if let Some(qualified) = id_map.get(source_ref) {
@@ -2393,6 +2427,7 @@ fn run_linear_static_preview_observed_inner(
             }
             // L5/U6-RB: the combination index has one reader, below, and
             // neither it nor that reader's staging is needed without combinations.
+            #[cfg(any(test, swbpipe_replay))]
             if combining {
                 rows_by_base_id
                     .entry(base_id)
@@ -2404,6 +2439,7 @@ fn run_linear_static_preview_observed_inner(
     }
     // With `preview` None the model is exact (validate_profile refuses its combinations) or a case is
     // source-selected (source_eligible requires no combinations): there are no combinations to append.
+    #[cfg(any(test, swbpipe_replay))]
     let preview_gates = if combining {
         preview_physics::append_combination_results(&model, preview.as_ref().expect("combining requires preview"), &rows_by_base_id, &held_operands, &mut results, &mut diagnostics)
     } else {
@@ -2411,17 +2447,22 @@ fn run_linear_static_preview_observed_inner(
     };
     // Operating-case slice 1a (DEL-05-02 Design `pf-nonlinear-operand-standing.md`):
     // a nonlinear model's admitted combinations state their operands' standing.
+    #[cfg(any(test, swbpipe_replay))]
     let preview_operands = match &preview {
         Some(rendered) if combining => preview_physics::append_operand_standing(&model, rendered, &preview_gates, &held_operands),
         _ => Vec::new(),
     };
     // RT-A4 (absolute-sum-srss §10.3): what a reader without the model needs to re-derive
     // the unsigned and nested combinations; none for a flat document.
+    #[cfg(any(test, swbpipe_replay))]
     let preview_derivation = match &preview {
         Some(rendered) if combining => preview_physics::combination_derivation(&model, rendered, &preview_gates),
         _ => None,
-    }; let preview_difference = if combining { difference_basis::derivation(&model, &preview_gates) } else { None }; // Operating-case slice 1b: G-1's derivation evidence; none without a declared subtraction.
+    };
+    #[cfg(any(test, swbpipe_replay))]
+    let preview_difference = if combining { difference_basis::derivation(&model, &preview_gates) } else { None };
     // RT-A5 (§7.6): one record per `minuend_final` combination that reached the held gates, in gate order.
+    #[cfg(any(test, swbpipe_replay))]
     let held_derivation = combining.then(|| {
         preview_gates
             .iter()
@@ -2487,6 +2528,7 @@ fn run_linear_static_preview_observed_inner(
             .chain(max_displacement.iter().map(|q| q.value))
             .chain(max_stress.iter().map(|q| q.value))
             .chain(max_stress_nominal.iter().flatten().map(|q| q.value))
+            .chain(max_stress_mill.iter().flatten().map(|q| q.value))
             .chain(max_stress_reduced.iter().flatten().map(|q| q.value)),
     ) {
         return solver_blocked(model, diagnostics, error);
@@ -2508,16 +2550,18 @@ fn run_linear_static_preview_observed_inner(
             }
         }
     } else { None };
-    let source_formulation = composite_context.map(|_| formulation_basis_for_model_with_source(&model, true));
+    let source_formulation = composite_context.map(|_| formulation_basis_for_model_with_source(&model, true, implicit_material));
     // W-15 (DEL-03-05 Design §2.5, §2.6): past the last blocked return, the
     // applied-scale info and the precision warning name the members actually
     // formed with a scale; a refused or blocked model states none.
     rigid_component::append_formed_diagnostics(&model, &built.scaled_members, &mut diagnostics);
     // PF Timoshenko §4: the realized arcs that stay Euler-Bernoulli, named once per result.
+    #[cfg(any(test, swbpipe_replay))]
     pf_timoshenko::append_arc_disclosure(&model, built, &mut diagnostics);
     // W-15 slice c (Design `eccentric-reducer-offset.md` §3.4): the realized
     // offset of each checked reducer, on a published result only.
     rigid_component::append_eccentric_offset_realized(&model, &mut diagnostics);
+    #[cfg(any(test, swbpipe_replay))]
     let preview_basis = preview.is_some().then(|| pf_timoshenko::formulation_basis(&model));
     let mut envelope = MechanicsEnvelope {
         contract_evidence: connector_evidence.map(|connector| {
@@ -2536,7 +2580,7 @@ fn run_linear_static_preview_observed_inner(
         producer: mechanics_producer_for_model(&model),
         numerical_quality: assessed_numerical_quality(&model, &diagnostics),
         source_block_recovery: None,
-        formulation_basis: formulation_basis_for_model(&model),
+        formulation_basis: formulation_basis_for_model_with_source(&model, false, implicit_material),
         document_kind: "openpipestress.product_preview.mechanics_result".to_string(),
         run_id: "run:preview-linear-static-001".to_string(),
         model_ref: model.record.project.id,
@@ -2557,6 +2601,7 @@ fn run_linear_static_preview_observed_inner(
             max_open_formula_stress: max_stress,
             max_open_formula_stress_nominal_section: max_stress_nominal,
             max_open_formula_stress_reduced_section: max_stress_reduced,
+            max_open_formula_stress_mill_section: max_stress_mill,
         },
         results,
         diagnostics,
@@ -2567,11 +2612,13 @@ fn run_linear_static_preview_observed_inner(
     if let Some(records) = envelope.contract_evidence.as_mut().and_then(|e| e.get_mut("exact_combinations")).and_then(serde_json::Value::as_array_mut) {
         exact_combinations::state_operand_standing(records, &envelope.numerical_quality);
     }
+    #[cfg(any(test, swbpipe_replay))]
     if let (Some(rendered), Some(basis)) = (&preview, preview_basis) {
         envelope.formulation_basis = basis;
         validation::state_applied_branch_factors(&model.record.components, &rendered.preview_cases, &mut envelope.diagnostics); envelope.contract_evidence = Some(rendered.evidence(preview_gates, preview_derivation)); if let (Some(member), Some(serde_json::Value::Object(evidence))) = (preview_difference, envelope.contract_evidence.as_mut()) { evidence.insert(difference_basis::DERIVATION_MEMBER.to_string(), member); }
         if let (Some(records), Some(serde_json::Value::Object(evidence))) = (held_derivation, envelope.contract_evidence.as_mut()) { evidence.insert(held_status::DERIVATION_MEMBER.to_string(), serde_json::Value::Array(records)); }
     }
+    #[cfg(any(test, swbpipe_replay))]
     preview_physics::state_operand_standing(&mut envelope, preview_operands);
     // B4/D1 (b): only an exact-route composite is ever selected (`source_eligible`).
     if let (true, Some(context)) = (source_selected, composite_context) {
@@ -2609,7 +2656,9 @@ fn run_linear_static_preview_observed_inner(
 pub(crate) enum PreFormation { Blocked(PreviewModel, Vec<Diagnostic>), Formable(Formable, Vec<Diagnostic>) }
 /// What the solve forms its first stiffness from, once `pre_formation` has not stopped.
 pub(crate) struct Formable { pub(crate) model: PreviewModel, pub(crate) materials: Vec<MaterialInput>, pub(crate) resolved_cases: Option<Vec<case_state::resolve::ResolvedCase>>,
-    pub(crate) consumed_bases: pf_timoshenko::ConsumedBases, pub(crate) built: BuiltModel, pub(crate) boundary: open_pipe_stress_linear_supports::BoundaryPreparation,
+    #[cfg(any(test, swbpipe_replay))]
+    pub(crate) consumed_bases: pf_timoshenko::ConsumedBases,
+    pub(crate) built: BuiltModel, pub(crate) boundary: open_pipe_stress_linear_supports::BoundaryPreparation,
     pub(crate) test_contents: Vec<hydrostatic::ContentsResolution> }
 
 /// Each stop is one line, and the function stands right after the solve, so that no line after it in
@@ -2632,6 +2681,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     if imposed_motion::validate(&model, &mut diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     validate_model_inputs(&model, &materials, &mut diagnostics);
     validate_support_family_tokens(&model, &mut diagnostics);
+    #[cfg(any(test, swbpipe_replay))]
     pf_timoshenko::append_partial_span_refusals(&model, &mut diagnostics);
     if model.document_kind != "openpipestress.product_preview.model" {
         diagnostics.push(diag(
@@ -2706,11 +2756,13 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // PF Timoshenko (DEL-05-03 Design `pf-timoshenko.md` §2): the consumed bases, from
     // the cases' selections before any build. The seed forms Timoshenko members only
     // when a case consumes the base basis; otherwise it is never solved.
+    #[cfg(any(test, swbpipe_replay))]
     let consumed_bases = pf_timoshenko::ConsumedBases::of(&model);
     let built = build_model_for_basis(
         &model,
         &materials,
         resolved_cases.as_ref().map(|cases| &cases[0].pairs),
+        #[cfg(any(test, swbpipe_replay))]
         consumed_bases.base.as_ref(),
         &mut diagnostics,
     );
@@ -2733,7 +2785,7 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
         &mut diagnostics,
     );
     if has_blocking(&diagnostics) { return PreFormation::Blocked(model, diagnostics); }
-    PreFormation::Formable(Formable { model, materials, resolved_cases, consumed_bases, built, boundary, test_contents }, diagnostics)
+    PreFormation::Formable(Formable { model, materials, resolved_cases, #[cfg(any(test, swbpipe_replay))] consumed_bases, built, boundary, test_contents }, diagnostics)
 }
 
 /// Resolved thermal+fit eigenstrain with each member's own E and the exact
@@ -3108,6 +3160,7 @@ fn withhold_certified_summaries(solves: &mut [LoadCaseSolve], diagnostics: &mut 
             diagnostics.append(&mut solve.withheld_summaries);
             solve.max_stress = None;
             solve.max_stress_reduced = None;
+            solve.max_stress_mill = None;
         }
     }
 }
@@ -3143,7 +3196,7 @@ fn maximum_across_cases_of(
                 .find(|r| r.id == q.result_ref)
                 .is_some_and(|r| r.kind.ends_with("_v2"));
             if index > 0 && !already_qualified {
-                q.result_ref = qualified_load_case_result_id(&case.load_case_id, &q.result_ref);
+                q.result_ref = qualify_result(cases.iter().skip(1).map(|c| c.load_case_id.as_str()), &case.load_case_id, &q.result_ref);
             }
             Some((&case.load_case_id, q))
         })
@@ -3706,7 +3759,7 @@ fn solve_load_case(
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     solve_load_case_observed(model, built, materials, stiffness, restrained_dofs, spring_entries,
         load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics,
-        held_status::CaseRole::Own(None))
+        case_role::CaseRole::Own(None))
 }
 
 fn solve_load_case_observed(
@@ -3723,7 +3776,7 @@ fn solve_load_case_observed(
     source_budget: &mut SourceRecoveryBudget,
     load_state: Option<&case_state::resolve::ResolvedCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    role: held_status::CaseRole<'_, '_>,
+    role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     // A resolved case supplies the complete ordinary-source ledger: only its
     // declared, factored primitives are applied, exactly once.
@@ -3759,7 +3812,7 @@ fn solve_prepared_load_case(
     load_state: Option<&case_state::resolve::ResolvedCase>,
     exact_pressure: Option<pressure_runtime::ExactPressureCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    mut role: held_status::CaseRole<'_, '_>,
+    mut role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     let before_build = diagnostics.len();
     let loads = build_load_case_primitive_loads(model, load_case, diagnostics);
@@ -3802,9 +3855,12 @@ fn solve_prepared_load_case(
             max_displacement: None,
             max_stress: None,
             max_stress_reduced: None,
+            max_stress_mill: None,
             component_stress_modifier_count: 0,
+            #[cfg(any(test, swbpipe_replay))]
             preview: None,
             withheld_summaries: Vec::new(),
+            #[cfg(any(test, swbpipe_replay))]
             held_status_source: None,
             certificate_operand: None,
             nonlinear_state: None,
@@ -3842,9 +3898,12 @@ fn solve_prepared_load_case(
                 max_displacement: None,
                 max_stress: None,
                 max_stress_reduced: None,
+                max_stress_mill: None,
                 component_stress_modifier_count: 0,
+                #[cfg(any(test, swbpipe_replay))]
                 preview: None,
                 withheld_summaries: Vec::new(),
+                #[cfg(any(test, swbpipe_replay))]
                 held_status_source: None,
                 certificate_operand: None,
                 nonlinear_state: None,
@@ -3905,9 +3964,12 @@ fn solve_prepared_load_case(
             max_displacement: None,
             max_stress: None,
             max_stress_reduced: None,
+            max_stress_mill: None,
             component_stress_modifier_count: 0,
+            #[cfg(any(test, swbpipe_replay))]
             preview: None,
             withheld_summaries: Vec::new(),
+            #[cfg(any(test, swbpipe_replay))]
             held_status_source: None,
             certificate_operand: None,
             nonlinear_state: None,
@@ -3921,6 +3983,9 @@ fn solve_prepared_load_case(
     // the same per-spring map and the same formed loads.
     let spring_ground = match load_state {
         Some(state) => load_state_spring_ground(state, spring_entries, &load_case.id, diagnostics),
+        #[cfg(not(any(test, swbpipe_replay)))]
+        None => vec![0.0; spring_entries.len()],
+        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_spring_ground(model, load_case, spring_entries, diagnostics),
     };
     certified_loads::spring_base_motion(&mut ledger, spring_entries, &spring_ground);
@@ -3957,14 +4022,20 @@ fn solve_prepared_load_case(
     )?;
     // W-16 slice a: a pressure-free case's support-targeted primitives, as
     // its own prescribed map; `None` (the existing path) when it has none.
-    let pf_motion = match load_state {
+    let pf_motion: Option<std::collections::BTreeMap<usize, f64>> = match load_state {
         Some(_) => None,
+        #[cfg(not(any(test, swbpipe_replay)))]
+        None => None,
+        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_prescribed(model, load_case, restrained_dofs, diagnostics),
     };
     // W-16 stage 2 (R-b): the case's moved nonlinear grounds, by support id;
     // R-4 §3.7 S6: a resolved case's from its own `boundary_motion`.
     let ground_motion = match load_state {
         Some(state) => state.ground_motion.clone(),
+        #[cfg(not(any(test, swbpipe_replay)))]
+        None => Vec::new(),
+        #[cfg(any(test, swbpipe_replay))]
         None => imposed_motion::case_ground_motion(model, load_case),
     };
     // R-4 §3.7 S6 (W-16 R-a/R-d): the loop's base prescribed values are the
@@ -3983,9 +4054,12 @@ fn solve_prepared_load_case(
             max_displacement: None,
             max_stress: None,
             max_stress_reduced: None,
+            max_stress_mill: None,
             component_stress_modifier_count: 0,
+            #[cfg(any(test, swbpipe_replay))]
             preview: None,
             withheld_summaries: Vec::new(),
+            #[cfg(any(test, swbpipe_replay))]
             held_status_source: None,
             certificate_operand: None,
             nonlinear_state: None,
@@ -4026,9 +4100,12 @@ fn solve_prepared_load_case(
                 max_displacement: None,
                 max_stress: None,
                 max_stress_reduced: None,
+                max_stress_mill: None,
                 component_stress_modifier_count: 0,
+                #[cfg(any(test, swbpipe_replay))]
                 preview: None,
                 withheld_summaries: Vec::new(),
+                #[cfg(any(test, swbpipe_replay))]
                 held_status_source: None,
                 certificate_operand: None,
                 nonlinear_state: None,
@@ -4287,9 +4364,12 @@ fn solve_prepared_load_case(
                 max_displacement: None,
                 max_stress: None,
                 max_stress_reduced: None,
+                max_stress_mill: None,
                 component_stress_modifier_count: 0,
+                #[cfg(any(test, swbpipe_replay))]
                 preview: None,
                 withheld_summaries: Vec::new(),
+                #[cfg(any(test, swbpipe_replay))]
                 held_status_source: None,
                 certificate_operand: None,
                 nonlinear_state: None,
@@ -4318,9 +4398,12 @@ fn solve_prepared_load_case(
                 max_displacement: None,
                 max_stress: None,
                 max_stress_reduced: None,
+                max_stress_mill: None,
                 component_stress_modifier_count: 0,
+                #[cfg(any(test, swbpipe_replay))]
                 preview: None,
                 withheld_summaries: Vec::new(),
+                #[cfg(any(test, swbpipe_replay))]
                 held_status_source: None,
                 certificate_operand: None,
                 nonlinear_state: None,
@@ -4420,9 +4503,12 @@ fn solve_prepared_load_case(
                     max_displacement: None,
                     max_stress: None,
                     max_stress_reduced: None,
+                    max_stress_mill: None,
                     component_stress_modifier_count: 0,
+                    #[cfg(any(test, swbpipe_replay))]
                     preview: None,
                     withheld_summaries: Vec::new(),
+                    #[cfg(any(test, swbpipe_replay))]
                     held_status_source: None,
                     certificate_operand: None,
                     nonlinear_state: None,
@@ -4548,7 +4634,8 @@ fn solve_prepared_load_case(
         release_confirmed_rows(&mut results, staged);
     }
     if confirmed_state.is_some() && confirmed.is_none() {
-        if let held_status::CaseRole::Held(request) = &mut role {
+        #[cfg(any(test, swbpipe_replay))]
+        if let case_role::CaseRole::Held(request) = &mut role {
             let reason = match &correction_failure {
                 Some(failure) => displacement_correction_failed(model, failure),
                 None => "the case's integrity verdict after the publication guards is not NUMERICAL_INTEGRITY_CHECKS_PASSED".to_string(),
@@ -4562,7 +4649,8 @@ fn solve_prepared_load_case(
         .or(nonlinear_sentence);
     // A held-status solve's report: the supports it names as held against their own solution.
     let (held_named, held_states): (Vec<String>, Vec<(String, open_pipe_stress_result_export::support_law::State)>) = match &role {
-        held_status::CaseRole::Held(request) => match &request.outcome {
+        #[cfg(any(test, swbpipe_replay))]
+        case_role::CaseRole::Held(request) => match &request.outcome {
             Some(Ok(run)) => (
                 run.evidence.released.iter().map(|r| r.support_id.clone()).collect(),
                 run.evidence
@@ -4582,7 +4670,7 @@ fn solve_prepared_load_case(
             ),
             _ => (Vec::new(), Vec::new()),
         },
-        held_status::CaseRole::Own(_) => (Vec::new(), Vec::new()),
+        case_role::CaseRole::Own(_) => (Vec::new(), Vec::new()),
     };
     let nonlinear_state = capture_nonlinear_state_evidence(
         &load_case.id,
@@ -4594,8 +4682,9 @@ fn solve_prepared_load_case(
         CaseMotionEvidence::new(base_motion, &ground_motion, &spring_ground),
     );
     // RT-A5 (operating-case §7.4): a `minuend_final` combination's minuend lends its state.
+    #[cfg(any(test, swbpipe_replay))]
     let held_status_source = match role {
-        held_status::CaseRole::Own(Some(invocation)) if held_status::wanted(model, &load_case.id) => {
+        case_role::CaseRole::Own(Some(invocation)) if held_status::wanted(model, &load_case.id) => {
             nonlinear_frame_input(built, restrained_dofs, base_motion, &ground_motion, &force).ok().and_then(|input| {
                 held_status::capture_held_status_source(
                     invocation,
@@ -4745,6 +4834,7 @@ fn solve_prepared_load_case(
         });
     require_finite_mechanics(reactions.iter().copied())?; let skew_reactions = match built.skew.as_ref() { Some(basis) => match skew::attribute(basis, &displacements, &mut reactions, &load_case.id) { Ok(attributed) => Some(attributed), Err(refusal) => { diagnostics.push(refusal); return Ok(skew::blocked_case(&load_case.id)); } }, None => None };
     // preview-physics-2 side record; rendered only when no case is source-selected.
+    #[cfg(any(test, swbpipe_replay))]
     let mut preview_record = (!pressure_runtime::is_exact(model) && selected_source.is_none())
         .then(preview_physics::CaseRecord::default);
     for support in &model.supports {
@@ -4843,6 +4933,7 @@ fn solve_prepared_load_case(
                 _ => None,
             };
             require_finite_mechanics(vector)?;
+            #[cfg(any(test, swbpipe_replay))]
             if let Some(record) = preview_record.as_mut() {
                 record.support_vectors.push((support.id.clone(), vector));
                 if let Some(attributed) = skew_reactions.as_ref().and_then(|skew| skew.records.get(&support.id)) { record.along_directions.push((support.id.clone(), certified_along.unwrap_or_else(|| spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1))); }
@@ -4896,6 +4987,7 @@ fn solve_prepared_load_case(
                     }
                 }
             }
+            #[cfg(any(test, swbpipe_replay))]
             if !pressure_runtime::is_exact(model) {
                 // B3 (b7-plan): an ordinary preview case's row is the slot of the
                 // support's signed actions; the resultant is published only off the
@@ -4933,6 +5025,9 @@ fn solve_prepared_load_case(
     // nominal basis's, and the reduced basis has its own.
     let mut max_stress = None;
     let mut max_stress_reduced = None;
+    let mut max_stress_mill = None;
+    let mut unavailable_mill_members = Vec::new();
+    let has_mill = built.exact_sections.values().any(|g| g.secondary() == Some(pressure_exact::SectionBasis::Mill));
     let mut pipe_stress_extrema = Vec::new();
     let mut unavailable_stress_maximum_members = Vec::new();
     let mut unavailable_reduced_maximum_members = Vec::new();
@@ -5294,11 +5389,20 @@ fn solve_prepared_load_case(
             .sections
             .get(&pipe.element_id)
             .expect("section exists for pipe");
+        let exact_bases = built.exact_sections.get(&pipe.element_id).copied();
+        let secondary = exact_bases.and_then(|g| g.secondary());
+        let mill = secondary == Some(pressure_exact::SectionBasis::Mill);
+        let nominal = exact_bases.filter(|_| mill).map(|g| exact_basis_section(g, pressure_exact::SectionBasis::Nominal));
+        let section = nominal.as_ref().unwrap_or(section);
+        if has_mill && !mill {
+            unavailable_mill_members.push(pipe.element_id.clone());
+        }
         // One same-source coefficient enclosure serves the two distinct
         // maximum laws; it never repairs a case demoted by a prior guard.
         let certified_spans=if macro_bend.is_none() {
             certified_member.as_ref().and(member_bound).map(|bound| certified_publication::straight_stress_spans(pipe,&force,certified_source.as_ref().expect("a certified source with the member bound"),&displacements,bound,section,exact_pressure.as_ref().and_then(|case|case.pipe_states.get(&pipe_index))))
         } else {None};
+        #[cfg(any(test, swbpipe_replay))]
         if let Some(record) = preview_record.as_mut() {
             record.members.push(preview_physics::MemberRecord {
                 pipe_id: pipe.element_id.clone(),
@@ -5339,14 +5443,25 @@ fn solve_prepared_load_case(
                 .flatten(),
             )?;
         }
-        // D-5 (DEL-05-03 Design §2.1, §2.5): on an exact-contract document every
-        // element-local stress row is published on the nominal section (the
-        // built `section`) and on the reduced section, each nominal row
-        // immediately followed by its reduced twin, both from the same section
-        // actions. The preview route keeps its single basis and bytes.
-        let exact_bases = built.exact_sections.get(&pipe.element_id).copied();
-        let reduced_section = exact_bases.map(|bases| exact_basis_section(bases, pressure_exact::SectionBasis::Reduced));
-        let reduced_stresses = match &reduced_section {
+        let secondary_section = exact_bases.zip(secondary).map(|(g, basis)| exact_basis_section(g, basis));
+        if exact_bases.is_some_and(|g| g.corrosion_allowance_m().is_none()) {
+            unavailable_reduced_maximum_members.push(pipe.element_id.clone());
+            if mill {
+                diagnostics.push(diag(
+                    &format!("diagnostic:mill-section:{}", exact_source_identity(&[&load_case.id, &pipe.element_id])),
+                    "MILL_SECTION_STIFFNESS", "info",
+                    format!("{} in {} uses the historical mill-deducted wall for stiffness and shear area because mechanical_wall and corrosion_allowance are absent. Nominal and mill-only stresses use the same signed actions.", pipe.element_id, load_case.id),
+                    vec![pipe.element_id.clone(), load_case.id.clone(), "mill_tolerance".into(), "corrosion_allowance".into()],
+                ));
+            }
+            diagnostics.push(diag(
+                &format!("diagnostic:reduced-section:{}", exact_source_identity(&[&load_case.id, &pipe.element_id])),
+                "REDUCED_SECTION_ALLOWANCE_MISSING", "warning",
+                format!("{} in {} lacks corrosion_allowance. Reduced-section end and station stresses, intensified stresses, member maximum and case headline are unavailable.", pipe.element_id, load_case.id),
+                vec![pipe.element_id.clone(), load_case.id.clone(), "corrosion_allowance".into()],
+            ));
+        }
+        let secondary_stresses = match &secondary_section {
             None => None,
             Some(reduced) => {
                 let at = |index: usize, resultants: &[f64; 6], name: &'static str| match &certified_member {
@@ -5374,17 +5489,17 @@ fn solve_prepared_load_case(
         let station_row_basis = if macro_bend.is_some() { station_basis } else { "recovered_from_open_mechanics_stress_components" };
         // (location, certified section index, endpoint, nominal stress, reduced stress)
         let mut stress_sites = vec![
-            ("end_i", 0usize, true, &end_i_stress, reduced_stresses.as_ref().map(|stresses| &stresses.0)),
-            ("end_j", 4, true, &end_j_stress, reduced_stresses.as_ref().map(|stresses| &stresses.1)),
+            ("end_i", 0usize, true, &end_i_stress, secondary_stresses.as_ref().map(|stresses| &stresses.0)),
+            ("end_j", 4, true, &end_j_stress, secondary_stresses.as_ref().map(|stresses| &stresses.1)),
         ];
         for (index, (location, stress)) in station_stresses.iter().enumerate() {
-            stress_sites.push((*location, index + 1, false, stress, reduced_stresses.as_ref().map(|stresses| &stresses.2[index])));
+            stress_sites.push((*location, index + 1, false, stress, secondary_stresses.as_ref().map(|stresses| &stresses.2[index])));
         }
         for &(location, _, _, stress, reduced) in &stress_sites {
             // The stress-finding warning, once per basis on the exact route.
             let bases = match reduced {
                 None => vec![(stress, None)],
-                Some(reduced) => vec![(stress, Some(pressure_exact::SectionBasis::Nominal)), (reduced, Some(pressure_exact::SectionBasis::Reduced))],
+                Some(reduced) => vec![(stress, Some(pressure_exact::SectionBasis::Nominal)), (reduced, secondary)],
             };
             for (stress, basis) in bases {
                 for finding in &stress.findings {
@@ -5420,13 +5535,20 @@ fn solve_prepared_load_case(
                     Ok(())
                 }
             };
-            match (reduced, reduced_section.as_ref()) {
+            match (reduced, secondary_section.as_ref()) {
                 (Some(reduced), Some(reduced_section)) => {
                     if stress.findings.is_empty() && reduced.findings.is_empty() {
-                        push_basis_twins(&mut results, true, FrameKernelError::NonFiniteInput { name: "section basis twin rows", value: f64::NAN }, |rows, basis| match basis {
+                        push_basis_twins(&mut results, true, secondary, FrameKernelError::NonFiniteInput { name: "section basis twin rows", value: f64::NAN }, |rows, basis| match basis {
                             pressure_exact::SectionBasis::Nominal => publish(rows, section, stress),
-                            pressure_exact::SectionBasis::Reduced => publish(rows, reduced_section, reduced),
+                            pressure_exact::SectionBasis::Reduced | pressure_exact::SectionBasis::Mill => publish(rows, reduced_section, reduced),
                         })?;
+                    }
+                }
+                _ if exact_bases.is_some() => {
+                    if stress.findings.is_empty() {
+                        let mut rows = Vec::new();
+                        publish(&mut rows, section, stress)?;
+                        results.extend(rows.into_iter().map(|row| section_basis_row(row, pressure_exact::SectionBasis::Nominal, true)));
                     }
                 }
                 _ => {
@@ -5503,18 +5625,17 @@ fn solve_prepared_load_case(
             // sections keep one call, its maximum bound to each basis's row; a
             // member whose sections differ takes a second call on its reduced
             // section, passed explicitly.
-            let reduced_section = reduced_section.as_ref().expect("an exact member has its reduced section");
             let mut basis_maximum = |basis: pressure_exact::SectionBasis, basis_section: &DerivedSection| -> Result<_, std::borrow::Cow<'static, str>> {
                 source_receipt::composite_member_maximum(
                     &recovery_input(), selected_source.as_mut().expect("selected source"), &pipe.element_id, basis, basis_section,
                 ).map_err(|error| std::borrow::Cow::Owned(error.0))
             };
             let nominal_maximum = basis_maximum(pressure_exact::SectionBasis::Nominal, section);
-            let reduced_maximum = (!same_stress_section(reduced_section, section))
-                .then(|| basis_maximum(pressure_exact::SectionBasis::Reduced, reduced_section));
-            for basis in pressure_exact::SectionBasis::BOTH {
+            let reduced_maximum = secondary.zip(secondary_section.as_ref()).filter(|(_, s)| !same_stress_section(s, section))
+                .map(|(basis, s)| basis_maximum(basis, s));
+            for basis in exact_bases.expect("exact section").available() {
                 let outcome = match (basis, &reduced_maximum) {
-                    (pressure_exact::SectionBasis::Reduced, Some(reduced)) => reduced.as_ref(),
+                    (pressure_exact::SectionBasis::Reduced | pressure_exact::SectionBasis::Mill, Some(reduced)) => reduced.as_ref(),
                     _ => nominal_maximum.as_ref(),
                 };
                 match outcome {
@@ -5529,6 +5650,7 @@ fn solve_prepared_load_case(
                         let headline = match basis {
                             pressure_exact::SectionBasis::Nominal => &mut max_stress,
                             pressure_exact::SectionBasis::Reduced => &mut max_stress_reduced,
+                            pressure_exact::SectionBasis::Mill => &mut max_stress_mill,
                         };
                         if !body && headline.as_ref().is_none_or(|q: &LocatedQuantity| value > q.value || (value == q.value && pipe.element_id < q.location_ref)) {
                             *headline = Some(LocatedQuantity { value, unit: "Pa".into(), location_ref: pipe.element_id.clone(), result_ref: result_id.clone() });
@@ -5541,6 +5663,7 @@ fn solve_prepared_load_case(
                         match basis {
                             pressure_exact::SectionBasis::Nominal => unavailable_stress_maximum_members.push(pipe.element_id.clone()),
                             pressure_exact::SectionBasis::Reduced => unavailable_reduced_maximum_members.push(pipe.element_id.clone()),
+                            pressure_exact::SectionBasis::Mill => unavailable_mill_members.push(pipe.element_id.clone()),
                         }
                         diagnostics.push(diag(&format!("diagnostic:source-recovery:{}:{}:maximum:{}",load_case.id,pipe.element_id,basis.hyphen()), "SOURCE_ENDPOINT_MAXIMUM_UNAVAILABLE", "warning", error.clone(), vec![load_case.id.clone(),pipe.element_id.clone()]));
                     }
@@ -5556,11 +5679,10 @@ fn solve_prepared_load_case(
             // M_z)/Z_b once per basis, through the same certified or fallback
             // circular-maximum machinery with that basis's A_b and Z_b.
             let pressure_state = exact_pressure.as_ref().and_then(|case| case.pipe_states.get(&pipe_index));
-            let reduced_section = reduced_section.as_ref().expect("an exact member has its reduced section");
-            for basis in pressure_exact::SectionBasis::BOTH {
+            for basis in exact_bases.expect("exact section").available() {
                 let basis_section = match basis {
                     pressure_exact::SectionBasis::Nominal => section,
-                    pressure_exact::SectionBasis::Reduced => reduced_section,
+                    pressure_exact::SectionBasis::Reduced | pressure_exact::SectionBasis::Mill => secondary_section.as_ref().expect("available second section"),
                 };
                 let extrema: Result<_, std::borrow::Cow<'static, str>> = {
                     {
@@ -5568,7 +5690,7 @@ fn solve_prepared_load_case(
                             let reduced_spans;
                             let spans = match basis {
                                 pressure_exact::SectionBasis::Nominal => spans,
-                                pressure_exact::SectionBasis::Reduced => {
+                                pressure_exact::SectionBasis::Reduced | pressure_exact::SectionBasis::Mill => {
                                     reduced_spans = certified_publication::straight_stress_spans(pipe,&force,certified_source.as_ref().expect("certified spans have a source"),&displacements,member_bound.expect("certified spans have a bound"),basis_section,pressure_state);
                                     &reduced_spans
                                 }
@@ -5595,6 +5717,7 @@ fn solve_prepared_load_case(
                         let headline = match basis {
                             pressure_exact::SectionBasis::Nominal => &mut max_stress,
                             pressure_exact::SectionBasis::Reduced => &mut max_stress_reduced,
+                            pressure_exact::SectionBasis::Mill => &mut max_stress_mill,
                         };
                         if !body && headline
                             .as_ref()
@@ -5623,6 +5746,7 @@ fn solve_prepared_load_case(
                         match basis {
                             pressure_exact::SectionBasis::Nominal => unavailable_stress_maximum_members.push(pipe.element_id.clone()),
                             pressure_exact::SectionBasis::Reduced => unavailable_reduced_maximum_members.push(pipe.element_id.clone()),
+                            pressure_exact::SectionBasis::Mill => unavailable_mill_members.push(pipe.element_id.clone()),
                         }
                         // D-5 names the basis in each warning's final id segment.
                         let id = format!("diagnostic:exact-stress:{}:extrema:{}",stable_suffix(&pipe.element_id), basis.hyphen());
@@ -5660,6 +5784,9 @@ fn solve_prepared_load_case(
                 source_result_refs: Vec::new(),
                 metadata: None,
             };
+            #[cfg(not(any(test, swbpipe_replay)))]
+            results.push(row);
+            #[cfg(any(test, swbpipe_replay))]
             match preview_record.as_mut() {
                 Some(record) => record.slots.push((results.len(), preview_physics::Slot::Maximum(pipe.element_id.clone()))),
                 None => results.push(row),
@@ -5775,7 +5902,14 @@ fn solve_prepared_load_case(
                     } else {
                         Err("arc_maximum_station_rows_unavailable".to_string())
                     };
-                    match (outcome, preview_record.as_mut()) {
+                    #[cfg(not(any(test, swbpipe_replay)))]
+                    let preview_slot: Option<()> = None;
+                    #[cfg(any(test, swbpipe_replay))]
+                    let preview_slot = preview_record.as_mut();
+                    match (outcome, preview_slot) {
+                        #[cfg(not(any(test, swbpipe_replay)))]
+                        (_, Some(())) => unreachable!(),
+                        #[cfg(any(test, swbpipe_replay))]
                         (outcome, Some(record)) => {
                             // preview-physics-2: `render` places the row at the member's slot.
                             if let Some(member) = record.members.iter_mut().rev().find(|m| m.pipe_id == pipe.element_id) {
@@ -5791,6 +5925,7 @@ fn solve_prepared_load_case(
                             let headline = match basis {
                                 pressure_exact::SectionBasis::Nominal => &mut max_stress,
                                 pressure_exact::SectionBasis::Reduced => &mut max_stress_reduced,
+                                pressure_exact::SectionBasis::Mill => &mut max_stress_mill,
                             };
                             if !body && headline.as_ref().is_none_or(|q: &LocatedQuantity| value > q.value || (value == q.value && pipe.element_id < q.location_ref)) {
                                 *headline = Some(LocatedQuantity { value, unit: "Pa".into(), location_ref: pipe.element_id.clone(), result_ref: result_id.clone() });
@@ -5804,6 +5939,7 @@ fn solve_prepared_load_case(
                             match basis {
                                 pressure_exact::SectionBasis::Nominal => unavailable_stress_maximum_members.push(pipe.element_id.clone()),
                                 pressure_exact::SectionBasis::Reduced => unavailable_reduced_maximum_members.push(pipe.element_id.clone()),
+                                pressure_exact::SectionBasis::Mill => unavailable_mill_members.push(pipe.element_id.clone()),
                             }
                             diagnostics.push(diag(&format!("diagnostic:exact-stress:{}:{}:extrema:{}", stable_suffix(&load_case.id), stable_suffix(&pipe.element_id), basis.hyphen()),
                                 "EXACT_STRESS_GOVERNING_MAXIMUM_UNAVAILABLE","warning",format!("signed physical rows remain available; governing circular-normal-stress maximum is unavailable: {reason}"),vec![load_case.id.clone(),pipe.element_id.clone()]));
@@ -5843,6 +5979,7 @@ fn solve_prepared_load_case(
                 }
             }
         }
+        #[cfg(any(test, swbpipe_replay))]
         if !pressure_runtime::is_exact(model) {
             // B3 (b7-plan): the SIF×k review rows and their diagnostics were
             // source-blocks-1's only, and B4/D1 (b) retired it, so no route
@@ -5922,6 +6059,9 @@ fn solve_prepared_load_case(
     if pressure_runtime::is_exact(model) && !unavailable_reduced_maximum_members.is_empty() {
         max_stress_reduced = None;
     }
+    if !unavailable_mill_members.is_empty() {
+        max_stress_mill = None;
+    }
     let exact_case_evidence = pressure_runtime::is_exact(model).then(|| {
         let mut evidence = serde_json::json!({
         "load_case_id":load_case.id,"profile_mode":pressure_runtime::exact_contract(model).map(|c| c.mode()),
@@ -5942,6 +6082,12 @@ fn solve_prepared_load_case(
                 "provenance":material.provenance})
         }).collect::<Vec<_>>() }
         });
+        if has_mill {
+            evidence["stress_maximum_coverage"].as_array_mut().unwrap().push(serde_json::json!({
+                "section_basis":"mill_section", "complete":unavailable_mill_members.is_empty(),
+                "unavailable_pipe_ids":unavailable_mill_members
+            }));
+        }
         if let Some(state) = load_state {
             // The same resolved per-member pair that built stiffness and
             // pressure recovery; the case-wide base record is not consulted.
@@ -6019,6 +6165,7 @@ fn solve_prepared_load_case(
             }
         }
     } else { None };
+    #[cfg(any(test, swbpipe_replay))]
     if let Some(record) = preview_record.as_mut() {
         record.directional_measures = std::mem::take(&mut directional_measures);
     }
@@ -6046,6 +6193,7 @@ fn solve_prepared_load_case(
             case_id: &load_case.id,
             results: &results,
             load_case,
+            #[cfg(any(test, swbpipe_replay))]
             preview: preview_record.as_ref(),
             reactions,
             held,
@@ -6070,9 +6218,12 @@ fn solve_prepared_load_case(
         max_displacement,
         max_stress,
         max_stress_reduced,
+        max_stress_mill,
         component_stress_modifier_count,
+        #[cfg(any(test, swbpipe_replay))]
         preview: preview_record,
         withheld_summaries,
+        #[cfg(any(test, swbpipe_replay))]
         held_status_source,
         // RT-A5 (manager's condition): a held solve (`role.held()`) carries no
         // certificate operand; a held solve's rows are the combination's, never a
@@ -6087,7 +6238,7 @@ fn qualify_source_case_rows(model: &PreviewModel, case_id: &str, rows: &[ResultI
     // its publication omits them.
     let rows: Vec<&ResultItem> = rows.iter().filter(|row| !is_global_end_kind(&row.kind)).collect();
     let is_default = model.load_cases.first().is_some_and(|case| case.id == case_id);
-    let ids: HashMap<_, _> = rows.iter().map(|row| (row.id.clone(), if is_default || (pressure_runtime::is_exact(model) && row.kind.ends_with("_v2")) { row.id.clone() } else { qualified_load_case_result_id(case_id, &row.id) })).collect();
+    let ids: HashMap<_, _> = rows.iter().map(|row| (row.id.clone(), if is_default || (pressure_runtime::is_exact(model) && row.kind.ends_with("_v2")) { row.id.clone() } else { case_result_id(model, case_id, &row.id) })).collect();
     rows.into_iter().cloned().map(|mut row| {
         row.id = ids[&row.id].clone();
         row.basis_ref = Some(ResultBasisRef { ref_type: "load_case".into(), ref_id: case_id.into() });
@@ -6152,12 +6303,13 @@ fn append_nonlinear_support_loop_results(
     spring_entries: &[SpringEntry],
     confirm: bool,
     // RT-A5 (operating-case §7.3): a held solve takes the held step in place of the loop.
-    role: &mut held_status::CaseRole<'_, '_>,
+    role: &mut case_role::CaseRole<'_, '_>,
 ) -> Option<NonlinearCaseSolve> {
     if built.nonlinear_supports.is_empty() {
         return None;
     }
-    if let held_status::CaseRole::Held(request) = role {
+    #[cfg(any(test, swbpipe_replay))]
+    if let case_role::CaseRole::Held(request) = role {
         return held_status::held_solve(request, model, built, restrained_dofs, base_motion, ground_motion, force, solver_mode, spring_entries, confirm);
     }
 
@@ -7665,7 +7817,7 @@ fn build_model_for_members(
     member_pairs: Option<&HashMap<String, pressure_exact::IsotropicENu>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<BuiltModel> {
-    build_model_for_basis(model, materials, member_pairs, None, diagnostics)
+    build_model_for_basis(model, materials, member_pairs, #[cfg(any(test, swbpipe_replay))] None, diagnostics)
 }
 
 /// As [`build_model_for_members`], forming a PF Timoshenko document's straight members on
@@ -7675,6 +7827,7 @@ fn build_model_for_basis(
     model: &PreviewModel,
     materials: &[MaterialInput],
     member_pairs: Option<&HashMap<String, pressure_exact::IsotropicENu>>,
+    #[cfg(any(test, swbpipe_replay))]
     pf_shear: Option<&pf_timoshenko::ConsumedBasis>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<BuiltModel> {
@@ -7718,6 +7871,7 @@ fn build_model_for_basis(
     // eligible rigid-family component's member is formed with s*E and s*G.
     let rigid_scales = rigid_component::applied_scales(model);
     let mut scaled_members = HashMap::new();
+    #[cfg(any(test, swbpipe_replay))]
     let mut pf_poisson_warned = HashSet::new();
     for pipe in &model.pipe_segments {
         let Some(&from) = node_map.get(pipe.from.as_str()) else {
@@ -7752,31 +7906,21 @@ fn build_model_for_basis(
             // nominal section (wall t), the reduced section (t_r = (t - c_m) - c_a,
             // with derive_pipe_section's t - c_m, in that binary64 order) and the
             // pressure bore D/2 - t_r, derived once here and threaded by name.
-            // The built section below is the nominal one: it carries stiffness
-            // (frames, realized arcs) and the thermal/fit eigenloads.
-            // `validate_profile` requires the explicit allowance
-            // (EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED) before any public
-            // build; a direct build of an allowance-free section keeps the
-            // former single t - c_m section, as before D-5.
-            let allowance = pipe.section.corrosion_allowance.as_ref().map_or(0.0, |q| q.value);
-            let mill_tolerance = pipe.section.mill_tolerance.as_ref().map_or(0.0, |q| q.value);
+            // Why: Earlier unmarked sections without an allowance used the mill wall for stiffness.
+            let mill = pipe.section.mill_tolerance.as_ref().map_or(0.0, |q| q.value);
             let nominal_wall = pipe.section.wall_thickness.value;
-            let reduced_wall = derived.wall_thickness - allowance;
-            let geometry = pressure_exact::ExactSectionBases::derive(
-                pipe.section.outside_diameter.value,
-                nominal_wall,
-                mill_tolerance,
-                allowance,
-            )
-            .and_then(|geometry| {
-                // The mill-reduced wall above is derive_pipe_section's t - c_m; the
-                // bases recompute (t - c_m) - c_a, so both name one t_r.
-                if geometry.pressure_wall_m().to_bits() == reduced_wall.to_bits() {
-                    Ok(geometry)
-                } else {
-                    Err(pressure_exact::ExactPressureError::InvalidGeometry)
-                }
-            });
+            let od = pipe.section.outside_diameter.value;
+            let geometry = match &pipe.section.corrosion_allowance {
+                Some(allowance) => pressure_exact::ExactSectionBases::derive(od, nominal_wall, mill, allowance.value)
+                    .and_then(|geometry| {
+                        if geometry.pressure_wall_m().to_bits() == (derived.wall_thickness - allowance.value).to_bits() {
+                            Ok(geometry)
+                        } else {
+                            Err(pressure_exact::ExactPressureError::InvalidGeometry)
+                        }
+                    }),
+                None => pressure_exact::ExactSectionBases::without_allowance(od, nominal_wall, mill, pipe.section.specifies_nominal_wall()),
+            };
             let geometry = match geometry {
                 Ok(geometry) => geometry,
                 Err(error) => {
@@ -7784,13 +7928,13 @@ fn build_model_for_basis(
                     continue;
                 }
             };
-            let nominal = geometry.nominal();
-            derived.area = nominal.wall_area_m2();
-            derived.internal_area = nominal.internal_area_m2();
-            derived.second_moment = nominal.second_moment_m4();
-            derived.torsion_constant = nominal.polar_moment_m4();
-            derived.section_modulus = nominal.section_modulus_m3();
-            derived.wall_thickness = nominal_wall;
+            let stiffness = geometry.stiffness();
+            derived.area = stiffness.wall_area_m2();
+            derived.internal_area = stiffness.internal_area_m2();
+            derived.second_moment = stiffness.second_moment_m4();
+            derived.torsion_constant = stiffness.polar_moment_m4();
+            derived.section_modulus = stiffness.section_modulus_m3();
+            derived.wall_thickness = stiffness.effective_wall_thickness_m();
             exact_sections.insert(pipe.id.clone(), geometry);
         }
         let Some(y_reference) = pipe.y_reference else {
@@ -7835,8 +7979,8 @@ fn build_model_for_basis(
             };
             let factor = exact_sections.get(&pipe.id).copied().ok_or("the nominal annulus").and_then(|bases| {
                 let nu = nu.ok_or("the member's selected Poisson ratio")?;
-                let nominal = bases.nominal();
-                let kappa = open_pipe_stress_frame_kernel::shear::annulus_energy_shear_factor(nominal.inner_radius_m(), nominal.outer_radius_m(), nu)
+                let stiffness = bases.stiffness();
+                let kappa = open_pipe_stress_frame_kernel::shear::annulus_energy_shear_factor(stiffness.inner_radius_m(), stiffness.outer_radius_m(), nu)
                     .map_err(|_| "the energy-matched annular shear factor")?;
                 let shear_area = open_pipe_stress_frame_kernel::shear::shear_area(kappa, derived.area).map_err(|_| "the shear area")?;
                 Ok((bases, kappa, shear_area))
@@ -7852,7 +7996,11 @@ fn build_model_for_basis(
                     continue;
                 }
             }
-        } else if let Some(basis) = pf_shear.filter(|_| !curved_bend_pipe_ids.contains(pipe.id.as_str())) {
+        } else {
+            #[cfg(not(any(test, swbpipe_replay)))]
+            let shear = None;
+            #[cfg(any(test, swbpipe_replay))]
+            let shear = if let Some(basis) = pf_shear.filter(|_| !curved_bend_pipe_ids.contains(pipe.id.as_str())) {
             // PF Timoshenko (DEL-05-03 Design `pf-timoshenko.md` §2): every straight
             // member on a consumed basis, from PF's stiffness annulus and the nu of
             // the unscaled (E, G) above; a refused factor blocks the member by name.
@@ -7860,8 +8008,8 @@ fn build_model_for_basis(
                 continue;
             };
             Some(shear_area)
-        } else {
-            None
+            } else { None };
+            shear
         };
         // W-15 §2.2: the scale enters once, as the products s*E and s*G, each
         // rounded once; Phi = 12EI/(kappa*G*A*L^2) is unchanged in exact
@@ -8156,6 +8304,18 @@ fn curved_bend_realized_pipe_ids(model: &PreviewModel) -> HashSet<&str> {
         .collect()
 }
 
+fn bend_flexibility(modifiers: &ComponentModifierInput) -> Option<(f64, f64)> {
+    match (
+        &modifiers.flexibility_factor_user_value,
+        &modifiers.flexibility_in_plane,
+        &modifiers.flexibility_out_of_plane,
+    ) {
+        (Some(common), None, None) => Some((common.value, common.value)),
+        (None, Some(in_plane), Some(out_of_plane)) => Some((in_plane.value, out_of_plane.value)),
+        _ => None,
+    }
+}
+
 fn build_curved_bend_macro_elements(
     model: &PreviewModel,
     nodes: &[FrameNode],
@@ -8240,18 +8400,14 @@ fn build_curved_bend_macro_elements(
             ));
             continue;
         };
-        let Some(flexibility) = modifiers
-            .flexibility_factor_user_value
-            .as_ref()
-            .map(|quantity| quantity.value)
-        else {
+        let Some((in_plane, out_of_plane)) = bend_flexibility(modifiers) else {
             diagnostics.push(curved_bend_geometry_missing_diag(
                 component,
                 "modifiers.flexibility_factor_user_value",
             ));
             continue;
         };
-        if !positive_finite(flexibility) {
+        if !positive_finite(in_plane) || !positive_finite(out_of_plane) {
             diagnostics.push(curved_bend_macro_element_diag(
                 component,
                 pipe_ref,
@@ -8359,11 +8515,6 @@ fn build_curved_bend_macro_elements(
             ));
             continue;
         }
-        // The single user flexibility factor applies to both the in-plane and
-        // out-of-plane bending strain-energy terms (mapping recorded in the
-        // review-row basis); no code-content value is derived or defaulted.
-        // E and G are the pipe's resolved pair (the material's, or the 0.4.0
-        // member pair; T4-U1, I1 §5.3 #12).
         let element = match CurvedBendMacroElement::new(
             nodes[from_index],
             nodes[to_index],
@@ -8374,8 +8525,8 @@ fn build_curved_bend_macro_elements(
             section.area,
             section.second_moment,
             section.torsion_constant,
-            flexibility,
-            flexibility,
+            in_plane,
+            out_of_plane,
         ) {
             Ok(element) => element,
             Err(error) => {
@@ -8416,7 +8567,6 @@ fn build_curved_bend_macro_elements(
             arc_length,
             included_angle,
             bend_radius,
-            flexibility_factor: flexibility,
             source_reference: modifiers
                 .source_reference
                 .as_deref()
@@ -9874,13 +10024,7 @@ fn compute_pipe_mass_per_length(
     Some(mass_per_length)
 }
 
-/// W-16 slice c (DEL-05-01 Design `exact-equivalent-static.md` §2): one
-/// pipe's seismic generation mass on its route's basis. The preview route
-/// (PF) keeps `compute_pipe_mass_per_length` (the single wall t - c_m for
-/// metal and bore). The exact route (EX) first runs the same input checks,
-/// with the same equivalent-static codes, then takes the D-5 mass of exact
-/// self-weight (`self_weight::EXACT_MASS_METHOD`: metal on the nominal wall,
-/// contents on the pressure bore, insulation over OD to OD + 2 t_ins).
+// Why: Keep equivalent-static input findings, then form the load on the same wall as self-weight.
 fn generation_mass_per_length(
     pipe: &PreviewPipe,
     load_case_id: &str,
@@ -9892,7 +10036,10 @@ fn generation_mass_per_length(
         return Some(preview);
     }
     match self_weight::exact_generation_mass_per_length(pipe) {
-        Ok(mass) => Some(mass),
+        Ok(mass) => {
+            self_weight::disclose_bore(load_case_id, pipe, "seismic", diagnostics);
+            Some(mass)
+        }
         Err(message) => {
             diagnostics.push(diag(
                 &format!(
@@ -9945,7 +10092,33 @@ pub(crate) fn exact_equivalent_static_record(
         .filter(|load| is_generated_equivalent_static_load(load_case, &load.load_id, None))
         .map(|load| load.load_id.as_str())
         .collect::<Vec<_>>();
+    let mut members = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    let mut assign = |pipe: &PreviewPipe| {
+        let method = self_weight::mass_method(&pipe.section, pipe.section.corrosion_allowance.is_some());
+        members.entry(method).or_default().insert(pipe.id.clone());
+    };
+    let mut seismic = false;
+    for load in loads.iter().filter(|load| is_generated_equivalent_static_load(load_case, &load.load_id, Some("seismic"))) {
+        if let Some(open_pipe_stress_primitive_loads::LoadTarget::Element(index)) = load.target {
+            assign(&model.pipe_segments[index]);
+            seismic = true;
+        }
+    }
+    // Why: Even a wind-only case publishes the mass basis, though it generates no member inertia.
+    if !seismic {
+        for pipe in &model.pipe_segments {
+            assign(pipe);
+        }
+    }
     let mut record = serde_json::json!({"mass_method": self_weight::EXACT_MASS_METHOD, "generated_load_ids": generated});
+    if members.len() > 1 {
+        record["mass_method"] = serde_json::json!("member_section_areas/v1");
+        record["mass_members"] = serde_json::Value::Array(members.into_iter().map(|(method, ids)| {
+            serde_json::json!({"mass_method":method, "pipe_ids":ids})
+        }).collect());
+    } else if let Some(method) = members.keys().next() {
+        record["mass_method"] = serde_json::json!(method);
+    }
     // DEL-05-01 (issue 450 item 4): only a case that forms a component item carries the key.
     if let Some(items) = seismic_component::record(model, load_case, &generated) { record["component_forces"] = items; }
     record
@@ -11318,18 +11491,25 @@ fn mark_realized_arc(entry: &mut serde_json::Value) {
 fn exact_section_evidence(pipe_id: &str, g: pressure_exact::ExactSectionBases) -> serde_json::Value {
     let section = |s: pressure_exact::SourceAnnulus| serde_json::json!({"wall_m":s.effective_wall_thickness_m(),
         "ri_m":s.inner_radius_m(),"As_m2":s.wall_area_m2(),"I_m4":s.second_moment_m4(),"J_m4":s.polar_moment_m4(),"Z_m3":s.section_modulus_m3()});
-    serde_json::json!({"pipe_id":pipe_id,"geometry_basis":"authored_od_wall_d5_sections_v1",
+    let mut evidence = serde_json::json!({"pipe_id":pipe_id,"geometry_basis":"authored_od_wall_d5_sections_v1",
         "outside_diameter_m":g.outside_diameter_m(),"ro_m":g.nominal().outer_radius_m(),
         "wall_thickness_m":g.nominal_wall_m(),"mill_tolerance_m":g.mill_tolerance_m(),"corrosion_allowance_m":g.corrosion_allowance_m(),
-        "nominal_section":section(g.nominal()),"reduced_section":section(g.reduced()),
-        "pressure_bore":{"ri_m":g.pressure_bore_radius_m(),"Ai_m2":g.pressure_bore_area_m2()},
+        "nominal_section":section(g.nominal()),"reduced_section":g.corrosion_allowance_m().map(|_| section(g.reduced())),
+        "pressure_bore":g.corrosion_allowance_m().map(|_| serde_json::json!({"ri_m":g.pressure_bore_radius_m(),"Ai_m2":g.pressure_bore_area_m2()})),
         // T4-U8 (§2.3): a Timoshenko straight member's kappa_E and A_s; every
         // other member, realized arcs included, is Euler-Bernoulli.
         "beam_theory":match g.timoshenko() {
             Some((shear_factor, shear_area)) => serde_json::json!({"model":pressure_runtime::TIMOSHENKO_ANNULUS_ENERGY,
                 "shear_factor":shear_factor,"shear_area_m2":shear_area}),
             None => serde_json::json!({"model":pressure_runtime::EULER_BERNOULLI}),
-        }})
+        }});
+    if g.secondary() == Some(pressure_exact::SectionBasis::Mill) {
+        evidence["mill_section"] = section(g.stiffness());
+        evidence["stiffness_basis"] = serde_json::json!("mill_section");
+    } else if g.corrosion_allowance_m().is_none() && g.mill_tolerance_m() > 0.0 {
+        evidence["stiffness_basis"] = serde_json::json!("nominal_section");
+    }
+    evidence
 }
 
 /// D-5 (§2.1, §2.5): a stress row named for its section basis: its id gains
@@ -11354,14 +11534,19 @@ fn section_basis_row(mut row: ResultItem, basis: pressure_exact::SectionBasis, h
 fn push_basis_twins<E>(
     results: &mut Vec<ResultItem>,
     hyphen_ids: bool,
+    secondary: Option<pressure_exact::SectionBasis>,
     mismatch: E,
     mut push: impl FnMut(&mut Vec<ResultItem>, pressure_exact::SectionBasis) -> Result<(), E>,
 ) -> Result<(), E> {
     use pressure_exact::SectionBasis;
     let mut nominal = Vec::new();
     push(&mut nominal, SectionBasis::Nominal)?;
+    let Some(secondary) = secondary else {
+        results.extend(nominal.into_iter().map(|row| section_basis_row(row, SectionBasis::Nominal, hyphen_ids)));
+        return Ok(());
+    };
     let mut reduced = Vec::new();
-    push(&mut reduced, SectionBasis::Reduced)?;
+    push(&mut reduced, secondary)?;
     let twins = nominal.len() == reduced.len()
         && nominal.iter().zip(&reduced).all(|(n, r)| {
             n.id == r.id
@@ -11378,7 +11563,7 @@ fn push_basis_twins<E>(
     results.reserve(nominal.len() + reduced.len());
     for (n, r) in nominal.into_iter().zip(reduced) {
         results.push(section_basis_row(n, SectionBasis::Nominal, hyphen_ids));
-        results.push(section_basis_row(r, SectionBasis::Reduced, hyphen_ids));
+        results.push(section_basis_row(r, secondary, hyphen_ids));
     }
     Ok(())
 }
@@ -13315,21 +13500,22 @@ fn append_curved_bend_macro_element_results(
     let mut appended = 0;
     for element in curved_bend_elements {
         let component_suffix = stable_suffix(&element.component_id);
-        results.push(ResultItem { component_body: None,
-            id: format!("result:component-stiffness:{component_suffix}:curved-bend-flexibility"),
+        let review = |factor, suffix: &str, component, mapping| ResultItem { component_body: None,
+            id: format!("result:component-stiffness:{component_suffix}:curved-bend-flexibility{suffix}"),
             kind: "curved_bend_macro_element_review".to_string(),
-            value: element.flexibility_factor,
+            value: factor,
             unit: "unitless".to_string(),
             entity_ref: element.component_id.clone(),
             basis_ref: None,
             source_result_refs: Vec::new(),
             metadata: Some(ResultMetadata {
-                component: "curved_bend_flexibility".to_string(),
+                component: String::from(component),
                 coordinate_system: "component_local_preview".to_string(),
                 location: element.pipe_id.clone(),
                 basis: format!(
-                    "component_family=bend;user_entered_flexibility={};flexibility_axis_mapping=single_user_factor_applied_to_in_plane_and_out_of_plane_bending;bend_radius_m={};arc_included_angle_rad={};arc_length_m={};arc_plane=chord_and_pipe_y_reference;arc_side=bows_toward_positive_pipe_y_reference;source={};solver_consumption={};macro_element_solve=assembled_curved_bend_stiffness;thermal_load_treatment=exact_free_expansion_identity;distributed_load_treatment=arc_consistent_fixed_end_integration;pressure_thrust_treatment={};recovery=node_on_element_end_actions_from_assembled_stiffness_in_end_tangent_frame;interior_stations=arc_section_equilibrium_stations",
-                    scalar_string(element.flexibility_factor),
+                    "component_family=bend;user_entered_flexibility={};flexibility_axis_mapping={};bend_radius_m={};arc_included_angle_rad={};arc_length_m={};arc_plane=chord_and_pipe_y_reference;arc_side=bows_toward_positive_pipe_y_reference;source={};solver_consumption={};macro_element_solve=assembled_curved_bend_stiffness;thermal_load_treatment=exact_free_expansion_identity;distributed_load_treatment=arc_consistent_fixed_end_integration;pressure_thrust_treatment={};recovery=node_on_element_end_actions_from_assembled_stiffness_in_end_tangent_frame;interior_stations=arc_section_equilibrium_stations",
+                    scalar_string(factor),
+                    mapping,
                     scalar_string(element.bend_radius),
                     scalar_string(element.included_angle),
                     scalar_string(element.arc_length),
@@ -13341,7 +13527,16 @@ fn append_curved_bend_macro_element_results(
                     "positive value is the user-entered bend flexibility factor consumed by the assembled curved-bend macro-element stiffness; the stress-review multiplier applies the user-entered SIF only and no protected or default component factor is supplied"
                         .to_string(),
             }),
-        });
+        };
+        let in_plane = element.macro_element.in_plane_flexibility_factor;
+        let out_of_plane = element.macro_element.out_of_plane_flexibility_factor;
+        if in_plane == out_of_plane {
+            results.push(review(in_plane, "", "curved_bend_flexibility",
+                "single_user_factor_applied_to_in_plane_and_out_of_plane_bending"));
+        } else {
+            results.push(review(in_plane, ":in-plane", "flexibility_in_plane", "in_plane_bending"));
+            results.push(review(out_of_plane, ":out-of-plane", "flexibility_out_of_plane", "out_of_plane_bending"));
+        }
         appended += 1;
     }
     appended
@@ -14488,6 +14683,18 @@ fn combination_diag(
     )
 }
 
+fn case_result_id(model: &PreviewModel, case: &str, base: &str) -> String {
+    qualify_result(model.load_cases.iter().skip(1).map(|c| c.id.as_str()), case, base)
+}
+
+fn qualify_result<'a>(mut cases: impl Iterator<Item = &'a str>, case: &str, base: &str) -> String {
+    if !replaying() && cases.any(|other| other != case && other.len() == case.len()
+        && other.bytes().zip(case.bytes()).all(|(a, b)| a == b || matches!((a, b), (b':', b'-') | (b'-', b':')))) {
+        return format!("result:identified-loadcase:{}:{}:{}", case.len(), case, result_tail(base));
+    }
+    qualified_load_case_result_id(case, base)
+}
+
 fn qualified_load_case_result_id(load_case_id: &str, base_id: &str) -> String {
     format!(
         "result:loadcase:{}:{}",
@@ -14529,9 +14736,11 @@ fn blocked_envelope(model: PreviewModel, mut diagnostics: Vec<Diagnostic>) -> Me
     // T1 routes every blocked 0.4.0 envelope to load-reference-1 (0.4.0 is
     // exact-route only); it never publishes preview-physics-2.
     let exact_namespace = pressure_runtime::is_exact(&model) || case_state::is_load_state(&model);
+    #[cfg(any(test, swbpipe_replay))]
     let preview = !exact_namespace;
     // D-5: an exact-contract envelope always names both basis headlines.
     let basis_headlines = pressure_runtime::is_exact(&model).then_some(None);
+    #[cfg(any(test, swbpipe_replay))]
     let preview_basis = preview.then(|| pf_timoshenko::formulation_basis(&model));
     let mut envelope = MechanicsEnvelope {
         // An admitted exact namespace with blocked inputs has no recovered
@@ -14569,12 +14778,14 @@ fn blocked_envelope(model: PreviewModel, mut diagnostics: Vec<Diagnostic>) -> Me
             max_open_formula_stress: None,
             max_open_formula_stress_nominal_section: basis_headlines.clone(),
             max_open_formula_stress_reduced_section: basis_headlines,
+            max_open_formula_stress_mill_section: None,
         },
         results: vec![],
         diagnostics,
         professional_boundary: professional_boundary(),
         accepted_model_state_mutated: false,
     };
+    #[cfg(any(test, swbpipe_replay))]
     if let Some(basis) = preview_basis {
         envelope.formulation_basis = basis;
         envelope.contract_evidence = Some(preview_physics::empty_evidence());
@@ -15229,7 +15440,9 @@ mod kd5_withheld_summary_tests {
                 result_ref: format!("result:stress:{member}"),
             }),
             max_stress_reduced: None,
+            max_stress_mill: None,
             component_stress_modifier_count: 0,
+            #[cfg(any(test, swbpipe_replay))]
             preview: None,
             withheld_summaries: if withheld {
                 vec![diag(
@@ -15242,6 +15455,7 @@ mod kd5_withheld_summary_tests {
             } else {
                 Vec::new()
             },
+            #[cfg(any(test, swbpipe_replay))]
             held_status_source: None,
             certificate_operand: None,
             nonlinear_state: None,
@@ -15267,7 +15481,7 @@ mod kd5_withheld_summary_tests {
         // The invocation applies it exactly when preview-physics does not
         // render, and the per-member site defers the warning to it.
         let code = include_str!("lib.rs");
-        assert!(code.contains("    if preview.is_none() {\n        withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);\n    }"));
+        assert!(code.contains("    if pressure_runtime::is_exact(&model) {\n        withhold_certified_summaries(&mut load_case_solves, &mut diagnostics);\n    }"));
         assert!(code.contains("                    withheld_summaries.push(diag(\n"));
     }
 
@@ -20674,6 +20888,7 @@ mod tests {
 
     fn mill_tolerance_section(mill_tolerance: Option<f64>) -> PipeSectionInput {
         PipeSectionInput {
+            mechanical_wall: Default::default(),
             outside_diameter: Quantity {
                 value: 0.2,
                 unit: "m".to_string(),
@@ -20822,6 +21037,7 @@ mod tests {
             z: 0.0,
         });
         request.model.pipe_segments[0].section = PipeSectionInput {
+            mechanical_wall: Default::default(),
             outside_diameter: Quantity {
                 value: 0.2,
                 unit: "m".to_string(),
@@ -25015,7 +25231,6 @@ mod tests {
             arc_length: geometry.radius * geometry.included_angle,
             included_angle: geometry.included_angle,
             bend_radius: geometry.radius,
-            flexibility_factor: CURVED_BEND_TEST_FLEXIBILITY,
             source_reference: "invented_example_user_input".to_string(),
             macro_element: element,
         }
@@ -25149,6 +25364,9 @@ impl CaseMotionEvidence {
                 &state.ground_motion,
                 &load_state_spring_ground(state, spring_entries, &load_case.id, &mut scratch),
             ),
+            #[cfg(not(any(test, swbpipe_replay)))]
+            None => Self::new(None, &[], &vec![0.0; spring_entries.len()]),
+            #[cfg(any(test, swbpipe_replay))]
             None => Self::new(
                 imposed_motion::case_prescribed(model, load_case, restrained_dofs, &mut scratch).as_ref(),
                 &imposed_motion::case_ground_motion(model, load_case),

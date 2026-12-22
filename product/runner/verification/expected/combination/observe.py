@@ -34,7 +34,7 @@ fn main(){
 """
 
 
-def build(tmp, origin, release, folder):
+def build(tmp, origin, release, folder, *, historical=False):
     lib = "open_pipe_stress_product_physics"
     dest = tmp / folder
     source = origin / folder
@@ -75,6 +75,8 @@ def build(tmp, origin, release, folder):
         "-o",
         output,
     ]
+    if historical:
+        args.extend(["--cfg", "swbpipe_replay"])
     for _, name, *_ in json.loads(fingerprint.read_bytes())["deps"]:
         (path,) = (release / "deps").glob(f"lib{name}-*.rlib")
         args.extend(["--extern", name + "=" + str(path)])
@@ -91,13 +93,16 @@ def probe(tmp):
     for i, (origin, release, folder) in enumerate(zip(roots, bins, folders, strict=True)):
         work = tmp / str(i)
         executable = build(work, origin, release, folder)
+        driver = getattr(builds[i], "replay", None)
+        replay = build(work / "historical", origin, driver.bin, folder, historical=True) if driver else None
         side = {}
         for item in inventory():
             if NL not in item["packages"] or not item.get("group"):
                 continue
             data = encode(item["request"])
             expected = builds[i].invoke("value", data=data)
-            rows = subprocess.check_output([executable], input=data, cwd=work).splitlines()
+            caller = replay if driver and builds[i].historical(item["request"]) else executable
+            rows = subprocess.check_output([caller], input=data, cwd=work).splitlines()
             key = item["id"]
             if expected != rows[-1]:
                 raise ValueError((key, "observer changed envelope"))

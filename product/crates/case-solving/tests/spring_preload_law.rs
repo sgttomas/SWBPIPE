@@ -274,6 +274,7 @@ fn a_zero_or_negative_cold_load_is_refused_before_any_solve() {
 /// so on the pressure-free route its test condition is refused by name before any solve,
 /// with a variable spring in the model as without one (the held spring on the exact route
 /// is `spring_preload_references::the_test_cases_hold_the_spring_rigid_without_preload_and_none_applies_it`).
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_test_condition_with_a_spring_in_the_model_is_refused_on_the_pressure_free_route() {
     for mode in MODES {

@@ -30,3 +30,6 @@ support-law-probe = []
 # RF source-method design §5.4: the J7 RF census's maintained control reads the
 # frame kernel's dev-only operation counter; test builds only, never the product.
 open_pipe_stress_frame_kernel = { package = "open_pipe_stress_nonlinear_integration", path = "../solver-kernel", features = ["exact-operation-count"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)'] }

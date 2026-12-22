@@ -3,6 +3,7 @@
 use super::endpoint_maximum as maximum;
 use super::*;
 use exact::functionals::{FunctionalConvention, FunctionalQuantity, FunctionalUnit};
+use pressure_exact::SectionBasis;
 
 const MAX_BASIS: &str = "retained_source_endpoint_normal_max_v1";
 const RECIPE_WORK: usize = 4096;
@@ -48,7 +49,7 @@ fn maximum_inner(
             .load_case
             .pressure_regions
             .as_ref()
-            .is_some_and(Vec::is_empty)
+            .is_none_or(Vec::is_empty)
     {
         return Err(bad(
             "endpoint maximum requires exact empty pressure inventory",
@@ -69,13 +70,15 @@ fn maximum_inner(
         .sections
         .get(member_id)
         .ok_or_else(|| bad("maximum recovery section"))?;
-    // O4 (§3.2, §3.5): the caller passes the basis's section explicitly; it is
-    // that basis's D-5 annulus, and the nominal one is the built section.
+    if !geometry.available().any(|b| b == basis) {
+        return Err(bad("maximum section basis unavailable"));
+    }
     let annulus = geometry.basis(basis);
+    let stiffness = geometry.stiffness();
     if !same(section.area, annulus.wall_area_m2())
         || !same(section.section_modulus, annulus.section_modulus_m3())
-        || (basis == pressure_exact::SectionBasis::Nominal
-            && (!same(section.area, built.area) || !same(section.section_modulus, built.section_modulus)))
+        || !same(built.area, stiffness.wall_area_m2())
+        || !same(built.section_modulus, stiffness.section_modulus_m3())
     {
         return Err(bad("maximum source section mismatch"));
     }
@@ -169,11 +172,7 @@ fn maximum_inner(
         }),
     })
 }
-/// The retained endpoint maximum of one member on one section basis, from
-/// the retained endpoint functionals [0, 4, 5] and `section`'s A and Z. O4
-/// (§3.2, §3.5): `section` is the basis's own stress section, passed
-/// explicitly (the built section for the nominal basis); each call charges
-/// `RECIPE_WORK` and its read of the identity digest.
+// Why: Each distinct section reads the retained endpoint functionals and incurs its own recipe charge.
 pub(in super::super) fn composite_member_maximum(
     input: &source_recovery::Input<'_>,
     selected: &mut SelectedSourceRecovery,
@@ -543,6 +542,24 @@ pub(super) fn physical_source_built(
             return Err(bad("physical equivalent-static generation binding"));
         }
     }
+    let mut missing_reduced = Vec::new();
+    let mut missing_mill = Vec::new();
+    for pipe in &model.pipe_segments {
+        let geometry = built.exact_sections.get(&pipe.id).ok_or_else(|| bad("missing physical section"))?;
+        if geometry.secondary() != Some(SectionBasis::Reduced) {
+            missing_reduced.push(&pipe.id);
+        }
+        if geometry.secondary() != Some(SectionBasis::Mill) {
+            missing_mill.push(&pipe.id);
+        }
+    }
+    let mut coverage = vec![
+        json!({"section_basis":SectionBasis::Nominal.token(),"complete":true,"unavailable_pipe_ids":[]}),
+        json!({"section_basis":SectionBasis::Reduced.token(),"complete":missing_reduced.is_empty(),"unavailable_pipe_ids":missing_reduced}),
+    ];
+    if missing_mill.len() < model.pipe_segments.len() {
+        coverage.push(json!({"section_basis":SectionBasis::Mill.token(),"complete":missing_mill.is_empty(),"unavailable_pipe_ids":missing_mill}));
+    }
     if keys != expected_keys
         || evidence["load_case_id"] != case_id
         || evidence["profile_mode"] != context.profile_mode()
@@ -553,8 +570,7 @@ pub(super) fn physical_source_built(
             } else {
                 json!(record.unwrap_or("base_material_common_E_nu"))
             }
-        || evidence["stress_maximum_coverage"]
-            != json!(pressure_exact::SectionBasis::BOTH.map(|basis| json!({"section_basis":basis.token(),"complete":true,"unavailable_pipe_ids":[]})))
+        || evidence["stress_maximum_coverage"] != Value::Array(coverage)
     {
         return Err(bad("physical case/method/material/coverage binding"));
     }
@@ -613,14 +629,15 @@ pub(super) fn physical_source_built(
         return Err(bad("physical pressure evidence binding"));
     }
     if source_selected
-        && (!pressure.is_empty() || !case.pressure_regions.as_ref().is_some_and(Vec::is_empty))
+        && (!pressure.is_empty() || !case.pressure_regions.as_ref().is_none_or(Vec::is_empty))
     {
         return Err(bad("source physical pressure inventory"));
     }
-    validate_physics_rows(&model, case, actual, evidence, source_selected)
+    validate_physics_rows(model, built, case, actual, evidence, source_selected)
 }
 fn validate_physics_rows(
     model: &PreviewModel,
+    built: &BuiltModel,
     case: &PreviewLoadCase,
     actual: &[ResultItem],
     evidence: &Value,
@@ -645,16 +662,13 @@ fn validate_physics_rows(
     let extrema = evidence["pipe_stress_extrema"]
         .as_array()
         .ok_or_else(|| bad("physical maxima"))?;
-    // D-5 (§2.5): one record per pipe and section basis, nominal then reduced.
-    if extrema.len() != 2 * model.pipe_segments.len() {
+    if extrema.len() != built.exact_sections.values().map(|g| g.available().count()).sum::<usize>() {
         return Err(bad("physical member maximum coverage"));
     }
     let mut seen = BTreeSet::new();
-    for (pipe, basis) in model
-        .pipe_segments
-        .iter()
-        .flat_map(|pipe| pressure_exact::SectionBasis::BOTH.map(|basis| (pipe, basis)))
-    {
+    for (pipe, basis) in model.pipe_segments.iter().flat_map(|pipe| {
+        built.exact_sections[&pipe.id].available().map(move |basis| (pipe, basis))
+    }) {
         let e = extrema
             .iter()
             .find(|e| e["pipe_id"] == pipe.id && e["section_basis"] == basis.token())
@@ -817,23 +831,19 @@ impl FinalizedSourceBlockCase {
                 .map(|m| m.member_id.clone())
                 .collect();
             for id in member_ids {
-                // D-5 (§2.2) and O4 (§3.2): the maximum per basis. Bit-equal
-                // sections keep one call, its value and evidence bound to each
-                // basis's row; a member whose sections differ takes a second
-                // call on its reduced section.
-                let section = input.built.sections.get(&id).ok_or_else(|| bad("source maximum section"))?;
                 let bases = input.built.exact_sections.get(&id).copied().ok_or_else(|| bad("source maximum section bases"))?;
-                let reduced = exact_basis_section(bases, pressure_exact::SectionBasis::Reduced);
-                let nominal = composite_member_maximum(&input, &mut selected, &id, pressure_exact::SectionBasis::Nominal, section)?;
-                let distinct = if same_stress_section(&reduced, section) {
-                    None
-                } else {
-                    Some(composite_member_maximum(&input, &mut selected, &id, pressure_exact::SectionBasis::Reduced, &reduced)?)
-                };
-                for basis in pressure_exact::SectionBasis::BOTH {
-                    let maximum = match (basis, &distinct) {
-                        (pressure_exact::SectionBasis::Reduced, Some(reduced)) => reduced,
-                        _ => &nominal,
+                let section = exact_basis_section(bases, SectionBasis::Nominal);
+                let nominal = composite_member_maximum(&input, &mut selected, &id, SectionBasis::Nominal, &section)?;
+                // Why: Match the solve's work charge by sharing a maximum only for bit-equal stress operands.
+                let distinct = bases.secondary()
+                    .map(|b| (b, exact_basis_section(bases, b)))
+                    .filter(|(_, s)| !same_stress_section(s, &section))
+                    .map(|(b, s)| composite_member_maximum(&input, &mut selected, &id, b, &s))
+                    .transpose()?;
+                for basis in bases.available() {
+                    let maximum = match basis {
+                        SectionBasis::Nominal => &nominal,
+                        _ => distinct.as_ref().unwrap_or(&nominal),
                     };
                     let row = section_basis_row(ResultItem{component_body:None,id:format!(
                         "result:elastic-maximum:{}:{}:{}:{}",
@@ -892,22 +902,12 @@ impl FinalizedSourceBlockCase {
                 derived_checks.extend(checks);
             }
             for member in selected.members() {
-                let section = input
-                    .built
-                    .sections
-                    .get(&member.member_id)
-                    .ok_or_else(|| bad("section stress geometry"))?;
-                // D-5 and O4 (§3.2): every stress row is checked on its own
-                // basis. The reduced check binds the same functional and action
-                // as its nominal twin; its parameters are the reduced section's
-                // (bit-equal to the nominal ones where the sections coincide).
                 let bases = input
                     .built
                     .exact_sections
                     .get(&member.member_id)
                     .copied()
                     .ok_or_else(|| bad("section stress bases"))?;
-                let reduced = exact_basis_section(bases, pressure_exact::SectionBasis::Reduced);
                 for row in actual.iter().filter(|r| r.entity_ref == member.member_id) {
                     let component = match row.kind.as_str() {
                         "element_local_axial_normal_stress" => 0usize,
@@ -920,13 +920,9 @@ impl FinalizedSourceBlockCase {
                         .metadata
                         .as_ref()
                         .ok_or_else(|| bad("section stress metadata"))?;
-                    let section = if metadata.basis.ends_with(pressure_exact::SectionBasis::Reduced.basis_suffix()) {
-                        &reduced
-                    } else if metadata.basis.ends_with(pressure_exact::SectionBasis::Nominal.basis_suffix()) {
-                        section
-                    } else {
-                        return Err(bad("section stress basis"));
-                    };
+                    let basis = bases.available().find(|b| metadata.basis.ends_with(b.basis_suffix()))
+                        .ok_or_else(|| bad("section stress basis"))?;
+                    let section = exact_basis_section(bases, basis);
                     let station = match metadata.location.as_str() {
                         "end_i" => 0,
                         "quarter_1" => 1,
@@ -1172,7 +1168,7 @@ pub(super) fn validate_publication(
     if observed_pressure != *pressure {
         return Err(bad("whole pressure case order/coverage"));
     }
-    validate_composite_summary(envelope)
+    validate_composite_summary(envelope, physical)
 }
 /// Per-case physical proof hashed into the receipt; a 0.4.0 case also binds
 /// its published load/reference-state record.
@@ -1187,11 +1183,7 @@ fn case_physical_evidence(
     }
     proof
 }
-/// D-5 (§2.2): a composite binds the displacement headline and both section
-/// bases' stress headlines, each to a row of its own basis that no row of that
-/// basis exceeds; the basis-free `max_open_formula_stress` is null.
-fn validate_composite_summary(envelope: &MechanicsEnvelope) -> Result<(), ReceiptError> {
-    use pressure_exact::SectionBasis;
+fn validate_composite_summary(envelope: &MechanicsEnvelope, physical: &[Value]) -> Result<(), ReceiptError> {
     const MAXIMUM: &str = "pipe_elastic_normal_stress_maximum_v2";
     let summary = &envelope.summary;
     if summary.max_open_formula_stress.is_some() {
@@ -1201,7 +1193,21 @@ fn validate_composite_summary(envelope: &MechanicsEnvelope) -> Result<(), Receip
         (summary.max_displacement.as_ref(), "displacement_magnitude", None),
         (summary.max_open_formula_stress_nominal_section.as_ref().and_then(Option::as_ref), MAXIMUM, Some(SectionBasis::Nominal)),
         (summary.max_open_formula_stress_reduced_section.as_ref().and_then(Option::as_ref), MAXIMUM, Some(SectionBasis::Reduced)),
+        (summary.max_open_formula_stress_mill_section.as_ref().and_then(Option::as_ref), MAXIMUM, Some(SectionBasis::Mill)),
     ] {
+        if let Some(basis) = basis {
+            let complete = physical.iter().all(|case| {
+                case["stress_maximum_coverage"].as_array().is_some_and(|rows| {
+                    rows.iter().any(|m| m["section_basis"] == basis.token() && m["complete"] == true)
+                })
+            });
+            if !complete {
+                if headline.is_some() {
+                    return Err(bad("incomplete composite section has a headline"));
+                }
+                continue;
+            }
+        }
         let of_basis = |r: &ResultItem| {
             r.kind == kind
                 && basis.is_none_or(|basis| {

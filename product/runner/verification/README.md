@@ -9,6 +9,41 @@ calculation dependencies in the Python environment used for the checks.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
+## One solve route
+
+Use the separate test build for the original pressure-free cases. A normal
+Cargo build accepts no replay switch. The older mixed Rust tests exercise
+their original inputs in that build. Ordinary integration tests exercise
+the product entry. The public command, the typed entry and admission are
+checked separately.
+
+```sh
+python3 -B -m product.runner.verification.route_inventory
+python3 -B -m product.runner.verification.route_history --head HEAD --verbose
+python3 -B -m product.runner.verification.replay_tests
+python3 -B -m product.runner.verification.one_route --head HEAD --output "$TMPDIR/one-route.json"
+```
+
+Choose a new output path outside the repository. The last command uses
+the fixed pre-isolation base and independent release builds. It compares
+the exact and replay entries byte for byte, runs the recorded comparison,
+checks all undeclared sparse requests through the production value entry
+and records the detached thin-arc comparison. Each request lists the
+number of independent measurements. Zero gives no accuracy credit.
+The original contact, annular, alternate-entry and deferred cases retain
+their independent checks through replay. Captured inputs that now solve
+on the exact route use their original expected values. A mismatch stays
+visible and the command fails. Compare an earlier stress on the wall less mill tolerance with the
+matching mill-only stress when that deduction was entered. Keep the
+nominal stress and its maximum separate. A section without a corrosion
+allowance cannot supply a corrosion-dependent result.
+
+The N05 trial verifies the actual request, source, plan and receipt
+commitments in each mode. Adding a pressure declaration changes the input
+and the work charged for it. The comparison requires every other field to
+agree, including the publication and physical evidence digests. N06 was a
+refusal at the base. Its newly available values are checked separately.
+
 ## What the change check proves
 
 ```sh

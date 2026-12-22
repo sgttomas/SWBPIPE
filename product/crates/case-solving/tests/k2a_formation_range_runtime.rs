@@ -266,6 +266,7 @@ const SPRING_CARRIED: Reach = Reach {
     open_gap: false,
 };
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_spring_carried_torsion_underflow_is_refused_on_both_entries() {
     // ROOT: kept as K2a's accepted interim, an availability change on
@@ -357,6 +358,7 @@ fn unchecked_local(e: f64, g: f64, area: f64, i: f64, j: f64, length: f64) -> [[
     k
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_partial_underflow_refused_unresolved_on_main_is_refused_by_name() {
     // ROOT (addendum 1): main does not publish this case. Its M03 structural
@@ -546,6 +548,7 @@ const LEAST_SUBNORMAL: Reach = Reach {
     ..EXACT_ZERO
 };
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn k2a_product_reach_wrong_12ei_accepted_by_m03_and_flagged_only_downstream_is_refused_by_name() {
     // On main, M03 accepts both elements (every nonzero entry is above its

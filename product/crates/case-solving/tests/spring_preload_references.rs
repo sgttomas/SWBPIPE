@@ -71,7 +71,7 @@ fn the_preload_reference_agrees_on_both_routes_and_both_modes() {
     let reference = reference();
     for case_id in UNHELD {
         let (_, case) = model_of(&reference, case_id);
-        for route in ROUTES {
+        for route in [#[cfg(swbpipe_replay)] Route::PressureFree, Route::Exact] {
             for mode in MODES {
                 let what = format!("{case_id} {route:?} {mode:?}");
                 let envelope = solved(&document(case_id, route, MODEL_SCHEMA_VERSION), mode, &what);

@@ -236,20 +236,54 @@ fn only_a_stated_empty_pressure_list_answers_the_case_question() {
         .unwrap()
         .remove("pressure_regions");
     for author in AUTHORS {
-        let mut editor = Editor::new(&catalogue, start(), ()).unwrap();
-        apply(&mut editor, author, &unanswered);
-        assert_eq!(editor.model().records().project, start().records().project);
-        assert!(editor
-            .model()
+        let build = |calls: &Value| {
+            let mut editor = Editor::new(&catalogue, start(), ()).unwrap();
+            let edits = apply(&mut editor, author, calls);
+            let saved = Model::open(editor.model().stored()).unwrap();
+            assert_eq!(saved.records().project, start().records().project);
+            let case = saved.get("case").unwrap();
+            assert_eq!(case.source.author, author);
+            assert_eq!(case.source.pending, author == Author::Assistant);
+            assert_eq!(
+                case.source.origin,
+                match author {
+                    Author::Person => Origin::Entered {},
+                    Author::Assistant => Origin::EnteredByAssistant {},
+                }
+            );
+            assert_eq!(
+                edits[6].entries.get("pressure_regions"),
+                case.fields
+                    .get("pressure_regions")
+                    .and_then(|f| f.entered.as_ref())
+            );
+            saved
+        };
+        let omitted = build(&unanswered);
+        let stated = build(&cantilever());
+        assert_ne!(omitted.state_id(), stated.state_id());
+        assert!(omitted
             .get("case")
             .unwrap()
             .entered("pressure_regions")
             .is_none());
+        let case = stated.get("case").unwrap();
+        let entry = case.fields["pressure_regions"].entered.as_ref().unwrap();
+        assert_eq!(entry.value, Datum::List(vec![]));
+        assert_eq!(entry.source, case.source);
+        let absent = omitted.straight_static_input().unwrap();
+        let mut explicit = stated.straight_static_input().unwrap();
+        assert_eq!(
+            explicit["model"]["load_cases"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("pressure_regions"),
+            Some(json!([]))
+        );
+        assert_eq!(absent, explicit);
         for mode in MODES {
-            assert_eq!(
-                solve_straight_model(editor.model(), mode).unwrap_err(),
-                "case[case].pressure_regions is missing"
-            );
+            readings(&omitted, mode, 1.);
+            readings(&stated, mode, 1.);
         }
     }
 }

@@ -123,10 +123,8 @@ pub(crate) fn refuse_legacy_joints(model: &PreviewModel, diagnostics: &mut Vec<D
     }
 }
 
-/// The annotation disclosure, on the pressure-free route only (a model document
-/// without a pressure contract): the joint is analysed as the pipe it sits on.
-pub(crate) fn disclose_annotation_joints(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    if !crate::model_format::is_pressure_free(model) {
+pub(crate) fn disclose_pipe_annotations(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
+    if !crate::pressure_runtime::is_exact(model) && !(crate::replaying() && crate::model_format::is_pressure_free(model)) {
         return;
     }
     for component in &model.components {

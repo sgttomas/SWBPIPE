@@ -114,6 +114,7 @@ fn row<'v>(v: &'v Value, kind: &str, entity: &str, basis: (&str, &str), held: bo
 /// with the cold load counted once (it would be 1.5 F_z/(k_b + k_z) counted
 /// twice, and negative not counted). The held NL-X reaction is
 /// 1.5 F_x - F_x = 0.5 F_x, and O - S_held is EXTRA·F_z/(k_b + k_z).
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_held_status_solve_applies_the_cold_load_once() {
     let combination = json!([{"id": COMB, "basis": "result_state_subtraction", "minuend_id": "case:O", "subtrahend_id": "case:S",

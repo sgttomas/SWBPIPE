@@ -33,3 +33,6 @@ open_pipe_stress_nonlinear_benchmarks = { path = "bindings/nonlinear" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)'] }

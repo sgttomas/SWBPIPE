@@ -93,6 +93,7 @@ const REFUSED_BEFORE_THE_GATE: &[(&str, PreviewSolverMode)] = &[("product/refere
 fn committed_nonlinear_documents_publish_untouched() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut published = 0;
+    let mut exact = 0;
     for file in COMMITTED {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         let mut request: Value = serde_json::from_str(&text).unwrap();
@@ -101,6 +102,11 @@ fn committed_nonlinear_documents_publish_untouched() {
         }
         let mut document = json!({"model": request["model"].clone(), "materials": request.get("materials").cloned().unwrap_or(json!([]))});
         document["model"]["schema_version"] = json!(MODEL_SCHEMA_VERSION);
+        if document["model"]["pressure_contract"].is_object() {
+            exact += 1;
+        } else if !cfg!(swbpipe_replay) {
+            continue;
+        }
         for mode in MODES {
             let envelope = solve(&document, mode);
             assert!(law_codes(&envelope).is_empty(), "{file} [{mode:?}]: {:?}", law_codes(&envelope));
@@ -114,6 +120,10 @@ fn committed_nonlinear_documents_publish_untouched() {
             published += 1;
         }
     }
+    assert_eq!(exact, 13);
+    #[cfg(not(swbpipe_replay))]
+    assert_eq!(published, 2 * exact - REFUSED_BEFORE_THE_GATE.len());
+    #[cfg(swbpipe_replay)]
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
 
@@ -123,6 +133,7 @@ fn committed_nonlinear_documents_publish_untouched() {
 /// `h15c_zero_limit` (a coefficient of 5e-324 on an entered 0.25 N, sliding with
 /// zero force), a desktop fixture; kd5 `f1_mu0` (a coefficient of 0) is among
 /// `COMMITTED` above.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_slider_of_zero_capacity_on_a_bearing_normal_publishes() {
     let corpus: Value = serde_json::from_str(include_str!("../../../../fixtures/results/preview_physics_held_status_corpus.json")).unwrap();

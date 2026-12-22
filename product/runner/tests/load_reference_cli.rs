@@ -341,8 +341,6 @@ fn cli_refusals_have_targeted_codes_and_publish_nothing_as_solved() {
         .remove("pressure_contract");
     let mut v4_exact = lr_request("connected");
     v4_exact["model"]["schema_version"] = json!("0.4.0");
-    // A current document without the exact contract, or with a retired one,
-    // carrying the group: blocked on the pressure-free route.
     let mut missing = lr_request("connected");
     missing["model"]
         .as_object_mut()
@@ -388,10 +386,19 @@ fn cli_refusals_have_targeted_codes_and_publish_nothing_as_solved() {
             "unknown/{m}"
         );
 
+        #[cfg(not(swbpipe_replay))]
+        {
+            let run = solve_cli(&missing, mode);
+            let raw = assert_solved_matches_library(&missing, mode, &run, "dry, no contract");
+            assert_eq!(raw["producer"]["semantic_contract_id"], LR_ID);
+            assert_eq!(raw["contract_evidence"]["load_reference_states"].as_array().unwrap().len(),
+                missing["model"]["load_cases"].as_array().unwrap().len());
+        }
         for (label, payload, codes) in [
             ("0.3.0 exact", &pre_exact, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("0.3.0 ordinary", &pre_ordinary, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("0.4.0 exact", &v4_exact, &["MODEL_SCHEMA_VERSION_RETIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
+            #[cfg(swbpipe_replay)]
             ("missing contract", &missing, &["LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("retired v2 contract", &retired_v2, &["PRESSURE_MODEL_REAUTHOR_REQUIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
             ("retired legacy contract", &legacy, &["PRESSURE_MODEL_REAUTHOR_REQUIRED", "LOAD_STATE_CONTRACT_VERSION_MISMATCH"][..]),
@@ -421,14 +428,31 @@ fn cli_blocked_load_state_documents_keep_the_exact_identity() {
         .as_object_mut()
         .unwrap()
         .remove("shear_model");
-    let mut no_allowance = lr_request("connected");
+    let mut dry = lr_request("connected");
+    dry["model"]["pipe_segments"][0]["section"]
+        .as_object_mut()
+        .unwrap()
+        .remove("corrosion_allowance");
+    #[cfg(not(swbpipe_replay))]
+    for mode in MODES {
+        let run = solve_cli(&dry, mode);
+        let raw = assert_solved_matches_library(&dry, mode, &run, "dry, no allowance");
+        assert_eq!(raw["producer"]["semantic_contract_id"], LR_ID);
+        assert!(raw["diagnostics"].as_array().unwrap().iter().any(|d| {
+            d["code"] == "REDUCED_SECTION_ALLOWANCE_MISSING"
+                && d["affected_refs"].as_array().unwrap().contains(&dry["model"]["pipe_segments"][0]["id"])
+        }));
+    }
+    let mut no_allowance = lr_request("pressure");
     no_allowance["model"]["pipe_segments"][0]["section"]
         .as_object_mut()
         .unwrap()
         .remove("corrosion_allowance");
     for (label, payload, code) in [
         ("missing shear model", no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
-        ("missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
+        #[cfg(swbpipe_replay)]
+        ("missing corrosion allowance", dry, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
+        ("pressure, missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
     ] {
         for mode in MODES {
             let ctx = format!("blocked {label}/{}", mode.as_str());

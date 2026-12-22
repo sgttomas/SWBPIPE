@@ -14,7 +14,7 @@
 
 use open_pipe_stress_product_physics::{
     run_linear_static_preview_value_with_mode, run_linear_static_preview_with_mode,
-    PreviewSolverMode,
+    LinearStaticPreviewRequest, MechanicsEnvelope, PreviewSolverMode,
 };
 use open_pipe_stress_result_export::semantic_contract;
 use serde_json::{json, Value};
@@ -174,6 +174,10 @@ fn constant_effort(base: Base) -> Value {
 /// their diagnostics. Returns [sparse captured, sparse typed, dense captured,
 /// dense typed].
 fn run_all(document: &Value) -> Vec<Value> {
+    run_observed(document, |_| {})
+}
+
+fn run_observed(document: &Value, mut observe: impl FnMut(&MechanicsEnvelope)) -> Vec<Value> {
     let mut outputs = Vec::new();
     for mode in MODES {
         let captured = run_linear_static_preview_value_with_mode(document.clone(), mode)
@@ -182,6 +186,8 @@ fn run_all(document: &Value) -> Vec<Value> {
             serde_json::from_value(document.clone()).expect("the typed DTO deserializes"),
             mode,
         );
+        observe(&captured);
+        observe(&typed);
         outputs.push(serde_json::to_value(captured).unwrap());
         outputs.push(serde_json::to_value(typed).unwrap());
     }
@@ -409,50 +415,87 @@ fn v3_twins_that_v2_rescues_are_rescued_under_pressure_source_1() {
     }
 }
 
-/// Every family not yet admitted is refused by name on v3, without and with
-/// the group, in both entries and both modes.
-#[test]
-fn each_family_not_yet_admitted_is_refused_by_name_on_v3() {
+fn admitted_family(document: &Value, base: Base, pressure: bool) -> (Vec<Value>, Vec<Vec<u8>>) {
+    let findings = LinearStaticPreviewRequest::solve_input_checks_value(document.clone()).unwrap().findings();
+    assert!(!findings.iter().any(|d| d.code == FAMILY || d.severity == "blocking"), "{findings:?}");
+    let mut bytes = Vec::new();
+    let envelopes = run_observed(document, |e| bytes.push(serde_json::to_vec(e).unwrap()));
+    for envelope in &envelopes {
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{base:?}: {:#?}", envelope["diagnostics"]);
+        assert_eq!(envelope["formulation_basis"]["profile_id"], "exact_pressure_v3");
+        assert!(!has_code(envelope, FAMILY));
+        let limitations = envelope["formulation_basis"]["limitations"].to_string();
+        assert!(limitations.contains("Geometry-only bends use the straight chord"));
+        assert!(!limitations.contains("Every other component or support family is refused"));
+        assert_eq!(envelope["contract_evidence"]["exact_cases"].as_array().unwrap().len(), base.cases().len());
+        for case in base.cases() {
+            assert!(envelope["results"].as_array().unwrap().iter().any(|row| {
+                row["kind"] == "global_nodal_displacement_x" && row["entity_ref"] == base.tip()
+                    && row["basis_ref"]["ref_id"] == case
+            }), "{base:?}: no displacement for {case}");
+        }
+        assert_eq!(envelope["contract_evidence"]["pressure"].as_array().unwrap().is_empty(), !pressure);
+        assert_readers_dispatch_v3(envelope);
+    }
+    (envelopes, bytes)
+}
+
+fn check_family(component: fn(Base) -> Value) {
     for base in [Base::X0, Base::Y0] {
-        let components = [
-            // T4-U2 admits the realized bend (see the A3 test below).
-            // W-15 admits valve, flange, reducer, rigid and specialty (see the
-            // W-15 tests below); RT-A3 the tee (`rt_a3_tee_references.rs`).
-            (bend(base, false), "geometry-only bend"),
-            (simple(base, "component:other", "other"), "component"),
-            (annotation_joint(base), "expansion joint (annotation only"),
-        ];
-        let mut cases = components
-            .into_iter()
-            .map(|(component, name)| {
-                let id = component["id"].as_str().unwrap().to_string();
-                let mut document = base.current();
-                push(&mut document, "components", component);
-                (document, vec![id], name)
-            })
-            .collect::<Vec<_>>();
-        // RT-A3 increment 3 admits the constant-effort support, increment 4
-        // the nonlinear support on a plain document and S6 (R-4 §3.7) on a
-        // load/reference-state document (see the tests below): no support
-        // family remains refused at the seam.
-        // W-16 slice b admits load combinations (see the test below); W-16 slice c
-        // admits equivalent-static generation (see the test after it).
-        for (document, refs, name) in cases {
-            let refs = refs.iter().map(String::as_str).collect::<Vec<_>>();
-            for envelope in run_all(&document) {
-                assert_v3_blocked(&envelope, base);
-                let message = finding(&envelope, FAMILY, &refs)["message"].as_str().unwrap().to_string();
-                assert!(message.contains(name), "{name}: {message}");
-                if name == "geometry-only bend" {
-                    // D-2: never admitted; the text asks for the realization.
-                    assert!(message.contains("is not admitted under 3.0.0/exact_pressure_v3"), "{message}");
-                    assert!(message.contains("realize this bend"), "{message}");
-                } else {
-                    assert!(message.contains("is not yet admitted under 3.0.0/exact_pressure_v3"), "{message}");
-                }
+        let mut document = base.current();
+        push(&mut document, "components", component(base));
+        admitted_family(&document, base, true);
+
+        let mut incomplete = document.clone();
+        let region = &mut case_mut(&mut incomplete, base.pressurized_case())["pressure_regions"][0];
+        region.as_object_mut().unwrap().remove("pressure").unwrap();
+        let id = region["id"].as_str().unwrap().to_owned();
+        let refs = [base.pressurized_case(), &id, "pressure"];
+        let findings = LinearStaticPreviewRequest::solve_input_checks_value(incomplete.clone()).unwrap().findings();
+        assert!(findings.iter().any(|d| d.code == "PRESSURE_REGION_INPUT_MISSING"
+            && d.severity == "blocking" && d.affected_refs == refs), "{findings:?}");
+        assert!(!findings.iter().any(|d| d.code == FAMILY));
+        for envelope in run_all(&incomplete) {
+            assert_v3_blocked(&envelope, base);
+            finding(&envelope, "PRESSURE_REGION_INPUT_MISSING", &refs);
+            assert!(!has_code(&envelope, FAMILY));
+        }
+
+        document["model"]["model_settings"].as_object_mut().unwrap().remove("pressure_elongation");
+        for case in document["model"]["load_cases"].as_array_mut().unwrap() {
+            case["pressure_regions"] = json!([]);
+        }
+        let (_, _declared) = admitted_family(&document, base, false);
+        #[cfg(not(swbpipe_replay))]
+        {
+            document["model"].as_object_mut().unwrap().remove("pressure_contract");
+            for case in document["model"]["load_cases"].as_array_mut().unwrap() {
+                case.as_object_mut().unwrap().remove("pressure_regions");
             }
+            let (_, implicit) = admitted_family(&document, base, false);
+            assert!(_declared == implicit, "{base:?}: declaration changed result bytes");
         }
     }
+}
+
+#[test]
+fn geometry_only_bend_solves_with_and_without_pressure() {
+    check_family(|base| bend(base, false));
+}
+
+#[test]
+fn annotation_only_joint_solves_with_and_without_pressure() {
+    check_family(annotation_joint);
+}
+
+#[test]
+fn other_component_solves_with_and_without_pressure() {
+    check_family(|base| simple(base, "component:other", "other"));
+}
+
+#[test]
+fn terminal_component_solves_with_and_without_pressure() {
+    check_family(|base| simple(base, "component:terminal", "terminal"));
 }
 
 /// RT-A3 increment 3 (DEL-04-07 `pressure-contract.md`, "Constant-effort
@@ -568,13 +611,8 @@ fn equivalent_static_is_admitted_at_the_seam_and_on_load_state_documents() {
     }
 }
 
-/// T4-U3 (D-4): a legacy joint takes `LEGACY_FINITE_CONNECTOR_REAUTHOR_REQUIRED`
-/// (refs [component, pipe]) first and alone: the seam skips it, so the v3
-/// family code never names it. An explicit annotation is exempt from the
-/// legacy code even when it carries a pipe reference and takes the seam's
-/// refusal. (B7b deleted the v2 composition side of this test with v2.)
 #[test]
-fn legacy_joints_take_the_legacy_code_and_annotations_the_route_refusal() {
+fn legacy_joints_take_the_legacy_code_and_annotations_solve_as_pipe() {
     const LEGACY: &str = "LEGACY_FINITE_CONNECTOR_REAUTHOR_REQUIRED";
     for base in [Base::X0, Base::Y0] {
         let mut document = base.current();
@@ -594,11 +632,10 @@ fn legacy_joints_take_the_legacy_code_and_annotations_the_route_refusal() {
         for annotation in [annotation_joint(base), annotation_with_pipe] {
             let mut v3 = base.current();
             push(&mut v3, "components", annotation);
-            for envelope in run_all(&v3) {
-                assert_v3_blocked(&envelope, base);
-                let message = finding(&envelope, FAMILY, &["component:joint-annotation"])["message"].to_string();
-                assert!(message.contains("annotation-only joints are analysed as pipe on the pressure-free route only"), "{message}");
-                assert!(!has_code(&envelope, LEGACY) && !has_code(&envelope, "EXPANSION_JOINT_ANNOTATION_ONLY"));
+            for envelope in admitted_family(&v3, base, true).0 {
+                assert!(!has_code(&envelope, LEGACY));
+                assert!(diagnostics(&envelope).iter().any(|d| d["code"] == "EXPANSION_JOINT_ANNOTATION_ONLY"
+                    && d["severity"] == "info" && d["affected_refs"] == json!(["component:joint-annotation"])));
             }
         }
     }

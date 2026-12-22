@@ -68,7 +68,7 @@ pub(crate) const CONSTANT_EFFORT_UNSIGNED: &str = "CONSTANT_EFFORT_UNSIGNED_COMB
 /// absolute-sum-srss §5.1: gate 4 for a `mechanics` combination naming an operand
 /// whose κ is undefined, in a model with a consuming constant-effort support (PF's
 /// code and text).
-pub(crate) const CONSTANT_EFFORT_OPERAND_MIXED: &str = preview_physics::CONSTANT_EFFORT_OPERAND_MIXED;
+pub(crate) const CONSTANT_EFFORT_OPERAND_MIXED: &str = combination_messages::CONSTANT_EFFORT_OPERAND_MIXED;
 /// §5: the product text of a published combination.
 pub(crate) const DERIVED: &str = "EXACT_COMBINATION_DERIVED_FROM_CASE_RESULTS";
 /// §7: the user-facing statement of the source-recovery exclusion.
@@ -350,9 +350,9 @@ fn gate_reason(
     withheld: &HashMap<String, &'static str>,
 ) -> Option<(&'static str, String)> {
     let combination = &model.combinations[index];
-    let operands = preview_physics::withheld_operands(targets, withheld);
+    let operands = combination_messages::withheld_operands(targets, withheld);
     if !operands.is_empty() {
-        return Some((preview_physics::OPERAND_WITHHELD, preview_physics::operand_withheld_message(&operands)));
+        return Some((combination_messages::OPERAND_WITHHELD, combination_messages::operand_withheld_message(&operands)));
     }
     let gated = |code: &'static str| Some((code, gate_message(code).to_string()));
     let basis = combination.basis.as_str();
@@ -965,16 +965,16 @@ pub(crate) fn append(model: &PreviewModel, facts: Facts<'_>, results: &mut Vec<R
         if plan.kappa[index].is_unrepresentable() {
             diagnostics.push(diag(
                 &format!("diagnostic:exact-combination:fixed-load-count:{}", identity(&[&combination.id])),
-                preview_physics::FIXED_LOAD_COUNT_UNREPRESENTABLE,
+                combination_messages::FIXED_LOAD_COUNT_UNREPRESENTABLE,
                 "info",
-                preview_physics::fixed_load_count_message(&combination.id),
+                combination_messages::fixed_load_count_message(&combination.id),
                 vec![combination.id.clone()],
             ));
         }
         if let Some((code, message)) = gate_reason(model, &plan, index, &facts, &operands, &withheld_combinations) {
             let mut refs = vec![combination.id.clone()];
-            if code == preview_physics::OPERAND_WITHHELD {
-                refs.extend(preview_physics::withheld_operands(&operands, &withheld_combinations).iter().map(|(id, _)| id.to_string()));
+            if code == combination_messages::OPERAND_WITHHELD {
+                refs.extend(combination_messages::withheld_operands(&operands, &withheld_combinations).iter().map(|(id, _)| id.to_string()));
             }
             diagnostics.push(diag(
                 &format!("diagnostic:exact-combination:gate:{}", identity(&[&combination.id])),
@@ -1119,7 +1119,7 @@ mod tests {
         // for a mechanics combination, the nonlinear gate (reached once the route admits nonlinear
         // supports) before gates 1 to 3 and gate 4's two codes, and for an absolute sum or SRSS the
         // unsigned list.
-        assert_eq!(policy["operand_gate"]["code"], preview_physics::OPERAND_WITHHELD);
+        assert_eq!(policy["operand_gate"]["code"], combination_messages::OPERAND_WITHHELD);
         assert_eq!(codes("mechanics_gates"), [NONLINEAR, MODULUS_BASIS_MIXED, RESOLVED_STIFFNESS_MIXED, INSTALLED_REFERENCE,
             CONSTANT_EFFORT_OPERAND_MIXED, CONSTANT_EFFORT]);
         assert_eq!(codes("unsigned_gates"), [MODULUS_BASIS_MIXED, RESOLVED_STIFFNESS_MIXED, INSTALLED_REFERENCE_UNSIGNED,

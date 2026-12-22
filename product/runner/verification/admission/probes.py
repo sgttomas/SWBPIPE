@@ -85,7 +85,7 @@ def copy_physics(root, crate, scratch):
     return dest
 
 
-def compile_physics(root, crate, profile, scratch):
+def compile_physics(root, crate, profile, scratch, *options):
     dest = scratch / crate
     main = dest / "src/lib.rs"
     # Why: Match the real library feature set without enabling test dependencies.
@@ -95,7 +95,7 @@ def compile_physics(root, crate, profile, scratch):
               for _, name, *_ in json.loads(fingerprint.read_bytes())["deps"]}
     package = tomllib.loads((root / crate / "Cargo.toml").read_text())["package"]
     output = scratch / f"lib{PHYSICS}.rlib"
-    compile_rust(profile, main, output, crates, "--crate-type=rlib", "--crate-name", PHYSICS,
+    compile_rust(profile, main, output, crates, "--crate-type=rlib", "--crate-name", PHYSICS, *options,
                  env=dict(os.environ, CARGO_PKG_NAME=PHYSICS,
                           CARGO_PKG_VERSION=package["version"], CARGO_MANIFEST_DIR=str(dest)))
     return output

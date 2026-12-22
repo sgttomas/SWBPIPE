@@ -1,4 +1,5 @@
-//! Explicit common E/nu selection for the straight-annulus profile.
+//! Common E/nu selection. Without pressure, a pair of entered moduli also
+//! determines the isotropic ratio. An explicit E/nu contract stays strict.
 use super::*;
 use pressure_exact::IsotropicENu;
 
@@ -58,6 +59,18 @@ fn checked_pair(
     }
 }
 
+pub(super) fn isotropic_ratio(e_pa: f64, g_pa: f64) -> f64 {
+    (e_pa / g_pa) * 0.5 - 1.0
+}
+
+fn ratio_from_moduli(e: &Quantity, g: Option<&Quantity>) -> Option<Quantity> {
+    let g = g?;
+    Some(Quantity {
+        value: isotropic_ratio(e.value, g.value),
+        unit: "1".to_string(),
+    })
+}
+
 pub(super) fn resolve_base(
     model: &PreviewModel,
     materials: &mut [MaterialInput],
@@ -66,6 +79,7 @@ pub(super) fn resolve_base(
     if !pressure_runtime::is_exact(model) {
         return;
     }
+    let dry = pressure_runtime::without_pressure(model);
     let used = model
         .pipe_segments
         .iter()
@@ -75,13 +89,29 @@ pub(super) fn resolve_base(
         .iter_mut()
         .filter(|m| used.contains(m.id.as_str()))
     {
+        let mut redundant_g = material.shear_modulus.is_some();
+        if dry && material.constitutive_basis.is_none() {
+            material.constitutive_basis = Some("homogeneous_isotropic_E_nu_v1".to_string());
+            let derived = ratio_from_moduli(&material.elastic_modulus, material.shear_modulus.as_ref());
+            if material.poisson_ratio.is_none() {
+                material.poisson_ratio = derived;
+                redundant_g = false;
+            } else if let (Some(authored), Some(derived)) = (&material.poisson_ratio, derived) {
+                redundant_g = authored.value != derived.value;
+            }
+            for point in &mut material.temperature_points {
+                if let (Some(e), None) = (&point.elastic_modulus, &point.poisson_ratio) {
+                    point.poisson_ratio = ratio_from_moduli(e, point.shear_modulus.as_ref());
+                }
+            }
+        }
         if let Some(pair) = checked_pair(
             material,
             &material.elastic_modulus,
             material.poisson_ratio.as_ref(),
             diagnostics,
         ) {
-            if material.shear_modulus.is_some() {
+            if redundant_g {
                 diagnostics.push(diag(&format!("diagnostic:exact-material:{}:g-derived", stable_suffix(&material.id)),
                     "EXACT_PRESSURE_REDUNDANT_G_IGNORED", "warning", "retained shear modulus is nonauthoritative; stiffness uses G derived from the selected common E/nu pair", vec![material.id.clone()]));
             }

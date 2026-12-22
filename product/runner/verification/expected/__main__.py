@@ -112,13 +112,23 @@ def dispatch(name, report, tools, inputs, work, prepared):
     raise ValueError(name)
 
 
-def run(inputs, tools, selected, *, prepared=None, reader_pool=None):
+def run(inputs, tools, selected, *, prepared=None, reader_pool=None, observer=None):
+    from ..route_bindings import Routes, isolated
+
+    tools = tuple(Routes(tool) if isinstance(tool, Build) and not tool.earlier and isolated(tool.root) else tool
+                  for tool in tools)
     report = CurrentReport() if len(tools) == 1 else Report()
+    if observer is not None:
+        require(len(tools) == 1, "observers are per build")
+        report = observer
     details = {}
     with TemporaryDirectory(prefix="expected-") as tmp, redirect_stdout(sys.stderr):
         work = Path(tmp)
         live.start(tools, report, work, probes=reader_pool)
         for name in selected:
+            for tool in tools:
+                if isinstance(tool, Routes):
+                    tool.family = name
             print("checking", name, flush=True)
             try:
                 details[name] = dispatch(name, report, tools, inputs, work, prepared)

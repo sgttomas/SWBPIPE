@@ -877,14 +877,12 @@ fn prepare_sources(
             "component, curved, user-matrix or release source family",
         ));
     }
-    // Presence is the producer inventory: a zero-valued pressure region is
-    // still unsupported. Exact source cases require an explicitly empty list.
     if super::pressure_runtime::is_exact(input.model) {
         if !input
             .load_case
             .pressure_regions
             .as_ref()
-            .is_some_and(Vec::is_empty)
+            .map_or(!crate::replaying(), Vec::is_empty)
         {
             return Err(unsupported(
                 "exact source recovery requires explicitly empty pressure regions",
@@ -1679,7 +1677,7 @@ fn close_load_state(
             || !bits(frame.section.elastic_modulus, pair.elastic_modulus_pa())
             || !bits(frame.section.shear_modulus, pair.shear_modulus_pa())
             || !bits(frame.section.area, section.area)
-            || !bits(section.area, geometry.nominal().wall_area_m2())
+            || !bits(section.area, geometry.stiffness().wall_area_m2())
             || !strain.total_eigenstrain.is_finite()
         {
             return Err(mismatch(

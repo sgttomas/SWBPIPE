@@ -1,9 +1,7 @@
 //! Model document format (DEL-04-08 Design `b7-plan.md`, "Current model format").
 //!
-//! Model document 0.9.0 is the one current version. Its behaviour keys on what
-//! the document carries, never on the version string: a 0.9.0 document without
-//! a `pressure_contract` is pressure-free and solves on the preview route. The
-//! contract-present form of 0.9.0 declares the exact pressure v3 contract.
+//! Product models with or without pressure use exact mechanics. The original
+//! distinction between documents is used by the historical test driver.
 //! Model documents 0.1.0, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0 and 0.8.0 are
 //! retired: they are refused by name with a re-author diagnostic, and nothing
 //! migrates. 0.8.0 is 0.7.0 plus a reducer's optional `geometry.eccentric_offset`

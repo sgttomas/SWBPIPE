@@ -70,20 +70,42 @@ enum Projection {
     WeightPlan,
 }
 
+impl Projection {
+    // Why: Only the static entry rules out pressure regions and all loads except point actions.
+    fn optional_for_static(self, row: &Record, field: &str) -> Result<Option<Value>, String> {
+        match self {
+            Self::Static => Ok(row.entered(field).map(value)),
+            Self::WeightPlan => required(row, field).map(Some),
+        }
+    }
+}
+
 fn material(row: &Record, projection: Projection) -> Result<Value, String> {
     let extra: &[&str] = match projection {
-        Projection::Static => &[],
+        Projection::Static => &["shear_modulus"],
         Projection::WeightPlan => &["density"],
     };
-    check_inputs(row, &["constitutive_basis", "elastic_modulus", "poisson_ratio"], extra)?;
-    Ok(identified(
+    check_inputs(
         row,
-        map([
-            ("constitutive_basis", required(row, "constitutive_basis")?),
-            ("elastic_modulus", required(row, "elastic_modulus")?),
-            ("poisson_ratio", required(row, "poisson_ratio")?),
-        ]),
-    ))
+        &["constitutive_basis", "elastic_modulus", "poisson_ratio"],
+        extra,
+    )?;
+    let basis = projection.optional_for_static(row, "constitutive_basis")?;
+    let mut input = map([("elastic_modulus", required(row, "elastic_modulus")?)]);
+    if let Some(basis) = basis {
+        input["constitutive_basis"] = basis;
+    }
+    if let Some(shear) = row.entered("shear_modulus") {
+        input["shear_modulus"] = value(shear);
+    }
+    // Why: Only a material without an explicit E/nu basis can supply E and G alone.
+    if let Some(ratio) = row.entered("poisson_ratio") {
+        input["poisson_ratio"] = value(ratio);
+    } else if row.entered("constitutive_basis").is_some() || row.entered("shear_modulus").is_none()
+    {
+        return Err(missing(row, "poisson_ratio"));
+    }
+    Ok(identified(row, input))
 }
 
 fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, String> {
@@ -111,11 +133,17 @@ fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, 
     let mut shape = map([
         ("outside_diameter", required(section, "outside_diameter")?),
         ("wall_thickness", required(section, "wall_thickness")?),
-        (
-            "corrosion_allowance",
-            required(section, "corrosion_allowance")?,
-        ),
     ]);
+    if let Some(allowance) = projection.optional_for_static(section, "corrosion_allowance")? {
+        shape["corrosion_allowance"] = allowance;
+    }
+    if let Projection::Static = projection {
+        if let Some(tolerance) = section.quantity("mill_tolerance") {
+            // Why: A mill deduction affects the reduced section and bore, even when the allowance is absent.
+            shape["mechanical_wall"] = value("nominal");
+            shape["mill_tolerance"] = value(tolerance);
+        }
+    }
     let direction = map([
         ("x", component(row, "local_y_x", UnitId::One)?),
         ("y", component(row, "local_y_y", UnitId::One)?),
@@ -358,12 +386,13 @@ fn point(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), String>
     Ok(())
 }
 
-fn case(row: &Record, model: &Model) -> Result<Value, String> {
+fn case(row: &Record, model: &Model, projection: Projection) -> Result<Value, String> {
     check_fields(row, &["category", "pressure_regions", "loads"])?;
-    let regions = row
+    let regions = projection.optional_for_static(row, "pressure_regions")?;
+    if row
         .list("pressure_regions")
-        .ok_or_else(|| missing(row, "pressure_regions"))?;
-    if !regions.is_empty() {
+        .is_some_and(|regions| !regions.is_empty())
+    {
         return Err(format!(
             "case[{}].pressure_regions requires pressure inputs",
             row.id
@@ -373,13 +402,11 @@ fn case(row: &Record, model: &Model) -> Result<Value, String> {
     for load in row.list("loads").ok_or_else(|| missing(row, "loads"))? {
         point(model.get(load).unwrap(), &row.id, &mut loads)?;
     }
-    Ok(identified(
-        row,
-        map([
-            ("pressure_regions", value(regions)),
-            ("primitive_loads", Value::Array(loads)),
-        ]),
-    ))
+    let mut input = map([("primitive_loads", Value::Array(loads))]);
+    if let Some(regions) = regions {
+        input["pressure_regions"] = regions;
+    }
+    Ok(identified(row, input))
 }
 
 impl Model {
@@ -399,11 +426,8 @@ impl Model {
         if project.text("up").is_none() {
             return Err(missing(project, "up"));
         }
-        let contract = map([
-            ("version", value("3.0.0")),
-            ("mode", required(project, "pressure_treatment")?),
-            ("shear_model", required(project, "shear_model")?),
-        ]);
+        let treatment = projection.optional_for_static(project, "pressure_treatment")?;
+        let shear = required(project, "shear_model")?;
         let mut nodes = Vec::new();
         let mut pipes = Vec::new();
         let mut materials = Vec::new();
@@ -426,19 +450,27 @@ impl Model {
                 }
                 "support_choice" => choices.push(row),
                 "case" => {
-                    cases.push(case(row, self)?);
+                    cases.push(case(row, self, projection)?);
                     case_ids.push(row.id.as_str());
                 }
-                "section" => check_fields(
-                    row,
-                    &[
-                        "outside_diameter",
-                        "wall_thickness",
-                        "corrosion_allowance",
-                        "nominal_size",
-                        "nominal_system",
-                    ],
-                )?,
+                "section" => {
+                    // Why: The solver reads mill tolerance as an absolute reduction in wall thickness.
+                    let mill = matches!(projection, Projection::Static)
+                        && row
+                            .quantity("mill_tolerance")
+                            .is_some_and(|q| unit_by_symbol(&q.unit, Dimension::Length).is_ok());
+                    check_inputs(
+                        row,
+                        &[
+                            "outside_diameter",
+                            "wall_thickness",
+                            "corrosion_allowance",
+                            "nominal_size",
+                            "nominal_system",
+                        ],
+                        if mill { &["mill_tolerance"] } else { &[] },
+                    )?;
+                }
                 "combination" | "term" | "envelope" => {}
                 "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
                 | "import_frame" | "line" | "rule_pack_ref" => {}
@@ -470,7 +502,7 @@ impl Model {
                 value("not_performed_user_rule_inputs_missing"),
             ),
         ]);
-        let model = map([
+        let mut model = map([
             ("schema_version", value("0.9.0")),
             (
                 "document_kind",
@@ -481,13 +513,21 @@ impl Model {
                 map([("id", value(&project.id)), ("units", units)]),
             ),
             ("analysis_status", status),
-            ("pressure_contract", contract),
             ("nodes", Value::Array(nodes)),
             ("supports", Value::Array(supports)),
             ("materials", Value::Array(materials)),
             ("pipe_segments", Value::Array(pipes)),
             ("load_cases", Value::Array(cases)),
         ]);
+        if let Some(mode) = treatment {
+            model["pressure_contract"] = map([
+                ("version", value("3.0.0")),
+                ("mode", mode),
+                ("shear_model", shear),
+            ]);
+        } else {
+            model["model_settings"] = map([("shear_model", shear)]);
+        }
         Ok(map([
             ("model", model),
             ("materials", Value::Array(Vec::new())),

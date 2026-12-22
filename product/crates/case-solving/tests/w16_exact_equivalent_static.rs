@@ -369,6 +369,7 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
     for reference in refs()["cases"].as_array().unwrap() {
         let id = reference["id"].as_str().unwrap();
         let (route, wire) = reference_request(reference);
+        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         for mode in MODES {
             let what = format!("{id} {}", mode.as_str());
             let out = solved(&wire, route, mode, &what);
@@ -408,28 +409,45 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
 #[test]
 fn route_specific_seismic_mass_and_equal_wind_loads() {
     let ex_wire = reference_request(&case_ref("W16C-SEISMIC-EX-EB")).1;
+    #[cfg(swbpipe_replay)]
     let pf_wire = reference_request(&case_ref("W16C-SEISMIC-PF")).1;
+    #[cfg(swbpipe_replay)]
     let fy = |out: &Value| find(out, CASE, "support_reaction_component_v2", "support:a", "Fy", None, None)["value"].as_f64().unwrap();
+    #[cfg(swbpipe_replay)]
     let expected = -derived("mass_difference_ex_minus_pf_kg_per_m") * input("/seismic/g_factor_y") * input("/seismic/gravity_acceleration_m_per_s2") * length();
     for mode in MODES {
         let ex = solved(&ex_wire, Route::Exact, mode, "seismic EX");
-        let pf = solved(&pf_wire, Route::Preview, mode, "seismic PF");
-        let difference = fy(&ex) - fy(&pf);
-        let relative = ((difference - expected) / expected).abs();
-        println!("W16C PF/EX seismic support-force difference {}: observed {difference:.12e} N, expected {expected:.12e} N, relative {relative:.3e}", mode.as_str());
-        assert!(relative <= 1.0e-6, "the PF/EX difference must be the documented mass difference: {difference} vs {expected}");
-        assert!((fy(&ex) - fy(&pf)).abs() > 0.0, "the routes' masses differ");
+        #[cfg(not(swbpipe_replay))]
+        compare(&ex, &case_ref("W16C-SEISMIC-EX-EB"), CASE, "seismic EX", every);
+        #[cfg(swbpipe_replay)]
+        {
+            let pf = solved(&pf_wire, Route::Preview, mode, "seismic PF");
+            let difference = fy(&ex) - fy(&pf);
+            let relative = ((difference - expected) / expected).abs();
+            println!("W16C PF/EX seismic support-force difference {}: observed {difference:.12e} N, expected {expected:.12e} N, relative {relative:.3e}", mode.as_str());
+            assert!(relative <= 1.0e-6, "the PF/EX difference must be the documented mass difference: {difference} vs {expected}");
+            assert!((fy(&ex) - fy(&pf)).abs() > 0.0, "the routes' masses differ");
+        }
     }
     for (ex_id, pf_id) in [("W16C-WIND-FULL-EX-EB", "W16C-WIND-FULL-PF"), ("W16C-WIND-PARTIAL-EX-EB", "W16C-WIND-PARTIAL-PF")] {
         let ex_wire = reference_request(&case_ref(ex_id)).1;
+        #[cfg(swbpipe_replay)]
         let pf_wire = reference_request(&case_ref(pf_id)).1;
         for mode in MODES {
             let ex = solved(&ex_wire, Route::Exact, mode, ex_id);
-            let pf = solved(&pf_wire, Route::Preview, mode, pf_id);
-            for component in ["Fz", "My"] {
-                let (e, p) = (find(&ex, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap(),
-                    find(&pf, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap());
-                assert!(((e - p) / p).abs() <= 1.0e-12, "{ex_id} {component}: EX {e} PF {p}");
+            #[cfg(not(swbpipe_replay))]
+            {
+                compare(&ex, &case_ref(ex_id), CASE, ex_id, every);
+                compare(&ex, &case_ref(pf_id), CASE, ex_id, |r| r["quantity"] == "support_reaction");
+            }
+            #[cfg(swbpipe_replay)]
+            {
+                let pf = solved(&pf_wire, Route::Preview, mode, pf_id);
+                for component in ["Fz", "My"] {
+                    let (e, p) = (find(&ex, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap(),
+                        find(&pf, CASE, "support_reaction_component_v2", "support:a", component, None, None)["value"].as_f64().unwrap());
+                    assert!(((e - p) / p).abs() <= 1.0e-12, "{ex_id} {component}: EX {e} PF {p}");
+                }
             }
         }
     }
@@ -582,7 +600,7 @@ fn replaced_spans_are_skipped_by_seismic_and_refused_for_wind() {
 /// generate per member; the support and tip match the one-pipe reference.
 #[test]
 fn shared_sections_generate_per_member() {
-    for (route, id) in [(Route::Exact, "W16C-SEISMIC-EX-EB"), (Route::Preview, "W16C-SEISMIC-PF")] {
+    for (route, id) in [(Route::Exact, "W16C-SEISMIC-EX-EB"), #[cfg(swbpipe_replay)] (Route::Preview, "W16C-SEISMIC-PF")] {
         let reference = case_ref(id);
         let mut first = pipe("pipe:a-m", "node:a", "node:m", route);
         let mut second = pipe("pipe:m-b", "node:m", "node:b", route);
@@ -630,6 +648,7 @@ fn non_si_inputs_match_the_si_references() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF", "W16C-WIND-PARTIAL-EX-EB", "W16C-WIND-FULL-PF"] {
         let reference = case_ref(id);
         let (route, mut wire) = reference_request(&reference);
+        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         convert(&mut wire);
         for mode in MODES {
             let out = solved(&wire, route, mode, &format!("{id} non-SI"));
@@ -647,6 +666,7 @@ fn authored_and_generated_loads_mix() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF"] {
         let reference = case_ref(id);
         let route = if reference["route"] == "EX" { Route::Exact } else { Route::Preview };
+        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed("load:authored", "pipe:a-b", "global_y", w)])]);
         for mode in MODES {
             let out = solved(&wire, route, mode, "mixed");
@@ -686,6 +706,7 @@ fn certified_source_controls() {
     for id in ["W16C-SEISMIC-EX-EB", "W16C-SEISMIC-PF"] {
         let reference = case_ref(id);
         let route = if reference["route"] == "EX" { Route::Exact } else { Route::Preview };
+        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed(&lookalike, "pipe:a-b", "global_y", w)])]);
         for mode in MODES {
             let out = solved(&wire, route, mode, "lookalike");
@@ -701,7 +722,7 @@ fn certified_source_controls() {
     }
     // The exact collision.
     let collision = format!("{CASE}:generated:seismic:global-y:element-0");
-    for route in [Route::Exact, Route::Preview] {
+    for route in [Route::Exact, #[cfg(swbpipe_replay)] Route::Preview] {
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![distributed(&collision, "pipe:a-b", "global_y", w)])]);
         let found = refused(&wire, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "collision");
         assert!(found[0]["affected_refs"].as_array().unwrap().contains(&json!(collision)));
@@ -1005,7 +1026,7 @@ fn generated_identities_are_refused_document_wide() {
         }
     };
     // A stored primitive of another case, which generates nothing.
-    for route in [Route::Exact, Route::Preview] {
+    for route in [Route::Exact, #[cfg(swbpipe_replay)] Route::Preview] {
         let wire = cantilever(route, EULER_BERNOULLI, vec![case(CASE, Some(seismic()), vec![]),
             case(OTHER, None, vec![distributed(&generated, "pipe:a-b", "global_z", 250.0)])]);
         let found = refused(&wire, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", &format!("{route:?} stored in another case"));
@@ -1021,30 +1042,29 @@ fn generated_identities_are_refused_document_wide() {
             expect(&found, &[CASE, OTHER], &generated, "load-state twin");
         }
     }
-    // A primitive that a lowering adds to another case: operating-condition
-    // added weight on the pressure-free route (condition use is refused on
-    // EX) appends `load:condition-added-weight:<len>:<case>:<len>:<pipe>`.
-    // With a pipe and a generating case named for it, that is the generating
-    // case's identity for the pipe's element.
-    let pipe_id = "generated:seismic:global-y:element-0";
-    let generating = format!("load:condition-added-weight:{}:{OTHER}:{}", OTHER.len(), pipe_id.len());
-    let lowered_id = format!("{generating}:{pipe_id}");
-    let mut lowered = cantilever(Route::Preview, EULER_BERNOULLI, vec![case(&generating, Some(seismic()), vec![]), case(OTHER, None, vec![])]);
-    let model = &mut lowered["model"];
-    let renamed = serde_json::to_string(&*model).unwrap().replace("\"pipe:a-b\"", &format!("\"{pipe_id}\""));
-    *model = serde_json::from_str(&renamed).unwrap();
-    model["pipe_segments"][0]["condition_set_ref"] = json!("cs");
-    model["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": qv(20.0, "degC"),
-        "conditions": [{"key": "OPE1", "temperature": qv(20.0, "degC")}], "added_weight": {"magnitude": qv(-1.0, "N/m"), "direction": "global_z"}}]);
-    model["load_cases"][1]["condition_use"] = json!({"added_weight": true});
-    let mut unused = lowered.clone();
-    unused["model"]["load_cases"][1].as_object_mut().unwrap().remove("condition_use");
-    for mode in MODES {
-        solved(&unused, Route::Preview, mode, "without the added weight, nothing collides");
+    #[cfg(swbpipe_replay)]
+    {
+        // Why: The added weight in the other case must collide with this element’s generated seismic load.
+        let pipe_id = "generated:seismic:global-y:element-0";
+        let generating = format!("load:condition-added-weight:{}:{OTHER}:{}", OTHER.len(), pipe_id.len());
+        let lowered_id = format!("{generating}:{pipe_id}");
+        let mut lowered = cantilever(Route::Preview, EULER_BERNOULLI, vec![case(&generating, Some(seismic()), vec![]), case(OTHER, None, vec![])]);
+        let model = &mut lowered["model"];
+        let renamed = serde_json::to_string(&*model).unwrap().replace("\"pipe:a-b\"", &format!("\"{pipe_id}\""));
+        *model = serde_json::from_str(&renamed).unwrap();
+        model["pipe_segments"][0]["condition_set_ref"] = json!("cs");
+        model["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": qv(20.0, "degC"),
+            "conditions": [{"key": "OPE1", "temperature": qv(20.0, "degC")}], "added_weight": {"magnitude": qv(-1.0, "N/m"), "direction": "global_z"}}]);
+        model["load_cases"][1]["condition_use"] = json!({"added_weight": true});
+        let mut unused = lowered.clone();
+        unused["model"]["load_cases"][1].as_object_mut().unwrap().remove("condition_use");
+        for mode in MODES {
+            solved(&unused, Route::Preview, mode, "without the added weight, nothing collides");
+        }
+        let found = refused(&lowered, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "added by lowering to another case");
+        assert_eq!(found.len(), 1, "{found:?}");
+        expect(&found, &[&generating, OTHER], &lowered_id, "added by lowering");
     }
-    let found = refused(&lowered, "EQUIVALENT_STATIC_GENERATED_ID_COLLISION", "added by lowering to another case");
-    assert_eq!(found.len(), 1, "{found:?}");
-    expect(&found, &[&generating, OTHER], &lowered_id, "added by lowering");
     // Two generating cases whose generated identities coincide: a component
     // identity carries its component's id, so case B's item for component
     // `valve:c:generated:...` equals case X's item for `valve:d` when X is B's
@@ -1056,6 +1076,7 @@ fn generated_identities_are_refused_document_wide() {
     for ((b, head), (route, x_first)) in [("case:b", "valve:c"), ("case:b:generated", "valve:c:generated")].into_iter().flat_map(|names| {
         [(Route::Exact, false), (Route::Exact, true), (Route::Preview, false), (Route::Preview, true)].map(|order| (names, order))
     }) {
+        if !cfg!(swbpipe_replay) && route == Route::Preview { continue; }
         let name2 = "valve:d";
         let name = format!("{head}:generated:seismic:global-y:component:{}:{name2}", name2.len());
         let x = format!("{b}:generated:seismic:global-y:component:{}:{head}", name.len());

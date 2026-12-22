@@ -5,8 +5,9 @@
 //! distinct applied-load ledger and must never be subtracted in wall recovery.
 //!
 //! T4-U2 (H-2): under `3.0.0/exact_pressure_v3` a region may change direction
-//! at realized bends. Straight members keep the pre-cancelled ledger and its
-//! collinearity guard per straight run; each arc carries its own state
+//! at realized bends and at explicitly mapped bend chords. Straight members
+//! keep the pre-cancelled ledger and its collinearity guard per straight run.
+//! Each arc carries its own state
 //! (`ArcPressure`), its −c_b pair and, at each bend-adjacent junction, the
 //! remainder +pAi(t_in − t_out) in the source groups; its K_b·u_free(ε_p) is
 //! pushed by the case ledger (`lib.rs`), and `bend_pressure` recovers it.
@@ -46,9 +47,19 @@ pub(crate) const TIMOSHENKO_ANNULUS_ENERGY: &str = "timoshenko_annulus_energy_v1
 /// the Timoshenko straight member (per document; realized arcs stay
 /// Euler-Bernoulli).
 pub(crate) fn selects_timoshenko(model: &PreviewModel) -> bool {
-    is_exact(model)
-        && model.pressure_contract.as_ref().and_then(|contract| contract.shear_model.as_deref())
-            == Some(TIMOSHENKO_ANNULUS_ENERGY)
+    is_exact(model) && match &model.pressure_contract {
+        Some(contract) => contract.shear_model.as_deref() == Some(TIMOSHENKO_ANNULUS_ENERGY),
+        None => matches!(model.model_settings.as_ref().and_then(|settings| settings.shear_model),
+            Some(crate::model_settings::ShearModelSetting::TimoshenkoAnnulusEnergyV1)),
+    }
+}
+
+pub(super) fn without_pressure(model: &PreviewModel) -> bool {
+    !crate::replaying() && model.load_cases.iter().all(|case| {
+        !exact_admission::carries_pressure(case)
+            && case.test_condition.is_none()
+            && !case.primitive_loads.iter().any(|load| load.category == "pressure" || load.dimension == "pressure")
+    })
 }
 
 pub use open_pipe_stress_canonical_json::records::pressure_runtime::{
@@ -245,7 +256,8 @@ pub(crate) fn validate_profile(model: &PreviewModel, diagnostics: &mut Vec<Diagn
             format!("direct mechanics solves support exactly model version {}", crate::MODEL_SCHEMA_VERSION),
         ),
     }
-    if model.schema_version == crate::MODEL_SCHEMA_VERSION {
+    let dry = without_pressure(model);
+    if !dry && model.schema_version == crate::MODEL_SCHEMA_VERSION {
         for pipe in &model.pipe_segments {
             match (&model.pressure_contract, &pipe.section.corrosion_allowance) {
                 (Some(_), None) => problem(diagnostics,
@@ -333,11 +345,13 @@ pub(crate) fn validate_profile(model: &PreviewModel, diagnostics: &mut Vec<Diagn
             "support",
             diagnostics,
         );
-        check_suffixes(
-            model.load_cases.iter().map(|case| case.id.as_str()),
-            "load_case",
-            diagnostics,
-        );
+        if crate::replaying() {
+            check_suffixes(
+                model.load_cases.iter().map(|case| case.id.as_str()),
+                "load_case",
+                diagnostics,
+            );
+        }
         for combination in &model.combinations {
             if let Admission::Refused { code, message } =
                 exact_admission::admission(contract, ExactFamily::Combination)
@@ -351,7 +365,7 @@ pub(crate) fn validate_profile(model: &PreviewModel, diagnostics: &mut Vec<Diagn
     }
 
     for case in &model.load_cases {
-        if !exact {
+        if !exact || (!dry && model.pressure_contract.is_none()) {
             if case.pressure_regions.is_some() {
                 problem(diagnostics, "PREVIEW_CONTRACT_VERSION_MISMATCH", &[&case.id, "pressure_regions"],
                     "pressure_regions requires the explicit exact pressure profile; legacy cases must omit the namespace");
@@ -384,6 +398,9 @@ pub(crate) fn validate_profile(model: &PreviewModel, diagnostics: &mut Vec<Diagn
             }
         }
         let Some(regions) = &case.pressure_regions else {
+            if dry {
+                continue;
+            }
             problem(diagnostics, "EXACT_PRESSURE_REGIONS_REQUIRED", &[&case.id, "pressure_regions"],
                 "every exact-profile case requires pressure_regions, including explicit [] when no pressure region is present");
             continue;
@@ -730,15 +747,7 @@ fn assemble_pressure_case(
     member_pairs: Option<&HashMap<String, IsotropicENu>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<ExactPressureCase> {
-    let Some(regions) = &case.pressure_regions else {
-        problem(
-            diagnostics,
-            "EXACT_PRESSURE_REGIONS_REQUIRED",
-            &[&case.id],
-            "exact case requires pressure_regions",
-        );
-        return None;
-    };
+    let regions = case.pressure_regions.as_deref().unwrap_or_default();
     // RT-A3 reducer 2a/2b: every reducer listed in a region of this case is
     // refused unless its step topology holds and one geometric branch admits it.
     if refuse_reducers_outside_step(model, built, case, diagnostics) {
@@ -1055,7 +1064,19 @@ fn assemble_pressure_case(
         // tangent term cancels its -c_b term exactly (same key, coefficients
         // +1 and -1): an admitted kink is carried exactly, never snapped.
         let mut junction_evidence = Vec::new();
+        let mut chord_ends = HashSet::new();
         for junction in &junctions {
+            if region_states[junction.before].1.arc.is_none() && region_states[junction.after].1.arc.is_none() {
+                for index in [junction.before, junction.after] {
+                    let (step, _, caps, directions) = &region_states[index];
+                    chord_ends.insert((step.pipe_index, junction.node));
+                    let slot = usize::from(junction.node == built.pipes[step.pipe_index].node_j.index);
+                    for axis in 0..3 {
+                        cap_terms[junction.node * DOF_PER_NODE + axis].push(directions[slot][axis] * caps[slot]);
+                    }
+                }
+                continue;
+            }
             for (traversal_index, t, coefficient) in
                 [(junction.before, junction.t_in, 1.0), (junction.after, junction.t_out, -1.0)]
             {
@@ -1123,7 +1144,7 @@ fn assemble_pressure_case(
                         );
                     }
                     let node_ref = &model.nodes[node].id;
-                    if terminals.iter().any(|terminal| {
+                    if chord_ends.contains(&(step.pipe_index, node)) || terminals.iter().any(|terminal| {
                         terminal.node_ref.as_ref() == Some(node_ref)
                             && terminal.closure_transfer.as_deref() == Some("transfers_to_wall")
                     }) {
@@ -2366,20 +2387,28 @@ fn traverse_region(
             arc_tangents.insert(step.pipe_index, tangents);
         }
     }
-    if arc_tangents.is_empty() {
+    let chord_ids = model.components.iter()
+        .filter(|component| component_family(component) == ExactFamily::GeometryOnlyBend)
+        .filter_map(|component| component.geometry.as_ref()?.bend_pipe_ref.as_deref())
+        .collect::<HashSet<_>>();
+    let chord = |step: &TraversedPipe| {
+        !joint_spans.contains(&step.pipe_index)
+            && chord_ids.contains(built.pipes[step.pipe_index].element_id.as_str())
+    };
+    let bend = |step: &TraversedPipe| arc_tangents.contains_key(&step.pipe_index) || chord(step);
+    if !traversal.iter().any(bend) {
         collinear_run(built, &traversal, terminal_nodes[0], terminal_nodes[1], &refs, diagnostics)?;
         return Some((traversal.into_iter().filter(|step| !joint_spans.contains(&step.pipe_index)).collect(), Vec::new()));
     }
-    // Straight runs between arcs: each keeps the collinearity guard (D-E).
     let mut run_start = None;
     for (index, step) in traversal.iter().enumerate() {
-        if arc_tangents.contains_key(&step.pipe_index) {
+        if bend(step) {
             continue;
         }
         let start = *run_start.get_or_insert(index);
         let run_ends = traversal
             .get(index + 1)
-            .map_or(true, |next| arc_tangents.contains_key(&next.pipe_index));
+            .is_none_or(bend);
         if run_ends {
             let steps = &traversal[start..=index];
             collinear_run(built, steps, steps[0].start_node, step.end_node, &refs, diagnostics)?;
@@ -2410,10 +2439,13 @@ fn traverse_region(
     for before in 0..traversal.len().saturating_sub(1) {
         let after = before + 1;
         let (incoming, outgoing) = (&traversal[before], &traversal[after]);
-        if !arc_tangents.contains_key(&incoming.pipe_index)
-            && !arc_tangents.contains_key(&outgoing.pipe_index)
-        {
+        if !bend(incoming) && !bend(outgoing) {
             continue;
+        }
+        if joint_spans.contains(&incoming.pipe_index) || joint_spans.contains(&outgoing.pipe_index) {
+            problem(diagnostics, "PRESSURE_REGION_GEOMETRY_INVALID", &refs,
+                "a bend cannot transfer its pressure cap through a virtual connector span");
+            return None;
         }
         let pipes = [
             built.pipes[incoming.pipe_index].element_id.as_str(),
@@ -2431,7 +2463,9 @@ fn traverse_region(
                 "the direction change at a bend-adjacent junction is not defined");
             return None;
         };
-        if !(theta <= super::TANGENCY_TOLERANCE_RAD) {
+        let at_arc = arc_tangents.contains_key(&incoming.pipe_index)
+            || arc_tangents.contains_key(&outgoing.pipe_index);
+        if at_arc && !(theta <= super::TANGENCY_TOLERANCE_RAD) {
             problem(diagnostics, MITRE_UNSUPPORTED, &junction_refs,
                 "the direction change at a realized bend's end exceeds the tangency tolerance alpha_tan = 1e-3 rad (theta = atan2(|t_in x t_out|, t_in . t_out)); a mitre is not admitted under 3.0.0/exact_pressure_v3, so the region is refused; make the bend tangent to its neighbours");
             return None;
@@ -2748,6 +2782,35 @@ mod tests {
     }
 
     #[test]
+    fn pressure_at_a_mapped_chord_uses_each_members_signed_cap() {
+        let mut value = input();
+        value["nodes"][2]["position"] = json!({"x":2.0, "y":0.0, "z":3.0});
+        expect_rejected(value.clone(), "PRESSURE_REGION_NONCOLLINEAR");
+        value["components"] = json!([{
+            "id":"component:bend", "kind":"bend", "node":"node:B",
+            "geometry":{"bend_pipe_ref":"pipe:B"},
+            "mechanics_interface":{"solver_consumption":"mechanics_geometry_only"}
+        }]);
+        for reverse in [false, true] {
+            if reverse {
+                value["load_cases"][0]["pressure_regions"][0]["terminals"].as_array_mut().unwrap().reverse();
+            }
+            let (result, diagnostics) = assemble(value.clone());
+            assert!(!has_blocking(&diagnostics), "{diagnostics:?}");
+            let result = result.unwrap();
+            for (dof, &actual) in result.assembled_loads.iter().enumerate() {
+                let expected = match dof {
+                    0 | 8 => -1.5 * PI,
+                    6 | 14 => 1.5 * PI,
+                    _ => 0.0,
+                };
+                assert_close(actual, expected, 3.0 * PI);
+                assert_close(result.cap_loads[dof], 2.0 * expected, 3.0 * PI);
+            }
+        }
+    }
+
+    #[test]
     fn closure_ledger_excludes_remote_supports_and_does_not_invent_second_cap() {
         for separate in [1usize, 2, 3] {
             let mut value = input();
@@ -2913,7 +2976,14 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("pressure_regions");
-        expect_rejected(missing, "EXACT_PRESSURE_REGIONS_REQUIRED");
+        if crate::replaying() {
+            expect_rejected(missing, "EXACT_PRESSURE_REGIONS_REQUIRED");
+        } else {
+            assert!(assemble(missing).0.unwrap().pipe_states.is_empty());
+        }
+        let mut mixed = input();
+        mixed["load_cases"].as_array_mut().unwrap().push(json!({"id":"case:B","primitive_loads":[]}));
+        expect_rejected(mixed, "EXACT_PRESSURE_REGIONS_REQUIRED");
         let mut empty = input();
         empty["load_cases"][0]["pressure_regions"] = json!([]);
         assert!(assemble(empty).0.unwrap().pipe_states.is_empty());

@@ -300,7 +300,8 @@ fn admitted<'a>(
         crate::refuse_load_state_generated_collisions(model, case, state, &loads, &mut refusals);
     }
     crate::refuse_document_generated_collisions(model, materials, case, &loads, &mut refusals);
-    refusals.is_empty().then_some(plan)
+    // Why: A warning about the contents bore must not suppress the gravity comparison.
+    (!crate::has_blocking(&refusals)).then_some(plan)
 }
 
 fn gravity_finding(

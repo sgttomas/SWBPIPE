@@ -87,11 +87,16 @@ pub(crate) fn interim_support_refusals(model: &PreviewModel, diagnostics: &mut V
 fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authored: [f64; 3], diagnostics: &mut Vec<Diagnostic>) {
     let facts = SkewRecordFacts {
         authored,
-        pressure_contract: model.pressure_contract.is_some(),
+        pressure_contract: !crate::replaying() || model.pressure_contract.is_some(),
         nonlinear_model: model.supports.iter().any(|s| s.nonlinear.is_some()),
     };
     let Err(refusal) = restraint_basis::judge(&facts) else { return };
     let Some((slug, reason)) = skew_refusal_reason(&refusal) else { return };
+    let reason = if model.pressure_contract.is_none() && refusal.code == SkewCode::ExactUnsupported {
+        "is inclined and the exact route cannot yet solve an inclined restraint".to_string()
+    } else {
+        reason
+    };
     diagnostics.push(crate::diag(
         &format!("diagnostic:support:{}:{slug}", crate::stable_suffix(&support.id)),
         skew_code(refusal.code),
@@ -128,7 +133,7 @@ pub fn is_skew(direction: &DirectionInput) -> bool {
 
 /// §2.2: a declared operating comparison is refused by name on the exact route.
 pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    if model.pressure_contract.is_none() {
+    if crate::replaying() && model.pressure_contract.is_none() {
         return;
     }
     for combination in &model.combinations {
@@ -137,7 +142,11 @@ pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnosti
                 &format!("diagnostic:combination:{}:difference-basis-exact", crate::stable_suffix(&combination.id)),
                 LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED,
                 "blocking",
-                format!("combination `{}` declares a difference basis on a document with a pressure contract; the exact route's operating comparison is not built", combination.id),
+                if model.pressure_contract.is_none() {
+                    format!("combination `{}` declares a difference basis that the exact route cannot yet resolve", combination.id)
+                } else {
+                    format!("combination `{}` declares a difference basis on a document with a pressure contract; the exact route's operating comparison is not built", combination.id)
+                },
                 vec![combination.id.clone()],
             ));
         }
@@ -243,7 +252,7 @@ pub(crate) fn withhold_interim_combinations(model: &mut PreviewModel, diagnostic
             &format!("diagnostic:combination:{}:{}", crate::stable_suffix(&combination.id), LOAD_COMBINATION_OPERAND_WITHHELD.to_ascii_lowercase()),
             LOAD_COMBINATION_OPERAND_WITHHELD,
             "warning",
-            crate::preview_physics::operand_withheld_message(&pairs),
+            crate::combination_messages::operand_withheld_message(&pairs),
             refs,
         ));
         withheld.insert(index, LOAD_COMBINATION_OPERAND_WITHHELD);

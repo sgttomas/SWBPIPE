@@ -74,6 +74,7 @@ fn the_exact_reader_binds_the_spring_rows_to_the_model() {
 /// Removing the fact is refused with the model (it is not the model's
 /// derivation) and without it (the stated gate is then not the derived one);
 /// stating it for a model whose springs apply nothing is refused.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_preview_reader_re_derives_the_spring_fact() {
     let combinations = json!([{"id": "comb:abs", "basis": "absolute_sum",

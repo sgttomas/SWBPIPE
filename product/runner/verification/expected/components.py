@@ -144,9 +144,45 @@ def pointer(d, path):
     return d
 
 
+def single_section(pipe, evidence):
+    """Match the historical wall less mill deduction to its named stress basis.
+
+    The captured single-section cases specify lengths in metres and omit
+    corrosion allowance. An explicit zero allowance is a different input.
+    """
+    section = pipe["section"]
+    require(section.get("corrosion_allowance") is None, (pipe["id"], "unexpected corrosion allowance"))
+    for name in ("outside_diameter", "wall_thickness", "mill_tolerance"):
+        if name in section:
+            require(section[name]["unit"] == "m", (pipe["id"], name))
+    diameter = number(section["outside_diameter"])
+    wall = number(section["wall_thickness"])
+    mill = number(section["mill_tolerance"]) if "mill_tolerance" in section else 0
+    require(0 <= mill < wall, (pipe["id"], "mill deduction"))
+    basis = "mill_section" if mill > 0 else "nominal_section"
+    require(
+        evidence["pipe_id"] == pipe["id"]
+        and evidence["outside_diameter_m"] == diameter
+        and evidence["ro_m"] == diameter / 2
+        and evidence["wall_thickness_m"] == evidence["nominal_section"]["wall_m"] == wall
+        and evidence["mill_tolerance_m"] == mill
+        and evidence["corrosion_allowance_m"] is None
+        and evidence["reduced_section"] is None
+        and evidence["pressure_bore"] is None
+        and evidence.get("stiffness_basis", "nominal_section") == basis
+        and isinstance(evidence.get(basis), dict)
+        and evidence[basis]["wall_m"] == wall - mill
+        and evidence[basis]["ri_m"] == diameter / 2 - (wall - mill),
+        (pipe["id"], basis, "section evidence"),
+    )
+    return basis
+
+
 class Index:
-    def __init__(self, env, case):
+    def __init__(self, env, case, pipes=()):
         self.env = env
+        self.case = case
+        self.pipes = pipes
         self.index = defaultdict(list)
         for r in env["results"]:
             if r.get("basis_ref", {}).get("ref_id") != case:
@@ -158,7 +194,25 @@ class Index:
             key = (r["kind"], r["entity_ref"], basis)
             self.index[key].append((m.get("location"), m.get("component"), r))
 
+    def section(self, basis, pipe):
+        """None selects U4a/U4b's single section. An empty string still selects rows without a section."""
+        if basis is not None:
+            return basis
+        contract = self.env["producer"]["semantic_contract_id"]
+        if contract in (
+            "openpipestress.result_semantics/0.3.0/pressure-3",
+            "openpipestress.result_semantics/0.3.0/pressure-source-1",
+        ):
+            authored = one(p for p in self.pipes if p["id"] == pipe)
+            cases = self.env["contract_evidence"]["exact_cases"]
+            case = one(c for c in cases if c["load_case_id"] == self.case)
+            evidence = one(s for s in case["pipe_sections"] if s["pipe_id"] == pipe)
+            return single_section(authored, evidence)
+        require(contract == "openpipestress.result_semantics/0.3.0/preview-physics-2", contract)
+        return ""
+
     def get(self, k, e, loc=None, comp=None, basis=""):
+        basis = self.section(basis, e)
         rows = [
             r
             for l, c, r in self.index.get((k, e, basis), ())
@@ -166,6 +220,8 @@ class Index:
         ]
         if len(rows) != 1:
             raise ValueError((k, e, loc, comp, basis, len(rows)))
+        if basis == "mill_section":
+            require(rows[0]["id"].endswith((":mill_section", ":mill-section")), rows[0]["id"])
         return binding.source(rows[0])
 
     def val(self, *args):
@@ -178,7 +234,8 @@ class Case:
         self.item = r
         self.cid = cid
         self.expected = dict(reference=p + "/" + label, request=r["id"], case=cid, states={}, values=[])
-        self.views = [Index(env, cid) for env in envs]
+        pipes = r["request"]["model"].get("pipe_segments", ())
+        self.views = [Index(env, cid, pipes) for env in envs]
         self.obs = [
             dict(
                 request=r["id"],
@@ -554,7 +611,7 @@ def u4a(p, r, envs):
             vals = member["cuts_tangent_frame_j_side"][loc]
             for key in (["N_w", "S"] if pressure else ["N"]) + ["V_y", "V_z", "T", "M_y", "M_z"]:
                 cut(c, pipe, loc, key, vals[key])
-            for basis in BASES if pressure else ("",):
+            for basis in BASES if pressure else (None,):
                 stresses = (
                     member["stresses_SI_by_section_basis"][basis][loc]
                     if pressure
@@ -620,7 +677,7 @@ def u4b(p, r, envs):
             for name, value in q["resultants_tangent_frame_j_side"][pipe][loc].items():
                 cut(c, pipe, loc, name, value)
             for tag in bases:
-                b = tag if exact else ""
+                b = tag if exact else None
                 key = f"{pipe}/{loc}/{tag}"
                 ex = q["normal_extremes"][pipe][loc][tag]
                 kind = "element_local_normal_stress_extreme"
@@ -709,7 +766,7 @@ def u4b(p, r, envs):
                             n(q["radial_surface"][pipe][tag][a]),
                         )
         for tag in bases:
-            b = tag if exact else ""
+            b = tag if exact else None
             for key, kind, field in [
                 ("member_maximum", "pipe_elastic_normal_stress_maximum_v2", "pipe_stress_extrema"),
                 (
@@ -724,13 +781,14 @@ def u4b(p, r, envs):
                 c.row(kind, pipe, "governing_station", None, b, "Pa", n(expected["value"]))
 
                 def position(view):
-                    x = one(view.env["contract_evidence"]["exact_cases" if exact else "preview_cases"])
+                    section = view.section(b, pipe)
+                    x = one(view.env["contract_evidence"]["exact_cases" if section else "preview_cases"])
                     position = one(
                         (
                             e
                             for e in x[field]
                             if e["pipe_id"] == pipe
-                            and (not exact or e["section_basis"] == tag)
+                            and e.get("section_basis", "") == section
                             and (field == "pipe_stress_extrema" or "approximation" in e)
                         )
                     )["station_fraction"]
@@ -752,7 +810,8 @@ def u4b(p, r, envs):
         target = q["headline"][tag]
 
         def headline(view):
-            h = view.env["summary"]["max_open_formula_stress" + ("_" + tag if exact else "")]
+            section = view.section(tag if exact else None, target["member"])
+            h = view.env["summary"]["max_open_formula_stress" + ("_" + section if section else "")]
             if h["location_ref"] not in target["co_governing_members"] or h["unit"] != "Pa":
                 raise ValueError("wrong headline")
             return h["value"]
@@ -1636,7 +1695,7 @@ def verify_publication(item, env):
     require(states == Counter((case, s) for case in case_ids for s in active), "support state population")
 
 
-def check(p, items, paired, *, details=None):
+def check(p, items, paired, *, details=None, discrepancies=None):
     """Check each archived identity. Require an explicit disposition for all other consumers."""
     ids = scope(p, items)
     fn = CHECKS[p]
@@ -1737,7 +1796,9 @@ def check(p, items, paired, *, details=None):
         require(required == named, (p, named - required, required - named))
     negative += blocked(covered, p, seen - {next(iter(seen))}, counts, ids)
     negative += blocked(covered, p, seen, (mapped, cases, values - 1), ids)
-    require(not base_misses and (not head_misses), (p, base_misses, head_misses))
+    if base_misses or head_misses:
+        require(discrepancies is not None, (p, base_misses, head_misses))
+        discrepancies.append((p, base_misses, head_misses))
     if p == "t4_u4a":
         require(obligations["gap"] == 1, "gap case missing")
     if p == "t4_u4b":
@@ -1752,7 +1813,9 @@ def check_all():
     details = []
     for p in [*CHECKS, "t4_i12_preload"]:
         sums(p)
+    discrepancies = []
     for p in CHECKS:
         with closing(all_pairs({p})) as responses:
-            check(p, items, responses, details=details)
+            check(p, items, responses, details=details, discrepancies=discrepancies)
+    require(not discrepancies, discrepancies)
     return details

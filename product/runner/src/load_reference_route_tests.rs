@@ -693,9 +693,6 @@ fn unknown_load_state_field_is_refused_at_the_request_boundary_before_any_public
 
 #[test]
 fn contract_free_or_retired_documents_carrying_load_state_keys_block() {
-    // B7b: behaviour keys on the contract's and the group's presence, never on the
-    // version. A current document without the exact contract that carries the
-    // group blocks on the pressure-free preview route; the group is never ignored.
     let mut ordinary = lr_request("connected");
     ordinary["model"]
         .as_object_mut()
@@ -709,15 +706,39 @@ fn contract_free_or_retired_documents_carrying_load_state_keys_block() {
     for (label, payload) in [("no contract", ordinary), ("joined witness, no contract", joined_ordinary)] {
         for mode in MODES {
             let ctx = format!("{label}/{}", mode.as_str());
-            let raw = assert_blocked_not_published(&solve(&payload, mode), &ctx);
-            assert!(
-                blocking_codes(&raw).contains(&"LOAD_STATE_CONTRACT_VERSION_MISMATCH".to_string()),
-                "{ctx}: {:?}",
-                blocking_codes(&raw)
-            );
-            assert_eq!(raw["producer"]["semantic_contract_id"], PREVIEW_PHYSICS_ID, "{ctx}");
-            assert_ne!(raw["producer"]["semantic_contract_id"], LR_ID, "{ctx}");
-            assert_ne!(raw["producer"]["semantic_contract_id"], LRS_ID, "{ctx}");
+            #[cfg(not(swbpipe_replay))]
+            {
+                let output = solve(&payload, mode);
+                let raw = raw_of(&output);
+                crate::native_tests::check(&payload["model"], &raw);
+                let states = raw["contract_evidence"]["load_reference_states"].as_array().unwrap();
+                assert_eq!(states.len(), payload["model"]["load_cases"].as_array().unwrap().len(), "{ctx}");
+                if label == "no contract" {
+                    assert_eq!(raw["producer"]["semantic_contract_id"], LR_ID, "{ctx}");
+                    validate_document(output.result_envelope_document.as_ref().unwrap(), &raw).unwrap();
+                } else {
+                    assert_eq!(raw["producer"]["semantic_contract_id"], LRS_ID, "{ctx}");
+                    let actual = invocation(&payload, mode);
+                    assert_eq!(raw["source_block_recovery"]["body"]["invocation"]["value"],
+                        source_blocks::domain_hash("source_blocks_invocation_v1", &actual).unwrap(), "{ctx}");
+                    assert!(output.result_envelope_document.is_none());
+                    assert!(output.qualified_preview_evidence.is_none());
+                    assert!(output.canonical_export_unavailability.as_deref().unwrap()
+                        .contains("PHYSICS_SOURCE_ACTUAL_CONTRACT_UNSUPPORTED"));
+                }
+            }
+            #[cfg(swbpipe_replay)]
+            {
+                let raw = assert_blocked_not_published(&solve(&payload, mode), &ctx);
+                assert!(
+                    blocking_codes(&raw).contains(&"LOAD_STATE_CONTRACT_VERSION_MISMATCH".to_string()),
+                    "{ctx}: {:?}",
+                    blocking_codes(&raw)
+                );
+                assert_eq!(raw["producer"]["semantic_contract_id"], PREVIEW_PHYSICS_ID, "{ctx}");
+                assert_ne!(raw["producer"]["semantic_contract_id"], LR_ID, "{ctx}");
+                assert_ne!(raw["producer"]["semantic_contract_id"], LRS_ID, "{ctx}");
+            }
         }
     }
     // A retired model document version (0.3.0, 0.4.0) is refused by name, as is
@@ -759,7 +780,23 @@ fn blocked_load_state_envelopes_keep_the_exact_identity_through_the_runner() {
         .as_object_mut()
         .unwrap()
         .remove("shear_model");
-    let mut no_allowance = lr_request("connected");
+    let mut dry = lr_request("connected");
+    dry["model"]["pipe_segments"][0]["section"]
+        .as_object_mut()
+        .unwrap()
+        .remove("corrosion_allowance");
+    #[cfg(not(swbpipe_replay))]
+    for mode in MODES {
+        let output = solve(&dry, mode);
+        let raw = raw_of(&output);
+        crate::native_tests::check(&dry["model"], &raw);
+        assert_eq!(raw["producer"]["semantic_contract_id"], LR_ID);
+        assert!(output.result_envelope_document.is_none());
+        assert!(output.qualified_preview_evidence.is_none());
+        assert!(output.canonical_export_unavailability.as_deref().unwrap()
+            .contains("SOURCE_PHYSICS_NUMBER_INVALID"));
+    }
+    let mut no_allowance = lr_request("pressure");
     no_allowance["model"]["pipe_segments"][0]["section"]
         .as_object_mut()
         .unwrap()
@@ -771,7 +808,9 @@ fn blocked_load_state_envelopes_keep_the_exact_identity_through_the_runner() {
         .remove("shear_model");
     for (label, payload, code) in [
         ("missing shear model", no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
-        ("missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
+        #[cfg(swbpipe_replay)]
+        ("missing corrosion allowance", dry, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
+        ("pressure, missing corrosion allowance", no_allowance, "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED"),
         ("joined witness, missing shear model", joined_no_shear, "EXACT_PRESSURE_SHEAR_MODEL_REQUIRED"),
     ] {
         for mode in MODES {

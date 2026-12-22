@@ -126,7 +126,7 @@ fn editing_one_component_does_not_change_axes_or_units_on_the_others() {
 }
 
 #[test]
-fn the_solver_cut_does_not_fill_missing_member_data_or_an_unanswered_pressure_choice() {
+fn the_solver_cut_does_not_fill_missing_member_data() {
     for data in [properties(), geometry(properties())] {
         assert_eq!(
             input(data).unwrap_err(),
@@ -135,22 +135,16 @@ fn the_solver_cut_does_not_fill_missing_member_data_or_an_unanswered_pressure_ch
     }
     let good = loaded(1000.);
     for (id, fields) in [
-        ("cantilever", "up pressure_treatment shear_model"),
-        (
-            "material",
-            "elastic_modulus poisson_ratio constitutive_basis",
-        ),
-        (
-            "section",
-            "outside_diameter wall_thickness corrosion_allowance",
-        ),
+        ("cantilever", "up shear_model"),
+        ("material", "elastic_modulus poisson_ratio"),
+        ("section", "outside_diameter wall_thickness"),
         ("tip", "x y z"),
         (
             "pipe",
             "from_node to_node local_y_x local_y_y local_y_z section material",
         ),
         ("anchor", "node family restraints"),
-        ("case", "loads pressure_regions"),
+        ("case", "loads"),
         ("tip-action", "node"),
     ] {
         for field in fields.split_whitespace() {
@@ -171,6 +165,119 @@ fn the_solver_cut_does_not_fill_missing_member_data_or_an_unanswered_pressure_ch
     assert_eq!(
         input(empty).unwrap_err(),
         "point_load[tip-action].force or moment is missing"
+    );
+}
+
+#[test]
+fn unanswered_dry_fields_stay_absent_without_changing_the_stored_model() {
+    let mut draft = loaded(1000.);
+    for (id, field, path) in [
+        (
+            "cantilever",
+            "pressure_treatment",
+            "/model/pressure_contract",
+        ),
+        (
+            "material",
+            "constitutive_basis",
+            "/model/materials/0/constitutive_basis",
+        ),
+        (
+            "section",
+            "corrosion_allowance",
+            "/model/pipe_segments/0/section/corrosion_allowance",
+        ),
+        (
+            "case",
+            "pressure_regions",
+            "/model/load_cases/0/pressure_regions",
+        ),
+    ] {
+        let mut trial = loaded(1000.);
+        let row = get(&mut trial, id);
+        row.fields.remove(field).unwrap();
+        let reason = format!("{}[{id}].{field} is missing", row.kind);
+        let model = Model::from_records(trial.clone()).unwrap();
+        let reopened = Model::open(model.stored()).unwrap();
+        assert!(
+            reopened
+                .straight_static_input()
+                .unwrap()
+                .pointer(path)
+                .is_none(),
+            "{field}"
+        );
+        assert_eq!(reopened.weight_plan_model().unwrap_err(), reason);
+        assert_eq!(reopened.records(), &trial);
+        get(&mut draft, id).fields.remove(field).unwrap();
+    }
+    get(&mut draft, "material").fields.remove("poisson_ratio");
+    assert_eq!(
+        input(draft.clone()).unwrap_err(),
+        "material[material].poisson_ratio is missing"
+    );
+    q(get(&mut draft, "material"), "shear_modulus", 80., "GPa");
+    let model = Model::from_records(draft.clone()).unwrap();
+    let request = model.straight_static_input().unwrap();
+    assert_eq!(
+        request["model"]["model_settings"],
+        json!({"shear_model":"euler_bernoulli"})
+    );
+    assert_eq!(
+        request["model"]["materials"][0],
+        json!({
+            "id":"material", "provenance":"material",
+            "elastic_modulus":{"value":200000000000.0,"unit":"Pa"},
+            "shear_modulus":{"value":80.0,"unit":"GPa"}
+        })
+    );
+    assert_eq!(model.records(), &draft);
+    text(
+        get(&mut draft, "material"),
+        "constitutive_basis",
+        "homogeneous_isotropic_E_nu_v1",
+    );
+    assert_eq!(
+        input(draft).unwrap_err(),
+        "material[material].poisson_ratio is missing"
+    );
+}
+
+#[test]
+fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
+    let mut draft = loaded(1000.);
+    draft.project.fields.remove("pressure_treatment");
+    get(&mut draft, "section")
+        .fields
+        .remove("corrosion_allowance");
+    get(&mut draft, "case").fields.remove("pressure_regions");
+    let mut direct = draft.clone();
+    direct.records.push(row("pressure_load", "pressure"));
+    list(
+        get(&mut direct, "case"),
+        "loads",
+        &["tip-action", "pressure"],
+    );
+    assert_eq!(
+        input(direct).unwrap_err(),
+        "pressure_load[pressure] is not a point action"
+    );
+    let mut assigned = draft.clone();
+    assigned.records.push(row("condition", "operating"));
+    text(
+        get(&mut assigned, "case"),
+        "pressure_condition",
+        "operating",
+    );
+    assert_eq!(
+        input(assigned).unwrap_err(),
+        "case[case].pressure_condition has no static mapping yet"
+    );
+    draft.records.push(row("pressure_region", "region"));
+    list(get(&mut draft, "case"), "pressure_regions", &["region"]);
+    assert_eq!(
+        input(draft).unwrap_err(),
+        "case[case].pressure_regions requires pressure inputs"
     );
 }
 
@@ -220,6 +327,24 @@ fn an_unmapped_mechanical_input_cannot_fall_out_of_a_straight_solve() {
 }
 
 #[test]
+fn the_straight_input_keeps_the_entered_mill_tolerance_in_its_original_unit() {
+    for (amount, unit) in [(0., "mm"), (0.5, "mm"), (0.01, "in")] {
+        let mut draft = loaded(1000.);
+        q(get(&mut draft, "section"), "mill_tolerance", amount, unit);
+        let model = Model::from_records(draft).unwrap();
+        let input = model.straight_static_input().unwrap();
+        assert_eq!(
+            input["model"]["pipe_segments"][0]["section"]["mill_tolerance"],
+            json!({"value":amount,"unit":unit})
+        );
+        assert_eq!(
+            model.weight_plan_model().unwrap_err(),
+            "section[section].mill_tolerance has no static mapping yet"
+        );
+    }
+}
+
+#[test]
 fn no_active_member_is_silently_stripped_from_a_limited_projection() {
     use open_pipe_stress_canonical_json::model::definition::MODEL;
     let node_fields: Vec<_> = MODEL.records["node"]
@@ -244,7 +369,6 @@ fn no_active_member_is_silently_stripped_from_a_limited_projection() {
         ("anchor", "gap", "mm"),
         ("pipe", "coating_thickness", "mm"),
         ("section", "mill_tolerance", "1"),
-        ("section", "mill_tolerance", "mm"),
         ("pipe", "centre_of_gravity_z", "in"),
         ("material", "density", "kg/m^3"),
     ] {

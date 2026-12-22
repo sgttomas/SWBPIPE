@@ -26,6 +26,9 @@ enum Route {
     Preview,
     Exact,
 }
+#[cfg(not(swbpipe_replay))]
+const ROUTES: [Route; 1] = [Route::Exact];
+#[cfg(swbpipe_replay)]
 const ROUTES: [Route; 2] = [Route::Preview, Route::Exact];
 
 fn q(value: f64, unit: &str) -> Value {
@@ -482,6 +485,7 @@ fn w15_an_unsolved_result_carries_no_body_whatever_the_model_declares() {
 /// a combination of the case publishes the body's combined stress rows with its
 /// record, the headline stays off the body, and the readers admit the result
 /// with its model.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_combination_rows_of_a_body_carry_its_record() {
     for route in [Route::Preview] {
