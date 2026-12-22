@@ -6,7 +6,7 @@ import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
 import { buildResultColourOverlay, drawingPlace, quantities, type ColourScale } from "./resultColourOverlay.js";
-import { availableFor, refine, type Group, type Publication, type Refinement } from "./resultGroups.js";
+import { availableFor, publicationKey, quantityKey, refine, type Group, type Publication, type Refinement } from "./resultGroups.js";
 import type { Overlays } from "./layers.js";
 
 export type Locate = Readonly<{
@@ -53,8 +53,8 @@ async function readChoice(host:ViewHost,preview:Preview,revision:number,selected
   if (!available.length && list?.some(item=>!item.basis)) available.push(...cases(view));
   const basis = selected ? available.find(item=>caseName(item)===selected) : available[0];
   if (!basis) return {key,host,available,problem:"This solve has no selected case."};
-  const stateKinds=availableFor(view,basis)?.filter(item=>item.combine==="state" && item.place==="support") ?? [];
-  const kinds=[...displacementKinds,reactionKind,...stateKinds.map(item=>item.kind)];
+  const stateKinds=availableFor(view,basis)?.filter(item=>item.basis && item.combine==="state" && item.place==="support") ?? [];
+  const kinds=[...displacementKinds,reactionKind,...stateKinds.map(publicationKey)];
   const source = await readArrays(host,view,basis,revision,kinds);
   return {key,host,view,available,source};
 }
@@ -170,8 +170,8 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const index = useMemo(()=> result?.view && geometry(result.view), [result?.view]);
   const base=result?.source;
   const menu=useMemo(()=>base && availableFor(base.view,base.basis),[base]);
-  const item=menu?.find(row=>row.kind===choice?.quantity);
-  const quantity=menu ? item?.kind ?? "" :
+  const item=menu?.find(row=>publicationKey(row)===choice?.quantity);
+  const quantity=menu ? item ? publicationKey(item) : "" :
     choice?.reading && !quantities.some(([kind])=>kind===choice.quantity) ? "" : choice?.quantity;
   const rotations=choice?.rotations;
   const extra = useExtra(host,revision,base,quantity,rotations);
@@ -182,24 +182,25 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const requestedPlace=choice?.request?.key.id;
   const projection=useMemo(()=>{
     try {
+      if (menu && reading && !item) throw Error("The chosen table quantity is missing from this solve.");
       if (!item || !array) return {};
       let ordinal=reading?.ordinal;
       if (reading && ordinal===undefined) {
         const matches=array.entries.filter(entry=>{
           const meta=entry.row.metadata;
-          return drawingPlace(entry)===requestedPlace && (meta?.component ?? "")===reading.component &&
+          return drawingPlace(entry,array.names)===requestedPlace && (meta?.component ?? "")===reading.component &&
             (meta?.location ?? "")===reading.station && (entry.shown===reading.value || entry.si_shown===reading.value);
         });
-        if (matches.length!==1) return {};
+        if (matches.length!==1) throw Error("The chosen table reading is missing or ambiguous. Select its exact row.");
         ordinal=matches[0].ordinal;
       }
       const group=refine(array,item,refinement,ordinal);
-      if (group.target && drawingPlace(group.target)!==requestedPlace) {
+      if (group.target && drawingPlace(group.target,array.names)!==requestedPlace) {
         throw Error("The chosen table row refers to another drawing location.");
       }
       return {group};
     } catch (error) {return {problem:message(error)};}
-  },[item,array,refinement,reading,requestedPlace]);
+  },[menu,item,array,refinement,reading,requestedPlace]);
   const group=projection.group;
   const overlays = useMemo(():{layers:Overlays; problem?:string}=>{
     if (!index) return {layers:{}};
@@ -212,7 +213,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
         rotations:rotations ? buildRotationOverlay(index,source) : undefined,
         reactions:loads ? buildReactionOverlay(index,source) : undefined,
         colours:spatial ? buildResultColourOverlay(index,values,stations && !group?.selected.station ?
-          "station" : "member",scale) : undefined,
+          "station" : "member",group?.selected.station && scale==="minimum" ? "maximum" : scale) : undefined,
       }};
     } catch (error) {
       return {layers:{},problem:message(error)};
@@ -227,7 +228,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     if (locate?.source) {
       const {solve}=locate.source;
       const basis=locate.basis && caseName(locate.basis);
-      const colour=locate.reading?.kind;
+      const colour=locate.reading && quantityKey(locate.reading.kind,!locate.basis);
       if (choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
         choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,request:locate,reading:locate.reading});
@@ -246,7 +247,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     choice:active && choice ? {...choice,quantity:quantity ?? ""} : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
     close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined}); },
     colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,refinement:undefined,
-      reading:quantity && quantity!==choice.reading?.kind ? undefined : choice.reading}); },
+      reading:quantity===choice.quantity ? choice.reading : undefined}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },
     setFactor, setPhase, shape,setShape,loads,setLoads,stations,setStations,setScale,
   };

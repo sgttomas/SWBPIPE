@@ -6,7 +6,7 @@ import { field, unitless, type Vec3 } from "./geometry.js";
 import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
 import { drawingPlace, quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
 import { StateMark } from "./SupportMarks.js";
-import type { Group } from "./resultGroups.js";
+import { publicationKey, type Group } from "./resultGroups.js";
 import type { LinkedReading, ResultView } from "./resultView.js";
 
 export function Readout({label,children}: {label:string; children:ReactNode}) {
@@ -94,19 +94,22 @@ function Reactions({source,reactions,selected,select,fitLoads}: {
   </div>;
 }
 
-function ColourKey({colours}: {colours:Colours}) {
+function ColourKey({colours,group}: {colours:Colours;group?:Group}) {
   const {highest,scale}=colours;
+  const station=group?.selected.station;
+  const names=group?.array.names;
   if (!highest) return <p>No readings of this quantity</p>;
   if (colours.states) return <div className="support-states">
     {[...new Set(colours.states.values())].map(state=><span key={state}><StateMark state={state}/> {state}</span>)}
   </div>;
   const lowest=colours.lowest!;
   if (scale !== "absolute") return <>
+    {station && <p>Values at {stationName(station)}</p>}
     <div className={highest.row.value===lowest.row.value ? "colour-scale uniform" : "colour-scale"}/>
     <Readout label="Colour minimum">{lowest.shown}</Readout>
-    <Readout label="Colour minimum at">{drawingPlace(lowest)}</Readout>
+    <Readout label="Colour minimum at">{drawingPlace(lowest,names)}</Readout>
     <Readout label="Colour maximum">{highest.shown}</Readout>
-    <Readout label="Colour maximum at">{drawingPlace(highest)}</Readout>
+    <Readout label="Colour maximum at">{drawingPlace(highest,names)}</Readout>
     <details><summary>Range sources</summary><ul>
       <Source entry={lowest}/>
       {highest!==lowest && <Source entry={highest}/>}
@@ -115,8 +118,9 @@ function ColourKey({colours}: {colours:Colours}) {
   return <>
     <div className="colour-scale"/>
     <div className="scale-labels"><span>0 {colours.unit}</span><span>|{highest.shown}|</span></div>
-    <p>Absolute values on the original geometry · {colours.resolution==="member" ? "peak at each place" : "stations along each member"}</p>
-    <Readout label="Colour peak at">{drawingPlace(highest)}</Readout>
+    <p>Absolute values on the original geometry · {station ? stationName(station) :
+      colours.resolution==="member" ? "peak at each place" : "stations along each member"}</p>
+    <Readout label="Colour peak at">{drawingPlace(highest,names)}</Readout>
     <details><summary>Peak source</summary><ul><Source entry={highest}/></ul></details>
     {colours.signGapIntervalCount>0 && <p>Gaps between stations of opposing or uncertain sign</p>}
   </>;
@@ -133,8 +137,10 @@ function QuantityControls({view}:{view:ResultView}) {
         {menu ? [...new Set(menu.map(item=>item.basis ? item.place : "model"))].map(place=>
           <optgroup key={place} label={place==="model" ? "Model inputs" : place==="case" ? "Case readings" :
             place[0].toUpperCase()+place.slice(1)}>
-            {menu.filter(item=>(item.basis ? item.place : "model")===place).map(({kind,quantity})=>
-              <option key={kind} value={kind}>{labels.get(kind) ?? quantity}</option>)}
+            {menu.filter(item=>(item.basis ? item.place : "model")===place).map(item=>
+              <option key={publicationKey(item)} value={publicationKey(item)}>
+                {item.basis ? labels.get(item.kind) ?? item.quantity : item.quantity}
+              </option>)}
           </optgroup>) : quantities.map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
       </select>
     </label>
@@ -155,12 +161,12 @@ function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;c
   const nonSpatial=item.place==="case" || item.place==="schedule";
   if (!colours && !nonSpatial) return null;
   const location=selected && colours && (colours.readings.get(selected.id) ??
-    entries.find(entry=>drawingPlace(entry)===selected.id));
+    entries.find(entry=>drawingPlace(entry,array.names)===selected.id));
   const row=location ?? target ?? (colours?.states ? entries.find(entry=>entry.row.value!==null) : colours?.highest) ?? entries[0];
   if (!row) return <p>No readings of this quantity</p>;
   const {metadata:meta,entity_ref:id}=row.row;
   const state=colours?.states?.get(id);
-  const member=drawingPlace(row);
+  const member=drawingPlace(row,array.names);
   const {section,dimension}=group.selected;
   const peakSource=row===colours?.highest || (colours?.scale!=="absolute" && row===colours?.lowest);
   const sign=!item.basis || item.basis.ref_type==="load_case" || !meta ? array.sign : meta.sign_convention;
@@ -168,10 +174,10 @@ function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;c
   return <div className="drawing-key" data-kind={item.kind} data-place={item.place}
     data-ordinal={row.ordinal} data-id={row.row.id}>
     <strong>{item.quantity} · {item.basis ? caseName(item.basis) : "Model input"}</strong>
-    {colours && <ColourKey colours={colours}/>}
+    {colours && <ColourKey colours={colours} group={group}/>}
     <p className="value-basis">{[dimension,meta?.coordinate_system || item.axes,meta?.component,
       section==="not_applicable" ? "" : section].filter(Boolean).join(" · ").replaceAll("_"," ")}</p>
-    {selected && colours && !location && !target && <p>No reading at {selected.id} for this choice</p>}
+    {selected && colours && !location && <p>No reading at {selected.id} for this choice</p>}
     <Readout label="Drawing value">{row.shown ?? "Unavailable"}</Readout>
     {state && <Readout label="Drawing state">{state}</Readout>}
     <Readout label="Drawing entity">{id}</Readout>
@@ -275,7 +281,8 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const {choice,source,overlays} = view;
   if (!choice) return null;
   const quantity=source?.arrays.get(choice.quantity);
-  const member=quantity?.place==="member" || quantity?.place==="connector";
+  const member=(quantity?.place==="member" || quantity?.place==="connector") &&
+    (!view.group || view.group.options.some(option=>option.field==="station" && !option.value && option.values.includes("")));
   const current=view.view?.current;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
@@ -310,7 +317,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
       {!missing && <Readings source={source} group={view.group} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>}
       <fieldset>
         <legend>Display</legend>
-        {member && !view.group?.selected.station && overlays.colours?.scale==="absolute" &&
+        {member && overlays.colours?.scale==="absolute" &&
           <label><input type="checkbox" checked={view.stations} onChange={e=>view.setStations(e.target.checked)}/>Show stations</label>}
         <label><input type="checkbox" checked={view.loads} onChange={e=>view.setLoads(e.target.checked)}/>Support loads</label>
         <label><input type="checkbox" checked={!!choice.rotations} onChange={e=>view.rotate(e.target.checked)}/>Nodal rotations</label>

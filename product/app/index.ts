@@ -22,6 +22,17 @@ export type NativeModelView = Readonly<{
   document: Readonly<{project: NativeRecord; records: readonly NativeRecord[]}>;
 }>;
 export type SolveIdentity = Readonly<{solve: string; state: string; revision: number}>;
+export type ResultNames = Readonly<Record<string, Readonly<{kind: string; member?: string}>>>;
+
+/** A solver component and its editable member have different identities in the same solve. */
+export function resultPlace(names:ResultNames|undefined, entity:string, kind:string, station?:string) {
+  const member=names && Object.hasOwn(names,entity) ? names[entity].member : undefined;
+  if (kind==="curved_bend_macro_element_review") {
+    return member && member!==station ? undefined : station;
+  }
+  return member ?? entity;
+}
+
 export type ViewQuantity = Readonly<{
   basis: ResultBasis | null;
   kind: string;
@@ -55,6 +66,7 @@ export type ViewReading = Readonly<{
 }>;
 export type ViewArray = Readonly<{
   identity: SolveIdentity;
+  names?: ResultNames;
   current: boolean;
   quantity: string;
   sign: string;

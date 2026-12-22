@@ -1,5 +1,5 @@
 import type { NativeModelView, ResultBasis, SolveIdentity, SolvedView, ViewArray, ViewReading } from "@swbpipe/app";
-import { availableFor, verifyPublication, type Publication } from "./resultGroups.js";
+import { availableFor, publicationKey, verifyPublication } from "./resultGroups.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 
 export type Readings = ReadonlyMap<string,ViewArray>;
@@ -72,15 +72,16 @@ export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis
   kinds:readonly string[]):Promise<Sources> {
   const arrays=new Map<string,ViewArray>();
   const list=availableFor(view,basis);
-  for(const kind of new Set(kinds)) {
-    const item=list?.find(entry=>entry.kind===kind);
+  for(const key of new Set(kinds)) {
+    const item=list?.find(entry=>publicationKey(entry)===key);
     if (list && !item) continue;
+    const kind=item?.kind ?? key;
     const source=item ? item.basis : basis;
     const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
     const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
     verifyArray(response,kind,view,source);
     if (item) verifyPublication(response,item);
-    arrays.set(kind,response);
+    arrays.set(key,response);
   }
   if (basis.ref_type!=="combination") return {view,basis,arrays};
   const records=view.document.records;

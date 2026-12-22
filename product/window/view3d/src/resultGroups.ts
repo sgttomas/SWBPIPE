@@ -3,6 +3,14 @@ import { drawingPlace, stationFraction } from "./resultColourOverlay.js";
 
 export type Publication=ViewQuantity;
 
+// Why: The same kind can occur both in the model and in the case being displayed.
+export function quantityKey(kind:string,model:boolean) {
+  if (model) return "model:"+kind;
+  return kind.includes(":") ? "case:"+kind : kind;
+}
+
+export const publicationKey=(item:Publication)=>quantityKey(item.kind,item.basis===null);
+
 export function availableFor(view:SolvedView,basis:ResultBasis) {
   return view.quantities?.filter(item=>!item.basis ||
     (item.basis.ref_type===basis.ref_type && item.basis.ref_id===basis.ref_id));
@@ -70,9 +78,10 @@ export function refine(array:ViewArray,item:Publication,wanted:Refinement={},ord
     // Why: Pick the initial face from a single unit and section, never by comparing different dimensions.
     if (target) value=facets.get(target)![field];
     else if (requested!==undefined && values.includes(requested)) value=requested;
-    else if (field==="component" && values.every(name=>name==="sigma_plus" || name==="sigma_minus") &&
-      new Set(entries.map(row=>facets.get(row)!.section)).size===1) {
-      value=facets.get(largest(entries))!.component;
+    else if (field==="component" && values.every(name=>name==="sigma_plus" || name==="sigma_minus")) {
+      const section=wanted.section ?? facets.get(entries[0])!.section;
+      const same=entries.filter(row=>facets.get(row)!.section===section);
+      if (same.length) value=facets.get(largest(same))!.component;
     }
     selected[field]=value;
     if (values.length>1) {
@@ -84,7 +93,7 @@ export function refine(array:ViewArray,item:Publication,wanted:Refinement={},ord
   if (item.place==="connector") {
     const places=new Set<string>();
     const repeated=entries.some(entry=>{
-      const key=JSON.stringify([drawingPlace(entry),entry.row.metadata?.location]);
+      const key=JSON.stringify([drawingPlace(entry,array.names),entry.row.metadata?.location]);
       if (places.has(key)) return true;
       places.add(key);
       return false;

@@ -1,4 +1,4 @@
-import type { ViewArray, ViewReading } from "@swbpipe/app";
+import { resultPlace, type ResultNames, type ViewArray, type ViewReading } from "@swbpipe/app";
 import { stateSlot, statesFor, type StateName } from "./supportState.js";
 import type { EntityKey, GeometryIndex } from "./geometry.js";
 import { viewportTokenColour, resultNoValueHex, resultScaleHex, type ViewportPaletteTheme } from "./viewportPalette.js";
@@ -180,9 +180,8 @@ export type Colours = ResultColourOverlay & Readonly<{
   support?:boolean;
 }>;
 
-export function drawingPlace(entry:ViewReading) {
-  // Why: The bend component owns the input, but its location names the member in the solved geometry.
-  return entry.row.kind==="curved_bend_macro_element_review" ? entry.row.metadata?.location : entry.row.entity_ref;
+export function drawingPlace(entry:ViewReading, names?:ResultNames) {
+  return resultPlace(names,entry.row.entity_ref,entry.row.kind,entry.row.metadata?.location);
 }
 
 export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray, resolution: ResultColourResolution,
@@ -203,7 +202,7 @@ export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray,
     }
   }
   for (const entry of array.entries) {
-    const id=drawingPlace(entry);
+    const id=drawingPlace(entry,array.names);
     const group=id && groups.get(id);
     if (!group) throw Error("Unknown drawing position for " + entry.row.id +
       (support ? " · Expected a support, not a node or member." : ""));

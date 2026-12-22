@@ -5,9 +5,11 @@ import type {ViewArray} from "@swbpipe/app";
 import {enter,open,show,test} from "./drawingUI.test.js";
 import {array,basis,cantilever,fixture,reading,readings,record,testHost} from "./fixture.test.js";
 import {geometry} from "./geometry.js";
-import {reactionKind,readArrays,type ViewHost} from "./arraySource.js";
-import {availableFor,refine,type Publication} from "./resultGroups.js";
+import {reactionKind,readArrays,verifyArray,type ViewHost} from "./arraySource.js";
+import {availableFor,publicationKey,refine,type Publication} from "./resultGroups.js";
 import {buildResultColourOverlay} from "./resultColourOverlay.js";
+import {render} from "@testing-library/react";
+import {Viewport} from "./View.js";
 
 const stress="declared_section_stress";
 function sample(id:string,value:number,location:string,component:string,section:string) {
@@ -55,6 +57,12 @@ test("only a published case and kind are offered and refinement reads one array 
   enter("Colour station","end_j");
   assert.equal(field("Drawing value"),"-6 MPa");
   assert.equal(field("Drawing location"),"end_j");
+  assert.ok(screen.getByText("Absolute values on the original geometry · End j"));
+  assert.ok(!screen.queryByText(/peak at each place|per member/));
+  assert.ok(!screen.queryByLabelText("Show stations"));
+  assert.deepEqual(options("Colour scale"),["absolute","maximum"]);
+  enter("Colour scale","maximum");
+  assert.ok(screen.getByText("Values at End j"));
   assert.equal(document.querySelector(".drawing-key")?.getAttribute("data-id"),"other end");
   assert.equal(calls.filter(c=>c.args.kind===stress).length,1);
   enter("Colour by",reactionKind);
@@ -84,6 +92,29 @@ test("a linked ordinal fixes face, section and end, and impossible publications 
   assert.equal(availableFor({...cantilever(),quantities:[item]},{...basis,ref_type:"combination"})?.length,0);
 });
 
+test("sparse publication ordinals must remain ordered, distinct and safe",()=>{
+  const verify=(ordinals:number[])=>verifyArray({...data, entries:ordinals.map((ordinal,i)=>
+    ({...data.entries[i],ordinal}))},stress,cantilever(),basis);
+  verify([0,3,42,678]);
+  for (const invalid of [3,2,-1,4.5,NaN,Number.MAX_SAFE_INTEGER+1]) {
+    assert.throws(()=>verify([0,3,invalid]),/Unexpected array member/);
+  }
+});
+
+test("a component stress follows its solved member without confusing the end station for a member id",()=>{
+  const entity="component:2:ab";
+  const type="component_equal_factor_intensified_bending_stress_v1";
+  const entry=sample("joint",21,"end_i","bending","nominal_section");
+  const value={...entry,row:{...entry.row,kind:type,entity_ref:entity}};
+  const model=geometry(fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[
+    {kind:"bend",id:"ab",nodes:{from_node:"a",to_node:"b"}},
+  ]));
+  const names={[entity]:{kind:"bend",member:"ab"}};
+  const colours=buildResultColourOverlay(model,{...array("member",[value]),names},"member");
+  assert.equal(colours.readings.get("ab")?.row.entity_ref,entity);
+  assert.equal(colours.readings.get("ab")?.row.metadata?.location,"end_i");
+});
+
 test("identical table values at one station keep their own nominal or reduced source",()=>{
   const equal=array("member",[
     sample("first",11,"end_i","inner","nominal_section"),
@@ -96,6 +127,92 @@ test("identical table values at one station keep their own nominal or reduced so
     assert.equal(group.selected.section,entry.ordinal ? "reduced_section" : "nominal_section");
     assert.deepEqual(group.array.entries,[entry]);
   }
+});
+
+test("an older link with a tied or missing value must identify the row before it can be coloured",async()=>{
+  const equal=array("member",[
+    sample("first",11,"end_i","inner","nominal_section"),
+    sample("second",11,"end_i","inner","reduced_section"),
+  ]);
+  const source=readings();
+  const view={...source.view,quantities:[published(stress,equal)]};
+  const {host}=testHost({...source,view,arrays:new Map([[stress,equal]])});
+  const key={kind:"pipe",id:"ab"};
+  const link=(value:string,ordinal?:number)=><Viewport host={host} revision={4} previews={[view]} selected={key}
+    onSelect={()=>{}} locate={{key,basis,source:view,reading:{kind:stress,quantity:"Section stress",value,
+      station:"end_i",frame:"pipe_section",component:"inner",ordinal}}}/>;
+  const ui=render(link("11 MPa"));
+  for (const value of ["11 MPa","19 MPa"]) {
+    ui.rerender(link(value));
+    await waitFor(()=>assert.match(screen.getByRole("alert").textContent!,/missing or ambiguous/));
+    assert.equal(field("Drawing results"),"Unavailable");
+    assert.ok(!screen.queryByLabelText("Drawing value"));
+  }
+  ui.rerender(link("11 MPa",1));
+  await current();
+  assert.equal(document.querySelector(".drawing-key")?.getAttribute("data-id"),"second");
+});
+
+test("a new place in an earlier solve releases the linked row without replacing the live selection",async()=>{
+  const source=readings();
+  const quantities=[...source.arrays].map(([kind,a])=>published(kind,a));
+  const view={...source.view,current:false,quantities};
+  const live={...view,revision:5,current:true,geometry:{...view.geometry,revision:5}};
+  const host:ViewHost={offered:testHost().host.offered,async send(name,request){
+    if (name==="read_model") return live;
+    if (name==="read_solved_view") return view;
+    return {...source.arrays.get(JSON.parse(request).kind),current:false};
+  }};
+  const key={kind:"node",id:"b"};
+  const reading={ordinal:1,kind:"global_nodal_displacement_y",quantity:"Displacement Y",value:"0.4 mm",
+    frame:"global",component:"nodal_displacement_y",station:"node"};
+  render(<Viewport host={host} revision={5} previews={[view]} selected={{kind:"node",id:"a"}}
+    onSelect={()=>assert.fail("changed the live model selection")} locate={{key,basis,source:view,reading}}/>);
+  await screen.findByLabelText("Table reading");
+  assert.equal(field("Drawing results"),"Earlier revision");
+  enter("Drawing support","fixed");
+  assert.ok(screen.getByText(/No reading at fixed/));
+  assert.ok(!screen.queryByLabelText("Table reading"));
+  enter("Drawing node","a");
+  assert.equal(field("Drawing entity"),"a");
+  assert.equal(field("Drawing value"),"0 mm");
+  assert.equal(field("Drawing results"),"Earlier revision");
+});
+
+test("model inputs cannot shadow case data of the same kind or supply displacement vectors",async()=>{
+  const source=readings();
+  const kind="global_nodal_displacement_y";
+  const cases=source.arrays.get(kind)!;
+  const raw=reading("initial",kind,"b",17,"mm");
+  const {basis_ref,...row}=raw.row;
+  const model=array("node",[{...raw,row}],"Entered Y");
+  const quantities=[{...published(kind,model),basis:null},...[...source.arrays].map(([k,a])=>published(k,a))];
+  const view={...source.view,quantities};
+  const {host:base}=testHost({...source,view});
+  const calls:unknown[]=[];
+  const host:ViewHost={...base,async send(name,wire,revision){
+    const args=JSON.parse(wire);
+    if (name==="read_view_array" && args.kind===kind) {
+      calls.push(args.basis);
+      return args.basis.model ? model : cases;
+    }
+    return base.send(name,wire,revision);
+  }};
+  await open(host);
+  await show();
+  const ids=options("Colour by");
+  assert.equal(ids.length,new Set(ids).size);
+  assert.equal(field("Drawing value"),"0.4 mm");
+  assert.deepEqual(calls,[basis]);
+  enter("Colour by","model:"+kind);
+  await current();
+  assert.equal(field("Drawing value"),"17 mm");
+  assert.equal(field("3D UY"),"0.4 mm");
+  assert.ok(screen.getByText("Entered Y · Model input"));
+  enter("Colour by",kind);
+  await current();
+  assert.equal(field("Drawing value"),"0.4 mm");
+  assert.deepEqual(calls,[basis,{model:true}]);
 });
 
 test("choosing a support keeps its picker in place when the displacement key grows",async()=>{
@@ -141,8 +258,9 @@ test("model input markers keep both the component source and the original member
     assert.deepEqual(JSON.parse(request),{solve:view.solve,revision:view.revision,basis:{model:true},kind});
     return response;
   }};
-  const actual=await readArrays(host,view,basis,4,[kind]);
-  const group=refine(actual.arrays.get(kind)!,item);
+  const key=publicationKey(item);
+  const actual=await readArrays(host,view,basis,4,[key]);
+  const group=refine(actual.arrays.get(key)!,item);
   assert.deepEqual(group.options,[]);
   const marker=buildResultColourOverlay(geometry(view),group.array,"member").readings.get("ab")!;
   assert.equal(marker.row.entity_ref,"component:2:ab");
@@ -150,7 +268,7 @@ test("model input markers keep both the component source and the original member
   assert.equal(marker.shown,"5.00000 unitless");
   for (const replacement of [{current:false},{entries:[]},{identity:{...view,state:"wrong"}},
     {entries:[{...entry,row:{...row,basis_ref}}]}, {entries:[{...entry,shown:null}]}]) {
-    await assert.rejects(readArrays({...host,send:async()=>({...response,...replacement})},view,basis,4,[kind]));
+    await assert.rejects(readArrays({...host,send:async()=>({...response,...replacement})},view,basis,4,[key]));
   }
 });
 
@@ -183,8 +301,6 @@ test("case changes withdraw missing kinds and keep raw section choices tied to t
   const item=published(stress,data);
   const fresh={...view,quantities:[item,{...item,kind:"other",basis:second}]};
   const {host}=testHost({...source,view:fresh,arrays:new Map([[stress,data]])});
-  const {Viewport}=await import("./View.js");
-  const {render}=await import("@testing-library/react");
   const key={id:"ab",kind:"pipe"};
   const reading={ordinal:3,kind:stress,quantity:"Section stress",value:"-6.00000 MPa",component:"inner",
     frame:"pipe_section",station:"end_j"};
@@ -213,6 +329,10 @@ test("the two signed faces of extreme stress offer separate colour ranges",()=>{
   const initial=refine(data,item);
   assert.equal(initial.selected.component,"sigma_minus");
   assert.equal(initial.array.entries.length,1);
+  const both=array("member",[...rows,sample("other section",49,"end_i","sigma_plus","reduced_section")]);
+  const combined=published(stress,both);
+  assert.equal(refine(both,combined).selected.component,"sigma_minus");
+  assert.equal(refine(both,combined,{section:"reduced_section"}).selected.component,"sigma_plus");
   const tension=refine(data,item,{component:"sigma_plus"});
   const colour=buildResultColourOverlay(geometry(cantilever()),tension.array,"member");
   assert.equal(colour.highest?.row.id,"tension");

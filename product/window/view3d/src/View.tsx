@@ -83,7 +83,11 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   const conflict=request && !suspended && !historical &&
     (selected?.kind!==request.key.kind || selected.id!==request.key.id);
   const focus=suspended || conflict ? undefined : historical ? local ?? request?.key : selected;
-  const select=historical ? (key:SelectionKey)=>inspect({solve:historical.solve,request,key}) : onSelect;
+  const select=historical ? (key:SelectionKey)=>{
+    // Why: Keep the earlier solve and its display choices, but release the table's original row.
+    if (result.choice?.reading) result.refine(result.group?.selected ?? {});
+    inspect({solve:historical.solve,request,key});
+  } : onSelect;
   const tools=useDrawingTools(host,open,openIndex,drawing,onSelect,result.active);
   const drafting=!!tools.draft && !result.active;
   const selectedKeys=useMemo(()=>selectionKeys(index,focus),[index,focus]);

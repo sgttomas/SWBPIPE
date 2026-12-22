@@ -81,14 +81,15 @@ function vectors(readings: ReactionOverlay["readings"], axes: readonly string[],
 
 export function buildReactionOverlay(index: GeometryIndex, source: Sources): ReactionOverlay {
   const states = choices(source);
-  const status=[...source.arrays.values()].find(array=>array.place==="support" && array.combine==="state");
-  const labels=status && statesFor(index,status.entries);
+  const status=[...source.arrays].flatMap(([key,array])=>
+    !key.startsWith("model:") && array.place==="support" && array.combine==="state" ? array.entries : []);
+  const labels=statesFor(index,status);
   const readings = new Map<string, SupportReadings>();
   const groups = new Map<string, Map<string, VectorComponent>>();
   for (const { id, node } of index.supports) {
     const components = new Map<string, VectorComponent>();
     groups.set(id, components);
-    const state=labels?.get(id);
+    const state=labels.get(id);
     const participation=states.get(id) ?? "unstated";
     readings.set(id, { node, participation, components, ...(state ? {state} : {}) });
   }
