@@ -1,4 +1,4 @@
-import { connect, observeSession, type Invoke, type Send } from "@swbpipe/app";
+import { connect, observeSession, type Invoke, type Send, type SelectionKey } from "@swbpipe/app";
 import { commandFailure } from "./solveRefusal.js";
 
 export type Description = Readonly<{
@@ -39,7 +39,7 @@ export type Run = Readonly<{
 }>;
 
 type Notice =
-  | { event: "view"; view: View; opened_at?: number }
+  | { event: "view"; view: View & {document?: {project?: SelectionKey; records: readonly SelectionKey[]}}; opened_at?: number }
   | { event: "pack"; revision: number }
   | { event: "progress"; revision: number; solve: string; state: string }
   | { event: "outcome"; revision: number; current: boolean; report: Report }
@@ -51,6 +51,13 @@ export type Snapshot = Readonly<{
   pack?: number;
   runs: readonly Run[];
 }>;
+
+// Why: Records are native projections. Drafts must never alias writable cells.
+function freezeView(view: unknown) {
+  if (!view || typeof view !== "object") return;
+  Object.freeze(view);
+  for (const child of Object.values(view)) freezeView(child);
+}
 
 function checkRevision(revision: number) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw Error("Invalid native revision");
@@ -119,6 +126,8 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
   const descriptions: Record<string, Description> = client.descriptions;
   const offered = new Map(Object.entries(descriptions).filter(([, info]) => info.layers.includes("window")));
   let snapshot: Snapshot = { runs: [] };
+  // Why: An edit can remove the selected record or change its kind. Retain only keys, never the document.
+  const kinds = new Map<string, string>();
   let sequence = 0;
   // Why: Removing one preview must never give its name to another solve.
   let previews = 0;
@@ -127,6 +136,13 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
   const update = (event: Notice) => {
     const next = project(snapshot, event, nextPreview);
     if (next === snapshot) return;
+    if (event.event === "view") {
+      freezeView(event.view);
+      const document = event.view.document;
+      kinds.clear();
+      if (document?.project) kinds.set(document.project.id, document.project.kind);
+      for (const row of document?.records ?? []) kinds.set(row.id, row.kind);
+    }
     snapshot = next;
     for (const watch of watchers) watch();
   };
@@ -136,7 +152,10 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("Supply a JSON object");
     const envelope = JSON.stringify({ id: "window-" + ++sequence, request: "window", expected });
     // Why: Reprinting arguments would round large integers before native validation.
-    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}").catch(reason => {
+    return commands[name](envelope.slice(0, -1) + ',"arguments":' + args + "}").then(reply => {
+      if (name === "read_model" || name === "read_solved_view") freezeView(reply);
+      return reply;
+    }).catch(reason => {
       throw commandFailure(name, reason);
     });
   };
@@ -159,6 +178,7 @@ export async function openSession(invoke: Invoke, listen: Parameters<typeof obse
     offered: offered as ReadonlyMap<string, Description>,
     send, close,
     snapshot: (): Snapshot => snapshot,
+    contains: (key: SelectionKey) => kinds.get(key.id) === key.kind,
     subscribe(watch: () => void) {
       watchers.add(watch);
       return () => { watchers.delete(watch); };

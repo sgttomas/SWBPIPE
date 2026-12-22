@@ -67,3 +67,21 @@ example("reservation covers the full original set of derived identities",async()
   assert.equal(numberingProblem({...rule,pipeNumber:"end"}),null);
   assert.ok(numberingProblem({...rule,pipeNumber:"bad" as "end"}));
 });
+
+example("rounding cannot admit a fractional numbering choice, even near either bound",async()=>{
+  const t = trial();
+  render(<RunSheet {...t.props}/>);
+  await ready();
+  press("Numbering");
+  for (const [field,raw] of [["Numbering start","9007199254740991.1"],
+    ["Numbering step","1.00000000000000001"],["Digits","16.0000000000000001"]]) {
+    const initial = cell(field).value;
+    fill(field,raw);
+    press("Set numbering");
+    assert.match(screen.getByRole("alert").textContent!,/whole number/);
+    assert.equal(cell(field).value,raw);
+    fill(field,initial);
+  }
+  press("Cancel");
+  assert.equal(t.calls.length,1);
+});

@@ -33,9 +33,28 @@
 .case-entry .case-members ul { list-style: none; margin: 0; padding: 0; }
 .case-entry .case-members li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); overflow-wrap: anywhere; }
 .case-entry .case-members output { color: var(--text-secondary); text-align: end; }
+.case-entry .case-link {
+  display: inline;
+  padding: var(--space-1);
+  color: var(--text-link);
+  border: none;
+  background: transparent;
+  text-align: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.case-entry .case-link:hover { text-decoration: underline; }
+.case-entry .case-link[aria-pressed=true] {
+  color: var(--accent-text);
+  background: var(--selection-band);
+  box-shadow: inset 0 -2px var(--selection-bar);
+}
 .case-entry .load-details { display: grid; gap: var(--space-2); overflow-wrap: anywhere; border-top: 1px solid var(--border-hairline); padding-top: var(--space-4); }
 .case-entry .load-details p { color: var(--accent-text); }
 .case-entry .load-reading { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; align-items: center; gap: var(--space-2); }
 .case-entry .load-reading output { font-variant-numeric: tabular-nums; text-align: end; }
 .case-entry .load-reading small { grid-column: 1 / -1; }
 .case-entry .load-change { background: var(--surface-sunken); padding: var(--space-4); border-radius: var(--radius-card); overflow-wrap: anywhere; }
+
+.case-entry .load-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.case-entry .load-details[data-selected=true] { box-shadow: inset 3px 0 var(--selection-bar); padding-inline-start: var(--space-4); }

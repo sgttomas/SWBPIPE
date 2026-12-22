@@ -1,3 +1,8 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { actionOf } from "./run.mjs";
@@ -94,4 +99,60 @@ test("reads and refusals preserve the model, while undo needs the assistant's hi
   undo(t=>{t.events[0].redo=true;});
   undo(t=>{t.events[0].request="other";});
   undo(t=>{t.result.movement.author="person";});
+});
+
+test("history array counts are exact, own properties and use canonical indexes",()=>{
+  const call={...edit,tool:"read_history"};
+  const receipt={...report,name:call.tool,after:before,visible:before,events:[],
+    result:{steps:[{changes:[]}],text:"abc",object:{length:"long"}}};
+  const read=fields=>engineAnswer({call,toolCheck:{effect:"read",fields}},receipt);
+  assert.ok(read({"steps.length":1,"steps.0.changes.length":0,"object.length":"long"}));
+  for(const [path,value] of [["steps.length",0],["steps.length",true],["steps.length","1"],
+    ["steps.00.changes.length",0],["steps.1.changes.length",0],["steps.0.length",1],
+    ["text.length",3],["steps.length.length",1],["steps.__proto__.length",0]]) {
+    assert.equal(read({[path]:value}),false,path);
+  }
+});
+
+test("only the assistant's unchanged pending confirmation can keep the model hash",()=>{
+  const name=JSON.parse(readFileSync(new URL("../../crates/operations/declarations/confirm_value.json",import.meta.url))).name;
+  const input={...edit.arguments,arguments:{target:"tip",field:"name"}};
+  const entry={value:"Tip",source:{author:"assistant",pending:true,origin:{kind:"entered_by_assistant"}}};
+  const snapshot={record:{id:"tip",fields:{name:{entered:entry}}}};
+  const change={...report.result.changes[0],operation:name,target:"tip",entries:{name:entry},
+    records:[{before:snapshot,after:structuredClone(snapshot)}]};
+  const next={...after,state:before.state};
+  const actual={...report,name,input,after:next,visible:next,events:[{...report.events[0],operation:name,change:structuredClone(change)}],
+    result:{model:4,changes:[change]}};
+  const plan={call:{...edit,tool:name,arguments:input},toolCheck:{effect:"change",fields:{model:4}}};
+  assert.ok(engineAnswer(plan,actual));
+  for (const mutate of [
+    t=>{t.events[0].change.target="other";}, t=>{t.events[0].author="person";},
+    t=>{t.after.state=after.state;},t=>{t.result.changes[0].records[0].after.record.fields.name.entered.source.pending=false;},
+    t=>{t.result.changes[0].entries.name.source.author="person";},
+    t=>{t.result.changes[0].entries.name.source.confirmation={by:"person"};}
+  ]) {
+    const bad=structuredClone(actual);
+    mutate(bad);
+    if(isDeepStrictEqual(bad.events,actual.events)) bad.events[0].change=structuredClone(bad.result.changes[0]);
+    assert.equal(engineAnswer(plan,bad),false);
+  }
+});
+
+test("a reduced command list needs a declaration only for a confirmation", async t => {
+  const root = mkdtempSync(join(tmpdir(), "window-operations-"));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const folder = join(root, "checks", "real-window");
+  mkdirSync(folder, {recursive:true});
+  const target = join(folder, "engine-action.mjs");
+  copyFileSync(new URL("./engine-action.mjs", import.meta.url), target);
+  const {engineAnswer: verify} = await import(pathToFileURL(target).href);
+  assert.ok(verify({call:edit, toolCheck:proof}, report));
+  const name = JSON.parse(readFileSync(new URL("../../crates/operations/declarations/confirm_value.json", import.meta.url))).name;
+  const trial = () => verify({call:{...edit, tool:name}, toolCheck:{effect:"change",fields:{model:4}}}, {...report,name});
+  assert.throws(trial, {code:"ENOENT"});
+  const files = join(root, "crates", "operations", "declarations");
+  mkdirSync(files, {recursive:true});
+  writeFileSync(join(files, name + ".json"), JSON.stringify({name,effect:{action:"modify"}}));
+  assert.throws(trial, /Invalid confirmation declaration/);
 });

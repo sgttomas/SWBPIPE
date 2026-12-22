@@ -1,4 +1,6 @@
 import type { ComponentType } from "react";
+import type { SelectionKey } from "@swbpipe/app";
+import type { Location } from "./features/workspace/modelSelection.js";
 import type { Session, Snapshot } from "./session.js";
 
 export type PanelProps = Readonly<{
@@ -6,6 +8,9 @@ export type PanelProps = Readonly<{
   snapshot: Snapshot;
   close: () => void;
   initialSolve?: string;
+  selected?: SelectionKey;
+  onSelect?: (key: SelectionKey) => void;
+  onLocateResult?: (location: Location | undefined, refreshOf?: Location) => void;
   solveActions?: readonly { id: string; label: string; open: (solve: string) => void }[];
 }>;
 
@@ -30,6 +35,7 @@ export type Panel = Readonly<{
   directCommands?: ReadonlyMap<string, DirectCommand>;
   reveal?: (before: Snapshot, after: Snapshot) => boolean;
   solveAction?: (session: Session) => string | undefined;
+  selectionAction?: string;
 }>;
 
 export function panels(additions: readonly Panel[]) {

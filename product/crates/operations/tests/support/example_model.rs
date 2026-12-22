@@ -62,5 +62,61 @@ pub fn example_document() -> Model {
     ] {
         records.push(json!({"source":author,"kind":kind,"id":id,"fields":fields}));
     }
+    let q = |value: f64, unit: &str| json!({"value":value,"unit":unit});
+    for (kind, id, values) in [
+        ("material_basis", "spare-basis", json!({"name":"Spare"})),
+        (
+            "material_point",
+            "spare-point",
+            json!({"material":"layout-material",
+            "temperature":q(50.,"degC"),"elastic_modulus":q(180.,"GPa")}),
+        ),
+        (
+            "support",
+            "example-spring",
+            json!({"node":"end","family":"linear_spring",
+            "restraints":["UY"],"stiffness_axis":"UY","spring_stiffness":q(10.,"N/mm")}),
+        ),
+        (
+            "support_choice",
+            "spare-choice",
+            json!({"case":"base-case",
+            "support":"example-spring","behaviour":"as_designed"}),
+        ),
+        (
+            "end",
+            "inlet-end",
+            json!({"node":"node","element":"pipe","kind":"closed"}),
+        ),
+        (
+            "end",
+            "outlet-end",
+            json!({"node":"end","element":"pipe","kind":"closed"}),
+        ),
+        (
+            "end",
+            "spare-end",
+            json!({"node":"end","element":"next-row","kind":"open"}),
+        ),
+        (
+            "pressure_region",
+            "spare-region",
+            json!({"members":["pipe"],
+            "terminals":["inlet-end","outlet-end"],"pressure":q(1.,"bar"),"pressure_basis":"gauge"}),
+        ),
+        (
+            "envelope",
+            "spare-envelope",
+            json!({"operands":["base-case","run-case"]}),
+        ),
+    ] {
+        let fields: Value = values
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, value)| (key.clone(), field(value.clone())))
+            .collect();
+        records.push(json!({"source":author,"kind":kind,"id":id,"fields":fields}));
+    }
     Model::open(&raw.to_string()).unwrap()
 }

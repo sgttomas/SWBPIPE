@@ -4,8 +4,8 @@ import { caseName, displacementKinds, reactionKind, shown, type Preview, type So
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
-import { quantities, type Colours, type ColourScale } from "./resultColourOverlay.js";
-import type { ResultView } from "./resultView.js";
+import { quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import type { LinkedReading, ResultView } from "./resultView.js";
 
 export function Readout({label,children}: {label:string; children:ReactNode}) {
   const id = useId();
@@ -50,11 +50,6 @@ function Places({label,ids,at,choose}: {label:string;ids:readonly string[];at:st
   </label>;
 }
 
-function selectedPlace(selected:SelectionKey|undefined,kind:string,places:string[],fallback:string|undefined) {
-  if (!selected) return fallback;
-  return selected.kind===kind && places.includes(selected.id) ? selected.id : fallback;
-}
-
 type FitLoads = (support:string, directions:readonly Vec3[])=>void;
 
 function Reactions({source,reactions,selected,select,fitLoads}: {
@@ -62,9 +57,9 @@ function Reactions({source,reactions,selected,select,fitLoads}: {
   fitLoads?:FitLoads;
 }) {
   const supports=[...reactions.readings.keys()];
-  const id=selectedPlace(selected,"support",supports,supports[0]);
-  if (!id) return null;
-  const support=reactions.readings.get(id)!;
+  const id=selected?.kind==="support" ? selected.id : supports[0];
+  const support=reactions.readings.get(id);
+  if (!support) return null;
   const locked=support.participation==="locked";
   const arrows=[reactions.forces.get(id),reactions.moments.get(id)]
     .flatMap(vector=>vector?.displayLength ? [vector.direction] : []);
@@ -146,8 +141,12 @@ function Readings({source,overlays,selected,select,fitLoads}: {
   fitLoads?:FitLoads;
 }) {
   const {deformation,reactions,colours,rotations}=overlays;
-  const nodes = [...(deformation?.readings.keys() ?? rotations?.readings.keys() ?? [])];
-  const node = selectedPlace(selected,"node",nodes,nodes.at(-1));
+  const places = new Set(deformation?.readings.keys());
+  for (const id of rotations?.readings.keys() ?? []) places.add(id);
+  // Why: A row of another quantity can name a node with no displacement or rotation entries.
+  if (selected?.kind==="node") places.add(selected.id);
+  const nodes = [...places];
+  const node = selected?.kind==="node" ? selected.id : nodes.at(-1);
   return <>
     {colours && <div className="drawing-key">
       <strong>{colours.label} · {caseName(source.basis)}</strong>
@@ -184,9 +183,10 @@ function vectorNote(label:string,vector?:{displayLength:number}) {
   return label==="Force" ? "Single arrow for force" : "Double arrow for moment";
 }
 
-export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads}: {
-  view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;
+export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads,missing,reading}: {
+  view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;missing?:boolean;
   select:(key:SelectionKey)=>void;selected?:SelectionKey;
+  reading?:LinkedReading;
   fitLoads?:FitLoads;
 }) {
   const {choice,source,overlays} = view;
@@ -195,10 +195,19 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const member=quantity?.place==="member";
   const current=view.view?.current;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
-    <Readout label="Drawing results">{view.pending ? "Loading" : view.problem ? "Unavailable"
+    <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
       : current ? "Current revision" : "Earlier revision"}</Readout>
+    {reading && <div className="linked-reading"
+      title={[selected?.id, reading.quantity, reading.component, reading.station, reading.frame].filter(Boolean).join(" · ")}>
+      <Readout label="Table reading">{reading.value}</Readout>
+      <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}
+        {reading.station && reading.station!=="node" && " · " + stationName(reading.station)}</strong>
+    </div>}
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
+        {!previews.some(p=>p.solve===choice.solve) && <option disabled value={choice.solve}>
+          Unavailable · {choice.solve}
+        </option>}
         {previews.map(p=><option key={p.solve} value={p.solve}>Revision {p.revision} · {p.name || p.solve}</option>)}
       </select>
     </label>
@@ -220,7 +229,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
           {member && <option value="minimum">Lowest per member</option>}
         </select>
       </label>}
-      <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>
+      {!missing && <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>}
       <fieldset>
         <legend>Display</legend>
         {member && overlays.colours?.scale==="absolute" &&

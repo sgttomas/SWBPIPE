@@ -137,6 +137,33 @@ test("the solve step reads only the job whose outcome it received, even with ano
   assert.equal((await exercise()).completed, false);
 });
 
+test("selection reads each drawn surface independently and rejects a covered target",async()=>{
+  const trial=page();
+  const selected=["p1","Select pipe p1","Select pipe p1 in drawing","Select pull in out"].map((text,index)=>{
+    const item=element({text});
+    item.position=index*10;
+    return item;
+  });
+  const selectors=[".run-grid",".record-list",".figure-labels",".case-link"];
+  trial.document.elementFromPoint=x=>selected[Math.floor(x/10)];
+  trial.document.querySelectorAll=selector=>{
+    const match=selectors.findIndex(key=>selector.startsWith(key));
+    return match<0 ? [] : [selected[match]];
+  };
+  const script=plan([{id:"chosen",read:{list:"model selection"}}]);
+  const get=async()=>(await drive(script,trial)).report;
+  const good=await get();
+  const entries=JSON.parse(good.steps[0].observed[0].value);
+  assert.deepEqual(entries.map(e=>e[0]),["layout","browser","drawing","cases"]);
+  for (const item of selected) {
+    item.hidden=true;
+    assert.notDeepEqual(JSON.parse((await get()).steps[0].observed[0].value),entries);
+    item.hidden=false;
+  }
+  trial.document.elementFromPoint=()=>null;
+  assert.equal((await get()).completed,false);
+});
+
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
   const table = element({ tag: "table" });
   const rows = [

@@ -837,6 +837,45 @@ fn declarations_need_unpadded_identities_and_a_create_example_with_entered_field
 }
 
 #[test]
+fn a_creation_field_list_limits_examples_entered_values_and_carried_columns() {
+    let files = Resources::new();
+    let spec = json!({"name":"span","description":"Place a pipe from direct inputs",
+        "effect":{"action":"create","record":"pipe","fields":["from_node","to_node"]},
+        "example":{"target":"trial","position":0,"carried":[],"values":{"from_node":"origin","to_node":"end"}}});
+    files.write("create.json", &spec);
+    let list = files.open().unwrap();
+    for (pointer, bad) in [
+        ("/effect/record", json!(["pipe", "bend"])),
+        ("/effect/fields", json!([])),
+        (
+            "/effect/fields",
+            json!(["from_node", "to_node", "from_node"]),
+        ),
+        ("/effect/fields", json!(["from_node", "to_node", "missing"])),
+        ("/effect/fields", json!(["from_node"])),
+        ("/example/carried", json!(["material"])),
+    ] {
+        let mut trial = spec.clone();
+        *trial.pointer_mut(pointer).unwrap() = bad;
+        files.write("create.json", &trial);
+        assert!(files.open().is_err(), "{pointer}");
+    }
+    let mut editor = Editor::new(&list, document(), ()).unwrap();
+    for key in ["values", "carried"] {
+        let mut call = example(&spec);
+        if key == "values" {
+            call["arguments"][key]["material"] = json!("material");
+        } else {
+            call["arguments"][key] = json!(["material"]);
+        }
+        let reason = editor
+            .apply(Author::Person, "direct", &call.to_string())
+            .unwrap_err();
+        assert_eq!(reason, "Cannot create pipe with material");
+    }
+}
+
+#[test]
 fn all_record_types_in_a_field_declaration_are_checked_even_beside_a_good_example() {
     let files = Resources::new();
     let good = json!({"name":"edit","description":"Test a named field","effect":{"action":"modify",

@@ -75,6 +75,44 @@ test("a solve leaves partial input alone, but each Edit opens a blank correction
   assert.deepEqual(edits,[]);
 });
 
+test("loads remain selectable by their own kind even when direct component editing is unavailable",async()=>{
+  const model=example(1);
+  const point={node:entered("tip"),axes:entered("model"),force_y:entered({value:3,unit:"N"})};
+  const records=[
+    {kind:"point_load",id:"local",fields:{...point,axes:entered("local")}},
+    {kind:"point_load",id:"eccentric",fields:{...point,eccentricity_x:entered({value:1,unit:"mm"})}},
+    {kind:"point_load",id:"span",fields:{element:entered("leg"),distance:entered({value:.4,unit:"m"})}},
+    {kind:"occasional_load",id:"pulse",fields:point},
+  ];
+  model.document.records.push(...records,{kind:"case",id:"special",fields:{loads:entered(records.map(r=>r.id))}});
+  const {edits}=await sessionWith({},model);
+  for (const {kind,id} of records) {
+    click("Select "+id+" in special");
+    assert.equal(control("Selected").textContent,kind.replace("_"," ")+" · "+id);
+    assert.equal(screen.getByRole("button",{name:"Select "+id+" in special"}).getAttribute("aria-pressed"),"true");
+  }
+  assert.deepEqual(edits,[]);
+});
+
+test("a shared load stays selected in each case and in its inspector without assigning it to a form",async()=>{
+  const {edits}=await sessionWith();
+  click("Select pull in out");
+  assert.equal(control("Selected").textContent,"point load · pull");
+  for (const name of ["Select pull in out","Select pull in back"]) {
+    assert.equal(screen.getByRole("button",{name}).getAttribute("aria-pressed"),"true");
+  }
+  assert.equal(screen.getByRole("button",{name:"Select twist in out"}).getAttribute("aria-pressed"),"false");
+  click("Inspect loads in back");
+  assert.equal(screen.getByRole("button",{name:"Show pull in model"}).getAttribute("aria-pressed"),"true");
+  click("Back to cases");
+  click("Select load case back");
+  assert.equal(control("Selected").textContent,"case · back");
+  assert.equal(screen.getByRole("button",{name:"Select pull in back"}).getAttribute("aria-pressed"),"false");
+  click("Point load");
+  assert.equal(control("Load case").value,"");
+  assert.deepEqual(edits,[]);
+});
+
 test("inspection reads the selected case, signed components, source marks and shared loads",async()=>{
   const {edits}=await sessionWith();
   click("Inspect loads in out");

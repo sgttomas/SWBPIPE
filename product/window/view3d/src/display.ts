@@ -52,6 +52,8 @@ export class Drawing {
   private bounds: Bounds3 | null = null;
   private index?: GeometryIndex;
   private generation = 0;
+  private pendingLocation?:readonly EntityKey[];
+  private hadSelection=false;
   private appliedRadii: ViewOptions["radii"] = new Map();
   private hidden: ReadonlySet<EntityKey> = new Set();
   private dimmed: ReadonlySet<EntityKey> = new Set();
@@ -94,6 +96,10 @@ export class Drawing {
         }
       },
       onResize: (resource,width,height) => {
+        if (this.pendingLocation) {
+          this.locate(this.pendingLocation);
+          return;
+        }
         const previous=refitForCanvas(this.rule,width,height);
         if (previous) this.fitCamera(undefined,previous.keys);
         // Why: Resizing clears the buffer even when the camera still fits and WebKit has paused animation.
@@ -115,6 +121,35 @@ export class Drawing {
     this.restoreSupports();
     this.position(standard, keys);
     this.resource.presentChange();
+  }
+
+  /** Leave the person's view intact when the entire target fits and is legible. */
+  locate(keys:readonly EntityKey[]) {
+    const {host,camera,origin,labelObstacles}=this.resource;
+    const width=host.clientWidth, height=host.clientHeight;
+    this.pendingLocation=undefined;
+    if (!this.index) return;
+    const plan=fitSelectionPlan(this.index,keys,this.hidden,this.appliedRadii);
+    if (!plan) return;
+    if (!width || !height) {this.pendingLocation=keys;return;}
+    this.leaveLoadProfile();
+    // Why: The result panel can change the canvas width before ResizeObserver runs.
+    if (camera.aspect!==width/height) this.resource.resize();
+    camera.updateMatrixWorld();
+    const {min,max}=localBounds(plan.bounds,origin);
+    const pixels=new THREE.Box2();
+    for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) {
+      const p=new THREE.Vector3(x,y,z).project(camera);
+      if (!(Math.abs(p.z)<=1)) return this.fitCamera(undefined,keys);
+      pixels.expandByPoint(new THREE.Vector2((1+p.x)*width/2,(1-p.y)*height/2));
+    }
+    const size=pixels.getSize(new THREE.Vector2());
+    const {min:a,max:b}=pixels;
+    const obscured=labelObstacles.some(box=>a.x<box.right && b.x>box.left && a.y<box.bottom && b.y>box.top);
+    // Why: The load ring reaches eleven pixels beyond its anchor.
+    if (obscured || a.x<12 || a.y<12 || b.x>width-12 || b.y>height-12 || Math.max(size.x,size.y)<16) {
+      this.fitCamera(undefined,keys);
+    }
   }
 
   private restoreSupports() {
@@ -186,7 +221,8 @@ export class Drawing {
 
   show(index: GeometryIndex, overlays: Overlays, options: ViewOptions) {
     const r = this.resource;
-    const changed = this.index !== index || this.appliedRadii !== options.radii;
+    const differentModel=this.index!==index;
+    const changed = differentModel || this.appliedRadii !== options.radii;
     const { hiddenKeys, dimmedKeys } = deriveViewportVisibility(index,options.hidden,options.isolate);
     this.hidden = hiddenKeys;
     if (changed) {
@@ -195,7 +231,12 @@ export class Drawing {
       this.appliedRadii = options.radii;
       const transform = createRenderTransform(index.geometryBounds);
       r.setOrigin(transform.origin);
-      r.setPointPrimitives(index,pointPickPrimitives(index,transform.origin));
+      // Why: A load marks its attachment and must never intercept a pick of the node.
+      const loads=[];
+      for (const [key,item] of index.entities) {
+        if (item.ref.type==="load") loads.push({key,ref:item.ref,center:authoredToLocal(item.anchor,r.origin),start:null,end:null});
+      }
+      r.setPointPrimitives(index,pointPickPrimitives(index,transform.origin),loads);
       r.setActualOdRadiusByPipe(options.radii);
       r.replaceLayer(r.modelLayer,drawModel(index,r.origin,options.radii));
       const ground = referenceGroundFromBounds(transform.localBounds,index.up);
@@ -226,7 +267,7 @@ export class Drawing {
     r.setUndeformedGhostPresentation(dim);
     const box = new THREE.Box3().setFromObject(r.modelLayer).expandByObject(r.resultLayer);
     this.bounds = box.isEmpty() ? null : { min:box.min, max:box.max };
-    if (changed) {
+    if (differentModel) {
       if (this.rule.fitted || this.rule.standardView) this.position();
     } else if (this.rule.fitted) {
       this.position(undefined,this.rule.fitted.keys);
@@ -236,9 +277,13 @@ export class Drawing {
 
   select(key?:SelectionKey) {
     if (!this.index) return;
+    const keys=selectionKeys(this.index,key);
+    if (this.pendingLocation?.some(id=>!keys.includes(id))) this.pendingLocation=undefined;
     const restored=this.restoreSupports();
-    this.binding.apply(this.resource,this.generation,selectionKeys(this.index,key));
-    if (key || restored) this.resource.presentChange();
+    this.binding.apply(this.resource,this.generation,keys);
+    const present=key || restored || this.hadSelection;
+    this.hadSelection=keys.length>0;
+    if (present) this.resource.presentChange();
   }
 
   hit(event: {clientX:number;clientY:number}):SelectionKey|undefined {

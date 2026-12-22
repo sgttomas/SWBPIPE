@@ -395,13 +395,16 @@ class RealSurfaces(WindowTrial):
     def test_menu_and_selection_with_both_real_surfaces(self):
         window = self.shell / "src/Window.tsx"
         contents = window.read_text(encoding="utf8")
-        start = "const [selected,select] = useState<RecordKey>();"
-        receive = "onSelect={select}"
-        self.assertEqual(contents.count(start), 2)
-        self.assertEqual(contents.count(receive), 2)
-        # Why: Supply distinct initial keys and retain the reply before the shell can interpret it.
-        for surface, kind, key in [("view", "node", "n0"), ("table", "pipe", "p1")]:
-            contents = contents.replace(start, start.replace("()", f'({{kind:"{kind}",id:"{key}"}})'), 1)
+        # Why: Supply different initial keys to the two real controls and record each unmodified reply.
+        for surface, kind, key, handler in [("view", "node", "n0", "pick"), ("table", "pipe", "p1", "select")]:
+            start = "  const revision=snapshot.view?.revision;" if surface == "view" else "  const unavailable = "
+            self.assertEqual(contents.count(start), 1)
+            contents = contents.replace(start, f'  const [selected,select] = useState<RecordKey>({{kind:"{kind}",id:"{key}"}});\n' + start)
+            selection = "selected={navigation.selected}"
+            self.assertIn(selection, contents)
+            contents = contents.replace(selection, "selected={selected}", 1)
+            receive = "onSelect={navigation." + handler + "}"
+            self.assertIn(receive, contents)
             contents = contents.replace(receive, "onSelect={key=>{document.documentElement.dataset."
                                         + surface + "Reply=JSON.stringify(key);select(key);}}", 1)
         window.write_text(contents, encoding="utf8")
