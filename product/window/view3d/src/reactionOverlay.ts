@@ -1,4 +1,5 @@
 // Why: Forces and moments have different units and need separate drawing scales.
+import { statesFor, type StateName } from "./supportState.js";
 import type { GeometryIndex, Vec3 } from "./geometry.js";
 import { field } from "./geometry.js";
 import { reactionKind, signedComponent, triple, type Sources, type VectorComponent } from "./arraySource.js";
@@ -28,6 +29,7 @@ function declared(value:string):value is Exclude<Participation,"unstated"> {
 export type SupportReadings = Readonly<{
   node: string;
   participation: Participation;
+  state?:StateName;
   components: ReadonlyMap<string, VectorComponent>;
 }>;
 export type ReactionOverlay = Readonly<{
@@ -79,12 +81,16 @@ function vectors(readings: ReactionOverlay["readings"], axes: readonly string[],
 
 export function buildReactionOverlay(index: GeometryIndex, source: Sources): ReactionOverlay {
   const states = choices(source);
+  const status=[...source.arrays.values()].find(array=>array.place==="support" && array.combine==="state");
+  const labels=status && statesFor(index,status.entries);
   const readings = new Map<string, SupportReadings>();
   const groups = new Map<string, Map<string, VectorComponent>>();
   for (const { id, node } of index.supports) {
     const components = new Map<string, VectorComponent>();
     groups.set(id, components);
-    readings.set(id, { node, participation: states.get(id) ?? "unstated", components });
+    const state=labels?.get(id);
+    const participation=states.get(id) ?? "unstated";
+    readings.set(id, { node, participation, components, ...(state ? {state} : {}) });
   }
   const array = source.arrays.get(reactionKind);
   if (array) {

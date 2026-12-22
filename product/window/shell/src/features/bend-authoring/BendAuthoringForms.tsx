@@ -84,6 +84,7 @@ export function BendRealizationForm({component,records}: {component:TableRow; re
       <fieldset>
         <legend>Directional SIFs</legend>
         <p>{SIF_HINT}</p>
+        <p>Whole bend applies to the full arc and both ends. Local pairs can be saved, but solving them is not yet supported.</p>
         <Input label="Bend in-plane SIF i_ip" name="ip"/>
         <Input label="Bend out-of-plane SIF i_op" name="op"/>
         <Input label="SIF pair ID" name="factors"/>
@@ -92,6 +93,7 @@ export function BendRealizationForm({component,records}: {component:TableRow; re
           <select name="place" aria-label="SIF location" value={location} onChange={event => setLocation(event.target.value)}>
             <option value="">Choose…</option>
             {["start","end","along"].map(place => <option key={place}>{place}</option>)}
+            <option value="whole_bend">Whole bend including both ends</option>
           </select>
         </label>
         {location === "along" && <Input name="distance" label="SIF distance" units={["m","mm","ft","in"]} required/>}

@@ -5,29 +5,30 @@ import { addQuantities, caseName, cases, displacementKinds, readArrays, reaction
 import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
-import { buildResultColourOverlay, quantities, type ColourScale } from "./resultColourOverlay.js";
+import { buildResultColourOverlay, drawingPlace, quantities, type ColourScale } from "./resultColourOverlay.js";
+import { availableFor, refine, type Group, type Publication, type Refinement } from "./resultGroups.js";
 import type { Overlays } from "./layers.js";
 
 export type Locate = Readonly<{
   key: SelectionKey;
   source?: SolveIdentity;
   basis?: ResultBasis;
-  reading?: Readonly<{kind: string; quantity: string; value: string; station: string; component: string; frame: string}>;
+  reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string}>;
 }>;
 export type LinkedReading = NonNullable<Locate["reading"]>;
 
 export function linkedReading(view:ResultView, selected?:SelectionKey): LinkedReading|undefined {
   const request=view.choice?.request;
-  if (!view.source || view.problem || !request?.basis || !selected ||
+  if (!view.source || view.problem || !request || !selected ||
     request.key.kind!==selected.kind || request.key.id!==selected.id ||
-    caseName(view.source.basis)!==caseName(request.basis)) return;
+    (request.basis ? caseName(view.source.basis)!==caseName(request.basis) : view.group?.item.basis!==null)) return;
   return view.choice?.reading;
 }
 
 type Choice = Readonly<{
   solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate;
   // Why: Retire the reading without repeating navigation or losing an earlier solve's local selection.
-  reading?:LinkedReading;
+  reading?:LinkedReading; refinement?:Refinement;
 }>;
 const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
@@ -47,10 +48,13 @@ async function readChoice(host:ViewHost,preview:Preview,revision:number,selected
   state?:string):Promise<Loaded> {
   const view = await solvedView(host,preview,revision);
   if (state!==undefined && view.state!==state) throw Error("The selected result and drawing belong to different model states.");
-  const available = cases(view);
+  const list=view.quantities;
+  const available=cases(view).filter(basis=>!list || list.some(q=>q.basis && caseName(q.basis)===caseName(basis)));
+  if (!available.length && list?.some(item=>!item.basis)) available.push(...cases(view));
   const basis = selected ? available.find(item=>caseName(item)===selected) : available[0];
   if (!basis) return {key,host,available,problem:"This solve has no selected case."};
-  const kinds: string[] = [...displacementKinds,reactionKind];
+  const stateKinds=availableFor(view,basis)?.filter(item=>item.combine==="state" && item.place==="support") ?? [];
+  const kinds=[...displacementKinds,reactionKind,...stateKinds.map(item=>item.kind)];
   const source = await readArrays(host,view,basis,revision,kinds);
   return {key,host,view,available,source};
 }
@@ -58,10 +62,8 @@ async function readChoice(host:ViewHost,preview:Preview,revision:number,selected
 type Extra = Readonly<{key:string; basis:Sources; source?:Sources; problem?:string}>;
 
 // Why: Replacing the solve when only the quantity changes loses keyboard focus and scroll position.
-function useExtra(host:ViewHost,revision:number,basis?:Sources,choice?:Choice) {
+function useExtra(host:ViewHost,revision:number,basis?:Sources,quantity?:string,rotations?:boolean) {
   const [last,read] = useState<Extra>();
-  const quantity=choice?.quantity;
-  const rotations=choice?.rotations;
   const colour=quantity && !basis?.arrays.has(quantity) && !(rotations && rotationKinds.includes(quantity))
     ? quantity : undefined;
   const kinds=useMemo(()=>{
@@ -102,6 +104,9 @@ export type ResultView = Readonly<{
   available:readonly ResultBasis[];
   overlays:Overlays;
   choice:Choice|undefined;
+  menu?:readonly Publication[];
+  group?:Group;
+  refine:(values:Refinement)=>void;
   show:(id:string)=>void;
   close:()=>void;
   selectCase:(basis:string)=>void;
@@ -163,25 +168,56 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
 
   const result = solve && loaded?.key===key && loaded.host===host ? loaded : undefined;
   const index = useMemo(()=> result?.view && geometry(result.view), [result?.view]);
-  const extra = useExtra(host,revision,result?.source,choice);
+  const base=result?.source;
+  const menu=useMemo(()=>base && availableFor(base.view,base.basis),[base]);
+  const item=menu?.find(row=>row.kind===choice?.quantity);
+  const quantity=menu ? item?.kind ?? "" :
+    choice?.reading && !quantities.some(([kind])=>kind===choice.quantity) ? "" : choice?.quantity;
+  const rotations=choice?.rotations;
+  const extra = useExtra(host,revision,base,quantity,rotations);
   const source = extra.source;
-  const quantity = choice?.quantity;
-  const rotations = choice?.rotations;
+  const reading=choice?.reading;
+  const refinement=choice?.refinement;
+  const array=quantity ? source?.arrays.get(quantity) : undefined;
+  const requestedPlace=choice?.request?.key.id;
+  const projection=useMemo(()=>{
+    try {
+      if (!item || !array) return {};
+      let ordinal=reading?.ordinal;
+      if (reading && ordinal===undefined) {
+        const matches=array.entries.filter(entry=>{
+          const meta=entry.row.metadata;
+          return drawingPlace(entry)===requestedPlace && (meta?.component ?? "")===reading.component &&
+            (meta?.location ?? "")===reading.station && (entry.shown===reading.value || entry.si_shown===reading.value);
+        });
+        if (matches.length!==1) return {};
+        ordinal=matches[0].ordinal;
+      }
+      const group=refine(array,item,refinement,ordinal);
+      if (group.target && drawingPlace(group.target)!==requestedPlace) {
+        throw Error("The chosen table row refers to another drawing location.");
+      }
+      return {group};
+    } catch (error) {return {problem:message(error)};}
+  },[item,array,refinement,reading,requestedPlace]);
+  const group=projection.group;
   const overlays = useMemo(():{layers:Overlays; problem?:string}=>{
     if (!index) return {layers:{}};
     if (!source) return {layers:{}};
     try {
-      const array = quantity ? source.arrays.get(quantity) : undefined;
+      const values=item ? group?.array : array;
+      const spatial=values && values.place!=="case" && values.place!=="schedule";
       return {layers:{
         deformation:shape ? deformationAtPhase(index,buildDeformationOverlay(index,source,factor),phase ?? 1) : undefined,
         rotations:rotations ? buildRotationOverlay(index,source) : undefined,
         reactions:loads ? buildReactionOverlay(index,source) : undefined,
-        colours:array && buildResultColourOverlay(index,array,stations ? "station" : "member",scale),
+        colours:spatial ? buildResultColourOverlay(index,values,stations && !group?.selected.station ?
+          "station" : "member",scale) : undefined,
       }};
     } catch (error) {
       return {layers:{},problem:message(error)};
     }
-  },[index,quantity,rotations,source,factor,phase,shape,loads,stations,scale]);
+  },[index,item,group,array,rotations,source,factor,phase,shape,loads,stations,scale]);
   const change = (next?:Choice)=>{
     setFactor(undefined); setPhase(undefined); choose(next);
   };
@@ -191,12 +227,10 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     if (locate?.source) {
       const {solve}=locate.source;
       const basis=locate.basis && caseName(locate.basis);
-      const kind = locate.reading?.kind;
-      // Why: A reaction or a newly declared kind may have no colour map. Never substitute another quantity.
-      const colour = kind ? (quantities.some(([id]) => id === kind) ? kind : "") : undefined;
+      const colour=locate.reading?.kind;
       if (choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
-        choose({...choice,quantity:colour ?? choice.quantity,request:locate,reading:locate.reading});
+        choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,request:locate,reading:locate.reading});
       }
       else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
     } else if (!locate && choice && result?.view?.current) {
@@ -206,11 +240,12 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const active=!!expected || !!preview;
   return {
     active, pending:(!!solve && !result) || extra.pending,
-    problem:mismatch || result?.problem || extra.problem || overlays.problem,
+    problem:mismatch || result?.problem || extra.problem || projection.problem || overlays.problem,
+    menu,group,refine:refinement=>{if (choice) choose({...choice,refinement,reading:undefined});},
     source, view:result?.view, index, available:result?.available ?? [], overlays:overlays.layers,
-    choice:active ? choice : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
+    choice:active && choice ? {...choice,quantity:quantity ?? ""} : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
     close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined}); },
-    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,
+    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,refinement:undefined,
       reading:quantity && quantity!==choice.reading?.kind ? undefined : choice.reading}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },
     setFactor, setPhase, shape,setShape,loads,setLoads,stations,setStations,setScale,

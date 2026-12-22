@@ -25,12 +25,36 @@ example("a linked reading follows display units without changing its ordinal or 
   fireEvent.click(within(await ready()).getAllByRole("row")[1]);
   await waitFor(()=>assert.equal(links[0]?.reading?.value,"-2.37505 mm"));
   assert.equal(links[0]?.reading?.station,"-station");
+  assert.equal(links[0]?.reading?.ordinal,7);
   for (const [value,expected] of [["si","-0.00237505 m"],["stored","-2.37505 mm"]]) {
     fireEvent.change(screen.getByLabelText("Display units"),{target:{value}});
     await waitFor(()=>assert.equal(links.at(-1)?.reading?.value,expected));
     assert.equal(screen.getByLabelText("Shown value").textContent,expected);
     assert.deepEqual(links.at(-1)?.key,{kind:"node",id:"N-7"});
+    assert.equal(links.at(-1)?.reading?.ordinal,7);
   }
+});
+
+example("a model-only flexibility reading selects its bend without inventing a case",async()=>{
+  const kind="curved_bend_macro_element_review";
+  const entity="component:4:pipe";
+  const detail={...row(67),value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
+    "5.00000","unitless","5 unitless",kind,"bend-reading"]};
+  const {props}=await client(()=>page({rows:[detail]}));
+  const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
+    send:async(name:string,text:string)=>{
+      if(name!=="read_view_array") return props.session.send(name,text);
+      assert.deepEqual(JSON.parse(text).basis,{model:true});
+      return {identity,current:true,place:"member",quantity:"Flexibility",names:{[entity]:{kind:"bend"}},
+        entries:[{ordinal:67,row:{id:"bend-reading",kind,entity_ref:entity,metadata:{location:"pipe"}}}]};
+    }};
+  const links:(Location|undefined)[]=[];
+  render(<ResultsPanel {...props} session={session} onLocateResult={value=>links.push(value)}/>);
+  fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+  await waitFor(()=>assert.deepEqual(links[0]?.key,{kind:"bend",id:"pipe"}));
+  assert.equal(links[0]?.basis,undefined);
+  assert.equal(links[0]?.reading?.ordinal,67);
+  assert.equal(links[0]?.reading?.value,"5.00000 unitless");
 });
 
 for (const current of [true,false]) {

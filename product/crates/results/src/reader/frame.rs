@@ -280,6 +280,9 @@ fn check_directory(data: &[u8], count: usize, index: usize) -> Result<(), String
     Ok(())
 }
 
+type Group<'a> = (&'a str, &'a str, &'a str);
+type Counts<'a> = BTreeMap<(Option<(&'a str, &'a str)>, &'a str), usize>;
+
 impl Frame {
     pub fn open(data: Vec<u8>) -> Result<Self, String> {
         let header = data.get(..HEADER).ok_or(INVALID)?;
@@ -441,11 +444,12 @@ impl Frame {
         })
     }
 
-    pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
+    fn visit_groups<'a>(
+        &'a self,
+        mut visit: impl FnMut(Group<'a>, &'a [u8]) -> Result<(), String>,
+    ) -> Result<(), String> {
         self.directory.clone()?;
         let mut remaining = &self.data[self.index..];
-        let wanted = (basis.ref_type.as_str(), basis.ref_id.as_str(), kind);
-        let mut found = None;
         // Why: The complete directory was checked on these immutable bytes before any lookup.
         while !remaining.is_empty() {
             let header = remaining.split_off(..12).unwrap();
@@ -455,11 +459,56 @@ impl Frame {
                 self.string(read_word(header, 4))?,
                 self.string(read_word(header, 8))?,
             );
+            visit(key, words)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn counts(&self) -> Result<Counts<'_>, String> {
+        let mut groups = BTreeMap::new();
+        let mut indexed = 0;
+        self.visit_groups(|(ty, id, kind), words| {
+            let count = words.len() / WORD;
+            if groups.insert((Some((ty, id)), kind), count).is_some() {
+                return Err(INVALID.into());
+            }
+            indexed += count;
+            Ok(())
+        })?;
+        // Why: Model-level readings have no basis and are absent from the array directory.
+        if indexed < self.count {
+            for i in self.model_rows() {
+                *groups.entry((None, self.text(i, Kind)?)).or_default() += 1;
+            }
+        }
+        Ok(groups)
+    }
+
+    fn model_rows(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.count).filter(|&i| self.symbol(i, BasisType) == 0)
+    }
+
+    pub(super) fn model_group(&self, kind: &str) -> Result<Vec<usize>, String> {
+        self.directory.clone()?;
+        let mut ordinals = Vec::new();
+        for i in self.model_rows() {
+            if self.text(i, Kind)? == kind {
+                ordinals.push(i);
+            }
+        }
+        Ok(ordinals)
+    }
+
+    pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
+        let wanted = (basis.ref_type.as_str(), basis.ref_id.as_str(), kind);
+        let mut found = None;
+        self.visit_groups(|key, words| {
             // Why: Corruption can make distinct offsets spell the same case and kind.
             if key == wanted && found.replace(words).is_some() {
                 return Err(INVALID.into());
             }
-        }
+            Ok(())
+        })?;
         Ok(found
             .unwrap_or_default()
             .chunks_exact(WORD)
@@ -568,11 +617,128 @@ mod tests {
     }
 
     #[test]
+    fn quantity_choices_distinguish_a_model_from_like_named_cases_and_combinations() {
+        let registry = declarations();
+        let item = registry.get("global_nodal_displacement_y").unwrap();
+        let mut builder = Builder::new(6).unwrap();
+        for (i, basis) in [
+            None,
+            Some("load_case"),
+            Some("combination"),
+            None,
+            Some("load_case"),
+            None,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut row = item.example.clone();
+            row.id = i.to_string();
+            row.basis_ref = basis.map(|name| Basis::new(name, "same"));
+            row.value = None;
+            builder.push(row).unwrap();
+        }
+        let table = held(builder.finish().unwrap(), registry);
+        let groups = table.quantities().unwrap();
+        assert_eq!(groups.len(), 3);
+        assert_eq!(
+            groups.iter().map(|group| group.count).sum::<usize>(),
+            table.len()
+        );
+        assert_eq!(groups[0].count, 3);
+        assert!(groups[0].basis.is_none());
+        let model = table.model_view_array(groups[0].kind).unwrap();
+        let entries = model
+            .entries
+            .iter()
+            .map(|e| {
+                assert!(e.source.row.basis_ref.is_none());
+                assert!(e.shown.is_none() && e.si_shown.is_none());
+                e.source.ordinal
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(entries, [0, 3, 5]);
+        for group in &groups[1..] {
+            let basis = group.basis.as_ref().unwrap();
+            let array = table.view_array(basis, group.kind).unwrap();
+            assert_eq!(array.entries.len(), group.count);
+            assert_eq!(array.quantity, group.quantity);
+            assert_eq!(group.units["mm"].dimension, "length");
+            assert_eq!(group.units["mm"].family, "displacement");
+            assert_eq!(array.place, group.place);
+            assert_eq!(array.sign, group.sign);
+            assert_eq!(array.combine, group.combine);
+            assert_eq!(group.axes, "model");
+            assert_eq!(basis.ref_id, "same");
+            assert_eq!(
+                group.count,
+                if basis.ref_type == "load_case" { 2 } else { 1 }
+            );
+        }
+    }
+
+    #[test]
+    fn a_model_reading_uses_the_same_native_rounding_and_units_as_a_case_reading() {
+        let registry = declarations();
+        let kind = "global_nodal_displacement_y";
+        let mut row = registry.get(kind).unwrap().example.clone();
+        row.value = Some(10.15625);
+        let mut builder = Builder::new(2).unwrap();
+        builder.push(row.clone()).unwrap();
+        let case = row.basis_ref.take().unwrap();
+        row.id = "model-only".into();
+        builder.push(row).unwrap();
+        let data = held(builder.finish().unwrap(), registry);
+        let model = data.model_view_array(kind).unwrap();
+        let normal = data.view_array(&case, kind).unwrap();
+        assert_eq!(model.entries.len(), 1);
+        assert_eq!(normal.entries.len(), 1);
+        let entry = &model.entries[0];
+        assert_eq!(entry.source.ordinal, 1);
+        assert_eq!(entry.shown.as_deref(), Some("10.1562 mm"));
+        assert_eq!(entry.si_unit, "m");
+        assert_eq!(entry.si_value, normal.entries[0].si_value);
+        assert_eq!(entry.si_shown, normal.entries[0].si_shown);
+        assert!(data.model_view_array("unknown").is_err());
+    }
+
+    #[test]
+    fn unavailable_or_ambiguous_quantity_directory_fails_before_menu_publication() {
+        let (mut bytes, registry) = frame();
+        let index = read_word(&bytes, 12) as usize * WORD;
+        bytes[index + 12..index + 16].copy_from_slice(&0u32.to_le_bytes());
+        let invalid = held(bytes, registry.clone());
+        assert!(invalid.quantities().is_err());
+        assert!(invalid
+            .model_view_array("global_nodal_displacement_x")
+            .is_err());
+
+        let mut unknown = registry
+            .get("global_nodal_displacement_x")
+            .unwrap()
+            .example
+            .clone();
+        unknown.kind = "unlisted".into();
+        assert!(held(single(unknown.clone()), registry.clone())
+            .quantities()
+            .is_err());
+        unknown.basis_ref = None;
+        assert!(held(single(unknown), registry.clone())
+            .quantities()
+            .is_err());
+        assert!(held(Builder::new(0).unwrap().finish().unwrap(), registry)
+            .quantities()
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
     fn unrelated_inaccessible_values_do_not_affect_pages_or_an_array() {
         let (mut bytes, registry) = frame();
         let invalid = f64::INFINITY.to_le_bytes();
         bytes[HEADER + WIDTH..HEADER + WIDTH + 8].copy_from_slice(&invalid);
         let data = held(bytes, registry);
+        assert_eq!(data.quantities().unwrap().len(), 2);
         assert!(data.page(&request(1)).is_err());
         for i in [0, 2] {
             let result = data.page(&request(i)).unwrap();
