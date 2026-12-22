@@ -213,20 +213,94 @@ def check_omissions(records):
         raise ValueError("lifted.target.A lost source case")
 
 
+def support_inventory(path, group, states, envelopes, *, seat=False):
+    methods = {"algebraic", "absolute", "SRSS"}
+    sums = set(methods)
+    if seat:
+        sums.update(("difference", "zero", "empty_sum", "nested"))
+        sums.update(method + "_out" for method in methods)
+    fields(group["cases"], states, path + ".cases")
+    fields(group["sums"], sums, path + ".sums")
+    fields(group["envelopes"], envelopes, path + ".envelopes")
+    fields(group["results"], sums.union(envelopes), path + ".results")
+    rows = {**group["cases"], **group["results"]}
+    width = 4 if seat else 1
+    states = states.copy()
+    for name in sums:
+        method, factors = group["sums"][name]
+        tag = name.removesuffix("_out")
+        if method != (tag if tag in methods else "algebraic"):
+            raise ValueError(f"{path}.{name} incorrect method")
+        if not factors or not factors.keys() <= states.keys() | sums:
+            raise ValueError(f"{path}.{name} missing or unknown operand")
+        states[name] = "left out" if name == "empty_sum" or name.endswith("_out") else "formed"
+    for name, state in states.items():
+        row = rows[name]
+        label = f"{path}.{name}"
+        expect(row, label, state=state)
+        keys = {"state"}
+        if name in sums:
+            keys.add("omissions")
+        if state != "left out":
+            keys.add("values")
+        fields(row, keys, label)
+        if "values" in row and len(row["values"]) != width:
+            raise ValueError(f"{label} wrong component count")
+    for name in envelopes:
+        state = "empty" if name in ("empty", "nested_empty") else "envelope"
+        check_bounds(rows, rows[name], state, width, f"{path}.{name}")
+    return rows
+
+
+def check_bounds(rows, row, state, width, label):
+    expect(row, label, state=state)
+    keys = {"state", "gaps"}
+    if state != "empty":
+        keys.add("bounds")
+        if width == 4:
+            keys.add("mixed_by_frame")
+    fields(row, keys, label)
+    if state == "empty":
+        return
+    if len(row["bounds"]) != width or any(len(pair) != 2 for pair in row["bounds"]):
+        raise ValueError(f"{label} missing extreme")
+    for i, pair in enumerate(row["bounds"]):
+        for value, source in pair:
+            if "values" not in rows.get(source, {}) or rows[source]["values"][i] != value:
+                raise ValueError(f"{label} invalid governing source {source}")
+
+
 def identify_omissions(data):
-    expect(data, "omissions", rule="PRD CON-02", S_local_axes=["+Y", "+X", "-Z"],
-           columns=["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"])
-    seat = data["S"]
-    rows = {**seat["cases"], **seat["results"]}
-    # Why: Named and automatic results can share a label, so a dictionary merge could hide one.
-    summaries = data["controls"]["automatic"]
-    for key, row in (*rows.items(), *summaries.items()):
-        if row["state"] in ("left out", "empty") and ("values" in row or "bounds" in row):
-            raise ValueError(f"{key} manufactured a load or extreme")
-        for i, pair in enumerate(row.get("bounds", [])):
-            for value, source in pair:
-                if "values" not in rows[source] or rows[source]["values"][i] != value:
-                    raise ValueError(f"{key} invalid governing source {source}")
+    expect(data, "omissions", rule="PRD CON-02", axes="model XYZ, support on pipe, right-handed moments",
+           S_local_axes=["+Y", "+X", "-Z"], columns=["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"])
+    originals = data["originals_Fy_N"]
+    fields(originals, ("springs", "lifted"), "omissions.originals_Fy_N")
+    fields(originals["springs"], "L1 L2 V1 V2 C1 C2".split(), "omissions.springs")
+    for support, group in originals["springs"].items():
+        first = support.endswith("1")
+        states = {"maintenance": "locked" if first else "left out",
+                  "reversed": "left out" if first else "locked"}
+        support_inventory("springs." + support, group, states, ("pair",))
+    fields(originals["lifted"], ("A",), "omissions.lifted")
+    support_inventory("lifted.A", originals["lifted"]["A"],
+                      {"source": "lifted off", "target": "left out", "own": "resting"}, ("bearing", "zero"))
+    states = dict(A="locked", B="left out", C="locked", D="left out", Z="locked")
+    rows = support_inventory("S", data["S"], states, ("positive", "negative", "empty", "nested_empty",
+                             "nested_positive", "real_zero", "formed_zero", "both"), seat=True)
+    controls = data["controls"]
+    invalid = ("missing result", "failed solve", "unformed operand", "absent support")
+    for key in ("invalid", "rejected_sums_and_envelopes"):
+        fields(controls[key], invalid, "controls." + key)
+    for reason in invalid:
+        expect(controls["invalid"][reason], reason, state=reason)
+        expect(controls["rejected_sums_and_envelopes"][reason], reason,
+               state="unformed operand", reason=reason, operand=reason)
+    summaries = ("positive", "negative", "empty", "only_omissions", "actual_zero", "computed_zero", "all")
+    for key in ("automatic_inputs", "automatic"):
+        fields(controls[key], summaries, "controls." + key)
+    for name in summaries:
+        state = "empty" if name in ("only_omissions", "empty") else "summary"
+        check_bounds(rows, controls["automatic"][name], state, 4, "automatic." + name)
 
 
 def shared_rows(records):
@@ -448,6 +522,9 @@ def inventory(records):
         ("conditions", "models.line.cases.warm.final_states.F", "unknown"),
         ("stress", "peak_band_m", None), ("span", "basis.axes", None),
         ("combinations", "large", {}), ("restraints", "range", {}),
+        ("omissions", "axes", None), ("omissions", "S.cases.A.state", "unknown"),
+        ("omissions", "controls.rejected_sums_and_envelopes", {}),
+        ("omissions", "originals_Fy_N.springs.L1.results", {}),
     ):
         sample = json.loads(json.dumps(records[name]))
         row = sample
