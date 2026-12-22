@@ -8,6 +8,30 @@
         "product/crates/model-records/schemas/records.json"
       ],
       "output": "product/reference/rack/generated"
+    },
+    {
+      "id": "rack.support-states",
+      "argv": ["python3", "-B", "-m", "product.reference.rack.check"],
+      "inputs": [
+        "product/reference/rack/**",
+        "product/reference/__init__.py",
+        "product/app/**",
+        "product/crates/**",
+        "product/Cargo.toml",
+        "product/Cargo.lock",
+        "product/checks/assurance_run.py",
+        "product/checks/changeset.py",
+        "product/checks/hash_corpus.py",
+        "product/checks/inherited.py",
+        "product/checks/hygiene.py",
+        "product/checks/structure.py",
+        "product/checks/departures.py",
+        "product/checks/lineage.py",
+        "product/checks/verdict.py",
+        "docs/THIRD_PARTY_NOTICES.md",
+        "fixtures/**",
+        "schemas/**"
+      ]
     }
   ]
 }
