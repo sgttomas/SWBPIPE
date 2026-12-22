@@ -34,9 +34,9 @@ function View({session, snapshot, menu, navigation}: {
   if (revision && editable) {
     const previews=snapshot.runs.filter(run=>run.outcome?.report.result_available)
       .map(run=>({solve:run.id,revision:run.revision,name:run.previewName}));
-    const focus = {locate: navigation.request, onReturnToModel: navigation.clear};
     return <Viewport host={session} revision={revision} previews={previews}
-      selected={navigation.selected} onSelect={navigation.pick} menu={menu} {...focus}/>;
+      selected={navigation.selected} onSelect={navigation.pick} menu={menu}
+      locate={navigation.request} onReturnToModel={navigation.clear}/>;
   }
   return <div className="empty-view">
     <strong>{snapshot.view ? snapshot.view.geometry.points.length : 0} nodes</strong>
@@ -151,7 +151,8 @@ export function Window({ session, additions, surfaces }: {
       <span id="revision-label">Revision</span>
       <strong aria-labelledby="revision-label">{snapshot.view ? snapshot.view.revision : "Unavailable"}</strong>
       {navigation.selected && <span className="selected-record" title={navigation.selected.id}>
-        Selected {navigation.selected.kind.replaceAll("_", " ")} · {navigation.selected.id}
+        <span id="selection-label">Selected</span>{" "}
+        <output aria-labelledby="selection-label">{navigation.selected.kind.replaceAll("_", " ")} · {navigation.selected.id}</output>
       </span>}
       {shown?.updated && <span role="status">{shown.updated} updated</span>}
     </footer>

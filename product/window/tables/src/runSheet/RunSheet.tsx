@@ -89,9 +89,9 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
     setTraced(undefined);
     onSelect({kind:row.kind,id:row.id});
   }
-  function link(kind: string, id: string, label = id) {
+  function link(row: Row, kind: string, id: string, label = id) {
     if (!id || id === "—") return label;
-    return <button type="button" className="record-link" aria-label={"Select " + kind + " " + id}
+    return <button type="button" className="record-link" aria-label={"Select " + kind + " " + id + " on " + row.id}
       aria-pressed={selected?.kind === kind && selected.id === id}
       onClick={event => {event.stopPropagation(); choose({kind, id});}}>{label}</button>;
   }
@@ -173,10 +173,10 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
               onClick={()=>choose(row)}
               onKeyDown={event=>navigate(event,row)}>
               <th scope="row">{row.id}</th>
-              <td>{title}</td><td>{link("node",start)}</td><td>{link("node",end)}</td><td>{label}</td>
+              <td>{title}</td><td>{link(row,"node",start)}</td><td>{link(row,"node",end)}</td><td>{label}</td>
               {delta.map((n,i)=><td className="numeric" key={i}>{n}</td>)}
               <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].map(
-                (support,i) => <span key={i}>{i !== 0 && ", "}{link("support",support.id,support.text)}</span>
+                (support,i) => <span key={i}>{i !== 0 && ", "}{link(row,"support",support.id,support.text)}</span>
               )}</td><td>{name}</td>
               <td>
                 <button type="button" aria-label={"Inspect "+row.id} onClick={event=>{
