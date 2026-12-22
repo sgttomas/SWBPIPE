@@ -3,7 +3,7 @@ import type { Session } from "../../session.js";
 import type { Location } from "../workspace/modelSelection.js";
 import type { ResultRow, ResultTable } from "../result-export/csvTable.js";
 import { sameSource } from "../result-export/csvProvenance.js";
-import { cell, displayed, filterKey } from "../result-export/csvValues.js";
+import { displayed, filterKey } from "../result-export/csvValues.js";
 
 type NamedArray = ViewArray & { names?: Record<string, {kind: string}> };
 
@@ -37,6 +37,7 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
     throw Error("The selected reading has no matching record in this solve.");
   }
   const reading = {kind, quantity: data.quantity, value: displayed(page, item),
-    station: cell(page, item, "station"), component: cell(page, item, "component"), frame: cell(page, item, "frame")};
+    station: filterKey(page, item, "station"), component: filterKey(page, item, "component"),
+    frame: filterKey(page, item, "frame")};
   return {key: {kind: target, id}, source, basis, reading};
 }

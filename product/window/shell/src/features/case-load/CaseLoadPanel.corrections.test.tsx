@@ -75,6 +75,25 @@ test("a solve leaves partial input alone, but each Edit opens a blank correction
   assert.deepEqual(edits,[]);
 });
 
+test("loads remain selectable by their own kind even when direct component editing is unavailable",async()=>{
+  const model=example(1);
+  const point={node:entered("tip"),axes:entered("model"),force_y:entered({value:3,unit:"N"})};
+  const records=[
+    {kind:"point_load",id:"local",fields:{...point,axes:entered("local")}},
+    {kind:"point_load",id:"eccentric",fields:{...point,eccentricity_x:entered({value:1,unit:"mm"})}},
+    {kind:"point_load",id:"span",fields:{element:entered("leg"),distance:entered({value:.4,unit:"m"})}},
+    {kind:"occasional_load",id:"pulse",fields:point},
+  ];
+  model.document.records.push(...records,{kind:"case",id:"special",fields:{loads:entered(records.map(r=>r.id))}});
+  const {edits}=await sessionWith({},model);
+  for (const {kind,id} of records) {
+    click("Select "+id+" in special");
+    assert.equal(control("Selected").textContent,kind.replace("_"," ")+" · "+id);
+    assert.equal(screen.getByRole("button",{name:"Select "+id+" in special"}).getAttribute("aria-pressed"),"true");
+  }
+  assert.deepEqual(edits,[]);
+});
+
 test("a shared load stays selected in each case and in its inspector without assigning it to a form",async()=>{
   const {edits}=await sessionWith();
   click("Select pull in out");

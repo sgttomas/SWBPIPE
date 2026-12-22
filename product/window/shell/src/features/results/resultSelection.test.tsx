@@ -1,7 +1,47 @@
-import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, within } from "./test/window.js";
+import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { service } from "../../test/session.js";
 import type { Location } from "../workspace/modelSelection.js";
+
+example("a linked reading follows display units without changing its ordinal or displaying CSV quoting",async()=>{
+  const detail={...row(7),cells:row(7).cells.map((v,i)=>i===3?"'-station":v)};
+  const {props}=await client((_,args)=>{
+    if (args.units!=="si") return page({rows:[detail]});
+    const si=page({rows:[{...detail,cells:detail.cells.map((v,i)=>i===6?"-0.00237505":i===7?"m":v)}]});
+    return {...si,columns:si.columns.map(([key,label])=>[key==="unit"?"si_unit":key,label])};
+  });
+  const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
+    send:async (name:string,text:string)=>name==="read_view_array"?
+      {identity,current:true,place:"node",quantity:"Displacement Y",entries:[{
+        ordinal:7,row:{id:"row-7",kind:detail.cells[9],entity_ref:"N-7",basis_ref:{ref_type:"load_case",ref_id:"A"}},
+      }]}:props.session.send(name,text)};
+  const links:(Location|undefined)[]=[];
+  render(<ResultsPanel {...props} session={session} onLocateResult={value=>links.push(value)}/>);
+  fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+  await waitFor(()=>assert.equal(links[0]?.reading?.value,"-2.37505 mm"));
+  assert.equal(links[0]?.reading?.station,"-station");
+  for (const [value,expected] of [["si","-0.00237505 m"],["stored","-2.37505 mm"]]) {
+    fireEvent.change(screen.getByLabelText("Display units"),{target:{value}});
+    await waitFor(()=>assert.equal(links.at(-1)?.reading?.value,expected));
+    assert.equal(screen.getByLabelText("Shown value").textContent,expected);
+    assert.deepEqual(links.at(-1)?.key,{kind:"node",id:"N-7"});
+  }
+});
+
+example("changing or clearing an external selection leaves no unrelated row marked",async()=>{
+  const {props}=await client(()=>page({rows:[row(7)]}));
+  const matching={kind:"node",id:"N-7"};
+  const ui=render(<ResultsPanel {...props} selected={matching}/>);
+  const table=await ready();
+  for (const selected of [{kind:"pipe",id:"off-page"},undefined]) {
+    ui.rerender(<ResultsPanel {...props} selected={matching}/>);
+    assert.equal(within(table).getAllByRole("row",{selected:true}).length,1);
+    ui.rerender(<ResultsPanel {...props} selected={selected}/>);
+    assert.equal(within(table).queryAllByRole("row",{selected:true}).length,0);
+    assert.equal(screen.queryByLabelText("Shown value"),null);
+    assert.equal(within(table).getAllByRole("row")[1].tabIndex,0);
+  }
+});
 
 example("the last chosen number owns the drawing, and totals release its location", async () => {
   const detail = row(7);

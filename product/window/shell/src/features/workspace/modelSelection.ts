@@ -42,11 +42,11 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const document = session.windowKey + "/" + (snapshot.openedAt ?? 0);
   const view = snapshot.view;
   const item = selection?.item;
-  const live = item?.document === document && view && (item.revision === view.revision ||
-    (!item.locate?.source && session.contains(item.key)));
+  const live = item?.document === document && view && (item.revision === view.revision || session.contains(item.key));
   const available = (source: Location["source"]) => !source || snapshot.runs.some(run => run.id === source.solve
     && run.revision === source.revision && run.outcome?.report.result_available);
-  const active = live && available(item.locate?.source) ? item : undefined;
+  const active = live && (item.revision!==view.revision || available(item.locate?.source)) ? item : undefined;
+  const liveRequest = active?.revision===view?.revision ? active?.locate : undefined;
   const earlier = past?.document === document && past.revision === view?.revision
     && available(past.request.source) ? past.request : undefined;
   const publish = useCallback((next: EntityRef | null) => {
@@ -90,5 +90,5 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     inspect(undefined);
     if (active?.locate) choose(active.key);
   }, [active, choose]);
-  return {document, selected: active?.key, pick, select, locate, returnToModel, request: earlier ?? active?.locate};
+  return {document, selected: active?.key, pick, select, locate, returnToModel, request: earlier ?? liveRequest};
 }

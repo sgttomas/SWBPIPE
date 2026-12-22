@@ -26,9 +26,18 @@ function Reading({ label, value }: { label: string; value: string }) {
 }
 
 export function NativeResultsPanel({ session, run, revision, record, onLocateResult }: Props) {
-  const [view, request] = useState(firstView);
+  const [view, setView] = useState(firstView);
   const [response, setResponse] = useState<Reply>();
-  const [selected, select] = useState<number>();
+  // Why: An explicit deselection must not fall back to the first row.
+  const [selected, select] = useState<number|null>();
+  const priorRecord = useRef(record);
+  const linked = useRef<number | undefined>(undefined);
+  const refresh = useRef<number | undefined>(undefined);
+  function request(next: View) {
+    refresh.current = next.units === view.units ? undefined : linked.current;
+    if (selected === null) select(undefined);
+    setView(next);
+  }
   const { id: solve, revision: solved } = run;
   useEffect(() => {
     let obsolete = false;
@@ -55,13 +64,31 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     return () => { requested.current++; };
   }, [page, revision, record, onLocateResult]);
   useLayoutEffect(() => {
-    if (!record || !page || !current || revision !== solved) return;
-    const matching = page.rows.filter(item => filterKey(page, item, "entity") === record.id);
-    if (matching.length) select(before => matching.some(item => item.ordinal === before) ? before : matching[0].ordinal);
+    if (!page) return;
+    const previous = priorRecord.current;
+    priorRecord.current = record;
+    const moved = previous?.kind!==record?.kind || previous?.id!==record?.id;
+    if (current && revision===solved) {
+      const matching = record ? page.rows.filter(item => filterKey(page,item,"entity")===record.id) : [];
+      if (matching.length) select(before => matching.some(item => item.ordinal===before) ? before : matching[0].ordinal);
+      else if (moved) select(null);
+      if (moved && !matching.some(item=>item.ordinal===linked.current)) {
+        linked.current = undefined;
+        refresh.current = undefined;
+      }
+    }
+    const ordinal = refresh.current;
+    refresh.current = undefined;
+    if (ordinal!==undefined) {
+      const updated = page.rows.find(item=>item.ordinal===ordinal);
+      if (updated) void choose(updated);
+      else onLocateResult?.(undefined);
+    }
   }, [record, page, current, revision, solved]);
-  const row = selectedRow(page, selected);
+  const row = selected===null ? undefined : selectedRow(page, selected);
   async function choose(item: ResultRow) {
     const sequence = ++requested.current;
+    linked.current = undefined;
     select(item.ordinal);
     setNotice(undefined);
     if (!page || !onLocateResult || !canLocate || !revision) return;
@@ -69,6 +96,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       const location = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
       if (!location) setNotice("This reading has no location on the drawing.");
+      if (location) linked.current = item.ordinal;
       onLocateResult(location);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
@@ -140,7 +168,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
             </th>;
           })}</tr></thead>
           <tbody>{page.rows.map((item, index) =>
-            <tr key={item.ordinal} aria-selected={item === row} tabIndex={item === row ? 0 : -1}
+            <tr key={item.ordinal} aria-selected={item === row} tabIndex={item === (row ?? page.rows[0]) ? 0 : -1}
               onClick={() => void choose(item)} onKeyDown={event => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();

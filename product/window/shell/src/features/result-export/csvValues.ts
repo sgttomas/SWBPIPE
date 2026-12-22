@@ -6,7 +6,7 @@ export function cell(page: ResultTable, row: ResultRow, key: string) {
 }
 
 /** A literal leading apostrophe is itself prefixed, so removing one restores the original key. */
-export function filterKey(page: ResultTable, row: ResultRow, key: "case" | "entity" | "kind" | "id") {
+export function filterKey(page: ResultTable, row: ResultRow, key: "case" | "entity" | "kind" | "id" | "component" | "station" | "frame") {
   return cell(page, row, key).replace(/^'/, "");
 }
 

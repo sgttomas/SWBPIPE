@@ -53,6 +53,7 @@ export class Drawing {
   private index?: GeometryIndex;
   private generation = 0;
   private pendingLocation?:readonly EntityKey[];
+  private hadSelection=false;
   private appliedRadii: ViewOptions["radii"] = new Map();
   private hidden: ReadonlySet<EntityKey> = new Set();
   private dimmed: ReadonlySet<EntityKey> = new Set();
@@ -276,10 +277,13 @@ export class Drawing {
 
   select(key?:SelectionKey) {
     if (!this.index) return;
-    this.pendingLocation=undefined;
+    const keys=selectionKeys(this.index,key);
+    if (this.pendingLocation?.some(id=>!keys.includes(id))) this.pendingLocation=undefined;
     const restored=this.restoreSupports();
-    this.binding.apply(this.resource,this.generation,selectionKeys(this.index,key));
-    if (key || restored) this.resource.presentChange();
+    this.binding.apply(this.resource,this.generation,keys);
+    const present=key || restored || this.hadSelection;
+    this.hadSelection=keys.length>0;
+    if (present) this.resource.presentChange();
   }
 
   hit(event: {clientX:number;clientY:number}):SelectionKey|undefined {
