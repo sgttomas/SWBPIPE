@@ -139,56 +139,38 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
   </>;
 }
 
-function listChoices(records:Records,row:TableRow|undefined,field:string) {
-  if (field==="operands") return records.filter(item=>item.id!==row?.id &&
-    ["case","combination","envelope"].includes(item.kind)).map(item=>item.id);
-  const members=row?.fields.loads?.entered?.value;
-  return Array.isArray(members) ? members : [];
-}
-
-function ListChoices({records,row,field}: {records:Records;row?:TableRow;field:string}) {
+function ListChoices({records,row}: {records:Records;row?:TableRow}) {
+  const choices = records.filter(item => item.id !== row?.id &&
+    ["case","combination","envelope"].includes(item.kind)).map(item => item.id);
   const [selected,setSelected]=useState<string[]>([]);
-  const [empty,setEmpty]=useState(false);
   return <fieldset>
-    <legend>{label(field)}</legend>
-    {listChoices(records,row,field).map(id=><span key={id}>
+    <legend>Operands</legend>
+    {choices.map(id=><span key={id}>
       <button type="button" aria-pressed={selected.includes(id)}
         onClick={()=>{
-          setEmpty(false);
           setSelected(selected.includes(id) ? selected.filter(key=>key!==id) : [...selected,id]);
         }}>
         {selected.includes(id) ? "Remove " : "Include "}{id}
       </button>
       {selected.includes(id) && <input type="hidden" name="members" value={id}/>}
     </span>)}
-    {field==="resisted_loads" && <>
-      <button type="button" aria-pressed={empty} onClick={()=>{setSelected([]);setEmpty(!empty);}}>
-        No resisted loads
-      </button>
-      {empty && <input type="hidden" name="empty" value="yes"/>}
-    </>}
   </fieldset>;
 }
 
 function Metadata({row,...props}:EntryProps & {row:TableRow}) {
-  const options=["name","category","method","operand","factor","operands","friction_active","snubbers_active",
-    "resisted_loads","tags","notes"].filter(field=>editRoute(props,row,field));
+  const options=["name","category","method","operand","factor","operands","tags","notes"].filter(field=>editRoute(props,row,field));
   const [field,setField] = useState("");
   const operation = editRoute(props,row,field);
   const title = row.kind==="term" ? "term "+row.id : row.kind;
-  const flag = field==="friction_active" || field==="snubbers_active";
-  const list = field==="operands" || field==="resisted_loads";
+  const list = field==="operands";
   function value(data:FormData) {
     if (list) {
       const members=data.getAll("members");
-      if (!members.length && !(field==="resisted_loads" && data.get("empty")==="yes")) {
-        throw Error(field==="operands" ? "Choose the operands." : "Choose resisted loads or explicitly select none.");
-      }
+      if (!members.length) throw Error("Choose the operands.");
       return members;
     }
     if (field==="factor") return quantity(data,"value");
     const raw=text(data,"value");
-    if (flag) return raw==="Yes";
     if (field==="tags") return raw.split("\n");
     if (field==="operand") {
       const owner=row.fields.combination?.entered?.value;
@@ -207,10 +189,10 @@ function Metadata({row,...props}:EntryProps & {row:TableRow}) {
     {operation && <Commit label={"Change "+label(field)} key={field} build={data=>({
       operation,arguments:{record:row.kind,target:row.id,values:{[field]:value(data)}}
     })}>
-      {list ? <ListChoices records={props.records} row={row} field={field}/> :
+      {list ? <ListChoices records={props.records} row={row}/> :
         field==="tags" || field==="notes" ? <label>New {field}<textarea name="value" required/></label> :
         <Input name="value" label={"New "+field} options={field==="method" ? TERMS_BASES :
-          field==="operand" ? operandIds(props.records) : flag ? ["Yes","No"] : undefined}
+          field==="operand" ? operandIds(props.records) : undefined}
           units={field==="factor" ? ["1"] : undefined} required/>}
       {field==="tags" && <small>One tag per line</small>}
     </Commit>}
@@ -236,7 +218,7 @@ function Envelope({row,...props}:EntryProps & {row?:TableRow}) {
     <Input name="envelopeId" label="Envelope ID" required/>
     <Input name="name" label="Envelope name"/>
     <Input name="category"/>
-    <ListChoices field="operands" records={props.records}/>
+    <ListChoices records={props.records}/>
     <small>Envelope operands have no factors.</small>
   </Commit>;
 }

@@ -2,24 +2,23 @@ import {assert,cases,cell,click,enter,field,row,submit,test,trial} from "./trial
 import {testValueChanges} from "./LoadReferenceStateInputs.js";
 import {encode} from "../entry/encoding.js";
 
-test("support participation and friction are explicit per-case choices",async()=>{
+test("per-case support participation needs an explicit choice",async()=>{
   const {sent}=trial([...cases("A"),row("support","s")]);
   enter("Load task","Edit case");
   enter("Existing case","A");
   enter("Support choice ID","a-s");
   enter("Case support","s");
   assert.equal(field("Behaviour").value,"");
-  assert.equal(field("Friction override").value,"");
   await submit("Add support choice");
   assert.equal(sent.length,0);
-  enter("Friction override","No");
+  enter("Behaviour","as_designed");
   await submit("Add support choice");
-  assert.deepEqual(sent[0].changes[0].arguments,{target:"a-s",position:2,values:{case:"A",support:"s",friction_override:false}});
+  assert.deepEqual(sent[0].changes[0].arguments,{target:"a-s",position:2,values:{case:"A",support:"s",behaviour:"as_designed"}});
 });
 
-test("stored support behaviour and its override are separate edits",async()=>{
+test("changing stored support behaviour sends only the chosen field",async()=>{
   const {sent}=trial([...cases("A"),row("support","s"),row("support_choice","C",{
-    case:cell("A"),support:cell("s"),behaviour:cell("locked"),friction_override:cell(true)
+    case:cell("A"),support:cell("s"),behaviour:cell("locked")
   })]);
   enter("Load task","Edit case");
   enter("Existing case","A");

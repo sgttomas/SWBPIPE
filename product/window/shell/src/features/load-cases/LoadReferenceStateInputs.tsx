@@ -127,20 +127,14 @@ export function LoadReferenceStateInputs({records,loadCase}:Props) {
 }
 
 const behaviour = ["as_designed","locked","left_out"];
-const overrides = ["Yes","No"];
-
 function participation(data:FormData) {
-  const choice = data.get("behaviour");
-  const friction = data.get("friction");
-  if (!choice && !friction) throw Error("Choose support behaviour or a friction override.");
-  return {...(choice ? {behaviour:choice} : {}),...(friction ? {friction_override:friction==="Yes"} : {})};
+  return {behaviour:text(data,"behaviour")};
 }
 
 function ParticipationFields({suffix}: {suffix:string}) {
   return <>
-    <Input name="behaviour" label={"Behaviour"+suffix} options={behaviour}/>
+    <Input name="behaviour" label={"Behaviour"+suffix} options={behaviour} required/>
     <small>Offered · as designed. Select it to enter this choice.</small>
-    <Input name="friction" label={"Friction override"+suffix} options={overrides}/>
   </>;
 }
 

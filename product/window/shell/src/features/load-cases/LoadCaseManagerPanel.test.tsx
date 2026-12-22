@@ -90,18 +90,3 @@ test("a factor-free envelope names only the explicitly checked operands",async()
   await submit("Create envelope");
   assert.deepEqual(sent[0].changes[0].arguments,{target:"limits",position:3,values:{operands:["A","C"]}});
 });
-
-test("untouched resisted loads cannot become an empty list",async()=>{
-  const {sent}=trial([row("case","C",{loads:cell(["L"])})]);
-  enter("Load task","Edit case");
-  enter("Existing case","C");
-  enter("Change case field","resisted_loads");
-  await submit("Change Resisted loads");
-  assert.equal(sent.length,0);
-  click("No resisted loads");
-  await submit("Change Resisted loads");
-  assert.deepEqual(sent[0].changes[0].arguments.values,{resisted_loads:[]});
-  click("Include L");
-  await submit("Change Resisted loads");
-  assert.deepEqual(sent[1].changes[0].arguments.values,{resisted_loads:["L"]});
-});
