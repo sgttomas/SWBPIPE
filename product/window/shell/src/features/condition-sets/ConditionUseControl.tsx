@@ -8,14 +8,20 @@ import {EngineFeedback, type OperationOutcomeDiagnostic} from "./engineCheckedQu
 
 export function ConditionUseControl(props: EntryProps) {
   const {records} = props;
-  const [caseId, setCaseId] = useState("");
+  const [caseId, setCaseId] = useState(props.draft?.current?.id ?? "");
   const loadCase = records.find(row => row.kind === "case" && row.id === caseId);
   const keys = conditionKeys(records);
+  function choice(name:string) {
+    return {name, draft:props.draft?.current?.fields[name],
+      onChoice:(field:string,value:string)=>{
+        if (loadCase) props.draft?.choose(loadCase,props.project,props.revision,field,value);
+      }};
+  }
   return (
     <section className="load-condition-use" aria-label="Conditions" data-testid="load-condition-use">
       <h3>Conditions for a case</h3>
       <label>Condition case
-        <select aria-label="Condition case" value={caseId} onChange={event => setCaseId(event.target.value)}>
+        <select aria-label="Condition case" value={caseId} onChange={event => {props.draft?.clear();setCaseId(event.target.value);}}>
           <option value="">Choose a case…</option>
           {records.filter(row => row.kind === "case").map(row => <option key={row.id}>{row.id}</option>)}
         </select>
@@ -24,12 +30,12 @@ export function ConditionUseControl(props: EntryProps) {
         <Current row={loadCase} fields={[...choices,...marks]}/>
         <Commit label="Apply condition use" build={data => conditionUseIntent(caseId, data)}>
           <p>Leave a choice blank to keep its current value.</p>
-          <Input label="Temperature condition key" name="temperature_condition" options={keys}/>
-          <Input label="Pressure condition key" name="pressure_condition" options={keys}/>
-          <Input label="Contents condition key" name="contents_condition" options={keys}/>
+          <Input label="Temperature condition key" {...choice("temperature_condition")} options={keys}/>
+          <Input label="Pressure condition key" {...choice("pressure_condition")} options={keys}/>
+          <Input label="Contents condition key" {...choice("contents_condition")} options={keys}/>
           {keys.length === 0 ? <p className="muted" data-testid="load-condition-use-no-keys">No condition set states a condition key yet.</p> : null}
-          <Input label="Added weight from condition sets" name="use_added_weight" options={["Yes","No"]}/>
-          <Input label="Wind exposure from condition sets" name="use_wind_exposure" options={["Yes","No"]}/>
+          <Input label="Added weight from condition sets" {...choice("use_added_weight")} options={["Yes","No"]}/>
+          <Input label="Wind exposure from condition sets" {...choice("use_wind_exposure")} options={["Yes","No"]}/>
         </Commit>
         {[...choices,...marks].some(field => loadCase.fields[field]?.entered) &&
           <Commit label="Clear condition use" build={() => conditionUseIntent(caseId, null)} />}
