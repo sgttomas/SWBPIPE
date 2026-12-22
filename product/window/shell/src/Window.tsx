@@ -36,7 +36,7 @@ function View({session, snapshot, menu, navigation}: {
       .map(run=>({solve:run.id,revision:run.revision,name:run.previewName}));
     return <Viewport host={session} revision={revision} previews={previews}
       selected={navigation.selected} onSelect={navigation.pick} menu={menu}
-      locate={navigation.request} onReturnToModel={navigation.clear}/>;
+      locate={navigation.request} onReturnToModel={navigation.returnToModel}/>;
   }
   return <div className="empty-view">
     <strong>{snapshot.view ? snapshot.view.geometry.points.length : 0} nodes</strong>

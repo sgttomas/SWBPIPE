@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
 import type { ViewProps } from "@swbpipe/view3d";
 import type { Session, Snapshot } from "../../session.js";
@@ -38,17 +38,18 @@ function position(view: Snapshot["view"], key: SelectionKey): SelectionKey | und
 /** Each native session has its own selection. A successful open starts a new document even at the same state. */
 export function useModelSelection(session: Session, snapshot: Snapshot) {
   const {selection, setPrimarySelection, orderedSelectionRef, setOrderedSelection} = useSelectionSessionState();
+  // Why: A read-only solve can refer to a record the open model has moved or deleted.
+  const [past, inspect] = useState<{document: string; revision: number; request: Location}>();
   const document = session.windowKey + "/" + (snapshot.openedAt ?? 0);
   const view = snapshot.view;
   const item = selection?.item;
   const live = item?.document === document && view && (item.revision === view.revision ||
     (!item.locate?.source && session.contains(item.key)));
-  const source = item?.locate?.source;
-  const available = !source || snapshot.runs.some(run => run.id === source.solve
+  const available = (source: Location["source"]) => !source || snapshot.runs.some(run => run.id === source.solve
     && run.revision === source.revision && run.outcome?.report.result_available);
-  const active = live && available ? item : undefined;
-  const historical = !!source && source.revision !== view?.revision;
-  const selected = historical ? undefined : active?.key;
+  const active = live && available(item.locate?.source) ? item : undefined;
+  const earlier = past?.document === document && past.revision === view?.revision
+    && available(past.request.source) ? past.request : undefined;
   const publish = useCallback((next: EntityRef | null) => {
     const before = orderedSelectionRef.current;
     const after = next ? applySelection(before, next) : emptySelection(before.preparationEpoch + 1);
@@ -59,11 +60,13 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
 
   useLayoutEffect(() => {
     if (item && !active) publish(null);
-  }, [active, item, publish]);
+    if (past && !earlier) inspect(undefined);
+  }, [active, item, publish, past, earlier]);
 
   const choose = useCallback((key: SelectionKey, locate?: Location) => {
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
+    inspect(undefined);
     const target = {key, document, revision: current.view.revision, locate};
     publish({type: category(key.kind), id: key.id, item: target});
   }, [document, publish, session, snapshot.openedAt]);
@@ -74,9 +77,19 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     choose(key, found && {key: found});
   }, [choose, session]);
   const locate = useCallback((location: Location | undefined) => {
-    if (location) choose(location.key, location);
-    else publish(null);
-  }, [choose, publish]);
-  const clear = useCallback(() => publish(null), [publish]);
-  return {document, selected, pick, select, locate, clear, request: active?.locate};
+    const current = session.snapshot();
+    if (!current.view || current.openedAt !== snapshot.openedAt) return;
+    if (location?.source && location.source.revision !== current.view.revision) {
+      inspect({document, revision: current.view.revision, request: location});
+    } else if (location) choose(location.key, location);
+    else {
+      inspect(undefined);
+      if (!earlier) publish(null);
+    }
+  }, [choose, document, earlier, publish, session, snapshot.openedAt]);
+  const returnToModel = useCallback(() => {
+    inspect(undefined);
+    if (active?.locate) choose(active.key);
+  }, [active, choose]);
+  return {document, selected: active?.key, pick, select, locate, returnToModel, request: earlier ?? active?.locate};
 }
