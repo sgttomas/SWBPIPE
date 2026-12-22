@@ -44,8 +44,14 @@ def seismic_weight(request, raw):
     sets = {c["id"] for c in model["condition_sets"] if "added_weight" in c}
     pipes = [p["id"] for p in model["pipe_segments"] if p["condition_set_ref"] in sets]
     named = [key]
+    labels = []
     for member in pipes[:10]:
-        named.extend((f"load:condition-added-weight:{len(key)}:{key}:{len(member)}:{member}", member))
+        load = f"load:condition-added-weight:{len(key)}:{key}:{len(member)}:{member}"
+        named.extend((load, member))
+        labels.append(f"{load} (member {member})")
+    listing = ", ".join(labels)
+    if len(pipes) > len(labels):
+        listing += f" and {len(pipes) - len(labels)} more"
     admission, solved = json.loads(raw)
     entered = "EQUIVALENT_STATIC_SEISMIC_WEIGHT_LOAD_ENTERED"
     added = "EQUIVALENT_STATIC_SEISMIC_CONDITION_WEIGHT_ADDED"
@@ -55,7 +61,12 @@ def seismic_weight(request, raw):
         require(len(warnings) == 1 and warnings[0]["severity"] == "warning"
                 and warnings[0]["code"] == added and warnings[0]["affected_refs"] == named,
                 key + " missing or misattributed seismic weight warning")
-        reports.append(warnings[0])
+        warning = warnings[0]
+        summary, _, detail = warning.get("message", "").partition(" in the case: ")
+        require(warning.get("id") == f"diagnostic:equivalent-static:{key}:seismic:model-check:condition-weight"
+                and summary.startswith(f"seismic case {key}: {len(pipes)} added weight")
+                and detail.partition(";")[0] == listing, key + " wrong seismic weight warning count or names")
+        reports.append(warning)
     require(reports[0] == reports[1], key + " inconsistent seismic admission and solve warning")
     return dict(generated=len(pipes), named_members=pipes[:10], diagnostic=added)
 

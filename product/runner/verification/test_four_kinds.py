@@ -605,11 +605,15 @@ class BoundaryControls(unittest.TestCase):
         refs = [case]
         for name in names:
             refs.extend([f"load:condition-added-weight:28:{case}:2:{name}", name])
+        labels = [f"{load} (member {pipe})" for load, pipe in zip(refs[1::2], names, strict=True)]
+        message = (f"seismic case {case}: 12 added weights that its operating condition gives act in the case: "
+                   + ", ".join(labels) + " and 2 more; static-equivalent seismic generation")
         finding = dict(code="EQUIVALENT_STATIC_SEISMIC_CONDITION_WEIGHT_ADDED", severity="warning",
-                       affected_refs=refs)
+                       id=f"diagnostic:equivalent-static:{case}:seismic:model-check:condition-weight",
+                       affected_refs=refs, message=message)
 
-        def run(actual):
-            return four_entries.seismic_weight(body, encode([dict(Ok=[[finding], []]),
+        def run(actual, checked=finding):
+            return four_entries.seismic_weight(body, encode([dict(Ok=[[checked], []]),
                                                             dict(Ok=dict(diagnostics=actual))]))
 
         self.assertEqual(run([finding])["generated"], 12)
@@ -618,3 +622,10 @@ class BoundaryControls(unittest.TestCase):
                         [dict(finding, code="EQUIVALENT_STATIC_SEISMIC_WEIGHT_LOAD_ENTERED")]):
             with self.assertRaisesRegex(ValueError, "warning"):
                 run(damaged)
+        for wrong in (dict(finding, message=message.replace("12 added", "13 added")),
+                      dict(finding, message=message.replace(" and 2 more", " and 1 more")),
+                      dict(finding, message=message.replace(labels[-1], labels[0])),
+                      dict(finding, message=message.replace("member CD", "member AB")),
+                      dict(finding, id="diagnostic:other-case")):
+            with self.assertRaisesRegex(ValueError, "warning"):
+                run([wrong], checked=wrong)

@@ -39,7 +39,10 @@ solve outcomes, measurement counts, retained criteria and states. A
 state-only alternative or an imposed value checked for exact equality
 can contribute zero numerical measurements. A solve without an expected
 value provides no accuracy evidence. The five seismic condition variants
-exercise diagnostic controls. Their package perturbation uses a separate
+check one warning per case, the total, the first ten load and member pairs
+in order and any remaining count. The Rust tests also copy a generated
+weight into a case by hand and require the entered-load warning, with and
+without a pressure declaration. The package perturbation uses a separate
 case with an independent numerical reading.
 
 Two archived requests use the same V-2 propped cantilever. Request
