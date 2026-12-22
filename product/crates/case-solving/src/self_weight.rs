@@ -1679,11 +1679,16 @@ pub(super) fn disclose_bore(
         ));
         return;
     }
+    let effect = if pipe.section.mill_tolerance.as_ref().is_some_and(|q| q.value > 0.0) {
+        "With a positive mill deduction, even a zero allowance switches metal mass to the nominal wall."
+    } else {
+        "With no mill deduction, entering zero leaves the mass unchanged."
+    };
     diagnostics.push(super::diag(
         &format!("diagnostic:mass-bore:{load}:{}:{case}:{}", case.len(), pipe.id),
         "MASS_MILL_SECTION",
         "warning",
-        format!("Case {case}, member {}, section {section} has no corrosion allowance. The {load} load uses the supplied wall less any entered mill tolerance for both metal and contents bore. Corrosion-reduced stresses are unavailable. Entering an allowance, including zero, can change the mass and response.", pipe.id),
+        format!("Case {case}, member {}, section {section} has no corrosion allowance. The {load} load uses the supplied wall less any entered mill tolerance for both metal and contents bore. Corrosion-reduced stresses are unavailable. {effect}", pipe.id),
         refs,
     ));
 }

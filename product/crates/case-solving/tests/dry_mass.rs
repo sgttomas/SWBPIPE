@@ -171,6 +171,12 @@ fn metal_and_contents_use_their_own_walls_in_both_generators() {
             .collect();
         if allowance.is_none() {
             assert_eq!(warnings.len(), 2);
+            let effect = if mill > 0. {
+                "even a zero allowance switches metal mass to the nominal wall"
+            } else {
+                "entering zero leaves the mass unchanged"
+            };
+            assert!(warnings.iter().all(|d| d["message"].as_str().unwrap().contains(effect)));
             for (case, load) in [("weight", "self-weight"), ("seismic", "seismic")] {
                 assert!(warnings.iter().any(|d| d["severity"] == "warning"
                     && d["affected_refs"] == json!([case, "span", "corrosion_allowance"])
