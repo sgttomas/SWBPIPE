@@ -44,6 +44,16 @@ The controls with injected damage require the two original
 `support_law_gate_tests::table::round_two_` tests. The JSON identifies
 their original faults and checks the intact requests separately.
 
+For the first product solve of a W16 weak boundary, compare the original
+replay state and bytes across the two revisions. At B-1 translated and
+B-2 equality, report either change of weak choice in the product. Each
+entry must independently satisfy a complete permitted reading. This
+distinction applies only when the base product refused the input. Later
+product changes must preserve their product states. A-1 controls that
+now solve also check convergence, the imposed displacement or rotation
+and the response of a cantilever loaded at midspan. Agreement at the
+boundary gives no evidence of a strictly positive contact margin.
+
 ## One solve route at DEL-03-11
 
 Use the separate test build for the original pressure-free cases. A normal

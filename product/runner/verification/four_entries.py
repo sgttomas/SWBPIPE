@@ -36,6 +36,30 @@ def require_cases(label, entry, check, env):
     require(present == set(evidence), f"{label} missing case results {set(evidence) ^ present}")
 
 
+def seismic_weight(request, raw):
+    """The warning-only variants name at most ten generated loads with their members."""
+    model = request["model"]
+    case, = model["load_cases"]
+    key = case["id"]
+    sets = {c["id"] for c in model["condition_sets"] if "added_weight" in c}
+    pipes = [p["id"] for p in model["pipe_segments"] if p["condition_set_ref"] in sets]
+    named = [key]
+    for member in pipes[:10]:
+        named.extend((f"load:condition-added-weight:{len(key)}:{key}:{len(member)}:{member}", member))
+    admission, solved = json.loads(raw)
+    entered = "EQUIVALENT_STATIC_SEISMIC_WEIGHT_LOAD_ENTERED"
+    added = "EQUIVALENT_STATIC_SEISMIC_CONDITION_WEIGHT_ADDED"
+    reports = []
+    for findings in (sum(admission["Ok"], []), solved["Ok"]["diagnostics"]):
+        warnings = [d for d in findings if d["code"] in (entered, added)]
+        require(len(warnings) == 1 and warnings[0]["severity"] == "warning"
+                and warnings[0]["code"] == added and warnings[0]["affected_refs"] == named,
+                key + " missing or misattributed seismic weight warning")
+        reports.append(warnings[0])
+    require(reports[0] == reports[1], key + " inconsistent seismic admission and solve warning")
+    return dict(generated=len(pipes), named_members=pipes[:10], diagnostic=added)
+
+
 def verify_bytes(label, before, after):
     require(after is not None, label + " absent at head")
     replay.same(before, after, label + " admission or solve bytes")
@@ -78,6 +102,8 @@ def examine(pair, calls, builds, entries, transition):
                         label + " absent base refusal")
             try:
                 require_cases(label, entries[key], check, env)
+                if "seismic_component_weight" in entries[key]["packages"]:
+                    trial["modes"][mode]["weight_warning"] = seismic_weight(request, after)
                 if "difference" in entries[key]["kinds"]:
                     formed = form(row, env)
                     trial["modes"][mode]["formed"] = formed

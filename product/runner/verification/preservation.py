@@ -83,14 +83,32 @@ def observation(report, census):
     return groups, misses, unavailable
 
 
-def assess(before, after, census, *, transfer):
+def compare_states(previous, row, replayed):
+    """A newly admitted weak case has a first product state and an independently preserved replay state."""
+    key = group(row)
+    if previous["states"] == row["states"]:
+        return
+    proof = replayed.pop((row["request"], row["case"]), None)
+    require(proof and row["entry"] == "combinations" and row["reference"] == "w16_nonlinear_motion"
+            and not row["combination"] and previous["current_passed"] and row["current_passed"]
+            and previous["states"] == proof["replay"] and row["states"] == proof["product"]
+            and row["alternatives"] == proof["alternatives"], f"{key}: changed states")
+    states = [r["states"] for r in row["alternatives"] if not r["values"]]
+    require(len(states) == len(row["alternatives"]) == 2 and previous["states"] in states
+            and row["states"] in states, f"{key}: unrecognized weak reading")
+
+
+def assess(before, after, census, *, transfer, weak_boundaries=()):
     """For the initial move, even resolving an earlier discrepancy would change behaviour."""
     groups, misses, absent = observation(before, census)
     current, failures, missing = observation(after, census)
     require(groups.keys() == current.keys(), "comparison groups changed")
+    require(not (transfer and weak_boundaries), "no new input kinds during transfer")
+    replayed = index(weak_boundaries, lambda r: (r["request"], r["case"]))
     for key, row in current.items():
         previous = groups[key]
-        for field in ("obligation", "current_count", "states", "alternatives", "criteria", "retained_criteria"):
+        compare_states(previous, row, replayed)
+        for field in ("obligation", "current_count", "alternatives", "criteria", "retained_criteria"):
             require(previous[field] == row[field], f"{key}: changed {field}")
         require(previous.get("reference_assertion") == row.get("reference_assertion"), f"{key}: changed assertion")
         formed = supplied_cases(row)
@@ -100,6 +118,7 @@ def assess(before, after, census, *, transfer):
             require(previous["compared"] == row["compared"], f"{key}: changed criteria or expected values")
         if transfer and formed:
             require(previous["operands"] == row["operands"], f"{key}: changed signed operands at transfer")
+    require(not replayed, "unmatched replay state")
     require(absent == missing, "direct inputs, expectations or refusal reasons changed")
     require(attempts(before, absent) == attempts(after, missing), "different direct attempts")
     if transfer:
