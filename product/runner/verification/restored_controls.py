@@ -1,7 +1,7 @@
 """Check the physical answers of old refusal controls on newly solved inputs."""
 import math
 
-from product.reference.archive import inventory
+from product.reference.archive import identity, inventory
 from product.reference.raw.sources import MODES
 from product.reference.translator import translate
 from .condition_trials import solved
@@ -42,6 +42,33 @@ def response(item, case, reference, rows, states=None):
     choices, observed = states or ([{}], {})
     return compare(dict(address, values=expected, readings=[dict(states=s, values=[]) for s in choices]),
                    dict(address, solved=True, states=observed, values=actual))
+
+
+def intact_law(request, original, mode, env):
+    """Measure the uncorrupted control at the original entry, including its dense calls."""
+    doc = check.canonical(original)
+    name, source = check.motion_docs()[doc["model"]["project"]["id"]]
+    require(doc == check.canonical(request), name + " original law control changed")
+    record = check.reference(check.NL)["requests"][name]
+    cases = []
+    for case in doc["model"]["load_cases"]:
+        key = case["id"]
+        require(check.motion_case(source, key) == check.motion_case(doc, key), key + " wrong law input")
+        reference = record["cases"][key]
+        require(not reference["weak_states"], key + " unexpected state alternatives")
+        state = check.unique(reference["strict_states"], key)
+        observed = check.Output(env, key, False)
+        values = []
+        for node, bounds in state["displacements"].items():
+            for dof, bound in zip(check.DOFS, bounds, strict=True):
+                values.append(check.motion_point(node, dof, bound))
+        for support, signed in state["signed"].items():
+            for axis, bound in zip(check.PARTS, signed["components"], strict=True):
+                values.append(check.support_point(support, axis, bound))
+        rows = [(label, unit, expected, read(observed)) for label, unit, expected, read, _ in values]
+        require(state["signed"] and state["displacements"], key + " empty support control")
+        cases.append(response({"id": identity(request)}, key, check.NL, rows, ([state["states"]], observed.states)))
+    return dict(input=identity(original), request=identity(request), mode=mode, cases=cases)
 
 
 def boundary(item, env, case):
