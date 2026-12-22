@@ -1,0 +1,70 @@
+# Rack measurements on macOS
+
+Use the repository's check prerequisites, full Git history, the macOS SDK and a
+coordinated window slot. Run from the repository root. Use new directories
+outside the checkout for each build and each set of observations. The commands
+write evidence there for the pull request. Keep these directories out of Git.
+
+```sh
+runner=product/checks/performance/perf.mjs
+node product/checks/performance/controls.mjs
+node "$runner" build "$build"
+node "$runner" rehearse "$build" "$trial"
+node "$runner" exercise "$build" "$audit"
+node "$runner" calibrate "$build" "$baseline"
+node "$runner" regress "$build" "$candidate" "$baseline/result.json"
+```
+
+The controls use a stand-in, no screen and no saved product observations. They
+also check the runner's sources, history and repository scans. The stand-in
+selection exercises each file separately and challenges missing and duplicate
+registrations. To check the actual committed `rack-performance` registration,
+run `python3 -B -m product.checks.performance.selection_trials`. This fails if
+the registration is absent. It derives the parts from the product structure,
+the panel files from the shell and the rack inputs from its generator.
+
+The build uses the committed product and a private release target with the native test hook.
+Only the disposable shell copy observes submissions at the renderer's existing
+completion callback. A rehearsal is a single development launch for diagnosing
+the path. The exercise also drives the turn and full results audit without
+capturing images. Both accept edits to the driver and confer no measurement
+credit.
+
+Calibration and regression each open a new private installation per run. Use
+the agreed development machine and the same calibration across changes. The
+baseline is five no-change runs. Keep its measured samples and thresholds with
+the regression and include them in the pull request. The check compares the
+candidate medians against the baseline medians plus each baseline range.
+The zero-range increments are one millisecond (the elapsed time rounded up
+to whole milliseconds) and one byte (the physical footprint counter).
+Report the separate service-inclusive peak too. A refusal, missing worker,
+failed case, wrong model or incomplete observation is a failed run.
+
+Only at the agreed phase-3 trial on the 16 GB M3 MacBook Air, with window
+recording access already granted, run the following command.
+
+```sh
+node "$runner" probe "$build" "$probe"
+```
+
+The operator keeps the window visible, unobscured and unchanged. The probe
+times the Solve click through the first painted results table and result
+colour key for the fresh job. It checks the other cases and quantities after
+the timed work. Each run compares the solved quantity inventory to the
+applicable kinds and exclusions for all three cases. The full audit checks
+every published ordinal in stored and SI projections against the drawing
+arrays. It selects each unit, component, axis, section and station separately,
+including aggregate choices where available. The case witnesses record the
+displayed source, value and state. Model inputs with no case use the native
+page filtered by the unstated basis, and keep the bend member location.
+A missing control or a mismatched drawing fails the audit. The render sequence,
+time, pointer trajectory and camera matrix accompany each redraw. The
+window-server crops verify rotation separately. Retain the images with their
+timestamps, including any failed turn.
+
+For each launch, keep the window report, concurrent process samples, launch
+outcome and measurement summary. Keep the top-level result with them. The
+sampler uses macOS physical footprint counters and distinguishes OS services
+from descendants. A sampled excess establishes a miss. Polling can miss a
+short life or an exit peak, so an observed sum alone cannot establish an
+upper bound. Report an inconclusive outcome and any miss to the integrator.
