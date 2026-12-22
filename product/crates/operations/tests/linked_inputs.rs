@@ -473,3 +473,109 @@ fn equal_inputs_retain_pending_source_notes_and_request_undo_respects_scope() {
         assert_eq!(history.model().stored(), before);
     });
 }
+
+#[test]
+fn a_bulk_radius_edit_preserves_supplied_bend_geometry_without_realizing_a_marker() {
+    trial(|t| {
+        let mut data = json!(t.model().records());
+        let source = data["project"]["source"].clone();
+        let field = |value: Value| json!({"entered":{"source":source,"value":value}});
+        let rows = data["records"].as_array_mut().unwrap();
+        for (id, chord, angle, radius) in [
+            ("half", 24., 180., q(12., "in")),
+            ("sixth", 12., 60., q(1., "ft")),
+        ] {
+            let node = format!("to-{id}");
+            rows.push(json!({"id":node,"kind":"node","source":source,"fields":{
+                "x":field(q(chord,"in")),"y":field(q(0.,"m")),"z":field(q(0.,"m"))}}));
+            rows.push(json!({"id":id,"kind":"bend","source":source,"fields":{
+                "from_node":field(json!("origin")),"to_node":field(json!(node)),
+                "geometry_source":field(json!("Invented geometry")),"angle":field(q(angle,"deg")),
+                "radius":field(radius)}}));
+        }
+        let start = Model::open(&data.to_string()).unwrap();
+        let mut history = History::new(Editor::new(t.operations, start.clone(), ()).unwrap());
+        let radius = |id, value| fields("bend", id, json!({"radius":value}));
+        let first = radius("half", q(304.8, "mm"));
+        let second = radius("sixth", q(304.8, "mm"));
+        for bad in [
+            q(-1., "m"),
+            q(0., "mm"),
+            q(1e-322, "mm"),
+            q(12., "N"),
+            q(11., "in"),
+            q(1., "in"),
+        ] {
+            let wire = json!([first, radius("sixth", bad)]).to_string();
+            assert!(history.apply(t.actor, "bad", &wire).is_err());
+            assert_eq!(history.model().stored(), start.stored());
+        }
+        for bad in [
+            fields(
+                "bend",
+                "sixth",
+                json!({"radius":q(12.,"in"),"angle":q(60.,"deg")}),
+            ),
+            fields(
+                "bend",
+                "sixth",
+                json!({"radius":q(12.,"in"),"modifier_source":"claimed"}),
+            ),
+            remove("bend", "sixth", "radius"),
+        ] {
+            assert!(history.apply(t.actor, "bad", &bad.to_string()).is_err());
+        }
+        let mut insert = t.example("insert_component_symbol");
+        for key in [
+            "modifier_source",
+            "flexibility_in_plane",
+            "flexibility_out_of_plane",
+        ] {
+            insert["arguments"]["values"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+        }
+        t.reject(insert);
+        assert_eq!(history.steps().count(), 0);
+        let wire = json!([first, second]).to_string();
+        let preview = history.check(t.actor, "replace", &wire).unwrap();
+        assert_eq!(history.model().stored(), start.stored());
+        assert_eq!(history.apply(t.actor, "replace", &wire).unwrap(), preview);
+        assert_eq!(history.steps().count(), 1);
+        for id in ["half", "sixth"] {
+            let mut restored = history.model().get(id).unwrap().clone();
+            let quantity = restored.quantity("radius").unwrap();
+            assert_eq!((quantity.value, quantity.unit.as_str()), (304.8, "mm"));
+            let prior = start.get(id).unwrap();
+            restored
+                .fields
+                .insert("radius".into(), prior.fields["radius"].clone());
+            assert_eq!(&restored, prior);
+        }
+        let changed = history.model().stored().to_owned();
+        history.travel(t.actor, "one", Travel::Undo).unwrap();
+        assert_eq!(history.model().stored(), start.stored());
+        history.travel(t.actor, "again", Travel::Redo).unwrap();
+        assert_eq!(history.model().stored(), changed);
+        for key in ["flexibility_in_plane", "flexibility_out_of_plane"] {
+            let mut partial = data.clone();
+            partial["records"]
+                .as_array_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap()["fields"][key] = field(q(1.2, "1"));
+            let mut editor =
+                Editor::new(t.operations, Model::open(&partial.to_string()).unwrap(), ()).unwrap();
+            assert!(editor
+                .apply(t.actor, "partial", &second.to_string())
+                .is_err());
+        }
+        data["records"].as_array_mut().unwrap().push(json!({"id":"along","kind":"intensification","source":source,"fields":{
+            "element":field(json!("sixth")),"place":field(json!("along")),"distance":field(q(13.,"in"))}}));
+        let mut editor =
+            Editor::new(t.operations, Model::open(&data.to_string()).unwrap(), ()).unwrap();
+        let refusal = editor.apply(t.actor, "station", &wire).unwrap_err();
+        assert!(refusal.contains("beyond the end"), "{refusal}");
+    });
+}
