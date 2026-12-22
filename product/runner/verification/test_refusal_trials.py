@@ -133,7 +133,14 @@ class RefusalTrials(TestCase):
 class CapturedControls(TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.calls = {(identity(c["input"])[:12], c["mode"]): c for c, _ in trials.controls()}
+        cls.calls, cls.damaged = {}, {}
+        for call, _ in trials.controls():
+            key = identity(call["input"])
+            cls.calls[key[:12], call["mode"]] = call
+            blocking = call["outcome"].get("blocking", [])
+            if any(code == "NONLINEAR_SUPPORT_LAW_UNMET" for code, _ in blocking):
+                group = (key, call["entry"], call["mode"])
+                cls.damaged.setdefault(group, []).append(blocking)
 
     def test_veto_reversal_needs_both_exact_operands(self):
         call = self.calls["4898686603fb", "SparseInteractive"]
@@ -172,6 +179,18 @@ class CapturedControls(TestCase):
         self.assertIn("intact", trials.check_control(call, solved, "intact", base=False))
         with self.assertRaisesRegex(ValueError, "intact"):
             trials.check_control(call, response("NONLINEAR_SUPPORT_LAW_UNMET"), "intact", base=False)
+
+    def test_116_faults_cannot_be_redistributed_between_inputs_or_modes(self):
+        directory = REFERENCE / "validation/references/w16_nonlinear_motion/requests"
+        groups = {key: dict(original_faults=faults.copy()) for key, faults in self.damaged.items()}
+        trials.check_fault_inputs(directory, groups)
+        dense, sparse, b1, b3 = sorted(groups.values(), key=lambda v: len(v["original_faults"]))
+        self.assertEqual([len(item["original_faults"]) for item in (dense, sparse, b1, b3)], [1, 1, 49, 65])
+        for left, right in [(b1, b3), (dense, sparse)]:
+            left["original_faults"].append(right["original_faults"].pop())
+            with self.assertRaisesRegex(ValueError, "support-law fault"):
+                trials.check_fault_inputs(directory, groups)
+            right["original_faults"].append(left["original_faults"].pop())
 
     def test_only_ordinary_support_primitive_can_be_restored(self):
         for key in ("302993e85751", "a947ce3d0219"):

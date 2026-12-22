@@ -2,7 +2,7 @@
 //! `--features support-law-probe` (no dev-dependency enables it):
 //!
 //! ```text
-//! cargo test --manifest-path core/product_physics/Cargo.toml --features support-law-probe --test support_law_probe
+//! cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --features support-law-probe --test support_law_probe
 //! ```
 //!
 //! `support_law_probe::with_alteration(alter, || solve)` runs a document solve with
@@ -25,14 +25,19 @@
 //! its support vector), and the node total the reaction vector carries. An
 //! alteration that is to show a law of the support's own force alters every one
 //! of them (`set_force` below); one row altered alone is refused first because
-//! the rows disagree (`ForceRowsDisagree`, the third test). A reviewer writes
+//! the rows disagree (`ForceRowsDisagree`). A reviewer writes
 //! their own cases in a file like this one, outside the product's sources: a
 //! cancelling free row is a long inclined member under a tiny load with an open
-//! gap at its tip (the second test below), judged on both sides of its row's bound.
+//! gap at its tip, judged on both sides of its row's bound.
 #![cfg(feature = "support-law-probe")]
-use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode};
+use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode, ResultMetadata};
 use serde_json::{json, Value};
-use support_law_probe::ResultItem;
+use support_law_probe::{ResultItem, Source};
+
+#[path = "common/support_law_faults.rs"]
+mod faults;
+#[path = "common/original_support_inputs.rs"]
+mod original_support_inputs;
 
 /// Publishes `value` as the support's force in every row that states it: its final
 /// reaction row and each of its action components named `component`.

@@ -8,10 +8,13 @@
 //! product path that publishes a broken row, so they keep working after the
 //! shared-DOF repair. The second kind, main's own shared-DOF rows, is in
 //! `tests/support_law_gate.rs`.
-use crate::support_law_gate::{ALTERATION, RECORD};
-use crate::{run_linear_static_preview_value_with_mode, PreviewSolverMode, ResultItem};
+use crate::support_law_gate::{Source, ALTERATION, RECORD};
+use crate::{run_linear_static_preview_value_with_mode, PreviewSolverMode, ResultItem, ResultMetadata};
 use open_pipe_stress_result_export::support_law::{Law, CODE};
 use serde_json::{json, Value};
+
+#[path = "../tests/common/support_law_faults.rs"]
+mod faults;
 
 const MODES: [PreviewSolverMode; 2] = [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny];
 const PROV: &str = "support_law_gate_test_invented";
@@ -610,65 +613,10 @@ fn a_confirmed_case_is_judged_against_the_totals_its_rows_are_published_from() {
 /// relative row in a moved-ground case on each route.
 mod table {
     use super::*;
-    use crate::support_law_gate::{GateCall, Source, INPUT_HELD_STATE};
-    use crate::ResultMetadata;
+    use crate::support_law_gate::{GateCall, INPUT_HELD_STATE};
+    use faults::{apply, Fault, FAULTS};
     use open_pipe_stress_result_export::support_law::{Fact, Need, FACTS};
     use std::collections::HashSet;
-
-    #[derive(Debug, Clone, Copy, PartialEq)]
-    enum Fault {
-        Absent,
-        Value(f64),
-        Twice,
-    }
-    const FAULTS: [Fault; 5] = [Fault::Absent, Fault::Value(f64::NAN), Fault::Value(f64::INFINITY), Fault::Value(f64::NEG_INFINITY), Fault::Twice];
-
-    /// Applies `fault` to what `source` reads; `false` where it cannot apply (a
-    /// reaction vector entry cannot repeat). A value fault on a fact with no row
-    /// (an optional input) publishes one.
-    fn apply(source: &Source, fault: Fault, rows: &mut Vec<ResultItem>, reactions: &mut Vec<f64>) -> bool {
-        match source {
-            Source::Reaction(global) => match fault {
-                Fault::Absent => {
-                    reactions.truncate(*global);
-                    true
-                }
-                Fault::Value(v) => {
-                    reactions[*global] = v;
-                    true
-                }
-                Fault::Twice => false,
-            },
-            Source::Rows { kinds, entity, component } => {
-                let matches = |r: &ResultItem| kinds.contains(&r.kind.as_str()) && &r.entity_ref == entity && component.is_none_or(|c| r.metadata.as_ref().is_some_and(|m| m.component == c));
-                match fault {
-                    Fault::Absent => rows.retain(|r| !matches(r)),
-                    Fault::Value(v) => {
-                        if rows.iter().any(|r| matches(r)) {
-                            rows.iter_mut().filter(|r| matches(r)).for_each(|r| r.value = v);
-                        } else {
-                            rows.push(ResultItem {
-                                component_body: None,
-                                id: format!("table:{}:{entity}", kinds[0]),
-                                kind: kinds[0].to_string(),
-                                value: v,
-                                unit: String::new(),
-                                entity_ref: entity.clone(),
-                                basis_ref: None,
-                                source_result_refs: Vec::new(),
-                                metadata: component.map(|c| ResultMetadata { component: c.to_string(), coordinate_system: "global".into(), location: "node".into(), basis: "table".into(), sign_convention: "support on pipe".into() }),
-                            });
-                        }
-                    }
-                    Fault::Twice => match rows.iter().find(|r| matches(r)).cloned() {
-                        Some(row) => rows.push(row),
-                        None => return false,
-                    },
-                }
-                true
-            }
-        }
-    }
 
     /// Solves with `alter` on the gate call of `case` (held or not) only.
     fn solve_altering(doc: &Value, mode: PreviewSolverMode, case: &str, held: bool, alter: impl Fn(&mut Vec<ResultItem>, &mut Vec<f64>) + 'static) -> Vec<GateCall> {
@@ -759,11 +707,7 @@ mod table {
                     if let (Some(law), Source::Rows { .. }) = (restates, source) {
                         let src = source.clone();
                         let altered = solve_altering(&doc, mode, &call.case, call.held, move |rows, _| {
-                            if let Source::Rows { kinds, entity, component } = &src {
-                                for r in rows.iter_mut().filter(|r| kinds.contains(&r.kind.as_str()) && &r.entity_ref == entity && component.is_none_or(|c| r.metadata.as_ref().is_some_and(|m| m.component == c))) {
-                                    r.value += r.value.abs() + 1.0;
-                                }
-                            }
+                            faults::disagree(&src, rows);
                         });
                         let named = altered.iter().find(|c| c.case == call.case && c.held == call.held).is_some_and(|c| c.laws.contains(law));
                         assert!(named, "{name} [{}] {support} {fact:?} disagreeing via {source:?}: {:?}", call.case, altered);

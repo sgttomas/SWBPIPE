@@ -40,9 +40,21 @@ scored. The test subtraction gives no credit for product subtraction.
 The historical held derivation and standing are checked in the separate
 replay build through DEL-03-02’s measurement. Original direct contact and
 frame trials retain their replay checks alongside product comparisons.
-The controls with injected damage require the two original
-`support_law_gate_tests::table::round_two_` tests. The JSON identifies
-their original faults and checks the intact requests separately.
+The JSON identifies the 116 original support-law faults by input and
+mode and checks the intact requests separately. Repeat the original
+table tests and run the opt-in probe on the product route from the
+project root with ordinary Rust flags.
+
+```sh
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --lib support_law_gate_tests::table::round_two_
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --features support-law-probe --test support_law_probe
+```
+
+The probe uses the captured W16 inputs without adding a pressure
+contract. It checks 49 faults on B1 and 65 on B3 in dense mode and
+one altered normal on C7 in each mode. Each must produce the named
+blocking diagnostic and no result rows. The probe feature stays off
+in ordinary builds.
 
 For the first product solve of a W16 weak boundary, compare the original
 replay state and bytes across the two revisions. At B-1 translated and

@@ -430,6 +430,25 @@ def check_control(call, result, label, *, base):
     return reason
 
 
+def check_fault_inputs(directory, primary):
+    """Bind the W16 probe fixtures to the original value calls, by input and mode."""
+    def captured(name, case=None):
+        doc = json.loads((directory / (name + ".json")).read_bytes())
+        model = doc["model"]
+        require(model["schema_version"] == "0.8.0" and "pressure_contract" not in model, name)
+        model["schema_version"] = "0.9.0"
+        if case:
+            model["load_cases"] = [c for c in model["load_cases"] if c["id"] == case]
+        return identity(doc)
+
+    c7 = captured("c7")
+    expected = {(captured("b1", "load:ACTIVE"), "value", "DenseScrutiny"): 49,
+                (captured("b3", "load:STICK"), "value", "DenseScrutiny"): 65,
+                (c7, "value", "DenseScrutiny"): 1, (c7, "value", "SparseInteractive"): 1}
+    counts = {key: len(row["original_faults"]) for key, row in primary.items() if "original_faults" in row}
+    require(counts == expected, f"changed support-law fault inputs or modes: {counts}")
+
+
 def run_controls(tool, base):
     """Preserve the original entry, variant and mode, including refusals before typed capture."""
     entries = {}
@@ -459,8 +478,7 @@ def run_controls(tool, base):
             "changed four-kind refusal controls")
     outside = [row for row in entries.values() if not row["kinds"]]
     require(len(outside) == 6 and len({row["input"] for row in outside}) == 4, "missing duplicate control")
-    require(sum(len(row.get("original_faults", [])) for row in primary.values()) == 116,
-            "missing support-law fault")
+    check_fault_inputs(tool.root / "product/reference/validation/references/w16_nonlinear_motion/requests", primary)
     if not base:
         solved = Counter(row["assignment"] for row in primary.values() if row["solved"])
         require(solved == {"lifted": 12, "A-1": 3, "intact input of injected law failure": 4},
