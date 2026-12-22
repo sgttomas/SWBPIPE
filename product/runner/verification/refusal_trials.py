@@ -501,4 +501,4 @@ def check(tool, *, base=False):
             "refusal case population changed")
     controls, outside = run_controls(tool, base)
     return dict(references=references, cases=cases, controls=controls, not_held=REMOVED,
-                outside_duplicates=outside, pending_standing=[], ac_013="base" if base else "met")
+                outside_duplicates=outside)

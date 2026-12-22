@@ -20,6 +20,26 @@ def envelope():
 
 
 class FourKinds(unittest.TestCase):
+    def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
+        solved = dict(solved=True, request="test", mode="DenseScrutiny", exact_cases=["A"], assignment="lifted")
+        one = dict(case="A", reference="loads", values=1)
+        results = dict(test=dict(dense_scrutiny=one))
+        check = four_kinds.checked_reversals
+        self.assertEqual(check([solved], results, {}), 1)
+        for changed in (dict(solved, mode="SparseInteractive"), dict(solved, exact_cases=["A", "B"]),
+                        dict(solved, solved=False), dict(solved, request="other")):
+            with self.assertRaisesRegex(ValueError, "independent"):
+                check([changed], results, {})
+        intact = dict(solved, assignment="intact input of injected law failure", original_faults=["damaged"])
+        row = dict(case="A", reference=four_kinds.NL, combination=False, current_count=1, current_passed=True)
+        replay = dict(test=dict(modes={"dense_scrutiny": {}}, comparisons=[row]))
+        self.assertEqual(check([intact], {}, replay), 1)
+        row["current_passed"] = False
+        with self.assertRaisesRegex(ValueError, "independent case"):
+            check([intact], {}, replay)
+        with self.assertRaisesRegex(ValueError, "support-law control"):
+            check([dict(intact, original_faults=[])], {}, replay)
+
     def test_one_byte_loss_or_omission_names_the_model(self):
         raw = encode(envelope())
         four_entries.verify_bytes("request", raw, raw)

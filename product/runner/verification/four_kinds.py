@@ -8,6 +8,7 @@ import tempfile
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
 from product.reference.archive import encode, inventory
+from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
 from . import restored_controls, route_bindings
 from .expected.combination.check import NL, Output
@@ -118,6 +119,31 @@ def weak_boundaries(tools, trials, before, after):
     return observations
 
 
+def checked_reversals(controls, lifted, trials):
+    """Require an independent reading for each valid case behind a former refusal."""
+    remaining = {(key, mode) for key, modes in lifted.items() for mode in modes}
+    checked = 0
+    for control in controls:
+        if not control["solved"]:
+            continue
+        key, mode = control["request"], MODES[control["mode"]]
+        cases = control["exact_cases"]
+        if control["assignment"] == "intact input of injected law failure":
+            trial = trials[key]
+            require(control["original_faults"] and mode in trial["modes"], key + " missing support-law control")
+            verified = [c["case"] for c in trial["comparisons"] if c["reference"] == NL and
+                        c["current_passed"] and c["current_count"] and not c["combination"]]
+        else:
+            require((key, mode) in remaining, f"{key} {mode} missing independent control")
+            remaining.remove((key, mode))
+            result = lifted[key][mode]
+            verified = [c["case"] for c in result.get("operands", [result]) if c["values"] and c["reference"]]
+        require(cases and sorted(cases) == sorted(verified), f"{key} {mode} missing independent case")
+        checked += 1
+    require(not remaining, f"unmatched independent controls {remaining}")
+    return checked
+
+
 def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     results = work["trials"].result()
     trials = results["requests"]
@@ -129,6 +155,7 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
                    engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
                    misses=[dict(before=previous.get(k), after=current.get(k)) for k in sorted(previous.keys() | current.keys())])
+    results["checked_reversals"] = checked_reversals(right["refusals"]["controls"], right["lifted"], trials)
     if path:
         with path.open("x") as out:
             json.dump(results, out, allow_nan=False, indent=2, default=str)
@@ -142,11 +169,11 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(len(formed) == 29 and sum(d["held"] for d in formed) == 2
             and sum(d["expected_values"] for d in formed) == 24, "incomplete differences")
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
-    require(not right["refusals"]["pending_standing"], "unassigned refusal")
+    require(results["checked_reversals"] == 19, "missing control comparisons")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
     return dict(weak_boundaries=weak, models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
                 no_expected_value=len(results["no_expected_value"]), differences=len(formed),
-                controls=right["refusals"]["ac_013"], pending_standing=right["refusals"]["pending_standing"])
+                checked_reversals=results["checked_reversals"], controls=len(right["refusals"]["controls"]))
 
 
 def main():
