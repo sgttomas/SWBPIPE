@@ -53,7 +53,8 @@ def instrument(product):
                 std::fs::write(path.with_extension("diagnostics"), event.to_string()).unwrap();
             }""")
     # Why: IPC text loses the pre-serialization binary64 representation.
-    SCENE.after(product / "app/src/services/read_view_array.rs", "let data = table.view_array(&basis, kind)?;", """
+    publish = "let mut array = crate::wire::value(data);"
+    SCENE.replace(product / "app/src/services/read_view_array.rs", publish, """
             {
                 use std::io::Write;
                 let target = std::path::PathBuf::from(std::env::var_os("SWBPIPE_NATIVE_SMOKE_REPORT").unwrap())
@@ -65,7 +66,8 @@ def instrument(product):
                 )).collect();
                 let event = serde_json::json!({"current": current, "kind": kind, "array": &data, "bits": bits});
                 writeln!(stream, "{event}").unwrap();
-            }""")
+            }
+            """ + publish)
     SCENE.after(product / "window/view3d/src/display.ts", "const colours = overlays.colours;", """
     const movement = overlays.deformation;
     Object.assign(r.renderer.domElement, {drawingDeformation:movement && {
