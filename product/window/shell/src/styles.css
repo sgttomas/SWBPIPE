@@ -74,6 +74,7 @@ nav { position: relative; flex: 1; }
   background: var(--surface-raised);
 }
 .panel-picker button { text-align: start; }
+nav .inspect-selection { color: var(--accent-text); }
 button, input, textarea {
   border-radius: var(--radius-control);
   background: var(--surface-panel);

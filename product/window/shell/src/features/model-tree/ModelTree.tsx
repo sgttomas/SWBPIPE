@@ -77,4 +77,4 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
   </div>;
 }
 
-export default {...registration,content:ModelTree} satisfies Panel;
+export default {...registration,content:ModelTree,selectionAction:"Inspect selection"} satisfies Panel;

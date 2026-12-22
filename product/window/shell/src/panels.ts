@@ -35,6 +35,7 @@ export type Panel = Readonly<{
   directCommands?: ReadonlyMap<string, DirectCommand>;
   reveal?: (before: Snapshot, after: Snapshot) => boolean;
   solveAction?: (session: Session) => string | undefined;
+  selectionAction?: string;
 }>;
 
 export function panels(additions: readonly Panel[]) {

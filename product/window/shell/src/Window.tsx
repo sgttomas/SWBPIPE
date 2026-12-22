@@ -98,6 +98,7 @@ export function Window({ session, additions, surfaces }: {
       before = after;
     });
   }, [registry, session]);
+  const inspectors = [...registry.values()].filter(panel => panel.selectionAction);
   const viewport = surfaces?.viewport;
   const table = surfaces?.table;
   const props = { geometry: snapshot.view?.geometry, menu: setMenu };
@@ -115,6 +116,10 @@ export function Window({ session, additions, surfaces }: {
         <button type="button" aria-label="Panels" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
           Panels <span aria-hidden="true">⌄</span>
         </button>
+        {navigation.selected && inspectors.filter(panel => panel.id !== active?.id).map(panel =>
+          <button className="inspect-selection" key={panel.id} type="button"
+            title={panel.title + " · " + navigation.selected!.id}
+            onClick={() => open(panel)}>{panel.selectionAction}</button>)}
         {choosing && <div className="panel-picker">
           {[...registry.values()].map(panel => <button type="button" key={panel.id} aria-pressed={panel.id === active?.id}
             title={panel.example} onClick={() => open(panel === active ? undefined : panel)}>{panel.title}</button>)}
@@ -157,6 +162,10 @@ export function Window({ session, additions, surfaces }: {
       {shown?.updated && <span role="status">{shown.updated} updated</span>}
     </footer>
     {menu && <EntityContextMenu target={menu.key} env={{ entries: () => menu.entries }} request={menu.request}
+      leading={inspectors.map(panel => ({
+        kind: "command", id: "inspect-" + panel.id, label: panel.title + " · " + menu.key.id,
+        run: () => {navigation.select(menu.key); open(panel);},
+      }))}
       onClose={() => setMenu(undefined)} />}
   </main>;
 }
