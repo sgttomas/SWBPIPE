@@ -14,6 +14,13 @@ test("file bytes stay with the line, valve and support and cannot supply or over
     assert.equal(attribute.getAttribute("aria-readonly"),"true");
     assert.equal(attribute.textContent,values[index]);
     assert.equal(attribute.dataset.attributeId,"a"+index);
+    const details=screen.getByRole("region",{name:"Record details"});
+    const fields=[...details.querySelectorAll<HTMLElement>("[data-field]")];
+    assert.ok(fields.some(field=>field.dataset.field!=="name"));
+    for (const field of fields) {
+      assert.equal(field.querySelector(".record-value")?.textContent,
+        field.dataset.field==="name" ? "Label" : "Not entered",field.dataset.field);
+    }
     fireEvent.keyDown(attribute,{key:"a"});
     fireEvent.paste(attribute,{clipboardData:{getData:()=>"changed"}});
     assert.equal(attribute.textContent,values[index]);
