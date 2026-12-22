@@ -1,20 +1,25 @@
 import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
 import { service } from "../../test/session.js";
-import type { Location } from "../workspace/modelSelection.js";
+import { useModelSelection, type Location } from "../workspace/modelSelection.js";
 
-example("a linked reading follows display units without changing its ordinal or displaying CSV quoting",async()=>{
+async function linkedTable(current=true) {
   const detail={...row(7),cells:row(7).cells.map((v,i)=>i===3?"'-station":v)};
   const {props}=await client((_,args)=>{
-    if (args.units!=="si") return page({rows:[detail]});
-    const si=page({rows:[{...detail,cells:detail.cells.map((v,i)=>i===6?"-0.00237505":i===7?"m":v)}]});
+    if (args.units!=="si") return page({current,rows:[detail]});
+    const si=page({current,rows:[{...detail,cells:detail.cells.map((v,i)=>i===6?"-0.00237505":i===7?"m":v)}]});
     return {...si,columns:si.columns.map(([key,label])=>[key==="unit"?"si_unit":key,label])};
   });
   const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
     send:async (name:string,text:string)=>name==="read_view_array"?
-      {identity,current:true,place:"node",quantity:"Displacement Y",entries:[{
+      {identity,current,place:"node",quantity:"Displacement Y",entries:[{
         ordinal:7,row:{id:"row-7",kind:detail.cells[9],entity_ref:"N-7",basis_ref:{ref_type:"load_case",ref_id:"A"}},
       }]}:props.session.send(name,text)};
+  return {props,session};
+}
+
+example("a linked reading follows display units without changing its ordinal or displaying CSV quoting",async()=>{
+  const {props,session}=await linkedTable();
   const links:(Location|undefined)[]=[];
   render(<ResultsPanel {...props} session={session} onLocateResult={value=>links.push(value)}/>);
   fireEvent.click(within(await ready()).getAllByRole("row")[1]);
@@ -26,6 +31,49 @@ example("a linked reading follows display units without changing its ordinal or 
     assert.equal(screen.getByLabelText("Shown value").textContent,expected);
     assert.deepEqual(links.at(-1)?.key,{kind:"node",id:"N-7"});
   }
+});
+
+for (const current of [true,false]) {
+  example("changing units after returning from a "+(current?"current":"past")+" reading keeps the model open",async()=>{
+    const {props,session}=await linkedTable(current);
+    const snapshot={...props.snapshot,view:{...props.snapshot.view!,revision:current?2:3},
+      runs:props.snapshot.runs.map(run=>({...run,outcome:{...run.outcome!,current}}))};
+    const live={...session,snapshot:()=>snapshot};
+    function Window() {
+      const nav=useModelSelection(live,snapshot);
+      return <>
+        <button onClick={nav.returnToModel}>Return to model</button>
+        <output aria-label="Drawing">{nav.request?.reading?.value ?? "model"}</output>
+        <ResultsPanel {...props} session={live} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+      </>;
+    }
+    render(<Window/>);
+    fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+    const drawing=()=>screen.getByLabelText("Drawing").textContent;
+    await waitFor(()=>assert.equal(drawing(),"-2.37505 mm"));
+    fireEvent.click(screen.getByRole("button",{name:"Return to model"}));
+    assert.equal(drawing(),"model");
+    fireEvent.change(screen.getByLabelText("Display units"),{target:{value:"si"}});
+    await waitFor(()=>assert.equal(screen.getByLabelText("Shown value").textContent,"-0.00237505 m"));
+    assert.equal(drawing(),"model");
+  });
+}
+
+example("a record outside the page never marks the first result, even after a new page request",async()=>{
+  const {props}=await linkedTable();
+  const other={kind:"pipe",id:"off-page"};
+  const ui=render(<ResultsPanel {...props} selected={other}/>);
+  const marks=async()=>within(await ready()).queryAllByRole("row",{selected:true}).length;
+  assert.equal(await marks(),0);
+  ui.rerender(<ResultsPanel {...props} selected={{kind:"node",id:"N-7"}}/>);
+  assert.equal(await marks(),1);
+  ui.rerender(<ResultsPanel {...props} selected={other}/>);
+  assert.equal(await marks(),0);
+  fireEvent.change(screen.getByLabelText("Display units"),{target:{value:"si"}});
+  assert.equal(await marks(),0);
+  assert.match((await ready()).textContent!,/-0.00237505/);
+  fireEvent.click(screen.getByRole("button",{name:"Sort by Entity"}));
+  assert.equal(await marks(),0);
 });
 
 example("changing or clearing an external selection leaves no unrelated row marked",async()=>{

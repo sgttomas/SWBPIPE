@@ -159,9 +159,9 @@ export async function checkNavigation(work, run, runner, schema) {
     assert.match(mark.labels[0][1],/clamp · node n0Fy 530\.000 N$/);
   }
   assert.deepEqual(linked["another-case"].navigation.cases,["Select load case out"]);
-  for(const id of ["load-from-case","load-at-drawing"]) {
-    assert.deepEqual(linked[id].navigation.cases,["Select out-force in out"]);
-  }
+  assert.deepEqual(linked["load-from-case"].navigation.cases,["Select out-force in out"]);
+  assert.deepEqual(linked["load-at-drawing"].navigation.cases,["Select back-moment in back"]);
+  assert.deepEqual(linked["leave-load-in-drawing"].navigation.cases,[]);
   const pair=pairs();
   await observe(pair,pair.targets);
   console.log("Checked the browser inventory, retained fields, native history and shared locations in the installed window");

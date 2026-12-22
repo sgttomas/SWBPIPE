@@ -75,7 +75,10 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
     const view = session.snapshot().view;
     choose(key, view && hasDrawingPlace(view.geometry, key) ? {key} : undefined);
   }, [choose, session]);
-  const locate = useCallback((location: Location | undefined) => {
+  const request = earlier ?? liveRequest;
+  const locate = useCallback((location: Location | undefined, refreshOf?: Location) => {
+    // Why: Changing units can refresh an open label but must never reopen a dismissed reading.
+    if (refreshOf && refreshOf !== request) return;
     const current = session.snapshot();
     if (!current.view || current.openedAt !== snapshot.openedAt) return;
     if (location?.source && location.source.revision !== current.view.revision) {
@@ -85,10 +88,10 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
       inspect(undefined);
       if (!earlier) publish(null);
     }
-  }, [choose, document, earlier, publish, session, snapshot.openedAt]);
+  }, [choose, document, earlier, publish, request, session, snapshot.openedAt]);
   const returnToModel = useCallback(() => {
     inspect(undefined);
     if (active?.locate) choose(active.key);
   }, [active, choose]);
-  return {document, selected: active?.key, pick, select, locate, returnToModel, request: earlier ?? liveRequest};
+  return {document, selected: active?.key, pick, select, locate, returnToModel, request};
 }

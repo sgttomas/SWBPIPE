@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PanelProps } from "../../panels.js";
+import type { Location } from "../workspace/modelSelection.js";
 import { locateResult } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
@@ -30,12 +31,13 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   const [response, setResponse] = useState<Reply>();
   // Why: An explicit deselection must not fall back to the first row.
   const [selected, select] = useState<number|null>();
-  const priorRecord = useRef(record);
-  const linked = useRef<number | undefined>(undefined);
-  const refresh = useRef<number | undefined>(undefined);
+  const priorRecord = useRef<typeof record>(undefined);
+  type Link = { ordinal: number; location: Location };
+  const linked = useRef<Link | undefined>(undefined);
+  const refresh = useRef<Link | undefined>(undefined);
   function request(next: View) {
     refresh.current = next.units === view.units ? undefined : linked.current;
-    if (selected === null) select(undefined);
+    if (selected === null && next.filter !== view.filter) select(undefined);
     setView(next);
   }
   const { id: solve, revision: solved } = run;
@@ -72,21 +74,24 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       const matching = record ? page.rows.filter(item => filterKey(page,item,"entity")===record.id) : [];
       if (matching.length) select(before => matching.some(item => item.ordinal===before) ? before : matching[0].ordinal);
       else if (moved) select(null);
-      if (moved && !matching.some(item=>item.ordinal===linked.current)) {
+      if (moved && !matching.some(item=>item.ordinal===linked.current?.ordinal)) {
         linked.current = undefined;
         refresh.current = undefined;
       }
     }
-    const ordinal = refresh.current;
+    const prior = refresh.current;
     refresh.current = undefined;
-    if (ordinal!==undefined) {
-      const updated = page.rows.find(item=>item.ordinal===ordinal);
-      if (updated) void choose(updated);
-      else onLocateResult?.(undefined);
+    if (prior) {
+      const updated = page.rows.find(item=>item.ordinal===prior.ordinal);
+      if (updated) void choose(updated, prior.location);
+      else onLocateResult?.(undefined, prior.location);
     }
   }, [record, page, current, revision, solved]);
   const row = selected===null ? undefined : selectedRow(page, selected);
-  async function choose(item: ResultRow) {
+  // Why: A filtered page can preview its first number without selecting a different model record.
+  const marked = page && row && current && revision === solved && record &&
+    filterKey(page,row,"entity") !== record.id ? undefined : row;
+  async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
     linked.current = undefined;
     select(item.ordinal);
@@ -96,11 +101,11 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
       const location = await locateResult(session, page, item, revision);
       if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
       if (!location) setNotice("This reading has no location on the drawing.");
-      if (location) linked.current = item.ordinal;
-      onLocateResult(location);
+      if (location) linked.current = {ordinal:item.ordinal, location};
+      onLocateResult(location, refreshOf);
     } catch (error) {
       if (requested.current === sequence && session.snapshot().view?.revision === revision) {
-        onLocateResult(undefined);
+        onLocateResult(undefined, refreshOf);
         setNotice(error instanceof Error ? error.message : String(error));
       }
     }
@@ -168,7 +173,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
             </th>;
           })}</tr></thead>
           <tbody>{page.rows.map((item, index) =>
-            <tr key={item.ordinal} aria-selected={item === row} tabIndex={item === (row ?? page.rows[0]) ? 0 : -1}
+            <tr key={item.ordinal} aria-selected={item === marked} tabIndex={item === (row ?? page.rows[0]) ? 0 : -1}
               onClick={() => void choose(item)} onKeyDown={event => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();

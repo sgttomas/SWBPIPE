@@ -10,7 +10,7 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   if (step.id==="model" || /-(edit|undo|redo|original)$/.test(step.id)) {
     if (document.querySelector(".record-list")) o.native=await state();
   }
-  if (step.id==="another-case" || step.id==="load-from-case" || step.id==="load-at-drawing") {
+  if (step.id==="another-case" || step.id==="load-from-case" || step.id==="load-at-drawing" || step.id==="leave-load-in-drawing") {
     o.cases=list(".case-link[aria-pressed=true]").filter(drawn).map(e=>e.getAttribute("aria-label"));
   }
   if (step.id==="after-tool-undo") {
