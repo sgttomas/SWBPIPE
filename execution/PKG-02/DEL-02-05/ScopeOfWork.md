@@ -86,8 +86,9 @@ Differences remain algebraic declarations until DEL-04-01.
 Use the one NI-01 model for every measurement. The adapted generator has
 no other profile. A difference from the original engineering inputs
 fails VER-006. The three required behaviours may occur in different
-cases. Check each separately across the three cases and retain the
-individual states.
+cases. Following AC-004, each behaviour must occur at least once
+across the three cases. Retain every individual state so the counts
+can be checked separately for each case.
 
 ## Completion and Reliance Basis — Epistemology
 

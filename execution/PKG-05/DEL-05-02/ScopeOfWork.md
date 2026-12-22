@@ -250,6 +250,23 @@ Choices that define the product:
 - Whether a change applies depends on what it does to the model, never on
   who makes it (PRD/REQ-070). What confirming does to the assistant's mark is
   the one effect that depends on the author (PRD/REQ-071; REQ-006).
+- Retain an opened bend's plane, chord and radius when its angle has
+  not been entered. Check that they define a minor arc and use its
+  length to check stations. A change of flexibility supplies no angle.
+  Continue to check any entered angle against the geometry.
+- An existing section mass choice backed by the member's dimensions
+  and material density can be selected again. Never restore an invalidated
+  section weight or infer a choice between conflicting sources.
+- Changing up identifies generated and explicitly quantified weights,
+  including separate couples, without changing any action. The explicit
+  designation is what counts. A vertical force alone can be thrust.
+  A connected transform carries the application point and eccentricity
+  with the run. A quantified weight force stays fixed in model axes.
+  Resolve its components in the new local frame when applicable. For a
+  stored couple, account for reflection and reversal of the gravity axis.
+  Refuse an ambiguous tilt by action id when the offset along gravity
+  needed to find the new moment is unknown. A translation needs no such
+  offset.
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
   acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as

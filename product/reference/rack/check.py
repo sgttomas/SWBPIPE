@@ -11,6 +11,7 @@ from product.checks import assurance_run, changeset, verdict
 ROOT = Path(__file__).resolve().parents[3]
 TESTS = {
     "opening_the_committed_file_preserves_every_input",
+    "editing_the_opened_rack_preserves_its_geometry_and_identifies_every_weight",
     "opening_checks_the_inputs_even_when_counts_match",
     "mechanics::three_cases_and_physical_controls",
 }
