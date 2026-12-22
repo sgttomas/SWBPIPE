@@ -1,7 +1,30 @@
 id: DEL-02-04
 name: 'New expected values: loads, stresses and combinations'
 code_paths:
-  - product/reference/**
+  - product/reference/engineering/cancellation/**
+  - product/reference/engineering/span/**
+  - product/reference/engineering/balance/**
+  - product/reference/engineering/snubber/**
+  - product/reference/engineering/wind/**
+  - product/reference/engineering/weight/**
+  - product/reference/engineering/conditions/**
+  - product/reference/engineering/stress/**
+  - product/reference/engineering/combinations/**
+  - product/reference/engineering/omissions/**
+  - product/reference/engineering/README.md
+checks:
+  - product/reference/engineering/check.py
+  - product/reference/engineering/swbpipe-checks.json
+  - product/reference/engineering/cancellation/generate.py
+  - product/reference/engineering/span/generate.py
+  - product/reference/engineering/balance/generate.py
+  - product/reference/engineering/snubber/generate.py
+  - product/reference/engineering/wind/generate.py
+  - product/reference/engineering/weight/generate.py
+  - product/reference/engineering/conditions/generate.py
+  - product/reference/engineering/stress/generate.py
+  - product/reference/engineering/combinations/generate.py
+  - product/reference/engineering/omissions/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-
@@ -65,11 +88,10 @@ needs:
       Derive the totals independently and retain the derivations.
     when: Checking the common support rows for subjects (e) and (g).
     gating: false
-  - from: external:owner
+  - from: doc:execution/_Decomposition/DECOMPOSITION.md#19
     gating: false
-    when: Before crediting a comparison that depends on a deliberately left-out support.
+    when: Comparing support loads across cases and combinations.
     condition: >-
-      The owner's decision on how a support deliberately left out of a case
-      enters arithmetic and qualifies for extrema (DL-52). Keep each
-      dependent comparison open until checked against that decision.
-      Identity and state and all unaffected checks remain required.
+      Apply DL-73 to deliberate exclusions. Preserve the case, support and
+      state. Check arithmetic contributions and eligibility for extrema
+      separately from genuine zeros, missing data and failed operands.

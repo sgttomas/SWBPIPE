@@ -1,7 +1,22 @@
 id: DEL-02-03
 name: 'New expected values: how supports behave'
 code_paths:
-  - product/reference/**
+  - product/reference/engineering/contact/**
+  - product/reference/engineering/springs/**
+  - product/reference/engineering/lifted/**
+  - product/reference/engineering/sizing/**
+  - product/reference/engineering/restraints/**
+  - product/reference/engineering/snubber/**
+  - product/reference/engineering/README.md
+checks:
+  - product/reference/engineering/check.py
+  - product/reference/engineering/swbpipe-checks.json
+  - product/reference/engineering/contact/generate.py
+  - product/reference/engineering/springs/generate.py
+  - product/reference/engineering/lifted/generate.py
+  - product/reference/engineering/sizing/generate.py
+  - product/reference/engineering/restraints/generate.py
+  - product/reference/engineering/snubber/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-

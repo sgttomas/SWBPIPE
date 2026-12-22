@@ -1,0 +1,460 @@
+{
+  "subjects": [
+    "j"
+  ],
+  "sign": "Model XYZ, +Y up. Positive hanger force acts on pipe along H. R acts on pipe along +Y.",
+  "rule": "PRD/CON-02",
+  "criteria": {
+    "load_case": "W",
+    "travel_cases": [
+      "W",
+      "O"
+    ],
+    "design": "cold",
+    "variation_reference": "rigid load",
+    "variation_limit_ratio": 0.3,
+    "travel_allowance_m": 0.001,
+    "family": "variable spring",
+    "selection": "sole candidate within limits"
+  },
+  "models": {
+    "inclined": {
+      "root_fixed_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "section": {
+        "E_Pa": 24000000000,
+        "nu": 0.25,
+        "OD_m": 0.1,
+        "ID_m": 0.08
+      },
+      "H": {
+        "tip_xyz_m": [
+          1,
+          0,
+          0
+        ],
+        "direction_xyz": [
+          0,
+          0.8,
+          0.6
+        ]
+      },
+      "initial_H_N": 750,
+      "R": null,
+      "hardware": {
+        "rate_N_per_m": 45000,
+        "cold_setting": "rigid load",
+        "load_band_N": [
+          500,
+          3000
+        ],
+        "stroke_m": 0.025
+      },
+      "loads": {
+        "W": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -2000,
+            0
+          ]
+        },
+        "O": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -1100,
+            600
+          ]
+        }
+      }
+    },
+    "vertical": {
+      "root_fixed_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "section": {
+        "E_Pa": 24000000000,
+        "nu": 0.25,
+        "OD_m": 0.1,
+        "ID_m": 0.08
+      },
+      "H": {
+        "tip_xyz_m": [
+          1,
+          0,
+          0
+        ],
+        "direction_xyz": [
+          0,
+          1,
+          0
+        ]
+      },
+      "initial_H_N": 750,
+      "R": null,
+      "hardware": {
+        "rate_N_per_m": 45000,
+        "cold_setting": "rigid load",
+        "load_band_N": [
+          500,
+          3000
+        ],
+        "stroke_m": 0.025
+      },
+      "loads": {
+        "W": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -2000,
+            0
+          ]
+        },
+        "O": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -1100,
+            600
+          ]
+        }
+      }
+    },
+    "large": {
+      "root_fixed_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "section": {
+        "E_Pa": 422212465065984000000000,
+        "nu": 0.25,
+        "OD_m": 0.1,
+        "ID_m": 0.08
+      },
+      "H": {
+        "tip_xyz_m": [
+          1,
+          0,
+          0
+        ],
+        "direction_xyz": [
+          0,
+          0.8,
+          0.6
+        ]
+      },
+      "initial_H_N": 13194139533312000,
+      "R": null,
+      "hardware": {
+        "rate_N_per_m": 791648371998720000,
+        "cold_setting": "rigid load",
+        "load_band_N": [
+          8796093022208000,
+          52776558133248000
+        ],
+        "stroke_m": 0.025
+      },
+      "loads": {
+        "W": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -35184372088832000,
+            0
+          ]
+        },
+        "O": {
+          "midspan_Fy_N": 0,
+          "tip_xyz_N": [
+            0,
+            -19351404648857600,
+            10555311626649600
+          ]
+        }
+      }
+    },
+    "with_rest": {
+      "root_fixed_xyz_m": [
+        0,
+        0,
+        0
+      ],
+      "section": {
+        "E_Pa": 24000000000,
+        "nu": 0.25,
+        "OD_m": 0.1,
+        "ID_m": 0.08
+      },
+      "H": {
+        "tip_xyz_m": [
+          1,
+          0,
+          0
+        ],
+        "direction_xyz": [
+          0,
+          1,
+          0
+        ]
+      },
+      "initial_H_N": 750,
+      "R": {
+        "xyz_m": [
+          0.5,
+          0,
+          0
+        ],
+        "rate_N_per_m": 8000000.0
+      },
+      "hardware": {
+        "rate_N_per_m": 45000,
+        "cold_setting": "rigid load",
+        "load_band_N": [
+          500,
+          3000
+        ],
+        "stroke_m": 0.025
+      },
+      "loads": {
+        "W": {
+          "midspan_Fy_N": -2000,
+          "tip_xyz_N": [
+            0,
+            -1500,
+            0
+          ]
+        },
+        "O": {
+          "midspan_Fy_N": 1000,
+          "tip_xyz_N": [
+            0,
+            100,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "schedules": {
+    "inclined": {
+      "model": "inclined",
+      "W_source": null,
+      "W_omitted_rests": [],
+      "rigid_W": {
+        "H_position_m": 0,
+        "H_force_N": 1600.0
+      },
+      "constant_load": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 1600.0
+        },
+        "O": {
+          "H_position_m": 0.0051757705070535,
+          "H_force_N": 1600.0
+        }
+      },
+      "installed": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 1600.0
+        },
+        "O": {
+          "H_position_m": 0.0042575908025892,
+          "H_force_N": 1408.4084138835
+        }
+      },
+      "travel_m": 0.0051757705070535,
+      "variation_ratio": 0.11974474132282
+    },
+    "vertical": {
+      "model": "vertical",
+      "W_source": null,
+      "W_omitted_rests": [],
+      "rigid_W": {
+        "H_position_m": 0,
+        "H_force_N": 2000.0
+      },
+      "constant_load": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2000.0
+        },
+        "O": {
+          "H_position_m": 0.0043131420892113,
+          "H_force_N": 2000.0
+        }
+      },
+      "installed": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2000.0
+        },
+        "O": {
+          "H_position_m": 0.003547992335491,
+          "H_force_N": 1840.3403449029
+        }
+      },
+      "travel_m": 0.0043131420892113,
+      "variation_ratio": 0.079829827548547
+    },
+    "large": {
+      "model": "large",
+      "W_source": null,
+      "W_omitted_rests": [],
+      "rigid_W": {
+        "H_position_m": 0,
+        "H_force_N": 2.81474976710656e+16
+      },
+      "constant_load": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2.81474976710656e+16
+        },
+        "O": {
+          "H_position_m": 0.0051757705070535,
+          "H_force_N": 2.81474976710656e+16
+        }
+      },
+      "installed": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2.81474976710656e+16
+        },
+        "O": {
+          "H_position_m": 0.0042575908025892,
+          "H_force_N": 2.477698284355914e+16
+        }
+      },
+      "travel_m": 0.0051757705070535,
+      "variation_ratio": 0.11974474132282
+    },
+    "own": {
+      "model": "with_rest",
+      "W_source": null,
+      "W_omitted_rests": [],
+      "rigid_W": {
+        "H_position_m": 0,
+        "H_force_N": 1805.1261465997,
+        "R": {
+          "state": "resting",
+          "y_m": -0.0001279495413601,
+          "Fy_N": 1023.5963308808
+        }
+      },
+      "constant_load": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 1805.1261465997,
+          "R": {
+            "state": "resting",
+            "y_m": -0.0001279495413601,
+            "Fy_N": 1023.5963308808
+          }
+        },
+        "O": {
+          "H_position_m": 0.010627707412261,
+          "H_force_N": 1805.1261465997,
+          "R": {
+            "state": "lifted off",
+            "y_m": 0.0034522002096669,
+            "Fy_N": 0
+          }
+        }
+      },
+      "installed": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 1805.1261465997,
+          "R": {
+            "state": "resting",
+            "y_m": -0.0001279495413601,
+            "Fy_N": 1023.5963308808
+          }
+        },
+        "O": {
+          "H_position_m": 0.0087423561901337,
+          "H_force_N": 1411.7201180437,
+          "R": {
+            "state": "lifted off",
+            "y_m": 0.0028630279527522,
+            "Fy_N": 0
+          }
+        }
+      },
+      "travel_m": 0.010627707412261,
+      "variation_ratio": 0.21793824730591
+    },
+    "dependent": {
+      "model": "with_rest",
+      "W_source": "O",
+      "W_omitted_rests": [
+        "R"
+      ],
+      "rigid_W": {
+        "H_position_m": 0,
+        "H_force_N": 2125.0,
+        "R": {
+          "state": "left out",
+          "y_m": -0.00026208328667082
+        }
+      },
+      "constant_load": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2125.0,
+          "R": {
+            "state": "left out",
+            "y_m": -0.00026208328667082
+          }
+        },
+        "O": {
+          "H_position_m": 0.012160664501526,
+          "H_force_N": 2125.0,
+          "R": {
+            "state": "lifted off",
+            "y_m": 0.0039312493000623,
+            "Fy_N": 0
+          }
+        }
+      },
+      "installed": {
+        "W": {
+          "H_position_m": 0.0,
+          "H_force_N": 2125.0,
+          "R": {
+            "state": "left out",
+            "y_m": -0.00026208328667082
+          }
+        },
+        "O": {
+          "H_position_m": 0.010003367279232,
+          "H_force_N": 1674.8484724346,
+          "R": {
+            "state": "lifted off",
+            "y_m": 0.0032570939180953,
+            "Fy_N": 0
+          }
+        }
+      },
+      "travel_m": 0.012160664501526,
+      "variation_ratio": 0.21183601297196,
+      "source_O": {
+        "H_position_m": 0.0055711418652312,
+        "H_force_N": 750.0,
+        "R": {
+          "state": "lifted off",
+          "y_m": 0.0018720234762202,
+          "Fy_N": 0
+        }
+      }
+    }
+  }
+}
