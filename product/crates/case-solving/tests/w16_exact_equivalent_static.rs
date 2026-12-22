@@ -1306,14 +1306,9 @@ fn an_upper_case_wind_direction_is_refused() {
     }
 }
 
-/// Decision 5 of issue 452: a declared operating comparison stays refused on
-/// the exact route when its operands generate. A result-state subtraction
-/// that declares `difference_basis` over two generating cases of a
-/// load/reference-state document is refused by name
-/// (LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED), with no rows; the
-/// same subtraction without the declaration publishes its rows.
+/// Keep generating cases available when the comparison is withheld.
 #[test]
-fn a_declared_difference_over_generating_load_state_cases_is_refused() {
+fn a_declared_difference_over_generating_load_state_cases_keeps_both_cases() {
     let (_, plain) = reference_request(&case_ref("W16C-SEISMIC-EX-EB"));
     let mut wire = load_state_document_of(&plain);
     let mut second = wire["model"]["load_cases"][0].clone();
@@ -1326,11 +1321,14 @@ fn a_declared_difference_over_generating_load_state_cases_is_refused() {
     let mut with_basis = subtraction.clone();
     with_basis["difference_basis"] = json!("operating_minus_sustained");
     declared["model"]["combinations"] = json!([with_basis]);
-    let found = refused(&declared, "LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED", "declared difference over generating cases");
-    assert_eq!(found[0]["affected_refs"], json!(["combination:difference"]));
     let mut undeclared = wire.clone();
     undeclared["model"]["combinations"] = json!([subtraction]);
     for mode in MODES {
+        let cases = solved(&declared, Route::Exact, mode, "the declared difference");
+        assert_eq!(cases["results"], solved(&wire, Route::Exact, mode, "independent cases")["results"]);
+        assert!(cases["diagnostics"].as_array().unwrap().iter().any(|d|
+            d["severity"] == "warning" && d["code"] == "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD"
+                && d["affected_refs"] == json!(["combination:difference"])));
         let out = solved(&undeclared, Route::Exact, mode, "the undeclared subtraction");
         assert!(rows(&out).iter().any(|r| r["basis_ref"]["ref_type"] == "combination" && r["basis_ref"]["ref_id"] == "combination:difference"), "{mode:?}");
     }

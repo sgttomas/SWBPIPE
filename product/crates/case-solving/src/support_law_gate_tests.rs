@@ -1196,7 +1196,7 @@ mod table {
             for g in [1e-3, -1e-3] {
                 let envelope = solve(&k1_document(route, Some(g)), PreviewSolverMode::SparseInteractive, None).0;
                 let blocking: Vec<&str> = envelope["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking").map(|d| d["code"].as_str().unwrap()).collect();
-                let refusal = if route == Route::Exact { "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED" } else { "IMPOSED_DISPLACEMENT_COINCIDENT_RESTRAINT" };
+                let refusal = "IMPOSED_DISPLACEMENT_COINCIDENT_RESTRAINT";
                 assert_eq!(blocking, [refusal], "[{route:?}] ground {g}");
             }
         }

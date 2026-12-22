@@ -1,5 +1,5 @@
 //! Model document 0.9.0, slice S2 (DEL-02-01 Work `model-document-0.9.0.md` §1.3,
-//! §1.5, §1.7, §1.8 and §5's S2 row): the pressure-free resolution of a case's
+//! §1.5, §1.7, §1.8 and §5's S2 row): the resolution of a case's
 //! `condition_use` through the public value entry the desktop and the runner use,
 //! and the solve's public pre-formation checks, in both solver modes.
 //!
@@ -24,12 +24,7 @@ fn document() -> Value {
 }
 
 fn solve(model: &Value, mode: PreviewSolverMode) -> Value {
-    let materials = if model.get("pressure_contract").is_some() {
-        serde_json::from_str::<Value>(EXACT).unwrap()["materials"].clone()
-    } else {
-        json!([])
-    };
-    let envelope = run_linear_static_preview_value_with_mode(json!({"model": model, "materials": materials}), mode)
+    let envelope = run_linear_static_preview_value_with_mode(json!({"model": model, "materials": []}), mode)
         .unwrap_or_else(|refusal| panic!("refused at the request boundary: {refusal}"));
     serde_json::to_value(envelope).unwrap()
 }
@@ -67,10 +62,7 @@ fn case_rows<'a>(envelope: &'a Value, case: &str) -> Vec<&'a Value> {
 }
 
 /// E2: D and its independent twin T(D) solve to byte-identical envelopes on both
-/// modes. On the pressure-free route no envelope field binds the authored
-/// document's hash (as E5 found at S1), so nothing is excepted. The public
-/// pre-formation checks agree too.
-#[cfg(swbpipe_replay)]
+/// modes. The public pre-formation checks agree too.
 #[test]
 fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
     let d = document();
@@ -82,10 +74,10 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
         for case in ["OPE", "SUS", "WIND", "PLAIN"] {
             assert!(!case_rows(&solved, case).is_empty(), "{mode:?}: {case} publishes");
         }
-        // Operating-case slice 1b: the declared difference is gated on the lowered model, so
-        // its condition-generated primitives count by content (E7); D and T(D)
-        // agree byte for byte, its derivation evidence included.
+        // D-4 also retains the original difference derivation on the
+        // lowered model, including the condition-generated primitives.
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED"));
+        #[cfg(swbpipe_replay)]
         assert!(solved["contract_evidence"].get("difference_basis_derivation").is_some(), "{mode:?}");
         assert_same_bytes(&solved, &reference, &format!("{mode:?}: D against T(D)"));
     }
@@ -94,7 +86,6 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
 
 /// E2 on variants: no set exposed (the existing finding names the empty
 /// exposure), and sets without added weight (they contribute none).
-#[cfg(swbpipe_replay)]
 #[test]
 fn e2_variants_solve_or_refuse_as_their_twins() {
     let mut none_exposed = document();
@@ -145,7 +136,6 @@ fn e4_generated_records_follow_the_authored_ones() {
 /// E5 for S2's document: with every `condition_use` removed it solves exactly as
 /// the same document without sets and references; and a set no pipe carries
 /// changes nothing in a solved document that uses conditions.
-#[cfg(swbpipe_replay)]
 #[test]
 fn e5_unused_sets_and_the_no_condition_baseline() {
     let mut unused = document();
@@ -212,7 +202,6 @@ fn set_mut<'a>(d: &'a mut Value, id: &str) -> &'a mut Value {
 
 /// E6: every case-level code of §1.3 at the solve and the pre-formation path,
 /// naming the case, pipe, set, key and quantity.
-#[cfg(swbpipe_replay)]
 #[test]
 fn e6_every_case_level_code_refuses_by_name() {
     // A pipe without a set, for each use the case states.
@@ -248,11 +237,14 @@ fn e6_every_case_level_code_refuses_by_name() {
     // A generated id meets the existing duplicate-id check.
     assert_refused_by(&mutated(|d| d["load_cases"][3]["primitive_loads"][0]["id"] = json!("load:condition-temperature:3:OPE:2:P1")),
         "DUPLICATE_ID", &["primitive-load IDs must be unique"]);
-    // Other members keep their refusals beside a resolvable use.
+    // D-4 has no hydrostatic path.
+    #[cfg(swbpipe_replay)]
     assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
         "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", &["load case `OPE`"]);
-    // a skewed spring beside a resolvable
-    // condition use is admitted and solved; it keeps no interim code.
+    #[cfg(not(swbpipe_replay))]
+    assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
+        "LOAD_CASE_TEST_CONTENTS_UNSELECTED", &["hydrostatic test case `OPE`"]);
+    // A skewed spring can act beside a resolvable condition use.
     let skewed = mutated(|d| d["supports"][2]["direction"] = json!({"x": 0.0, "y": 3.0, "z": 4.0}));
     for mode in MODES {
         let solved = solve(&skewed, mode);
@@ -268,31 +260,78 @@ fn e6_every_case_level_code_refuses_by_name() {
         "OPERATING_CONDITION_QUANTITY_INVALID", &["below zero kelvin"]);
 }
 
-/// S1's blanket code is gone from the solve, and the exact route still refuses
-/// every use by name until S4.
-#[test]
-fn e6_the_exact_route_refuses_every_use_and_the_blanket_code_is_gone() {
-    let found = diagnostics(&solve(&document(), MODES[0]));
-    assert!(!found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"), "{found:?}");
-    let mut exact: Value = serde_json::from_str::<Value>(EXACT).unwrap()["model"].take();
-    exact["schema_version"] = json!(MODEL_SCHEMA_VERSION);
-    exact["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": {"value": 20.0, "unit": "degC"},
-        "conditions": [{"key": "OPE1", "temperature": {"value": 150.0, "unit": "degC"}}], "added_weight": {"magnitude": {"value": -1.0, "unit": "N/m"}, "direction": "global_z"},
-        "exposure": {"wind": true}}]);
-    for pipe in exact["pipe_segments"].as_array_mut().unwrap() {
-        pipe["condition_set_ref"] = json!("cs");
-    }
-    for using in [json!({"temperature": "OPE1"}), json!({"added_weight": true}), json!({"wind_exposure": true}), json!({"pressure": "OPE1"})] {
-        let mut d = exact.clone();
-        d["load_cases"][0]["condition_use"] = using.clone();
-        let found = refused(&d);
-        assert!(found.iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"), "{using}: {found:?}");
-        assert!(!found.iter().any(|(code, _, _)| code.starts_with("OPERATING_CONDITION_") || code.starts_with("LOAD_CASE_CONDITION_PRESSURE")), "{using}: {found:?}");
+/// Source ownership is checked on the same input in preview, admission and both solves.
+fn assert_exact_refusal(model: &Value, reason: &str) {
+    let preview = preview_operating_conditions(model);
+    assert_eq!(preview["resolved"], false, "{preview}");
+    assert_eq!(preview["cases"], json!([]));
+    let refusal = &preview["diagnostics"][0];
+    assert_eq!(refusal["code"], "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED", "{preview}");
+    assert_eq!(refusal["affected_refs"], json!([model["load_cases"][0]["id"]]));
+    assert!(refusal["message"].as_str().unwrap().contains(reason), "{refusal}");
+    let checks = LinearStaticPreviewRequest::solve_input_checks_value(json!({"model": model, "materials": []})).unwrap();
+    assert_eq!(serde_json::to_value(&checks.before_formation[0]).unwrap(), *refusal);
+    for mode in MODES {
+        let solved = solve(model, mode);
+        assert_eq!(solved["diagnostics"][0], *refusal);
+        assert_eq!(solved["status"]["mechanics"], "MODEL_INCOMPLETE");
+        assert_eq!(solved["results"], json!([]));
     }
 }
 
-/// Set order in `condition_sets` does not change the solve: the lowering walks
-/// pipes, not sets.
+fn exact_with_set(input: &str) -> Value {
+    let mut model = serde_json::from_str::<Value>(input).unwrap()["model"].take();
+    model["condition_sets"] = json!([{"id": "cs", "provenance": PROV, "installation_temperature": {"value": 20.0, "unit": "degC"},
+        "conditions": [{"key": "OPE1", "temperature": {"value": 150.0, "unit": "degC"}, "pressure": {"value": 1.0, "unit": "MPa"},
+            "contents_density": {"value": 998.0, "unit": "kg/m^3"}}],
+        "added_weight": {"magnitude": {"value": -1.0, "unit": "N/m"}, "direction": "global_z"},
+        "exposure": {"wind": true}}]);
+    for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+        pipe["condition_set_ref"] = json!("cs");
+    }
+    assert_eq!(solve(&model, MODES[0])["status"]["mechanics"], "MECHANICS_SOLVED");
+    model
+}
+
+#[test]
+fn exact_pressure_and_ordinary_contents_remain_refused() {
+    let mut model = exact_with_set(EXACT);
+    for using in [json!({"pressure": "OPE1"}), json!({"contents_density": "OPE1"}),
+                  json!({"temperature": "OPE1", "pressure": "OPE1"})] {
+        model["load_cases"][0]["condition_use"] = using;
+        assert_exact_refusal(&model, "ordinary cases");
+    }
+    model["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"});
+    model["load_cases"][0]["condition_use"] = json!({"contents_density": "OPE1", "added_weight": true});
+    assert_exact_refusal(&model, "hydrostatic");
+}
+
+#[test]
+fn analysis_state_owns_temperature_and_primitive_sources_but_allows_wind_exposure() {
+    const STATE: &str = include_str!("../../../../fixtures/product_preview/pressure_source/load_reference_source/n05.request.json");
+    let mut model = exact_with_set(STATE);
+    for using in [json!({"temperature": "OPE1"}), json!({"added_weight": true})] {
+        model["load_cases"][0]["condition_use"] = using;
+        assert_exact_refusal(&model, "analysis_state");
+    }
+    // Equivalent static generation still acts beside the source ledger.
+    let case = &mut model["load_cases"][0];
+    case["condition_use"] = json!({"wind_exposure": true});
+    case["equivalent_static"] = json!({"provenance": PROV, "wind": {
+        "pressure": {"value": 1200.0, "unit": "Pa"}, "shape_factor": {"value": 0.7, "unit": "1"},
+        "direction": "global_y"
+    }});
+    let twin = twin::twin(&model);
+    let preview = preview_operating_conditions(&model);
+    assert_eq!(preview["cases"][0]["wind_exposed_pipe_refs"], twin["load_cases"][0]["equivalent_static"]["wind"]["exposed_pipe_refs"]);
+    for mode in MODES {
+        let solved = solve(&model, mode);
+        assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED");
+        assert_same_bytes(&solved, &solve(&twin, mode), "wind beside analysis_state");
+    }
+}
+
+/// The lowering visits pipes in input order regardless of set order.
 #[test]
 fn set_order_does_not_change_the_solve() {
     let mut reversed = document();
@@ -305,7 +344,6 @@ fn set_order_does_not_change_the_solve() {
 /// The typed ΔT route is unchanged beside conditions: PLAIN's typed 7 degF
 /// primitives publish the same rows whether the other cases resolve conditions or
 /// carry no use at all (the same case count, so row ids are comparable).
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_typed_temperature_route_is_unchanged_beside_conditions() {
     let mut using = document();
@@ -395,12 +433,45 @@ fn close(got: f64, want: f64, floor: f64, what: &str) {
 }
 
 fn solved_both_modes(document: &Value) -> Vec<Value> {
-    MODES.iter().map(|&mode| {
-        let solved = solve(document, mode);
-        assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
-        assert_same_bytes(&solved, &solve(&twin::twin(document), mode), &format!("{mode:?}: the mechanics document solves as its twin"));
-        solved
-    }).collect()
+    let mut contracted = document.clone();
+    contracted["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+    contracted["load_cases"][0]["pressure_regions"] = json!([]);
+    // The historical explicit contract takes E and nu. Preserve the
+    // reference's E and G exactly, including in the D-4 test build.
+    let material = &mut contracted["materials"][0];
+    let e = material["elastic_modulus"]["value"].as_f64().unwrap();
+    let g = material["shear_modulus"]["value"].as_f64().unwrap();
+    let nu = e / (2.0 * g) - 1.0;
+    assert_eq!(e / (2.0 * (1.0 + nu)), g);
+    material.as_object_mut().unwrap().remove("shear_modulus");
+    material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+    material["poisson_ratio"] = json!({"value": nu, "unit": "1"});
+    for pipe in contracted["pipe_segments"].as_array_mut().unwrap() {
+        pipe["section"]["corrosion_allowance"] = json!({"value": 0.0, "unit": "m"});
+    }
+    let mut outcomes = Vec::new();
+    for model in [document, &contracted] {
+        let twin = twin::twin(model);
+        let preview = preview_operating_conditions(model);
+        assert_eq!(preview["resolved"], true, "{preview}");
+        assert_eq!(preview["cases"], json!([{
+            "case_id": "L", "generated_primitive_loads": twin["load_cases"][0]["primitive_loads"],
+            "wind_exposed_pipe_refs": twin["load_cases"][0]["equivalent_static"]["wind"]["exposed_pipe_refs"],
+        }]));
+        let checks = LinearStaticPreviewRequest::solve_input_checks_value(json!({"model": model, "materials": []})).unwrap().findings();
+        assert!(!checks.iter().any(|d| d.severity == "blocking"), "{checks:?}");
+        for mode in MODES {
+            let solved = solve(model, mode);
+            assert_eq!(solved["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", diagnostics(&solved));
+            let reference = solve(&twin, mode);
+            if !cfg!(swbpipe_replay) || model.get("pressure_contract").is_some() {
+                assert_eq!(solved["formulation_basis"]["profile_id"], "exact_pressure_v3");
+            }
+            assert_same_bytes(&solved, &reference, "condition and explicit load results");
+            outcomes.push(solved);
+        }
+    }
+    outcomes
 }
 
 fn reference_case(id: &str) -> Value {
@@ -409,7 +480,6 @@ fn reference_case(id: &str) -> Value {
 
 /// Restrained thermal expansion: the anchors carry ±E·A·α·ΔT along the pipe, the
 /// midspan does not move, and the member force is E·A·α·ΔT in compression.
-#[cfg(swbpipe_replay)]
 #[test]
 fn mechanics_restrained_thermal_from_conditions() {
     let case = reference_case("restrained_thermal");
@@ -431,7 +501,6 @@ fn mechanics_restrained_thermal_from_conditions() {
 
 /// Free expansion of a cantilever: the tip moves α·ΔT·L with ΔT from degF
 /// conditions, and the anchor carries no axial force.
-#[cfg(swbpipe_replay)]
 #[test]
 fn mechanics_free_expansion_from_fahrenheit_conditions() {
     let case = reference_case("free_expansion");
@@ -447,7 +516,6 @@ fn mechanics_free_expansion_from_fahrenheit_conditions() {
 
 /// A cantilever under its set's added weight: the Euler-Bernoulli tip deflection
 /// and rotation, and the anchor's vertical reaction.
-#[cfg(swbpipe_replay)]
 #[test]
 fn mechanics_added_weight_cantilever_from_a_set() {
     let case = reference_case("added_weight_cantilever");
@@ -464,7 +532,6 @@ fn mechanics_added_weight_cantilever_from_a_set() {
 
 /// A cantilever whose set is wind-exposed: the user's pressure, shape factor and
 /// direction give q = p·C·OD; tip deflection and reaction follow.
-#[cfg(swbpipe_replay)]
 #[test]
 fn mechanics_wind_cantilever_from_a_set() {
     let case = reference_case("wind_cantilever");
@@ -484,7 +551,6 @@ fn mechanics_wind_cantilever_from_a_set() {
 /// An authored empty `exposed_pipe_refs` or `exposed_spans` states the case's own
 /// exposure, so a wind-exposure use conflicts with it; without a condition use an
 /// authored empty list solves exactly as an absent one (ordinary wind unchanged).
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_authored_empty_exposure_list_is_a_conflict_and_ordinary_wind_is_unchanged() {
     for member in ["exposed_pipe_refs", "exposed_spans"] {
@@ -513,7 +579,6 @@ use open_pipe_stress_product_physics::operating_conditions::{preview_operating_c
 
 /// The preview's generated records and wind ids are the independent twin's, in
 /// order; it is deterministic and leaves its input unchanged.
-#[cfg(swbpipe_replay)]
 #[test]
 fn the_preview_lists_the_twins_generated_records() {
     let d = document();
@@ -569,7 +634,6 @@ fn the_preview_refuses_as_the_solve_does() {
     assert_eq!((preview["resolved"].clone(), preview["cases"].clone()), (json!(false), json!([])));
 }
 
-const PARITY_PATH: &str = "../../../fixtures/operating_conditions/preview_parity.json";
 const PARITY: &str = include_str!("../../../../fixtures/operating_conditions/preview_parity.json");
 
 #[test]
@@ -598,7 +662,7 @@ fn the_preview_checks_the_model_namespace_and_resolves_valid_no_ops() {
         }
         assert_eq!(d, before);
     }
-    for mut d in [#[cfg(swbpipe_replay)] document(), serde_json::from_str::<Value>(EXACT).unwrap()["model"].take()] {
+    for mut d in [document(), serde_json::from_str::<Value>(EXACT).unwrap()["model"].take()] {
         d["schema_version"] = json!(MODEL_SCHEMA_VERSION);
         for case in d["load_cases"].as_array_mut().unwrap() {
             case.as_object_mut().unwrap().remove("condition_use");
@@ -637,24 +701,44 @@ fn parity_inputs() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// The native preview of each parity input equals the committed parity fixture,
-/// which the wasm engine's `preview_operating_conditions_json` must reproduce
-/// (`tests/test_operating_condition_preview_wasm.py`). The fixture is written by
-/// this test with `OPENPIPESTRESS_WRITE_PREVIEW_PARITY=1`, never by hand; its
-/// numerical values are checked independently above (the twin, the Python table).
-#[cfg(swbpipe_replay)]
+/// Preserve the original browser answers. DEL-03-13 REQ-002 admits the
+/// exact_route temperature use, so its missing set is now diagnosed per pipe.
 #[test]
 fn the_native_preview_matches_the_parity_fixture() {
-    let rows: Vec<Value> = parity_inputs().into_iter()
-        .map(|(name, model)| json!({"name": name, "model": model.clone(), "preview": preview_operating_conditions(&model)})).collect();
-    let fixture = json!({
-        "description": "Native operating-condition previews (core/product_physics operating_conditions::preview_operating_conditions) of invented documents, for the wasm engine's parity check. Written by core/product_physics/tests/model_document_0_9_0_s2.rs with OPENPIPESTRESS_WRITE_PREVIEW_PARITY=1; never edited by hand.",
-        "rows": rows,
-    });
-    let bytes = serde_json::to_string_pretty(&fixture).unwrap() + "\n";
-    if std::env::var_os("OPENPIPESTRESS_WRITE_PREVIEW_PARITY").is_some() {
-        std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(PARITY_PATH), &bytes).unwrap();
-        return;
+    let fixture: Value = serde_json::from_str(PARITY).unwrap();
+    let rows = fixture["rows"].as_array().unwrap();
+    let inputs = parity_inputs();
+    assert_eq!(rows.len(), inputs.len());
+    for ((name, model), original) in inputs.into_iter().zip(rows) {
+        assert_eq!(original["name"], name);
+        assert_eq!(original["model"], model, "{name}");
+        let preview = preview_operating_conditions(&model);
+        if name == "exact_route" {
+            assert_eq!(original["preview"]["diagnostics"][0]["code"], "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED");
+            let mut expected = original["preview"].clone();
+            let checks = pre_formation(&model);
+            let pipes = model["pipe_segments"].as_array().unwrap();
+            assert!(!pipes.is_empty());
+            for (index, pipe) in pipes.iter().enumerate() {
+                assert_eq!(checks[index]["code"], "OPERATING_CONDITION_SET_MISSING");
+                assert_eq!(checks[index]["affected_refs"], json!(["case", pipe["id"], "temperature"]));
+            }
+            expected["diagnostics"] = json!(checks[..pipes.len()]);
+            assert_eq!(preview, expected);
+        } else if !cfg!(swbpipe_replay) && matches!(name, "retired_contract" | "unsupported_contract") {
+            // DEL-03-11 already stopped requiring corrosion allowances for
+            // dry models. The namespace refusal itself must remain identical.
+            let mut expected = original["preview"].clone();
+            let diagnostics = expected["diagnostics"].as_array_mut().unwrap();
+            assert_eq!(diagnostics.len(), 4);
+            for (index, pipe) in model["pipe_segments"].as_array().unwrap().iter().enumerate() {
+                assert_eq!(diagnostics[index + 1]["code"], "EXACT_PRESSURE_CORROSION_ALLOWANCE_REQUIRED");
+                assert_eq!(diagnostics[index + 1]["affected_refs"], json!([pipe["id"], "corrosion_allowance"]));
+            }
+            diagnostics.truncate(1);
+            assert_eq!(preview, expected);
+        } else {
+            assert_eq!(preview, original["preview"], "{name}");
+        }
     }
-    assert_eq!(PARITY, bytes, "the parity fixture is current (rewrite it with OPENPIPESTRESS_WRITE_PREVIEW_PARITY=1, then rerun)");
 }

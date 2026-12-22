@@ -4,13 +4,10 @@
 //! document-level admission rules of §1.3, and the lowering entry of §1.5.
 //!
 //! A set is a source of values; a case's use of it resolves into the per-case
-//! records the solve already consumes. On the pressure-free route S2 resolves
-//! temperature, added weight and wind exposure ([`resolution`]); contents
-//! density and a pressure use stay refused by name there. On a document with a
-//! pressure contract the only use admitted is a hydrostatic test case's
-//! `contents_density` ([`crate::hydrostatic`]); every other use is refused
-//! (`LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED`). Every set and reference is judged whether or not a case uses it,
-//! so a document's admissibility does not depend on which cases use what.
+//! records the solve already consumes. Ordinary cases resolve temperature,
+//! added weight and wind exposure ([`resolution`]). Only a hydrostatic test
+//! can select contents, applied through its self-weight ([`crate::hydrostatic`]).
+//! Every set and reference is judged whether or not a case uses it.
 //!
 //! [`lower`] runs first in the solve. It applies the document-level rules of
 //! every 0.9.0 member ([`crate::document_members`]), the interim refusals, and
@@ -28,7 +25,7 @@ pub use crate::hydrostatic::LOAD_CASE_TEST_CONDITION_PRESSURE_FREE;
 
 /// What the lowering decides about a model, without changing it: the
 /// diagnostics it adds, whether a document-level rule refused the document, and
-/// the PF resolution plan, present only when the lowering refuses nothing (so a
+/// the resolution plan, present only when the lowering refuses nothing (so a
 /// refused document never carries part of the generated records). [`lower`]
 /// (the solve and its pre-formation checks) and [`preview_operating_conditions`]
 /// (the read-only preview) both take this one judgement, so they cannot differ.
@@ -43,8 +40,8 @@ pub(crate) struct Judgement {
 }
 
 /// §1.3 and §1.5 on a model it reads only: the document-level rules of every
-/// 0.9.0 member, the PF resolution of each case's `condition_use` (S2,
-/// [`resolution`]) and the remaining interim refusals.
+/// 0.9.0 member, the resolution of each case's `condition_use` ([`resolution`])
+/// and the remaining interim refusals.
 pub(crate) fn judge(model: &PreviewModel) -> Judgement {
     let found = crate::document_members::model_findings(model);
     if !found.is_empty() {
@@ -55,38 +52,14 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
             test_contents: Vec::new(),
         };
     }
-    let mut diagnostics = Vec::new();
-    let exact = !crate::replaying() || model.pressure_contract.is_some();
-    // The PF resolution (§1.5), read-only; the exact route's is S4's.
-    #[cfg(not(any(test, swbpipe_replay)))]
-    let planned: Option<resolution::ResolutionPlan> = None;
-    #[cfg(any(test, swbpipe_replay))]
-    let planned = if exact {
-        None
-    } else {
-        match resolution::plan(model) {
-            Ok(planned) => Some(planned),
-            Err(refusals) => {
-                diagnostics.extend(refusals);
-                None
-            }
-        }
+    let (planned, mut diagnostics) = match resolution::plan(model) {
+        Ok(plan) => (Some(plan), Vec::new()),
+        Err(refusals) => (None, refusals),
     };
-    for case in &model.load_cases {
-        // DEL-05-01 REQ-014: on the exact route a case's condition use is
-        // admitted only as a hydrostatic test case's contents selection.
-        if exact && !crate::hydrostatic::admits_exact_use(case) {
-            diagnostics.push(crate::diag(&format!("diagnostic:load-case:{}:condition-use", crate::stable_suffix(&case.id)),
-                LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED, "blocking",
-                format!("load case `{}` uses operating conditions on a document with a pressure contract; the exact route resolves only a hydrostatic test case's contents_density, so nothing is solved", case.id),
-                vec![case.id.clone()]));
-        }
-    }
     // The hydrostatic test cases (DEL-05-01 REQ-014; DEL-04-07 REQ-011): their
     // refusals by name, and the contents resolution the solve applies.
     let test_contents = crate::hydrostatic::judge(model, &mut diagnostics);
     crate::document_members::interim_support_refusals(model, &mut diagnostics);
-    crate::document_members::interim_exact_combination_refusals(model, &mut diagnostics);
     let refused = crate::has_blocking(&diagnostics);
     let plan = planned.filter(|_| !refused);
     let test_contents = if refused { Vec::new() } else { test_contents };

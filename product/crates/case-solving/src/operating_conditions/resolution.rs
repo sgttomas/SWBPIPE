@@ -1,20 +1,9 @@
-//! S2: the pressure-free (PF) resolution of a load case's `condition_use`
-//! (DEL-02-01 Design `model-document-0.9.0.md` §1.5, §1.5.1, §1.7).
-//!
-//! [`plan`] reads the model and resolves every PF case that uses conditions into
-//! the records the solve already consumes: `thermal` primitives in K from the
-//! exact temperature difference, `weight` primitives copied from each set's
-//! `added_weight`, and the case's wind exposure from `exposure.wind`. It never
-//! mutates the model, so a later preview can show exactly what the solve
-//! applies; [`ResolutionPlan::apply`] appends what the plan holds and nothing
-//! else. A case the resolution cannot complete is refused by name (§1.3's
-//! case-level codes), naming the case, pipe, set, key and quantity; nothing is
-//! skipped and nothing is synthesized.
-//!
-//! Interim refusals stay (§3.8): `contents_density` (no consumer yet), a
-//! `pressure` use on a pressure-free document (no carrier) and, on the exact
-//! route, any use at all (S4; `super::lower` refuses those before planning).
-use super::{ConditionSetInput, GlobalAxis};
+//! Resolve ordinary operating cases before formation (DEL-03-13, P-09c).
+//! Preview, admission and solve share this read-only plan. D-4 uses the same
+//! ordinary records when replaying the original pressure-free requests.
+//! Hydrostatic contents have their own self-weight path and never generate
+//! a second primitive here.
+use super::{ConditionSetInput, ConditionUseInput, GlobalAxis};
 use crate::case_state::temperature::canonical_decimal::{
     canonical_decimal, kelvin_numerator, round_kelvin_ratio,
 };
@@ -105,7 +94,7 @@ pub struct CaseResolution {
     pub wind_exposed_pipe_refs: Option<Vec<String>>,
 }
 
-/// The PF resolution of every case that uses conditions, computed without
+/// The resolution of ordinary cases that use conditions, computed without
 /// touching the model. Cases appear in `load_cases` order.
 #[derive(Debug, Clone, Default)]
 pub struct ResolutionPlan {
@@ -158,20 +147,22 @@ fn axis_token(axis: GlobalAxis) -> &'static str {
     }
 }
 
-/// §1.5 over one PF case that uses conditions: its resolution, or every
-/// case-level refusal it meets, in a fixed order (case-wide conflicts and
-/// interim uses first, then each pipe in `pipe_segments` order).
-fn resolve_case(
-    model: &PreviewModel,
-    sets: &HashMap<&str, &ConditionSetInput>,
-    case_index: usize,
-    case: &PreviewLoadCase,
-) -> Result<Option<CaseResolution>, Vec<Diagnostic>> {
-    let Some(using) = case.condition_use.as_ref() else {
-        return Ok(None);
-    };
+/// Ordinary condition records augment the case's authored loads. The
+/// load/reference-state contract owns its thermal strain and source ledger,
+/// so appending those primitives there could leave a requested action out.
+fn unsupported(case: &PreviewLoadCase, reason: &str) -> Diagnostic {
+    crate::diag(
+        &format!("diagnostic:load-case:{}:condition-use", crate::stable_suffix(&case.id)),
+        super::LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED,
+        "blocking",
+        format!("load case `{}` cannot use operating conditions this way: {reason}; nothing is solved", case.id),
+        vec![case.id.clone()],
+    )
+}
+
+/// Report source conflicts before checking individual pipe assignments.
+fn check_sources(case: &PreviewLoadCase, using: &ConditionUseInput, refusals: &mut Vec<Diagnostic>) {
     let id = case.id.as_str();
-    let mut refusals = Vec::new();
     if let Some(key) = &using.pressure {
         refusals.push(case_diag(id, "pressure", LOAD_CASE_CONDITION_PRESSURE_WITHOUT_PRESSURE_CONTRACT,
             format!("load case `{id}` uses condition `{key}` for pressure on a pressure-free document, which has no pressure carrier; pressure from conditions needs a pressure contract, so nothing is solved"),
@@ -207,135 +198,141 @@ fn resolve_case(
             }
         }
     }
-    // Each set-level or keyed use the case states, for the per-pipe rules.
-    let mut quantities = Vec::new();
-    if using.temperature.is_some() {
-        quantities.push("temperature");
+}
+
+/// Keep the two absolute temperatures in the exact decimal domain until
+/// their difference is rounded. Report both missing operands when applicable.
+fn temperature_load(
+    id: &str,
+    pipe: &str,
+    set: &ConditionSetInput,
+    key: &str,
+    refusals: &mut Vec<Diagnostic>,
+) -> Option<PreviewPrimitiveLoad> {
+    let set_id = &set.id;
+    let problem = |slug: &str, code, message, quantity: &str| case_diag(
+        id, &format!("temperature:{}:{slug}", crate::stable_suffix(pipe)), code, message,
+        vec![id.into(), pipe.into(), set_id.clone(), key.into(), quantity.into()],
+    );
+    let condition = set.conditions.iter().flatten().find(|c| c.key == key);
+    let value = condition.and_then(|c| c.temperature.as_ref());
+    if condition.is_none() {
+        refusals.push(problem("key-missing", OPERATING_CONDITION_KEY_MISSING,
+            format!("load case `{id}` uses condition `{key}` for temperature and condition set `{set_id}` of pipe `{pipe}` has no condition `{key}`; nothing is solved"), "temperature"));
+    } else if value.is_none() {
+        refusals.push(problem("value-missing", OPERATING_CONDITION_VALUE_MISSING,
+            format!("load case `{id}` uses condition `{key}` for temperature and condition `{key}` of set `{set_id}` (pipe `{pipe}`) states no temperature; no temperature is assumed, so nothing is solved"), "temperature"));
     }
-    if using.added_weight == Some(true) {
-        quantities.push("added_weight");
-    }
-    if wind_uses {
-        quantities.push("wind_exposure");
-    }
-    let mut resolved = CaseResolution {
-        case_index,
-        case_id: id.to_string(),
-        temperatures: Vec::new(),
-        added_weights: Vec::new(),
-        wind_exposed_pipe_refs: wind_uses.then(Vec::new),
+    let Some(installation) = &set.installation_temperature else {
+        refusals.push(problem("installation-missing", OPERATING_CONDITION_INSTALLATION_TEMPERATURE_MISSING,
+            format!("load case `{id}` uses condition `{key}` for temperature and condition set `{set_id}` of pipe `{pipe}` states no installation_temperature; no installation temperature is assumed, so nothing is solved"), "installation_temperature"));
+        return None;
     };
-    for pipe in &model.pipe_segments {
-        let pipe_id = pipe.id.as_str();
-        let Some(set_id) = pipe.condition_set_ref.as_deref() else {
-            for quantity in &quantities {
-                refusals.push(case_diag(id, &format!("{}:{}:set-missing", quantity.replace('_', "-"), crate::stable_suffix(pipe_id)),
-                    OPERATING_CONDITION_SET_MISSING,
-                    format!("load case `{id}` uses {quantity} from conditions and pipe `{pipe_id}` carries no condition set; no pipe is skipped and no value is assumed, so nothing is solved"),
-                    vec![id.to_string(), pipe_id.to_string(), quantity.to_string()]));
-            }
-            continue;
+    let difference = exact_temperature_difference(value?, installation).map_err(|error| {
+        let (code, reason) = match error {
+            DifferenceError::Unit => (super::OPERATING_CONDITION_QUANTITY_INVALID, "an operand is not in an absolute-temperature unit of the units catalog"),
+            DifferenceError::Range => (super::OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED, "an operand is outside the exact-arithmetic range of absolute temperatures"),
         };
-        // Document-level admission resolves every reference first; if that order
-        // is ever broken, the reference is refused here rather than skipped.
-        let Some(&set) = sets.get(set_id) else {
-            refusals.push(case_diag(id, &format!("set-unresolved:{}", crate::stable_suffix(pipe_id)), super::OPERATING_CONDITION_SET_UNRESOLVED,
-                format!("load case `{id}` uses conditions and condition_set_ref `{set_id}` of pipe `{pipe_id}` names no condition set; nothing is solved"),
-                vec![id.to_string(), pipe_id.to_string(), set_id.to_string()]));
-            continue;
-        };
+        refusals.push(problem("difference", code,
+            format!("load case `{id}`: the temperature difference of condition `{key}` of set `{set_id}` (pipe `{pipe}`) is not formed: {reason}; nothing is solved"), "temperature"));
+    }).ok()?;
+    Some(PreviewPrimitiveLoad {
+        id: temperature_load_id(id, pipe),
+        category: "thermal".into(),
+        target: LoadTargetInput::Element { pipe: pipe.into() },
+        direction: THERMAL_DIRECTION.into(),
+        magnitude: Quantity { value: difference, unit: "K".into() },
+        dimension: "temperature_change".into(),
+        provenance: Some(temperature_provenance(set_id, key)),
+    })
+}
+
+impl CaseResolution {
+    fn include_pipe(&mut self, pipe: &str, set: &ConditionSetInput, using: &ConditionUseInput, refusals: &mut Vec<Diagnostic>) {
         if let Some(key) = &using.temperature {
-            let at = |what: &str| format!("temperature:{}:{what}", crate::stable_suffix(pipe_id));
-            let condition = set.conditions.iter().flatten().find(|condition| &condition.key == key);
-            let mut temperature = None;
-            match condition {
-                None => refusals.push(case_diag(id, &at("key-missing"), OPERATING_CONDITION_KEY_MISSING,
-                    format!("load case `{id}` uses condition `{key}` for temperature and condition set `{set_id}` of pipe `{pipe_id}` has no condition `{key}`; nothing is solved"),
-                    vec![id.to_string(), pipe_id.to_string(), set_id.to_string(), key.clone(), "temperature".into()])),
-                Some(condition) => match &condition.temperature {
-                    None => refusals.push(case_diag(id, &at("value-missing"), OPERATING_CONDITION_VALUE_MISSING,
-                        format!("load case `{id}` uses condition `{key}` for temperature and condition `{key}` of set `{set_id}` (pipe `{pipe_id}`) states no temperature; no temperature is assumed, so nothing is solved"),
-                        vec![id.to_string(), pipe_id.to_string(), set_id.to_string(), key.clone(), "temperature".into()])),
-                    Some(value) => temperature = Some(value),
-                },
-            }
-            let installation = set.installation_temperature.as_ref();
-            if installation.is_none() {
-                refusals.push(case_diag(id, &at("installation-missing"), OPERATING_CONDITION_INSTALLATION_TEMPERATURE_MISSING,
-                    format!("load case `{id}` uses condition `{key}` for temperature and condition set `{set_id}` of pipe `{pipe_id}` states no installation_temperature; no installation temperature is assumed, so nothing is solved"),
-                    vec![id.to_string(), pipe_id.to_string(), set_id.to_string(), key.clone(), "installation_temperature".into()]));
-            }
-            if let (Some(temperature), Some(installation)) = (temperature, installation) {
-                match exact_temperature_difference(temperature, installation) {
-                    Ok(difference) => resolved.temperatures.push(PreviewPrimitiveLoad {
-                        id: temperature_load_id(id, pipe_id),
-                        category: "thermal".into(),
-                        target: LoadTargetInput::Element { pipe: pipe_id.to_string() },
-                        direction: THERMAL_DIRECTION.into(),
-                        magnitude: Quantity { value: difference, unit: "K".into() },
-                        dimension: "temperature_change".into(),
-                        provenance: Some(temperature_provenance(set_id, key)),
-                    }),
-                    Err(error) => {
-                        let (code, reason) = match error {
-                            DifferenceError::Unit => (super::OPERATING_CONDITION_QUANTITY_INVALID, "an operand is not in an absolute-temperature unit of the units catalog"),
-                            DifferenceError::Range => (super::OPERATING_CONDITION_TEMPERATURE_RANGE_UNSUPPORTED, "an operand is outside the exact-arithmetic range of absolute temperatures"),
-                        };
-                        refusals.push(case_diag(id, &at("difference"), code,
-                            format!("load case `{id}`: the temperature difference of condition `{key}` of set `{set_id}` (pipe `{pipe_id}`) is not formed: {reason}; nothing is solved"),
-                            vec![id.to_string(), pipe_id.to_string(), set_id.to_string(), key.clone(), "temperature".into()]));
-                    }
-                }
+            self.temperatures.extend(temperature_load(&self.case_id, pipe, set, key, refusals));
+        }
+        // A set without added weight contributes no record, even when selected.
+        if let (Some(true), Some(weight)) = (using.added_weight, &set.added_weight) {
+            self.added_weights.push(PreviewPrimitiveLoad {
+                id: added_weight_load_id(&self.case_id, pipe),
+                category: "weight".into(),
+                target: LoadTargetInput::Element { pipe: pipe.into() },
+                direction: axis_token(weight.direction).into(),
+                magnitude: weight.magnitude.clone(),
+                dimension: "force_per_length".into(),
+                provenance: Some(added_weight_provenance(&set.id)),
+            });
+        }
+        if let Some(exposed) = &mut self.wind_exposed_pipe_refs {
+            if set.exposure.as_ref().and_then(|e| e.wind) == Some(true) {
+                exposed.push(pipe.into());
             }
         }
-        if using.added_weight == Some(true) {
-            // Absence of a set's added weight means none: no record, no zero.
-            if let Some(weight) = &set.added_weight {
-                resolved.added_weights.push(PreviewPrimitiveLoad {
-                    id: added_weight_load_id(id, pipe_id),
-                    category: "weight".into(),
-                    target: LoadTargetInput::Element { pipe: pipe_id.to_string() },
-                    direction: axis_token(weight.direction).into(),
-                    magnitude: weight.magnitude.clone(),
-                    dimension: "force_per_length".into(),
-                    provenance: Some(added_weight_provenance(set_id)),
-                });
-            }
-        }
-        if let Some(refs) = resolved.wind_exposed_pipe_refs.as_mut() {
-            if set.exposure.as_ref().and_then(|exposure| exposure.wind) == Some(true) {
-                refs.push(pipe_id.to_string());
-            }
-        }
-    }
-    if refusals.is_empty() {
-        Ok(Some(resolved))
-    } else {
-        Err(refusals)
     }
 }
 
-/// §1.5 over every PF case that uses conditions, in `load_cases` order: the
-/// plan, or each case's refusals. The model is read, never changed. The caller
-/// has judged the document-level rules and is on the pressure-free route.
-#[cfg(any(test, swbpipe_replay))]
+/// Document checks have already validated each assigned set. Resolve in case
+/// and pipe order, retaining every refusal and publishing no partial plan.
 pub(crate) fn plan(model: &PreviewModel) -> Result<ResolutionPlan, Vec<Diagnostic>> {
-    let sets: HashMap<&str, &ConditionSetInput> =
-        model.condition_sets.iter().map(|set| (set.id.as_str(), set)).collect();
-    let mut planned = ResolutionPlan::default();
+    let sets: HashMap<_, _> = model.condition_sets.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut plan = ResolutionPlan::default();
     let mut refusals = Vec::new();
-    for (index, case) in model.load_cases.iter().enumerate() {
-        match resolve_case(model, &sets, index, case) {
-            Ok(Some(resolved)) => planned.cases.push(resolved),
-            Ok(None) => {}
-            Err(found) => refusals.extend(found),
+    let contracted = model.pressure_contract.is_some();
+    let exact = !crate::replaying() || contracted;
+    for (case_index, case) in model.load_cases.iter().enumerate() {
+        let Some(using) = &case.condition_use else { continue };
+        if exact && case.test_condition.is_some() {
+            if !crate::hydrostatic::admits_exact_use(case) {
+                refusals.push(unsupported(case, "a hydrostatic test may select only contents_density"));
+            }
+            continue;
         }
+        if contracted && (using.pressure.is_some() || using.contents_density.is_some()) {
+            refusals.push(unsupported(case, "ordinary cases cannot select pressure or contents_density"));
+            continue;
+        }
+        if exact && case.analysis_state.is_authored() && (using.temperature.is_some() || using.added_weight == Some(true)) {
+            refusals.push(unsupported(case, "analysis_state defines the element thermal_state and load_sources, so condition temperature and added_weight cannot supply them"));
+            continue;
+        }
+        check_sources(case, using, &mut refusals);
+        let id = case.id.as_str();
+        let mut resolved = CaseResolution {
+            case_index,
+            case_id: case.id.clone(),
+            temperatures: Vec::new(),
+            added_weights: Vec::new(),
+            wind_exposed_pipe_refs: (using.wind_exposure == Some(true)).then(Vec::new),
+        };
+        for pipe in &model.pipe_segments {
+            let pipe_id = pipe.id.as_str();
+            let Some(set_id) = pipe.condition_set_ref.as_deref() else {
+                for (quantity, selected) in [
+                    ("temperature", using.temperature.is_some()),
+                    ("added_weight", using.added_weight == Some(true)),
+                    ("wind_exposure", using.wind_exposure == Some(true)),
+                ] {
+                    if selected {
+                        refusals.push(case_diag(id, &format!("{}:{}:set-missing", quantity.replace('_', "-"), crate::stable_suffix(pipe_id)),
+                            OPERATING_CONDITION_SET_MISSING,
+                            format!("load case `{id}` uses {quantity} from conditions and pipe `{pipe_id}` carries no condition set; no pipe is skipped and no value is assumed, so nothing is solved"),
+                            vec![id.into(), pipe_id.into(), quantity.into()]));
+                    }
+                }
+                continue;
+            };
+            let Some(set) = sets.get(set_id) else {
+                refusals.push(case_diag(id, &format!("set-unresolved:{}", crate::stable_suffix(pipe_id)), super::OPERATING_CONDITION_SET_UNRESOLVED,
+                    format!("load case `{id}` uses conditions and condition_set_ref `{set_id}` of pipe `{pipe_id}` names no condition set; nothing is solved"),
+                    vec![id.into(), pipe_id.into(), set_id.into()]));
+                continue;
+            };
+            resolved.include_pipe(pipe_id, set, using, &mut refusals);
+        }
+        plan.cases.push(resolved);
     }
-    if refusals.is_empty() {
-        Ok(planned)
-    } else {
-        Err(refusals)
-    }
+    if refusals.is_empty() { Ok(plan) } else { Err(refusals) }
 }
 
 #[cfg(test)]
