@@ -44,7 +44,12 @@ fn elbow(list: &Capabilities, rotated: bool) -> Model {
         edits[2]["arguments"]["values"][format!("local_y_{axis}")] = q(direction[i], "1");
     }
     edits[5]["arguments"]["values"] = load;
-    edits[2]["operation"] = json!("insert_component_symbol");
+    edits[2]["operation"] = json!(
+        operations()
+            .operation("insert_component_symbol")
+            .unwrap()
+            .name
+    );
     edits[2]["arguments"]["record"] = json!("bend");
     let bend = &mut edits[2]["arguments"]["values"];
     bend["name"] = json!("Steam elbow");
@@ -60,7 +65,10 @@ fn elbow(list: &Capabilities, rotated: bool) -> Model {
 
 fn pair(id: &str, place: &str, inside: f64) -> Value {
     step(
-        "create_intensification",
+        &operations()
+            .operation("create_intensification")
+            .unwrap()
+            .name,
         id,
         json!({
             "element":"pipe","place":place, "in_plane":q(inside,"1"),"out_of_plane":q(3.,"1")
@@ -188,6 +196,45 @@ fn an_end_pair_never_supplies_the_opposite_end_or_the_maximum() {
             .iter()
             .any(|row| matches!(row.kind.as_str(), STRESS | MAXIMUM))
     );
+}
+
+#[test]
+fn editing_a_radius_defined_bend_preserves_the_absence_of_an_entered_angle() {
+    let list = catalogue();
+    let mut file = json!(elbow(&list, false).records());
+    let arc = file["records"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["kind"] == "bend")
+        .unwrap();
+    arc["fields"].as_object_mut().unwrap().remove("angle");
+    let opened = Model::open(&file.to_string()).unwrap();
+    for assistant in [false, true] {
+        let session = start(&list, opened.clone());
+        let client = session.begin("client", "R").unwrap();
+        let who = assistant.then_some(&client);
+        let edit = |values| json!({"target":"pipe", "record":"bend", "values":values});
+        let change = edit(json!({"flexibility_in_plane":q(4.5, "1")}));
+        let set = &operations().operation("set_field").unwrap().name;
+        command(&session, who, set, &request(change, 1)).unwrap();
+        let updated = Model::open(session.current().1.stored()).unwrap();
+        let bend = updated.get("pipe").unwrap();
+        assert!(bend.entered("angle").is_none());
+        assert_eq!(bend.quantity("flexibility_in_plane").unwrap().value, 4.5);
+        let response =
+            solve_straight_model(&updated, PreviewSolverMode::SparseInteractive).unwrap();
+        assert_eq!(response.status.mechanics, "MECHANICS_SOLVED");
+        assert!(
+            response
+                .results
+                .iter()
+                .any(|r| r.kind == "curved_bend_macro_element_review" && r.value == 4.5)
+        );
+        let invalid = edit(json!({"radius":q(20., "mm")}));
+        assert!(command(&session, who, set, &request(invalid, 2)).is_err());
+        assert_eq!(session.current().1.stored(), updated.stored());
+    }
 }
 
 #[test]
