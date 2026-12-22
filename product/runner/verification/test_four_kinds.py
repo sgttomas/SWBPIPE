@@ -239,7 +239,63 @@ class FourKinds(unittest.TestCase):
                             four_kinds.history(root, copied)
 
 
+class StateBuild:
+    def __init__(self, support, sparse, dense):
+        def answer(states):
+            result = dict(envelope(), results=[], diagnostics=[])
+            if not states:
+                result.update(status=dict(mechanics="MODEL_INCOMPLETE"),
+                              diagnostics=[dict(code="EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED",
+                                                severity="blocking")])
+            else:
+                result["contract_evidence"] = dict(exact_cases=[dict(load_case_id=k) for k in states])
+            for case, code in states.items():
+                result["results"].append(dict(id=case, entity_ref=support, unit="state_code", value=code,
+                                              kind="nonlinear_support_active_set_state_code",
+                                              metadata=dict(basis="final_state=" + check.STATES[code]),
+                                              basis_ref=dict(ref_type="load_case", ref_id=case)))
+            return encode([dict(Ok=[[], []]), dict(Ok=result)])
+
+        self.answers = {"sparse_interactive": answer(sparse), "dense_scrutiny": answer(dense)}
+
+    def call(self, entry, data, mode):
+        return self.answers[mode]
+
+
 class BoundaryControls(unittest.TestCase):
+    def test_kd5_zero_motion_cannot_use_the_w16_exception_in_either_mode(self):
+        from product.reference.archive import inventory
+
+        item = next(row for row in inventory() if row["id"].startswith("4008fc86a456"))
+        key = item["id"]
+        cases = [c["id"] for c in item["request"]["model"]["load_cases"]]
+        entry = dict(project="project:kd5-nl-u1", cases=cases, packages=item["packages"], kinds=["motion"])
+        calls = {key: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
+        states = {"load:PRESSED": 1, "load:LIFTED": 0, "load:IN-PLANE": 0}
+        support = "support:NL-U"
+        base = StateBuild(support, {}, {})
+        replay = StateBuild(support, states, states)
+
+        def run(sparse, dense):
+            builds = (base, StateBuild(support, sparse, dense), replay, replay)
+            return four_entries.examine((item, item["request"]), calls, builds, {key: entry}, True)[-1]
+
+        trial = run(states, states)
+        self.assertNotIn("errors", trial)
+        for case, code in (("load:IN-PLANE", 3), ("load:IN-PLANE", 1), ("load:PRESSED", 0)):
+            bad = {**states, case: code}
+            self.assertRegex(" ".join(run(bad, states).get("errors", [])), "sparse_interactive.*" + case)
+            self.assertRegex(" ".join(run(states, bad).get("errors", [])), "dense_scrutiny.*" + case)
+
+        row = dict(request=key, case="load:PRESSED", entry="support", reference="kd5_nonlinear/u1_oracle.json",
+                   combination=False, current_passed=True, states={support: "active"}, alternatives=[])
+        report = dict(cases=[row])
+        self.assertEqual(four_kinds.weak_boundaries({key: trial}, report, report, True), [])
+        for mode, reading in trial["modes"].items():
+            for edit in ({}, {row["case"]: {support: "inactive"}}):
+                with patch.dict(reading, support_states=edit), self.assertRaisesRegex(ValueError, mode):
+                    four_kinds.weak_boundaries({key: trial}, report, report, True)
+
     def test_a_dense_gap_cannot_borrow_the_sparse_state_or_change_replay(self):
         from product.reference.archive import inventory
 
@@ -247,28 +303,11 @@ class BoundaryControls(unittest.TestCase):
         key, case = item["id"], "load:EQUAL"
         entry = dict(project="project:w16nl-b2_positive", cases=[case], packages=[check.NL], kinds=["motion"])
         calls = {key: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
-
-        def answer(code):
-            result = dict(envelope(), contract_evidence=dict(exact_cases=[dict(load_case_id=case)]), diagnostics=[])
-            if code is None:
-                result.update(status=dict(mechanics="MODEL_INCOMPLETE"), results=[],
-                              diagnostics=[dict(code="EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED",
-                                                severity="blocking")])
-            else:
-                result["results"] = [dict(id="state", entity_ref="support:GAP", unit="state_code", value=code,
-                                          kind="nonlinear_support_active_set_state_code",
-                                          basis_ref=dict(ref_type="load_case", ref_id=case))]
-            return encode([dict(Ok=[[], []]), dict(Ok=result)])
-
-        class Build:
-            def __init__(self, sparse, dense):
-                self.answers = {"sparse_interactive": answer(sparse), "dense_scrutiny": answer(dense)}
-
-            def call(self, entry, data, mode):
-                return self.answers[mode]
+        support = "support:GAP"
 
         def run(dense, replay=1):
-            builds = (Build(None, None), Build(0, dense), Build(1, 1), Build(1, replay))
+            builds = (StateBuild(support, {}, {}), StateBuild(support, {case: 0}, {case: dense}),
+                      StateBuild(support, {case: 1}, {case: 1}), StateBuild(support, {case: 1}, {case: replay}))
             return four_entries.examine((item, item["request"]), calls, builds, {key: entry}, True)[-1]
 
         bad = run(3)
@@ -292,7 +331,7 @@ class BoundaryControls(unittest.TestCase):
         self.assertEqual(set(references), {"load:EQUAL"})
         basis = dict(ref_type="load_case", ref_id="load:EQUAL")
         state = dict(id="state", entity_ref="support:GAP", unit="state_code", value=0, basis_ref=basis,
-                     kind="nonlinear_support_active_set_state_code")
+                     kind="nonlinear_support_active_set_state_code", metadata=dict(basis="final_state=inactive"))
         motion = dict(id="motion", entity_ref="node:A", unit="m", value=1 / 256, basis_ref=basis,
                       kind="global_nodal_displacement_z")
         good = dict(envelope(), results=[state, motion])
@@ -301,6 +340,9 @@ class BoundaryControls(unittest.TestCase):
         for left, right, entry in [(bad, good, "product"), (good, bad, "replay")]:
             with self.assertRaisesRegex(ValueError, entry + " changed prescription"):
                 restored_controls.weak_contacts(item["id"], references, left, right)
+        for label in ("final_state=active", "missing"):
+            with patch.dict(state["metadata"], basis=label), self.assertRaisesRegex(ValueError, "invalid support"):
+                restored_controls.weak_contacts(item["id"], references, good, good)
 
     def test_translated_lift_off_cannot_use_a_good_sparse_reading_for_a_bad_dense_response(self):
         from product.reference.archive import inventory
@@ -318,6 +360,7 @@ class BoundaryControls(unittest.TestCase):
                              basis_ref=dict(ref_id=case, ref_type="load_case"), metadata=dict(component=component)))
 
         publish("support:LIFT", "nonlinear_support_active_set_state_code", "state_code", 1)
+        rows[0]["metadata"]["basis"] = "final_state=active"
         for node, bounds in state["displacements"].items():
             for dof, bound in zip(check.DOFS, bounds, strict=True):
                 kind = "displacement_" if dof.startswith("u") else "rotation_"
@@ -337,7 +380,8 @@ class BoundaryControls(unittest.TestCase):
                 return {"dense_scrutiny": dense, "sparse_interactive": sparse}[mode]
 
         builds = (SameAtBothBuilds(),) * 4
-        *_, trial = four_entries.examine((item, request), {}, builds, {item["id"]: entry}, False)
+        calls = {item["id"]: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
+        *_, trial = four_entries.examine((item, request), calls, builds, {item["id"]: entry}, False)
         self.assertEqual(trial["modes"]["sparse_interactive"]["law_check"]["cases"][0]["measurements"], 24)
         self.assertNotIn("law_check", trial["modes"]["dense_scrutiny"])
         error, = trial["errors"]

@@ -75,12 +75,13 @@ def examine(pair, calls, builds, entries, transition):
     # Why: Product value calls below cover both modes, even for inputs omitted from the old exact list.
     if declared:
         uses = {(entry, mode) for entry, mode in uses if entry != "value"}
-    weak = restored_controls.weak_references(row) if key in entries else {}
-    replay_values = {} if weak else None
+    selected = key in entries
+    weak = restored_controls.weak_references(row) if selected else {}
+    replay_values = {} if selected else None
     counts = route_replay.check(pair, {key: uses}, base if declared else previous, head, historical,
                                 replay_values=replay_values)
     solved = {}
-    trial = dict(modes={}) if key in entries else None
+    trial = dict(modes={}) if selected else None
     for original, mode in MODES.items():
         label = f"{key} {mode}"
         before = base.call("value", data, mode)
@@ -89,7 +90,6 @@ def examine(pair, calls, builds, entries, transition):
         if declared and ("value", original) in calls.get(key, ()):
             route_replay.exact(answer, label)
             counts["exact_value_calls"] += 1
-        selected = key in entries
         if not (exact or selected):
             continue
         after = head.call("value", data, mode)
@@ -106,9 +106,12 @@ def examine(pair, calls, builds, entries, transition):
             try:
                 entry = entries[key]
                 require_cases(label, entry, check, env)
+                require(mode in replay_values, label + " missing replay")
+                replayed = admission(replay_values[mode])[1]
+                states = restored_controls.matching_states(entry["cases"], weak, env, replayed)
+                if states:
+                    trial["modes"][mode]["support_states"] = states
                 if weak:
-                    require(mode in replay_values, label + " missing replay")
-                    replayed = admission(replay_values[mode])[1]
                     trial["modes"][mode]["weak_contacts"] = restored_controls.weak_contacts(key, weak, env, replayed)
                 if (entry["project"], tuple(entry["cases"])) in restored_controls.LAW_STUDIES:
                     trial["modes"][mode]["law_check"] = restored_controls.intact_law(row["request"], request, mode, env)

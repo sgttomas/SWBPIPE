@@ -139,10 +139,21 @@ def references(report):
 
 
 def weak_boundaries(trials, before, after, transition):
-    """Reconcile both modes. Only the sparse package comparison needs a first-solve state explanation."""
+    """Check support states in both modes and explain only the initial W16 differences in the sparse comparison."""
     prior = index(before["cases"], group)
-    cases = index([row for row in after["cases"] if row["request"] in trials and row["reference"] == NL
-                   and row["alternatives"]], lambda row: (row["request"], row["case"]))
+    cases = {}
+    for row in after["cases"]:
+        key, case = row["request"], row["case"]
+        if key not in trials or row["combination"] or not (row["states"] or row["alternatives"]):
+            continue
+        if row["reference"] == NL and row["alternatives"]:
+            require((key, case) not in cases, f"{key} {case} duplicate weak reading")
+            cases[key, case] = row
+            continue
+        for mode in MODES.values():
+            observed = trials[key]["modes"][mode].get("support_states", {}).get(case)
+            require(row["current_passed"] and observed == row["states"],
+                    f"{key} {mode} {case} support states disagree with the checked package")
     observations = []
     for mode in MODES.values():
         contacts = {(key, case): facts for key, t in trials.items()

@@ -14,6 +14,7 @@ from .expected.combination.difference import form
 from .expected.current import evaluate
 from .expected.population import require
 from .expected.support import skew
+from .expected.support.base import Rows
 
 IMPOSED = "e40e16494a609a06c5428f3d9e982fc81b0570bbb8c48e682555f2e36a01efa9"
 LAW_STUDIES = {
@@ -72,6 +73,30 @@ def weak_references(item):
     return weak
 
 
+def support_output(reply, case):
+    try:
+        output = check.Output(reply, case, False)
+        if output.states:
+            require(Rows(reply, case).states == output.states, "state code disagrees with its label")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{case} invalid support state: {exc}") from exc
+    return output
+
+
+def matching_states(cases, weak, product, replay):
+    """Keep the replay state outside the independently checked W16 alternatives."""
+    states = {}
+    for case in cases:
+        if case in weak:
+            continue
+        current = support_output(product, case).states
+        original = support_output(replay, case).states
+        require(current == original, f"{case} changed support states {original} -> {current}")
+        if current:
+            states[case] = current
+    return states
+
+
 def weak_contacts(request, weak, product, replay):
     """Check each entry against whole readings without crediting a state as a numerical measurement."""
     observed = {}
@@ -81,7 +106,7 @@ def weak_contacts(request, weak, product, replay):
         expected = dict(address, readings=choices, values=[])
         observed[key] = {}
         for entry, reply in (("product", product), ("replay", replay)):
-            output = check.Output(reply, key, False)
+            output = support_output(reply, key)
             actual = dict(address, solved=True, states=output.states, values=[])
             require(evaluate(expected, actual).passed, f"{key} {entry} unrecognized weak states {output.states}")
             for label, (low, high) in record["base_prescribed"].items():
