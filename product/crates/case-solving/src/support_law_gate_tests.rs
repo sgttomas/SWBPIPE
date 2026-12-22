@@ -675,9 +675,14 @@ mod table {
         let case = case.to_string();
         RECORD.with(|f| f.borrow_mut().clear());
         ALTERATION.with(|a| *a.borrow_mut() = Some(Box::new(move |c: &str, h: bool, rows: &mut Vec<ResultItem>, reactions: &mut Vec<f64>| if c == case && h == held { alter(rows, reactions) })));
-        let _ = run_linear_static_preview_value_with_mode(doc.clone(), mode).expect("the entry accepts the document");
+        let envelope = run_linear_static_preview_value_with_mode(doc.clone(), mode).expect("the entry accepts the document");
         ALTERATION.with(|a| *a.borrow_mut() = None);
-        RECORD.with(|f| std::mem::take(&mut *f.borrow_mut()))
+        let calls = RECORD.with(|f| std::mem::take(&mut *f.borrow_mut()));
+        if !held && calls.iter().any(|call| !call.laws.is_empty() || !call.facts.is_empty()) {
+            assert!(envelope.results.is_empty());
+            assert!(envelope.diagnostics.iter().any(|d| d.code == CODE && d.severity == "blocking"));
+        }
+        calls
     }
 
     /// A committed request re-versioned as the reference tests do, kept to one case.
@@ -695,6 +700,23 @@ mod table {
         json!({"id": id, "node": "node:1", "family": "guide", "restraints": [dof], "provenance": PROV})
     }
 
+    fn explicit_motion_contract(mut doc: Value) -> Value {
+        let model = &mut doc["model"];
+        model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+        for case in model["load_cases"].as_array_mut().unwrap() {
+            case["pressure_regions"] = json!([]);
+        }
+        for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+            pipe["section"]["corrosion_allowance"] = q(0.0, "m");
+        }
+        let material = &mut model["materials"][0];
+        let e = material["elastic_modulus"]["value"].as_f64().unwrap();
+        let g = material.as_object_mut().unwrap().remove("shear_modulus").unwrap()["value"].as_f64().unwrap();
+        material["constitutive_basis"] = json!("homogeneous_isotropic_E_nu_v1");
+        material["poisson_ratio"] = q(e / (2.0 * g) - 1.0, "1");
+        doc
+    }
+
     /// (name, route, document): every kind and normal source on each route, a
     /// moved ground on each route, and a held-status solve.
     fn fixtures() -> Vec<(String, Route, Value)> {
@@ -704,8 +726,14 @@ mod table {
             out.push((format!("lift-off and bearing shoe {route:?}"), route, document(route, vec![lift_off("support:lift", "UY", "negative", "active"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:lift", "dof": "UY"}))], &[("y", 5000.0), ("z", 100.0)])));
             out.push((format!("guide and linear shoe {route:?}"), route, document(route, vec![guide("support:guide", "UY"), shoe("support:shoe", "UZ", 0.3, json!({"support_ref": "support:guide", "dof": "UY"}))], &[("y", -5000.0), ("z", 100.0)])));
         }
-        out.push(("w16 b3 moved shoe".into(), Route::PressureFree, committed(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3.json"), "load:STICK", false)));
-        out.push(("w16 b1 moved lift-off".into(), Route::PressureFree, committed(include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json"), "load:ACTIVE", false)));
+        for (name, text, case) in [
+            ("w16 b3 moved shoe", include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b3.json"), "load:STICK"),
+            ("w16 b1 moved lift-off", include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json"), "load:ACTIVE"),
+        ] {
+            let doc = committed(text, case, false);
+            out.push((name.into(), Route::PressureFree, doc.clone()));
+            out.push((name.into(), Route::Exact, explicit_motion_contract(doc)));
+        }
         out.push(("rt_a3_s6 ls1_c5 moved lift-off".into(), Route::Exact, committed(include_str!("../../../reference/validation/references/rt_a3_s6/requests/ls1_c5.json"), "load:UNEQUAL", true)));
         out.push(("held".into(), Route::PressureFree, held::document()));
         out
@@ -1556,8 +1584,15 @@ mod table {
                     r.value += 1.0;
                 }
             }
-            let (_, altered) = solve_recorded(&doc, mode, Some(bump as Alter));
-            assert!(altered.iter().all(|c| c.laws.contains(&Law::NormalNotSourceForce)), "{:?}", altered.iter().map(|c| &c.laws).collect::<Vec<_>>());
+            for request in [&doc, &explicit_motion_contract(doc.clone())] {
+                let (intact, _) = solve_recorded(request, mode, None);
+                assert_published(&intact, "c7 intact");
+                let (blocked, altered) = solve_recorded(request, mode, Some(bump as Alter));
+                assert_eq!(blocked["status"]["mechanics"], "MODEL_INCOMPLETE");
+                assert!(blocked["results"].as_array().unwrap().is_empty());
+                assert!(law_diagnostics(&blocked).iter().any(|d| d["severity"] == "blocking"));
+                assert!(!altered.is_empty() && altered.iter().all(|c| c.laws.contains(&Law::NormalNotSourceForce)), "{altered:?}");
+            }
         }
     }
 
