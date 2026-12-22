@@ -74,6 +74,17 @@
   color: var(--accent-text);
   min-height: 24px;
 }
+.run-grid .record-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+}
+.run-grid .record-link:hover, .run-grid .record-link[aria-pressed=true] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.run-grid .record-link[aria-pressed=true] { box-shadow: inset 0 -2px var(--selection-bar); }
 .layout-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .layout-edit-actions > span { flex: 1; color: var(--text-secondary); }
 .layout-editor fieldset, .layout-details {

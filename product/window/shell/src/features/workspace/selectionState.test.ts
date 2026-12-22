@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../../test/selectionAssertions.js";
 import {
   applyDisplayedRange,
   applySelection,
@@ -8,7 +8,7 @@ import {
   projectSelection,
   pruneSelection,
   setSelectionFocus
-} from "./selectionState";
+} from "./selectionState.js";
 
 describe("ordered typed selection", () => {
   it("keeps typed tuple identities collision safe", () => {

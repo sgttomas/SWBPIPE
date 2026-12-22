@@ -3,7 +3,7 @@ import type { Panel, PanelProps } from "../../panels.js";
 import { NativeResultsPanel } from "./NativeResultsPanel.js";
 import registration from "./panel.json" with { type: "json" };
 
-export function ResultsPanel({ session, snapshot, initialSolve }: PanelProps) {
+export function ResultsPanel({ session, snapshot, initialSolve, selected: record, onLocateResult }: PanelProps) {
   const [choice, choose] = useState(initialSolve);
   const completed = snapshot.runs.filter(run => run.outcome?.report.result_available);
   // Why: A link from a specific job must never substitute the latest preview.
@@ -27,7 +27,8 @@ export function ResultsPanel({ session, snapshot, initialSolve }: PanelProps) {
         </option>)}
       </select>
     </label>
-    {active && <NativeResultsPanel key={active.id} session={session} run={active} revision={snapshot.view?.revision} />}
+    {active && <NativeResultsPanel key={active.id} session={session} run={active} revision={snapshot.view?.revision}
+      record={record} onLocateResult={onLocateResult} />}
   </div>;
 }
 

@@ -39,3 +39,6 @@
 .case-entry .load-reading output { font-variant-numeric: tabular-nums; text-align: end; }
 .case-entry .load-reading small { grid-column: 1 / -1; }
 .case-entry .load-change { background: var(--surface-sunken); padding: var(--space-4); border-radius: var(--radius-card); overflow-wrap: anywhere; }
+
+.case-entry .load-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.case-entry .load-details[data-selected=true] { box-shadow: inset 3px 0 var(--selection-bar); padding-inline-start: var(--space-4); }

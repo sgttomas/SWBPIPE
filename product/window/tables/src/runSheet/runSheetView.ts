@@ -7,12 +7,12 @@ export function rowsOf(sheet: Sheet) {
   const rows=sheet.document.records;
   const byId=new Map<string,Row>(rows.map(row=>[row.id,row]));
   const points=new Map<string,readonly (number|null)[]>(sheet.geometry.points.map(point=>[point.id,point.metres]));
-  const supports=new Map<string,string[]>();
+  const supports=new Map<string, {id: string; text: string}[]>();
   for (const row of rows.filter(item=>item.kind==="support")) {
     const key=String(value(row,"node"));
-    const group:string[]=supports.get(key) || [];
+    const group=supports.get(key) || [];
     const family=String(value(row,"family"));
-    group.push(row.id+" · "+(supportKinds.get(family) || family));
+    group.push({id: row.id, text: row.id+" · "+(supportKinds.get(family) || family)});
     supports.set(key,group);
   }
   return visibleRows(sheet).map(row=>{
@@ -31,6 +31,18 @@ export function rowsOf(sheet: Sheet) {
       name:display(value(row,"name")), title:elements.get(row.kind)!,
       startSupports:supports.get(start) || [],endSupports:supports.get(end) || []};
   });
+}
+
+/** Select the element ending at the site. At the start of a run only an outgoing row may exist. */
+export function layoutPlace(sheet: Sheet, rows: ReturnType<typeof rowsOf>, key?: Key) {
+  if (!key) return;
+  const match = rows.find(line => line.row.kind === key.kind && line.row.id === key.id);
+  if (match) return match.row;
+  const record = sheet.document.records.find(row => row.kind === key.kind && row.id === key.id);
+  if (!record) return;
+  const node = record.kind === "node" ? record.id : value(record, "node");
+  if (typeof node !== "string" || !node) return;
+  return (rows.find(line => line.end === node) ?? rows.find(line => line.start === node))?.row;
 }
 
 export function details(sheet:Sheet,row:Row) {

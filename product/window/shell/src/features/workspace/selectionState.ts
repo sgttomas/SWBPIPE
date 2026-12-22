@@ -1,4 +1,4 @@
-import type { EntityRef } from "../../types";
+import type { EntityRef } from "./modelSelection.js";
 
 export type EntityKey = string & { readonly __entityKey: unique symbol };
 

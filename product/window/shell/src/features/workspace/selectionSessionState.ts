@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { EntityRef } from "../../types";
-import { emptySelection, entityRefFromKey } from "./selectionState";
-import type { EntityKey, OrderedSelectionState } from "./selectionState";
+import type { EntityRef } from "./modelSelection.js";
+import { emptySelection, entityRefFromKey } from "./selectionState.js";
+import type { EntityKey, OrderedSelectionState } from "./selectionState.js";
 
 /**
  * The selection cells of the workspace session: the primary selection, the

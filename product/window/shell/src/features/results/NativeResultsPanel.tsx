@@ -1,6 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { PanelProps } from "../../panels.js";
+import { locateResult } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
-import { firstView, type Filter, type ResultTable, type View } from "../result-export/csvTable.js";
+import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
 import { cell, displayed, filterKey } from "../result-export/csvValues.js";
 import { resultAge } from "../result-export/csvProvenance.js";
 import { ResultExportPanel } from "../result-export/ResultExportPanel.js";
@@ -9,7 +11,10 @@ import { selectedRow } from "../result-export/resultRefLookup.js";
 import { rangeText, stepIndex, turn } from "./resultsNavigator.js";
 import { columnOrder, numericColumn, RESULT_SORT_RULE_TEXT, sortBy } from "./resultSort.js";
 
-type Props = { session: Session; run: Run; revision?: number };
+type Props = {
+  session: Session; run: Run; revision?: number;
+  record?: PanelProps["selected"]; onLocateResult?: PanelProps["onLocateResult"];
+};
 type Reply = { view: View } & (
   { page: ResultTable; failure?: never } | { failure: string; page?: never }
 );
@@ -20,7 +25,7 @@ function Reading({ label, value }: { label: string; value: string }) {
     <output aria-labelledby={id}>{value || "Unstated"}</output></span>;
 }
 
-export function NativeResultsPanel({ session, run, revision }: Props) {
+export function NativeResultsPanel({ session, run, revision, record, onLocateResult }: Props) {
   const [view, request] = useState(firstView);
   const [response, setResponse] = useState<Reply>();
   const [selected, select] = useState<number>();
@@ -42,7 +47,31 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
   const answer = response?.view === view ? response : undefined;
   const page = answer?.page;
   const current = !!page?.current && !!run.outcome?.current;
-  const row = selectedRow(page, selected);
+  const canLocate = onLocateResult && session.offered.has("read_view_array");
+  const [notice, setNotice] = useState<string>();
+  const requested = useRef(0);
+  useLayoutEffect(() => {
+    setNotice(undefined);
+    return () => { requested.current++; };
+  }, [page, revision, record, onLocateResult]);
+  const chosen = selectedRow(page, selected);
+  const related = record && page && current && revision === solved
+    ? page.rows.find(item => filterKey(page, item, "entity") === record.id) : undefined;
+  const row = related && page && chosen && filterKey(page, chosen, "entity") !== record?.id ? related : chosen;
+  async function choose(item: ResultRow) {
+    const sequence = ++requested.current;
+    select(item.ordinal);
+    setNotice(undefined);
+    if (!page || !onLocateResult || !canLocate || !revision) return;
+    try {
+      const location = await locateResult(session, page, item, revision);
+      if (requested.current !== sequence || session.snapshot().view?.revision !== revision) return;
+      if (!location) setNotice("This reading has no location on the drawing.");
+      else onLocateResult(location);
+    } catch (error) {
+      if (requested.current === sequence) setNotice(error instanceof Error ? error.message : String(error));
+    }
+  }
   const filter = (patch: Filter) => request({ ...view, offset: 0, filter: { ...view.filter, ...patch } });
   const units = view.units;
 
@@ -107,12 +136,16 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
           })}</tr></thead>
           <tbody>{page.rows.map((item, index) =>
             <tr key={item.ordinal} aria-selected={item === row} tabIndex={item === row ? 0 : -1}
-              onClick={() => select(item.ordinal)} onKeyDown={event => {
+              onClick={() => void choose(item)} onKeyDown={event => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  void choose(item);
+                }
                 if (["ArrowDown", "ArrowUp"].includes(event.key)) {
                   event.preventDefault();
                   const next = stepIndex(page.rows.length, index, event.key === "ArrowDown");
                   if (next !== null) {
-                    select(page.rows[next].ordinal);
+                    void choose(page.rows[next]);
                     event.currentTarget.parentElement!.children[next].scrollIntoView?.({ block: "nearest" });
                     (event.currentTarget.parentElement!.children[next] as HTMLElement).focus();
                   }
@@ -137,7 +170,9 @@ export function NativeResultsPanel({ session, run, revision }: Props) {
           <Reading label="Location" value={cell(page, row, "station")} />
         </div>
         <p><Reading label="Sign convention" value={row.sign} /></p>
+        {notice && <p role="status">{notice}</p>}
         <div className="result-filters">
+          {canLocate && row.value !== null && <button type="button" onClick={() => void choose(row)}>Show in model</button>}
           <button type="button" onClick={() => filter({ entities: [filterKey(page, row, "entity")] })}>This entity</button>
           <button type="button" onClick={() => filter({ case: filterKey(page, row, "case") })}>This case</button>
           <button type="button" onClick={() => filter({ kinds: [filterKey(page, row, "kind")] })}>This quantity</button>

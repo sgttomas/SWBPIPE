@@ -193,5 +193,6 @@ aside { width: var(--layout-inspector-both); }
 .readings dd { text-align: right; margin: 0; overflow-wrap: anywhere; }
 .issue { padding: var(--space-4); }
 .status { padding: 0 var(--space-6); gap: var(--space-3); background: var(--surface-panel); border-top: var(--border-width-hairline) solid var(--border-hairline); }
+.selected-record { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .session-indicator { width: 7px; height: 7px; background: var(--accent-fill); border-radius: 50%; }
 #revision-label { margin-inline-start: auto; color: var(--text-secondary); }

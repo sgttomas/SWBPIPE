@@ -72,16 +72,16 @@ function Component({item, choose}: {item: Reading; choose: (item: Reading) => vo
   </div>;
 }
 
-export function CaseLoadPanel({session, snapshot}: PanelProps) {
+export function CaseLoadPanel({session, snapshot, selected, onSelect}: PanelProps) {
   const view = snapshot.view;
   const [load, setLoad] = useState(false);
   const [opened, inspect] = useState<string>();
   if (!view) return <p>Waiting for the native model.</p>;
   return <RevisionEntry key={view.revision} session={session} view={view} load={load} setLoad={setLoad}
-    opened={opened} inspect={inspect}/>;
+    opened={opened} inspect={inspect} selected={selected} onSelect={onSelect}/>;
 }
 
-type EntryProps = {
+type EntryProps = Pick<PanelProps, "selected" | "onSelect"> & {
   session: PanelProps["session"];
   view: View;
   load: boolean;
@@ -90,7 +90,7 @@ type EntryProps = {
   inspect: (id?: string) => void;
 };
 
-function RevisionEntry({session, view, load, setLoad, opened, inspect}: EntryProps) {
+function RevisionEntry({session, view, load, setLoad, opened, inspect, selected, onSelect}: EntryProps) {
   const [model, setModel] = useState<Inventory>();
   const [editing, edit] = useState<Reading>();
   const [opening, reopen] = useReducer(n => n + 1, 0);
@@ -136,8 +136,13 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect}: EntryPro
         <strong>Point loads in {active.id}</strong>
         {active.points.map(point => {
           const cases = others(point.id);
-          return <div key={point.id} className="load-details">
-            <strong>{point.id}</strong>
+          const chosen = selected?.kind === "point_load" && selected.id === point.id;
+          return <div key={point.id} className="load-details" data-selected={chosen}>
+            <div className="load-heading">
+              <strong>{point.id}</strong>
+              {onSelect && <button type="button" aria-pressed={chosen} aria-label={"Show " + point.id + " in model"}
+                onClick={() => onSelect({kind:"point_load",id:point.id})}>Show in model</button>}
+            </div>
             <small>{point.place}</small>
             {cases.length > 0 && <p>Also used in {cases.join(", ")}</p>}
             {point.readings.map(item => <Component key={item.key} item={item} choose={choose}/>)}
