@@ -42,7 +42,8 @@ function checkPlace(mark,target) {
   if (target.browser) assert.deepEqual(mark.browser,[[kind,id,true]]);
   assert.deepEqual(mark.labels.map(pair=>pair[0]),["Select "+kind+" "+id+" in drawing"]);
   const [highlight,restored,other]=mark.delta;
-  assert.ok(highlight>0 && restored===0 && other===0,"missing, residual or misplaced selection");
+  assert.ok(highlight>0 && restored===0 && other===0,
+    `${kind} ${id} changed pixels at selection ${highlight}, after restore ${restored}, at unselected item ${other}`);
 }
 
 function checkRetained(rows,model) {
@@ -145,6 +146,8 @@ export async function checkNavigation(work, run, runner, schema) {
   }
   const far=distant(work,rows.model.navigation.native.view.document);
   const distantRows=await observe(far,far.targets);
+  const bend=distantRows["far-elbow0"].navigation;
+  assert.throws(()=>checkPlace({...bend,delta:[bend.delta[0],0,1]},far.targets["far-elbow0"]),/unselected item 1/);
   assert.throws(()=>checkPlace(distantRows["far-gate1"].navigation,{...far.targets["far-gate1"],line:"gate0"}),assert.AssertionError);
 
   const file="retained-fields.json";
