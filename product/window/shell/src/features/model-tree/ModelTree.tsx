@@ -40,6 +40,11 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
   const row = sameRecord(project,selected) ? project : records.find(item => sameRecord(item,selected));
   const revision = reading.revision;
   const add = creation?.revision === revision ? creation.kind : "";
+  const assign = row?.kind === "pipe" && records.some(item => item.kind === "condition") &&
+    [...session.offered.values()].some(({operation}) => {
+      const spec = operation as {action?:string;record?:unknown} | undefined;
+      return spec?.action === "assign" && spec.record === "operating_values";
+    });
   const choices = new Map<string,string>();
   for (const [command,info] of session.offered) {
     const spec = info.operation as {action?:string;record?:unknown} | undefined;
@@ -81,7 +86,7 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
     <div className="record-tools">
       <button type="button" aria-pressed={row === project} disabled={!current}
         onClick={() => select(keyOf(project))}>Project</button>
-      {choices.size > 0 && <select aria-label="New record" value={add} disabled={!current || busy}
+      {choices.size > 0 && <select aria-label="New record" value={add === "conditions" ? "" : add} disabled={!current || busy}
         onChange={event=>setCreation({kind:event.target.value,revision})}>
         <option value="">New…</option>
         {[...choices.keys()].map(kind=><option key={kind} value={kind}>{label(kind)}</option>)}
@@ -97,10 +102,11 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
     {!current && <p role="status">Refreshing records…</p>}
     <div className="record-picker" hidden={!current}>
       <EngineeringTable rows={records} selected={selected} onSelect={select}
-        editor={current && !add ? {offered:session.offered,revision,busy,send} : undefined}/>
+        editor={current && !add ? {offered:session.offered,revision,busy,send,
+          assignConditions: assign ? () => setCreation({kind:"conditions",revision}) : undefined} : undefined}/>
     </div>
     {current && (add ? <div className="record-inspector" key={JSON.stringify([revision,add])}>
-      {(add === "support" || add === "component") ? <>
+      {(add === "support" || add === "component" || add === "conditions") ? <>
         <button type="button" onClick={()=>setCreation(undefined)}>Back to properties</button>
         <RecordEntry session={session} snapshot={snapshot} selected={selected} kind={add}/>
       </> : (add === "material" || add === "section") &&

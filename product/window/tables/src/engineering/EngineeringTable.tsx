@@ -14,6 +14,7 @@ type Props = {
     offered: Parameters<typeof routes>[0];
     revision: number;
     busy: boolean;
+    assignConditions?: () => void;
     send: (command:string, args:string) => Promise<void>;
   };
 };
@@ -128,6 +129,10 @@ export function EngineeringTable({rows, selected, onSelect, editor}: Props) {
         onChange={event => setFilter(event.target.value)} onKeyDown={event => {
           if (event.key === "Enter" && items.length && !event.nativeEvent.isComposing) select(0);
         }}/>
+      {current?.row.kind === "pipe" && editor?.assignConditions &&
+        <button type="button" onClick={editor.assignConditions} disabled={editor.busy}>
+          Conditions for {current.row.id}
+        </button>}
       {editor && current && cells.length > 0 && <select aria-label="Table field" value={field} disabled={editor.busy}
         onChange={event=>setEdit({target:{kind:current.row.kind,id:current.row.id},field:event.target.value,revision:editor.revision})}>
         <option value="">Edit cell…</option>

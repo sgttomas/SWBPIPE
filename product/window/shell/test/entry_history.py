@@ -329,6 +329,7 @@ def caller_steps(root, head, files, sources, carried):
         "loads-support-choice": ["Add support choice", "Change support choice hot-spring"],
         "loads-method": ["Change Method", "Change Factor"],
         "loads-envelope": ["Create envelope"],
+        "records-conditions": ["Assign condition set"],
         "records-edits": ["Apply cell", "Create material", "Create section", "Delete support anchor"],
         "settings-history": ["Set tolerance", "Clear tolerance"],
         "units": ["Set length unit", "Apply unit preset"],

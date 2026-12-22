@@ -12,10 +12,11 @@ function ConditionSetFields({prefix = ""}: {prefix?: string}) {
   </>;
 }
 
-export function PipeConditionSetField({records}: EntryProps) {
+export function PipeConditionSetField({records,selected,scope}: EntryProps & {scope?:"selected"}) {
   const sets = conditionKeys(records);
-  const pipes = records.filter(row => row.kind === "pipe");
-  const assignments = records.filter(row => row.kind === "operating_values");
+  const pipes = records.filter(row => row.kind === "pipe" && (scope !== "selected" || row.id === selected?.id));
+  const assignments = records.filter(row => row.kind === "operating_values" &&
+    (scope !== "selected" || row.fields.element?.entered?.value === selected?.id));
   return (
     <section className="editor-intent" aria-label="Pipe condition set" data-testid="pipe-condition-set">
       <h3>Condition set assignments</h3>
