@@ -73,9 +73,13 @@ type ModelPage=Readonly<{
 }>;
 
 function modelLabel(value:number,unit:string) {
-  const [digits,power]=value.toExponential(5).split("e");
+  // Why: The table rounds a midpoint to even. JavaScript rounds it away from zero.
+  const [full]=Math.abs(value).toExponential(100).split("e");
+  const [rounded,power]=Math.abs(value).toExponential(5).split("e");
+  const digits=/^\d\.\d{4}[02468]50+$/.test(full) ? full.slice(0,7) : rounded;
   const exponent=Number(power);
-  return (exponent>=-4 && exponent<6 ? value.toFixed(5-exponent) : digits+"e"+exponent)+" "+unit;
+  const label=exponent>=-4 && exponent<6 ? Number(digits+"e"+power).toFixed(5-exponent) : digits+"e"+exponent;
+  return (value<0 || Object.is(value,-0) ? "-" : "")+label+" "+unit;
 }
 
 async function readModelInputs(host:ViewHost,view:SolvedView,item:Publication,revision:number):Promise<ViewArray> {

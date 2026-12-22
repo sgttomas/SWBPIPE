@@ -176,19 +176,30 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const rotations=choice?.rotations;
   const extra = useExtra(host,revision,base,quantity,rotations);
   const source = extra.source;
-  const ordinal=choice?.reading?.ordinal;
+  const reading=choice?.reading;
   const refinement=choice?.refinement;
   const array=quantity ? source?.arrays.get(quantity) : undefined;
   const requestedPlace=choice?.request?.key.id;
   const projection=useMemo(()=>{
     try {
-      const group=item && array ? refine(array,item,refinement,ordinal) : undefined;
-      if (group?.target && drawingPlace(group.target)!==requestedPlace) {
+      if (!item || !array) return {};
+      let ordinal=reading?.ordinal;
+      if (reading && ordinal===undefined) {
+        const matches=array.entries.filter(entry=>{
+          const meta=entry.row.metadata;
+          return drawingPlace(entry)===requestedPlace && (meta?.component ?? "")===reading.component &&
+            (meta?.location ?? "")===reading.station && (entry.shown===reading.value || entry.si_shown===reading.value);
+        });
+        if (matches.length!==1) return {};
+        ordinal=matches[0].ordinal;
+      }
+      const group=refine(array,item,refinement,ordinal);
+      if (group.target && drawingPlace(group.target)!==requestedPlace) {
         throw Error("The chosen table row refers to another drawing location.");
       }
       return {group};
     } catch (error) {return {problem:message(error)};}
-  },[item,array,refinement,ordinal,requestedPlace]);
+  },[item,array,refinement,reading,requestedPlace]);
   const group=projection.group;
   const overlays = useMemo(():{layers:Overlays; problem?:string}=>{
     if (!index) return {layers:{}};

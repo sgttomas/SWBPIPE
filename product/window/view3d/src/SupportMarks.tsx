@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { Vector3 } from "three";
 import type { SelectionKey } from "@swbpipe/app";
 import type { GeometryIndex } from "./geometry.js";
@@ -15,7 +15,7 @@ export function StateMark({state}:{state:StateName}) {
   </span>;
 }
 
-export function supportMarks(index:GeometryIndex,colours:Colours,options:ViewOptions,resource:ViewportResource) {
+function supportMarks(index:GeometryIndex,colours:Colours,options:ViewOptions,resource:ViewportResource) {
   const hidden=effectiveHiddenEntityKeys(index,options.hidden);
   const table=colourTable(colours);
   const counts=new Map<string,number>();
@@ -38,7 +38,7 @@ export function SupportMarks({index,colours,options,resource,selected,onSelect}:
   selected?:SelectionKey;onSelect:(key:SelectionKey)=>void;
 }) {
   const layer=useRef<HTMLDivElement>(null);
-  const marks=supportMarks(index,colours,options,resource);
+  const marks=useMemo(()=>supportMarks(index,colours,options,resource),[index,colours,options,resource]);
   useLayoutEffect(()=>{
     const host=layer.current!;
     const buttons=Array.from(host.querySelectorAll("button"));
@@ -65,7 +65,7 @@ export function SupportMarks({index,colours,options,resource,selected,onSelect}:
       return <button key={id} type="button" aria-label={label} title={label} data-ordinal={entry.ordinal}
         aria-pressed={selected?.kind==="support" && selected.id===id}
         onClick={()=>onSelect({kind:"support",id})}>
-        <i style={{height:Math.hypot(12,offset),transform:"rotate("+Math.atan2(-offset,12)+"rad)"}}/>
+        <i style={{height:Math.hypot(6,offset),transform:"rotate("+Math.atan2(-offset,6)+"rad)"}}/>
         {state ? <StateMark state={state}/> : "●"}
       </button>;
     })}

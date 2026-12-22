@@ -116,6 +116,9 @@ test("model input markers keep both the component source and the original member
   assert.equal(marker.row.entity_ref,"component:2:ab");
   assert.equal(marker.ordinal,678);
   assert.equal(marker.shown,"5.00000 unitless");
+  const input={...page,rows:[{ordinal:678,row:{...row,value:10.15625}}]};
+  const tied=await readArrays({...host,send:async()=>input},view,basis,4,[kind]);
+  assert.equal(tied.arrays.get(kind)?.entries[0].shown,"10.1562 unitless");
   for (const replacement of [{current:false},{offset:1},{rows:[]},{identity:{...view,state:"wrong"}},
     {rows:[{ordinal:678,row:{...row,basis_ref}}]}]) {
     await assert.rejects(readArrays({...host,send:async()=>({...page,...replacement})},view,basis,4,[kind]));
@@ -170,4 +173,19 @@ test("case changes withdraw missing kinds and keep raw section choices tied to t
   await current();
   assert.deepEqual(options("Colour by"),["","other"]);
   assert.ok(!screen.queryByLabelText("Drawing value"));
+});
+
+test("the two signed faces of extreme stress offer separate colour ranges",()=>{
+  const rows=[sample("zero",0,"end_i","sigma_plus","nominal_section"),
+    sample("tension",28,"end_j","sigma_plus","nominal_section"),
+    sample("compression",-37,"end_i","sigma_minus","nominal_section")];
+  const data=array("member",rows);
+  const item=published(stress,data);
+  const initial=refine(data,item);
+  assert.equal(initial.selected.component,"sigma_minus");
+  assert.equal(initial.array.entries.length,1);
+  const tension=refine(data,item,{component:"sigma_plus"});
+  const colour=buildResultColourOverlay(geometry(cantilever()),tension.array,"member");
+  assert.equal(colour.highest?.row.id,"tension");
+  assert.equal(colour.maximum,28);
 });

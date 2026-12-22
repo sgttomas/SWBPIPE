@@ -66,11 +66,14 @@ export function refine(array:ViewArray,item:Publication,wanted:Refinement={},ord
     const span=field==="station" && values.length>1 && values.every(name=>stationFraction(name)!==null);
     if (span) values.unshift("");
     const requested=wanted[field];
+    let value=values[0];
     // Why: Pick the initial face from a single unit and section, never by comparing different dimensions.
-    const value=target ? facets.get(target)![field] : requested!==undefined && values.includes(requested)
-      ? requested : field==="component" && values.every(name=>name==="sigma_plus" || name==="sigma_minus") &&
-        new Set(entries.map(row=>facets.get(row)!.section)).size===1
-        ? facets.get(largest(entries))!.component : values[0];
+    if (target) value=facets.get(target)![field];
+    else if (requested!==undefined && values.includes(requested)) value=requested;
+    else if (field==="component" && values.every(name=>name==="sigma_plus" || name==="sigma_minus") &&
+      new Set(entries.map(row=>facets.get(row)!.section)).size===1) {
+      value=facets.get(largest(entries))!.component;
+    }
     selected[field]=value;
     if (values.length>1) {
       options.push({field,values,value});

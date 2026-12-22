@@ -91,9 +91,9 @@ function ColourKey({colours}: {colours:Colours}) {
   if (scale !== "absolute") return <>
     <div className={highest.row.value===lowest.row.value ? "colour-scale uniform" : "colour-scale"}/>
     <Readout label="Colour minimum">{lowest.shown}</Readout>
-    <Readout label="Colour minimum at">{lowest.row.entity_ref}</Readout>
+    <Readout label="Colour minimum at">{drawingPlace(lowest)}</Readout>
     <Readout label="Colour maximum">{highest.shown}</Readout>
-    <Readout label="Colour maximum at">{highest.row.entity_ref}</Readout>
+    <Readout label="Colour maximum at">{drawingPlace(highest)}</Readout>
     <details><summary>Range sources</summary><ul>
       <Source entry={lowest}/>
       {highest!==lowest && <Source entry={highest}/>}
@@ -103,7 +103,7 @@ function ColourKey({colours}: {colours:Colours}) {
     <div className="colour-scale"/>
     <div className="scale-labels"><span>0 {colours.unit}</span><span>|{highest.shown}|</span></div>
     <p>Absolute values on the original geometry · {colours.resolution==="member" ? "peak at each place" : "stations along each member"}</p>
-    <Readout label="Colour peak at">{highest.row.entity_ref}</Readout>
+    <Readout label="Colour peak at">{drawingPlace(highest)}</Readout>
     <details><summary>Peak source</summary><ul><Source entry={highest}/></ul></details>
     {colours.signGapIntervalCount>0 && <p>Gaps between stations of opposing or uncertain sign</p>}
   </>;
@@ -141,15 +141,16 @@ function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;c
   const {entries}=array;
   const nonSpatial=item.place==="case" || item.place==="schedule";
   if (!colours && !nonSpatial) return null;
-  const location=selected && (colours?.readings.get(selected.id) ??
+  const location=selected && colours && (colours.readings.get(selected.id) ??
     entries.find(entry=>drawingPlace(entry)===selected.id));
-  const row=location ?? target ?? colours?.highest ?? entries[0];
+  const row=location ?? target ?? (colours?.states ? entries.find(entry=>entry.row.value!==null) : colours?.highest) ?? entries[0];
   if (!row) return <p>No readings of this quantity</p>;
   const {metadata:meta,entity_ref:id}=row.row;
   const state=colours?.states?.get(id);
   const member=drawingPlace(row);
   const {section,dimension}=group.selected;
   const peakSource=row===colours?.highest || (colours?.scale!=="absolute" && row===colours?.lowest);
+  const sign=!item.basis || item.basis.ref_type==="load_case" || !meta ? array.sign : meta.sign_convention;
   const summary=nonSpatial ? "Case sources" : "Reading source";
   return <div className="drawing-key" data-kind={item.kind} data-place={item.place}
     data-ordinal={row.ordinal} data-id={row.row.id}>
@@ -163,8 +164,7 @@ function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;c
     <Readout label="Drawing entity">{id}</Readout>
     {meta && <Readout label="Drawing location">{meta.location}</Readout>}
     {member!==id && <Readout label="Drawing member">{member}</Readout>}
-    <p className="value-basis">{array.sign}</p>
-    {item.basis?.ref_type!=="load_case" && meta && <p className="value-basis">{meta.sign_convention}</p>}
+    <p className="value-basis">{sign}</p>
     {nonSpatial || colours?.states || !peakSource ?
       <details><summary>{summary}</summary>
         <ul>{(nonSpatial ? entries : [row]).map(entry=><Source key={entry.ordinal} entry={entry}/>)}</ul>
