@@ -239,3 +239,36 @@
   background: var(--status-incompleteFill);
   color: var(--status-incompleteInk);
 }
+.view-legend label.quantity-picker { display: block; }
+.view-legend .quantity-picker select { width: 100%; margin-top: var(--space-1); }
+.view-legend .view-reading > * { min-width: 0; }
+.view-legend .view-reading output { text-align: end; }
+.drawing-key .value-basis { margin-block: var(--space-2); font-size: var(--type-size-caption); }
+.state-mark { font-size: 16px; line-height: 1; }
+.support-states { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block: var(--space-2); }
+.support-marks { position: absolute; inset: 0; pointer-events: none; }
+.support-marks button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  line-height: 1;
+  border: 1px solid var(--border-strong);
+  background: var(--canvas-bg);
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: 18px;
+}
+.support-marks button[aria-pressed="true"] { z-index: 1; outline: 2px solid var(--canvas-selection); }
+.support-marks i {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1px;
+  background: var(--canvas-glyph);
+  transform-origin: bottom center;
+  pointer-events: none;
+}

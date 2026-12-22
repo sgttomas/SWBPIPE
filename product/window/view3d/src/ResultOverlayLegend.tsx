@@ -4,7 +4,9 @@ import { caseName, displacementKinds, reactionKind, shown, type Preview, type So
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
-import { quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import { drawingPlace, quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import { StateMark } from "./SupportMarks.js";
+import type { Group } from "./resultGroups.js";
 import type { LinkedReading, ResultView } from "./resultView.js";
 
 export function Readout({label,children}: {label:string; children:ReactNode}) {
@@ -19,11 +21,11 @@ function Source({entry}: {entry:ViewReading}) {
   const { row } = entry;
   return <li>
     <strong>{row.metadata?.component || row.kind}</strong> · {entry.shown===null ? "Unavailable" : entry.shown}
-    <div>{row.entity_ref} · {caseName(row.basis_ref)}</div>
+    <div>{row.entity_ref} · {row.basis_ref ? caseName(row.basis_ref) : "Model input"} · Row {entry.ordinal}</div>
     <code>{row.id}</code>
     {row.metadata && <p>{row.metadata.location} · {row.metadata.coordinate_system} · {row.metadata.basis}
       <br/>{row.metadata.sign_convention}</p>}
-    {row.source_result_refs?.map(ref=><code key={ref}>{ref}</code>)}
+    {row.source_result_refs?.map((ref,i)=><code key={i}>{ref}</code>)}
   </li>;
 }
 
@@ -71,6 +73,7 @@ function Reactions({source,reactions,selected,select,fitLoads}: {
       title="Turn the view to see the load arrows at this support in profile">Fit load arrows</button>}
     {support.participation==="left_out" ? <span>Left out of this case</span> : <>
       {locked && <p>Locked in this case</p>}
+      {!locked && support.state && <Readout label="Support state"><StateMark state={support.state}/> {support.state}</Readout>}
       <Components key={id} names={[...forceAxes,...momentAxes]} items={[...support.components.values()]}/>
       <p>{source.arrays.get(reactionKind)?.sign}</p>
       <p>{vectorNote("Force",reactions.forces.get(id))} · {vectorNote("Moment",reactions.moments.get(id))}</p>
@@ -81,6 +84,9 @@ function Reactions({source,reactions,selected,select,fitLoads}: {
 function ColourKey({colours}: {colours:Colours}) {
   const {highest,scale}=colours;
   if (!highest) return <p>No readings of this quantity</p>;
+  if (colours.states) return <div className="support-states">
+    {[...new Set(colours.states.values())].map(state=><span key={state}><StateMark state={state}/> {state}</span>)}
+  </div>;
   const lowest=colours.lowest!;
   if (scale !== "absolute") return <>
     <div className={highest.row.value===lowest.row.value ? "colour-scale uniform" : "colour-scale"}/>
@@ -101,6 +107,69 @@ function ColourKey({colours}: {colours:Colours}) {
     <details><summary>Peak source</summary><ul><Source entry={highest}/></ul></details>
     {colours.signGapIntervalCount>0 && <p>Gaps between stations of opposing or uncertain sign</p>}
   </>;
+}
+
+const labels=new Map(quantities.map(([kind,name])=>[kind,name]));
+
+function QuantityControls({view}:{view:ResultView}) {
+  const {menu,group}=view;
+  return <>
+    <label className="quantity-picker">Colour by
+      <select aria-label="Colour by" value={view.choice?.quantity} onChange={e=>view.colour(e.target.value)}>
+        <option value="">No colouring</option>
+        {menu ? [...new Set(menu.map(item=>item.basis ? item.place : "model"))].map(place=>
+          <optgroup key={place} label={place==="model" ? "Model inputs" : place==="case" ? "Case readings" :
+            place[0].toUpperCase()+place.slice(1)}>
+            {menu.filter(item=>(item.basis ? item.place : "model")===place).map(({kind,quantity})=>
+              <option key={kind} value={kind}>{labels.get(kind) ?? quantity}</option>)}
+          </optgroup>) : quantities.map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
+      </select>
+    </label>
+    {group?.options.map(({field,values,value})=><label key={field}>
+      {field[0].toUpperCase()+field.slice(1)}
+      <select aria-label={"Colour "+field} value={value}
+        onChange={e=>view.refine({...group.selected,[field]:e.target.value})}>
+        {values.map(option=><option key={option} value={option}>{field==="station" && !option ? "All stations" :
+          option ? (field==="reading" ? option : stationName(option)) : "Unstated"}</option>)}
+      </select>
+    </label>)}
+  </>;
+}
+
+function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;colours?:Colours}) {
+  const {item,array,target}=group;
+  const {entries}=array;
+  const nonSpatial=item.place==="case" || item.place==="schedule";
+  if (!colours && !nonSpatial) return null;
+  const location=selected && (colours?.readings.get(selected.id) ??
+    entries.find(entry=>drawingPlace(entry)===selected.id));
+  const row=location ?? target ?? colours?.highest ?? entries[0];
+  if (!row) return <p>No readings of this quantity</p>;
+  const {metadata:meta,entity_ref:id}=row.row;
+  const state=colours?.states?.get(id);
+  const member=drawingPlace(row);
+  const {section,dimension}=group.selected;
+  const peakSource=row===colours?.highest || (colours?.scale!=="absolute" && row===colours?.lowest);
+  const summary=nonSpatial ? "Case sources" : "Reading source";
+  return <div className="drawing-key" data-kind={item.kind} data-place={item.place}
+    data-ordinal={row.ordinal} data-id={row.row.id}>
+    <strong>{item.quantity} · {item.basis ? caseName(item.basis) : "Model input"}</strong>
+    {colours && <ColourKey colours={colours}/>}
+    <p className="value-basis">{[dimension,meta?.coordinate_system || item.axes,meta?.component,
+      section==="not_applicable" ? "" : section].filter(Boolean).join(" · ").replaceAll("_"," ")}</p>
+    {selected && colours && !location && !target && <p>No reading at {selected.id} for this choice</p>}
+    <Readout label="Drawing value">{row.shown ?? "Unavailable"}</Readout>
+    {state && <Readout label="Drawing state">{state}</Readout>}
+    <Readout label="Drawing entity">{id}</Readout>
+    {meta && <Readout label="Drawing location">{meta.location}</Readout>}
+    {member!==id && <Readout label="Drawing member">{member}</Readout>}
+    <p className="value-basis">{array.sign}</p>
+    {item.basis?.ref_type!=="load_case" && meta && <p className="value-basis">{meta.sign_convention}</p>}
+    {nonSpatial || colours?.states || !peakSource ?
+      <details><summary>{summary}</summary>
+        <ul>{(nonSpatial ? entries : [row]).map(entry=><Source key={entry.ordinal} entry={entry}/>)}</ul>
+      </details> : null}
+  </div>;
 }
 
 function methodName(method?:string) {
@@ -136,7 +205,8 @@ function BasisTerms({source}: {source:Sources}) {
   </>;
 }
 
-function Readings({source,overlays,selected,select,fitLoads}: {
+function Readings({source,overlays,selected,select,fitLoads,group}: {
+  group?:Group;
   source:Sources;overlays:ResultView["overlays"];selected?:SelectionKey;select:(key:SelectionKey)=>void;
   fitLoads?:FitLoads;
 }) {
@@ -148,7 +218,7 @@ function Readings({source,overlays,selected,select,fitLoads}: {
   const nodes = [...places];
   const node = selected?.kind==="node" ? selected.id : nodes.at(-1);
   return <>
-    {colours && <div className="drawing-key">
+    {group ? <GroupKey group={group} selected={selected} colours={colours}/> : colours && <div className="drawing-key">
       <strong>{colours.label} · {caseName(source.basis)}</strong>
       <ColourKey colours={colours}/>
     </div>}
@@ -192,7 +262,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const {choice,source,overlays} = view;
   if (!choice) return null;
   const quantity=source?.arrays.get(choice.quantity);
-  const member=quantity?.place==="member";
+  const member=quantity?.place==="member" || quantity?.place==="connector";
   const current=view.view?.current;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
@@ -214,13 +284,8 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
     {view.problem && <p role="alert">{view.problem}</p>}
     {source && <>
       <Places label="Drawing case" ids={view.available.map(caseName)} at={caseName(source.basis)} choose={view.selectCase}/>
-      <label>Colour by
-        <select aria-label="Colour by" value={choice.quantity} onChange={e=>view.colour(e.target.value)}>
-          <option value="">No colouring</option>
-          {quantities.map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}
-        </select>
-      </label>
-      {quantity?.combine==="signed_component" && overlays.colours && <label>Colour scale
+      <QuantityControls view={view}/>
+      {quantity && ["signed_component","separate"].includes(quantity.combine) && overlays.colours && <label>Colour scale
         <select aria-label="Colour scale" value={overlays.colours.scale}
           onChange={event=>view.setScale(event.currentTarget.value as ColourScale)}>
           <option value="absolute">Absolute values</option>
@@ -229,10 +294,10 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
           {member && <option value="minimum">Lowest per member</option>}
         </select>
       </label>}
-      {!missing && <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>}
+      {!missing && <Readings source={source} group={view.group} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>}
       <fieldset>
         <legend>Display</legend>
-        {member && overlays.colours?.scale==="absolute" &&
+        {member && !view.group?.selected.station && overlays.colours?.scale==="absolute" &&
           <label><input type="checkbox" checked={view.stations} onChange={e=>view.setStations(e.target.checked)}/>Show stations</label>}
         <label><input type="checkbox" checked={view.loads} onChange={e=>view.setLoads(e.target.checked)}/>Support loads</label>
         <label><input type="checkbox" checked={!!choice.rotations} onChange={e=>view.rotate(e.target.checked)}/>Nodal rotations</label>

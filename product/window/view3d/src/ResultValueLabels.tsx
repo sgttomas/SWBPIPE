@@ -90,7 +90,9 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
         }
       }
     }
-    const scalar = overlays.colours?.readings.get(id);
+    const scalar = overlays.colours?.keys.has(key) ? overlays.colours.readings.get(id) : undefined;
+    const state = overlays.colours?.states?.get(id);
+    if (state && !picked) notes.unshift(state);
     if (scalar?.shown && !notes.length) notes.push(scalar.shown);
     const anchor = authoredToLocal(position,resource.origin);
     return {key,item,notes,attachment,point:new THREE.Vector3(anchor.x,anchor.y,anchor.z)};
