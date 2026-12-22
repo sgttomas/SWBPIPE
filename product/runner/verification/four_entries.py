@@ -1,0 +1,128 @@
+"""Check every base solve, the new cases, admission, and the independent D-4 route."""
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+
+from product.reference.archive import encode, identity
+from product.reference.raw.sources import MODES
+from . import replay, route_bindings, route_inventory, route_replay
+from .expected.combination.difference import form
+from .expected.population import require
+
+# Why: Both runs could miss the same formerly solved input. Bind the base by model and mode.
+BASE_SOLVES = "115000763c1c1507e869d475cc1ec7873c1a77bd9c9282bdad8e33f1737b3026"
+
+
+def blocking(rows):
+    return [d["code"] for d in rows if d["severity"] == "blocking"]
+
+
+def admission(raw):
+    check, solve = json.loads(raw)
+    env = solve["Ok"]
+    return dict(formation=blocking(check["Ok"][0]), generation=blocking(check["Ok"][1]),
+                solve=blocking(env["diagnostics"]), outcome=env["status"]["mechanics"]), env
+
+
+def require_cases(label, entry, check, env):
+    require(not any(check[k] for k in ("formation", "generation", "solve")), f"{label} refused {check}")
+    route_replay.exact(env, label)
+    evidence = [r["load_case_id"] for r in env["contract_evidence"]["exact_cases"]]
+    require(evidence == entry["cases"], f"{label} expected {entry['cases']}, solved {evidence}")
+    results = env["results"]
+    require(len({r["id"] for r in results}) == len(results), label + " duplicate result")
+    present = {r["basis_ref"]["ref_id"] for r in results if r.get("basis_ref", {}).get("ref_type") == "load_case"}
+    require(present == set(evidence), f"{label} missing case results {set(evidence) ^ present}")
+
+
+def verify_bytes(label, before, after):
+    require(after is not None, label + " absent at head")
+    replay.same(before, after, label + " admission or solve bytes")
+
+
+def examine(pair, calls, builds, entries, transition):
+    row, request = pair
+    key = row["id"]
+    data = encode(request)
+    base, head, previous, historical = builds
+    declared = "pressure_contract" in request["model"]
+    uses = calls.get(key, set())
+    # Why: Product value calls below cover both modes, even for inputs omitted from the old exact list.
+    if declared:
+        uses = {(entry, mode) for entry, mode in uses if entry != "value"}
+    counts = route_replay.check(pair, {key: uses}, base if declared else previous, head, historical)
+    solved = {}
+    trial = dict(modes={}) if key in entries else None
+    for original, mode in MODES.items():
+        label = f"{key} {mode}"
+        before = base.call("value", data, mode)
+        answer = json.loads(before)[1].get("Ok", {})
+        exact = answer.get("status", {}).get("mechanics") == "MECHANICS_SOLVED"
+        if declared and ("value", original) in calls.get(key, ()):
+            route_replay.exact(answer, label)
+            counts["exact_value_calls"] += 1
+        selected = key in entries
+        if not (exact or selected):
+            continue
+        after = head.call("value", data, mode)
+        if exact:
+            route_replay.exact(answer, label)
+            verify_bytes(label, before, after)
+            solved[mode] = sha256(before).hexdigest()
+        if selected:
+            check, env = admission(after)
+            trial["modes"][mode] = dict(before=admission(before)[0], after=check)
+            if transition:
+                require(not exact and trial["modes"][mode]["before"]["solve"] and not answer["results"],
+                        label + " absent base refusal")
+            try:
+                require_cases(label, entries[key], check, env)
+                if "difference" in entries[key]["kinds"]:
+                    formed = form(row, env)
+                    trial["modes"][mode]["formed"] = formed
+            except (ValueError, KeyError) as exc:
+                trial.setdefault("errors", []).append(f"{label} {exc}")
+    return key, counts, solved, trial
+
+
+def coverage(entries):
+    totals = {}
+    for entry in entries.values():
+        for package in entry["packages"]:
+            by_kind = totals.setdefault(package, {})
+            for kind in route_inventory.DEFERRED.intersection(entry["kinds"]):
+                counts = by_kind.setdefault(kind, [0, 0])
+                counts[0] += 1
+                counts[1] += len(entry["cases"])
+    return totals
+
+
+def compare(tools, population, transition):
+    builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
+    base, head, previous, historical = builds
+    counts, wire, calls = route_replay.prepare(base, head, historical, previous)
+    entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
+    observed, successful = {}, {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for key, uses, solved, trial in pool.map(lambda pair: examine(pair, calls, builds, entries, transition), wire):
+            counts.update(uses)
+            if solved:
+                successful[key] = solved
+            if trial is not None:
+                require(key not in observed, key + " duplicate trial")
+                observed[key] = dict(**entries[key], **trial)
+                observed[key]["deferred_at_isolation"] = observed[key].pop("deferred")
+    require(entries.keys() == observed.keys(), f"unexamined inputs {entries.keys() ^ observed.keys()}")
+    require(coverage(entries) == coverage(observed), "changed package/kind totals")
+    require(counts == dict(raw_refusals=195, product_raw_refusals=195, typed_nonfinite=12, product_nonfinite=12,
+                           translated=4610, replay=1854, exact_value_calls=3807, replay_value_calls=3708,
+                           exact_typed_calls=234, replay_typed_calls=347), f"missing entry or mode {counts}")
+    if transition:
+        require(identity([[k, sorted(v)] for k, v in successful.items()]) == BASE_SOLVES,
+                "base exact-route population changed")
+    else:
+        require(entries.keys() <= successful.keys(), "base lost a restored solve")
+    return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
+                preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
+                trial_differences=population["trial_differences"], by_kind=population["by_kind"])

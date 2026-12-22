@@ -1,0 +1,199 @@
+"""Adverse inputs for DEL-03-13 VER-011 and VER-013."""
+
+import json
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from product.reference.archive import encode, identity
+from product.reference.direct.inventory import REFERENCE
+
+from . import refusal_trials as trials
+
+
+def response(code, *, results=(), solved=False, severity="blocking"):
+    stops = [dict(code=code, id="diagnostic:support:stop_B", affected_refs=["stop_B"],
+                  severity=severity)] if code else []
+    env = dict(status=dict(mechanics="MECHANICS_SOLVED" if solved else "MODEL_INCOMPLETE"),
+               diagnostics=stops, results=results)
+    tool = Mock()
+    tool.invoke.return_value = encode([dict(Ok=[stops, []]), dict(Ok=env)])
+    return trials.observe(tool, {}, "dense_scrutiny")
+
+
+def solved_model(model):
+    ids = [case["id"] for case in model["load_cases"]]
+    return dict(response(None, solved=True, results=[{}]), exact_cases=ids, published_cases=sorted(ids),
+                contract="openpipestress.result_semantics/0.3.0/pressure-3")
+
+
+class RefusalTrials(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        def read(name):
+            return json.loads((REFERENCE / "validation/references" / name / "references.json").read_bytes())
+
+        cls.conditions = read(trials.TEMPERATURE)
+        cls.cases = {name: (codes, body["model"]) for name, codes, body in
+                     trials.named_cases(read(trials.SKEW), cls.conditions)}
+
+    def test_both_zeros_and_all_six_redundancies_are_held(self):
+        zero = "SUPPORT_DIRECTION_ZERO"
+        self.assertEqual({n for n, (codes, _) in self.cases.items() if zero in codes}, {"zero", "negative_zero"})
+        self.assertIn(b'"x":-0.0', encode(self.cases["negative_zero"][1]))
+        self.assertEqual({n for n, (codes, _) in self.cases.items() if trials.REDUNDANT in codes}, {
+            "R4_redundant_axes", "P_R4_redundant", "K2_parallel", "P_K2_parallel",
+            "K2_antiparallel_scaled", "K2_axis_plus_two_stops_redundant",
+        })
+        stops = self.cases["K2_parallel"][1]["supports"][2:]
+        self.assertEqual([s["direction"] for s in stops], [dict(x=3, y=4, z=0), dict(x=6, y=8, z=0)])
+        split = [dict(entity_ref=s["id"], value=0.5) for s in stops]
+        for name, results in (("zero", []), ("K2_parallel", split)):
+            codes, _ = self.cases[name]
+            with self.assertRaisesRegex(ValueError, name):
+                trials.enforce(name, codes, response(None, solved=True, results=results), base=False)
+            with self.assertRaisesRegex(ValueError, name):
+                trials.enforce(name, codes, response(codes[-1], results=[{}]), base=False)
+
+    def test_only_the_applicable_earlier_gate_can_mask_redundancy(self):
+        for name in ("K2_parallel", "R4_redundant_axes"):
+            codes, _ = self.cases[name]
+            trials.enforce(name, codes, response(trials.EXACT), base=True)
+            trials.enforce(name, codes, response(trials.REDUNDANT), base=False)
+            for wrong in (trials.EXACT, trials.UNCONNECTED, trials.RECORD, None):
+                with self.assertRaisesRegex(ValueError, name):
+                    trials.enforce(name, codes, response(wrong), base=False)
+        trials.enforce("K2_parallel", self.cases["K2_parallel"][0], response(trials.STOPS), base=False)
+        with self.assertRaisesRegex(ValueError, "R4"):
+            trials.enforce("R4_redundant_axes", [trials.REDUNDANT], response(trials.STOPS), base=False)
+
+    def test_nonlinear_incline_requires_matching_stage_and_place(self):
+        name = "P_R1_stop_with_gap"
+        codes, model = self.cases[name]
+        self.assertEqual(model["supports"][-1]["nonlinear"]["behavior"], "gap")
+        self.assertEqual(model["supports"][2]["id"], "stop_B")
+        valid = response(trials.NONLINEAR)
+        trials.enforce(name, codes, valid, base=False)
+        trials.enforce(name, codes, response(trials.EXACT), base=True)
+        for wrong in (
+            dict(valid, formation=[]),
+            dict(valid, formation=[], generation=valid["formation"]),
+            dict(valid, formation=[(trials.NONLINEAR, "other", ["stop_B"])]),
+            dict(valid, formation=[(trials.NONLINEAR, "diagnostic:support:stop_B", ["gap_B"])]),
+            response(trials.EXACT), response(None, solved=True), response(trials.NONLINEAR, results=[{}]),
+        ):
+            with self.assertRaisesRegex(ValueError, "stop_B"):
+                trials.enforce(name, codes, wrong, base=False)
+
+    def test_temperature_inputs_preserve_both_quantities_and_their_standing(self):
+        rows = [r for r in self.conditions["temperature_differences"] if r["id"].startswith("refused_")]
+        self.assertEqual(len(rows), 8)
+        solved = response(None, solved=True, results=[{}])
+        for row in rows:
+            name = row["id"]
+            codes, model = self.cases[name]
+            cs, = model["condition_sets"]
+            self.assertEqual(codes, [row["refused"]])
+            for key, actual in (("temperature", cs["conditions"][0]["temperature"]),
+                                ("installation", cs["installation_temperature"])):
+                self.assertEqual(actual, {field: row[key][field] for field in ("value", "unit")})
+            if "below_zero" in name:
+                with self.assertRaisesRegex(ValueError, name):
+                    trials.enforce(name, codes, solved, base=False)
+                with self.assertRaisesRegex(ValueError, name):
+                    trials.enforce(name, codes, response(trials.RANGE), base=False)
+            else:
+                trials.enforce(name, codes, solved, base=False)
+
+    def test_unnamed_inputs_are_distinct(self):
+        tool = Mock(root=REFERENCE.parents[1])
+        direct = {
+            "non_finite_overflow_text": dict(expected=["SUPPORT_DIRECTION_INVALID"]),
+            "published_along_overflow": dict(expected=["SUPPORT_SKEW_REACTION_RANGE_UNSUPPORTED"]),
+        }
+        outcomes = {encode(model): response(codes[0]) for codes, model in self.cases.values()}
+        stop = self.cases["P_R1_stop"][1]
+        outcomes[encode(stop)] = solved_model(stop)
+
+        def observe(_tool, body, _mode):
+            return outcomes[encode(body["model"])]
+
+        with patch.object(trials, "direct", return_value=direct.items()), \
+                patch.object(trials, "run_controls", return_value=([], [])), \
+                patch.object(trials, "observe", side_effect=observe):
+            report = trials.check(tool)
+        refs = report["references"]
+        self.assertEqual(refs[trials.SCALED]["named_cases"], [])
+        self.assertEqual(refs[trials.SCALED]["cases"], ["tiny_tip_load"])
+        self.assertIn("Agent 0", refs[trials.SCALED]["clause"])
+        self.assertEqual(refs[trials.NONLINEAR]["named_cases"], ["P_R1_stop"])
+        self.assertEqual(len(refs[trials.STOPS]["named_cases"]), 12)
+        self.assertEqual(len(refs[trials.REDUNDANT]["named_cases"]), 6)
+
+
+class CapturedControls(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.calls = {(identity(c["input"])[:12], c["mode"]): c for c, _ in trials.controls()}
+
+    def test_veto_reversal_needs_both_exact_operands(self):
+        call = self.calls["4898686603fb", "SparseInteractive"]
+        ok = solved_model(call["input"]["model"])
+        self.assertEqual(trials.check_control(call, ok, "difference", base=False), "lifted")
+        for bad in (response(trials.DIFFERENCE), dict(ok, exact_cases=ok["exact_cases"][:1]),
+                    dict(ok, published_cases=[]), dict(ok, formation=[trials.DIFFERENCE]),
+                    dict(ok, contract="preview"), dict(ok, codes=["UNKNOWN"])):
+            with self.assertRaisesRegex(ValueError, "difference"):
+                trials.check_control(call, bad, "difference", base=False)
+
+    def test_warnings_and_other_refusals_cannot_replace_a_missing_input(self):
+        call = self.calls["88e7d8c91797", "DenseScrutiny"]
+        code = "LOAD_CASE_CONDITION_WIND_INPUT_MISSING"
+        good = dict(response(code), refusals=[(code, "wind", ["case"])])
+        trials.check_control(call, good, "wind", base=False)
+        for bad in (response(code), response(code, severity="warning"), response(trials.CONDITION),
+                    solved_model(call["input"]["model"]), response("UNKNOWN")):
+            with self.assertRaisesRegex(ValueError, "wind"):
+                trials.check_control(call, bad, "wind", base=False)
+
+    def test_boundary_outcome_depends_on_mode(self):
+        dense = self.calls["fca85e73cdca", "DenseScrutiny"]
+        sparse = self.calls["fca85e73cdca", "SparseInteractive"]
+        ok = solved_model(dense["input"]["model"])
+        self.assertEqual(trials.check_control(dense, ok, "boundary", base=False), "A-1")
+        with self.assertRaisesRegex(ValueError, "boundary"):
+            trials.check_control(sparse, ok, "boundary", base=False)
+        with self.assertRaisesRegex(ValueError, "boundary"):
+            trials.check_control(dense, dict(ok, warnings=["NONLINEAR_SUPPORT_LOOP_NOT_CONVERGED"]),
+                                 "boundary", base=False)
+
+    def test_injected_failure_is_distinct_from_the_intact_model(self):
+        call = self.calls["a53df42c324a", "DenseScrutiny"]
+        solved = solved_model(call["input"]["model"])
+        self.assertIn("intact", trials.check_control(call, solved, "intact", base=False))
+        with self.assertRaisesRegex(ValueError, "intact"):
+            trials.check_control(call, response("NONLINEAR_SUPPORT_LAW_UNMET"), "intact", base=False)
+
+    def test_only_ordinary_support_primitive_can_be_restored(self):
+        for key in ("302993e85751", "a947ce3d0219"):
+            call = self.calls[key, "DenseScrutiny"]
+            with self.assertRaisesRegex(ValueError, "load state"):
+                trials.check_control(call, solved_model(call["input"]["model"]), "load state", base=False)
+        call = self.calls["12e7c02727ad", "DenseScrutiny"]
+        trials.check_control(call, solved_model(call["input"]["model"]), "ordinary", base=False)
+
+    def test_only_the_parallel_pair_can_reach_the_rank_refusal(self):
+        parallel = self.calls["7660e402c2ad", "DenseScrutiny"]
+        near = self.calls["9c1762a207ff", "DenseScrutiny"]
+        trials.check_control(parallel, response(trials.STOPS), "parallel", base=False)
+        trials.check_control(parallel, response(trials.REDUNDANT), "parallel", base=False)
+        with self.assertRaisesRegex(ValueError, "near"):
+            trials.check_control(near, response(trials.REDUNDANT), "near", base=False)
+
+    def test_duplicate_outside_the_four_kinds_must_name_the_repeated_load(self):
+        call = self.calls["483818d3ee5c", "DenseScrutiny"]
+        self.assertFalse(trials.kinds(call["input"]["model"]))
+        code = "DUPLICATE_ID"
+        trials.check_control(call, dict(response(code), refusals=[(code, "id", ["W:F-1"])]),
+                             "duplicate", base=False)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            trials.check_control(call, response(code), "duplicate", base=False)

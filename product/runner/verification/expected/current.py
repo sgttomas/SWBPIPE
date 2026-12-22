@@ -132,3 +132,32 @@ class CurrentReport(Report):
             omitted_fields=self.omissions,
             controls=self.controls,
         )
+
+
+class PackageControls(CurrentReport):
+    """Challenge one independent expectation in each restored package, retaining the real reading."""
+
+    def __init__(self, selected):
+        super().__init__()
+        self.selected = selected
+        self.exercised = {}
+
+    def compare(self, entry, expected, actual):
+        result = super().compare(entry, expected, actual)
+        package = expected["reference"].split("/")[0]
+        if package in self.selected and package not in self.exercised and result.passed:
+            for index, row in enumerate(expected["values"]):
+                if "value" not in row or row.get("criterion") is not None:
+                    continue
+                values = expected["values"].copy()
+                values[index] = dict(row, value=1e30 + abs(row["value"]))
+                changed = compare_expected(dict(expected, values=values), actual)
+                require(any(f.result == row["id"] for f in changed.failures),
+                        f"{package} accepted a perturbed expectation for {row['id']}")
+                self.exercised[package] = dict(request=expected["request"], case=expected["case"],
+                                               reference=expected["reference"], result=row["id"])
+                break
+        return result
+
+    def result(self):
+        return dict(super().result(), perturbed=self.exercised)
