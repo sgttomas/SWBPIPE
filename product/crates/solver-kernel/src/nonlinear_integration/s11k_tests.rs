@@ -1986,17 +1986,14 @@ fn r2_confirmation_entry_violations(
         }
         calls += here;
         let body = function_body(code, "fn append_nonlinear_support_loop_results(");
-        let in_helper = body.matches("confirm_converged_state(").count();
-        let loop_call = body.find("solve_active_set_frame_with_mode_and_springs_assembled(");
-        let moving = body.find("solve_dense_moving_contact_assembled(");
-        let settled = body.find("if solve.converged {");
-        let entry = body.find("confirm_converged_state(");
-        if name != "lib.rs"
-            || in_helper != here
-            || !matches!((loop_call, moving, settled, entry),
-                (Some(a), Some(b), Some(c), Some(d)) if a < c && b < c && c < d)
-        {
-            out.push(format!("{name}: confirm_converged_state is called once, in the nonlinear helper, after the loop"));
+        let guard = "if solve.converged {";
+        let guarded = body.split_once(guard).is_some_and(|(before, _)| {
+            before.contains("solve_active_set_frame_with_mode_and_springs_assembled(")
+                && before.contains("solve_dense_moving_contact_assembled(")
+                && function_body(body, guard).contains("confirm_converged_state(")
+        });
+        if name != "lib.rs" || !guarded {
+            out.push(format!("{name}: confirmation must be inside the converged branch after either active-set solve"));
         }
     }
     if calls != 1 {
@@ -2088,6 +2085,17 @@ fn r2_confirmation_entry_pin_kills_a_second_or_in_loop_entry() {
         code.insert_str(at, "confirm_converged_state(); ");
         assert_eq!(code.matches("confirm_converged_state(").count(), 1);
         assert!(!r2_confirmation_entry_violations(&modules, &early).is_empty(), "{anchor}");
+    }
+    // Why: A call in the opposite branch or past the closing brace still follows the convergence test in the file.
+    for misplaced_branch in ["} else {", "} {"] {
+        let mut misplaced = product.clone();
+        let (_, code) = misplaced.iter_mut().find(|(n, _)| n == "lib.rs").unwrap();
+        let body = function_body(code, "fn append_nonlinear_support_loop_results(");
+        let guard = function_body(body, "if solve.converged {");
+        let at = guard.as_ptr() as usize - code.as_ptr() as usize + 1;
+        code.insert_str(at, misplaced_branch);
+        assert_eq!(code.matches("confirm_converged_state(").count(), 1);
+        assert!(!r2_confirmation_entry_violations(&modules, &misplaced).is_empty(), "{misplaced_branch}");
     }
     // I1: the product calls the adapter entry directly, or names FK's
     // confirmation plumbing, beside its one `confirm_converged_state` call.
