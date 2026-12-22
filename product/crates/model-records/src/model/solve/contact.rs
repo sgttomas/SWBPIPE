@@ -27,7 +27,12 @@ pub(super) fn contact(
             active.push("sense");
             let sense = row.text("sense").ok_or_else(|| missing(row, "sense"))?;
             if family == "rest" && sense == "both" {
-                input["family"] = value("vertical_support");
+                // Why: The kernel admits only UZ for vertical_support. A guide fixes the same single translation.
+                input["family"] = value(if axis == "UZ" {
+                    "vertical_support"
+                } else {
+                    "guide"
+                });
                 return Ok(());
             }
             if family == "rest" {

@@ -284,7 +284,7 @@ fn signed_contact_laws_use_the_named_translation_regardless_of_up_or_local_y() {
             "normal_reaction_source":{"support_ref":"base","dof":"UY"}
         })
     );
-    assert_eq!(supports[2]["family"], "vertical_support");
+    assert_eq!(supports[2]["family"], "guide");
     assert_eq!(supports[2]["restraints"], json!(["UY"]));
     assert_eq!(
         supports[3]["nonlinear"],
@@ -320,6 +320,22 @@ fn signed_contact_laws_use_the_named_translation_regardless_of_up_or_local_y() {
         other["supports"][4]["nonlinear"]["closes_when"],
         "negative_displacement"
     );
+}
+
+#[test]
+fn a_bilateral_rest_uses_a_rigid_family_that_accepts_its_translation() {
+    for (axis, family) in [("UX", "guide"), ("UY", "guide"), ("UZ", "vertical_support")] {
+        let mut data = contacts();
+        data.records.retain(|r| r.id != "slide" && r.id != "stop");
+        list(get(&mut data, "base"), "restraints", &[axis]);
+        let model = reopened(data).unwrap();
+        let bearing = &model["supports"][1];
+        assert_eq!(bearing["id"], "base");
+        assert_eq!(bearing["provenance"], "base");
+        assert_eq!(bearing["family"], family);
+        assert_eq!(bearing["restraints"], json!([axis]));
+        assert!(bearing.get("nonlinear").is_none());
+    }
 }
 
 #[test]
@@ -489,4 +505,28 @@ fn body_offsets_are_measured_from_the_far_node_and_never_add_a_load() {
         q(get(&mut mass, "pipe"), "component_weight", 55., "kg");
         assert!(reopened(mass).unwrap_err().contains("component_weight"));
     }
+}
+
+#[test]
+fn derived_component_identity_cannot_alias_an_unrelated_record() {
+    let mut data = fitting("bend");
+    let model = reopened(data.clone()).unwrap();
+    let id = model["components"][0]["id"].as_str().unwrap();
+    data.records.push(row("line", id));
+    assert!(reopened(data).unwrap_err().contains(id));
+}
+
+#[test]
+fn a_shared_material_cannot_choose_another_members_weight_basis() {
+    let mut data = loaded(9.);
+    let mut other = get(&mut data, "pipe").clone();
+    other.id = "next".into();
+    text(&mut other, "bare_basis", "from_section");
+    text(&mut other, "conversion_basis", "mass_per_length");
+    q(&mut other, "conversion_gravity", 9.7, "m/s^2");
+    q(get(&mut data, "material"), "density", 7750., "kg/m^3");
+    data.records.push(other);
+    assert!(reopened(data)
+        .unwrap_err()
+        .contains("pipe[pipe].bare_basis"));
 }
