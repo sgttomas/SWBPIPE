@@ -1,5 +1,5 @@
 """Trace the forms and both preview guards, and find remnants of the discarded window."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import redirect_stdout
 from fnmatch import fnmatchcase
 from io import StringIO
@@ -74,6 +74,29 @@ def name_sites(root, head, names):
     return [line.split(":", 1)[1].rsplit(":", 2) for line in hits.decode().splitlines()]
 
 
+def independent_path(path, token, files, origins, excluded):
+    """The two panel tests and the self-weight barrel already had those names before transfer."""
+    original = DESKTOP + path.removeprefix(SHELL)
+    if path.startswith(SHELL) and original in origins and original not in excluded:
+        return True
+    return token == "index.ts" and path.endswith("/index.ts") and str(Path(path).with_name("package.json")) in files
+
+
+def inspection(path, line, token, panel):
+    if token == "index.ts":
+        # The checkers name package roots, test inputs and the suffix used to resolve modules.
+        return (path.startswith("product/checks/") and path.endswith((".py", ".md"))
+                or path == "product/app/swbpipe-checks.json"
+                or path == "product/window/shell/test/entry_history.py"
+                or path.endswith(".test.tsx") and 'readFileSync("index.ts",' in line)
+    if path == "product/checks/operation_transfer.py":
+        return (token == Path(panel).name and "lineage.BASELINE," in line
+                and line.strip().endswith(token + '")'))
+    if path == "product/window/tables/test/layout-ancestry.mjs":
+        return line.strip().startswith("assert.doesNotMatch(source,/") and line.strip().endswith("/,path);")
+    return False
+
+
 def exclusions(root, head, sources, panel, excluded, earlier, files, traces):
     blobs = {earlier[path][2]: path for path in excluded}
     symbols = {name for path in excluded for name in exports(sources[path])}
@@ -81,28 +104,50 @@ def exclusions(root, head, sources, panel, excluded, earlier, files, traces):
     names.update(Path(path).stem for path in excluded if Path(path).stem != "index")
     preview_names = set(exports("".join(sources[panel].splitlines(keepends=True)[30:67])))
     issues = []
-    for destination, origins in traces:
-        if files[destination][2] in blobs:
-            issues.append(f"{destination} copies {blobs[files[destination][2]]}")
+    ancestry = dict(traces)
+    for destination, origins in ancestry.items():
         for source in sorted(origins & excluded):
             print(f"Earlier window file {source} -> {destination}")
-            if source != panel:
+            if source != panel or destination != GEOMETRY + "previewPredicate.ts":
                 issues.append(f"{destination} carries {source}")
+
+    pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")\b")
+    for path, (_, _, oid) in files.items():
+        if not path.startswith("product/"):
+            continue
+        if oid in blobs:
+            issues.append(f"{path} copies {blobs[oid]}")
+        for match in pattern.finditer(path):
+            token = match.group()
+            print(f"Earlier window path {path} matches {token}")
+            if not independent_path(path, token, files, ancestry.get(path, ()), excluded):
+                issues.append(f"{path} matches {token}")
+
     hits = name_sites(root, head, names)
-    for path, line, token in hits:
-        print(f"Earlier window name {path}:{line} {token}")
-    matched = {path: files[path][2] for path, _, token in hits if token in symbols}
-    data = changeset._blobs(root, set(matched.values()))
-    for path, oid in matched.items():
-        source = data[oid].decode(errors="replace")
-        for call in re.finditer(r"\b(\w+)\s*(?:\?\.)?\(", source):
-            token = call[1]
-            if token not in symbols:
-                continue
-            if path in (GEOMETRY + "previewPredicate.ts", GEOMETRY + "previewGuard.ts") and token in preview_names:
-                continue
-            line = 1 + source.count("\n", 0, call.start())
-            issues.append(f"{path}:{line} uses {token}")
+    matched = {path: files[path][2] for path, _, _ in hits}
+    # Rust already had these names independently. Require the actual line in the corresponding original file.
+    originals = {}
+    for path in matched:
+        old = path.replace("product/crates/results/", "core/reporting/result_export/", 1)
+        if old != path and old in earlier:
+            originals[path] = earlier[old][2]
+    data = changeset._blobs(root, set(matched.values()) | set(originals.values()))
+    lines = {path: data[oid].decode(errors="replace").split("\n") for path, oid in matched.items()}
+    prior = {path: Counter(data[oid].decode().split("\n")) for path, oid in originals.items()}
+    established = set()
+    for path, number, token in hits:
+        print(f"Earlier window name {path}:{number} {token}")
+        line = lines[path][int(number) - 1]
+        if (path, number) in established:
+            continue
+        if path in prior and prior[path][line]:
+            established.add((path, number))
+            prior[path][line] -= 1
+            continue
+        if path in (GEOMETRY + "previewPredicate.ts", GEOMETRY + "previewGuard.ts") and token in preview_names:
+            continue
+        if not inspection(path, line, token, panel):
+            issues.append(f"{path}:{number} uses {token}")
     if issues:
         raise ValueError("\n".join(issues))
 
@@ -478,3 +523,35 @@ class TransferControls(unittest.TestCase):
         self.assertIn(f"{planted}:2 {token}", report.getvalue())
         self.assertIn("carries " + old, str(error.exception))
         self.assertIn(planted + ":1 uses " + token, str(error.exception))
+
+    def test_excluded_paths_imports_components_types_and_values_fail_separately(self):
+        text = {path: changeset.git(self.root, "show", f"{BASELINE}:{path}").decode() for path in self.excluded}
+        panel = split_paths(self.rows)[0][0]
+        service = next(Path(path).stem for path in self.queue if path.endswith("BatchService.ts"))
+        gate = next(Path(path) for path in self.excluded if path.endswith("ResultGate.tsx"))
+        barrel = next(path for path in self.excluded if path.endswith("/index.ts"))
+        component = Path(panel).stem
+        kind = next(exports(text[panel]))
+        value = next(name for path in self.excluded for name in exports(text[path]) if name.endswith("ABSOLUTE_VERIFIED"))
+        probe = FORMS + "probe.tsx"
+        changed = FORMS + "barrel.ts"
+        renamed = FORMS + gate.name
+        candidate = self.commit(self.head, self.head, {
+            probe: (f'import {{ {component} }} from "./other";\n'
+                    f'const panel = <{component} />;\n'
+                    f'const service = {service};\n'
+                    f'type Alias = {kind};\n'
+                    f'const value = {value};\n').encode(),
+            changed: ("// Added comment\n" + text[barrel]).encode(),
+            renamed: b"export const Gate = () => <div/>;",
+        })
+        report = StringIO()
+        with redirect_stdout(report), self.assertRaises(ValueError) as error:
+            exclusions(self.root, candidate, text, panel, self.excluded, self.earlier, tree(self.root, candidate),
+                       [(path, set()) for path in (probe, changed, renamed)])
+        for number, token in enumerate((component, component, service, kind, value), 1):
+            self.assertIn(f"{probe}:{number} uses {token}", str(error.exception))
+        self.assertIn(f"{changed}:2 uses {next(exports(text[barrel]))}", str(error.exception))
+        self.assertIn(f"{renamed} matches {gate.name}", str(error.exception))
+        self.assertIn(renamed, report.getvalue())
+        self.assertIn("product/app/index.ts", report.getvalue())
