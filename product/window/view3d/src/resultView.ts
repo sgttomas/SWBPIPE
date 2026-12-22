@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import type { ResultBasis, SolvedView } from "@swbpipe/app";
+import type { ResultBasis, SelectionKey, SolveIdentity, SolvedView } from "@swbpipe/app";
 import { addQuantities, caseName, cases, displacementKinds, readArrays, reactionKind, rotationKinds, solvedView, type Preview,
   type Sources, type ViewHost } from "./arraySource.js";
 import { geometry, type GeometryIndex } from "./geometry.js";
@@ -8,9 +8,12 @@ import { buildReactionOverlay } from "./reactionOverlay.js";
 import { buildResultColourOverlay, type ColourScale } from "./resultColourOverlay.js";
 import type { Overlays } from "./layers.js";
 
-type Choice = Readonly<{solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean}>;
+export type Locate = Readonly<{key:SelectionKey;source?:SolveIdentity;basis?:ResultBasis}>;
+type Choice = Readonly<{solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate}>;
+const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
   key: string;
+  host: ViewHost;
   view?: SolvedView;
   available?: readonly ResultBasis[];
   source?: Sources;
@@ -21,14 +24,16 @@ function message(error:unknown) {
   return (error instanceof Error ? error.message : String(error)).trim() || "Could not read the selected results.";
 }
 
-async function readChoice(host:ViewHost,preview:Preview,revision:number,selected:string|undefined,key:string):Promise<Loaded> {
+async function readChoice(host:ViewHost,preview:Preview,revision:number,selected:string|undefined,key:string,
+  state?:string):Promise<Loaded> {
   const view = await solvedView(host,preview,revision);
+  if (state!==undefined && view.state!==state) throw Error("The selected result and drawing belong to different model states.");
   const available = cases(view);
   const basis = selected ? available.find(item=>caseName(item)===selected) : available[0];
-  if (!basis) return {key,view,available,problem:"This solve has no selected case."};
+  if (!basis) return {key,host,available,problem:"This solve has no selected case."};
   const kinds: string[] = [...displacementKinds,reactionKind];
   const source = await readArrays(host,view,basis,revision,kinds);
-  return {key,view,available,source};
+  return {key,host,view,available,source};
 }
 
 type Extra = Readonly<{key:string; basis:Sources; source?:Sources; problem?:string}>;
@@ -94,7 +99,10 @@ export type ResultView = Readonly<{
   setScale:Setter<ColourScale>;
 }>;
 
-export function useResultView(host: ViewHost,revision:number,previews:readonly Preview[]):ResultView {
+export function useResultView(host: ViewHost,revision:number,previews:readonly Preview[],
+  locate?:Locate,openState?:string):ResultView {
+  const [previous,remember]=useState<Locate>();
+  const [attempt,retry]=useState(0);
   const [choice,choose] = useState<Choice>();
   const [loaded,receive] = useState<Loaded>();
   const [factor,setFactor] = useState<number>();
@@ -103,31 +111,38 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const [loads,setLoads] = useState(true);
   const [stations,setStations] = useState(false);
   const [scale,setScale] = useState<ColourScale>("absolute");
-  const wanted = choice && choice.openedAt===revision ? choice.solve : undefined;
+  const request=choice?.request;
+  const expected=request?.source;
+  const wanted = choice && (expected || choice.openedAt===revision) ? choice.solve : undefined;
   const preview = previews.find(item=>item.solve===wanted);
-  const solve = preview?.solve;
+  const mismatch=expected && (!preview || preview.revision!==expected.revision)
+    ? "The selected solve is unavailable at this revision."
+    : expected && expected.revision===revision && expected.state!==openState
+      ? "The selected result and open model belong to different states." : undefined;
+  const solve = mismatch ? undefined : preview?.solve;
   const from = preview?.revision;
   const selected=choice?.basis;
-  const key = JSON.stringify([revision,from,solve,selected]);
+  const state=expected?.state ?? (from===revision ? openState : undefined);
+  const key = JSON.stringify([revision,from,solve,selected,state,attempt]);
 
   // Why: A discarded solve or a new model revision invalidates any pending reads.
   useEffect(()=>{
-    if (!preview?.solve) { receive(undefined); return; }
+    if (!solve || !preview) { receive(undefined); return; }
     let live = true;
     async function load(item:Preview) {
       try {
-        const data=await readChoice(host,item,revision,selected,key);
+        const data=await readChoice(host,item,revision,selected,key,state);
         if (!live) return;
         receive(data);
       } catch (error) {
-        if (live) receive({key,problem:message(error)});
+        if (live) receive({key,host,problem:message(error)});
       }
     }
     void load(preview);
     return ()=>{ live=false; };
   },[host,solve,from,revision,selected,key]);
 
-  const result = preview && loaded?.key === key ? loaded : undefined;
+  const result = solve && loaded?.key===key && loaded.host===host ? loaded : undefined;
   const index = useMemo(()=> result?.view && geometry(result.view), [result?.view]);
   const extra = useExtra(host,revision,result?.source,choice);
   const source = extra.source;
@@ -151,11 +166,27 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const change = (next?:Choice)=>{
     setFactor(undefined); setPhase(undefined); choose(next);
   };
+  // Why: Apply the instruction before a frame can combine the new selection with the previous solve.
+  if (previous!==locate) {
+    remember(locate);
+    if (locate?.source) {
+      const {solve}=locate.source;
+      const basis=locate.basis && caseName(locate.basis);
+      if (choice?.solve===solve && basis===choice.basis) {
+        if (!result?.view) retry(attempt+1);
+        choose({...choice,request:locate});
+      }
+      else change({solve,basis,quantity:defaultQuantity,openedAt:revision,request:locate});
+    } else if (!locate && choice && result?.view?.current) {
+      choose({...choice,request:undefined,openedAt:revision});
+    } else if (locate || request) change();
+  }
+  const active=!!expected || !!preview;
   return {
-    active:!!preview, pending:(!!preview && !result) || extra.pending,
-    problem:result?.problem || extra.problem || overlays.problem,
+    active, pending:(!!solve && !result) || extra.pending,
+    problem:mismatch || result?.problem || extra.problem || overlays.problem,
     source, view:result?.view, index, available:result?.available ?? [], overlays:overlays.layers,
-    choice:preview && choice, show:(id:string)=>change({solve:id,quantity:"global_nodal_displacement_y",openedAt:revision}),
+    choice:active ? choice : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
     close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis}); },
     colour:(quantity:string)=>{ if (choice) choose({...choice,quantity}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },

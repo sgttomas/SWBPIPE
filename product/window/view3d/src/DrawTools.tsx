@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import type { NativeModelView, SelectionKey } from "@swbpipe/app";
 import { directions, type ViewHost } from "./arraySource.js";
 import { commitDrawing, convertPoint, enteredPoint, fieldsFor, nameOf, runs, supports, type PointName, type RouteDraft } from "./routeDraft.js";
@@ -11,7 +11,7 @@ import type { Pointer } from "./PipeViewport.js";
 const zero = {x:0,y:0,z:0};
 
 export function useDrawingTools(host:ViewHost, view:NativeModelView, index:GeometryIndex,
-  drawing:MutableRefObject<Drawing|null>, complete:(key:SelectionKey)=>void) {
+  drawing:MutableRefObject<Drawing|null>, complete:(key:SelectionKey)=>void, paused=false) {
   const [state,write] = useState<{revision:number;data:RouteDraft}>();
   const [plane,setPlane] = useState<RoutingPlane>("XY");
   const [axis,setAxis] = useState<RoutingAxisConstraint>("Free");
@@ -41,6 +41,7 @@ export function useDrawingTools(host:ViewHost, view:NativeModelView, index:Geome
     update({...draft,[key]:value});
   }
   useEffect(()=>()=>{gate.invalidate();},[gate,revision]);
+  useLayoutEffect(()=>{if (paused) gate.invalidate();},[gate,paused]);
   function begin() {
     place("start");
     setAxis("Free");

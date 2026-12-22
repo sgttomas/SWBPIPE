@@ -184,30 +184,24 @@ test("camera controls and visibility commands update the submitted scene without
     const direction=gpu.camera!.getWorldDirection(new Vector3()).negate();
     assert.ok(direction.distanceTo(new Vector3(...back).normalize())<1e-4,name);
   }
-  function more(command:string) {
-    if (!screen.queryByRole("button",{name:command})) {
-      fireEvent.click(screen.getByRole("button",{name:/^More view controls/}));
-    }
-    click(command);
-  }
   const original=gpu.camera!.position.clone();
-  more("Fit selection");
+  visibilityCommand("Fit selection");
   assert.ok(gpu.camera!.position.distanceTo(original)>.1);
   const {ViewportResource}=await import("./viewportResource.js");
   const {entityKey}=await import("./geometry.js");
   const {vi}=await import("./renderer.test.js");
   const visibility=vi.spyOn(ViewportResource.prototype,"setVisibilityPresentation");
   try {
-    more("Isolate");
+    visibilityCommand("Isolate");
     const dimmed=visibility.mock.calls.at(-1)?.[1];
     assert.ok(dimmed);
     assert.ok(dimmed.has(entityKey({type:"node",id:"a"})));
     assert.ok(!dimmed.has(entityKey({type:"node",id:"b"})));
   } finally { visibility.mockRestore(); }
-  more("Hide");
+  visibilityCommand("Hide");
   assert.ok(screen.queryByLabelText("Select node b in drawing")===null);
-  more("Fit selection");
-  more("Show all");
+  visibilityCommand("Fit selection");
+  visibilityCommand("Show all");
   assert.ok(labels("node b"));
   width=750;
   fireEvent(window,new Event("resize"));
@@ -836,6 +830,220 @@ test("fit load arrows faces the signed vectors and never edits, resolves or borr
     assert.equal(screen.queryAllByRole("button",{name:"Fit load arrows"}).length,0);
     assert.equal(calls.length,before);
     assert.deepEqual(selections,[]);
+    ui.unmount();
+  }
+});
+
+function selectedMarker() {
+  const gpu=WebGLRenderer.last;
+  const group=gpu.scene!.getObjectByName("viewport-selected-authored-primitives")!;
+  assert.ok(group.visible);
+  const marks=group.children[1] as import("three").Points;
+  assert.equal(marks.geometry.drawRange.count,1);
+  const position=new Vector3().fromBufferAttribute(marks.geometry.getAttribute("position"),0);
+  const p=position.clone().project(gpu.camera!);
+  assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<=1,JSON.stringify(p));
+  return {position,load:marks.geometry.getAttribute("isLoad").getX(0)};
+}
+
+function visibilityCommand(command:string) {
+  if (!screen.queryByRole("button",{name:command})) {
+    fireEvent.click(screen.getByRole("button",{name:/^More view controls/}));
+  }
+  click(command);
+}
+
+test("an outside selection reveals its own attachment, preserves other hides and leaves manual navigation alone",async()=>{
+  document.documentElement.dataset.theme="light";
+  const model=fixture(new Map([["start",{x:0,y:0,z:0}],["middle",{x:10,y:0,z:0}],["end",{x:100,y:0,z:0}]]),[
+    {kind:"support",id:"rest",nodes:{node:"end"}},
+    {kind:"point_load",id:"force",nodes:{node:"end"}},
+    {kind:"valve",id:"v",nodes:{from_node:"middle",to_node:"end"}},
+  ],[record("support","rest",{node:"end",family:"anchor"})]);
+  const {host,calls}=testHost(readings(model));
+  const picks:SelectionKey[]=[];
+  const display=(selected:SelectionKey,locate?:{key:SelectionKey})=><Viewport host={host} revision={4}
+    selected={{...selected}} locate={locate} onSelect={p=>picks.push(p)} previews={[]}/>;
+  const start={kind:"node",id:"start"}, end={kind:"node",id:"end"};
+  const ui=render(display(start));
+  await waitFor(()=>assert.equal(revision(),"4"));
+  const gpu=WebGLRenderer.last, camera=gpu.camera!;
+  click("Front");
+  visibilityCommand("Fit selection");
+  visibilityCommand("Isolate");
+  ui.rerender(display({kind:"node",id:"middle"}));
+  visibilityCommand("Hide");
+  ui.rerender(display(end));
+  visibilityCommand("Hide");
+  assert.ok(!screen.queryByLabelText("Select support rest in drawing"));
+  assert.ok(new Vector3(50,0,0).project(camera).x>1);
+  const request={key:{kind:"support",id:"rest"}};
+  ui.rerender(display(request.key,request));
+  assert.ok(selectedMarker().position.distanceTo(new Vector3(50,-.26,0))<1e-6);
+  assert.equal(labels("support rest").getAttribute("aria-pressed"),"true");
+  assert.ok(!screen.queryByLabelText("Select node middle in drawing"));
+  assert.deepEqual(gpu.scene!.getObjectByName("symbol-anchor")!.userData.instanceEntityKeys,['["support","rest"]']);
+  assert.ok(camera.getWorldDirection(new Vector3()).distanceTo(new Vector3(0,0,-1))<1e-6);
+  fireEvent.wheel(gpu.domElement,{deltaY:130,clientX:410,clientY:300});
+  const here=camera.position.clone();
+  ui.rerender(display(request.key,{...request}));
+  assert.ok(camera.position.equals(here),"a visible selection should preserve the camera");
+  const next={...request};
+  ui.rerender(display(request.key,next));
+  visibilityCommand("Hide");
+  ui.rerender(display(request.key,next));
+  assert.ok(!screen.queryByLabelText("Select support rest in drawing"));
+  ui.rerender(display(start));
+  visibilityCommand("Fit selection");
+  fireEvent.wheel(gpu.domElement,{deltaY:-100,clientX:410,clientY:300});
+  const away=camera.position.clone();
+  ui.rerender(display(request.key));
+  assert.ok(camera.position.equals(away),"an ordinary pick cannot refit");
+  ui.rerender(display(request.key,{...request}));
+  assert.ok(camera.position.distanceTo(away)>90);
+  const load={kind:"point_load",id:"force"};
+  ui.rerender(display(load,{key:load}));
+  assert.deepEqual(selectedMarker(),{position:new Vector3(50,0,0),load:1});
+  assert.equal(labels("point_load force").getAttribute("aria-pressed"),"true");
+  assert.equal(labels("node end").getAttribute("aria-pressed"),"false");
+  pointer("down",{clientX:450,clientY:300});
+  pointer("up",{clientX:450,clientY:300});
+  assert.deepEqual(picks,[end]);
+  const valve={kind:"valve",id:"v"};
+  ui.rerender(display(valve,{key:valve}));
+  assert.deepEqual(selectedMarker(),{position:new Vector3(5,0,0),load:0});
+  assert.equal(labels("valve v").getAttribute("aria-pressed"),"true");
+  assert.deepEqual(calls.map(c=>c.name),["read_model"]);
+});
+
+test("a result goes to the original case and support after a move or deletion, with the draft paused",async()=>{
+  document.documentElement.dataset.theme="light";
+  const solved=cantilever([record("case","first")]);
+  const source={solve:"older",revision:3,state:"old-state"};
+  const previous={...solved,...source,current:false,geometry:{...solved.geometry,revision:3}};
+  const key={kind:"support",id:"fixed"};
+  const {host}=testHost();
+  for (const moved of [true,false]) {
+    const live=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),
+      moved ? [{...key,nodes:{node:"b"}}] : []);
+    const read:ViewHost={...host,async send(name,raw,expected){
+      assert.equal(expected.model,4);
+      if (name==="read_model") return live;
+      const args=JSON.parse(raw);
+      if (name==="read_solved_view") {
+        assert.deepEqual(args,{solve:"older",revision:3});
+        return previous;
+      }
+      assert.equal(name,"read_view_array");
+      assert.equal(args.basis.ref_id,"tip-load");
+      return {...await host.send(name,raw,expected) as object,identity:source,current:false};
+    }};
+    const locate={source,key,basis:{ref_type:"load_case",ref_id:"tip-load"}};
+    const selections:SelectionKey[]=[];
+    let returns=0;
+    const display=(historical:boolean)=><Viewport host={read} revision={4} previews={[source]}
+      selected={historical ? undefined : {kind:"node",id:"b"}} onSelect={k=>selections.push(k)}
+      locate={historical ? locate : undefined} onReturnToModel={()=>returns++}/>;
+    const ui=render(display(false));
+    await waitFor(()=>assert.equal(revision(),"4"));
+    click("Draw");
+    change("Draw Element ID","unfinished");
+    ui.rerender(display(true));
+    await waitFor(()=>assert.equal(revision(),"3"));
+    assert.equal((screen.getByLabelText("Drawing case") as HTMLSelectElement).value,"load_case:tip-load");
+    assert.equal(screen.getByLabelText("Reaction node").textContent,"a");
+    assert.equal(screen.getByLabelText("3D Fy").textContent,"-1000 N");
+    assert.ok(screen.getByText(source.state));
+    assert.ok(!screen.queryByLabelText("Draw Element ID"));
+    assert.ok(selectedMarker().position.distanceTo(new Vector3(-1,-.26,0))<1e-6);
+    fireEvent.click(labels("node b"));
+    assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+    assert.ok(!screen.queryByRole("alert"));
+    ui.rerender(display(true));
+    assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+    click("Return to model");
+    assert.equal(returns,1);
+    ui.rerender(display(false));
+    await waitFor(()=>assert.equal(revision(),"4"));
+    assert.equal((screen.getByLabelText("Draw Element ID") as HTMLInputElement).value,"unfinished");
+    assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+    assert.equal(!!screen.queryByLabelText("Select support fixed in drawing"),moved);
+    assert.deepEqual(selections,[]);
+    ui.unmount();
+  }
+});
+
+test("a late solved response cannot take over a newer result or mark a current item during the read",async()=>{
+  document.documentElement.dataset.theme="light";
+  const {host}=testHost();
+  const current={revision:4,solve:"preview-1",state:"invented"};
+  const previous={revision:3,solve:"earlier",state:"earlier-state"};
+  const key={kind:"support",id:"fixed"};
+  const tip={kind:"node",id:"b"};
+  const old=cantilever();
+  let release!:(value:unknown)=>void;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const read:ViewHost={...host,async send(name,raw,expected){
+    if (JSON.parse(raw).solve===previous.solve && name==="read_solved_view") return pending;
+    return host.send(name,raw,expected);
+  }};
+  const display=(source:typeof current,target:SelectionKey)=><Viewport host={read} revision={4}
+    previews={[current,previous]} locate={{source,key:target}} selected={source===current ? target : undefined}
+    onSelect={()=>assert.fail("Programmatic navigation must not emit a selection")}/>;
+  const ui=render(display(previous,key));
+  await screen.findByText("Reading solved geometry…");
+  assert.ok(!screen.queryByLabelText("Select support fixed in drawing"));
+  ui.rerender(display(current,tip));
+  await waitFor(()=>assert.equal(revision(),"4"));
+  assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+  await act(async()=>release({...old,...previous,current:false,geometry:{...old.geometry,revision:3}}));
+  assert.equal(revision(),"4");
+  assert.equal(labels("node b").getAttribute("aria-pressed"),"true");
+  assert.equal(labels("support fixed").getAttribute("aria-pressed"),"false");
+  click("Fit load arrows");
+  const gpu=WebGLRenderer.last;
+  assert.ok(gpu.scene!.getObjectByName("support-attachment"));
+  const pose=gpu.camera!.position.clone();
+  const locate={source:current,key:tip};
+  const same=()=><Viewport host={read} revision={4} previews={[current]} selected={{...tip}} locate={locate} onSelect={()=>{}}/>;
+  ui.rerender(same());
+  assert.ok(!gpu.scene!.getObjectByName("support-attachment"));
+  click("Fit load arrows");
+  ui.rerender(same());
+  assert.ok(gpu.scene!.getObjectByName("support-attachment"));
+  assert.ok(gpu.camera!.position.equals(pose));
+});
+
+test("a missing key or inconsistent solve, revision, state or case never highlights the current namesake",async()=>{
+  document.documentElement.dataset.theme="light";
+  const {host}=testHost();
+  const source={revision:3,solve:"earlier",state:"old"};
+  const key={kind:"support",id:"fixed"};
+  const solved=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}]]),[],[],3);
+  for (const [fault,reason] of [
+    ["solve",/solve and geometry/],["revision",/solve and geometry/],["state",/model states/],
+    ["missing",/No drawing location for support fixed in revision 3/],["case",/no selected case/],
+    ["preview",/unavailable at this revision/],["current",/open model belong to different states/],
+  ] as const) {
+    const read:ViewHost={...host,async send(name,raw,expected) {
+      if(name==="read_solved_view") return {...solved,...source,current:false,[fault]:"wrong"};
+      const answer=await host.send(name,raw,expected);
+      if(name==="read_view_array") return {...answer as object,identity:source,current:false,entries:[]};
+      return answer;
+    }};
+    const wanted=fault==="current" ? {...source,revision:4} : source;
+    const locate={key,source:wanted,basis:fault==="case" ? {ref_type:"load_case",ref_id:"gone"} : undefined};
+    const ui=render(<Viewport host={read} revision={4} previews={fault==="preview" ? [] : [wanted]}
+      locate={locate} selected={fault==="current" ? key : undefined} onSelect={()=>assert.fail()}/>);
+    await waitFor(()=>assert.ok(screen.queryAllByRole("alert").some(a=>reason.test(a.textContent!)),fault));
+    assert.ok(!screen.queryByLabelText("Select support fixed in drawing"));
+    if (fault==="missing") {
+      await waitFor(()=>assert.equal(revision(),"3"));
+      assert.equal(document.querySelectorAll('.figure-labels [aria-pressed="true"]').length,0);
+    } else assert.equal(revision(),"Waiting");
+    click("Return to model");
+    await waitFor(()=>assert.equal(revision(),"4"));
+    assert.ok(labels("support fixed"));
     ui.unmount();
   }
 });

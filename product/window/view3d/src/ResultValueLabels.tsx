@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import type { SelectionKey } from "@swbpipe/app";
 import { below, entityKey, selectionKeys, type EntityKey, type GeometryIndex, type Vec3 } from "./geometry.js";
-import { authoredToLocal, prioritizedLabelKeys } from "./viewportSelection.js";
+import { authoredToLocal, effectiveHiddenEntityKeys, prioritizedLabelKeys } from "./viewportSelection.js";
 import { layoutLabels, type LabelCandidate } from "./viewportLabelLayout.js";
 import { profileObstacle } from "./reactionLeaders.js";
 import type { ViewportResource } from "./viewportResource.js";
@@ -36,7 +36,7 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
   const layerRef = useRef<HTMLDivElement>(null);
   const [primaryKey] = selectionKeys(index,selected);
   const boundaryKeys = index.supports.map(item=>entityKey({type:"support",id:item.id}));
-  const keys = prioritizedLabelKeys(index,{primaryKey,boundaryKeys,hiddenKeys:hidden});
+  const keys = prioritizedLabelKeys(index,{primaryKey,boundaryKeys,hiddenKeys:effectiveHiddenEntityKeys(index,hidden)});
   const anchors = keys.map(key=>{
     const item = index.entities.get(key)!;
     const { type,id } = item.ref;
@@ -74,6 +74,9 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
     const elements = Array.from(layer.querySelectorAll<HTMLButtonElement>("button"));
     const preferred = new Map<string,number>();
     const projected = new THREE.Vector3();
+    const item=index.entities.get(primaryKey);
+    // Why: A result label can follow displaced geometry. Keep the original selection marker clear too.
+    const marker=item && authoredToLocal(item.ref.type==="support" ? below(item.anchor,index.up,.26) : item.anchor,resource.origin);
     const place = () => {
       const width = layer.clientWidth, height = layer.clientHeight;
       const candidates:LabelCandidate[] = [];
@@ -89,7 +92,14 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
           emphasised:key===primaryKey || key===profile,emphasisRank:profile && key!==profile ? 1 : 0,
           boundary:Boolean(notes.length)});
       }
-      const obstacles=obstacle ? [...resource.labelObstacles,obstacle] : resource.labelObstacles;
+      const obstacles=[...resource.labelObstacles ?? []];
+      if (obstacle) obstacles.push(obstacle);
+      if (marker) {
+        projected.copy(marker).project(resource.camera);
+        const x=(projected.x+1)*width/2, y=(1-projected.y)*height/2;
+        const radius=item?.ref.type==="load" ? 11 : 6;
+        obstacles.push({left:x-radius,top:y-radius,right:x+radius,bottom:y+radius});
+      }
       const placements = layoutLabels(candidates,{width,height},obstacles);
       const positions = new Map(placements.map(p=>[p.key,p]));
       for (const [i, {key}] of anchors.entries()) {
