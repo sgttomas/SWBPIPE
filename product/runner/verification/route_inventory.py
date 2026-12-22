@@ -4,13 +4,13 @@ Run as a module for the review list. The old trial recorded only package totals.
 The report gives all reproduced IDs and their callers for each difference.
 """
 from collections import defaultdict
-import csv
 import json
 
 from product.reference.archive import DATA, identity, lines
 from product.reference.capture import counts
 from product.reference.direct.inventory import REFERENCE
 from product.reference.translator import translate
+from .expected.classification import register_rows
 from .expected.population import requests, require
 
 DEFERRED = frozenset({"motion", "condition", "skew", "difference"})
@@ -136,23 +136,22 @@ def differences(members):
             packages[name].append(member)
     census = json.loads((DATA / "differences.json").read_text())
     changed = {}
-    with counts.REGISTER.open() as stream:
-        for row in csv.DictReader(stream):
-            if row["Undeclared"] in ("", "0/0"):
-                continue
-            name = counts.package_name(row["Location"])
-            rows = packages.pop(name)
-            current = totals(rows)
-            require(row["Undeclared"] == "%d/%d" % current, f"{name}: Undeclared disagrees")
-            original = counts.figures(row["CON01"], "under every answer: " + counts.PAIR)
-            for kind, phrase in TRIAL.items():
-                previous = counts.figures(row["CON01"], counts.PAIR + " " + phrase)
-                actual = totals([m for m in rows if kind in trial_kinds(m["kinds"])])
-                if previous != actual:
-                    changed.setdefault(name, {})[kind] = (previous, actual)
-            if name in changed or current != original:
-                require(census.get(name + "/none") == [list(original), list(current)],
-                        f"{name}: trial change absent from DEL-02-01")
+    for row in register_rows():
+        if row["Undeclared"] in ("", "0/0"):
+            continue
+        name = counts.package_name(row["Location"])
+        rows = packages.pop(name)
+        current = totals(rows)
+        require(row["Undeclared"] == "%d/%d" % current, f"{name}: Undeclared disagrees")
+        original = counts.figures(row["CON01"], "under every answer: " + counts.PAIR)
+        for kind, phrase in TRIAL.items():
+            previous = counts.figures(row["CON01"], counts.PAIR + " " + phrase)
+            actual = totals([m for m in rows if kind in trial_kinds(m["kinds"])])
+            if previous != actual:
+                changed.setdefault(name, {})[kind] = (previous, actual)
+        if name in changed or current != original:
+            require(census.get(name + "/none") == [list(original), list(current)],
+                    f"{name}: trial change absent from DEL-02-01")
     require(not packages, f"missing classification {sorted(packages)}")
     # Why: A package total alone cannot justify a change of kind inside that package.
     require(changed == {

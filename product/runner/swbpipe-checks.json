@@ -76,6 +76,7 @@
         "product/checks/result_selection.py",
         "product/checks/structure.py",
         "product/crates/model-records/**",
+        "execution/_Decomposition/ReferenceClassification.csv",
         "execution/PRODUCT_STRUCTURE.md"
       ]
     },

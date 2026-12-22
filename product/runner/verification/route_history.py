@@ -2,18 +2,16 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-import csv
-from io import StringIO
 import re
 
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
+from product.checks.structure import earlier_locations
 from product.reference.capture.suites import ROOT
 from .expected.population import require
 from .history import SECOND, SOLVER, mapping, tree
 
 BASE = "1a090f69a5a46c5c0cad17f37f91b2557d028b38"
-ACCOUNT = "execution/_Decomposition/EarlierVersionAccount.csv"
 CARRIED = {"P-06": 1, "P-07a": 7, "P-07b": 1, "P-08": 2, "P-11b": 1,
            "P-19a": 57, "P-21b": 4, "P-67": 146}
 # Why: Fix the helper blocks from the earlier source, independently of what survives in the new modules.
@@ -32,14 +30,11 @@ DIFF = ("-c", "diff.algorithm=histogram", "-c", "diff.indentHeuristic=true")
 
 
 def population(root, base, original):
-    account = git(root, "show", f"{base}:{ACCOUNT}").decode()
     paths = {}
     counts = Counter()
-    for row in csv.DictReader(StringIO(account)):
-        part = row["PartID"]
+    for part, location in earlier_locations(root, base).items():
         if part not in CARRIED:
             continue
-        location = row["LocationAtA47e75ffc9"]
         prefix, sep, names = location.partition("/src/")
         patterns = [prefix + sep + name for name in re.split(", | and ", names.strip())] if sep else [location]
         for pattern in patterns:
