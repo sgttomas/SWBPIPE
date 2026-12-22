@@ -926,10 +926,6 @@ fn r_d_refusals_are_named() {
         assert!(codes(&output).contains(&"SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT".to_string()), "{mode:?}: {:?}", codes(&output));
         assert!(output.results.is_empty(), "{mode:?}");
     }
-    // The exact route refuses every support-targeted primitive before any
-    // target classification (`tests/w16_imposed_motion.rs`,
-    // the_exact_route_refuses_support_targeted_primitives); R-d does not
-    // change that path.
 }
 
 /// R-d byte identity: an authored zero on a mixed record's rigid restraint is

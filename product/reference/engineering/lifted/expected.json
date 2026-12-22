@@ -1,0 +1,130 @@
+{
+  "model": "three arms",
+  "subjects": [
+    "d"
+  ],
+  "sign": "Model +Y up. Applied and support forces act on pipe.",
+  "rule": "PRD/CON-02",
+  "section": {
+    "E_Pa": 24000000000.0,
+    "OD_m": 0.1,
+    "ID_m": 0.08,
+    "nu": 0.25
+  },
+  "root_fixed_xyz_m": [
+    0,
+    0,
+    0
+  ],
+  "contacts": {
+    "A": {
+      "kind": "rest",
+      "tip_xyz_m": [
+        1,
+        0,
+        0
+      ],
+      "clearance_m": 0,
+      "rate_N_per_m": 720000
+    },
+    "B": {
+      "kind": "rest",
+      "tip_xyz_m": [
+        -1,
+        0,
+        0
+      ],
+      "clearance_m": 0,
+      "rate_N_per_m": 860000
+    },
+    "C": {
+      "kind": "gap",
+      "tip_xyz_m": [
+        0,
+        0,
+        1
+      ],
+      "clearance_m": 0.002,
+      "rate_N_per_m": 910000
+    }
+  },
+  "tip_Fy_N": {
+    "source": {
+      "A": 850,
+      "B": -1200,
+      "C": -190
+    },
+    "target": {
+      "A": -1450,
+      "B": 750,
+      "C": -1320
+    }
+  },
+  "cases": {
+    "source": {
+      "loads": "source",
+      "omitted_rests": [],
+      "tips": {
+        "A": {
+          "state": "lifted off",
+          "tip_y_m": 0.0040735230842551,
+          "support_Fy_N": 0.0
+        },
+        "B": {
+          "state": "resting",
+          "tip_y_m": -0.001122896760975,
+          "support_Fy_N": 965.69121443846
+        },
+        "C": {
+          "state": "open",
+          "tip_y_m": -0.00091055221883349,
+          "support_Fy_N": 0.0
+        }
+      }
+    },
+    "target": {
+      "loads": "target",
+      "source": "source",
+      "omitted_rests": [
+        "A"
+      ],
+      "tips": {
+        "A": {
+          "state": "left out",
+          "tip_y_m": -0.0069489511437292
+        },
+        "B": {
+          "state": "lifted off",
+          "tip_y_m": 0.0035942850743427,
+          "support_Fy_N": 0.0
+        },
+        "C": {
+          "state": "closed",
+          "tip_y_m": -0.0028069182172801,
+          "support_Fy_N": 734.29557772486
+        }
+      }
+    },
+    "own": {
+      "loads": "target",
+      "omitted_rests": [],
+      "tips": {
+        "A": {
+          "state": "resting",
+          "tip_y_m": -0.0015613818217059,
+          "support_Fy_N": 1124.1949116283
+        },
+        "B": {
+          "state": "lifted off",
+          "tip_y_m": 0.0035942850743427,
+          "support_Fy_N": 0.0
+        },
+        "C": {
+          "state": "closed",
+          "tip_y_m": -0.0028069182172801,
+          "support_Fy_N": 734.29557772486
+        }
+      }
+    }
+  }
+}

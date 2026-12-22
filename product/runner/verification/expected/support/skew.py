@@ -78,44 +78,8 @@ def cases(items, unused):
             if not k:
                 unused.append((r["id"], lc["id"], "axis scaling or altered boundary conditions"))
                 continue
-            f = refs[k]
-            e = f["expect"]
-            load = [0.0, 0.0, 0.0]
-            for l in lc["primitive_loads"]:
-                load["xyz".index(l["direction"][-1])] += num(l["magnitude"])
-            if load != list(map(num, f["load_at_B"])):
-                raise ValueError((k, load))
-            c = Case(NAME, k, r, lc["id"], obs)
             covered.add(k)
-            for a, v in zip("xyz", e["u_B_translations"], strict=True):
-                c.add("B/" + a, "m", v, ("global_nodal_displacement_" + a, "B"))
-            for sid, record in e["records"].items():
-                name = sid
-                if m["supports"][-1]["id"] == "r_B" and sid in ("stop_B", "spring_B"):
-                    name = "r_B"
-                if record["kind"] in ("skew_stop", "skew_spring"):
-                    for component, x in zip(["Fx", "Fy", "Fz"], record["global_force"], strict=True):
-                        c.add(name + "/" + component, "N", x, (SUP, name, component))
-                    c.add(
-                        name + "/along",
-                        "N",
-                        record["along_direction"],
-                        ("support_reaction_along_direction_v1", name, "along_direction"),
-                    )
-                elif record["kind"] == "rigid_axis_rows":
-                    components = {
-                        "anchor_A": ["Fx", "Fy", "Fz", "Mx", "My", "Mz"],
-                        "rot_B": ["Mx", "My", "Mz"],
-                        "guide_uz_B": ["Fz"],
-                        "uz_B": ["Fz"],
-                        "ux_B": ["Fx"],
-                        "stop_B": ["Fy" if k == "P_AX_axis_y_direction" else "Fx"],
-                    }[sid]
-                    for component, v in zip(components, record["components"], strict=True):
-                        c.add(sid + "/" + component, unit(component), v, (SUP, sid, component))
-                else:
-                    raise ValueError("unexpected skew record")
-            yield c
+            yield trial(r, obs, lc, k, refs)
     required = {
         k
         for k, f in refs.items()
@@ -123,3 +87,44 @@ def cases(items, unused):
     }
     if required != covered:
         raise ValueError(("skew cases", required ^ covered))
+
+
+def trial(r, obs, lc, k, refs):
+    m = model(r)
+    f = refs[k]
+    e = f["expect"]
+    load = [0.0, 0.0, 0.0]
+    for l in lc["primitive_loads"]:
+        load["xyz".index(l["direction"][-1])] += num(l["magnitude"])
+    if load != list(map(num, f["load_at_B"])):
+        raise ValueError((k, load))
+    c = Case(NAME, k, r, lc["id"], obs)
+    for a, v in zip("xyz", e["u_B_translations"], strict=True):
+        c.add("B/" + a, "m", v, ("global_nodal_displacement_" + a, "B"))
+    for sid, record in e["records"].items():
+        name = sid
+        if m["supports"][-1]["id"] == "r_B" and sid in ("stop_B", "spring_B"):
+            name = "r_B"
+        if record["kind"] in ("skew_stop", "skew_spring"):
+            for component, x in zip(["Fx", "Fy", "Fz"], record["global_force"], strict=True):
+                c.add(name + "/" + component, "N", x, (SUP, name, component))
+            c.add(
+                name + "/along",
+                "N",
+                record["along_direction"],
+                ("support_reaction_along_direction_v1", name, "along_direction"),
+            )
+        elif record["kind"] == "rigid_axis_rows":
+            components = {
+                "anchor_A": ["Fx", "Fy", "Fz", "Mx", "My", "Mz"],
+                "rot_B": ["Mx", "My", "Mz"],
+                "guide_uz_B": ["Fz"],
+                "uz_B": ["Fz"],
+                "ux_B": ["Fx"],
+                "stop_B": ["Fy" if k == "P_AX_axis_y_direction" else "Fx"],
+            }[sid]
+            for component, v in zip(components, record["components"], strict=True):
+                c.add(sid + "/" + component, unit(component), v, (SUP, sid, component))
+        else:
+            raise ValueError("unexpected skew record")
+    return c

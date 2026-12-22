@@ -141,7 +141,7 @@ def variants(controls):
         yield suffix, model, refusal
     exact = deepcopy(controls["/rows/6/model"])
     exact["load_cases"][0]["condition_use"] = {"added_weight": True}
-    yield "exact", exact, "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"
+    yield "exact", exact, "OPERATING_CONDITION_SET_MISSING"
     large = deepcopy(base)
     large["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"] = 1e80
     yield "large", large, "CHECKED-JSON-UNSAFE-INTEGRAL-FLOAT"
@@ -178,11 +178,12 @@ def compare_all(program, historical, binary, folder=DATA):
             if row["kind"] == "condition":
                 controls[row["pointer"]] = model
             prior = held(model)
-            inspect(prior, preview, key + " replay")
+            inspect(prior, current(row, replay=True), key + " replay")
             expected = current(row)
             inspect(apply(model), expected, key + " production")
             if expected != preview:
-                print("DEL-03-11", key, "original", encode(preview), "current", encode(expected), flush=True)
+                requirement = "REQ-012" if row["pointer"] == "/rows/4/model" else "DEL-03-11"
+                print(requirement, key, "original", encode(preview), "current", encode(expected), flush=True)
                 counts["changed"] += 1
             counts["exercised"] += 1
             if preview["resolved"]:
@@ -193,8 +194,6 @@ def compare_all(program, historical, binary, folder=DATA):
             prior = held(model)
             variant_check(prior, prior[0], label + " replay", refusal)
             preview = query("preview_condition_source", text=encode(model))["Ok"]
-            if label in {"pressure", "contents", "higher temperature", "no snubber"}:
-                refusal = "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"
             variant_check(apply(model), preview, label + " production", refusal)
             counts["variants"] += 1
     return counts

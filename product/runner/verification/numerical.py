@@ -13,6 +13,7 @@ from product.checks import changeset, result_selection, structure
 from product.reference.archive import encode, identity
 from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
+from . import engineering, four_kinds, route_bindings
 from .expected import annular, generate, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -210,7 +211,7 @@ def application(root, folder, old, new, side, census):
 
 
 def verify(root, folder, old, new, first_move, census, *, repeat_extraction=False,
-           through_worker=(False, False), read_results=False, clean_reports=None):
+           through_worker=(False, False), read_results=False, clean_reports=None, four_report=None):
     records_move = extraction.closing(root, old, new) or repeat_extraction or numbers.introduced(root, old, new)
     require(through_worker != (True, False), "solve process lost at head")
     transfer = first_move or records_move or through_worker == (False, True)
@@ -224,7 +225,11 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
             prepared = models.result()
         builds = tuple(replay.Build(tool.root, tool.bin, False) for tool in tools)
         ctx = multiprocessing.get_context("spawn")
-        with ProcessPoolExecutor(max_workers=3 if read_results else 2, mp_context=ctx, max_tasks_per_child=1) as pool:
+        restored = route_bindings.restored(tools[1].root)
+        require(restored or four_report is None, "head lacks the four-kind comparison")
+        slots = 2 + int(read_results) + (3 if restored else 0)
+        with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1) as pool:
+            extra = four_kinds.start(pool, root, tools, new) if restored else None
             checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
                                   through_worker=through_worker, read_results=read_results, records_move=records_move,
                                   clean_only=clean_reports is not None)
@@ -240,7 +245,14 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     if records_move:
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
-    counts = assess(before, after, census, transfer=transfer)
+    if extra:
+        independent = engineering.verify(tools, folder)
+        restoration = four_kinds.finish(extra, old, new, before, after, recorded, four_report, engineering=independent)
+        counts = assess(before, after, census, transfer=transfer, weak_boundaries=restoration["weak_boundaries"])
+        counts["four_kinds"] = restoration
+        counts["engineering"] = independent
+    else:
+        counts = assess(before, after, census, transfer=transfer)
     if transfer:
         check_publications(before, after)
         counts["raw_refusals"] = replay.raw_refusals(builds)
@@ -300,6 +312,9 @@ def main():
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
+            if "engineering" in result:
+                print(f"Additional reference checks found {result['engineering']['unmet']} unmet measurements "
+                      "across both solver modes. The full comparison identifies each original reading.", file=out)
             witnesses = extra["witnesses"]
             for source, reads in result.get("result_reader", {}).items():
                 out.write(f"\nResult reader ({source}) served {reads['rows']:,} rows in pages "

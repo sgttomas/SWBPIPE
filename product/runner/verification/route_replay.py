@@ -127,7 +127,7 @@ def product_nonfinite(candidate, rows):
     return count
 
 
-def compare(base, candidate, historical, *, jobs=2):
+def prepare(base, candidate, historical, previous=None):
     """Candidate and historical use one source export and distinct product and replay binaries."""
     require(base.root != candidate.root == historical.root and not any(
         b.original for b in (base, candidate, historical)), "need the product base and both candidate builds")
@@ -148,13 +148,22 @@ def compare(base, candidate, historical, *, jobs=2):
         require("missing exact solve" in str(exc), "unexpected fallback control failure")
     else:
         raise ValueError("historical fallback passed the production entry check")
-    counts = Counter(raw_refusals=replay.raw_refusals((base, historical)),
+    if previous is not None:
+        require(previous.root == base.root and previous.profile != base.profile, "missing separate base replay")
+        symbols(previous.profile / "value", True)
+    prior = previous or base
+    counts = Counter(raw_refusals=replay.raw_refusals((prior, historical)),
                      product_raw_refusals=replay.raw_refusals((base, candidate)))
     # Why: Only the typed probe can restore the nonfinite bits and reproduce the original refusals.
-    typed, wire = replay.requests(rows, (base, historical), after)
+    typed, wire = replay.requests(rows, (prior, historical), after)
     counts["typed_nonfinite"] = typed
     counts["product_nonfinite"] = product_nonfinite(candidate, rows)
-    held.verify(rows, (base, historical), isolated=True)
+    held.verify(rows, (prior, historical), isolated=True, replay_base=previous is not None)
+    return counts, wire, calls
+
+
+def compare(base, candidate, historical, *, jobs=2):
+    counts, wire, calls = prepare(base, candidate, historical)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for result in pool.map(lambda pair: check(pair, calls, base, candidate, historical), wire):
             counts.update(result)

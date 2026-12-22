@@ -823,3 +823,41 @@ fn an_explicit_friction_product_that_underflows_is_refused_at_load_closure() {
 }
 
 use crate::{open_pipe_stress_frame_kernel, open_pipe_stress_nonlinear_supports};
+
+#[test]
+fn a_repeated_released_boundary_gets_one_dense_correction_inside_the_cap() {
+    use crate::open_pipe_stress_nonlinear_integration::solve_dense_moving_contact_assembled;
+    use open_pipe_stress_nonlinear_supports::ActivationSense;
+
+    let (mut input, force) = cantilever(
+        vec![NonlinearSupport::lift_off("lift", 1, FrameDof::Uz, ActivationSense::PositiveReaction)],
+        vec![SupportStateRecord::new("lift", ActiveSetState::Active)],
+        vec![], vec![], &[], &[(8, -252.69541578220696)],
+    );
+    let i = 3.2131883720678586e-5;
+    input.elements[0] = FrameElement::new(
+        FrameNode::new(0, [0.0; 3]).unwrap(),
+        FrameNode::new(1, [4.0, 0.0, 0.0]).unwrap(),
+        FrameSection::new(171798691840.0, 68719476736.0, 0.0067387162419501045, i, i, 2.0 * i).unwrap(),
+        [0.0, 0.0, 1.0],
+    ).unwrap();
+    input.ground_motion = vec![("lift".into(), -1.0 / 1024.0)];
+    for cap in [3, 4, 12] {
+        input.convergence.max_iterations = cap;
+        let result = solve_dense_moving_contact_assembled(&input, &force, &[]).unwrap();
+        let passes = &result.iterations;
+        assert_eq!(passes.len(), cap.min(4));
+        assert!(passes.iter().all(|p| p.sparse_evidence.solver_mode == LinearSolveMode::DenseScrutiny));
+        assert!(passes[..3].iter().all(|p| p.structural_report.refinement_attempts == 0));
+        assert!(!passes[1].active_set.converged && passes[1].displacements[8] < input.ground_motion[0].1);
+        if cap == 3 {
+            assert!(!result.converged);
+        } else {
+            assert_eq!(passes[3].structural_report.refinement_attempts, 1);
+            assert_eq!(passes[3].active_restrained_dofs, passes[1].active_restrained_dofs);
+            assert!(passes[3].displacements[8] > input.ground_motion[0].1);
+            assert!(result.converged && passes[3].active_set.converged);
+            assert_eq!(result.final_states[0].state, ActiveSetState::Inactive);
+        }
+    }
+}

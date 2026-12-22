@@ -232,11 +232,10 @@ needs:
       Use the live handoff with automatic extrema, sources and omissions to
       repeat VER-015.
     when: After the support tables and relevant support kinds land.
-  - from: external:owner
+  - from: doc:execution/_Decomposition/DECOMPOSITION.md#19
     gating: false
-    when: Before crediting a comparison that depends on a deliberately left-out support.
+    when: Comparing support loads across cases and combinations.
     condition: >-
-      The owner's decision on how a support deliberately left out of a case
-      enters arithmetic and qualifies for extrema (DL-52). Keep each
-      dependent comparison open until checked against that decision.
-      Identity and state and all unaffected checks remain required.
+      Apply DL-73 to deliberate exclusions. Preserve the case, support and
+      state. Check arithmetic contributions and eligibility for extrema
+      separately from genuine zeros, missing data and failed operands.

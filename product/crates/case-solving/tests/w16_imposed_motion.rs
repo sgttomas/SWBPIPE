@@ -1,5 +1,5 @@
 //! W-16 slice a, stage 1 (DEL-04-03 Design `pf-imposed-displacement.md` §5):
-//! imposed displacement on the pressure-free route (PF).
+//! support-targeted primitives on the exact route and in pressure-free replay.
 //!
 //! The nozzle movement is read from the frozen references in
 //! `validation/references/w16_imposed_motion/references.json` (a six-redundant
@@ -11,7 +11,7 @@
 //! - The oracle: motion alone, thermal alone and both together, on PF (support
 //!   primitive loads) and on the exact route (EX, `boundary_motion`, Euler-
 //!   Bernoulli), both solver modes; then PF against EX row for row.
-//! - Every refusal of the design's §3, the EX refusal, the retained sub-route's
+//! - Every refusal of the design's §3, the load/reference-state refusal, the retained sub-route's
 //!   decline, and the allowed cases.
 //! - Linear combination, subtraction and range envelope with motion cases.
 //!
@@ -42,7 +42,7 @@ const BOTH: &str = "W16-MOTION-THERMAL";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Route {
-    Preview,
+    Primitive,
     Exact,
 }
 
@@ -349,7 +349,7 @@ fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, what: &str) -> Va
     let out = run(wire, mode);
     assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: not solved; blocking {:?}", blocking(&out));
     assert!(blocking(&out).is_empty(), "{what}: blocking {:?}", blocking(&out));
-    assert_eq!(out["producer"]["semantic_contract_id"], if route == Route::Preview { PF_SEMANTICS } else { EX_SEMANTICS }, "{what}");
+    assert_eq!(out["producer"]["semantic_contract_id"], if cfg!(swbpipe_replay) && route == Route::Primitive { PF_SEMANTICS } else { EX_SEMANTICS }, "{what}");
     assert!(!codes(&out).iter().any(|c| c.contains("IMPOSED_DISPLACEMENT")), "{what}: an imposed-displacement diagnostic on an admitted case");
     out
 }
@@ -357,6 +357,7 @@ fn solved(wire: &Value, route: Route, mode: PreviewSolverMode, what: &str) -> Va
 /// named blocking code. Returns the matching diagnostics.
 fn refused(wire: &Value, code: &str, what: &str) -> Vec<Value> {
     let mut found = Vec::new();
+    let checks = LinearStaticPreviewRequest::solve_input_checks_value(wire.clone()).unwrap().findings();
     for mode in MODES {
         let out = run(wire, mode);
         assert_eq!(out["status"]["mechanics"], "MODEL_INCOMPLETE", "{what}");
@@ -364,12 +365,16 @@ fn refused(wire: &Value, code: &str, what: &str) -> Vec<Value> {
         found = out["diagnostics"].as_array().unwrap().iter().filter(|d| d["code"] == code).cloned().collect();
         assert!(!found.is_empty(), "{what}: expected {code}, got {:?}", codes(&out));
         assert!(found.iter().all(|d| d["severity"] == "blocking"), "{what}");
+        for refusal in &found {
+            assert!(checks.iter().any(|d| d.code == code && d.severity == "blocking"
+                && json!(d.affected_refs) == refusal["affected_refs"]), "{what}: {checks:?}");
+        }
     }
     found
 }
 
 fn route_name(route: Route) -> &'static str {
-    if route == Route::Preview { "PF" } else { "EX" }
+    if route == Route::Primitive { "primitive" } else { "boundary_motion" }
 }
 
 fn oracle_case(id: &str, route: Route) -> Vec<Value> {
@@ -377,7 +382,7 @@ fn oracle_case(id: &str, route: Route) -> Vec<Value> {
     let reference = case_ref(id);
     let (motion, thermal) = (id != THERMAL, id != MOTION);
     let wire = match route {
-        Route::Preview => pf_request(&i, motion, thermal),
+        Route::Primitive => pf_request(&i, motion, thermal),
         Route::Exact => ex_request(&i, motion, thermal, vec![], false),
     };
     MODES.iter().map(|&mode| {
@@ -393,39 +398,31 @@ fn oracle_case(id: &str, route: Route) -> Vec<Value> {
 #[cfg(swbpipe_replay)]
 #[test]
 fn nozzle_movement_on_the_pressure_free_route() {
-    oracle_case(MOTION, Route::Preview);
+    oracle_case(MOTION, Route::Primitive);
 }
 
 #[cfg(swbpipe_replay)]
 #[test]
 fn thermal_alone_on_the_pressure_free_route() {
-    oracle_case(THERMAL, Route::Preview);
+    oracle_case(THERMAL, Route::Primitive);
 }
 
 #[cfg(swbpipe_replay)]
 #[test]
 fn nozzle_movement_and_thermal_together_on_the_pressure_free_route() {
-    oracle_case(BOTH, Route::Preview);
+    oracle_case(BOTH, Route::Primitive);
 }
 
-/// PF against EX `boundary_motion` for the same model and motion, in both
-/// modes. EX is held to the same oracle first; parity then compares the two
-/// routes' published rows directly.
 #[test]
 fn route_parity_with_exact_boundary_motion() {
     for id in [MOTION, THERMAL, BOTH] {
-        #[cfg(swbpipe_replay)]
         let reference = case_ref(id);
-        #[cfg(swbpipe_replay)]
-        let pf = oracle_case(id, Route::Preview);
+        let primitive = oracle_case(id, Route::Primitive);
         let ex = oracle_case(id, Route::Exact);
-        #[cfg(not(swbpipe_replay))]
-        assert_eq!(ex.len(), MODES.len());
-        #[cfg(swbpipe_replay)]
         for (k, mode) in MODES.iter().enumerate() {
-            let (n, rel, zero) = compare_with(&pf[k], &reference, ("load_case", CASE), &format!("{id} parity {}", mode.as_str()),
+            let (n, rel, zero) = compare_with(&primitive[k], &reference, ("load_case", CASE), &format!("{id} parity {}", mode.as_str()),
                 |r| observed(&ex[k], ("load_case", CASE), r));
-            println!("W16 {id} PF-EX parity {}: {n} rows; max relative difference {rel:.3e}; max |zero row|/scale {zero:.3e}", mode.as_str());
+            println!("W16 {id} primitive-boundary parity {}: {n} rows; max relative difference {rel:.3e}; max |zero row|/scale {zero:.3e}", mode.as_str());
         }
     }
 }
@@ -439,14 +436,12 @@ fn one_case(loads: Vec<Value>) -> Value {
     pf_document(&inputs(), vec![case(CASE, loads)], vec![], None)
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn unknown_support_is_refused() {
     let d = refused(&one_case(vec![motion_load("m", "support:zz", "UX", 0.001, "m")]), "IMPOSED_DISPLACEMENT_SUPPORT_UNKNOWN", "unknown");
     assert_eq!(d[0]["affected_refs"], json!(["m", CASE, "support:zz"]));
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_constant_effort_target_is_refused_and_a_spring_base_moves() {
     let spring = json!({"id": "support:s", "node": "node:c", "family": "spring", "restraints": ["UZ"],
@@ -465,11 +460,10 @@ fn a_constant_effort_target_is_refused_and_a_spring_base_moves() {
     refused(&wire, "IMPOSED_DISPLACEMENT_SUPPORT_NOT_RIGID", "constant effort");
     for (name, support) in [("spring", spring), ("variable spring hanger", hanger)] {
         let wire = with_supports(one_case(vec![motion_load("m", "support:s", "UZ", 0.001, "m")]), vec![support]);
-        solved(&wire, Route::Preview, PreviewSolverMode::SparseInteractive, name);
+        solved(&wire, Route::Primitive, PreviewSolverMode::SparseInteractive, name);
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_unrestrained_dof_is_refused() {
     let guide = json!({"id": "support:g", "node": "node:c", "family": "guide", "restraints": ["UZ"], "provenance": PROV});
@@ -477,7 +471,6 @@ fn an_unrestrained_dof_is_refused() {
     refused(&wire, "IMPOSED_DISPLACEMENT_DOF_UNRESTRAINED", "guide UX");
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_dof_mismatch_or_invalid_token_is_refused() {
     let mut mismatch = motion_load("m", "support:d", "UX", 0.001, "m");
@@ -490,10 +483,9 @@ fn a_dof_mismatch_or_invalid_token_is_refused() {
     // Accepted spellings of one DOF agree.
     let mut spelled = motion_load("m", "support:d", "UX", 0.001, "m");
     spelled["direction"] = json!("ux");
-    solved(&one_case(vec![spelled]), Route::Preview, PreviewSolverMode::SparseInteractive, "UX and ux");
+    solved(&one_case(vec![spelled]), Route::Primitive, PreviewSolverMode::SparseInteractive, "UX and ux");
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_duplicate_global_dof_is_refused_even_with_equal_values() {
     let wire = one_case(vec![motion_load("m1", "support:d", "UX", 0.001, "m"), motion_load("m2", "support:d", "UX", 0.001, "m")]);
@@ -503,10 +495,9 @@ fn a_duplicate_global_dof_is_refused_even_with_equal_values() {
     // Two cases may each prescribe the DOF.
     let two = pf_document(&inputs(), vec![case("case:one", vec![motion_load("m1", "support:d", "UX", 0.001, "m")]),
         case("case:two", vec![motion_load("m2", "support:d", "UX", 0.001, "m")])], vec![], None);
-    solved(&two, Route::Preview, PreviewSolverMode::SparseInteractive, "one per case");
+    solved(&two, Route::Primitive, PreviewSolverMode::SparseInteractive, "one per case");
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_coincident_rigid_restraint_is_refused_before_the_repeated_dof_refusal() {
     let stop = json!({"id": "support:stop", "node": "node:d", "family": "line_stop", "restraints": ["UX"], "provenance": PROV});
@@ -527,7 +518,6 @@ fn a_coincident_rigid_restraint_is_refused_before_the_repeated_dof_refusal() {
 /// `IMPOSED_DISPLACEMENT_WITH_NONLINEAR_SUPPORTS` is gone. An authored zero
 /// motion is the no-motion path, row for row. The gap case keeps its recovery
 /// basis branch (R1).
-#[cfg(swbpipe_replay)]
 #[test]
 fn rigid_motion_in_a_model_with_nonlinear_supports_solves() {
     let gap = json!({"id": "support:gap", "node": "node:c", "family": "nonlinear", "restraints": [],
@@ -549,7 +539,6 @@ fn rigid_motion_in_a_model_with_nonlinear_supports_solves() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn an_invalid_dimension_unit_or_magnitude_is_refused_by_name() {
     let mut rotation = motion_load("m", "support:d", "UX", 0.001, "m");
@@ -577,7 +566,6 @@ fn an_invalid_dimension_unit_or_magnitude_is_refused_by_name() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_support_target_needs_the_imposed_displacement_category_and_back() {
     let mut force = motion_load("m", "support:d", "UX", 100.0, "N");
@@ -599,7 +587,6 @@ fn a_support_target_needs_the_imposed_displacement_category_and_back() {
     }
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn one_invalid_case_withholds_the_whole_document() {
     let i = inputs();
@@ -608,23 +595,29 @@ fn one_invalid_case_withholds_the_whole_document() {
     assert_eq!(d.len(), 1);
     assert_eq!(d[0]["affected_refs"][1], "case:invalid");
     let out = run(&wire, PreviewSolverMode::SparseInteractive);
+    #[cfg(swbpipe_replay)]
     assert_eq!(out["contract_evidence"], json!({"preview_cases": [], "combination_gates": []}));
     assert!(out["summary"]["max_displacement"].is_null());
 }
 
-/// EX refuses every support-targeted primitive by name, without the
-/// load/reference-state group and with it, listed or not: the scan reads the
-/// authored primitives before any effective-case selection.
 #[test]
-fn the_exact_route_refuses_support_targeted_primitives() {
+fn primitive_motion_on_an_explicit_exact_contract() {
     let i = inputs();
-    let load = || vec![motion_load("m", "support:d", "UX", 0.001, "m")];
-    // Without the group: the pressure-2 document shape.
-    let mut plain = ex_request(&i, false, false, load(), false);
-    let m = plain["model"].as_object_mut().unwrap();
+    let mut wire = ex_request(&i, false, false, motion_loads(&i), false);
+    let m = wire["model"].as_object_mut().unwrap();
     m.remove("reference_configurations");
     m["load_cases"][0].as_object_mut().unwrap().remove("analysis_state");
-    for (name, wire) in [("no group", plain), ("group, listed", ex_request(&i, false, false, load(), false)),
+    for mode in MODES {
+        let out = solved(&wire, Route::Exact, mode, "primitive on an explicit contract");
+        compare(&out, &case_ref(MOTION), ("load_case", CASE), "explicit contract");
+    }
+}
+
+#[test]
+fn load_state_motion_is_owned_by_the_support_state_even_for_unlisted_primitives() {
+    let i = inputs();
+    let load = || vec![motion_load("m", "support:d", "UX", 0.001, "m")];
+    for (name, wire) in [("group, listed", ex_request(&i, false, false, load(), false)),
         ("group, unlisted", ex_request(&i, false, false, load(), true))] {
         let d = refused(&wire, "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED", name);
         assert_eq!(d.len(), 1, "{name}");
@@ -638,7 +631,6 @@ fn the_exact_route_refuses_support_targeted_primitives() {
 // ------------------------------------------------------------------ allowed cases
 /// A spring and a rigid component share the moved node; neither is a
 /// coincident rigid restraint. The structure's response is the oracle's.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_spring_or_a_rigid_component_at_the_moved_node_is_allowed() {
     let i = inputs();
@@ -657,7 +649,7 @@ fn a_spring_or_a_rigid_component_at_the_moved_node_is_allowed() {
     with_valve["model"]["components"] = json!([valve]);
     for (name, wire) in [("spring", &mut with_spring), ("rigid component", &mut with_valve)] {
         for mode in MODES {
-            let out = solved(wire, Route::Preview, mode, name);
+            let out = solved(wire, Route::Primitive, mode, name);
             for r in reference["rows"].as_array().unwrap().iter().filter(|r| r["quantity"] != "support_reaction" || r["entity"] == "support:a") {
                 close(observed(&out, ("load_case", CASE), r), exact_rational(r), zero_scale(&reference, r["unit"].as_str().unwrap()), &format!("{name} {}", label(r)));
             }
@@ -667,7 +659,6 @@ fn a_spring_or_a_rigid_component_at_the_moved_node_is_allowed() {
 
 /// The nozzle movement split over two supports at the moved node, on different
 /// DOFs: all six DOFs held, four moved.
-#[cfg(swbpipe_replay)]
 #[test]
 fn motion_on_a_different_dof_of_the_same_node_is_allowed() {
     let i = inputs();
@@ -680,7 +671,7 @@ fn motion_on_a_different_dof_of_the_same_node_is_allowed() {
     let loads: Vec<Value> = i.motion.iter().map(|(dof, v, u)| motion_load(&format!("motion:{dof}"), if dof == "UZ" { "support:d-z" } else { "support:d" }, dof, *v, u)).collect();
     wire["model"]["load_cases"][0]["primitive_loads"] = json!(loads);
     for mode in MODES {
-        let out = solved(&wire, Route::Preview, mode, "split supports");
+        let out = solved(&wire, Route::Primitive, mode, "split supports");
         for r in reference["rows"].as_array().unwrap() {
             let zs = zero_scale(&reference, r["unit"].as_str().unwrap());
             let mut row = r.clone();
@@ -699,7 +690,6 @@ fn subtract_documents(with: &Value, without: &Value, reference: &Value, what: &s
 /// An unrelated constant-effort support (a fixed nodal force; no nonlinear
 /// solve), and motion with ordinary forces and generated weight: motion
 /// superposes on each.
-#[cfg(swbpipe_replay)]
 #[test]
 fn motion_superposes_on_constant_effort_forces_and_generated_weight() {
     let i = inputs();
@@ -713,14 +703,14 @@ fn motion_superposes_on_constant_effort_forces_and_generated_weight() {
         let without = with_supports(one_case(forces()), vec![constant.clone()]);
         let mut with_forces = with.clone();
         with_forces["model"]["load_cases"][0]["primitive_loads"].as_array_mut().unwrap().extend(forces());
-        let a = solved(&with_forces, Route::Preview, mode, "constant effort with motion");
-        let b = solved(&without, Route::Preview, mode, "constant effort without motion");
+        let a = solved(&with_forces, Route::Primitive, mode, "constant effort with motion");
+        let b = solved(&without, Route::Primitive, mode, "constant effort without motion");
         subtract_documents(&a, &b, &reference, "constant effort");
         // Generated weight, with the ordinary forces.
         let (with, _) = with_self_weight(pf_document(&i, vec![case(CASE, motion_loads(&i).into_iter().chain(forces()).collect())], vec![], Some(7850.0)));
         let (without, _) = with_self_weight(pf_document(&i, vec![case(CASE, forces())], vec![], Some(7850.0)));
-        let a = solved(&with, Route::Preview, mode, "weight with motion");
-        let b = solved(&without, Route::Preview, mode, "weight without motion");
+        let a = solved(&with, Route::Primitive, mode, "weight with motion");
+        let b = solved(&without, Route::Primitive, mode, "weight without motion");
         subtract_documents(&a, &b, &reference, "generated weight");
     }
 }
@@ -756,7 +746,6 @@ fn with_self_weight(mut wire: Value) -> (Value, usize) {
 }
 
 /// Non-SI inputs: translations in mm and in, the rotation in deg.
-#[cfg(swbpipe_replay)]
 #[test]
 fn non_si_translation_and_rotation_inputs_are_normalized() {
     let i = inputs();
@@ -769,7 +758,7 @@ fn non_si_translation_and_rotation_inputs_are_normalized() {
     }).collect();
     let wire = one_case(loads);
     for mode in MODES {
-        let out = solved(&wire, Route::Preview, mode, "non-SI");
+        let out = solved(&wire, Route::Primitive, mode, "non-SI");
         compare(&out, &reference, ("load_case", CASE), &format!("non-SI {}", mode.as_str()));
     }
 }
@@ -795,7 +784,7 @@ fn combinations_take_motion_cases() {
              json!({"id": "comb:env", "basis": "range_envelope", "operand_ids": ["case:motion", "case:thermal"], "mode": "max", "provenance": PROV})],
         None);
     for mode in MODES {
-        let out = solved(&wire, Route::Preview, mode, "combinations");
+        let out = solved(&wire, Route::Primitive, mode, "combinations");
         for gate in out["contract_evidence"]["combination_gates"].as_array().unwrap() {
             assert_eq!(gate["withheld"], false, "{gate}");
         }
@@ -816,5 +805,191 @@ fn combinations_take_motion_cases() {
             // The envelope selects among published rows; an end_i row publishes -section(0).
             if r["station"] == "0" { pick(&motion).min(pick(&thermal)) } else { pick(&motion).max(pick(&thermal)) }
         });
+    }
+}
+
+#[test]
+fn moving_the_ground_changes_the_contact_state_and_relative_displacement() {
+    let mut wire: Value = serde_json::from_str(include_str!(
+        "../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json"
+    )).unwrap();
+    let references: Value = serde_json::from_str(include_str!(
+        "../../../reference/validation/references/w16_nonlinear_motion/references.json"
+    )).unwrap();
+    let oracle = &references["requests"]["b1"];
+    wire["model"]["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+    wire["model"]["load_cases"].as_array_mut().unwrap().retain(|case| case["id"] != "load:BOUNDARY");
+    let checks = LinearStaticPreviewRequest::solve_input_checks_value(wire.clone()).unwrap().findings();
+    assert!(!checks.iter().any(|d| d.severity == "blocking"), "{checks:?}");
+    for mode in MODES {
+        let output = solved(&wire, Route::Primitive, mode, "B1");
+        for id in ["load:ACTIVE", "load:LIFTED"] {
+            let reference = &oracle["cases"][id]["strict_states"][0];
+            let actual = |kind: &str| {
+                rows(&output).iter().find(|row|
+                    row["basis_ref"]["ref_id"] == id && row["entity_ref"] == "support:LIFT" && row["kind"] == kind
+                ).unwrap()["value"].as_f64().unwrap()
+            };
+            let active = reference["states"]["support:LIFT"] == "active";
+            assert_eq!(actual("nonlinear_support_active_set_state_code"), if active { 1.0 } else { 0.0 });
+            let signed = &reference["signed"]["support:LIFT"];
+            for (kind, field, scale) in [
+                ("nonlinear_support_final_relative_displacement", "relative_displacement", 1000.0),
+                ("nonlinear_support_final_reaction", "value", 1.0),
+            ] {
+                let expected = signed[field][0].as_f64().unwrap() * scale;
+                assert!((actual(kind) - expected).abs() <= RELATIVE * expected.abs(), "{mode:?} {id} {kind}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_moving_anchor_keeps_the_other_cases_retained_source_recovery() {
+    let mut wire: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/product_preview/pressure_source/physics_source/mixed.request.json"
+    )).unwrap();
+    let model = &mut wire["model"];
+    model.as_object_mut().unwrap().remove("model_settings");
+    model["load_cases"][1] = json!({
+        "id": "moved", "modulus_basis_ref": "point:compliant", "pressure_regions": [],
+        "primitive_loads": [motion_load("move", "anchor", "UX", 1.0, "mm")], "provenance": PROV,
+    });
+    for mode in MODES {
+        let out = run(&wire, mode);
+        assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", blocking(&out));
+        assert_eq!(out["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/pressure-source-1");
+        let cases = &out["contract_evidence"]["exact_cases"];
+        assert_eq!(cases[0]["recovery_method"], "retained_source_blocks_exact_v1");
+        assert_eq!(cases[1]["load_case_id"], "moved");
+        let moved = rows(&out).iter().find(|r| r["id"] == "result:loadcase:moved:disp:independent-root:ux").unwrap();
+        assert_eq!(moved["value"], 1.0);
+        assert_eq!(moved["unit"], "mm");
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+mod moving_contact {
+    use super::*;
+
+    const A1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a1.json");
+    const B1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json");
+    const D1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1.json");
+    const TRANSLATED: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1_translated.json");
+
+    fn request(source: &str, case: &str, factor: f64) -> Value {
+        let mut wire: Value = serde_json::from_str(source).unwrap();
+        let m = &mut wire["model"];
+        m["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+        let cases = m["load_cases"].as_array_mut().unwrap();
+        cases.retain(|c| c["id"] == case);
+        assert_eq!(cases.len(), 1);
+        let motion = &mut cases[0]["primitive_loads"][1];
+        assert_eq!(motion["category"], "imposed_displacement");
+        motion["magnitude"]["value"] = json!(factor * motion["magnitude"]["value"].as_f64().unwrap());
+        wire
+    }
+
+    fn value(out: &Value, kind: &str, entity: &str, unit: &str) -> f64 {
+        let mut matching = rows(out).iter().filter(|r| r["kind"] == kind && r["entity_ref"] == entity);
+        let row = matching.next().unwrap_or_else(|| panic!("missing {entity} {kind}"));
+        assert!(matching.next().is_none());
+        assert_eq!(row["unit"], unit);
+        row["value"].as_f64().unwrap()
+    }
+
+    fn settled(out: &Value, support: &str, active: bool) {
+        assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", blocking(out));
+        assert_eq!(value(out, "nonlinear_support_active_set_converged_flag", "nonlinear_supports", "boolean"), 1.0);
+        assert_eq!(value(out, "nonlinear_support_active_set_final_residual_count", "nonlinear_supports", "count"), 0.0);
+        assert_eq!(value(out, "nonlinear_support_active_set_state_code", support, "state_code"), if active { 1.0 } else { 0.0 });
+        assert!(!codes(out).iter().any(|code| code == "NONLINEAR_SUPPORT_LAW_UNMET"));
+    }
+
+    #[test]
+    fn a1_checks_the_settled_cantilever_and_both_sides_of_lift_off() {
+        for id in ["load:BOUNDARY", "load:ROT-BOUNDARY"] {
+            for factor in [1.0 - 1e-7, 1.0, 1.0 + 1e-7] {
+                let wire = request(A1, id, factor);
+                let loads = &wire["model"]["load_cases"][0]["primitive_loads"];
+                let load = -loads[0]["magnitude"]["value"].as_f64().unwrap();
+                let motion = loads[1]["magnitude"]["value"].as_f64().unwrap();
+                let (rise, rotation) = if id == "load:BOUNDARY" { (motion, 0.0) } else { (0.0, motion) };
+                for mode in MODES {
+                    let out = run(&wire, mode);
+                    if factor == 1.0 && id == "load:BOUNDARY" && mode == PreviewSolverMode::SparseInteractive
+                        && out["status"]["mechanics"] == "MODEL_INCOMPLETE" {
+                        assert!(rows(&out).is_empty());
+                        assert!(codes(&out).contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE".to_owned()));
+                        assert!(codes(&out).contains(&"SOLVER_SYSTEM_BLOCKED".to_owned()));
+                        continue;
+                    }
+                    let active = factor < 1.0;
+                    settled(&out, "support:PROP", active);
+                    let reaction = (5.0 * load / 16.0) * (1.0 - factor).max(0.0);
+                    let prop = value(&out, "nonlinear_support_final_reaction", "support:PROP", "N");
+                    assert!((prop - reaction).abs() < 1e-8);
+                    assert_eq!(value(&out, "global_nodal_displacement_z", "node:A", "mm"), rise * 1000.0);
+                    assert_eq!(value(&out, "global_nodal_rotation_y", "node:A", "rad"), rotation);
+                    let action = |component: &str, unit: &str| observed(&out, ("load_case", id),
+                        &json!({"quantity":"support_reaction", "entity":"support:ANCHOR", "component":component, "unit":unit}));
+                    assert!((action("Fz", "N") - (load - reaction)).abs() < 1e-8);
+                    assert!((action("My", "N*m") - (4.0 * reaction - 2.0 * load)).abs() < 1e-8);
+                    // Why: At first lift the midspan point load deflects the free tip by exactly the original anchor rise.
+                    let tip = value(&out, "global_nodal_displacement_z", "node:T", "mm") / 1000.0;
+                    let free = rise - 4.0 * rotation - 1.0 / 1024.0;
+                    assert!((tip - free.max(0.0)).abs() < 1e-12);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn b1_and_d1_settle_on_both_sides_of_the_moving_contact_boundary() {
+        for (source, support, unit) in [(B1, "support:LIFT", "N"), (D1, "support:TIP", "N*m"), (TRANSLATED, "support:TIP", "N*m")] {
+            for factor in [1.0 - 1e-7, 1.0_f64.next_down(), 1.0, 1.0_f64.next_up(), 1.0 + 1e-7] {
+                let wire = request(source, "load:BOUNDARY", factor);
+                let load = -wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+                for mode in MODES {
+                    let out = run(&wire, mode);
+                    if factor == 1.0_f64.next_down() {
+                        // Why: A one-increment shift can leave contact unresolved within the formation error bound.
+                        let state = value(&out, "nonlinear_support_active_set_state_code", support, "state_code");
+                        if state == 1.0 {
+                            assert!(codes(&out).contains(&"NUMERICAL_INTEGRITY_SENSITIVE".to_string()));
+                        }
+                        settled(&out, support, state == 1.0);
+                    } else {
+                        settled(&out, support, factor < 1.0);
+                    }
+                    let at_zero_motion = if unit == "N" { load } else { load * 4.0 / 8.0 };
+                    let expected = at_zero_motion * (1.0 - factor).max(0.0);
+                    let reaction = value(&out, "nonlinear_support_final_reaction", support, unit);
+                    assert!((reaction - expected).abs() < 1e-8, "{support} {factor} {mode:?} {reaction}");
+                    let lift = (factor - 1.0).max(0.0) / 1024.0;
+                    if unit == "N" {
+                        let relative = value(&out, "nonlinear_support_final_relative_displacement", support, "mm");
+                        assert!((relative / 1000.0 - lift).abs() < 1e-12);
+                    } else {
+                        let angle = value(&out, "nonlinear_support_final_displacement", support, "rad");
+                        assert!((angle - 3.0 * lift / 8.0).abs() < 1e-12);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_persisting_contact_cycle_still_blocks_the_whole_solve() {
+        let mut wire = request(D1, "load:BOUNDARY", 1.0);
+        let force = &mut wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"];
+        *force = json!(force.as_f64().unwrap().next_down().next_down());
+        let out = run(&wire, PreviewSolverMode::DenseScrutiny);
+        assert_eq!(out["status"]["mechanics"], "MODEL_INCOMPLETE");
+        assert!(rows(&out).is_empty());
+        let failures = out["diagnostics"].as_array().unwrap().iter()
+            .filter(|d| d["severity"] == "blocking")
+            .map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>();
+        assert_eq!(failures, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]);
     }
 }

@@ -3,6 +3,19 @@ name: Every kind the earlier version solved, on one route
 code_paths:
   - product/crates/solver-kernel/**
   - product/crates/case-solving/**
+  - product/runner/verification/**
+  - product/runner/swbpipe-checks.json
+  - product/reference/browser/**
+checks:
+  - product/runner/verification/four_kinds.py
+  - product/runner/verification/four_entries.py
+  - product/runner/verification/four_direct.py
+  - product/runner/verification/condition_trials.py
+  - product/runner/verification/restored_controls.py
+  - product/runner/verification/refusal_trials.py
+  - product/runner/verification/expected/combination/difference.py
+  - product/runner/verification/engineering/__init__.py
+  - product/reference/browser/test_answers.py
 needs:
   - from: DEL-03-01
     condition: >-

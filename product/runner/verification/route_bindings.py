@@ -23,6 +23,10 @@ def isolated(root):
     return (root / "product/runner/verification/route_bindings.py").is_file()
 
 
+def restored(root):
+    return (root / "product/runner/verification/four_kinds.py").is_file()
+
+
 def driver(tool):
     return Build(tool.root, tool.bin.parent / "historical/release", False)
 
@@ -30,11 +34,14 @@ def driver(tool):
 class Routes:
     """Always exercise the ordinary caller, including worker and reader builds."""
 
+    restored = False
+
     def __init__(self, tool):
         self.product = tool
         self.root, self.bin, self.earlier = tool.root, tool.bin, tool.earlier
         self.replay = driver(tool)
         self.family = None
+        self.restored = restored(self.root)
         require((self.replay.bin / "value").is_file(), "missing isolated replay driver")
 
     def probe(self, *args, **kwargs):
@@ -47,7 +54,8 @@ class Routes:
         if "pressure_contract" in body["model"]:
             return False
         key = identity(body)
-        return key in deferred() or key in controls() or self.family in {"annular", "contact", "supplemental"}
+        return ((not self.restored and key in deferred()) or key in controls()
+                or self.family in {"annular", "contact", "supplemental"})
 
     def invoke(self, command, *args, data=None, timeout=600):
         output = self.product.invoke(command, *args, data=data, timeout=timeout)

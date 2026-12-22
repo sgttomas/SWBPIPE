@@ -183,6 +183,13 @@ needs:
       Independent inclined-plane sliding and confined controls plus the
       inclined kinds, stops and motions in nonlinear models for AC-013, and
       representable answers for both scaling controls in AC-015 (§16).
+      In the restraints package the guide permits translation along its
+      direction, restrains transverse translation and leaves rotations free.
+      Check this against the entered restraints before comparing. The
+      contact and restraints packages specify finite tangential stiffness
+      during sticking. Verify the input mapping and the actual stiffness
+      used in each trial. If IF-02 cannot express the reference law, report
+      the gap to DEL-05-01 and leave that comparison unmet.
   - from: DEL-02-04
     when: Subject (e) precedes DEL-04-01. Repeat on live results here.
     condition: >-
