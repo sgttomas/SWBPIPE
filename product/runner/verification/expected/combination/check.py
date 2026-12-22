@@ -16,6 +16,7 @@ from product.reference.archive import encode, identity, inventory
 
 from .. import binding, live
 from ..live import bins
+from .difference import Difference
 
 ROOT = Path("product/reference/validation/references")
 HERE = Path(__file__).resolve().parent
@@ -101,7 +102,7 @@ class Output:
                 )
                 self.states[r["entity_ref"]] = STATES[r["value"]]
 
-    def get(self, entity, kind, unit, component=None, location=None, basis=None):
+    def find(self, entity, kind, component=None, location=None, basis=None):
         matches = []
         for r in self.index[entity, kind]:
             meta = r.get("metadata") or {}
@@ -112,7 +113,10 @@ class Output:
             if section(meta) != basis:
                 continue
             matches.append(r)
-        return as_si(unique(matches, self.key, entity, kind, component, location, basis), unit)
+        return unique(matches, self.key, entity, kind, component, location, basis)
+
+    def get(self, entity, kind, unit, component=None, location=None, basis=None):
+        return as_si(self.find(entity, kind, component, location, basis), unit)
 
     def motion(self, entity, dof):
         linear = dof[0] == "u"
@@ -142,6 +146,7 @@ class Run:
         self.exercised = defaultdict(dict)
         self.coverage = defaultdict(set)
         self.examples = {}
+        self.additional = []
 
     def check(self, package, request, key, values, states, outputs, *, combination=False):
         record = dict(request=request, case=key, reference=package, combination=combination, values=[])
@@ -668,6 +673,10 @@ def bar_rows(data):
 
 
 def op1b(run, r, envs):
+    def formed(key):
+        declaration = unique([c for c in m["combinations"] if c["id"] == key], r["id"], key)
+        return [Difference(env, declaration) for env in envs]
+
     m = r["request"]["model"]
     table = reference(OP)
     cases = m["load_cases"]
@@ -701,7 +710,7 @@ def op1b(run, r, envs):
             ):
                 continue
             run.check(
-                OP, r["id"], key, bar_rows(ref["difference"]), {}, outputs(envs, key, True), combination=True
+                OP, r["id"], key, bar_rows(ref["difference"]), {}, formed(key), combination=True
             )
             run.coverage[OP].add(ref["name"])
     elif parent == "project:w16nl-a1":
@@ -729,7 +738,7 @@ def op1b(run, r, envs):
                     ),
                 ]
                 states = {} if combo else {"support:PROP": "inactive" if lift else "active"}
-                run.check(OP, r["id"], key, values, states, outputs(envs, key, combo), combination=combo)
+                run.check(OP, r["id"], key, values, states, formed(key) if combo else outputs(envs, key), combination=combo)
             run.coverage[OP].add(ref["name"])
 
 
@@ -840,6 +849,26 @@ def group_point(member, place, kind, bound, gap):
     )
 
 
+def shared_actions(run, request, key, output, state, shared):
+    """D-4 withheld the signed rows. The product publishes them in addition to the internal groups."""
+    from ..current import evaluate
+
+    address = dict(request=request, case=key, reference=NL, combination=False)
+    expected = dict(**address, states=state["states"], values=[])
+    actual = dict(**address, solved=True, states=output.states, values=[])
+    for entity in sorted(shared):
+        for part, bound in zip(PARTS, state["signed"][entity]["components"], strict=True):
+            label, unit, answer, query, _ = support_point(entity, part, bound)
+            row = dict(id=label, kind=KIND[unit], unit=unit)
+            expected["values"].append(dict(row, value=answer))
+            with binding.capture() as sources:
+                value = query(output)
+            actual["values"].append(dict(row, value=value, published=sources))
+    result = evaluate(expected, actual)
+    need(result.passed and len(result.head.measurements) == len(actual["values"]), request, key, result.head.failures)
+    run.additional.append(dict(**address, measurements=len(actual["values"])))
+
+
 def measure_motion(run, r, envs, observations):
     doc = canonical(r["request"])
     m = doc["model"]
@@ -914,6 +943,10 @@ def measure_motion(run, r, envs, observations):
                 for x in e["diagnostics"]
                 if x["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"
             }
+            if withheld and e["producer"]["semantic_contract_id"].endswith(("/pressure-3", "/pressure-source-1")):
+                need(not diagnosed, name, key, diagnosed)
+                shared_actions(run, r["id"], key, o, state, withheld)
+                continue
             need(diagnosed == withheld, name, key, diagnosed, withheld)
             need(
                 not any(o.index[s, "support_reaction_component_v2"] for s in withheld),
