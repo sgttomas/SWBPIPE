@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {execFile} from "node:child_process";
-import {lstat, mkdtemp} from "node:fs/promises";
+import {lstat, mkdtemp, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
@@ -105,4 +106,18 @@ export async function captureControls(directory) {
     results[mode] = result;
   }
   return results;
+}
+
+if (import.meta.main) {
+  if (process.argv.length !== 3 || process.argv[2] !== "--preflight") throw Error("Expected --preflight");
+  const scratch = await mkdtemp(resolve(tmpdir(), "rack-preflight-"));
+  try {
+    const binary = await buildCapture(scratch);
+    const {stdout} = await run(binary, ["--preflight"]);
+    const result = JSON.parse(stdout);
+    if (typeof result.screenCaptureAccess !== "boolean") throw Error("No screen recording access status");
+    console.log(JSON.stringify(result));
+  } finally {
+    await rm(scratch, {recursive:true});
+  }
 }

@@ -12,7 +12,7 @@ const name = "load_case:a";
 
 function descriptor(d, basis, count) {
   const {kind,label:quantity,place,axes,section,sign,combine} = d;
-  return {basis,kind,quantity,place,axes,section,sign,combine,count};
+  return {basis,kind,quantity,units:structuredClone(d.units),place,axes,section,sign,combine,count};
 }
 
 test("the native inventory includes each expected kind exactly once on the correct basis", () => {
@@ -33,6 +33,21 @@ test("the native inventory includes each expected kind exactly once on the corre
   }
 });
 
+test("each unit of a mixed quantity must retain its declared dimension and family", () => {
+  const support = declaration("support_reaction_component_v2");
+  const expected = [{id:"a", required:{[support.kind]:6}}];
+  const model = descriptor(bend,null,request.count.bends);
+  const check = units => verifyInventory(request,expected,[model,{...descriptor(support,basis,6),units}]);
+  const force = {dimension:"force",family:"reaction"};
+  const moment = {dimension:"moment",family:"reaction"};
+  check({"N*m":moment,N:force});
+  for (const units of [undefined, null, {}, {N:force}, {"N*m":moment}, {N:moment,"N*m":force},
+    {N:force,"N*m":force}, {N:force,"N*m":{family:"reaction"}}, {N:force,"N*m":{...moment,family:"other"}},
+    {N:force,"N*m":moment,kN:force}]) {
+    assert.throws(() => check(units), /unit/);
+  }
+});
+
 function entry(kind, ordinal, unit, component, location, section, value = -2) {
   const metadata = {component,location,coordinate_system:"global",basis:section ? "x; section_basis=" + section : ""};
   return {ordinal, shown:value.toFixed(5) + " " + unit,
@@ -41,7 +56,7 @@ function entry(kind, ordinal, unit, component, location, section, value = -2) {
 
 function reading(d, source, label = name) {
   const meta = source.row.metadata;
-  const physical = [meta.coordinate_system,meta.component,meta.basis.split("section_basis=")[1]]
+  const physical = [d.units[source.row.unit].dimension,meta.coordinate_system,meta.component,meta.basis.split("section_basis=")[1]]
     .filter(Boolean).join(" · ").replaceAll("_"," ");
   return {solve:"fresh",case:name,physical,sign:d.sign,ordinal:String(source.ordinal),id:source.row.id,entity:source.row.entity_ref,kind:d.kind,place:d.place,
     heading:d.label + " · " + label, value:source.shown,location:source.row.metadata?.location,
@@ -60,6 +75,19 @@ test("separate force, moment, physical component, section, station and surface c
     return reading(support,sample);
   });
   assert.equal(observations.length,6);
+  for (const group of drawingGroups(support,components)) {
+    const sample = group.entries[0];
+    const physical = group.choice.unit === "N" ? "force" : "moment";
+    const other = physical === "force" ? "moment" : "force";
+    const actual = reading(support,sample);
+    assert.equal(actual.physical,physical + " · global · " + group.choice.component);
+    const check = text => verifyReading(support,name,group,{...actual,physical:text},{});
+    check(actual.physical);
+    assert.throws(() => check(actual.physical.replace(physical + " · ","")), /Wrong drawing/);
+    assert.throws(() => check(actual.physical.replace(physical,other)), /Wrong drawing/);
+    assert.throws(() => verifyReading(support,name,{...group,choice:{...group.choice,dimension:other}},
+      {...actual,physical:actual.physical.replace(physical,other)},{}), /Wrong drawing/);
+  }
   const stress = declaration("pipe_lame_hoop_stress_v2");
   const rows = [];
   for (const component of ["lame_inner_hoop_stress","lame_outer_hoop_stress"]) {
@@ -148,9 +176,14 @@ test("dependent selectors handle omitted singletons and reject stale or missing 
       selected.set(label,target);
     };
     const run = paint => chooseDrawing(kind,choice,["dimension","component"],select,change,paint);
+    if (!separate) {
+      await assert.rejects(run(async () => {}), /Missing Colour dimension/);
+      continue;
+    }
     await run(async () => {});
     assert.equal(selected.get("Colour component"),"My");
-    assert.equal(selected.get(separate ? "Colour dimension" : "Colour unit"),separate ? "moment" : "N*m");
+    assert.equal(selected.get("Colour dimension"),"moment");
+    await assert.rejects(run(async () => selected.set("Colour dimension","force")), /Lost dimension/);
     await assert.rejects(run(async () => selected.set("Colour component","Fx")), /Lost component/);
     selected.delete("Colour component");
     await assert.rejects(run(async () => {}), /Missing Colour component/);

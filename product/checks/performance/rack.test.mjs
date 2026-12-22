@@ -13,8 +13,8 @@ function complete() {
   const cases = request.cases.map(({id, modulus}) => ({id, converged:1, iterations:modulus ? 3 : 1}));
   const quantities = [];
   function add(kind, count, basis) {
-    const {label:quantity, place, axes, section, sign, combine} = request.kinds.find(d => d.kind === kind);
-    quantities.push({kind,count,basis,quantity,place,axes,section,sign,combine});
+    const {label:quantity, units, place, axes, section, sign, combine} = request.kinds.find(d => d.kind === kind);
+    quantities.push({kind,count,basis,quantity,units:structuredClone(units),place,axes,section,sign,combine});
   }
   let total = request.count.bends;
   add("curved_bend_macro_element_review",total,null);
@@ -54,6 +54,8 @@ test("same-size edits, attached results, cached solves, stale displays and absen
     r => {r.outcome.report.resource.received = false;}, r => {r.request = r.request.slice(1);},
     r => {r.cases[2].id = r.cases[0].id;}, r => {r.cases[0].converged = 0;}, r => {r.cases.pop();},
     r => {r.bends.pop();}, r => {r.bends[0].value++;}, r => {r.bends[0].basis="other";},
+    r => {delete r.quantities[0].units;},
+    r => {r.quantities.find(q => q.kind === "support_reaction_component_v2").units["N*m"].dimension = "force";},
     r => {r.quantities.pop();}, r => {r.quantities[1].count--;},
     r => {r.total--;}, r => {r.display.table = [];}, r => {r.display.job = "old";},
     r => {r.time.ready = r.time.solved;}, r => {r.time.elapsedMs--;}, r => {delete r.time;},

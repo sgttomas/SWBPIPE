@@ -190,7 +190,11 @@ struct Capture {
     static func main() async {
         do {
             let args = CommandLine.arguments
-            guard args.count == 3 else { throw Failure("Expected app PID or --controls and output directory") }
+            if args.count == 2 && args[1] == "--preflight" {
+                try emit(["screenCaptureAccess": CGPreflightScreenCaptureAccess()])
+                return
+            }
+            guard args.count == 3 else { throw Failure("Expected --preflight or an app PID or --controls and output directory") }
             let directory = URL(fileURLWithPath: args[2], isDirectory: true)
             if args[1] == "--controls" {
                 try controls(directory)

@@ -7,13 +7,19 @@ export function verifyInventory(rack, cases, quantities) {
     for (const [kind, count] of Object.entries(item.required)) expected.set(item.id + "/" + kind, count);
   }
   if (!Array.isArray(quantities)) throw Error("No solved quantity inventory");
-  for (const {basis, kind, quantity, place, axes, section, sign, combine, count} of quantities) {
+  for (const {basis, kind, quantity, units, place, axes, section, sign, combine, count} of quantities) {
     const name = basis === null ? "model" : basis?.ref_type === "load_case" ? basis.ref_id : undefined;
     const key = name + "/" + kind;
     const d = declarations.get(kind);
     if (!d || !expected.has(key) || expected.get(key) !== count || d.label !== quantity || d.sign !== sign ||
         d.place !== place || d.axes !== axes || d.section !== section || d.combine !== combine) {
       throw Error("Unexpected solved quantity " + key);
+    }
+    if (!units || typeof units !== "object" || Array.isArray(units) ||
+        Object.keys(units).length !== Object.keys(d.units).length ||
+        Object.entries(d.units).some(([symbol, rule]) => !Object.hasOwn(units, symbol) ||
+          units[symbol]?.dimension !== rule.dimension || units[symbol]?.family !== rule.family)) {
+      throw Error("Wrong solved unit declaration for " + key);
     }
     expected.delete(key);
   }
@@ -62,10 +68,11 @@ export function verifyReading(definition, basisName, group, reading, supports) {
   if (!source) wrong();
   const {row, shown} = source;
   const location = row.metadata?.location ?? "";
-  const basis = [choice.frame || definition.axes, choice.component, choice.section]
+  const dimension = definition.units[row.unit]?.dimension;
+  if (!dimension || choice.unit !== row.unit || choice.dimension !== dimension) wrong();
+  const physical = [dimension, choice.frame || definition.axes, choice.component, choice.section]
     .filter(Boolean).join(" · ").replaceAll("_"," ");
-  const dimension = choice.dimension.replaceAll("_"," ");
-  if (reading.sign !== definition.sign || ![basis, dimension + " · " + basis].includes(reading.physical)) wrong();
+  if (reading.sign !== definition.sign || reading.physical !== physical) wrong();
   if (reading.heading !== label + " · " + basisName || reading.kind !== kind || reading.place !== place ||
       reading.id !== row.id || reading.value !== (shown ?? "Unavailable") ||
       reading.entity !== row.entity_ref || (reading.location ?? "") !== location ||
@@ -86,8 +93,6 @@ export function verifyReading(definition, basisName, group, reading, supports) {
 export async function chooseDrawing(kind, choice, needed, select, change, paint) {
   await change("Colour by", kind);
   function required(field) {
-    // Why: A unit identifies the dimension on builds with only the unit picker.
-    if (field === "dimension" && !select("Colour dimension") && select("Colour unit")) return false;
     return needed.includes(field) || !!select("Colour " + field);
   }
   for (const [field, option] of Object.entries(choice)) {
