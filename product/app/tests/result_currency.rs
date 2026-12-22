@@ -145,45 +145,33 @@ fn with_hanger(model: &Model) -> Model {
 }
 
 // Why: A solve before a linked creation cannot prove currency for an edit made alone.
-fn unmapped_prerequisites(
+fn prerequisites(
     op: &Definition,
     solved: &Model,
     draft: &Model,
-) -> Option<(Model, &'static str, Vec<Value>)> {
+) -> Option<(Model, Option<&'static str>, Vec<Value>)> {
     let (ids, reason): (&[&str], _) = match &op.effect {
         Action::Create {
             record: RecordKinds::Fixed(kind),
             ..
         } => match kind.as_str() {
-            "pressure_region" => (
-                &["inlet-end", "outlet-end"],
-                "end[inlet-end] requires a separate solver mapping",
-            ),
+            "pressure_region" => (&["inlet-end", "outlet-end"], None),
             "support_choice" => (
                 &["example-spring"],
-                "support[example-spring].family linear_spring has no straight static mapping",
+                Some("support[example-spring].family linear_spring has no straight static mapping"),
             ),
             _ => return None,
         },
         Action::Delete {
             record: RecordKinds::Fixed(kind),
         } => match kind.as_str() {
-            "material_point" => (
-                &["spare-point"],
-                "material_point[spare-point] requires a separate solver mapping",
-            ),
+            "material_point" => (&["spare-point"], None),
             "material_basis" => (
                 &["spare-basis"],
-                "material_basis[spare-basis] requires a separate solver mapping",
+                Some("material_basis[spare-basis] requires a separate solver mapping"),
             ),
-            "end" => (
-                &["spare-end"],
-                "end[spare-end] requires a separate solver mapping",
-            ),
-            "pressure_region" => (
-                &["spare-region", "inlet-end", "outlet-end"],
-                "pressure_region[spare-region] requires a separate solver mapping",
-            ),
+            "end" => (&["spare-end"], None),
+            "pressure_region" => (&["spare-region", "inlet-end", "outlet-end"], None),
             _ => return None,
         },
         _ => return None,
@@ -191,7 +179,40 @@ fn unmapped_prerequisites(
     let mut data = solved.records().clone();
     let mut linked = Vec::new();
     for &id in ids {
-        let row = draft.get(id).unwrap();
+        let mut row = draft.get(id).unwrap().clone();
+        if row.kind == "material_point" {
+            let material = solved.get("layout-material").unwrap();
+            row.fields.insert(
+                "poisson_ratio".into(),
+                material.fields["poisson_ratio"].clone(),
+            );
+            // Why: Select a strict interior temperature that depends on the point being deleted.
+            let temperature = |value| {
+                let mut field = row.fields["temperature"].clone();
+                let Datum::Quantity(t) = &mut field.entered.as_mut().unwrap().value else {
+                    unreachable!()
+                };
+                assert_eq!(t.unit, "degC");
+                t.value = value;
+                field
+            };
+            let mut cold = row.clone();
+            cold.id = "cold-point".into();
+            cold.fields.insert("temperature".into(), temperature(10.));
+            cold.fields.insert(
+                "elastic_modulus".into(),
+                material.fields["elastic_modulus"].clone(),
+            );
+            data.records.push(cold);
+            let case = data.records.iter_mut().find(|r| r.id == "case").unwrap();
+            case.fields
+                .insert("modulus_basis_temperature".into(), temperature(30.));
+        }
+        if id == "spare-end" {
+            let member = solved.get("next-row").unwrap();
+            row.fields
+                .insert("node".into(), member.fields["to_node"].clone());
+        }
         if matches!(op.effect, Action::Create { .. }) {
             let values: Value = row
                 .fields
@@ -204,7 +225,7 @@ fn unmapped_prerequisites(
                 _ => unreachable!(),
             });
         }
-        data.records.push(row.clone());
+        data.records.push(row);
     }
     if !linked.is_empty() {
         linked.push(json!({"id":"linked","operation":op.name,"arguments":op.example}));
@@ -284,10 +305,12 @@ fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Opt
             "Supply the missing pre-edit record for {}",
             op.name
         );
-        missing = Some(format!(
-            "{}[{id}] requires a separate solver mapping",
-            row.kind
-        ));
+        if row.kind != "condition" {
+            missing = Some(format!(
+                "{}[{id}] requires a separate solver mapping",
+                row.kind
+            ));
+        }
         data.records.push(row);
     };
     match &op.effect {
@@ -403,6 +426,24 @@ fn check_readers(
 }
 
 #[test]
+fn an_incomplete_material_point_refuses_a_solve_but_can_be_removed() {
+    let mut data = model().records().clone();
+    data.records.push(
+        example_model::example_document()
+            .get("spare-point")
+            .unwrap()
+            .clone(),
+    );
+    let op = operations().operation("delete_material_point").unwrap();
+    refused_before_edit(
+        &catalogue(),
+        op,
+        &Model::from_records(data).unwrap(),
+        "material_point[spare-point].poisson_ratio is missing",
+    );
+}
+
+#[test]
 fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explicit() {
     let list = catalogue();
     let editor = Catalogue::discover(&root().join("../crates/operations/declarations")).unwrap();
@@ -412,25 +453,33 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     let mut unavailable = Vec::new();
     let mut unproved = Vec::new();
     let mut linked_solves = 0;
-    for op in editor.operations() {
+    let trials = editor.operations().flat_map(|op| {
         let name = op.name.as_str();
-        let (initial, args, unmapped, command_name) =
-            if let Some((initial, reason, linked)) = unmapped_prerequisites(op, &solved, &draft) {
+        let mut trials = Vec::new();
+        if let Some((initial, reason, linked)) = prerequisites(op, &solved, &draft) {
+            if let Some(reason) = reason {
                 refused_before_edit(&list, op, &initial, reason);
                 unproved.push(format!("{name}: {reason}"));
-                if linked.is_empty() {
-                    continue;
-                }
-                (
+            } else {
+                trials.push((op, initial, json!(op.example), None, name));
+            }
+            if !linked.is_empty() {
+                trials.push((
+                    op,
                     solved.clone(),
                     json!({"changes":linked}),
                     None,
                     "apply_changes",
-                )
-            } else {
-                let (initial, args, unmapped) = example(op, &solved, &draft);
-                (initial, args, unmapped, name)
-            };
+                ));
+            }
+        } else {
+            let (initial, args, unmapped) = example(op, &solved, &draft);
+            trials.push((op, initial, args, unmapped, name));
+        }
+        trials
+    });
+    for (op, initial, args, unmapped, command_name) in trials {
+        let name = op.name.as_str();
         for by_assistant in [false, true] {
             let s = start_case(&list, initial.clone());
             let host = s.begin("trial", "R").unwrap();
@@ -460,13 +509,17 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
                     assert!(events.try_recv().is_err());
                     assert_eq!(s.current().0, 1);
                     assert_eq!(s.current().1.stored(), initial.stored());
-                    step(&s);
+                    let edit = step(&s);
+                    undo_redo(&s, who, &initial, &edit);
                     if !by_assistant {
                         unavailable.push(format!("{name}: {reason}"));
                     }
                     continue;
                 }
-                Ok(result) => result,
+                Ok(result) => {
+                    assert_eq!(unmapped, None, "{name} unexpectedly admitted");
+                    result
+                }
             };
             let id = receipt["job_id"].as_str().unwrap();
             assert_eq!(
@@ -522,12 +575,24 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
                         assert_eq!(json!(row.entered(field)), *value);
                     }
                 }
-                undo_redo(&s, who, &initial, &edit);
-                assert_eq!(
-                    currency::readings(&s, &host, id, 1, &initial, name, complete),
-                    earlier
-                );
+            } else if matches!(op.effect, Action::Delete { .. }) {
+                let target = args["target"].as_str().unwrap();
+                assert!(initial.get(target).is_some() && s.current().1.get(target).is_none());
+            } else if matches!(op.effect, Action::Create { .. }) {
+                let target = args["target"].as_str().unwrap();
+                let after = s.current().1;
+                let row = after.get(target).unwrap();
+                assert!(initial.get(target).is_none());
+                for (field, value) in args["values"].as_object().unwrap() {
+                    assert_eq!(json!(row.entered(field)), *value, "{name} {field}");
+                }
             }
+            undo_redo(&s, who, &initial, &edit);
+            assert_eq!(
+                currency::readings(&s, &host, id, 1, &initial, name, complete),
+                earlier,
+                "Result data changed after undo and redo of {name}"
+            );
         }
     }
     println!(
@@ -536,14 +601,14 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     println!(
         "Unproved individual pre-edit comparisons {unproved:?}. Separately solved linked creations {linked_solves}"
     );
-    assert_eq!(unproved.len(), 6);
+    assert_eq!(unproved.len(), 2);
     assert_eq!(linked_solves, 4);
     assert_eq!(
         solved_count + 2 * (unavailable.len() + unproved.len()),
         2 * editor.operations().count()
     );
     assert!(
-        unavailable.len() <= 11,
+        unavailable.len() <= 8,
         "Additional missing pre-edit solves: {unavailable:?}"
     );
 }
