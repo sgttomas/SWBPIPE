@@ -94,8 +94,8 @@ fn mechanical(
     }
     let weight = matches!(row.entered("is_weight"), Some(Datum::Flag(true)));
     let common: &[&str] = match projection {
-        Projection::Static => &["axes", "occasional", "is_weight"],
-        Projection::WeightPlan => &["axes", "occasional"],
+        Projection::WeightPlan if weight => &["axes", "occasional"],
+        _ => &["axes", "occasional", "is_weight"],
     };
     let dimensions: &[(&str, &str, &str, &str)];
     let target;
