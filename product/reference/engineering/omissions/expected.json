@@ -1,0 +1,301 @@
+{
+  "rule": "PRD CON-02",
+  "axes": "model XYZ, support on pipe, right-handed moments",
+  "S_local_axes": ["+Y", "+X", "-Z"],
+  "columns": ["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"],
+  "originals_Fy_N": {
+    "springs": {
+      "L1": {
+        "cases": {"maintenance": {"state": "locked", "values": [1800]}, "reversed": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [-1800.0], "omissions": [["reversed"]]},
+          "absolute": {"state": "formed", "values": [1800.0], "omissions": [["reversed"]]},
+          "SRSS": {"state": "formed", "values": [1800.0], "omissions": [["reversed"]]},
+          "pair": {"state": "envelope", "bounds": [[[1800, "maintenance"], [1800, "maintenance"]]], "gaps": {"reversed": "left out"}}
+        },
+        "tip_Fy_N": -1800
+      },
+      "L2": {
+        "cases": {"reversed": {"state": "locked", "values": [2100]}, "maintenance": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [2100.0], "omissions": [["maintenance"]]},
+          "absolute": {"state": "formed", "values": [2100.0], "omissions": [["maintenance"]]},
+          "SRSS": {"state": "formed", "values": [2100.0], "omissions": [["maintenance"]]},
+          "pair": {"state": "envelope", "bounds": [[[2100, "reversed"], [2100, "reversed"]]], "gaps": {"maintenance": "left out"}}
+        },
+        "tip_Fy_N": -2100
+      },
+      "V1": {
+        "cases": {"maintenance": {"state": "locked", "values": [1700]}, "reversed": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [-1700.0], "omissions": [["reversed"]]},
+          "absolute": {"state": "formed", "values": [1700.0], "omissions": [["reversed"]]},
+          "SRSS": {"state": "formed", "values": [1700.0], "omissions": [["reversed"]]},
+          "pair": {"state": "envelope", "bounds": [[[1700, "maintenance"], [1700, "maintenance"]]], "gaps": {"reversed": "left out"}}
+        },
+        "tip_Fy_N": -1700
+      },
+      "V2": {
+        "cases": {"reversed": {"state": "locked", "values": [2000]}, "maintenance": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [2000.0], "omissions": [["maintenance"]]},
+          "absolute": {"state": "formed", "values": [2000.0], "omissions": [["maintenance"]]},
+          "SRSS": {"state": "formed", "values": [2000.0], "omissions": [["maintenance"]]},
+          "pair": {"state": "envelope", "bounds": [[[2000, "reversed"], [2000, "reversed"]]], "gaps": {"maintenance": "left out"}}
+        },
+        "tip_Fy_N": -2000
+      },
+      "C1": {
+        "cases": {"maintenance": {"state": "locked", "values": [1650]}, "reversed": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [-1650.0], "omissions": [["reversed"]]},
+          "absolute": {"state": "formed", "values": [1650.0], "omissions": [["reversed"]]},
+          "SRSS": {"state": "formed", "values": [1650.0], "omissions": [["reversed"]]},
+          "pair": {"state": "envelope", "bounds": [[[1650, "maintenance"], [1650, "maintenance"]]], "gaps": {"reversed": "left out"}}
+        },
+        "tip_Fy_N": -1650
+      },
+      "C2": {
+        "cases": {"reversed": {"state": "locked", "values": [2200]}, "maintenance": {"state": "left out"}},
+        "sums": {
+          "algebraic": ["algebraic", {"reversed": 1, "maintenance": -1}],
+          "absolute": ["absolute", {"reversed": 1, "maintenance": -1}],
+          "SRSS": ["SRSS", {"reversed": 1, "maintenance": -1}]
+        },
+        "envelopes": {"pair": ["reversed", "maintenance"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [2200.0], "omissions": [["maintenance"]]},
+          "absolute": {"state": "formed", "values": [2200.0], "omissions": [["maintenance"]]},
+          "SRSS": {"state": "formed", "values": [2200.0], "omissions": [["maintenance"]]},
+          "pair": {"state": "envelope", "bounds": [[[2200, "reversed"], [2200, "reversed"]]], "gaps": {"maintenance": "left out"}}
+        },
+        "tip_Fy_N": -2200
+      }
+    },
+    "lifted": {
+      "A": {
+        "cases": {
+          "source": {"state": "lifted off", "values": [0]},
+          "target": {"state": "left out"},
+          "own": {"state": "resting", "values": [1124.1949116283]}
+        },
+        "sums": {
+          "algebraic": ["algebraic", {"target": 1, "own": -1}],
+          "absolute": ["absolute", {"target": 1, "own": -1}],
+          "SRSS": ["SRSS", {"target": 1, "own": -1}]
+        },
+        "envelopes": {"bearing": ["own", "target"], "zero": ["target", "source"]},
+        "results": {
+          "algebraic": {"state": "formed", "values": [-1124.1949116283], "omissions": [["target"]]},
+          "absolute": {"state": "formed", "values": [1124.1949116283], "omissions": [["target"]]},
+          "SRSS": {"state": "formed", "values": [1124.1949116283], "omissions": [["target"]]},
+          "bearing": {"state": "envelope", "bounds": [[[1124.1949116283, "own"], [1124.1949116283, "own"]]], "gaps": {"target": "left out"}},
+          "zero": {"state": "envelope", "bounds": [[[0, "source"], [0, "source"]]], "gaps": {"target": "left out"}}
+        },
+        "target_source": "source",
+        "tip_Fy_N": {"source": 850, "target": -1450, "own": -1450}
+      }
+    }
+  },
+  "S": {
+    "cases": {
+      "A": {"state": "locked", "values": [8000, -4000.0, 8000, 4000.0]},
+      "C": {"state": "locked", "values": [-6000, 3000.0, -6000, -3000.0]},
+      "Z": {"state": "locked", "values": [0, 0.0, 0, -0.0]},
+      "B": {"state": "left out"},
+      "D": {"state": "left out"}
+    },
+    "sums": {
+      "difference": ["algebraic", {"B": 1, "A": -1}],
+      "zero": ["algebraic", {"difference": 1, "A": 1}],
+      "empty_sum": ["algebraic", {"B": 1, "D": -1}],
+      "nested": ["algebraic", {"empty_sum": 2, "difference": -3}],
+      "algebraic": ["algebraic", {"A": -1.5, "B": 7, "C": -2}],
+      "algebraic_out": ["algebraic", {"empty_sum": 3, "D": 4}],
+      "absolute": ["absolute", {"A": -1.5, "B": 7, "C": -2}],
+      "absolute_out": ["absolute", {"empty_sum": 3, "D": 4}],
+      "SRSS": ["SRSS", {"A": -1.5, "B": 7, "C": -2}],
+      "SRSS_out": ["SRSS", {"empty_sum": 3, "D": 4}]
+    },
+    "envelopes": {
+      "positive": ["A", "B"],
+      "negative": ["C", "B"],
+      "empty": ["B", "D", "empty_sum"],
+      "nested_empty": ["empty", "D"],
+      "nested_positive": ["empty", "positive"],
+      "real_zero": ["Z", "B", "A"],
+      "formed_zero": ["zero", "B", "C"],
+      "both": ["positive", "negative"]
+    },
+    "results": {
+      "difference": {"state": "formed", "values": [-8000.0, 4000.0, -8000.0, -4000.0], "omissions": [["B"]]},
+      "zero": {"state": "formed", "values": [0.0, 0.0, 0.0, 0.0], "omissions": [["difference", "B"]]},
+      "empty_sum": {"state": "left out", "omissions": [["B"], ["D"]]},
+      "nested": {
+        "state": "formed",
+        "values": [24000.0, -12000.0, 24000.0, 12000.0],
+        "omissions": [["empty_sum", "B"], ["empty_sum", "D"], ["difference", "B"]]
+      },
+      "algebraic": {"state": "formed", "values": [0.0, 0.0, 0.0, 0.0], "omissions": [["B"]]},
+      "algebraic_out": {"state": "left out", "omissions": [["empty_sum", "B"], ["empty_sum", "D"], ["D"]]},
+      "absolute": {"state": "formed", "values": [24000.0, 12000.0, 24000.0, 12000.0], "omissions": [["B"]]},
+      "absolute_out": {"state": "left out", "omissions": [["empty_sum", "B"], ["empty_sum", "D"], ["D"]]},
+      "SRSS": {"state": "formed", "values": [16970.56274847714, 8485.28137423857, 16970.56274847714, 8485.28137423857], "omissions": [["B"]]},
+      "SRSS_out": {"state": "left out", "omissions": [["empty_sum", "B"], ["empty_sum", "D"], ["D"]]},
+      "positive": {
+        "state": "envelope",
+        "bounds": [[[8000, "A"], [8000, "A"]], [[-4000.0, "A"], [-4000.0, "A"]], [[8000, "A"], [8000, "A"]], [[4000.0, "A"], [4000.0, "A"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[false, false], [false, false]]
+      },
+      "negative": {
+        "state": "envelope",
+        "bounds": [[[-6000, "C"], [-6000, "C"]], [[3000.0, "C"], [3000.0, "C"]], [[-6000, "C"], [-6000, "C"]], [[-3000.0, "C"], [-3000.0, "C"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[false, false], [false, false]]
+      },
+      "empty": {"state": "empty", "gaps": {"B": "left out", "D": "left out", "empty_sum": "left out"}},
+      "nested_empty": {"state": "empty", "gaps": {"empty/B": "left out", "empty/D": "left out", "empty/empty_sum": "left out", "D": "left out"}},
+      "nested_positive": {
+        "state": "envelope",
+        "bounds": [[[8000, "A"], [8000, "A"]], [[-4000.0, "A"], [-4000.0, "A"]], [[8000, "A"], [8000, "A"]], [[4000.0, "A"], [4000.0, "A"]]],
+        "gaps": {"empty/B": "left out", "empty/D": "left out", "empty/empty_sum": "left out", "positive/B": "left out"},
+        "mixed_by_frame": [[false, false], [false, false]]
+      },
+      "real_zero": {
+        "state": "envelope",
+        "bounds": [[[0, "Z"], [8000, "A"]], [[-4000.0, "A"], [0.0, "Z"]], [[0, "Z"], [8000, "A"]], [[-0.0, "Z"], [4000.0, "A"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[true, true], [false, false]]
+      },
+      "formed_zero": {
+        "state": "envelope",
+        "bounds": [[[-6000, "C"], [0.0, "zero"]], [[0.0, "zero"], [3000.0, "C"]], [[-6000, "C"], [0.0, "zero"]], [[-3000.0, "C"], [0.0, "zero"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[true, true], [false, false]]
+      },
+      "both": {
+        "state": "envelope",
+        "bounds": [[[-6000, "C"], [8000, "A"]], [[-4000.0, "A"], [3000.0, "C"]], [[-6000, "C"], [8000, "A"]], [[-3000.0, "C"], [4000.0, "A"]]],
+        "gaps": {"positive/B": "left out", "negative/B": "left out"},
+        "mixed_by_frame": [[true, true], [false, false]]
+      }
+    },
+    "applied_Fy_N_and_arm_X_m": {"A": [-8000, -0.5], "C": [6000, -0.5], "Z": [0, -0.5]}
+  },
+  "controls": {
+    "invalid": {
+      "missing result": {"state": "missing result"},
+      "failed solve": {"state": "failed solve"},
+      "unformed operand": {"state": "unformed operand"},
+      "absent support": {"state": "absent support"}
+    },
+    "rejected_sums_and_envelopes": {
+      "missing result": {"state": "unformed operand", "reason": "missing result", "operand": "missing result"},
+      "failed solve": {"state": "unformed operand", "reason": "failed solve", "operand": "failed solve"},
+      "unformed operand": {"state": "unformed operand", "reason": "unformed operand", "operand": "unformed operand"},
+      "absent support": {"state": "unformed operand", "reason": "absent support", "operand": "absent support"}
+    },
+    "automatic_inputs": {
+      "positive": ["A", "B", "missing result", "failed solve", "unformed operand", "absent support"],
+      "negative": ["C", "B"],
+      "only_omissions": ["B", "D", "empty_sum"],
+      "empty": ["B", "D", "empty_sum", "missing result", "failed solve", "unformed operand", "absent support"],
+      "actual_zero": ["Z", "B", "A"],
+      "computed_zero": ["zero", "B", "C"],
+      "all": ["A", "C", "Z", "B", "D", "difference", "zero", "empty_sum", "nested", "algebraic", "algebraic_out", "absolute", "absolute_out", "SRSS", "SRSS_out", "missing result", "failed solve", "unformed operand", "absent support"]
+    },
+    "automatic": {
+      "positive": {
+        "state": "summary",
+        "bounds": [[[8000, "A"], [8000, "A"]], [[-4000.0, "A"], [-4000.0, "A"]], [[8000, "A"], [8000, "A"]], [[4000.0, "A"], [4000.0, "A"]]],
+        "gaps": {
+          "B": "left out",
+          "missing result": "missing result",
+          "failed solve": "failed solve",
+          "unformed operand": "unformed operand",
+          "absent support": "absent support"
+        },
+        "mixed_by_frame": [[false, false], [false, false]]
+      },
+      "negative": {
+        "state": "summary",
+        "bounds": [[[-6000, "C"], [-6000, "C"]], [[3000.0, "C"], [3000.0, "C"]], [[-6000, "C"], [-6000, "C"]], [[-3000.0, "C"], [-3000.0, "C"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[false, false], [false, false]]
+      },
+      "only_omissions": {"state": "empty", "gaps": {"B": "left out", "D": "left out", "empty_sum": "left out"}},
+      "empty": {
+        "state": "empty",
+        "gaps": {
+          "B": "left out",
+          "D": "left out",
+          "empty_sum": "left out",
+          "missing result": "missing result",
+          "failed solve": "failed solve",
+          "unformed operand": "unformed operand",
+          "absent support": "absent support"
+        }
+      },
+      "actual_zero": {
+        "state": "summary",
+        "bounds": [[[0, "Z"], [8000, "A"]], [[-4000.0, "A"], [0.0, "Z"]], [[0, "Z"], [8000, "A"]], [[-0.0, "Z"], [4000.0, "A"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[true, true], [false, false]]
+      },
+      "computed_zero": {
+        "state": "summary",
+        "bounds": [[[-6000, "C"], [0.0, "zero"]], [[0.0, "zero"], [3000.0, "C"]], [[-6000, "C"], [0.0, "zero"]], [[-3000.0, "C"], [0.0, "zero"]]],
+        "gaps": {"B": "left out"},
+        "mixed_by_frame": [[true, true], [false, false]]
+      },
+      "all": {
+        "state": "summary",
+        "bounds": [[[-8000.0, "difference"], [24000.0, "nested"]], [[-12000.0, "nested"], [12000.0, "absolute"]], [[-8000.0, "difference"], [24000.0, "nested"]], [[-4000.0, "difference"], [12000.0, "nested"]]],
+        "gaps": {
+          "B": "left out",
+          "D": "left out",
+          "empty_sum": "left out",
+          "algebraic_out": "left out",
+          "absolute_out": "left out",
+          "SRSS_out": "left out",
+          "missing result": "missing result",
+          "failed solve": "failed solve",
+          "unformed operand": "unformed operand",
+          "absent support": "absent support"
+        },
+        "mixed_by_frame": [[true, true], [false, false]]
+      }
+    }
+  }
+}

@@ -72,6 +72,6 @@ The six [spring](../springs/README.md) identities in `exclusions` are
 deliberate omissions. Their cases have solutions and explicitly marked
 states. Contrast them with east's actual zero, a missing east force row
 and a failed east solve. Neither a missing result nor a failed operand
-provides an envelope or sum. Arithmetic and extrema for the deliberately
-omitted supports remain open pending the owner's decision. No numerical
-expectation here depends on one.
+provides an envelope or sum. The [omission comparisons](../omissions/README.md)
+use these same support identities for arithmetic, envelopes and automatic
+summaries, alongside a rest left out because of another case.

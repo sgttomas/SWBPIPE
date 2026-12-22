@@ -36,5 +36,5 @@ The checks compare each locked and omitted movement to the designed one
 at the physical-effect margin. They separately detect a retained cold
 force where applicable. The last two cases exchange the two settings
 within every kind. Applying either to both changes a movement and loses
-or invents a nonzero reaction. No arithmetic convention for a deliberately
-omitted support follows from this check.
+or invents a nonzero reaction. See [omissions](../omissions/README.md) for
+the corresponding combinations and extrema.

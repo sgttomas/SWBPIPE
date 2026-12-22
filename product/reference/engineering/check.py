@@ -16,7 +16,7 @@ SUPPORTS = {
     "restraints": "i", "sizing": "j",
 }
 PACKAGES = ("cancellation", "span", "balance", *SUPPORTS,
-            "conditions", "wind", "weight", "stress", "combinations")
+            "conditions", "wind", "weight", "stress", "combinations", "omissions")
 MODULES = {"fractions", "itertools", "json", "math", "pathlib"}
 
 
@@ -142,6 +142,47 @@ def check_combinations(data):
                         raise ValueError(f"{name}.{place}[{i}] differs from published operands")
 
 
+def check_omissions(records):
+    """Reconcile omissions by case and support, after independent reproduction."""
+    data = records["omissions"]
+    originals = data["originals_Fy_N"]
+    fields(originals["springs"], records["springs"]["arms"], "omitted spring population")
+    fields(originals["lifted"], ("A",), "omitted rest population")
+    exclusions = set()
+    for package, supports in originals.items():
+        for support, example in supports.items():
+            names = ("source", "target", "own") if package == "lifted" else ("maintenance", "reversed")
+            fields(example["cases"], names, f"{package}.{support}")
+            for case, row in example["cases"].items():
+                path = f"{package}.{case}.{support}"
+                source = records[package]["cases"][case]
+                actual = source["tips"][support] if package == "lifted" else source[support]
+                expected = {"state": actual["state"]}
+                if actual["state"] == "left out":
+                    exclusions.add(path)
+                else:
+                    expected["values"] = [actual["support_Fy_N"]]
+                if row != expected:
+                    raise ValueError(f"{path} inconsistent state or load")
+    if exclusions != {*records["combinations"]["exclusions"], "lifted.target.A"}:
+        raise ValueError(f"incomplete omitted support identities {exclusions}")
+    if originals["lifted"]["A"]["target_source"] != records["lifted"]["cases"]["target"]["source"]:
+        raise ValueError("lifted.target.A lost source case")
+    if data["columns"] != ["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"] or data["rule"] != "PRD CON-02":
+        raise ValueError("omissions component identification or criterion")
+    seat = data["S"]
+    rows = {**seat["cases"], **seat["results"]}
+    # Named and automatic populations can share labels. Check both.
+    summaries = data["controls"]["automatic"]
+    for key, row in (*rows.items(), *summaries.items()):
+        if row["state"] in ("left out", "empty") and ("values" in row or "bounds" in row):
+            raise ValueError(f"{key} manufactured a load or extreme")
+        for i, pair in enumerate(row.get("bounds", [])):
+            for value, source in pair:
+                if "values" not in rows[source] or rows[source]["values"][i] != value:
+                    raise ValueError(f"{key} invalid governing source {source}")
+
+
 def shared_rows(records):
     """Check independently generated operands after both reproductions."""
     data = records["combinations"]
@@ -169,6 +210,7 @@ def shared_rows(records):
 
 def inventory(records):
     shared_rows(records)
+    check_omissions(records)
     declarations = {name: row.get("subjects", []) for name, row in records.items()}
     coverage(declarations)
     for name in SUPPORTS:
