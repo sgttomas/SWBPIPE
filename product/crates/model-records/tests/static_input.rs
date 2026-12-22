@@ -794,3 +794,6 @@ fn a_hanger_cannot_hide_a_second_restraint_in_a_successful_input() {
         }
     }
 }
+
+#[path = "static_input/study.rs"]
+mod study;

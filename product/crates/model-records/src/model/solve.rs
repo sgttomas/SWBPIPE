@@ -196,6 +196,15 @@ fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, 
     let material = row
         .text("material")
         .ok_or_else(|| missing(row, "material"))?;
+    if matches!(projection, Projection::Static)
+        && !from_section
+        && model.get(material).unwrap().quantity("density").is_some()
+    {
+        return Err(format!(
+            "{}[{}].bare_basis is required for material[{material}].density",
+            row.kind, row.id
+        ));
+    }
     // Why: These are section properties. Only explicit case actions enter the load list.
     if matches!(projection, Projection::WeightPlan) || from_section {
         if let Some(density) = model.get(material).unwrap().quantity("density") {
