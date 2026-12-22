@@ -639,6 +639,8 @@ mod tests {
             let array = table.view_array(basis, group.kind).unwrap();
             assert_eq!(array.entries.len(), group.count);
             assert_eq!(array.quantity, group.quantity);
+            assert_eq!(group.units["mm"].dimension, "length");
+            assert_eq!(group.units["mm"].family, "displacement");
             assert_eq!(array.place, group.place);
             assert_eq!(array.sign, group.sign);
             assert_eq!(array.combine, group.combine);

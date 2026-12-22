@@ -26,6 +26,7 @@ export type ViewQuantity = Readonly<{
   basis: ResultBasis | null;
   kind: string;
   quantity: string;
+  units: Readonly<Record<string, Readonly<{dimension: string; family?: string}>>>;
   place: string;
   axes: string;
   section: string;

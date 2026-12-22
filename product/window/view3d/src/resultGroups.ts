@@ -1,7 +1,7 @@
 import type { ResultBasis, SolvedView, ViewQuantity, ViewArray, ViewReading } from "@swbpipe/app";
 import { drawingPlace, stationFraction } from "./resultColourOverlay.js";
 
-export type Publication=ViewQuantity & Readonly<{units?:Readonly<Record<string,{dimension:string}>>}>;
+export type Publication=ViewQuantity;
 
 export function availableFor(view:SolvedView,basis:ResultBasis) {
   return view.quantities?.filter(item=>!item.basis ||
@@ -29,11 +29,11 @@ export type Group=Readonly<{
 
 function attributes(item:Publication,{row}:ViewReading):Record<typeof fields[number],string> {
   const {metadata:meta,unit}=row;
-  if (item.units && !Object.hasOwn(item.units,unit)) throw Error("Undeclared unit for "+row.id);
+  if (!item.units || !Object.hasOwn(item.units,unit) || !item.units[unit].dimension) throw Error("Undeclared unit for "+row.id);
   const location=meta?.location ?? "";
   const section=meta?.basis.match(/(?:^|;)\s*section_basis=([^;]+)/)?.[1].trim();
   return {
-    dimension:item.units?.[unit].dimension ?? "",unit,
+    dimension:item.units[unit].dimension,unit,
     frame:meta?.coordinate_system ?? "",
     component:meta?.component ?? "",
     axis:item.place==="support" ? location.match(/(?:^|:)([ur][xyz])(?: stiffness)?$/i)?.[1] ?? "" : "",

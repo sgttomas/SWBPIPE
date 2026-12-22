@@ -36,7 +36,7 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
   if (!target || !id || (record && record !== target)) {
     throw Error("The selected reading has no matching record in this solve.");
   }
-  const reading = {kind, quantity: data.quantity, value: displayed(page, item),
+  const reading = {ordinal: item.ordinal, kind, quantity: data.quantity, value: displayed(page, item),
     station: filterKey(page, item, "station"), component: filterKey(page, item, "component"),
     frame: filterKey(page, item, "frame")};
   return {key: {kind: target, id}, source, basis, reading};
