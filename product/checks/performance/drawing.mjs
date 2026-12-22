@@ -73,6 +73,13 @@ export function verifyReading(definition, basisName, group, reading, supports) {
   const physical = [dimension, choice.frame || definition.axes, choice.component, choice.section]
     .filter(Boolean).join(" · ").replaceAll("_"," ");
   if (reading.sign !== definition.sign || reading.physical !== physical) wrong();
+  if (reading.selection !== (basisName === "Model input" ? "model:" + kind : kind)) wrong();
+  if (choice.station || group.aggregate) {
+    const at = choice.station;
+    const text = at === "end_i" ? "End i" : at === "end_j" ? "End j" : at.replaceAll("_"," ");
+    const meaning = at ? text : "peak at each place";
+    if (!reading.key?.split("\n").includes("Absolute values on the original geometry · " + meaning)) wrong();
+  }
   if (reading.heading !== label + " · " + basisName || reading.kind !== kind || reading.place !== place ||
       reading.id !== row.id || reading.value !== (shown ?? "Unavailable") ||
       reading.entity !== row.entity_ref || (reading.location ?? "") !== location ||
@@ -151,7 +158,7 @@ export function verifyWitnesses(report, rack, expected) {
           seen.has(key) || Object.keys(group.choice).some(field => group.choice[field] !== choice[field])) {
         throw Error("Wrong drawing group for " + kind);
       }
-      verifyReading(definition, basis, group, reading, rack.supports);
+      verifyReading(definition, basis, {...group,aggregate}, reading, rack.supports);
       seen.add(key);
       if (!aggregate) sum += n;
     }

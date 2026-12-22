@@ -199,6 +199,7 @@
 
     async function show(kind, choice, needed, basisName) {
       report.inspecting = {kind, choice, basisName};
+      const selection = basisName === "Model input" ? "model:" + kind : kind;
       async function change(label, target) {
         const picker = select(label);
         if (!visible(picker) || picker.disabled) throw Error("No enabled " + label + " for " + kind);
@@ -214,9 +215,9 @@
             document.querySelector(".drawing-key")?.dataset.kind === kind;
         });
       }
-      await chooseDrawing(kind, choice, needed, select, change, paint);
+      await chooseDrawing(selection, choice, needed, select, change, paint);
       const key = document.querySelector(".drawing-key");
-      if (!visible(key) || select("Colour by")?.value !== kind || select("Drawing solve")?.value !== solveId ||
+      if (!visible(key) || select("Colour by")?.value !== selection || select("Drawing solve")?.value !== solveId ||
           value("Drawing results") !== "Current revision" ||
           (basisName !== "Model input" && select("Drawing case")?.value !== basisName)) {
         throw Error("Missing current key for " + kind);
@@ -229,6 +230,7 @@
       const {id, ordinal, place, kind:actual} = key.dataset;
       const [physical,sign] = [...key.querySelectorAll(".value-basis")].filter(visible).map(e => e.textContent);
       const reading = {id, ordinal, place, kind:actual, physical, sign, drawn, solve:solveId, case:select("Drawing case").value,
+        selection:select("Colour by").value,
         heading:key.querySelector("strong")?.innerText.trim(), key:key.innerText,
         scale:!!key.querySelector(".colour-scale"), value:value("Drawing value"),
         entity:value("Drawing entity"), location:value("Drawing location"),

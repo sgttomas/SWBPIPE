@@ -187,6 +187,13 @@ Choices that define the work:
   is a finding, stated and taken to whoever integrates; the limits are shown
   met at DEL-12-05 (section 16, OBJ-009's check). Nothing here counts a value
   beyond its limit as met.
+- After measuring, exercise the rack's drawing controls against the
+  inventory from IF-04 as DEL-10-03 VER-007 requires. Check each applicable
+  combination of unit, frame, component, axis, section and station and
+  distinguish a particular station from a member peak. Compare the signed
+  values and positions with the native tables and account for the model
+  inputs separately. A rehearsal can test these controls without supplying
+  any measurement for the least machine.
 - Keep the record in the pull request (`AGENTS.md`,
   "What the repository keeps").
 

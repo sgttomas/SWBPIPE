@@ -59,6 +59,7 @@ function reading(d, source, label = name) {
   const physical = [d.units[source.row.unit].dimension,meta.coordinate_system,meta.component,meta.basis.split("section_basis=")[1]]
     .filter(Boolean).join(" · ").replaceAll("_"," ");
   return {solve:"fresh",case:name,physical,sign:d.sign,ordinal:String(source.ordinal),id:source.row.id,entity:source.row.entity_ref,kind:d.kind,place:d.place,
+    selection:label === "Model input" ? "model:" + d.kind : d.kind,
     heading:d.label + " · " + label, value:source.shown,location:source.row.metadata?.location,
     drawn:{revision:2,sequence:11,at:100}};
 }
@@ -116,7 +117,7 @@ test("the drawing shows the signed native value and the correct state for each f
     const check = observation => verifyReading(d,name,groups[index],observation,{"support-a":family});
     const actual = {...reading(d,entries[index]), state};
     check(actual);
-    for (const field of ["ordinal","id","value","state","entity","location","heading","place","kind","physical","sign"]) {
+    for (const field of ["ordinal","id","value","state","entity","location","heading","place","kind","physical","sign","selection"]) {
       assert.throws(() => check({...actual,[field]:"other"}), /Wrong drawing/);
     }
   }
@@ -195,7 +196,9 @@ test("an aggregate must cover all its own stations without adding to the row cou
   const entries = ["end_i","end_j"].map((station,i) => entry(d.kind,i,"N","Fx",station));
   const choices = await inspectDrawing(d,name,entries,{},async (kind,choice,needed) => {
     assert.deepEqual(needed,["station"]);
-    return reading(d,choice.station === "end_j" ? entries[1] : entries[0]);
+    const meaning=choice.station === "end_j" ? "End j" : choice.station === "end_i" ? "End i" : "peak at each place";
+    return {...reading(d,choice.station === "end_j" ? entries[1] : entries[0]),
+      key:"Absolute values on the original geometry · " + meaning};
   });
   assert.deepEqual(choices.map(c => [c.choice.station,c.count]), [["end_i",1],["end_j",1],["",2]]);
   const model = entry(bend.kind,3,"unitless","flexibility","member",null,5);
@@ -205,6 +208,14 @@ test("an aggregate must cover all its own stations without adding to the row cou
   const verify = rows => verifyWitnesses({display:{job:"fresh"},cases:[{modelInput,witnesses:{[d.kind]:rows}}]},
     {...request,count:{bends:1}},[{id:"a",required:{[d.kind]:2}}]);
   verify(choices);
+  for (const [i,j] of [[0,1],[1,2],[2,0]]) {
+    const wrong = structuredClone(choices);
+    wrong[i].reading.key = choices[j].reading.key;
+    assert.throws(() => verify(wrong), /Wrong drawing/);
+  }
+  const wrong = structuredClone(choices);
+  wrong[0].reading.selection = "model:" + d.kind;
+  assert.throws(() => verify(wrong), /Wrong drawing/);
   assert.throws(() => verify(choices.slice(0,2)), /station coverage/);
   assert.throws(() => verify([...choices,choices[0]]), /group/);
   const mixed = structuredClone(choices);
