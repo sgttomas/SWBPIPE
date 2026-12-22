@@ -178,8 +178,8 @@ fn opening_the_committed_file_preserves_every_input() {
     opened_rack();
 }
 
-// Why: The app's ordinary debug build is unoptimised. Exercise the four full solves in the release check.
-#[cfg(not(debug_assertions))]
+// Why: Run all four solves in release and in the optimised hosted check that keeps debug assertions.
+#[cfg(any(not(debug_assertions), swbpipe_rack))]
 mod mechanics {
     use super::*;
     use std::collections::BTreeMap;
