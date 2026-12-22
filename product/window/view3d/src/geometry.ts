@@ -145,7 +145,7 @@ export function geometry(view: NativeModelView):GeometryIndex {
   for (const {kind,id,nodes:ends} of connections) {
     if (replaced.has(id)) continue;
     const straight=kind==="pipe";
-    if (kind==="point_load") {
+    if (kind==="point_load" || kind==="occasional_load") {
       const at=positions.get(ends.node);
       if (at && records.get(id)?.kind===kind) put({type:"load",id},kind,{id,node:ends.node},at);
       continue;

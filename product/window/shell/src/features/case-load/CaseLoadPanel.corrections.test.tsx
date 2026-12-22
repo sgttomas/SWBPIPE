@@ -75,6 +75,25 @@ test("a solve leaves partial input alone, but each Edit opens a blank correction
   assert.deepEqual(edits,[]);
 });
 
+test("a shared load stays selected in each case and in its inspector without assigning it to a form",async()=>{
+  const {edits}=await sessionWith();
+  click("Select pull in out");
+  assert.equal(control("Selected").textContent,"point load · pull");
+  for (const name of ["Select pull in out","Select pull in back"]) {
+    assert.equal(screen.getByRole("button",{name}).getAttribute("aria-pressed"),"true");
+  }
+  assert.equal(screen.getByRole("button",{name:"Select twist in out"}).getAttribute("aria-pressed"),"false");
+  click("Inspect loads in back");
+  assert.equal(screen.getByRole("button",{name:"Show pull in model"}).getAttribute("aria-pressed"),"true");
+  click("Back to cases");
+  click("Select load case back");
+  assert.equal(control("Selected").textContent,"case · back");
+  assert.equal(screen.getByRole("button",{name:"Select pull in back"}).getAttribute("aria-pressed"),"false");
+  click("Point load");
+  assert.equal(control("Load case").value,"");
+  assert.deepEqual(edits,[]);
+});
+
 test("inspection reads the selected case, signed components, source marks and shared loads",async()=>{
   const {edits}=await sessionWith();
   click("Inspect loads in out");

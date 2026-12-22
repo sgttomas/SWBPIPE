@@ -1,5 +1,5 @@
-import type { NativeGeometry, SelectionKey } from "@swbpipe/app";
-import { sameRecord, type TableRow } from "@swbpipe/tables";
+import type { NativeGeometry } from "@swbpipe/app";
+import type { TableRow } from "@swbpipe/tables";
 import type { Session, Snapshot } from "../../session.js";
 
 export type Reading = {
@@ -15,12 +15,6 @@ export async function read(session: Session, view: NonNullable<Snapshot["view"]>
     throw Error("The model changed while reading its records.");
   }
   return reply;
-}
-
-export function located(geometry: NativeGeometry, row: SelectionKey) {
-  if (row.kind === "node") return geometry.points.some(point => point.id === row.id);
-  if (row.kind === "end") return geometry.ends.some(end => end.id === row.id);
-  return geometry.connections.some(item => sameRecord(item,row));
 }
 
 export type SendEdit = (command: string, argumentsText: string) => Promise<void>;

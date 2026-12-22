@@ -15,7 +15,7 @@ export function rowsOf(sheet: Sheet) {
     group.push({id: row.id, text: row.id+" · "+(supportKinds.get(family) || family)});
     supports.set(key,group);
   }
-  return visibleRows(sheet).map(row=>{
+  const lines=visibleRows(sheet).map(row=>{
     const start=display(value(row,"from_node")), end=display(value(row,"to_node"));
     const a=points.get(start), b=points.get(end);
     const delta=axes.map((_,i)=>{
@@ -28,9 +28,19 @@ export function rowsOf(sheet: Sheet) {
     const label=node && display(value(node,"number"));
     const section=value(row,"use_pipe_section")===false ? "Without section" : display(value(row,"section"));
     return {row,start,end,delta,label:label || "",section,material:display(value(row,"material")),
-      name:display(value(row,"name")), title:elements.get(row.kind)!,
+      name:display(value(row,"name")), title:elements.get(row.kind)!, loads:[] as (Key & {node:string})[],
       startSupports:supports.get(start) || [],endSupports:supports.get(end) || []};
   });
+  // Why: All three branches can share an attachment. Show the load once, on the same row navigation uses.
+  const at=new Map<string,typeof lines[number]>();
+  for (const line of lines) if (!at.has(line.end)) at.set(line.end,line);
+  for (const line of lines) if (!at.has(line.start)) at.set(line.start,line);
+  for (const row of rows) {
+    if (row.kind!=="point_load" && row.kind!=="occasional_load") continue;
+    const node=value(row,"node");
+    if (typeof node==="string") at.get(node)?.loads.push({id:row.id,kind:row.kind,node});
+  }
+  return lines;
 }
 
 /** Select the element ending at the site. At the start of a run only an outgoing row may exist. */

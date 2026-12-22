@@ -3,7 +3,8 @@ import type { SelectionKey } from "@swbpipe/app";
 import { EngineeringTable, keyOf, sameRecord } from "@swbpipe/tables";
 import type { Panel, PanelProps } from "../../panels.js";
 import { PropertyInspector } from "./PropertyInspector.js";
-import { located, read, type Reading } from "./inspectorActions.js";
+import { read, type Reading } from "./inspectorActions.js";
+import { hasDrawingPlace } from "../workspace/modelSelection.js";
 import registration from "./panel.json" with {type:"json"};
 
 export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
@@ -72,7 +73,7 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
     </div>
     {current && (row ? <PropertyInspector key={JSON.stringify([revision,row.kind,row.id])}
       row={row} offered={session.offered} send={send} busy={busy}
-      show={located(reading.geometry,row) ? () => select(keyOf(row)) : undefined}/>
+      show={hasDrawingPlace(reading.geometry,row) ? () => select(keyOf(row)) : undefined}/>
       : <small>Choose a record to inspect its fields.</small>)}
   </div>;
 }

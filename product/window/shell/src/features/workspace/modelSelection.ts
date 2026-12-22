@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
 import type { ViewProps } from "@swbpipe/view3d";
-import type { Session, Snapshot } from "../../session.js";
+import type { Geometry, Session, Snapshot } from "../../session.js";
 import { useSelectionSessionState } from "./selectionSessionState.js";
 import { applySelection, emptySelection } from "./selectionState.js";
 
@@ -26,13 +26,12 @@ function category(kind: string): EntityRef["type"] {
   }
 }
 
-function position(view: Snapshot["view"], key: SelectionKey): SelectionKey | undefined {
-  if (!view) return;
-  if (key.kind === "node") return view.geometry.points.some(p => p.id === key.id) ? key : undefined;
-  const part = view.geometry.connections.find(p => p.id === key.id && p.kind === key.kind);
-  if (!part) return;
-  if (part.kind === "point_load" && part.nodes.node) return key;
-  if (part.kind === "support" || part.nodes.from_node || part.nodes.to_node) return key;
+export function hasDrawingPlace(geometry: Geometry, key: SelectionKey): boolean {
+  if (key.kind === "node") return geometry.points.some(p => p.id === key.id);
+  const part = geometry.connections.find(p => p.id === key.id && p.kind === key.kind);
+  if (!part) return false;
+  if (["point_load", "occasional_load", "support"].includes(part.kind)) return !!part.nodes.node;
+  return !!(part.nodes.from_node || part.nodes.to_node);
 }
 
 /** Each native session has its own selection. A successful open starts a new document even at the same state. */
@@ -73,8 +72,8 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
 
   const pick = useCallback((key: SelectionKey) => choose(key), [choose]);
   const select = useCallback((key: SelectionKey) => {
-    const found = position(session.snapshot().view, key);
-    choose(key, found && {key: found});
+    const view = session.snapshot().view;
+    choose(key, view && hasDrawingPlace(view.geometry, key) ? {key} : undefined);
   }, [choose, session]);
   const locate = useCallback((location: Location | undefined) => {
     const current = session.snapshot();

@@ -858,6 +858,7 @@ test("an outside selection reveals its own attachment, preserves other hides and
   const model=fixture(new Map([["start",{x:0,y:0,z:0}],["middle",{x:10,y:0,z:0}],["end",{x:100,y:0,z:0}]]),[
     {kind:"support",id:"rest",nodes:{node:"end"}},
     {kind:"point_load",id:"force",nodes:{node:"end"}},
+    {kind:"occasional_load",id:"pulse",nodes:{node:"end"}},
     {kind:"valve",id:"v",nodes:{from_node:"middle",to_node:"end"}},
   ],[record("support","rest",{node:"end",family:"anchor"})]);
   const {host,calls}=testHost(readings(model));
@@ -909,6 +910,11 @@ test("an outside selection reveals its own attachment, preserves other hides and
   pointer("down",{clientX:450,clientY:300});
   pointer("up",{clientX:450,clientY:300});
   assert.deepEqual(picks,[end]);
+  const pulse={kind:"occasional_load",id:"pulse"};
+  ui.rerender(display(pulse,{key:pulse}));
+  assert.deepEqual(selectedMarker(),{position:new Vector3(50,0,0),load:1});
+  assert.equal(labels("occasional_load pulse").getAttribute("aria-pressed"),"true");
+  assert.equal(screen.queryByLabelText("Select point_load force in drawing"),null);
   const valve={kind:"valve",id:"v"};
   ui.rerender(display(valve,{key:valve}));
   assert.deepEqual(selectedMarker(),{position:new Vector3(5,0,0),load:0});

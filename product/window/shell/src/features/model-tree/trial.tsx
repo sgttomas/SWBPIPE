@@ -35,7 +35,9 @@ const commands = {
 export function view(records:readonly TableRow[],revision:number) {
   const nodes = records.filter(row=>row.kind==="node");
   const connections = records.filter(row=>row.fields.node || row.fields.from_node)
-    .map(({kind,id})=>({kind,id,nodes:{node:"tip"}}));
+    .map(({kind,id,fields})=>({kind,id,nodes:Object.fromEntries(Object.entries(fields)
+      .filter(([key])=>["node","from_node","to_node"].includes(key))
+      .map(([key,entry])=>[key,String(entry.entered?.value)]))}));
   return {revision, state:"state"+revision, document:{project:row("project","study"),records},
     geometry:{revision,points:nodes.map(({id})=>({id,metres:[0,0,0]})),ends:[],connections}};
 }

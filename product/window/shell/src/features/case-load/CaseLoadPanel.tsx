@@ -52,11 +52,20 @@ function LoadFields({model}: {model: Inventory}) {
 
 type Case = Inventory["cases"][number];
 
-function CaseRow({id, loads, points, inspect, busy}: Case & {inspect: (id: string) => void; busy: boolean}) {
+function CaseRow({id, loads, points, inspect, busy, selected, onSelect}: Case & Pick<PanelProps,"selected"|"onSelect">
+  & {inspect: (id: string) => void; busy: boolean}) {
   const label = useId();
+  const pointIds = new Set(points.map(item => item.id));
+  const caption = <span id={label}>Case {id}</span>;
   return <li>
-    <span id={label}>Case {id}</span>
-    <output aria-labelledby={label}>{loads ? (loads.length ? loads.join(", ") : "No loads") : "Loads not entered"}</output>
+    {onSelect ? <button type="button" className="case-link" disabled={busy}
+      aria-label={"Select load case "+id} aria-pressed={selected?.kind==="case" && selected.id===id}
+      onClick={()=>onSelect({kind:"case", id})}>{caption}</button> : caption}
+    <output aria-labelledby={label}>{!loads ? "Loads not entered" : !loads.length ? "No loads" :
+      loads.map((load,i)=><span key={load}>{i!==0 && ", "}{onSelect && pointIds.has(load) ?
+        <button type="button" className="case-link" disabled={busy} aria-label={"Select "+load+" in "+id}
+          aria-pressed={selected?.kind==="point_load" && selected.id===load}
+          onClick={()=>onSelect({kind:"point_load", id:load})}>{load}</button> : load}</span>)}</output>
     {points.length > 0 && <button type="button" disabled={busy} aria-label={"Inspect loads in " + id}
       onClick={() => inspect(id)}>Inspect</button>}
   </li>;
@@ -183,7 +192,8 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect, selected,
     </form>
     <div className="case-members">
       <h3>Loads by case</h3>
-      {model.cases.length ? <ul>{model.cases.map(row => <CaseRow key={row.id} {...row} inspect={inspect} busy={busy}/>)}</ul>
+      {model.cases.length ? <ul>{model.cases.map(row => <CaseRow key={row.id} {...row} inspect={inspect} busy={busy}
+        selected={selected} onSelect={onSelect}/>)}</ul>
         : <small>No cases in this model.</small>}
     </div>
   </div>;

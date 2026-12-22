@@ -1,4 +1,4 @@
-import {useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from "react";
+import {useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent} from "react";
 import {number,numberingProblem,type Key,type Row,type RunSheetHost,type Sheet} from "./runSheetModel.js";
 import {reached} from "./runSheetLedger.js";
 import {details,layoutPlace,rowsOf} from "./runSheetView.js";
@@ -91,7 +91,7 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
   }
   function link(row: Row, kind: string, id: string, label = id) {
     if (!id || id === "—") return label;
-    return <button type="button" className="record-link" aria-label={"Select " + kind + " " + id + " on " + row.id}
+    return <button type="button" className="record-link" aria-label={"Select " + kind.replaceAll("_"," ") + " " + id + " on " + row.id}
       aria-pressed={selected?.kind === kind && selected.id === id}
       onClick={event => {event.stopPropagation(); choose({kind, id});}}>{label}</button>;
   }
@@ -135,6 +135,7 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
   }
   const inspecting=rows.find(line=>line.row.id===inspection);
   const location = layoutPlace(sheet, rows, selected);
+  const withLoads=rows.some(line=>line.loads.length);
   const activeRow = useRef<HTMLTableRowElement>(null);
   useLayoutEffect(() => {
     const row = activeRow.current;
@@ -156,11 +157,12 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
     <div className="sheet-scroll">
       <table className="run-grid" aria-label="Layout rows">
         <thead><tr>
-          {["Element","Kind","From","To","No.","ΔX (m)","ΔY (m)","ΔZ (m)","Material","Section","Supports","Label",""].map(
+          {["Element","Kind","From","To","No.","ΔX (m)","ΔY (m)","ΔZ (m)","Material","Section","Supports",
+            ...(withLoads ? ["Loads at nodes"] : []),"Label",""].map(
             name=><th key={name} scope="col">{name}</th>)}
         </tr></thead>
         <tbody>
-          {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,name})=>{
+          {rows.map(({row,title,start,end,label,delta,material,section,startSupports,endSupports,loads,name})=>{
             const active = location === row;
             return <tr key={row.id} ref={active ? activeRow : undefined} tabIndex={0} aria-selected={active}
               aria-keyshortcuts={menu ? "Shift+F10" : undefined}
@@ -177,7 +179,11 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
               {delta.map((n,i)=><td className="numeric" key={i}>{n}</td>)}
               <td>{material}</td><td>{section}</td><td>{[...startSupports,...endSupports].map(
                 (support,i) => <span key={i}>{i !== 0 && ", "}{link(row,"support",support.id,support.text)}</span>
-              )}</td><td>{name}</td>
+              )}</td>
+              {withLoads && <td>{loads.map((load,i)=><span key={load.id}>
+                {i!==0 && ", "}{link(row,load.kind,load.id,load.id+" · "+load.node)}
+              </span>)}</td>}
+              <td>{name}</td>
               <td>
                 <button type="button" aria-label={"Inspect "+row.id} onClick={event=>{
                   event.stopPropagation();
@@ -221,8 +227,8 @@ export function RunSheet(props: RunSheetProps) {
   const store=useRunSheetStore(host,revision,onSelect);
   const [numbering,setNumbering]=useState(false);
   const {sheet,loadingFailure,draft}=store;
+  const rows=useMemo(()=>sheet ? rowsOf(sheet) : [],[sheet]);
   if (!sheet) return loadingFailure ? <p role="alert">{loadingFailure}</p> : <p aria-busy="true">Reading layout…</p>;
-  const rows=rowsOf(sheet);
   const supports=sheet.document.records.filter(row=>row.kind==="support");
   return <div className="run-sheet" aria-busy={store.busy} onKeyDown={event=>{
     if (event.key==="Escape" && !store.busy && (numbering || draft)) {
