@@ -7,6 +7,7 @@ mod component;
 mod creation;
 mod fields;
 mod history;
+mod inputs;
 mod joint;
 #[path = "../joint_pressure_authoring.rs"]
 mod joint_pressure;

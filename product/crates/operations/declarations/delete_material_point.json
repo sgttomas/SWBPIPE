@@ -1,0 +1,11 @@
+{
+  "name": "delete_material_point",
+  "description": "Remove the selected material point if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "material_point"
+  },
+  "example": {
+    "target": "spare-point"
+  }
+}

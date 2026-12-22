@@ -1,0 +1,11 @@
+{
+  "name": "delete_support_choice",
+  "description": "Remove the selected support choice if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "support_choice"
+  },
+  "example": {
+    "target": "spare-choice"
+  }
+}

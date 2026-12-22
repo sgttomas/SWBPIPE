@@ -1,0 +1,23 @@
+{
+  "name": "create_material_point",
+  "description": "Enter material properties at a temperature or on a named basis.",
+  "effect": {
+    "action": "create",
+    "record": "material_point"
+  },
+  "example": {
+    "target": "hot-point",
+    "position": 0,
+    "values": {
+      "material": "material",
+      "temperature": {
+        "value": 175,
+        "unit": "degC"
+      },
+      "elastic_modulus": {
+        "value": 185,
+        "unit": "GPa"
+      }
+    }
+  }
+}

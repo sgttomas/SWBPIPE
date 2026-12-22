@@ -1,0 +1,17 @@
+{
+  "name": "create_end",
+  "description": "Identify an end by its node, element and kind.",
+  "effect": {
+    "action": "create",
+    "record": "end"
+  },
+  "example": {
+    "target": "terminal",
+    "position": 0,
+    "values": {
+      "node": "end",
+      "element": "pipe",
+      "kind": "closed"
+    }
+  }
+}

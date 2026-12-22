@@ -1,0 +1,11 @@
+{
+  "name": "delete_envelope",
+  "description": "Remove the selected envelope if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "envelope"
+  },
+  "example": {
+    "target": "spare-envelope"
+  }
+}

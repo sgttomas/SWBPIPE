@@ -2277,6 +2277,347 @@
       "name": "create_condition_set"
     },
     {
+      "description": "Identify an end by its node, element and kind.",
+      "inputSchema": {
+        "$defs": {
+          "element_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "pipe",
+              "bend",
+              "tee",
+              "branch",
+              "reducer",
+              "valve",
+              "flange",
+              "expansion_joint",
+              "rigid",
+              "olet",
+              "instrument",
+              "cap",
+              "unclassified"
+            ]
+          },
+          "end_kind": {
+            "enum": [
+              "open",
+              "closed",
+              "equipment",
+              "nozzle",
+              "branch_open",
+              "connected"
+            ]
+          },
+          "import_frame_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "import_frame"
+            ]
+          },
+          "length": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "ft",
+                  "in",
+                  "m",
+                  "mm"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "length"
+            ]
+          },
+          "node_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "node"
+            ]
+          },
+          "nominal_system": {
+            "enum": [
+              "inch",
+              "mm"
+            ]
+          },
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "terminal",
+                "values": {
+                  "element": "pipe",
+                  "kind": "closed",
+                  "node": "end"
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "element": {
+                    "$ref": "#/$defs/element_ref"
+                  },
+                  "equipment_name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "kind": {
+                    "$ref": "#/$defs/end_kind"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "node": {
+                    "$ref": "#/$defs/node_ref"
+                  },
+                  "nominal_size": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "nominal_system": {
+                    "$ref": "#/$defs/nominal_system"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "nozzle_name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "source_frame": {
+                    "$ref": "#/$defs/import_frame_ref"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  },
+                  "x": {
+                    "$ref": "#/$defs/length"
+                  },
+                  "y": {
+                    "$ref": "#/$defs/length"
+                  },
+                  "z": {
+                    "$ref": "#/$defs/length"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_end"
+    },
+    {
+      "description": "Name the cases, combinations or envelopes in an envelope without factors.",
+      "inputSchema": {
+        "$defs": {
+          "category": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "envelope_operands": {
+            "items": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "case",
+                "combination",
+                "envelope"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "operating-limits",
+                "values": {
+                  "operands": [
+                    "case",
+                    "total"
+                  ]
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "category": {
+                    "$ref": "#/$defs/category"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "number": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "operands": {
+                    "$ref": "#/$defs/envelope_operands"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_envelope"
+    },
+    {
       "description": "Supply a pair of intensification factors and the location at which they apply.",
       "inputSchema": {
         "$defs": {
@@ -3423,6 +3764,377 @@
       "name": "create_material"
     },
     {
+      "description": "Name a shared basis for material properties.",
+      "inputSchema": {
+        "$defs": {
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "running-basis",
+                "values": {
+                  "name": "Running properties"
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_material_basis"
+    },
+    {
+      "description": "Enter material properties at a temperature or on a named basis.",
+      "inputSchema": {
+        "$defs": {
+          "density": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "kg/m^3",
+                  "lb/in^3"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "density"
+            ]
+          },
+          "dimensionless": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "1"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "dimensionless"
+            ]
+          },
+          "material_basis_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "material_basis"
+            ]
+          },
+          "material_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "material"
+            ]
+          },
+          "stress": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "GPa",
+                  "MPa",
+                  "Pa",
+                  "bar",
+                  "kPa",
+                  "ksi",
+                  "psi"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "stress"
+            ]
+          },
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "temperature": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "C",
+                  "K",
+                  "degC",
+                  "degF",
+                  "degR"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "temperature"
+            ]
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "thermal_expansion_coefficient": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "1/K",
+                  "1/degC",
+                  "1/degF"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "thermal_expansion_coefficient"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "hot-point",
+                "values": {
+                  "elastic_modulus": {
+                    "unit": "GPa",
+                    "value": 185.0
+                  },
+                  "material": "material",
+                  "temperature": {
+                    "unit": "degC",
+                    "value": 175.0
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "basis": {
+                    "$ref": "#/$defs/material_basis_ref"
+                  },
+                  "density": {
+                    "$ref": "#/$defs/density"
+                  },
+                  "elastic_modulus": {
+                    "$ref": "#/$defs/stress"
+                  },
+                  "engineering_strain": {
+                    "$ref": "#/$defs/dimensionless"
+                  },
+                  "expansion_coefficient": {
+                    "$ref": "#/$defs/thermal_expansion_coefficient"
+                  },
+                  "material": {
+                    "$ref": "#/$defs/material_ref"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "poisson_ratio": {
+                    "$ref": "#/$defs/dimensionless"
+                  },
+                  "shear_modulus": {
+                    "$ref": "#/$defs/stress"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  },
+                  "temperature": {
+                    "$ref": "#/$defs/temperature"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_material_point"
+    },
+    {
       "description": "Create a node at the entered coordinates.",
       "inputSchema": {
         "$defs": {
@@ -3585,6 +4297,198 @@
         "type": "object"
       },
       "name": "create_node"
+    },
+    {
+      "description": "Enter pressure and its basis for members between two ordered ends.",
+      "inputSchema": {
+        "$defs": {
+          "element_list": {
+            "items": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "pipe",
+                "bend",
+                "tee",
+                "branch",
+                "reducer",
+                "valve",
+                "flange",
+                "expansion_joint",
+                "rigid",
+                "olet",
+                "instrument",
+                "cap",
+                "unclassified"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "ends": {
+            "items": {
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+              "type": "string",
+              "x-record-kinds": [
+                "end"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "pressure": {
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "GPa",
+                  "MPa",
+                  "Pa",
+                  "bar",
+                  "kPa",
+                  "ksi",
+                  "psi"
+                ]
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "unit"
+            ],
+            "type": "object",
+            "x-dimensions": [
+              "pressure"
+            ]
+          },
+          "pressure_basis": {
+            "enum": [
+              "gauge",
+              "absolute"
+            ]
+          },
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "pressurised-run",
+                "values": {
+                  "members": [
+                    "pipe"
+                  ],
+                  "pressure": {
+                    "unit": "bar",
+                    "value": 2.0
+                  },
+                  "pressure_basis": "gauge",
+                  "terminals": [
+                    "inlet-end",
+                    "outlet-end"
+                  ]
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "members": {
+                    "$ref": "#/$defs/element_list"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "pressure": {
+                    "$ref": "#/$defs/pressure"
+                  },
+                  "pressure_basis": {
+                    "$ref": "#/$defs/pressure_basis"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  },
+                  "terminals": {
+                    "$ref": "#/$defs/ends"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_pressure_region"
     },
     {
       "description": "Create an action and attach it to the named case.",
@@ -4852,6 +5756,146 @@
       "name": "create_support"
     },
     {
+      "description": "Specify behaviour or a friction override for one support in one case.",
+      "inputSchema": {
+        "$defs": {
+          "case_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "case"
+            ]
+          },
+          "response": {
+            "enum": [
+              "as_designed",
+              "locked",
+              "left_out"
+            ]
+          },
+          "support_ref": {
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])",
+            "type": "string",
+            "x-record-kinds": [
+              "support"
+            ]
+          },
+          "switch": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "text": {
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "position": 0,
+                "target": "lock-spring",
+                "values": {
+                  "behaviour": "locked",
+                  "case": "case",
+                  "support": "example-spring"
+                }
+              }
+            ],
+            "properties": {
+              "carried": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "position": {
+                "type": "integer"
+              },
+              "target": {
+                "type": "string"
+              },
+              "values": {
+                "properties": {
+                  "behaviour": {
+                    "$ref": "#/$defs/response"
+                  },
+                  "case": {
+                    "$ref": "#/$defs/case_ref"
+                  },
+                  "friction_override": {
+                    "$ref": "#/$defs/switch"
+                  },
+                  "name": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "support": {
+                    "$ref": "#/$defs/support_ref"
+                  },
+                  "tags": {
+                    "$ref": "#/$defs/tags"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "create_support_choice"
+    },
+    {
       "description": "Specify a wind exposure between two fractions of an element.",
       "inputSchema": {
         "$defs": {
@@ -5268,6 +6312,126 @@
       "name": "delete_condition_set"
     },
     {
+      "description": "Remove the selected end if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-end"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_end"
+    },
+    {
+      "description": "Remove the selected envelope if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-envelope"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_envelope"
+    },
+    {
       "description": "Remove the pair of factors at the named location.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5575,6 +6739,126 @@
       "name": "delete_material"
     },
     {
+      "description": "Remove the selected material basis if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-basis"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_material_basis"
+    },
+    {
+      "description": "Remove the selected material point if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-point"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_material_point"
+    },
+    {
       "description": "Delete the selected node if no remaining record needs it.",
       "inputSchema": {
         "additionalProperties": false,
@@ -5693,6 +6977,66 @@
         "type": "object"
       },
       "name": "delete_pipe_run"
+    },
+    {
+      "description": "Remove the selected pressure region if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-region"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_pressure_region"
     },
     {
       "description": "Remove an action and its membership in the named case.",
@@ -5889,6 +7233,66 @@
         "type": "object"
       },
       "name": "delete_support"
+    },
+    {
+      "description": "Remove the selected support choice if no remaining record needs it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "id",
+              "request",
+              "arguments"
+            ]
+          },
+          {
+            "maxProperties": 1,
+            "required": [
+              "next"
+            ]
+          }
+        ],
+        "properties": {
+          "arguments": {
+            "examples": [
+              {
+                "target": "spare-choice"
+              }
+            ],
+            "properties": {
+              "target": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "integer"
+              },
+              "pack": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "next": {
+            "description": "Continue the previous page of this tool by its cursor.",
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "delete_support_choice"
     },
     {
       "description": "Remove an unused wind exposure.",
