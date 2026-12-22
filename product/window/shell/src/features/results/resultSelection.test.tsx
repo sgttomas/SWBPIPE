@@ -57,6 +57,50 @@ example("a model-only flexibility reading selects its bend without inventing a c
   assert.equal(links[0]?.reading?.value,"5.00000 unitless");
 });
 
+for (const mixed of [false,true]) {
+  example("a bend input stays selected through drawing feedback and unit changes on a "+(mixed?"mixed":"filtered")+" page",async()=>{
+    const kind="curved_bend_macro_element_review";
+    const entity="component:4:pipe";
+    const bend={...row(67),value:5,cells:["Flexibility",entity,"unstated","pipe","local","flexibility",
+      "5.00000","unitless","5 unitless",kind,"bend-reading"]};
+    const stress={...row(66),value:42,cells:["Stress","pipe","load_case:A","end_i","local","axial",
+      "42.0000","MPa","42 MPa","element_local_axial_normal_stress","stress-reading"]};
+    const rows=mixed ? [stress,bend] : [bend];
+    const names={[entity]:{kind:"bend",member:"pipe"}};
+    const {props}=await client((_,args)=>{
+      const table=page({rows,total:rows.length});
+      return {...table,names,columns:table.columns.map(([key,label])=>
+        [args.units==="si" && key==="unit" ? "si_unit" : key,label])};
+    });
+    let reads=0;
+    const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
+      send:async(name:string,text:string)=>{
+        if(name!=="read_view_array") return props.session.send(name,text);
+        reads++;
+        assert.deepEqual(JSON.parse(text).basis,{model:true});
+        return {identity,current:true,place:"member",quantity:"Flexibility",names,
+          entries:[{ordinal:67,row:{id:"bend-reading",kind,entity_ref:entity,metadata:{location:"pipe"}}}]};
+      }};
+    function Window() {
+      const nav=useModelSelection(session,props.snapshot);
+      return <>
+        <output aria-label="Drawing">{nav.selected?.kind}/{nav.selected?.id}/{nav.request?.reading?.ordinal}</output>
+        <ResultsPanel {...props} session={session} selected={nav.selected} onLocateResult={nav.locate}/>
+      </>;
+    }
+    render(<Window/>);
+    fireEvent.click(within(await ready()).getAllByRole("row").at(-1)!);
+    await waitFor(()=>assert.equal(screen.getByLabelText("Drawing").textContent,"bend/pipe/67"));
+    for (const [i,value] of ["stored","si","stored"].entries()) {
+      if (i) fireEvent.change(screen.getByLabelText("Display units"),{target:{value}});
+      const table=await ready();
+      await waitFor(()=>assert.equal(reads,i+1));
+      assert.equal(screen.getByLabelText("Shown value").textContent,"5.00000 unitless");
+      assert.match(within(table).getByRole("row",{selected:true}).textContent!,/bend-reading/);
+    }
+  });
+}
+
 for (const current of [true,false]) {
   example("changing units after returning from a "+(current?"current":"past")+" reading keeps the model open",async()=>{
     const {props,session}=await linkedTable(current);

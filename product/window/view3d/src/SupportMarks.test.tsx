@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {fireEvent,render} from "@testing-library/react";
 import {PerspectiveCamera} from "three";
 import {testWithPalette as test} from "./renderer.test.js";
-import {array,fixture,reading,record} from "./fixture.test.js";
+import {array,fixture,reading,readings,record} from "./fixture.test.js";
+import {buildReactionOverlay} from "./reactionOverlay.js";
 import {geometry,entityKey} from "./geometry.js";
 import {buildResultColourOverlay,colourTable} from "./resultColourOverlay.js";
 import {SupportMarks} from "./SupportMarks.js";
@@ -61,4 +62,19 @@ test("an absent state is never an inactive support, and invalid family and sourc
   assert.throws(()=>supportState("gap",state(3,0)),/Inconsistent/);
   assert.throws(()=>supportState("rest",state(1,0,"source; final_state=inactive")),/Inconsistent/);
   assert.throws(()=>supportState("rest",state(-1,0)),/Inconsistent/);
+});
+
+test("the reaction key refuses states for unknown supports and repeated supports across axes and quantities",()=>{
+  const source=readings();
+  const observe=(...rows:ReturnType<typeof state>[][])=>buildReactionOverlay(index,{...source,
+    arrays:new Map(rows.map((entries,i)=>["state"+i,{...data,entries}]))});
+  assert.equal(observe([state(0,2)],[state(1,3)]).readings.get("s3")?.state,"Closed");
+  assert.throws(()=>observe([state(1,10)]),/Unknown support.*s10/);
+  assert.throws(()=>observe([state(null,10)]),/Unknown support.*s10/);
+  const other=state(1,2);
+  const second={...other,ordinal:1,row:{...other.row,id:"another",metadata:{...other.row.metadata!,location:"uy"}}};
+  for(const first of [state(0,2),state(null,2)]) {
+    assert.throws(()=>observe([first,second]),/Ambiguous support state.*s2/);
+    assert.throws(()=>observe([first],[second]),/Ambiguous support state.*s2/);
+  }
 });

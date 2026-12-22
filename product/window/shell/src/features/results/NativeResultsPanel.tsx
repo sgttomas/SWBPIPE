@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { PanelProps } from "../../panels.js";
 import type { Location } from "../workspace/modelSelection.js";
-import { locateResult } from "./locateResult.js";
+import { locateResult, tablePlace } from "./locateResult.js";
 import type { Run, Session } from "../../session.js";
 import { firstView, type Filter, type ResultRow, type ResultTable, type View } from "../result-export/csvTable.js";
 import { cell, displayed, filterKey } from "../result-export/csvValues.js";
@@ -71,7 +71,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     priorRecord.current = record;
     const moved = previous?.kind!==record?.kind || previous?.id!==record?.id;
     if (current && revision===solved) {
-      const matching = record ? page.rows.filter(item => filterKey(page,item,"entity")===record.id) : [];
+      const matching = record ? page.rows.filter(item => tablePlace(page,item)===record.id) : [];
       if (matching.length) select(before => matching.some(item => item.ordinal===before) ? before : matching[0].ordinal);
       else if (moved) select(null);
       if (moved && !matching.some(item=>item.ordinal===linked.current?.ordinal)) {
@@ -90,7 +90,7 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
   const row = selected===null ? undefined : selectedRow(page, selected);
   // Why: A filtered page can preview its first number without selecting a different model record.
   const marked = page && row && current && revision === solved && record &&
-    filterKey(page,row,"entity") !== record.id ? undefined : row;
+    tablePlace(page,row) !== record.id ? undefined : row;
   async function choose(item: ResultRow, refreshOf?: Location) {
     const sequence = ++requested.current;
     linked.current = undefined;

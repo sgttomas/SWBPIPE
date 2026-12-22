@@ -40,7 +40,8 @@ export function FieldInput({row, field, options, prefix=""}: {
     {!text && <option value="">Choose…</option>}
     {text && !items.includes(text) && <option disabled>{text}</option>}
     {items.map(value => <option key={value} value={value}>
-      {spec.type === "switch" ? (value === "true" ? "Yes" : "No") : display.has(field) ? value : label(value)}
+      {spec.type === "switch" ? (value === "true" ? "Yes" : "No") : display.has(field) ? value :
+        field==="place" && value==="whole_bend" ? "Whole bend including both ends" : label(value)}
     </option>)}
   </select>;
   if (spec.type === "list" || field === "notes" || text.includes("\n")) return <>

@@ -33,9 +33,14 @@ export function supportState(family:string,entry:ViewReading):StateName|undefine
 export function statesFor(index:GeometryIndex,entries:readonly ViewReading[]) {
   const families=new Map(index.supports.map(site=>[site.id,site.family]));
   const states=new Map<string,StateName>();
+  const seen=new Set<string>();
   for (const entry of entries) {
     const id=entry.row.entity_ref;
-    const name=supportState(families.get(id)!,entry);
+    const family=families.get(id);
+    if (!family) throw Error("Unknown support in state reading at "+id);
+    if (seen.has(id)) throw Error("Ambiguous support state at "+id);
+    seen.add(id);
+    const name=supportState(family,entry);
     if (name) states.set(id,name);
   }
   return states;
