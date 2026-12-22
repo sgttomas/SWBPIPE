@@ -1,4 +1,3 @@
-/** The generated operations compared with hand values. Invented model, ft. */
 import {assert,describe,it,convert,splitPartsModel,props} from "./trial.js";
 import {buildSplitIntoPartsBatch,emptySplitPartsRequest,planSplitIntoParts,type SplitPartsRequest} from "./splitIntoParts.js";
 

@@ -1,5 +1,3 @@
-/** The equal-part split checked against the independent stated formula,
- * including the corrections needed when a later split rounds differently. */
 import {assert,it,node,pipe,splitPartsModel,convert} from "./trial.js";
 import {buildSplitIntoPartsBatch,emptySplitPartsRequest,planSplitIntoParts,type SplitPartsRequest} from "./splitIntoParts.js";
 

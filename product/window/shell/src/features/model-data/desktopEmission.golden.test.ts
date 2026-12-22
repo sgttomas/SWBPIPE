@@ -1,5 +1,3 @@
-// Desktop emission golden for the native model-data operation wire. The
-// earlier document golden stays frozen in its original format.
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {RECORD_FAMILIES, recordIntent, rulePackReference} from "./modelDataIntents.js";

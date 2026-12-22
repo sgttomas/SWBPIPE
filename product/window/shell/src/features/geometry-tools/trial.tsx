@@ -43,7 +43,6 @@ export function reconnectModel() {
   ];
 }
 
-// Exact identities and hand conversions used by these invented UI cases.
 export const convert:Convert = async (value,from,to) => {
   if (from === to) return value;
   if (from === "in" && to === "ft") return value / 12;

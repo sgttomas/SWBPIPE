@@ -27,8 +27,7 @@ function weightInputs(data: FormData, create: boolean) {
   return values;
 }
 
-// IF-02 holds the weight inputs. Derived loads from the evidence preview
-// must never replace those inputs or overwrite a manually entered action.
+// Why: Generated evidence cannot replace weight inputs or an entered action.
 export function selfWeightPlanBatch(data: FormData, position: number, create: boolean): Change[] {
   const target = text(data, "load");
   const values = weightInputs(data, create);

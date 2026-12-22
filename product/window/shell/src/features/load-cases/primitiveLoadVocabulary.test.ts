@@ -65,7 +65,6 @@ describe("primitive load category vocabulary", () => {
     assert.equal(primitiveLoadDefaultUnit(model, "distributed_force", "global_y"),"kN/mm");
     // the moment reads the moment key; it is not composed as kN*mm.
     assert.equal(primitiveLoadDefaultUnit(model, "concentrated_moment", "rotation_z"),"kN*m");
-    // Preserve the actual declared spelling.
     assert.equal(primitiveLoadDefaultUnit(model, "thermal", "global_z"),"C");
     assert.equal(primitiveLoadDefaultUnit(model, "imposed_displacement", "UZ"),"mm");
     assert.equal(primitiveLoadDefaultUnit(model, "imposed_displacement", "RX"),"rad");

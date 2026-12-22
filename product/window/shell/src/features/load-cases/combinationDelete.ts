@@ -1,5 +1,4 @@
-// IF-08 takes a stable target and IF-22 guards the expected revision.
-// Neither the rounded factor nor a browser-generated before-image is sent.
+// Why: Stable term identities avoid comparing rounded factors on removal.
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
 

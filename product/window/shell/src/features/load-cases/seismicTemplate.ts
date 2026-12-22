@@ -1,6 +1,4 @@
-// The three-axis static seismic template starts from four user-chosen
-// complete states. It creates three algebraic differences and one unsigned
-// combination. Nothing here creates loads or supplies gravity or factors.
+// Why: Differences need complete states and explicit factors before combining the three axes.
 import type {TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
 import {createCombinationIntent, buildCreateCombinationTermIntent, parseFiniteFactor, termId} from "./combinationAuthoring.js";

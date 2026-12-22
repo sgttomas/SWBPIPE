@@ -1,7 +1,4 @@
-/* draft helpers for per-member and
- * per-case lists. Each returns a new draft for the person to review; nothing here
- * applies or prefills a value the person did not enter. The draft is
- * still submitted whole, as one native edit, through the existing editors. */
+// Why: A fill changes only the draft until the person commits all chosen changes together.
 import { clone, type DraftRecord } from "./loadStateAuthoring.js";
 import { decimal } from "@swbpipe/tables";
 

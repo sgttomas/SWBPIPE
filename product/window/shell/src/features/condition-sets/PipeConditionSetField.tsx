@@ -1,4 +1,3 @@
-// Assign or clear through assign_condition_set. No set is suggested or prefilled.
 import {label} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input} from "../entry/controls.js";

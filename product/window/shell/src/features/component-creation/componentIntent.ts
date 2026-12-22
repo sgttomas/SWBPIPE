@@ -40,9 +40,6 @@ export type ComponentDraft = {
   centerOfGravityY: string;
   centerOfGravityZ: string;
   stiffnessBehaviorReference: string;
-  /** W-15: the optional DEC-045 stiffness scale (dimensionless) with its
-   * source reference. Empty means
-   * not entered; nothing is defaulted. */
   rigidStiffnessScale: string;
   rigidScaleSourceReference: string;
 
@@ -208,8 +205,7 @@ function components(prefix:string, text:string, unit:string) {
   return Object.fromEntries(xyz.map((axis,index) => [prefix+"_"+axis,q(parts[index],unit)]));
 }
 
-/** The frames and any rods must exist before the joint references them.
- * They are created together with the connector in one native edit. */
+// Why: A joint can only reference frames and rods already created in its edit.
 function objectiveConnector(draft: ComponentDraft, records: readonly TableRow[], changes:Change[]) {
   const span = records.find(row => row.kind === "pipe" && row.id === draft.primaryPipeRef);
   if (!span) throw new Error("Choose a pipe to replace.");

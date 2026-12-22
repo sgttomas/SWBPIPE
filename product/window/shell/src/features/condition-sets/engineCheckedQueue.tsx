@@ -1,4 +1,3 @@
-// The native checker returns the diagnosis. Display it without reclassifying it.
 export type OperationOutcomeDiagnostic = {
   id?: string;
   severity: string;

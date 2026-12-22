@@ -151,7 +151,6 @@ export function PressureAuthoringPanel(props:EntryProps) {
   const [caseId,setCase] = useState("");
   const loadCase = cases.find(row => row.id === caseId);
   const open = pressureOpenItems(project,records);
-  const selected = records.find(row => row.id === props.selected?.id);
   return <section aria-label="Pressure profile">
     <h3>Pressure profile</h3>
     <span id={inventory}>Pressure inventory</span>{" "}<output aria-labelledby={inventory}>{[
@@ -160,7 +159,6 @@ export function PressureAuthoringPanel(props:EntryProps) {
       "Ends · "+records.filter(row => row.kind === "end").length,
     ].join(" / ")}</output>
     <Current row={project} fields={["pressure_treatment","shear_model"]}/>
-    {selected && <Current row={selected}/>}
     <p>{pressureProfileLine(project) ?? "Pressure treatment not selected."}</p>
     <p>{pressureRegionsCountLine(project,records)}</p>
     {open.length > 0 && <ul>{open.map(item => <li key={item.kind+"-"+item.id}>{item.text}</li>)}</ul>}
@@ -200,7 +198,7 @@ export function PressureRegionsEditor({loadCase,records}:{loadCase:TableRow;reco
     <p data-testid="pressure-regions-fact">{pressureRegionsFact(loadCase)}</p>
     <p>{PRESSURE_REGION_DEFINITION}</p>
     <Current row={loadCase} fields={["pressure_regions","pressure_condition"]}/>
-    {ids.map(id => <Current key={id} row={regions.find(row => row.id === id)}/>)}
+    {ids.filter(id => id !== edit).map(id => <Current key={id} row={regions.find(row => row.id === id)}/>)}
     <Commit label="Use existing pressure regions" build={data => {
       const next = text(data,"pressure_regions").split("\n").map(id => id.trim());
       if (next.some(id => !regions.some(row => row.id === id))) throw Error("Choose an existing region for each line.");

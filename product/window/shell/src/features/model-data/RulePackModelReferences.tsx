@@ -1,6 +1,4 @@
 import {useId} from "react";
-// A reference carries the stored pack's identity and stamped checksum.
-// It never makes a check pass.
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
 import {RECORD_FAMILIES, REDISTRIBUTION_STATUSES, recordIntent, rulePackReference} from "./modelDataIntents.js";

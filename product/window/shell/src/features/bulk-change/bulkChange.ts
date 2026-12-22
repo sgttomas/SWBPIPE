@@ -1,7 +1,3 @@
-// B2 (DEL-07-02 Design `bulk-change.md`): bulk change and replace over a selection. A plan
-// reads the selection in the change's own family and sorts every entity it reaches into
-// affected, unchanged, not matched and refused. The batch holds one existing operation per
-// affected entity. References and origins stay with the native records.
 import type {SelectionKey as EntityRef} from "@swbpipe/app";
 import {routes, type TableRow} from "@swbpipe/tables";
 import type {EntryProps, Change} from "../entry/types.js";
@@ -29,7 +25,7 @@ export type BulkChangeRequest =
   | { kind: "support-remove"; family: string }
   | { kind: "bend-radius"; value: string; unit: string }
   | { kind: "tag"; tag: string }
-  /** Clearing removes only the assignment of this condition to each selected pipe. */
+  // Why: Clearing one assignment must preserve the other conditions on that pipe.
   | { kind: "condition-set"; setId: string; clear?: boolean };
 export type BulkChangeKind = BulkChangeRequest["kind"];
 

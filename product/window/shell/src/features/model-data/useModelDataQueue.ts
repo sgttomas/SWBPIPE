@@ -1,5 +1,3 @@
-// Direct edits use Commit. Only the read-only diagnostic request needs a
-// local outcome, and a late response belongs to its original revision.
 import {useEffect, useRef, useState} from "react";
 import type {EntryProps} from "../entry/types.js";
 import {modelDocumentDiagnostics} from "./documentDiagnostics.js";

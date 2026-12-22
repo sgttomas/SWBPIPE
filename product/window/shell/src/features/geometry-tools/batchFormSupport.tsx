@@ -31,7 +31,6 @@ export function field(row: TableRow, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-// Split and copy carry existing origins. Apply only additional labels and notes the person supplied.
 export function describeIdentity(changes: Change[], record: "node" | "pipe",
   {id, label, provenance}: {id: string; label: string; provenance: string}) {
   if (provenance && !label.trim()) throw Error("Enter a label to attach its source note.");

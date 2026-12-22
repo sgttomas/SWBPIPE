@@ -1,5 +1,3 @@
-// Operating minus sustained is a two-case algebraic sum (PRD REQ-018).
-// No case contents, support choices or code classification are inferred.
 import {exactInteger} from "@swbpipe/tables";
 import type {TermDraft} from "./combinationAuthoring.js";
 

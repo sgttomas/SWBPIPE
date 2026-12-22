@@ -31,7 +31,7 @@ export async function reconnectOperationExample({records,read}: EntryProps) {
       await read("check_changes", {changes});
       return `Example only · Move the ${candidate.end} end of ${candidate.pipe} to ${candidate.target}.`;
     } catch {
-      // A blocked attachment can rule out just this candidate.
+      // Why: A blocked attachment rules out this candidate but other pipes may still be eligible.
     }
   }
   return `No verified reconnect example among ${candidates.length} candidates.`;

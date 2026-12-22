@@ -83,9 +83,8 @@ export function SupportConfigurationForm(props: EntryProps) {
   const supports = props.records.filter(row => row.kind === "support");
   const [id,setId] = useState("");
   const support = supports.find(row => row.id === id);
-  const selected = support ?? supports.find(row => row.id === props.selected?.id);
   const perCase = props.records.filter(row => row.kind === "support_choice"
-    && row.fields.support?.entered?.value === selected?.id && selected);
+    && support && row.fields.support?.entered?.value === support.id);
   return <section id="rich-support-form" tabIndex={-1} aria-label="Support configuration">
     <h3>Support configuration</h3>
     <span id={inventory}>Support count</span>{" "}<output aria-labelledby={inventory}>{supports.length}</output>
@@ -96,7 +95,7 @@ export function SupportConfigurationForm(props: EntryProps) {
         {supports.map(row => <option key={row.id}>{row.id}</option>)}
       </select>
     </label>
-    <Current row={selected}/>
+    <Current row={support}/>
     {perCase.length > 0 && <section aria-label="Support choices by case">
       <h4>Per-case participation</h4>
       {perCase.map(row => <Current key={row.id} row={row}/>)}

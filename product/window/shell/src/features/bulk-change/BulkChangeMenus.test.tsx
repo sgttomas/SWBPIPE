@@ -1,4 +1,3 @@
-// The model browser, engineering table and viewport share the IF-22 selection.
 import {assert,it,trial,enter,click,screen,props} from "../geometry-tools/trial.js";
 import {BulkChangePanel} from "./BulkChangePanel.js";
 

@@ -1,6 +1,3 @@
-/** B5 (DEL-07-01 Design `split-and-slope-entry.md` §3): the length-and-direction, angle and
- * "1 in n" slope conversions, checked against independent hand values. The unit conversion is
- * supplied separately from the arithmetic. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { convert } from "./trial.js";

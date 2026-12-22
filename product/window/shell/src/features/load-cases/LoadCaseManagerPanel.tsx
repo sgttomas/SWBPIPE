@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {label, rowName, routes, type TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
 import type {Change, Entry, EntryProps} from "../entry/types.js";
-import {LoadReferenceStateInputs, SupportStates} from "./LoadReferenceStateInputs.js";
+import {LoadReferenceStateInputs, CaseSupportChoices} from "./LoadReferenceStateInputs.js";
 import {HydrostaticTestControl, describeTestCondition} from "./HydrostaticTestControl.js";
 import {OPERATING_DIFFERENCE_SOLVE_NOTE, OPERATING_DIFFERENCE_TEMPLATE_LABEL, differenceTerms} from "./operatingDifferenceTemplate.js";
 import {
@@ -255,7 +255,7 @@ function CaseEditor({row,...props}:EntryProps & {row:TableRow}) {
       {id:"loads",title:"Loads",summary:plural(members.length,"load","loads"),hasContent:!!members.length,
         render:()=>members.map(load=><article key={load.id}><b>{rowName(load)}</b><Current row={load}/></article>)},
       {id:"hydrostatic",title:"Test condition",render:()=><HydrostaticTestControl {...props} loadCase={row}/>},
-      {id:"supports",title:"Support behaviour",render:()=><SupportStates {...props} loadCase={row}/>},
+      {id:"supports",title:"Support behaviour",render:()=><CaseSupportChoices {...props} loadCase={row}/>},
       {id:"inputs",title:"Separate inputs",summary:describeTestCondition(row.fields.hydrostatic?.entered?.value),
         hasContent:row.fields.hydrostatic?.entered?.value===true,
         render:()=><LoadReferenceStateInputs {...props} loadCase={row}/>}

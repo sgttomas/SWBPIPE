@@ -1,5 +1,3 @@
-// One native operation creates the combination. Each signed term follows in
-// the same atomic edit. No factors are supplied implicitly.
 import {decimal, type TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
 import {numeric} from "../entry/controls.js";

@@ -1,19 +1,4 @@
-// B5 (DEL-07-01 Design `split-and-slope-entry.md` §2): split one pipe into N equal parts in one
-// atomic group of existing operations. Nothing here writes the model.
-//
-// Operations, for k = 1 … N−1 in order:
-//   - `split_pipe_run` on the piece that still ends at the original end B (k = 1: the source
-//     pipe), at fraction g_k = 1 / (N − k + 1). The applier places its node at
-//     S_k = n_{k−1} + (B − n_{k−1}) · g_k (split.rs `join`).
-//   - `set_field` Node `x|y|z` on the new node, for each component where S_k is not
-//     bit-identical to the stated position P_k (the inspector's node position edit).
-// The stated position is, per component, in binary64 with round to nearest:
-//   P_k = A + (B − A) · (k / N)
-// which is exactly what one existing split of the original pipe at fraction k / N would store.
-// −0 becomes +0. Node k is never computed from node k−1, so rounding does not accumulate.
-//
-// Native validation owns the record shape, frame and attachment checks. Keep only
-// the planned coordinates and operation arguments here, never a simulation of the model.
+// Why: Each node must match one split at k/N on the original pipe, even after intermediate rounding.
 import {exactInteger, type TableRow} from "@swbpipe/tables";
 import type {Change} from "../entry/types.js";
 import {describeIdentity, field, type Records} from "./batchFormSupport.js";

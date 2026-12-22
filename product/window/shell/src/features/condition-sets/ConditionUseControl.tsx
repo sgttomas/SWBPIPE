@@ -1,5 +1,4 @@
-// The load manager's Conditions control for one case. Each selection
-// changes only the named field. A blank mark means leave it unchanged.
+// Why: An unanswered control must leave the stored case setting and its origin alone.
 import {useEffect, useState} from "react";
 import {shown} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";

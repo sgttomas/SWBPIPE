@@ -1,5 +1,4 @@
 import {useId} from "react";
-// The model tree's Condition sets. Every value is entered with its unit.
 import type {TableRow} from "@swbpipe/tables";
 import {Commit, Current, Input} from "../entry/controls.js";
 import type {Entry, EntryProps} from "../entry/types.js";

@@ -1,10 +1,6 @@
 import type { Change } from "../entry/types.js";
 
-/** The operation kinds applied only after a clean preview of their exact batch on
- * the current model: a reconnect (W-10, DEL-16-06 Design `pipe-reconnect.md` §3),
- * whose pipe takes a new chord, and a bend insertion (O6, DEL-07-02 Design
- * `run-sheet-entry.md` §3.5), which moves the corner to tangent points the user
- * did not type. */
+// Why: A reconnect changes the chord and a corner moves tangent points the person did not enter.
 const PREVIEW_OPERATION_KINDS: ReadonlySet<string> = new Set(["reconnect_pipe_run", "insert_bend_at_corner"]);
 /** The one preview predicate, used by the batch gate and the single-intent apply path. */
 export function operationRequiresPreview(changeKind: unknown): boolean {

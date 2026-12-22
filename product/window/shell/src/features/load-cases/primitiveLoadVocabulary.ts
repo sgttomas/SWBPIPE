@@ -1,7 +1,5 @@
 import { fieldType, type TableRow } from "@swbpipe/tables";
 
-// The selected component determines the target and unit family. A project unit
-// is an offer in that family, never the value of an untouched form.
 export type PrimitiveLoadCategory =
   | "concentrated_force"
   | "distributed_force"

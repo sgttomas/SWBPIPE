@@ -33,7 +33,7 @@ export function GeometryToolsPanel(props: EntryProps) {
   const reconnectSource = draft.action === "reconnect" && draft.pipeRefs.length === 1
     ? pipes.find(pipe => pipe.id === draft.pipeRefs[0]) : undefined;
   const orphan = orphanCleanupNode(records, draft);
-  // The end that stays is the start of the length-and-direction entry for the new point.
+  // Why: The unchanged end is the origin for the new point.
   const fixedEndId = reconnectSource && draft.reconnectEnd
     ? field(reconnectSource,draft.reconnectEnd === "to" ? "from_node" : "to_node") : null;
   const fixedEnd = nodes.find(node => node.id === fixedEndId);

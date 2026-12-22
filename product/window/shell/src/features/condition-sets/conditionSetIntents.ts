@@ -1,6 +1,3 @@
-// Every edit is one operation. IF-02 represents an operating condition by
-// identity, with each member's values on its own assignment. Unedited
-// members and their sources stay on the native side.
 import type {TableRow} from "@swbpipe/tables";
 import {quantity, text} from "../entry/controls.js";
 import type {Change} from "../entry/types.js";
@@ -37,7 +34,7 @@ export function pipesUsingSet(records: readonly TableRow[], id: string) {
     .map(row => String(row.fields.element?.entered?.value));
 }
 
-// A half-entered quantity must never become an implicit removal or default.
+// Why: A half-entered quantity must never remove a stored value.
 export function assignmentValues(data: FormData): Values {
   const values: Values = {};
   for (const field of ["temperature", "pressure", "contents_density"]) {

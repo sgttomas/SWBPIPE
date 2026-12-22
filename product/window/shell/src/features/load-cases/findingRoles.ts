@@ -14,8 +14,6 @@ export type RoleRow = Readonly<{ code: string; shapes: readonly Shape[] }>;
 
 const CONDITION_MEMBERS = ["contents_density", "temperature", "added_weight", "wind_exposure"] as const;
 
-// Historical shape references H, O, R are hydrostatic.rs, operating_conditions.rs
-// and operating_conditions/resolution.rs respectively. Unknown shapes stay unclassified.
 export const FINDING_ROLES: Readonly<Record<string, RoleRow>> = Object.freeze(Object.fromEntries(([
   ["LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", [{ roles: ["case"], source: "H:321-323" }]],
   ["LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED", [{ roles: ["case", { member: ["pressure_regions"] }], source: "H:342-344" }]],

@@ -1,7 +1,6 @@
 import { assert, test, screen, within, formTrial, tick, enter, input } from "./formTrial.js";
 import supports from "./SupportConfigurationForm.js";
 
-/** The named controls inside a group, in document (and so Tab) order. */
 const controlNames = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLElement>('input[aria-label], select[aria-label], button[aria-label]')).map(control => control.getAttribute("aria-label"));
 const quantity = (name: string) => [name, name+" unit"];

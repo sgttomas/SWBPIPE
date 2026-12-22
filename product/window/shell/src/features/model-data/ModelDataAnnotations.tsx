@@ -1,5 +1,3 @@
-// Tags and notes follow the family's operation. Each source note belongs
-// to one entered field, independent of its current value and authorship.
 import {useState} from "react";
 import {routes, type TableRow} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";

@@ -42,3 +42,7 @@
 .entry-preview b { display: block; margin-top: var(--space-3); }
 .entry-caption { display: block; color: var(--text-secondary); }
 .stale-preview { color: var(--issue-blocking); font-weight: var(--type-weight-semibold); }
+.native-entry { grid-template-columns: minmax(0, 1fr); }
+.native-entry output { display: block; }
+.entry-field > label + label { flex: 0 1 42%; min-width: 0; }
+.native-entry :is(input,select,button,textarea) { scroll-margin-block: var(--space-3); }

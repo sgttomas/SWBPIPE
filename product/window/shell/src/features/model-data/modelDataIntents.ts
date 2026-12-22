@@ -1,5 +1,3 @@
-// Structured operations for the model-data slots. IF-08 writes a patch
-// against a revision, so no draft needs to copy a stored record.
 import {routes, type TableRow} from "@swbpipe/tables";
 import type {Change, EntryProps} from "../entry/types.js";
 

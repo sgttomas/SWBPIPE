@@ -1,5 +1,4 @@
-// A value not supported by the controls is shown as stored. Never interpret a
-// missing choice as No, or a malformed record as an empty choice.
+// Why: An absent choice and a negative answer have different meanings.
 export type Stored<T> =
   | Readonly<{ state: "absent" }>
   | Readonly<{ state: "form"; value: T }>

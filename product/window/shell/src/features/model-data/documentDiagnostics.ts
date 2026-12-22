@@ -1,5 +1,3 @@
-// Use the native validator against the document returned for this exact
-// revision. Never save, normalize or update the document in the window.
 import {encode} from "../entry/encoding.js";
 import type {EntryProps} from "../entry/types.js";
 import type {OperationOutcomeDiagnostic} from "../condition-sets/engineCheckedQueue.js";

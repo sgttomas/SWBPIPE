@@ -1,5 +1,3 @@
-// B2 (DEL-07-02 Design `bulk-change.md`): the Bulk change panel. It previews the plan for the
-// current selection and applies it as one undoable change.
 import { useMemo, useState } from "react";
 import { Commit, Current, Input } from "../entry/controls.js";
 import type { Entry, EntryProps } from "../entry/types.js";

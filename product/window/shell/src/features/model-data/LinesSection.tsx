@@ -1,5 +1,3 @@
-// The Lines section. Group existing elements, rename or remove a line.
-// Every commit names the native identity, never the label.
 import {useId, useState} from "react";
 import {rowName, type TableRow} from "@swbpipe/tables";
 import type {EntryProps, Entry} from "../entry/types.js";

@@ -1,4 +1,3 @@
-// IF-02 stores each term separately. A missing factor stays visible as absent.
 import {shown, type TableRow} from "@swbpipe/tables";
 
 export type Combination = TableRow;

@@ -1,4 +1,3 @@
-// The combination editor’s operand rules on invented native records.
 import {describe,it} from "node:test";
 import assert from "node:assert/strict";
 import {combinationOperandRefusal, moveTerm, resolveReference, termPayload, termsDraftProblem} from "./combinationAuthoring.js";

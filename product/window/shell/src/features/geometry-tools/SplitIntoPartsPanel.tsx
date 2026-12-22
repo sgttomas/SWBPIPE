@@ -1,4 +1,3 @@
-// Split into equal parts. A stale plan cannot be used on a different request or revision.
 import { useEffect, useMemo, useState } from "react";
 import type { EntryProps } from "../entry/types.js";
 import { Commit, Current } from "../entry/controls.js";

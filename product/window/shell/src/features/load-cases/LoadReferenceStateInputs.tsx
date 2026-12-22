@@ -1,5 +1,3 @@
-// The native model keeps a test input with its case and element. Drafts contain
-// only the fields a person is entering. The stored rows stay in the native view.
 import {useState} from "react";
 import {rowName, type TableRow} from "@swbpipe/tables";
 import type {Change, EntryProps} from "../entry/types.js";
@@ -137,7 +135,7 @@ function ParticipationFields({suffix}: {suffix:string}) {
   </>;
 }
 
-export function SupportStates({records,loadCase,offered}: Props) {
+export function CaseSupportChoices({records,loadCase,offered}: Props) {
   const choices=records.filter(row=>row.kind==="support_choice" && row.fields.case?.entered?.value===loadCase.id);
   const supports=records.filter(row=>row.kind==="support" && !choices.some(c=>c.fields.support?.entered?.value===row.id));
   return <section aria-label="Case support choices">

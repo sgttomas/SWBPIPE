@@ -1,5 +1,3 @@
-/** Invented L line. The form previews and commits an identical native corner operation.
- * No pressure standing or earlier result policy is carried into the window. */
 import {assert,it,trial,props,pipe,node,enter,click,input,screen} from "../geometry-tools/trial.js";
 import {BendAuthoringForms} from "./BendAuthoringForms.js";
 

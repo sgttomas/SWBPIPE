@@ -38,12 +38,12 @@ function TextInput({label,testId,value,onChange}:Parameters<TextInput>[0]) {
     onChange={event => onChange(event.target.value)}/></label>;
 }
 
-export function ComponentForm({records,selected,project}:EntryProps) {
+export function ComponentForm({records,project}:EntryProps) {
   const [draft,setDraft] = useState<ComponentDraft>();
   const inventory = useId();
   const components = records.filter(row => creatableComponentKinds.some(kind => kind === row.kind));
   const [shown,setShown] = useState("");
-  const current = components.find(row => row.id === (shown || selected?.id));
+  const current = components.find(row => row.id === shown);
   const nodes = records.filter(row => row.kind === "node").map(row => row.id);
   const update = (key:keyof ComponentDraft, value:string) => {
     setDraft(before => before && {...before,[key]:value});
@@ -65,7 +65,7 @@ export function ComponentForm({records,selected,project}:EntryProps) {
     <span id={inventory}>Component count</span>{" "}<output aria-labelledby={inventory}>{components.length}</output>
     {components.length > 0 && <label>Inspect component
       <select aria-label="Inspect component" value={shown} onChange={event => setShown(event.target.value)}>
-        <option value="">Follow selection</option>
+        <option value="">Choose…</option>
         {components.map(row => <option key={row.id}>{row.id}</option>)}
       </select>
     </label>}

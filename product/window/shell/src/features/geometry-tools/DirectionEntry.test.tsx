@@ -1,4 +1,3 @@
-/** The displayed coordinates are the ones the form takes and the create_node operation emits. */
 import {assert,describe,it,enter,trial,screen,input,fireEvent,click,waitFor,within,convert} from "./trial.js";
 import {computeDirectionEnd,emptyDirectionDraft,type DirectionDraft} from "./directionArithmetic.js";
 const P = "Reconnect point";
