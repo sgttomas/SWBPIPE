@@ -101,12 +101,18 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
   field: string; route: Route; cancel: () => void;
 }) {
   const [failure,setFailure] = useState<string>();
+  const id = useId();
+  const [refused,setRefused] = useState(false);
   async function commit(build: () => string) {
+    let sent = false;
     setFailure(undefined);
     try {
-      await send(route.command,build());
+      const args = build();
+      sent = true;
+      await send(route.command,args);
       cancel();
     } catch (reason) {
+      setRefused(sent);
       setFailure(String(reason));
     }
   }
@@ -129,7 +135,15 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
         {route.action === "modify" && row.fields[field]?.entered &&
           <button type="button" onClick={() => void commit(() => clearField(row,field,route))}>Clear</button>}
       </div>
-      {failure && <div role="alert">{failure}</div>}
+      {failure && <div role="alert">
+        {refused && <>
+          <span id={id}>Property edit</span>{" "}<output aria-labelledby={id}>Refused</output>
+          <div><span id={id+"-stored"}>Stored {label(field)}</span>{" "}
+            <output aria-labelledby={id+"-stored"}>{row.fields[field]?.entered ?
+              shown(row.fields[field].entered.value) : "Not entered"}</output></div>
+        </>}
+        {failure}
+      </div>}
     </fieldset>
   </form>;
 }

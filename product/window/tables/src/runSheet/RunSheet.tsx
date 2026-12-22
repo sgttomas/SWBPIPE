@@ -264,7 +264,9 @@ export function RunSheet(props: RunSheetProps) {
       setNumbering(false);
     }
   }}>
-    {store.problem && <p role="alert" className="issue">{store.problem}</p>}
+    {store.problem && <p role="alert" className="issue">
+      {store.refused && <Reading label="Layout entry" text="Refused"/>} {store.problem}
+    </p>}
     {draft && <RowEditor store={store}/>}
     {!draft && <>
       {numbering ? <Numbering store={store} close={()=>setNumbering(false)}/> : <div className="sheet-actions">

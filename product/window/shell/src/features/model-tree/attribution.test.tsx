@@ -54,6 +54,8 @@ test("a refusal shows the stored value beside a draft, stale notes retire and an
   t.actions.apply=()=>{throw Error("Refused");};
   await edit("X","4","ft");
   assert.equal(input("X").value,"4");
+  assert.equal(saved("Property edit"),"Refused");
+  assert.equal(saved("Stored X"),"2 in");
   assert.equal(document.querySelector('[data-field="x"] .record-value')!.textContent,"2 in");
   click("Cancel");
   click("Add source note for X");
