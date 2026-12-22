@@ -106,13 +106,14 @@ export function ModelSettingsSection({project,records}: EntryProps) {
       {exactDocument ? <p>Change the shear model with the pressure profile under Pressure and elasticity.</p> : <>
         <p className="model-data-note" data-testid="model-settings-shear-model-note">{SHEAR_MODEL_NOTE}</p>
         <Commit label="Set shear model" build={data => setShearModelIntent(project,text(data,"model-settings-shear-model"))}>
-          <div role="radiogroup" aria-label={SHEAR_MODEL_LABEL} className="model-settings-choices">
-            {SHEAR_MODEL_CHOICES.map(choice => <label key={choice.value}>
-              <input type="radio" name="model-settings-shear-model" value={choice.value} required
-                data-testid={"model-settings-shear-model-"+choice.value}/>
-              <span>{choice.label}</span>
-            </label>)}
-          </div>
+          <label>Beam theory
+            <select aria-label={SHEAR_MODEL_LABEL} name="model-settings-shear-model" defaultValue="" required>
+              <option value="">Choose…</option>
+              {SHEAR_MODEL_CHOICES.map(choice => <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>)}
+            </select>
+          </label>
         </Commit>
         {authoredShear && <Commit label="Clear shear model" build={() => clearShearModelIntent(project)}/>}
       </>}

@@ -30,6 +30,10 @@ fn explicit_choices_survive_the_window_boundary_and_each_undo() {
             .clone()
     };
     let original = read("leg");
+    assert_eq!(read("wind")["profile"]["entered"]["value"], "altitude");
+    let elevation = &read("altitude")["datum_elevation"]["entered"]["value"];
+    assert_eq!(elevation["value"].as_f64(), Some(5.0));
+    assert_eq!(elevation["unit"], "ft");
     assert!(original.get("bare_basis").is_none());
     for up in ["+X", "-X", "+Y", "-Y", "+Z", "-Z"] {
         let reply = enter(
@@ -37,7 +41,10 @@ fn explicit_choices_survive_the_window_boundary_and_each_undo() {
             "set_model_setting",
             json!({"target":"study","values":{"up":up}}),
         );
-        assert_eq!(reply["changes"][0]["affected_loads"], json!(["dead"]));
+        assert_eq!(
+            reply["changes"][0]["affected_loads"],
+            json!(["dead", "wind"])
+        );
         let after = s.current().1;
         assert_eq!(after.records().project.text("up"), Some(up));
         assert_eq!(after.records().records, model.records().records);

@@ -16,6 +16,7 @@ function TextField({label,value,choices,onChange}:{
 
 export function BoundaryAuthoringPanel({records}: EntryProps) {
   const inventory = useId();
+  const [showMembers, setShowMembers] = useState(false);
   const [draft, setDraft] = useState(emptyBoundaryDraft);
   const set = <K extends keyof BoundaryDraft>(key: K, value: BoundaryDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
   const members = records.filter(row => row.kind === "support" && /:(rigid|spring:[UR][XYZ])$/.test(row.id));
@@ -65,11 +66,13 @@ export function BoundaryAuthoringPanel({records}: EntryProps) {
     {invalid && <p id="boundary-draft-reason" role="status">{invalid}</p>}
     <button type="button" onClick={() => setDraft(emptyBoundaryDraft())}>Clear / cancel boundary draft</button>
     </Commit>
-    <details>
-      <summary>Supports with boundary member IDs ({members.length})</summary>
+    <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>
+      Supports with boundary member IDs ({members.length})
+    </button>
+    {showMembers && <>
       <p>Equipment and nozzle references are recorded in support notes. Deletion may leave a partial group.</p>
       {members.map(member => <Current key={member.id} row={member}/>)}
-    </details>
+    </>}
   </section>;
 }
 

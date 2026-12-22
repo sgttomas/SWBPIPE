@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Commit, Current, Input } from "../entry/controls.js";
 import type { Entry, EntryProps } from "../entry/types.js";
 import { TEMPERATURE, PRESSURE, DENSITY } from "../condition-sets/conditionSetIntents.js";
@@ -73,7 +73,8 @@ export function BulkChangePanel(props: EntryProps) {
       {scope.map(row => <details key={row.id} open>
         <summary>{row.kind} · {row.id}</summary>
         <button type="button" onClick={() => setIds(ids.filter(id => id !== row.id))}>Remove {row.id} from selection</button>
-        <Current row={row}/>
+        <Current row={row} fields={row.kind === "bend" && !row.fields.radius
+          ? [...Object.keys(row.fields), "radius"] : undefined}/>
       </details>)}
       <p data-testid="bulk-change-scope">{scope.length} selected {scope.length === 1 ? "entity" : "entities"}.</p>
       <label>Change
@@ -187,11 +188,15 @@ export function BulkChangePanel(props: EntryProps) {
 }
 
 function ReasonList({ title, testId, entries }: { title: string; testId: string; entries: readonly ReasonEntry[] }) {
+  const id = useId();
   if (!entries.length) return null;
   return (
     <details data-testid={testId} open={title === "Refused"}>
       <summary>{title}: {entries.length}</summary>
-      <ul>{entries.map((entry) => <li key={`${entry.ref.kind}:${entry.ref.id}`}><code>{entry.ref.id}</code>: {entry.reason}</li>)}</ul>
+      <ul>{entries.map((entry,index) => <li key={`${entry.ref.kind}:${entry.ref.id}`}>
+        <code id={id+index}>{title} · {entry.ref.id}</code>
+        <output aria-labelledby={id+index}>{entry.reason}</output>
+      </li>)}</ul>
     </details>
   );
 }

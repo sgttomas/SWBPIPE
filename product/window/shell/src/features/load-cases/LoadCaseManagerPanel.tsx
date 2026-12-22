@@ -257,7 +257,8 @@ function CaseEditor({row,...props}:EntryProps & {row:TableRow}) {
       {id:"hydrostatic",title:"Test condition",render:()=><HydrostaticTestControl {...props} loadCase={row}/>},
       {id:"supports",title:"Support behaviour",render:()=><CaseSupportChoices {...props} loadCase={row}/>},
       {id:"inputs",title:"Separate inputs",summary:describeTestCondition(row.fields.hydrostatic?.entered?.value),
-        hasContent:row.fields.hydrostatic?.entered?.value===true,
+        hasContent:row.fields.hydrostatic?.entered?.value===true ||
+          props.records.some(input=>input.kind==="test_values" && input.fields.case?.entered?.value===row.id),
         render:()=><LoadReferenceStateInputs {...props} loadCase={row}/>}
     ]}/>
     <Commit label="Delete case" build={()=>({operation:"delete_load_case",arguments:{target:row.id}})}>

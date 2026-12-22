@@ -39,3 +39,23 @@ it("refuses the entire group if a support carries data replacement could discard
   assert.equal(calls.length,0);
   assert.match(screen.getByTestId("bulk-change-refused").textContent!,/spring_stiffness/);
 });
+
+it("identifies a realized bend and blocks a partial radius edit on the other bends",async () => {
+  const bends = [row("bend","first",{radius:{value:12,unit:"in"}}),
+    row("bend","second",{radius:{value:1,unit:"ft"}}),
+    row("bend","fixed",{flexibility_in_plane:{value:1.4,unit:"1"}})];
+  const {calls} = trial(BulkChangePanel,props(bends));
+  for (const bend of bends) enter("Add target",bend.id);
+  enter("Change","bend-radius");
+  enter("Bend radius value","304.8");
+  enter("Bend radius unit","mm");
+  await click("Apply bulk change");
+  assert.equal(calls.length,0);
+  assert.match(screen.getByLabelText("Refused · fixed").textContent!,/realized bend/);
+  await click("Remove fixed from selection");
+  await click("Apply bulk change");
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].changes.map(change => change.arguments),["first","second"].map(target => ({
+    target,record:"bend",values:{radius:{value:304.8,unit:"mm"}},
+  })));
+});
