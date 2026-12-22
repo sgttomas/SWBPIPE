@@ -244,7 +244,9 @@ needs:
     when: Repeating VER-017 after the shared selection is wired
     condition: >-
       Use IF-22 keys from the actual layout and results tables through
-      the shell in place of the phase 2 stand-in.
+      the shell in place of the phase 2 stand-in. Check the chosen place
+      and the displayed reading at its station and in its selected units.
+      Verify the highlight against the same camera without selection.
   - from: DEL-06-01
     gating: false
     when: Repeating VER-017 with stored solves

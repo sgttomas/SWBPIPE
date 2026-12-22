@@ -5,6 +5,13 @@ code_paths:
   - product/window/tables/**
   - product/checks/real-window/steps/DEL-10-04/**
   - product/app/tests/fixtures/retained-fields.json
+  - product/checks/shell_history.py
+  - product/checks/shell_extensions.py
+  - product/checks/view_sample.py
+  - product/window/view3d/src/View.tsx
+  - product/window/view3d/src/PipeViewport.tsx
+  - product/window/view3d/src/resultView.ts
+  - product/window/view3d/src/display.ts
 needs:
   - from: DEL-10-06
     condition: >-
@@ -55,7 +62,9 @@ needs:
       a kept attribute held with a line, a component or a support, written
       and read back byte for byte, its field marked kept and unchangeable,
       with test records carrying kept attributes built with no importer
-      (DEL-05-01: AC-002, AC-016). The table that lists the model by kind
+      (DEL-05-01: AC-002, AC-016). The shared IF-02 model in
+      `product/app/tests/fixtures/retained-fields.json` supplies the
+      line, pipe, valve and support to both callers. The table by kind
       lists every kind the definition holds, and shows and serves each kept
       attribute exactly as the record holds it (this piece's REQ-003,
       REQ-007, AC-003, AC-007, VER-004, VER-008).

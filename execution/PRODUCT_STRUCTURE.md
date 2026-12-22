@@ -277,7 +277,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-25 | MOD-21 | process and trust boundary | The tool endpoint a harness, or a scripted client, calls | Reaches only what the person has open; makes no file; every change recorded as the assistant's, for its request | DEL-11-01 | free | accepted |
 | IF-26 | MOD-22 | network and trust boundary | The connection to the provider, with the key added | Nothing leaves the machine except to the chosen provider; the key never reaches the harness | DEL-11-02 | free | accepted |
 | IF-27 | MOD-22 | process and trust boundary | The limits on a harness (sandbox profile) | No shell, no file access of its own, no network but the provider | DEL-11-02 | free | accepted |
-| IF-28 | MOD-25 | extension point | Adding a panel to the window and reporting the outcome of a menu command | A new panel needs no change to the shell. The shell supplies the current revision and, when requested, the identity of the selected solve. A progress update must not silently switch that selection or make an earlier solve current. One panel may report the native reply for a menu command that takes no arguments. The shell sends the selected command once through IF-29 and keeps feedback with its session. Solve and argument forms stay with the shell | DEL-10-06 | free | accepted |
+| IF-28 | MOD-25 | extension point | Adding a panel, sharing a selection and reporting the outcome of a menu command | A new panel needs no change to the shell. The shell supplies the current revision and, when requested, the identity of the selected solve. A progress update must not silently switch that selection or make an earlier solve current. A panel may inspect or return an IF-22 record key, offer inspection of the selection or request a reading at its own solved state and place. Earlier readings leave the open model's selection intact. One panel may report the native reply for a menu command that takes no arguments. The shell sends the selected command once through IF-29 and keeps feedback with its session. Solve and argument forms stay with the shell | DEL-10-06 | free | accepted |
 
 IF-21 of the draft (report sections) is dropped: the report's sections are all
 written by DEL-07-03.
@@ -350,9 +350,9 @@ code land in none.
 | DEL-09-03 | MOD-15 changes; MOD-04 adds (through IF-05); MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-09-04 | MOD-16 adds, defines IF-18; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-10-01 | MOD-19 adds, defines IF-22, IF-29 and supplies shared dispatch and result publication; MOD-18 adds, defines IF-23 |
-| DEL-10-02 | MOD-24 adds |
-| DEL-10-03 | MOD-23 adds (with the view's binding of the selection it is given) |
-| DEL-10-04 | MOD-24 adds (the tables that list the model by kind); MOD-25 changes |
+| DEL-10-02 | MOD-24 adds the layout table, including location and selection of its rows and attached records |
+| DEL-10-03 | MOD-23 adds the view, including the selection binding, framing, highlights and labels on the live or solved geometry |
+| DEL-10-04 | MOD-24 adds the table by kind. MOD-25 holds one selection and connects the panels through IF-28 to the layout and MOD-23 bindings |
 | DEL-10-05 | MOD-25 adds (through IF-28), changes (the case and load forms DEL-10-08 moves, and the two controls in them that enter a load) |
 | DEL-10-06 | MOD-25 adds, defines IF-28 and supplies the shared workspace and panel lifecycle |
 | DEL-10-07 | none (measurement) |
@@ -476,10 +476,13 @@ same code. Treatments:
   precedes the panel that needs it and is tested with existing panels. DEL-10-04 owns shared selection.
   Keep panel content and registration in the panel's own files.
 
-In phase 2 DEL-10-01 publishes the selection keys in IF-22. The shell
-passes them to the view and tables and receives selections back. Test
-with stand-ins until DEL-10-04 wires the shared selection. Neither the
-view nor the tables import the shell's selection state.
+DEL-10-01 publishes the selection keys in IF-22. DEL-10-06 supplies the
+optional panel bindings in IF-28. DEL-10-04 connects the shell's selection
+to the layout table, drawing and panels. DEL-10-10 identifies the loads
+listed under each case independently of which fields it can edit.
+DEL-07-01 supplies the chosen row's identity, place and displayed value
+in its own solve. The layout and drawing still support isolated checks
+with stand-ins. Neither imports the shell's selection state.
 
 **Work in the open session.** DEL-10-01 holds separate revisions in IF-22.
 DEL-05-03 groups edits across documents in IF-09. DEL-08-01 adds pack

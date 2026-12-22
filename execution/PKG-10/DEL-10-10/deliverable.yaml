@@ -4,6 +4,13 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-10-10/**
 needs:
+  - from: DEL-10-04
+    gating: false
+    when: Following a case or load between the panel and other views
+    condition: >-
+      The IF-28 panel bindings carry each listed record's own IF-22 key,
+      including shared loads and loads outside the correction form's
+      editable subset. Selection leaves new-entry fields empty.
   - from: DEL-10-06
     condition: >-
       IF-28, adding a panel to the window, where a new panel needs no change
