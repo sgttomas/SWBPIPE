@@ -1,48 +1,36 @@
 #!/usr/bin/env python3
-"""Memory sampler of one desktop perf run (RT-U4, DEL-04-05; `perf.mjs`), macOS, standard library.
+"""Memory sampler of one desktop perf run (P-56, perf.mjs), macOS, standard library.
 
-    perf-sampler.py --app-pid PID --app-path PATH --baseline PIDS --interval-ms MS
-    perf-sampler.py --host-status --app-path PATH  # one fresh admission reading, no PID counters
-
-Every interval it lists the host's processes (`proc_listallpids`), classifies each new one
-once by its executable path (`proc_pidpath`) and reads each tracked process's resident size,
-phys_footprint and lifetime-maximum phys_footprint (`proc_pid_rusage`, RUSAGE_INFO_V4):
-
-- `app`: PID itself;
-- `worker`: another process running the app's own executable (its solve workers);
-- `webcontent`, `gpu`, `networking`: a WebKit XPC service process
-  (`com.apple.WebKit.WebContent` and so on) that was not running before the launch
-  (BASELINE, comma-separated PIDs). WebKit starts these from launchd, not as children
-  of the app, so a new one is attributed to the app: a browser or another app starting
-  one during the run would be attributed too, and the report counts the candidates.
-
-It prints one JSON line per sample, `{"t": epoch_ms, "p": [[pid, kind, rss, footprint,
-lifetime_max_footprint], ...]}` (a process it may not read has nulls), and ends with
-`{"end": epoch_ms}` once the app has been gone for two samples, or on SIGTERM.
+Take --baseline before launch. Then --app-pid PID --baseline JSON --out FILE
+polls from launch until SIGTERM or exit. --summarize FILE --start MS --end MS
+--worker PID uses the inclusive request-to-last-measurement span, in epoch ms.
 """
 import argparse
 import ctypes
 import json
 import os
 import signal
-import subprocess
-import sys
 import time
+
+from memory_summary import summarize
 
 RUSAGE_INFO_V4 = 4
 # rusage_info_v4: a 16-byte uuid, then uint64 fields; indices below count uint64 words from the start.
 RESIDENT, FOOTPRINT, LIFETIME_MAX = 2 + 6, 2 + 7, 2 + 28
-WEBKIT = (('com.apple.WebKit.WebContent', 'webcontent'), ('com.apple.WebKit.GPU', 'gpu'),
-          ('com.apple.WebKit.Networking', 'networking'))
-
+PROC_PIDTBSDINFO = 3
 libproc = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
+responsible = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
 
 
 def all_pids():
     count = libproc.proc_listallpids(None, 0)
+    if count <= 0:
+        raise OSError('cannot size process census')
     buffer = (ctypes.c_int * (count + 256))()
     count = libproc.proc_listallpids(buffer, ctypes.sizeof(buffer))
-    return [buffer[i] for i in range(max(count, 0)) if buffer[i] > 0]
+    if count <= 0 or count >= len(buffer):
+        raise OSError('incomplete process census')
+    return [buffer[i] for i in range(count) if buffer[i] > 0]
 
 
 def pid_path(pid):
@@ -58,108 +46,141 @@ def rusage(pid):
     return info[RESIDENT], info[FOOTPRINT], info[LIFETIME_MAX]
 
 
-def kind_of(pid, path, app_pid, app_path, baseline):
-    if pid == app_pid:
-        return 'app'
-    if path is None:
+def identity(pid):
+    # Darwin proc_bsdinfo has 120 bytes through pbi_nice, then two uint64
+    # start-time fields. Keep the birth time to distinguish recycled PIDs.
+    info = (ctypes.c_uint64 * 17)()
+    size = ctypes.sizeof(info)
+    if libproc.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info, size) != size:
         return None
-    if os.path.realpath(path) == app_path:
-        return 'worker'
-    if pid in baseline:
-        return None
-    for name, kind in WEBKIT:
-        if path.endswith('/' + name):
-            return kind
-    return None
+    ppid = ctypes.cast(info, ctypes.POINTER(ctypes.c_uint32))[4]
+    return ppid, info[15] * 1_000_000 + info[16]
 
 
-def emit_sample(value, evidence, output):
-    """Write/flush evidence before stdout can cause the supervisor to stop us."""
-    line = json.dumps(value, separators=(',', ':')) + '\n'
-    if evidence is not None:
-        evidence.write(line)
-        evidence.flush()
-    output.write(line)
-    output.flush()
+class Census:
+    def __init__(self, app_pid, baseline):
+        self.app = app_pid
+        self.baseline = set(baseline)
+        self.previous = {}
+        self.root = identity(app_pid)
+        path = pid_path(app_pid)
+        if not self.root or not path or app_pid in self.baseline:
+            raise ValueError('expected a readable, newly launched application')
+        self.path = path
+        self.owner = responsible(app_pid)
+        directory = os.path.dirname(path)
+        self.xpc = os.path.dirname(directory) + '/XPCServices/' if directory.endswith('/MacOS') else None
+
+    def sample(self):
+        pids = set(all_pids())
+        self.baseline.intersection_update(pids)
+        current = {}
+        for pid in pids - self.baseline:
+            found = identity(pid)
+            if not found:
+                continue
+            ppid, born = found
+            path = pid_path(pid) or ''
+            name = os.path.basename(path)
+            prior = self.previous.get(pid)
+            owner = responsible(pid)
+            if pid == self.app and born == self.root[1]:
+                source = 'app'
+            elif self.xpc and path.startswith(self.xpc):
+                source = 'bundled XPC'
+            elif owner == self.app:
+                source = 'responsibility'
+            elif name.startswith('com.apple.WebKit.') and (owner == self.owner or owner <= 0):
+                # A direct launch can inherit the runner's responsibility ID.
+                # As in P-56, keep new WebKit candidates apart from descendants.
+                source = 'new WebKit candidate'
+            else:
+                source = None
+            if prior and prior['bornUs'] == born:
+                name = name or prior['name']
+                if not source or prior['source'] == 'descendant':
+                    source = prior['source']  # retain even after the parent exits
+            current[pid] = dict(pid=pid, ppid=ppid, bornUs=born, name=name,
+                                source=source, sameExecutable=path == self.path)
+
+        # Resolve the entire tree in this census, independent of PID order.
+        # Direct ancestry takes precedence over inherited XPC responsibility.
+        changed = True
+        while changed:
+            changed = False
+            for row in current.values():
+                parent = current.get(row['ppid'])
+                if not parent or not parent['source'] or row['source'] in ('app', 'descendant'):
+                    continue
+                if parent['source'] in ('app', 'descendant'):
+                    row['source'] = 'descendant'
+                    changed = True
+                elif not row['source']:
+                    row['source'] = 'service descendant'
+                    changed = True
+
+        self.previous = {pid: row for pid, row in current.items() if row['source']}
+        rows = list(self.previous.values())
+        for row in rows:
+            pid = row['pid']
+            usage = rusage(pid)
+            after = identity(pid)
+            if after and after[1] != row['bornUs']:
+                usage = None
+            row['rssBytes'], row['footprintBytes'], row['lifetimeMaxBytes'] = usage or (None, None, None)
+        return rows
 
 
-def read_host_status():
-    """One bounded fresh attempt; a failed attempt stays unknown, never normal."""
-    try:
-        reading = subprocess.run(['/usr/sbin/sysctl', '-n', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
-                                 capture_output=True, text=True, timeout=0.5, check=True)
-        available, pressure = (int(value) for value in reading.stdout.splitlines())
-    except (OSError, ValueError, subprocess.SubprocessError):
-        available, pressure = None, None
-    return {'available_percent': available, 'pressure_level': pressure,
-            'sampled_at_ms': round(time.time() * 1000)}
+def capture(args):
+    census = Census(args.app_pid, json.loads(args.baseline))
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
+    gone = 0
+    with open(args.out, 'x', encoding='utf-8', buffering=1) as evidence:
+        def emit(value):
+            evidence.write(json.dumps(value, separators=(',', ':')) + '\n')
+
+        emit(dict(appPid=args.app_pid, intervalMs=args.interval_ms))
+        while True:
+            # Take one final census on stop to bracket the last measurement.
+            final = bool(stop)
+            started = time.monotonic()
+            before = time.time_ns() // 1_000_000
+            rows = census.sample()
+            emit(dict(fromMs=before, t=time.time_ns() // 1_000_000, p=rows))
+            alive = any(row['source'] == 'app' and row['footprintBytes'] for row in rows)
+            gone = 0 if alive else gone + 1
+            if gone >= 2 or final:
+                break
+            time.sleep(max(0.0, args.interval_ms / 1000 - (time.monotonic() - started)))
+        emit(dict(end=time.time_ns() // 1_000_000))
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app-pid', type=int)
-    parser.add_argument('--app-path', required=True)
-    controls = parser.add_mutually_exclusive_group()
-    controls.add_argument('--list-owned', action='store_true', help='control-only PID/group lookup; reads no memory counters')
-    controls.add_argument('--host-status', action='store_true', help='one bounded fresh host-admission reading; no PID memory counters')
-    parser.add_argument('--baseline', default='')
-    parser.add_argument('--interval-ms', type=int, default=200)
-    parser.add_argument('--out', help='exclusive-create raw JSONL evidence; each line flushed before stdout')
+    parser.add_argument('--baseline', nargs='?', const='list')
+    parser.add_argument('--interval-ms', type=int, default=20)
+    parser.add_argument('--out')
+    parser.add_argument('--summarize')
+    parser.add_argument('--start', type=float)
+    parser.add_argument('--end', type=float)
+    parser.add_argument('--worker', type=int)
+    parser.add_argument('--worker-peak', type=int)
     args = parser.parse_args(argv)
-    app_path = os.path.realpath(args.app_path)
-    if args.host_status:
-        print(json.dumps(read_host_status(), separators=(',', ':')))
-        return
-    if args.list_owned:
-        owned = []
-        for pid in all_pids():
-            found = pid_path(pid)
-            if found is not None and os.path.realpath(found) == app_path:
-                try:
-                    owned.append({'pid': pid, 'group': os.getpgid(pid)})
-                except ProcessLookupError:
-                    pass
-        print(json.dumps(owned, separators=(',', ':')))
-        return
-    if args.app_pid is None:
-        parser.error('--app-pid is required for sampling')
-    evidence = open(args.out, 'x', encoding='utf-8', buffering=1) if args.out else None
-    def emit(value):
-        emit_sample(value, evidence, sys.stdout)
-    baseline = {int(p) for p in args.baseline.split(',') if p}
-    stop = []
-    signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
-    kinds = {}
-    gone = 0
-    # A monotonic clock may be process-relative and near zero. A numeric zero
-    # sentinel would defer the first attempt for a second and emit uninitialized
-    # telemetry. None means no attempt yet, independent of the clock origin.
-    host_at = None
-    host = {'available_percent': None, 'pressure_level': None, 'sampled_at_ms': None}
-    while not stop:
-        started = time.monotonic()
-        if host_at is None or started - host_at >= 1.0:
-            host_at = started
-            host = read_host_status()
-        rows = []
-        for pid in all_pids():
-            if pid not in kinds:
-                kinds[pid] = kind_of(pid, pid_path(pid), args.app_pid, app_path, baseline)
-            kind = kinds[pid]
-            if kind is None:
-                continue
-            usage = rusage(pid)
-            rows.append([pid, kind, *(usage or (None, None, None))])
-        # Gone: not listed, or no longer readable (an exited, unreaped process).
-        if not any(row[1] == 'app' and row[3] is not None for row in rows):
-            gone += 1
-        emit({'t': round(time.time() * 1000), 'p': rows, 'host': host})
-        if gone >= 2:
-            break
-        time.sleep(max(0.0, args.interval_ms / 1000 - (time.monotonic() - started)))
-    emit({'end': round(time.time() * 1000)})
-    if evidence is not None:
-        evidence.close()
+    if args.summarize:
+        if None in (args.start, args.end, args.worker):
+            parser.error('summary requires --start, --end and --worker')
+        with open(args.summarize, encoding='utf-8') as evidence:
+            report = summarize([json.loads(line) for line in evidence],
+                               args.start, args.end, args.worker, args.worker_peak)
+        print(json.dumps(report))
+    elif args.baseline == 'list':
+        print(json.dumps(all_pids(), separators=(',', ':')))
+    elif args.app_pid and args.out and args.baseline and args.interval_ms > 0:
+        capture(args)
+    else:
+        parser.error('sampling requires --app-pid, --baseline JSON, --out and a positive interval')
 
 
 if __name__ == '__main__':
