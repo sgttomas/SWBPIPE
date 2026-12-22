@@ -15,7 +15,9 @@ def match_fields(value, fields):
     for path, expected in fields.items():
         target = value
         for key in path.split("."):
-            if isinstance(target, list) and key.isascii() and key.isdecimal() and str(int(key)) == key and int(key) < len(target):
+            if isinstance(target, list) and key == "length":
+                target = len(target)
+            elif isinstance(target, list) and key.isascii() and key.isdecimal() and str(int(key)) == key and int(key) < len(target):
                 target = target[int(key)]
             elif isinstance(target, dict) and key in target and re.fullmatch("[A-Za-z0-9_-]+", key):
                 target = target[key]

@@ -15,6 +15,18 @@ EDIT = "product/crates/operations/declarations/update_load.json"
 
 
 class Product(unittest.TestCase):
+    def test_array_length_is_an_exact_observation_on_the_named_array_only(self):
+        check = reader.engine_action.match_fields
+        data = {"steps": [{"changes": []}], "object": {"length": "long"}, "text": "abc"}
+        check(data, {"steps.length": 1, "steps.0.changes.length": 0, "object.length": "long"})
+        for path, value in [("steps.length", 0), ("steps.length", True), ("steps.length", "1"),
+                            ("steps.LENGTH", 1), ("steps.00.changes.length", 0), ("steps.1.changes.length", 0),
+                            ("steps.0.length", 1), ("missing.length", 0), ("text.length", 3),
+                            ("steps.length.length", 1), ("object.length", 1)]:
+            with self.subTest(path=path, value=value), self.assertRaises(ValueError):
+                check(data, {path: value})
+
+
     def test_the_engine_start_receipt_names_the_visible_job(self):
         input = dict(request="build", id="queue", expected=dict(model=3), arguments=dict(mode="sparse_interactive"))
         call = dict(via="engine", tool="solve", arguments=input)
