@@ -113,6 +113,8 @@ def examine(pair, calls, builds, entries, transition):
                     trial["modes"][mode]["support_states"] = states
                 if weak:
                     trial["modes"][mode]["weak_contacts"] = restored_controls.weak_contacts(key, weak, env, replayed)
+                if key in restored_controls.ANCHOR_RISE:
+                    trial["modes"][mode]["anchor_rise"] = restored_controls.anchor_rise(row, mode, env)
                 if (entry["project"], tuple(entry["cases"])) in restored_controls.LAW_STUDIES:
                     trial["modes"][mode]["law_check"] = restored_controls.intact_law(row["request"], request, mode, env)
                 if "seismic_component_weight" in entry["packages"]:
@@ -153,6 +155,7 @@ def compare(tools, population, transition):
                 observed[key] = dict(**entries[key], **trial)
                 observed[key]["deferred_at_isolation"] = observed[key].pop("deferred")
     require(entries.keys() == observed.keys(), f"unexamined inputs {entries.keys() ^ observed.keys()}")
+    require(restored_controls.ANCHOR_RISE <= observed.keys(), "missing V-2 anchor-rise request")
     require(coverage(entries) == coverage(observed), "changed package/kind totals")
     require(counts == dict(raw_refusals=195, product_raw_refusals=195, typed_nonfinite=12, product_nonfinite=12,
                            translated=4610, replay=1854, exact_value_calls=3807, replay_value_calls=3708,

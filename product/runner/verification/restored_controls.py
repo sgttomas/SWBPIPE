@@ -10,13 +10,17 @@ from product.reference.translator import translate
 from .condition_trials import solved
 from .expected import hanger, loads
 from .expected.combination import check
-from .expected.combination.difference import form
+from .expected.combination.difference import Difference, form
 from .expected.current import evaluate
 from .expected.population import require
 from .expected.support import skew
 from .expected.support.base import Rows
 
 IMPOSED = "e40e16494a609a06c5428f3d9e982fc81b0570bbb8c48e682555f2e36a01efa9"
+ANCHOR_RISE = {
+    "781982eb3184a4aecddd6f09e8e53cef38c6592a6be5d6c720c14748b2a1d305",
+    "e5fd1709c1abe83b20cb7e97d02132f4f8f7660578068740f23dbd7f25375001",
+}
 LAW_STUDIES = {
     ("project:w16nl-b1", ("load:ACTIVE",)),
     ("project:w16nl-b3", ("load:STICK",)),
@@ -41,8 +45,8 @@ def compare(expected, actual):
                 measurements=len(result.measurements), states=actual["states"])
 
 
-def response(item, case, reference, rows, states=None):
-    address = dict(request=item["id"], case=case, reference=reference)
+def response(item, case, reference, rows, states=None, *, combination=False):
+    address = dict(request=item["id"], case=case, reference=reference, combination=combination)
     expected, actual = [], []
     for label, unit, answer, observed, *criterion in rows:
         shape = dict(id=label, unit=unit, kind=check.KIND[unit])
@@ -52,6 +56,59 @@ def response(item, case, reference, rows, states=None):
     choices, observed = states or ([{}], {})
     return compare(dict(address, values=expected, readings=[dict(states=s, values=[]) for s in choices]),
                    dict(address, solved=True, states=observed, values=actual))
+
+
+def anchor_rise(item, mode, env):
+    """Measure the same three V-2 cases in the ordinary and declared subtraction requests."""
+    request = item["request"]
+    require(item["id"] in ANCHOR_RISE and identity(request) == item["id"], "changed anchor-rise request")
+    doc = check.canonical(request)
+    name, source = check.motion_docs()[doc["model"]["project"]["id"]]
+    cases = doc["model"].pop("load_cases")
+    geometry = {k: v for k, v in source["model"].items() if k != "load_cases"}
+    require(name == "a1" and doc == dict(source, model=geometry), "wrong V-2 cantilever")
+    sustained, lifted, active = cases
+    point, = sustained["primitive_loads"]
+    p = -point["magnitude"]["value"]
+    references = {v["name"]: v for v in check.reference(check.OP)["v2"]}
+    combos = {c["id"]: c for c in request["model"]["combinations"]}
+
+    # Why: Both independent operating answers minus their signed differences must recover the same sustained case.
+    def baseline(ref):
+        return {k: (float.fromhex(v) - float.fromhex(ref["difference"][k])).hex()
+                for k, v in ref["operating"].items()}
+
+    def measure(case, target, output, states, *, combination=False):
+        rows = [(label, unit, expected, read(output)) for label, unit, expected, read, _ in check.v2_rows(target, p)]
+        return response(item, case, check.OP, rows, ([states], output.states), combination=combination)
+
+    base = baseline(references["lift"])
+    require(base == baseline(references["active"]) and p > 0, "inconsistent sustained case")
+    load = sustained["id"]
+    prop = "support:PROP"
+    measured = [measure(load, base, check.Output(env, load, False), {prop: "active"})]
+    differences = []
+    for case, kind, combo, original in [
+        (lifted, "lift", "comb:lift", "load:LIFTED"),
+        (active, "active", "comb:act", "load:ACTIVE"),
+    ]:
+        ref = references[kind]
+        force, motion = case["primitive_loads"]
+        template, = check.motion_case(source, original)["model"]["load_cases"]
+        source_force, source_motion = template["primitive_loads"]
+        require(force == dict(source_force, id=force["id"]) == dict(point, id=force["id"])
+                and motion == dict(source_motion, id=motion["id"]), "wrong V-2 actions")
+        output = check.Output(env, case["id"], False)
+        rise = float.fromhex(ref["rise"])
+        require(motion["magnitude"]["value"] == rise and check.equal_bits(output.motion("node:A", "uz"), rise),
+                case["id"] + " wrong imposed rise")
+        state = "inactive" if kind == "lift" else "active"
+        measured.append(measure(case["id"], ref["operating"], output, {prop: state}))
+        subtraction = combos[combo]
+        require(subtraction["minuend_id"] == case["id"] and subtraction["subtrahend_id"] == load,
+                combo + " wrong V-2 operands")
+        differences.append(measure(combo, ref["difference"], Difference(env, subtraction), {}, combination=True))
+    return dict(request=item["id"], mode=mode, cases=measured, differences=differences, prescriptions=2)
 
 
 def weak_references(item):

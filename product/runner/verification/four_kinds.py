@@ -11,7 +11,7 @@ from product.checks.lineage import BASELINE
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
 from . import restored_controls, route_bindings
-from .expected.combination.check import NL
+from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
 from .preservation import group, index, miss
@@ -97,6 +97,36 @@ def start(pool, root, tools, head):
                 base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
 
 
+def anchor_readings(key, trial, groups):
+    """Count the V-2 measurements once, including those already scored in the declared request."""
+    cases = set(trial["cases"])
+    differences = {"comb:act", "comb:lift"}
+    for mode in MODES.values():
+        answer = trial["modes"][mode]
+        study = answer.get("anchor_rise")
+        require(study and (study["request"], study["mode"]) == (key, mode), f"{key} {mode} missing V-2 study")
+        by_case = index(study["cases"], lambda r: r["case"])
+        by_difference = index(study["differences"], lambda r: r["case"])
+        require(by_case.keys() == cases and by_difference.keys() == differences and study["prescriptions"] == 2,
+                f"{key} {mode} incomplete V-2 study")
+        for name, result in (by_case | by_difference).items():
+            states = answer["support_states"][name] if name in cases else {}
+            require(result["reference"] == OP and result["values"] == result["measurements"] == 3
+                    and result["states"] == states, f"{key} {mode} incomplete V-2 reading for {name}")
+    scored = index(groups, lambda r: r["case"])
+    overlap = (differences | (cases - {"case:S"})) if "difference" in trial["kinds"] else set()
+    require(scored.keys() == overlap, key + " changed V-2 coverage")
+    for name, row in scored.items():
+        require(row["reference"] == OP and row["current_passed"] and row["combination"] == (name in differences)
+                and row["current_count"] == row["expected_values"] == 3, key + " incomplete V-2 package reading")
+    trial["separate_checks"] = ["V-2 support states and signed responses", "two prescribed anchor rises"]
+    additional = 3 * len((cases | differences) - overlap)
+    trial["measurements"] += additional
+    trial["expected_values"] += additional + 2
+    trial["retained"] += 2
+    trial["states"] += len(cases - overlap)
+
+
 def readings(trials, report):
     cases = defaultdict(list)
     for case in report["cases"]:
@@ -114,6 +144,8 @@ def readings(trials, report):
         trial["expected_values"] = sum(g["expected_values"] for g in groups) + trial["new_shared_reactions"]
         trial["retained"] = sum(sum(g["retained_criteria"].values()) for g in groups)
         trial["states"] = sum(len(g["states"]) for g in groups)
+        if key in restored_controls.ANCHOR_RISE:
+            anchor_readings(key, trial, groups)
         if key in gap_checks:
             trial["separate_checks"] = ["inactive gap", "prescribed displacement"]
             trial["retained"] += 1

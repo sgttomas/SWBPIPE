@@ -42,6 +42,20 @@ value provides no accuracy evidence. The five seismic condition variants
 exercise diagnostic controls. Their package perturbation uses a separate
 case with an independent numerical reading.
 
+Two archived requests use the same V-2 propped cantilever. Request
+`e5fd1709c1ab` declares the operating-minus-sustained differences.
+`781982eb3184` uses ordinary subtraction and a range envelope. The latter
+belongs to W16 but uses different case names. Its original hand calculation
+is in `core/product_physics/tests/op1a_operand_standing.rs` at `a47e75ffc9`,
+lines 374–399. Keep the original package assignments.
+
+In each mode, `anchor_rise` checks the tip movement, prop force and anchor
+moment in all three cases and both differences formed from the case rows.
+Subtracting each signed difference from its operating answer in the frozen
+V-2 reference must give the same sustained answer. Check the two imposed
+rises exactly. Count overlapping package readings once. The ordinary
+request adds no declared difference. Neither check credits product arithmetic.
+
 The check forms every declared difference in the requested order from
 load-case rows, including the two declarations that request held states.
 It uses the cases as solved. Only applicable V-1 and V-2 readings are

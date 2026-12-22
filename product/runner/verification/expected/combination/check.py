@@ -672,6 +672,15 @@ def bar_rows(data):
     ]
 
 
+def v2_rows(data, p):
+    """The tip, prop and anchor of the four-metre A-1 cantilever."""
+    return [
+        point("u_tip", "m", float.fromhex(data["u_tip"]), lambda o: o.motion("node:T", "uz")),
+        point("R", "N", p * float.fromhex(data["R_over_P"]), lambda o: o.reaction("support:PROP", "Fz")),
+        point("My", "N*m", p * 4 * float.fromhex(data["My_over_PL"]), lambda o: o.reaction("support:ANCHOR", "My")),
+    ]
+
+
 def op1b(run, r, envs):
     def formed(key):
         declaration = unique([c for c in m["combinations"] if c["id"] == key], r["id"], key)
@@ -721,22 +730,7 @@ def op1b(run, r, envs):
                 (False, "operating", "case:O-LIFT" if lift else "case:O-ACT"),
                 (True, "difference", "comb:lift" if lift else "comb:act"),
             ]:
-                data = ref[name]
-                values = [
-                    point("u_tip", "m", float.fromhex(data["u_tip"]), lambda o: o.motion("node:T", "uz")),
-                    point(
-                        "R",
-                        "N",
-                        p * float.fromhex(data["R_over_P"]),
-                        lambda o: o.reaction("support:PROP", "Fz"),
-                    ),
-                    point(
-                        "My",
-                        "N*m",
-                        p * 4 * float.fromhex(data["My_over_PL"]),
-                        lambda o: o.reaction("support:ANCHOR", "My"),
-                    ),
-                ]
+                values = v2_rows(ref[name], p)
                 states = {} if combo else {"support:PROP": "inactive" if lift else "active"}
                 run.check(OP, r["id"], key, values, states, formed(key) if combo else outputs(envs, key), combination=combo)
             run.coverage[OP].add(ref["name"])

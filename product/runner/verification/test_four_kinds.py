@@ -263,6 +263,78 @@ class StateBuild:
 
 
 class BoundaryControls(unittest.TestCase):
+    def test_both_anchor_rise_requests_check_the_sustained_case_in_each_mode(self):
+        from copy import deepcopy
+        from product.reference.archive import inventory
+
+        items = [i for i in inventory() if i["id"].startswith(("781982eb3184", "e5fd1709c1ab"))]
+        self.assertEqual(len(items), 2)
+        cases = ["case:S", "case:O-LIFT", "case:O-ACT"]
+        reply = dict(envelope(), diagnostics=[], results=[],
+                     contract_evidence=dict(exact_cases=[dict(load_case_id=k) for k in cases]))
+        p = -items[0]["request"]["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"]
+        for case, rise, tip, reaction, moment, state in [
+            ("case:S", 0., 0., 5 * p / 16, -3 * 4 * p / 16, 1),
+            ("case:O-LIFT", 2**-9, 2**-10, 0., -4 * p / 2, 0),
+            ("case:O-ACT", 2**-11, 0., 5 * p / 32, -11 * 4 * p / 32, 1),
+        ]:
+            for kind, entity, component, unit, value in [
+                ("global_nodal_displacement_z", "node:A", "uz", "m", rise),
+                ("global_nodal_displacement_z", "node:T", "uz", "m", tip),
+                ("element_global_end_moment_v1", "pipe:AM", "my", "N*m", moment),
+                ("support_reaction_component_v2", "support:PROP", "Fz", "N", reaction),
+                ("support_reaction_component_v2", "support:ANCHOR", "My", "N*m", moment),
+                ("nonlinear_support_active_set_state_code", "support:PROP", "state", "state_code", state),
+            ]:
+                metadata = dict(component=component, basis="final_state=" + check.STATES[state])
+                reply["results"].append(dict(id=str(len(reply["results"])), kind=kind, unit=unit,
+                                             entity_ref=entity, value=value,
+                                             basis_ref=dict(ref_id=case, ref_type="load_case"), metadata=metadata))
+
+        class Build:
+            def __init__(self, sparse, dense):
+                self.modes = {"sparse_interactive": sparse, "dense_scrutiny": dense}
+
+            def call(self, entry, data, mode):
+                return encode([dict(Ok=[[], []]), dict(Ok=self.modes[mode])])
+
+        base = dict(reply, status=dict(mechanics="MODEL_INCOMPLETE"), results=[],
+                    diagnostics=[dict(code="EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED", severity="blocking")])
+        replay = Build(reply, reply)
+        for item in items:
+            key = item["id"]
+            declared = check.OP in item["packages"]
+            kinds = ["motion", "difference"] if declared else ["motion"]
+            entry = dict(project="project:w16nl-a1", cases=cases, packages=item["packages"], kinds=kinds)
+            calls = {key: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
+
+            def run(sparse, dense):
+                builds = (Build(base, base), Build(sparse, dense), replay, replay)
+                return four_entries.examine((item, item["request"]), calls, builds, {key: entry}, True)[-1]
+
+            trial = dict(entry, **run(reply, reply))
+            self.assertNotIn("errors", trial)
+            evidence = trial["modes"]["sparse_interactive"]["anchor_rise"]
+            groups = []
+            if declared:
+                for row in evidence["cases"][1:] + evidence["differences"]:
+                    groups.append(dict(case=row["case"], request=key, reference=check.OP, states=row["states"],
+                                       combination=row in evidence["differences"], current_count=3,
+                                       current_passed=True, expected_values=3, retained_criteria={}))
+            report = dict(cases=groups, details={})
+            self.assertEqual(four_kinds.readings({key: trial}, report), [])
+            self.assertEqual((trial["measurements"], trial["expected_values"], trial["retained"], trial["states"]),
+                             (15, 17, 2, 3))
+            for change in (None, evidence, dict(evidence, mode="dense_scrutiny", cases=evidence["cases"][1:])):
+                with patch.dict(trial["modes"]["dense_scrutiny"], anchor_rise=change), self.assertRaises(ValueError):
+                    four_kinds.readings({key: trial}, report)
+            wrong = deepcopy(reply)
+            force, = [v for v in wrong["results"] if v["basis_ref"]["ref_id"] == "case:S"
+                      and v["metadata"]["component"] == "Fz"]
+            force["value"] *= -1
+            self.assertRegex(" ".join(run(reply, wrong).get("errors", [])), "dense_scrutiny.*case:S")
+            self.assertRegex(" ".join(run(wrong, reply).get("errors", [])), "sparse_interactive.*case:S")
+
     def test_kd5_zero_motion_cannot_use_the_w16_exception_in_either_mode(self):
         from product.reference.archive import inventory
 
