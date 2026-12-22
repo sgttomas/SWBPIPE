@@ -8,7 +8,7 @@ test("the planner shows component evidence and warnings and never applies the co
       assert.equal(name,"generate_self_weight_operation_plan");
       assert.deepEqual(JSON.parse(encode(args)).gravity,{value:9.8,unit:"m/s^2",axis:"global_y"});
       return {status:"ready",plan:{source_model_hash:"invented",source_evidence:[{component:"valve"}],
-        changes:[{target_ref:"dead",change_kind:"create_primitive_load"}],
+        changes:[{target_ref:"dead",change_kind:"sample_action"}],
         warnings:[{code:"TEST",severity:"warning",message:"Inspect mass"}]}};
     }});
   enter("Plan case ID","g");

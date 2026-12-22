@@ -1,3 +1,4 @@
+import {catalogue} from "../entry/catalogue.js";
 import "../../test/dom.js";
 import {afterEach,describe,it} from "node:test";
 import assert from "node:assert/strict";
@@ -51,17 +52,9 @@ export const convert:Convert = async (value,from,to) => {
   throw Error("Unexpected conversion");
 };
 
-const operations:Record<string,object> = {
-  set_field:{action:"modify",records:{node:["tags"],pipe:["tags"],bend:["tags"]}},
-  rename_support:{action:"enter",record:"support",fields:["tags"]},
-  transform_pipe_run:{},create_node:{},delete_node:{},reconnect_pipe_run:{},insert_bend_at_corner:{},
-  update_support:{},assign_section:{},delete_support:{},assign_condition_set:{},split_pipe_run:{},
-  create_intensification:{},set_source_note:{},
-};
 export function props(records: readonly TableRow[] = splitPartsModel()):EntryProps {
   return {revision:4,project:row("project","project"),records,
-    offered:new Map(Object.entries(operations).map(([name,operation]) =>
-      [name,{operation,description:name,layers:["window"]}])),
+    offered:catalogue,
     read:async(name,args) => {
       assert.equal(name,"convert_quantities");
       const [{id,from_unit,to_unit,value,dimension_id}] = args.items as

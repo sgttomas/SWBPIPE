@@ -3,7 +3,7 @@ import {rowName, type TableRow} from "@swbpipe/tables";
 import type {EntryProps, Entry} from "../entry/types.js";
 import {Commit, Current, Input, text} from "../entry/controls.js";
 import {EngineFeedback} from "../condition-sets/engineCheckedQueue.js";
-import {RECORD_FAMILIES, lineOfPipe, orderedElements, recordIntent} from "./modelDataIntents.js";
+import {createLine, changeLine, removeLine, lineOfPipe, orderedElements} from "./modelDataIntents.js";
 import {useModelDataCheck} from "./useModelDataQueue.js";
 import {ModelDataAnnotations} from "./ModelDataAnnotations.js";
 import {RulePackModelReferences} from "./RulePackModelReferences.js";
@@ -33,7 +33,7 @@ export function LinesSection(props: EntryProps) {
             elements: orderedElements(text(data, "elements")),
             ...(data.get("label") && {name: text(data, "label")})
           };
-          return recordIntent(RECORD_FAMILIES.line, "create", text(data, "id"), values, records.length);
+          return createLine(text(data, "id"), values, records.length);
         }}>
           <Input name="id" label="Line id" required/>
           <Input name="label" label="New line label"/>
@@ -60,7 +60,6 @@ export function LinesSection(props: EntryProps) {
 }
 
 function LineRow({line}: {line: TableRow}) {
-  const family = RECORD_FAMILIES.line;
   return (
     <li data-testid={`line-row-${line.id}`}>
       <strong>{rowName(line)}</strong> <code>{line.id}</code>
@@ -69,11 +68,11 @@ function LineRow({line}: {line: TableRow}) {
         <Commit label={`Rename line ${line.id}`} build={data => {
           const name = text(data, "name");
           if (name === line.fields.name?.entered?.value) throw Error("Enter a different label to rename the line.");
-          return recordIntent(family, "update", line.id, {name});
+          return changeLine(line.id, {name});
         }}>
           <Input name="name" label={`Rename ${line.id}`} required/>
         </Commit>
-        <Commit label={`Remove line ${line.id}`} build={() => recordIntent(family, "delete", line.id)}/>
+        <Commit label={`Remove line ${line.id}`} build={() => removeLine(line.id)}/>
       </div>
     </li>
   );

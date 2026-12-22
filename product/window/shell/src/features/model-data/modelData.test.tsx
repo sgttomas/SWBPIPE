@@ -1,7 +1,7 @@
+import {catalogue} from "../entry/catalogue.js";
 import {test, assert, click, enter, row, entered, screen, offers, trial} from "../condition-sets/trial.js";
 import lines from "./LinesSection.js";
 import {parseTags, rulePackReference, annotationIntent} from "./modelDataIntents.js";
-import type {EntryProps} from "../entry/types.js";
 
 test("tags retain first occurrence order and the stored pack must have a stamped checksum", () => {
   assert.deepEqual(parseTags(" one, two\none, , three "),["one","two","three"]);
@@ -10,10 +10,7 @@ test("tags retain first occurrence order and the stored pack must have a stamped
 
 test("the catalogue supplies notes and tags on every newly supported identity", () => {
   const kinds = ["project","combination","case","term","envelope","material_point","material_basis","pressure_region","end","support_choice"];
-  const records = Object.fromEntries(kinds.map(kind => [kind,["tags","notes"]]));
-  const offered: EntryProps["offered"] = new Map([["set_field",{
-    description:"Edit",layers:["window"],operation:{action:"modify",records}
-  }]]);
+  const offered = catalogue;
   for (const kind of kinds) {
     const current = row(kind,"id",{notes:entered("Old note")});
     assert.deepEqual(annotationIntent(offered,current,"tags",["one"]),

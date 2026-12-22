@@ -3,11 +3,6 @@ import type {Change, EntryProps} from "../entry/types.js";
 
 export type AnnotationField = "tags" | "notes";
 
-export const RECORD_FAMILIES = {
-  line: {create: "create_line", update: "update_line", remove: "delete_line", label: "line"},
-  rulePackRef: {create: "add_rule_pack_ref", update: null, remove: "remove_rule_pack_ref", label: "rule-pack reference"}
-} as const;
-
 export const REDISTRIBUTION_STATUSES = ["private_only", "unknown", "public_permissive", "protected_suspected", "invented_non_engineering_example"] as const;
 
 /** Tags as the user typed them (comma or newline separated): trimmed, blank
@@ -44,17 +39,24 @@ export function annotationIntent(
   };
 }
 
-type Family = typeof RECORD_FAMILIES[keyof typeof RECORD_FAMILIES];
+export function createLine(target:string, values:Record<string,unknown>, position:number):Change {
+  return {operation:"create_line",arguments:{target,position,values}};
+}
 
-export function recordIntent(
-  family: Family, action: "create" | "update" | "delete", target: string,
-  values?: Record<string, unknown>, position?: number
-): Change {
-  const operation = action === "delete" ? family.remove : family[action];
-  if (!operation) throw Error(`A ${family.label} is not updated in place; remove and add it again.`);
-  if (action === "create" && position === undefined) throw Error("Missing record position.");
-  if (action !== "delete" && !values) throw Error("Enter values for this record.");
-  return {operation, arguments: {target, ...(values && {values}), ...(position !== undefined && {position})}};
+export function changeLine(target:string, values:Record<string,unknown>):Change {
+  return {operation:"update_line",arguments:{target,values}};
+}
+
+export function removeLine(target:string):Change {
+  return {operation:"delete_line",arguments:{target}};
+}
+
+export function referencePack(target:string, values:ReturnType<typeof rulePackReference>, position:number):Change {
+  return {operation:"add_rule_pack_ref",arguments:{target,position,values}};
+}
+
+export function removeReference(target:string):Change {
+  return {operation:"remove_rule_pack_ref",arguments:{target}};
 }
 
 /** The line a pipe belongs to, if any. */

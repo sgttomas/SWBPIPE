@@ -1,3 +1,4 @@
+import {catalogue} from "../entry/catalogue.js";
 import "../../test/dom.js";
 import {afterEach, test} from "node:test";
 import assert from "node:assert/strict";
@@ -24,14 +25,7 @@ export const term=(id:string,owner:string,operand:string,factor:number)=>row("te
 });
 
 export function trial(records:readonly TableRow[],options:Partial<EntryProps>={}) {
-  const offered = new Map(["create_load_case","create_primitive_load","delete_primitive_load","delete_load_case",
-    "create_combination","create_combination_term","delete_combination","delete_combination_term",
-    "set_load_case_test_condition","clear_load_case_test_condition","assign_test_values","preview_conditions",
-    "create_support_choice","delete_support_choice","create_envelope","delete_envelope","set_field","update_load"]
-    .map(name=>[name,{description:name,layers:["window"],operation:name==="update_load" ?
-      {action:"modify",records:{point_load:["force_y","moment_z"],distributed_load:["y"]}} :
-      name==="set_field" ? {action:"modify",records:{case:["name","category","friction_active","resisted_loads"],
-        combination:["method","category"],term:["factor","operand"],envelope:["operands"]}} : {action:"create"}}]));
+  const offered = catalogue;
   let revision=options.revision ?? 4;
   const sent:{name:string;source:string;changes:Change[];expected:{model:number}}[]=[];
   const request={effect:async()=>({})};

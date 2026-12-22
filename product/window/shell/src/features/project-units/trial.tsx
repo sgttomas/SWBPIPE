@@ -1,9 +1,10 @@
+import {catalogue} from "../entry/catalogue.js";
 import "../../test/dom.js";
 import {afterEach,it} from "node:test";
 import assert from "node:assert/strict";
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import type {TableRow} from "@swbpipe/tables";
-import {service,view} from "../../test/session.js";
+import {view} from "../../test/session.js";
 import {openSession} from "../../session.js";
 import {EntryHost} from "../entry/EntryHost.js";
 import entry from "./ProjectUnitsSection.js";
@@ -34,10 +35,8 @@ export async function open(initial:TableRow, apply:()=>unknown=()=>({})) {
   const calls:string[]=[];
   let emit!:(event:{payload:unknown})=>void;
   const session=await openSession(async(name,bytes)=>{
-    if (name === "read_capabilities") return {
-      set_project_unit:{...service("Set unit"),operation:{action:"display_unit"}},
-      apply_changes:service("Apply"),read_model:service("Read model"),
-    };
+    if (name === "read_capabilities") return Object.fromEntries(catalogue);
+    if (name === "read_pack") return {revision:1};
     if (name==="read_model") return current;
     assert.equal(name,"apply_changes");
     calls.push(new TextDecoder().decode(bytes));

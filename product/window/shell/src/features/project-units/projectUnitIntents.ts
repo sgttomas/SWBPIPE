@@ -2,8 +2,6 @@ import type { TableRow } from "@swbpipe/tables";
 import type { Change } from "../entry/types.js";
 import { PROJECT_UNIT_KEYS, projectUnitChoices, type ProjectUnitKey, type ProjectUnitMap } from "./projectUnitSelection.js";
 
-export const SET_PROJECT_UNIT = "set_project_unit";
-
 export function projectUnitFieldPath(key: ProjectUnitKey): string {
   return `display_${key}`;
 }
@@ -26,7 +24,7 @@ export function setProjectUnitIntent(project: TableRow, key: ProjectUnitKey, sym
 function unitChange(project: TableRow, key: ProjectUnitKey, symbol: string): Change {
   if (!symbol.trim()) throw Error(`Choose a ${key} unit.`);
   return {
-    operation: SET_PROJECT_UNIT,
+    operation: "set_project_unit",
     arguments: {target: project.id, values: {[projectUnitFieldPath(key)]: symbol}},
   };
 }

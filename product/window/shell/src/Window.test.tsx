@@ -1,4 +1,5 @@
 import "./test/dom.js";
+import {catalogue} from "./features/entry/catalogue.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -653,9 +654,9 @@ windowTest("an older completion cannot appear current after a later model edit",
 });
 
 windowTest("direct command and grouped geometry changes cannot bypass a fresh preview",async()=>{
-  const op="reconnect_pipe_run";
-  const offered={...service("Reconnect"),operation:{action:"reconnect"}};
-  const change={id:"end",operation:op,arguments:{target:"pipe",connection:{end:"to",previous:"b",node:"c"}}};
+  const change={id:"end",operation:"reconnect_pipe_run",arguments:{target:"pipe",connection:{end:"to",previous:"b",node:"c"}}};
+  const op=change.operation;
+  const offered=catalogue.get(op)!;
   const {session,calls,emit}=await trial({[op]:offered,apply_changes:service("Group",{changes:"array"}),
     check_changes:service("Preview",{changes:"array"})},name=>name==="check_changes" ?
       {model:1,changes:[{operation:op,target:"pipe",records:[{after:{record:{id:"pipe",fields:{}}}}]}]} : {});

@@ -1,3 +1,4 @@
+import {catalogue} from "../entry/catalogue.js";
 import "../../test/dom.js";
 import {afterEach, test} from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,7 @@ import {useSyncExternalStore} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import {EntryHost} from "../entry/EntryHost.js";
 import {openSession} from "../../session.js";
-import {service,view} from "../../test/session.js";
+import {view} from "../../test/session.js";
 import entry from "./ModelSettingsSection.js";
 
 afterEach(cleanup);
@@ -21,9 +22,9 @@ export async function trial(project:TableRow, records:TableRow[]=[]) {
   let emit!:(event:{payload:unknown})=>void;
   const calls:string[]=[];
   const actions = {error:""};
-  const commands = ["read_model","apply_changes","set_model_setting","clear_model_setting","choose_bare_weight","use_offered_value"];
   const session = await openSession(async (name,bytes) => {
-    if (name === "read_capabilities") return Object.fromEntries(commands.map(key=>[key,service(key)]));
+    if (name === "read_capabilities") return Object.fromEntries(catalogue);
+    if (name === "read_pack") return {revision:1};
     if (name === "read_model") return native;
     assert.equal(name,"apply_changes");
     calls.push(new TextDecoder().decode(bytes));
