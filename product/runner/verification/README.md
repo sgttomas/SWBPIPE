@@ -38,6 +38,12 @@ matching mill-only stress when that deduction was entered. Keep the
 nominal stress and its maximum separate. A section without a corrosion
 allowance cannot supply a corrosion-dependent result.
 
+The N05 trial verifies the actual request, source, plan and receipt
+commitments in each mode. Adding a pressure declaration changes the input
+and the work charged for it. The comparison requires every other field to
+agree, including the publication and physical evidence digests. N06 was a
+refusal at the base. Its newly available values are checked separately.
+
 ## What the change check proves
 
 ```sh

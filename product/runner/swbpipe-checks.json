@@ -46,6 +46,7 @@
         "product.runner.verification.expected.test_route_components",
         "product.runner.verification.expected.test_route_loads",
         "product.runner.verification.expected.test_dry_sections",
+        "product.runner.verification.expected.test_source_dry",
         "product.runner.verification.expected.fittings.test_special",
         "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",

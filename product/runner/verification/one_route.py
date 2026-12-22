@@ -12,7 +12,7 @@ from product.checks.changeset import commit
 from product.reference.archive import encode, identity, inventory
 from product.reference.translator import translate
 from . import numerical, prepare, preservation, replay, route_bindings, route_inventory, route_replay
-from .expected import annular, dry_sections, generate, live, plane_factors, supplemental
+from .expected import annular, dry_sections, generate, live, plane_factors, source_dry, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.current import CurrentReport
 from .expected.population import freeze, require
@@ -157,7 +157,7 @@ def compare(root, folder, old, new, output):
     # Why: The classification and references must be fixed before starting the first solve.
     rows = dict(base=old, head=new, **route_inventory.report())
     inputs = freeze()
-    with ThreadPoolExecutor(max_workers=2) as compiler:
+    with ThreadPoolExecutor(max_workers=3) as compiler:
         models = compiler.submit(generate.generate, folder / "inputs")
         tools = numerical.compile_pair(compiler, root, folder, old, new)
         prepared = models.result()
@@ -171,6 +171,7 @@ def compare(root, folder, old, new, output):
         rows["annular_fit"] = plane_factors.check(candidate)
         rows["dry_sections"] = dry_sections.check(candidate)
         rows["mill_sensitivity"] = section_trials(candidate)
+        rows["retained_source"] = source_dry.check(candidate)
         (before, old_readings), (after, new_readings) = [job.result() for job in reports]
     rows["entry_comparison"] = route_replay.compare(*builds)
     print("Entry comparison", rows["entry_comparison"], flush=True)
