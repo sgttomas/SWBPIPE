@@ -224,7 +224,15 @@ def _tail(stream: BinaryIO) -> str:
     return stream.read().decode("utf-8", errors="replace").strip()
 
 
-def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus=None) -> None:
+@dataclass(frozen=True)
+class Execution:
+    argv: tuple[str, ...]
+    kind: str
+    empty_ok: bool
+    passed: int
+
+
+def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus=None) -> Execution:
     """Only planned, empty build units can report a successful zero count."""
     env = dict(os.environ, NO_COLOR="1", CARGO_TERM_COLOR="never")
     env.pop("FORCE_COLOR", None)
@@ -263,3 +271,4 @@ def run(argv: list[str], cwd: Path, kind: str, *, empty_ok: bool = False, corpus
     print(f"{' '.join(argv)}: {passed} passed", flush=True)
     for harness, test in excluded:
         print(f"  inherited exclusion, not run and not counted: {harness} {test}", flush=True)
+    return Execution(tuple(argv), kind, empty_ok, passed)

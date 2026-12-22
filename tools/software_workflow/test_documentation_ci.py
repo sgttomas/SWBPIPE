@@ -267,6 +267,7 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
     for mode, expected in (("documentation", "skipped"), ("product", "success")):
         results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                    "safety": {"result": "success"}, "workspace": {"result": expected}, "readers": {"result": "success"},
+                   "workspace-plan": {"result": expected}, "workspace-cases": {"result": expected},
                    "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
         assert docs.require_results(results)
         for name in results:
@@ -285,8 +286,11 @@ def test_aggregate_requires_classification_and_exact_route_job_states():
 
 @pytest.mark.parametrize("mode, state", [("documentation", "skipped"), ("product", "success")])
 def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
+    from test_hosted_ci_workflows import ATTEMPT, add_workspace
+
     results = {"changes": {"result": "success", "outputs": {"mode": mode}},
                "safety": {"result": "success"}, "workspace": {"result": state}, "readers": {"result": "success"},
+               "workspace-plan": {"result": state}, "workspace-cases": {"result": state},
                "native-build": {"result": "success"}, "numerical": {"result": "success"}, "declarations": {"result": "success"}}
     base, head = "a" * 40, "b" * 40
     results["readers"]["outputs"] = {"checks": f"checks:{base}:{head}:{base}:not-selected:" + "e" * 64}
@@ -297,10 +301,12 @@ def test_every_extra_dependency_counts_in_the_hosted_aggregate(mode, state):
         f"{source}_{side}": f"{side}:{base}:{head}:not-selected"
         for source in ("clean", "worker") for side in ("base", "head")
     }
+    if mode == "product":
+        add_workspace(results, "pull_request")
     for extra in ("failure", "skipped", "cancelled", None, "success"):
         results["extra"] = {"result": extra}
         result = subprocess.run([sys.executable, docs.__file__, "aggregate"],
-                                env={**os.environ, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "pull_request",
+                                env={**os.environ, **ATTEMPT, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "pull_request",
                                      "RESULTS": json.dumps(results)}, capture_output=True)
         assert result.returncode == (0 if extra == "success" else 1)
         assert b"Traceback" not in result.stderr
