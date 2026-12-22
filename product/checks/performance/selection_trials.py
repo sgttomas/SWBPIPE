@@ -29,9 +29,9 @@ def population(parts, tracked, checks):
         raise ValueError("Missing results panel")
     generator, = [check for check in checks if check.id == "rack" and check.output]
     groups["model"] = files(generator.output)
-    groups["generator"] = {name for name in generator.inputs if name in tracked
-                           and name.startswith("product/reference/rack/") and name.endswith(".py")}
-    if not groups["generator"] or not groups["generator"].intersection(generator.argv):
+    groups["generator"] = {name for name in generator.argv if name in tracked
+                           and name.startswith("product/reference/rack/") and generator.matches(name)}
+    if not groups["generator"]:
         raise ValueError("Missing committed rack generator")
     return groups
 
