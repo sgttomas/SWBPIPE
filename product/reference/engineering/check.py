@@ -10,10 +10,32 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parent
-PACKAGES = ("cancellation",)
+PACKAGES = ("cancellation", "span", "balance", "contact")
 MODULES = {"__future__", "collections", "copy", "dataclasses", "decimal", "fractions",
            "functools", "itertools", "json", "math", "operator", "pathlib", "statistics",
            "typing"}
+
+
+# The temporary copy has no input files. Check direct file access as well
+# as imports, so an absolute path cannot silently supply another input.
+RUN = """
+import os, sys, sysconfig
+library = os.path.realpath(sysconfig.get_path("stdlib")) + os.sep
+with open("generate.py", "rb") as f:
+    script = compile(f.read(), "generate.py", "exec")
+def audit(event, args):
+    if event != "open":
+        return
+    path, mode, flags = args
+    if path == "expected.json" and mode == "w":
+        return
+    if isinstance(path, str) and os.path.realpath(path).startswith(library):
+        if mode in ("r", "rb") and path.endswith((".py", ".pyc")):
+            return
+    raise ValueError(f"unexpected file access {args}")
+sys.addaudithook(audit)
+exec(script, {"__name__": "__main__", "__file__": "generate.py"})
+"""
 
 
 def inspect_source(source):
@@ -79,7 +101,7 @@ def check(name):
         if ROOT.parents[2] in work.parents:
             raise ValueError("use a temporary directory outside the repository")
         (work / "generate.py").write_text(source)
-        subprocess.run([sys.executable, "-I", "-S", "-B", "generate.py"], cwd=work,
+        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", RUN], cwd=work,
                        env={}, check=True, timeout=30)
         generated = (work / "expected.json").read_bytes()
     committed = (folder / "expected.json").read_bytes()
@@ -87,7 +109,7 @@ def check(name):
     data = json.loads(committed)
     # Disturb one actual numerical leaf in memory, retaining its full identity.
     numbers = [(key, x) for key, x in leaves(data, name) if type(x) in (int, float)]
-    key, _ = numbers[-1]
+    key = next((k for k, _ in reversed(numbers) if ".cases." in k), numbers[-1][0])
     def disturb(value, place):
         if place == key:
             return 0 if value else 1

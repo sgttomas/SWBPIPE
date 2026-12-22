@@ -1,7 +1,12 @@
 id: DEL-02-03
 name: 'New expected values: how supports behave'
 code_paths:
-  - product/reference/**
+  - product/reference/engineering/contact/**
+  - product/reference/engineering/README.md
+checks:
+  - product/reference/engineering/check.py
+  - product/reference/engineering/swbpipe-checks.json
+  - product/reference/engineering/contact/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-

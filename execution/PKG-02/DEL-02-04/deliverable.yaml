@@ -2,11 +2,15 @@ id: DEL-02-04
 name: 'New expected values: loads, stresses and combinations'
 code_paths:
   - product/reference/engineering/cancellation/**
+  - product/reference/engineering/span/**
+  - product/reference/engineering/balance/**
   - product/reference/engineering/README.md
 checks:
   - product/reference/engineering/check.py
   - product/reference/engineering/swbpipe-checks.json
   - product/reference/engineering/cancellation/generate.py
+  - product/reference/engineering/span/generate.py
+  - product/reference/engineering/balance/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-
