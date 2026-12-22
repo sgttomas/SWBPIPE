@@ -4,6 +4,7 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 import json
+import posixpath
 import re
 import unittest
 
@@ -160,6 +161,179 @@ def request_field(root, offset):
     return key == b"operation" and sorted(keys) == [b"arguments", b"id", b"operation"]
 
 
+FORMS = "product/window/shell/src/features/"
+
+
+def preview_inputs(path, data):
+    """Recognize the carried X-10 predicate, original comments and exact assertions that trace its callers."""
+    geometry = FORMS + "geometry-tools/"
+    history_test = "product/window/shell/test/entry_history.py"
+    if path not in {geometry + name for name in ("directionArithmetic.ts", "geometryDraft.ts", "previewPredicate.ts")} | {history_test}:
+        return data
+    root = Path(__file__).resolve().parents[2]
+    original = "apps/desktop/src/features/"
+    if path == history_test or path.endswith("/previewPredicate.ts"):
+        panel = blob(root, lineage.BASELINE, original + "toolkit/BatchReviewPanel.tsx")
+        predicate = panel[panel.index(b"const PREVIEW_OPERATION_KINDS:"):panel.index(b"/** The preview-gated operation kinds")]
+        if path == history_test:
+            reconnect, bend = re.findall(rb'"[a-z_]+"', predicate.splitlines()[0])
+            markers = [b'    locate("geometry-tools/previewPredicate.ts", *predicates, ' + reconnect + b', ' + bend + b')',
+                       b'    locate("geometry-tools/geometryDraft.ts", ' + reconnect + b')',
+                       b'    locate("bend-authoring/BendAuthoringForms.tsx", "entry/controls.js", "<Commit", ' + bend + b')']
+            for line in markers:
+                data = data.replace(b"\n" + line + b"\n", b"\n", 1)
+            return data
+        return data.replace(b"\n" + predicate, b"\n", 1)
+    source = blob(root, lineage.BASELINE, original + path.removeprefix(FORMS))
+    for line in source.splitlines():
+        if line.lstrip().startswith((b"//", b"export const RECONNECT_CHANGE_KIND =")) or (
+                line.lstrip().startswith(b"/**") and line.endswith(b"*/")):
+            data = data.replace(b"\n" + line + b"\n", b"\n", 1)
+    return data
+
+
+def form_request(field):
+    """The entry host adds the change ID when it submits the form's operation and arguments."""
+    if field.type != "pair" or field.child_by_field_name("key").text != b"operation":
+        return False
+    site = field.parent.parent
+    if site.type in {"array", "parenthesized_expression"}:
+        site = site.parent
+    if site.type == "arguments" and site.parent.type == "call_expression":
+        if site.parent.child_by_field_name("function").text not in {
+                b"edits.push", b"changes.push", b"operations.push", b"assert.deepEqual"}:
+            return False
+    elif site.type == "variable_declarator":
+        annotation = site.child_by_field_name("type")
+        if not annotation or re.sub(rb"\s+", b"", annotation.text) != b":Change[]":
+            return False
+    elif site.type not in {"return_statement", "arrow_function"}:
+        return False
+    siblings = [n for n in field.parent.named_children if n != field and n.type != "comment"]
+    if len(siblings) != 1 or siblings[0].type != "pair" or siblings[0].child_by_field_name("key").text != b"arguments":
+        return False
+    args = siblings[0].child_by_field_name("value")
+    if args.type != "object":
+        return False
+    keys = set()
+    for item in args.named_children:
+        if item.type == "comment":
+            continue
+        if item.type == "spread_element" and re.sub(rb"\s+", b"", item.text) in {
+            b"...(remove.length?{remove}:{})", b'...(cases.length?{case:text(data,"case")}:{})'
+        }:
+            continue
+        if item.type == "pair":
+            key = item.child_by_field_name("key").text
+        elif item.type == "shorthand_property_identifier":
+            key = item.text
+        else:
+            return False
+        if key in keys:
+            return False
+        keys.add(key)
+    return b"target" in keys and keys <= set(
+        b"target values record position field remove note case section split corner connection run basis gravity".split())
+
+
+def trial_import(path, root, name, module):
+    for item in root.named_children:
+        if item.type != "import_statement":
+            continue
+        source = item.child_by_field_name("source").text[1:-1].decode()
+        if posixpath.normpath(posixpath.join(posixpath.dirname(path), source)) == FORMS + module:
+            return any(node.type == "import_specifier" and node.text == name for node in hygiene._walk(item))
+    return False
+
+
+def trial_use(path, root, literal):
+    """Distinguish form test inputs and observations from registrations in the same file."""
+    parent = literal.parent
+    if parent.type == "binary_expression" and parent.child_by_field_name("right") == literal:
+        if not re.fullmatch(rb"\w+\.operation\s*===\s*" + re.escape(literal.text), parent.text):
+            return False
+        while parent.parent.type == "binary_expression" and parent.parent.child_by_field_name("left") == parent:
+            parent = parent.parent
+        predicate = parent.parent
+        if predicate.type != "arrow_function" or predicate.parent.type != "arguments":
+            return False
+        call = predicate.parent.parent
+        return call.type == "call_expression" and call.child_by_field_name("function").text.endswith((b".filter", b".find"))
+    item = parent if parent.type == "array" else literal
+    args = item.parent
+    if args.type != "arguments" or args.parent.type != "call_expression":
+        return False
+    fn = args.parent.child_by_field_name("function").text
+    values = args.named_children
+    if fn == b"offers":
+        pair = args.parent.parent
+        return (pair.type == "pair" and pair.child_by_field_name("key").text == b"offered"
+                and all(v.type == "string" for v in values)
+                and trial_import(path, root, fn, "condition-sets/trial.js"))
+    if len(values) < 2:
+        return False
+    if fn == b"it":
+        return values[0] == literal and values[1].type == "arrow_function" and b" " in literal.text
+    if values[1] != item:
+        return False
+    if parent.type == "array" and all(v.type == "string" for v in item.named_children):
+        if fn == b"formTrial":
+            return trial_import(path, root, fn, "support-configuration/formTrial.js")
+        return (fn == b"assert.deepEqual" and re.search(rb"\.map\(\s*(\w+)\s*=>\s*\1\.operation\s*\)$", values[0].text))
+    return fn == b"assert.equal" and values[0].type == "member_expression" and values[0].text.endswith(b".operation")
+
+
+def entry_use(path, root, offset, name):
+    node = root.descendant_for_byte_range(offset, offset + 1)
+    if node.type not in {"string_fragment", "string_content"}:
+        return False
+    literal = node.parent
+    if path.endswith((".test.ts", ".test.tsx")) and trial_use(path, root, literal):
+        return True
+    if node.text != name.encode() or len(literal.text) != len(node.text) + 2:
+        return False
+    parent = literal.parent
+    if path == "product/app/tests/entry_choices.rs":
+        writers = [b"".join(body(node)) for fn, node in functions(root) if fn == "enter"]
+        expected = (b'{letrevision=session.current().0;session.window(name,&json!({"id":"edit","request":"entry",'
+                    b'"expected":{"model":revision,"pack":1},"arguments":arguments}).to_string(),).unwrap()}')
+        return (writers == [expected]
+                and parent.type == "arguments" and parent.parent.type == "call_expression"
+                and parent.parent.child_by_field_name("function").text == b"enter"
+                and len(parent.named_children) == 3 and parent.named_children[0].text == b"&s"
+                and parent.named_children[1] == literal and parent.named_children[2].text.startswith(b'json!({"target":'))
+    if parent.type == "arguments" and parent.parent.type == "call_expression":
+        return (parent.parent.child_by_field_name("function").text in {b"offered.has", b"props.offered.has"}
+                and parent.named_children == [literal])
+    return form_request(parent) and parent.child_by_field_name("value") == literal
+
+
+def history_observations(request, fields):
+    """Only operation values in a revision-bound history observation may repeat a command name."""
+    revision = request["expected"]["model"]
+    if request["arguments"] or type(fields.get("model")) is not int or fields["model"] != revision:
+        return
+    length = fields.get("steps.length")
+    if "steps.length" in fields and (type(length) is not int or not 0 < length < revision):
+        return
+    for key in fields:
+        if key not in ("model", "steps.length") and not re.fullmatch(
+                r"steps\.(?:0|[1-9][0-9]*)\.(?:step|author|applied|changes\.(?:0|[1-9][0-9]*)\.(?:operation|target))", key):
+            return
+    for key, value in fields.items():
+        match = re.fullmatch(r"steps\.(0|[1-9][0-9]*)\.changes\.(0|[1-9][0-9]*)\.operation", key)
+        if not match or not isinstance(value, str):
+            continue
+        step = "steps." + match[1]
+        number = fields.get(step + ".step")
+        target = fields.get(key.removesuffix("operation") + "target")
+        if (type(number) is int and str(number - 1) == match[1] and number < revision
+                and (length is None or number <= length)
+                and fields.get(step + ".author") in ("person", "assistant")
+                and type(fields.get(step + ".applied")) is bool and isinstance(target, str) and target.strip()):
+            yield id(fields), key
+
+
 def scripted_calls(path, document):
     """Recognize only actual calls in the product runner's step documents."""
     if not re.fullmatch(r"product/checks/real-window/steps/DEL-[0-9]{2}-[0-9]{2}/[^/]+\.json", path):
@@ -203,6 +377,9 @@ def scripted_calls(path, document):
                             or type(observed.get("model")) is not int or observed["model"] != expected["model"] + 1):
                         continue
                     yield id(observed), "changes.0.operation"
+                elif proof["effect"] == "read" and call["tool"] == "read_history":
+                    yield from history_observations(request, observed)
+                    continue
                 elif proof["effect"] != "refused" or observed.get("reason") not in ("stale", "unknown_tool"):
                     continue
             yield id(call), "tool"
@@ -255,6 +432,7 @@ def other_declarations(path, data, names):
 
     if not names:
         return
+    data = preview_inputs(path, data)
     text = data.decode()
     if text.lstrip().startswith(("{", "[")):
         try:
@@ -308,6 +486,11 @@ def other_declarations(path, data, names):
                     tree = hygiene.parse_source(path, data).root_node
                 if request_field(tree, len(before.encode())):
                     continue
+        if (path.startswith(FORMS) and suffix in {".ts", ".tsx"}) or path == "product/app/tests/entry_choices.rs":
+            if tree is None:
+                tree = hygiene.parse_source(path, data).root_node
+            if entry_use(path, tree, len(before.encode()), name):
+                continue
         refuse(name)
 
 
@@ -551,6 +734,100 @@ class Transfer(unittest.TestCase):
             polluted = encode([dict(edit, inputSchema={**schema, **hidden}), read])
             with self.assertRaisesRegex(ValueError, "second declaration"):
                 other_declarations(PROJECTION, catalogue_inputs(polluted, names), names.keys())
+
+    def test_form_changes_and_trial_observations_do_not_hide_registrations(self):
+        form = FORMS + "support-configuration/SupportConfigurationForm.tsx"
+        test = FORMS + "support-configuration/supportDirection.test.tsx"
+        call = b'{operation:"trial_edit",arguments:{target:row.id,record:"support",values}}'
+        observed = b'''import {formTrial} from "./formTrial.js";
+const {apply} = await formTrial(supports, ["trial_edit"]);
+assert.deepEqual(changes.map(edit => edit.operation), ["trial_edit"]);
+assert.equal(change.operation, "trial_edit");
+const selected = changes.find(c => c.operation === "trial_edit");'''
+        offered = b'''import {offers} from "../condition-sets/trial.js";
+trial(entry, rows, {offered:offers("trial_edit")});'''
+        sources = [(form, b"function edit(){return " + call + b";}"),
+                   (test, observed), (test, offered), (form, b'offered.has("trial_edit");')]
+        for path, good in sources:
+            other_declarations(path, good, {"trial_edit"})
+            for extra in [b'const ops = {trial_edit:{action:"create"}};',
+                          b'const family = {create:"trial_edit",label:"support"};',
+                          b'const command = {operation:"trial_edit",arguments:{target},run:handler};',
+                          b'changes.push({operation:"trial_edit",arguments:{target,handler}});',
+                          b'register({operation:"trial_edit",arguments:{target}});',
+                          b'const commands = [{operation:"trial_edit",arguments:{target}}];',
+                          b'const command = {operation:"trial_edit",arguments:{target},...descriptor};',
+                          b'changes.push({operation:"trial_edit",arguments:{target,values:{action:"trial_edit"}}});',
+                          b'new Map([["trial_edit", {operation:{action:"create"}}]]);']:
+                with self.subTest(path=path, extra=extra), self.assertRaisesRegex(ValueError, "second declaration"):
+                    other_declarations(path, good + b"\n" + extra, {"trial_edit"})
+        for bad in [observed.replace(b"./formTrial.js", b"./other.js"),
+                    observed.replace(b"edit.operation", b"edit.name"),
+                    observed.replace(b"assert.equal", b"register"),
+                    observed.replace(b".find(", b".forEach("),
+                    offered.replace(b"offered:", b"dispatch:"),
+                    offered.replace(b'offers("trial_edit")', b'offers("trial_edit",handler)')]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                other_declarations(test, bad, {"trial_edit"})
+
+    def test_entry_choice_must_go_to_the_held_window(self):
+        path = "product/app/tests/entry_choices.rs"
+        source = b'''fn enter(session: &Session<'_, ()>, name: &str, arguments: Value) -> Value {
+            let revision = session.current().0;
+            session.window(name, &json!({"id":"edit","request":"entry","expected":{"model":revision,"pack":1},
+                "arguments":arguments}).to_string(),).unwrap()
+        }
+        fn check() { enter(&s, "trial_edit", json!({"target":"n","field":"x"})); }'''
+        other_declarations(path, source, {"trial_edit"})
+        for bad in [source.replace(b".window(", b".register("),
+                    source.replace(b"&s,", b"&registry,"),
+                    source + b'const COMMANDS: &[&str] = &["trial_edit"];']:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                other_declarations(path, bad, {"trial_edit"})
+
+    def test_preview_predicate_must_be_the_carried_one(self):
+        path = FORMS + "geometry-tools/previewPredicate.ts"
+        old = blob(self.root, lineage.BASELINE, "apps/desktop/src/features/toolkit/BatchReviewPanel.tsx")
+        source = b"\n" + old[old.index(b"const PREVIEW_OPERATION_KINDS:"):old.index(b"/** The preview-gated operation kinds")]
+        names = {name.decode() for name in re.findall(rb'"([a-z_]+)"', source.splitlines()[1])}
+        self.assertEqual(len(names), 2)
+        other_declarations(path, source, names)
+        for altered in [source + source, source.replace(b".has(", b".add("),
+                        source + f'\nregister("{min(names)}", handler);'.encode()]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                other_declarations(path, altered, names)
+        with self.assertRaisesRegex(ValueError, "second declaration"):
+            other_declarations(FORMS + "other.ts", source, names)
+
+    def test_history_reads_only_recognize_operation_evidence_on_the_observed_step(self):
+        path = "product/checks/real-window/steps/DEL-10-08/trial.json"
+        request = dict(request="study", id="view", expected={"model": 4}, arguments={})
+        call = dict(tool="read_history", via="engine", arguments=request)
+        key = "steps.1.changes.0.operation"
+        fields = {"model": 4, "steps.length": 2, "steps.1.step": 2, "steps.1.author": "person",
+                  "steps.1.applied": False, key: "trial_edit", "steps.1.changes.0.target": "valve"}
+
+        def check(observed, invocation=call, effect="read"):
+            step = dict(id="view", call=invocation, requirements=[], items=[], read="Revision", expect="4",
+                        toolCheck=dict(effect=effect, fields=observed))
+            other_declarations(path, json.dumps(dict(window="product", steps=[step])).encode(), {"trial_edit"})
+
+        check(fields)
+        check({**fields, "steps.1.applied": True, "steps.1.changes.1.operation": "trial_edit",
+               "steps.1.changes.1.target": "pipe"})
+        for override in [{"model": 3}, {"model": True}, {"steps.length": 1}, {"steps.1.step": True},
+                         {"steps.1.step": 1}, {"steps.1.author": "tool"}, {"steps.1.applied": 1},
+                         {"steps.1.changes.0.target": ""}, {"steps.1.changes.0.handler": "dispatch"},
+                         {"steps.1.changes.1.operation": "trial_edit"}, {"steps.1.changes.01.operation": "trial_edit"},
+                         {"steps.1.changes.0.target": "trial_edit"}, {"nested": {"operation": "trial_edit"}}]:
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "second declaration"):
+                check({**fields, **override})
+        for invalid in [dict(call, via="window"), dict(call, tool="read_model"),
+                        dict(call, arguments=dict(request, arguments={"handler": "dispatch"}))]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(fields, invalid)
+        with self.assertRaisesRegex(ValueError, "second declaration"):
+            check(fields, effect="change")
 
     def test_an_engine_operation_must_match_its_revision_and_request_evidence(self):
         path = "product/checks/real-window/steps/DEL-11-01/entry.json"
