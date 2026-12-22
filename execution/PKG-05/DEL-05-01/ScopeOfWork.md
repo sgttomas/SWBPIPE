@@ -277,7 +277,11 @@ Choices that define the product:
   alternatives, their units, the chosen basis and the gravity used for
   conversion stay distinct. The conversion basis describes the source
   quantity. It must agree with the selected weight's unit when both
-  are present. A bend holds both flexibility factors, and
+  are present. An existing section mass basis can use the section
+  dimensions and material density without storing a second mass per
+  length. A saved section weight keeps its original mass or force unit.
+  Neither that choice nor its conversion gravity adds to or rescales
+  the explicit case actions. A bend holds both flexibility factors, and
   each intensification record names a place and both planes.
 - Keep a mill tolerance as the person entered it. A length gives the
   absolute wall reduction that the earlier solver accepted. A quantity
@@ -285,8 +289,8 @@ Choices that define the product:
   choice preserves the basis for the reduced section of PRD/REQ-044.
 - Locate a point action at a node or by distance along an element from
   its start. Its eccentricity is a separate offset from that point.
-  Keep a component's centre of gravity as coordinates in the model axes
-  so an eccentric weight needs no extra piping node. A reducer's eccentric
+  Keep a component's centre of gravity as an offset from its end node
+  in model axes so an eccentric weight needs no extra piping node. A reducer's eccentric
   offset in the model axes stays separate from the run's layout offset.
   Both the position and the force matter to the moment in PRD/REQ-094.
 - The two lengths for PRD/REQ-093 can hold an offer distinct from an
