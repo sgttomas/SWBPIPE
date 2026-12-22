@@ -690,6 +690,53 @@ impl StraightPipeElement {
         uniform_loads: &[SpannedGlobalUniformLoad],
         point_forces: &[GlobalPointForce],
     ) -> Result<[f64; ELEMENT_DOF], StraightPipeError> {
+        if REPLAY_FULL_SPAN_ACTIONS || !uniform_loads.iter().any(|load| load.span == UniformLoadSpan::full()) {
+            return self.projected_loads(uniform_loads, point_forces);
+        }
+        let frame = self.frame_element()?;
+        frame.orientation()?;
+        self.timoshenko_phi()?;
+        let length = frame.length()?;
+        let mut terms = Vec::with_capacity(uniform_loads.len() + point_forces.len());
+        for load in uniform_loads {
+            let actions = if load.span == UniformLoadSpan::full() {
+                self.full_span_actions(length, load.force_per_length)?
+            } else {
+                self.projected_loads(std::slice::from_ref(load), &[])?
+            };
+            terms.push(actions);
+        }
+        // Why: Rounding several small loads together before adding the opposing action can lose the residual.
+        for point in point_forces {
+            terms.push(self.projected_loads(&[], std::slice::from_ref(point))?);
+        }
+        exact_array_sum("equivalent_global_nodal_loads", None, &terms, &[])
+    }
+
+    // Why: Rotating q out and back on a skew span can add a spurious force and hence a joint moment.
+    fn full_span_actions(&self, length: f64, q: [f64; 3]) -> Result<[f64; ELEMENT_DOF], StraightPipeError> {
+        validate_finite_vector("force_per_length", q)?;
+        let chord = |i: usize| self.node_j.coordinates[i] - self.node_i.coordinates[i];
+        let mut terms = [0.0; ELEMENT_DOF];
+        for i in 0..3 {
+            let force = q[i] * length * 0.5;
+            let a = (i + 1) % 3;
+            let b = (i + 2) % 3;
+            let moment = (chord(a) * q[b] - chord(b) * q[a]) * length / 12.0;
+            terms[i] = force;
+            terms[DOF_PER_NODE + i] = force;
+            terms[RX + i] = moment;
+            terms[DOF_PER_NODE + RX + i] = -moment;
+        }
+        validate_finite_array("equivalent_global_nodal_loads", &terms)?;
+        Ok(terms)
+    }
+
+    fn projected_loads(
+        &self,
+        uniform_loads: &[SpannedGlobalUniformLoad],
+        point_forces: &[GlobalPointForce],
+    ) -> Result<[f64; ELEMENT_DOF], StraightPipeError> {
         let orientation = self.frame_element()?.orientation()?;
         let mut local_uniforms = Vec::with_capacity(uniform_loads.len() * 3);
         let mut local_points = Vec::with_capacity(point_forces.len() * 3);
@@ -1494,8 +1541,8 @@ fn local_axial_effect_terms(
     Ok(terms)
 }
 
-// Why: D-4 must reproduce the original end moments until the pre-removal measurement.
-const REPLAY_UNIFORM_END_MOMENTS: bool = cfg!(swbpipe_replay);
+// Why: D-4 must reproduce the original projected forces and end moments until the pre-removal measurement.
+const REPLAY_FULL_SPAN_ACTIONS: bool = cfg!(swbpipe_replay);
 
 /// One uniform load's own fixed-end terms (formation from one source).
 /// `phi` is the element's [phi_y, phi_z] when it is Timoshenko.
@@ -1515,7 +1562,7 @@ fn spanned_uniform_equivalent_terms(
         q * length * ((b - b.powi(3) + 0.5 * b.powi(4)) - (a - a.powi(3) + 0.5 * a.powi(4)));
     let transverse_j = q * length * ((b.powi(3) - 0.5 * b.powi(4)) - (a.powi(3) - 0.5 * a.powi(4)));
     // Why: Two rounded antiderivatives leave a fictitious joint couple under equal full-span loads.
-    let (rotation_i, rotation_j) = if a == 0.0 && b == 1.0 && !REPLAY_UNIFORM_END_MOMENTS {
+    let (rotation_i, rotation_j) = if a == 0.0 && b == 1.0 && !REPLAY_FULL_SPAN_ACTIONS {
         let moment = q * length * length / 12.0;
         (moment, -moment)
     } else {

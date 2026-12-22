@@ -33,6 +33,27 @@ def driver(tool):
     return Build(tool.root, tool.bin.parent / "historical/release", False)
 
 
+def direct_entries(builds):
+    """Check the original direct references separately, ending with the product's own results."""
+    if len(builds) == 1 and isinstance(builds[0], Routes):
+        return [((builds[0].replay,), False), ((builds[0].product,), True)]
+    return [(builds, False)]
+
+
+def deferred_refusal(body, envelope, admission=None):
+    reasons = {"motion": "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED",
+               "skew": "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED",
+               "difference": "LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED",
+               "condition": "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"}
+    expected = {reasons[k] for k in classify(body["model"]) if k in reasons}
+    blocked = {d["code"] for d in envelope["diagnostics"] if d["severity"] == "blocking"}
+    require(envelope["status"]["mechanics"] == "MODEL_INCOMPLETE" and not envelope["results"]
+            and blocked & expected, identity(body) + " replay would mask a changed product response")
+    if admission is not None:
+        stopped = {d["code"] for stage in admission["Ok"] for d in stage if d["severity"] == "blocking"}
+        require(stopped & blocked & expected, identity(body) + " missing deferred admission refusal")
+
+
 class Routes:
     """Always exercise the ordinary caller, including worker and reader builds."""
 
@@ -42,7 +63,6 @@ class Routes:
         self.product = tool
         self.root, self.bin, self.earlier = tool.root, tool.bin, tool.earlier
         self.replay = driver(tool)
-        self.family = None
         self.restored = restored(self.root)
         require((self.replay.bin / "value").is_file(), "missing isolated replay driver")
 
@@ -55,8 +75,6 @@ class Routes:
     def historical(self, body):
         if "pressure_contract" in body["model"]:
             return False
-        if self.family in {"annular", "contact", "supplemental"}:
-            return True
         if self.restored:
             return False
         key = identity(body)
@@ -64,12 +82,27 @@ class Routes:
 
     def invoke(self, command, *args, data=None, timeout=600):
         output = self.product.invoke(command, *args, data=data, timeout=timeout)
-        if command in {"value", "typed"} and self.historical(json.loads(data)):
-            return self.replay.invoke(command, *args, data=data, timeout=timeout)
-        return output
+        if command not in {"value", "typed"}:
+            return output
+        body = json.loads(data)
+        if not self.historical(body):
+            return output
+        if command == "typed":
+            deferred_refusal(body, json.loads(output))
+        else:
+            admission, result = json.loads(output)
+            if "Err" in result:
+                require(identity(body) in controls() and admission == result
+                        and result["Err"].startswith("CHECKED-JSON-UNSAFE-"), "unexpected pre-parse refusal")
+                require(self.replay.invoke(command, *args, data=data, timeout=timeout) == output,
+                        "changed pre-parse refusal")
+                return output
+            deferred_refusal(body, result["Ok"], admission)
+        return self.replay.invoke(command, *args, data=data, timeout=timeout)
 
     def runner_solve(self, request, mode, metadata):
         output = self.product.runner_solve(request, mode, metadata)
         if self.historical(request):
+            deferred_refusal(request, output)
             return self.replay.runner_solve(request, mode, metadata)
         return output

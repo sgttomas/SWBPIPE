@@ -68,6 +68,7 @@ class Published:
             unit = key.split("_")[-1].replace("Nm", "N*m")
             with binding.capture() as sources:
                 if key in ("B.Fy_N", "B.Mz_Nm"):
+                    require(formed["net"] == math.fsum(formed["terms"]), "inconsistent cancellation ledger")
                     for i, value in enumerate(formed["terms"]):
                         binding.field(f"ledger/{i}", unit, value)
                     observed = binding.field("ledger/net", unit, formed["net"])

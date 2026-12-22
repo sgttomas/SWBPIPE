@@ -24,7 +24,18 @@ checks:
   - product/runner/verification/route_bindings.py
   - product/runner/verification/test_one_route.py
   - product/runner/verification/engineering/__init__.py
+  - product/runner/verification/expected/__main__.py
+  - product/runner/verification/expected/support/contact.py
+  - product/runner/verification/expected/annular.py
+  - product/runner/verification/expected/generated_frames.py
+  - product/runner/verification/expected/supplemental.py
   - product/runner/verification/engineering/direct.rs
+  - product/runner/verification/engineering/direct.py
+  - product/runner/verification/engineering/judge.py
+  - product/runner/verification/engineering/loading.py
+  - product/runner/verification/engineering/models.py
+  - product/runner/verification/engineering/published.py
+  - product/runner/verification/engineering/uniform.py
   - product/runner/verification/engineering/test_engineering.py
   - product/runner/verification/numerical.py
   - product/runner/swbpipe-checks.json

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from product.reference.archive import encode, identity
 from .. import route_bindings
 from ..expected.population import require
-from . import direct, loading, models
+from . import direct, loading, models, uniform
 from .judge import judge
 from .published import Published
 
@@ -192,6 +192,11 @@ def reconcile(old, new, mode):
     misses, added, counts = [], [], Counter()
     for address, (case, group, count) in after.items():
         pkg, key, entry = address
+        if pkg == "cancellation":
+            # Why: A unit residual can disappear within the case scale of the two opposing actions.
+            term = "B.Fy_N" if key.startswith("tip.") else "B.Mz_Nm"
+            require(group.actual[term]["value"] == group.expected[term]["value"],
+                    f"{mode} lost signed ledger residual at {key}")
         earlier = None
         if address in before:
             old_case, earlier, old_count = before[address]
@@ -236,5 +241,6 @@ def verify(tools, folder):
             new = observe(right, binaries[1], data, requests, mode, route_bindings.restored(right.root))
             report[mode] = reconcile(old, new, mode)
             check_cancellation(report[mode], mode)
+            report[mode]["uniform"] = uniform.check(tools, mode)
     report["unmet"] = sum(not m["met"] for mode in MODES for m in report[mode]["misses"])
     return report

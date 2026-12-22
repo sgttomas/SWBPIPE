@@ -49,19 +49,25 @@ refusal at the base. Its newly available values are checked separately.
 
 ## What the change check proves
 
-For the full-span moment correction, compare the original S11 typed
+For the full-span force and moment correction, compare the original S11 typed
 load and the [independent cancellation cases](engineering/README.md)
 in both modes. The 26 undeclared inputs with a value-entry refusal
 include 21 that the isolated product already solves at the typed entry.
 Use those product replies in the comparison. Only the five inputs with
 the still-deferred inclined support or imposed motion need historical
-replay there. Check the original arithmetic separately with
+replay there. Require the product's own named refusal before using
+that historical answer. A newly solved case must be judged at its own
+entry. For direct contact, annular and supplemental trials check both
+sets of replies independently. Check the original arithmetic separately with
 `RUSTFLAGS="--cfg swbpipe_replay"` until D-4 closes.
 
 Run `cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test uniform_joint`
 in each build. The ordinary test checks the sign and magnitude of the
 remaining couple in each order. The replay test checks the earlier
-published rotations. The recorded reference data do not change.
+published rotations and the original oblique member's projected actions.
+Run the kernel checks directly in both builds with
+`cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib straight_pipe`.
+The recorded reference data do not change.
 
 The frozen arc, connector, seismic and report examples retain their
 original bytes in the replay build. In the ordinary build compare typed

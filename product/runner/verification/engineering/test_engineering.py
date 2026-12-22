@@ -6,8 +6,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
-from product.reference.archive import encode, identity
-from . import DIRECT, EXACT, FLOAT, REQUESTS, attempt, check_cancellation, check_stop, direct, models, reconcile, references
+from product.reference.archive import encode, identity, inventory
+from . import DIRECT, EXACT, FLOAT, REQUESTS, attempt, check_cancellation, check_stop, direct, models, reconcile, references, uniform
 from .judge import Reading, bits, judge
 from .published import Published, local
 
@@ -22,6 +22,35 @@ def example(actual, published=None):
 
 
 class Trial(unittest.TestCase):
+    def test_the_original_skew_control_has_a_physical_response_as_well_as_a_warning(self):
+        body = next(item["request"] for item in inventory() if item["id"] == uniform.SKEW)
+        targets = uniform.skew_targets(body)
+        self.assertEqual(len(targets), 10)
+        self.assertAlmostEqual(targets["result:disp:N0:rx"][1], 0.0048/144, places=18)
+        observed = {"results": [dict(id=key, unit="mm" if unit == "m" else unit,
+                                     value=value * (1000 if unit == "m" else 1),
+                                     basis_ref=dict(ref_id="case", ref_type="load_case"))
+                                for key, (unit, value) in targets.items()]}
+        self.assertLess(uniform.movements(body, observed), 1)
+        # Why: A spurious force of 2^-26 N over the two-metre lever arm changes the root rotation.
+        next(r for r in observed["results"] if r["id"] == "result:disp:N0:rx")["value"] += 2**-25 / 144
+        with self.assertRaisesRegex(ValueError, "cantilever movement"):
+            uniform.movements(body, observed)
+
+    def test_the_large_moment_scale_cannot_hide_a_corrupted_ledger(self):
+        data = references(ROOT)["cancellation"]["cases"]["joint.+1"]
+        reading = object.__new__(Published)
+        reading.group = Reading()
+        for net in (0.0, 6.66e64):
+            with self.assertRaisesRegex(ValueError, "ledger"):
+                reading.cancellation(data, dict(terms=[1e80, 1, -1e80], net=net))
+            wrong = Reading()
+            wrong.add("B.Mz_Nm", "N*m", 1, net)
+            wrong.add("A.Rz_Nm", "N*m", -1e80, -1e80)
+            sample = {("cancellation", "joint.+1/order", "typed"): ("joint.+1", wrong, 2)}
+            with self.assertRaisesRegex(ValueError, "signed ledger residual"):
+                reconcile((sample, {}), (sample, {}), "dense_scrutiny")
+
     def test_both_signs_need_the_residual_even_if_the_error_was_inherited(self):
         cases = references(ROOT)["cancellation"]["cases"]
         counts = {"cancellation/typed": 88}

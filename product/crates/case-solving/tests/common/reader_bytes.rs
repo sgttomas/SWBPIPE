@@ -17,13 +17,29 @@ pub fn compare(frozen: &str, current: &str) {
         let (after, tail) = new.next().unwrap().split_once(" }").unwrap();
         assert!(rest == tail, "change outside a residual");
         if before != after {
-            assert_eq!(check(before), check(after));
+            let old = check(before);
+            let new = check(after);
+            assert_eq!(old.identity, new.identity);
+            // Why: The original guard must also accept the new residual on the same normalized scale.
+            assert!(new.ratio <= old.target && old.ratio <= new.target);
+            assert!((new.denominator - old.denominator).abs() <= old.target * old.denominator);
+            if old.identity.2.contains("radix mantissas") || old.denominator == 0.0 {
+                assert_eq!(old.operations, new.operations);
+            }
         }
     }
     assert!(new.next().is_none(), "unexpected additional residual");
 }
 
-fn check(row: &str) -> (&str, &str, &str) {
+struct Checked<'a> {
+    identity: (&'a str, &'a str, &'a str),
+    denominator: f64,
+    operations: usize,
+    target: f64,
+    ratio: f64,
+}
+
+fn check(row: &str) -> Checked<'_> {
     let mut fields = row.split(", ");
     let mut read = |name: &str| {
         let (key, value) = fields.next().unwrap().split_once(": ").unwrap();
@@ -64,5 +80,5 @@ fn check(row: &str) -> (&str, &str, &str) {
         assert_eq!(ratio, (r.abs() / d + g / (1.0 - g)) * (1.0 + g) * (1.0 + 4.0 * f64::EPSILON));
     }
     assert!(ratio <= target);
-    (dof, exponent, basis)
+    Checked { identity: (dof, exponent, basis), denominator: d, operations, target, ratio }
 }

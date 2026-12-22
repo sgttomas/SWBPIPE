@@ -174,3 +174,24 @@ fn check_work(row: &str, dof: &str) -> (i32, f64) {
     assert!(observed + allowance <= target);
     (power, observed)
 }
+
+#[test]
+#[cfg(not(swbpipe_replay))]
+fn a_consistent_residual_cannot_inflate_its_own_limit() {
+    let row = |ops: usize, d: f64| {
+        let x = ops as f64 * (f64::EPSILON / 2.);
+        let g = x / (1. - x);
+        let a = g * d / (1. - g);
+        let ratio = (g / (1. - g)) * (1. + g) * (1. + 4. * f64::EPSILON);
+        let target = 64. * g;
+        format!("ResidualRow {{ global_dof: 7, residual: 0, denominator: {d}, row_scale_exponent: 0, \
+            normalized_residual: 0, normalized_denominator: {d}, normalized_evaluation_allowance: {a}, \
+            normalization_basis: radix mantissas, operation_count: {ops}, evaluation_allowance: {a}, \
+            guarded_ratio: {ratio}, target: {target}, passed: true }}")
+    };
+    let original = row(10, 1.5);
+    reader_bytes::compare(&original, &row(10, 1.5 + f64::EPSILON));
+    for changed in [row(10_000, 1.5), row(10, 15.)] {
+        assert!(std::panic::catch_unwind(|| reader_bytes::compare(&original, &changed)).is_err());
+    }
+}
