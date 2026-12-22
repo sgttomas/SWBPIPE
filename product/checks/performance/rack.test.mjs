@@ -11,11 +11,18 @@ const request = rack("HEAD");
 
 function complete() {
   const cases = request.cases.map(({id, modulus}) => ({id, converged:1, iterations:modulus ? 3 : 1}));
+  const quantities = [];
+  function add(kind, count, basis) {
+    const {label:quantity, place, axes, section, sign, combine} = request.kinds.find(d => d.kind === kind);
+    quantities.push({kind,count,basis,quantity,place,axes,section,sign,combine});
+  }
   let total = request.count.bends;
+  add("curved_bend_macro_element_review",total,null);
   for (const [index, item] of request.cases.entries()) {
     const result = cases[index];
     const {required} = workload(request, item, result.iterations);
     result.counts = required;
+    for (const [kind,n] of Object.entries(required)) add(kind,n,{ref_type:"load_case",ref_id:item.id});
     total += Object.values(required).reduce((sum,n) => sum+n);
   }
   return {
@@ -26,7 +33,7 @@ function complete() {
     display:{drawn:{at:80,revision:2}, job:"new", colour:"global_nodal_displacement_y",
       basis:"load_case:" + cases[0].id, key:"Y load_case:" + cases[0].id, table:Array(8).fill(["cell"])},
     bends:request.bends.map(b => ({...b,kind:"curved_bend_macro_element_review", unit:"unitless", basis:"unstated"})),
-    request:request.cases, cases, total, turn:true,
+    request:request.cases, cases, total, quantities,
   };
 }
 
@@ -40,12 +47,14 @@ test("same-size edits, attached results, cached solves, stale displays and absen
   model.results = [{case:request.cases[0].id}];
   assert.throws(() => rack("HEAD", Buffer.from(JSON.stringify(model))), /differs/);
   checkReport(complete(), request, 10);
+  assert.throws(() => checkReport(complete(), request, 10, true), /drawing evidence/);
   for (const damage of [
     r => {r.open.previous++;}, r => {r.open.nodes--;}, r => {r.open.cached = true;},
     r => {r.open.state += "other";}, r => {r.open.queued++;}, r => {r.outcome.report.resource.worker_pid = 10;},
     r => {r.outcome.report.resource.received = false;}, r => {r.request = r.request.slice(1);},
     r => {r.cases[2].id = r.cases[0].id;}, r => {r.cases[0].converged = 0;}, r => {r.cases.pop();},
     r => {r.bends.pop();}, r => {r.bends[0].value++;}, r => {r.bends[0].basis="other";},
+    r => {r.quantities.pop();}, r => {r.quantities[1].count--;},
     r => {r.total--;}, r => {r.display.table = [];}, r => {r.display.job = "old";},
     r => {r.time.ready = r.time.solved;}, r => {r.time.elapsedMs--;}, r => {delete r.time;},
   ]) {
@@ -98,7 +107,7 @@ test("table publication, signed reading, SI conversion, basis, place and roundin
         cells:[label,"n",basis,"node","global","UY",si ? "-0.00200000" : "-2.00000",si ? "m" : "mm","-2 mm",kind,"r"]};
       if (si) alter(item);
       return {rows:[item],offset,total:1};
-    }, basis, async () => ({}));
+    }, basis, async () => ({}), ordinal => assert.equal(ordinal,1));
   await check();
   for (const change of [item => {item.ordinal++;},item => {item.sign = "-";},item => {item.value *= -1;},
     ...[0,1,2,3,4,5,6,7,9,10].map(i => item => {item.cells[i] += "?";})]) {

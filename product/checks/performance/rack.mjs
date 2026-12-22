@@ -33,6 +33,7 @@ export function rack(head, bytes = readFileSync(join(root, rackPath))) {
       (field(r,"family") === "rest" && field(r,"sense") !== "both")).length,
   };
   return {sha256: digest(original), bytes: original.length, state: digest(canonical), count, kinds,
+    supports: Object.fromEntries(supports.map(s => [s.id, field(s,"family")])),
     bends: rows("bend").map(b => ({member:b.id, component:"component:" + Buffer.byteLength(b.id) + ":" + b.id, value:field(b,"flexibility_in_plane").value})),
     cases: cases.map(c => ({id:c.id, category:field(c,"category"),
       modulus:!!field(c,"modulus_basis_temperature"), pressure:!!field(c,"pressure_regions")?.length}))};

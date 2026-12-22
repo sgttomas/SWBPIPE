@@ -10,7 +10,8 @@ import { judgedLaunch } from "../real-window/judged-launch.mjs";
 import { buildCapture, startCapture } from "./capture.mjs";
 import { challenge, distribution, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
 import { digest, rack, rackPath, root, verifyCase, verifyOpen, workload } from "./rack.mjs";
-import { auditCase } from "./audit.mjs";
+import { auditCase, modelReadings } from "./audit.mjs";
+import { chooseDrawing, drawingGroups, inspectDrawing, verifyReading, verifyInventory, verifyWitnesses } from "./drawing.mjs";
 
 const here = import.meta.dirname;
 const BINDING = "perf-binding.json";
@@ -44,12 +45,13 @@ function hardware() {
 }
 
 export function driver() {
-  const helpers = [revealResults,measureSolve,turnSeries,verifyOpen,workload,verifyCase,auditCase].join("\n");
+  const helpers = [revealResults,measureSolve,turnSeries,verifyOpen,workload,verifyCase,auditCase,
+    modelReadings,chooseDrawing,drawingGroups,inspectDrawing,verifyReading,verifyInventory].join("\n");
   const source = readFileSync(path.join(here, "perf-driver.js"), "utf8");
   return "(() => {\n" + helpers + "\n" + source + "\n})();";
 }
 
-export function checkReport(report, request, pid) {
+export function checkReport(report, request, pid, audit = false) {
   verifyOpen(request, report.open);
   const {time, outcome, display, cases} = report;
   const job = outcome.report;
@@ -79,10 +81,12 @@ export function checkReport(report, request, pid) {
     if (result.id !== item.id || result.converged !== 1) throw Error("Missing converged case " + item.id);
     const selection = workload(request, item, result.iterations);
     total += Object.values(selection.required).reduce((a,b) => a+b);
-    if (report.turn) verifyCase(item, selection, result);
+    if (audit) verifyCase(item, selection, result);
     return { id:item.id, ...selection };
   });
   if (total !== report.total) throw Error("Expected " + total + " published rows, saw " + report.total);
+  verifyInventory(request, expected, report.quantities);
+  if (audit) verifyWitnesses(report, request, expected);
   return expected;
 }
 
@@ -147,23 +151,19 @@ async function launch(build, output, launch, request, mode) {
     nonce:plan.nonce, head:build.head, images:captured, captureError:failure?.message});
   if (failures.length) throw Error(failures.join("\n") + " " + (report?.error ?? ""));
   if (sampled !== 0 || !readFileSync(file).equals(bytes)) throw Error("No sampling or changed file");
-  const expected = checkReport(report, request, pid);
+  const expected = checkReport(report, request, pid, audit);
   const {worker_pid:worker, worker_peak_footprint_bytes:maximum} = report.outcome.report.resource;
   const startMs = report.origin + report.time.requested;
   const endMs = audit ? report.turn.region.endMs : report.origin + report.time.ready;
   const memory = JSON.parse(python("--summarize", samples, "--start", startMs, "--end", endMs,
     "--worker", worker, ...(maximum ? ["--worker-peak", maximum] : [])));
   const time = {...report.time};
-  const unavailable = audit ? report.cases.map(item => ({id:item.id, kinds:Object.keys(item.counts)
-    .filter(kind => item.witnesses[kind].display.unavailable)})) : [];
-  if (turn) Object.assign(time, {limitMs:60000, verdict:time.elapsedMs > 60000 ? "not met" :
-    unavailable.some(item => item.kinds.length) ? "full display readiness unproved" : "met"});
+  if (turn) Object.assign(time, {limitMs:60000, verdict:time.elapsedMs > 60000 ? "not met" : "met"});
   const submitted = audit ? judgeFrames(report.turn.frames) : undefined;
   const frames = turn && captured?.rotates ? submitted : undefined;
-  writeJSON(path.join(directory,"measurement.json"), {mode,time,memory,frames,expected,unavailable,pid,worker});
+  writeJSON(path.join(directory,"measurement.json"), {mode,time,memory,frames,expected,pid,worker});
   if (failure) throw failure;
   if (turn && !frames) throw Error("No captured turn");
-  if (turn && unavailable.some(item => item.kinds.length)) throw Error("Applicable results lack drawing controls");
   rmSync(scratch, {recursive:true});
   return {elapsedMs:Math.ceil(time.elapsedMs), peakBytes:memory.peakBytes,
     peakWithServicesBytes:memory.peakWithServicesBytes, pid, worker, runtimeMs:Date.now() - started};

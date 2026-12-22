@@ -191,10 +191,52 @@
     }
     report.total = first.total;
     const globalKind = "curved_bend_macro_element_review";
-    const bends = await table(0, 1000, {kinds:[globalKind]});
+    const filter = {case:"unstated", kinds:[globalKind]};
+    const bends = await table(0, 1000, filter);
     report.bends = bends.rows.map(({ordinal, cells, value}) => ({
       ordinal, component:cells[1], basis:cells[2], member:cells[3], kind:cells[9], unit:cells[7], value,
     }));
+
+    async function show(kind, choice, needed, basisName) {
+      report.inspecting = {kind, choice, basisName};
+      async function change(label, target) {
+        const picker = select(label);
+        if (!visible(picker) || picker.disabled) throw Error("No enabled " + label + " for " + kind);
+        if (picker.value === target) return;
+        const before = drawn.sequence;
+        choose(label, target);
+        await paint();
+        await waitFor(label + " " + target, () => {
+          const problem = document.querySelector(".view-legend [role=alert]");
+          if (problem) throw Error(problem.innerText);
+          return select(label)?.value === target && select("Drawing solve")?.value === solveId &&
+            value("Drawing results") === "Current revision" && drawn.sequence > before &&
+            document.querySelector(".drawing-key")?.dataset.kind === kind;
+        });
+      }
+      await chooseDrawing(kind, choice, needed, select, change, paint);
+      const key = document.querySelector(".drawing-key");
+      if (!visible(key) || select("Colour by")?.value !== kind || select("Drawing solve")?.value !== solveId ||
+          value("Drawing results") !== "Current revision" ||
+          (basisName !== "Model input" && select("Drawing case")?.value !== basisName)) {
+        throw Error("Missing current key for " + kind);
+      }
+      const summary = [...key.querySelectorAll("summary")].find(e => e.innerText.trim() === "Case sources");
+      if (summary && !summary.parentElement.open) {
+        summary.click();
+        await paint();
+      }
+      const {id, ordinal, place, kind:actual} = key.dataset;
+      const [physical,sign] = [...key.querySelectorAll(".value-basis")].filter(visible).map(e => e.textContent);
+      const reading = {id, ordinal, place, kind:actual, physical, sign, drawn, solve:solveId, case:select("Drawing case").value,
+        heading:key.querySelector("strong")?.innerText.trim(), key:key.innerText,
+        scale:!!key.querySelector(".colour-scale"), value:value("Drawing value"),
+        entity:value("Drawing entity"), location:value("Drawing location"),
+        member:value("Drawing member"), state:value("Drawing state")};
+      report.inspecting.reading = reading;
+      return reading;
+    }
+
     for (const item of rack.cases) {
       const basis = {ref_type:"load_case", ref_id:item.id};
       const array = kind => command("read_view_array", {basis, kind});
@@ -207,43 +249,42 @@
         iterations:await scalar("nonlinear_support_active_set_iteration_count")};
       report.cases.push(result);
       if (result.converged !== 1) throw Error("Case did not converge " + item.id);
-      if (plan.audit) {
+    }
+    const expected = rack.cases.map((item,i) => ({id:item.id,...workload(rack, item, report.cases[i].iterations)}));
+    report.expected = expected;
+    const view = await read("read_solved_view", {solve:solveId, revision:2});
+    if (!view.current || Object.entries(identity).some(([key,v]) => view[key] !== v)) throw Error("Stale solved view");
+    report.quantities = view.quantities;
+    verifyInventory(rack, expected, report.quantities);
+    if (plan.audit) {
+      const definition = rack.kinds.find(d => d.kind === globalKind);
+      const raw = await command("read_result_page", {query:{offset:0,limit:1000,filter}});
+      const entries = modelReadings(definition, rack.bends, raw, bends);
+      const ordinals = new Uint8Array(first.total);
+      function mark(ordinal) {
+        if (!Number.isInteger(ordinal) || ordinals[ordinal] !== 0) throw Error("Unexpected result ordinal " + ordinal);
+        ordinals[ordinal] = 1;
+      }
+      for (const entry of entries) mark(entry.ordinal);
+      for (const [i,item] of rack.cases.entries()) {
         await log("rack-audit " + item.id);
-        const expected = workload(rack, item, result.iterations);
+        const basis = {ref_type:"load_case", ref_id:item.id};
+        const array = kind => command("read_view_array", {basis, kind});
         const basisName = "load_case:" + item.id;
         if (select("Drawing case").value !== basisName) {
           choose("Drawing case", basisName);
           await waitFor(basisName, () => select("Drawing case")?.value === basisName &&
-            value("Drawing results") === "Current revision" && document.querySelector(".drawing-key")?.innerText.includes(basisName));
+            value("Drawing results") === "Current revision");
         }
-        const show = async (kind, peak, definition) => {
-          if (kind === "support_reaction_component_v2") {
-            const id = peak.row.entity_ref;
-            choose("Drawing support", id);
-            const label = "3D " + peak.row.metadata.component;
-            await waitFor(label, () => select("Drawing support")?.value === id && value(label) === peak.shown);
-            return {support:id, label, reading:value(label)};
-          }
-          const picker = select("Colour by");
-          if (![...picker.options].some(option => option.value === kind)) return {unavailable:"No drawing control"};
-          const before = drawn.sequence;
-          if (picker.value !== kind) choose("Colour by", kind);
-          else await click("Fit");
-          await waitFor(kind, () => {
-            const error = document.querySelector(".view-legend [role=alert]");
-            if (error) throw Error(error.innerText);
-            const key = document.querySelector(".drawing-key");
-            return value("Drawing results") === "Current revision" && drawn.sequence > before &&
-              select("Colour by")?.value === kind && key?.innerText.includes(definition.label) &&
-              key.innerText.includes(basisName) && key.innerText.includes(peak.shown) &&
-              value("Colour peak at") === peak.row.entity_ref;
-          });
-          return {key:document.querySelector(".drawing-key").innerText, drawn};
-        };
-        await auditCase(result, expected, rack.kinds, array, table, basisName, show);
-        verifyCase(item, expected, result);
+        const result = report.cases[i];
+        const draw = (d, label, sources) => inspectDrawing(d, label, sources, rack.supports, show);
+        result.modelInput = await draw(definition, "Model input", entries);
+        await auditCase(result, expected[i], rack.kinds, array, table, basisName, draw, mark);
+        verifyCase(item, expected[i], result);
       }
+      if (ordinals.includes(0)) throw Error("A published result was not compared");
     }
+    delete report.inspecting;
     report.completed = true;
   }
 
