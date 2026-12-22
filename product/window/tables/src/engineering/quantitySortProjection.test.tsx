@@ -9,7 +9,7 @@ test("sort by natural labels preserves file order and pending quantity units",()
     row("node","n2",{number:{entered:{value:"12",source}},x:{entered:{value:{unit:"mm",value:-0},source:pending}}})];
   assert.deepEqual(sortedGroups(records)[0][1].map(item=>item.row.id),["n2","n1"]);
   assert.deepEqual(records.map(item=>item.id),["n1","n2"]);
-  assert.equal(entry(records[1]).summary,"X -0 mm");
+  assert.equal(entry(records[1]).pending[0].text,"X -0 mm");
   assert.equal(shown(false),"No");
   assert.equal(shown([]),"Empty list");
 });

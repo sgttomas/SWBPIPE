@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import type { Entry } from "./quantitySortProjection.js";
 import { adjacentRow, pageRows } from "./tableGeometry.js";
 
 export function OverflowRail({children, active, select}: {
   children: ReactNode;
-  active: string;
+  active?: Entry;
   select: (index: number) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);

@@ -19,3 +19,17 @@ test("a record appears only in its own group, loads can be seen together or by k
   fireEvent.change(screen.getByLabelText("Kind"),{target:{value:"loads"}});
   assert.deepEqual(seen().sort(),records.slice(12).map(record=>record.id).sort());
 });
+
+test("each unconfirmed value shows its own origin on the record before selection",()=>{
+  const proposed = {author:"assistant",pending:true,origin:{kind:"proposed",proposal:"P"}};
+  const library = {...proposed,origin:{kind:"library",file:"catalogue"}};
+  const records = [row("bend","pending",{
+    radius:{entered:{value:{value:120,unit:"mm"},source:library}},
+    angle:{entered:{value:{value:45,unit:"deg"},source:proposed}},
+  })];
+  const mounted = render(<EngineeringTable rows={records} onSelect={()=>{}}/>);
+  const button = mounted.container.querySelector("[data-record-id]")!;
+  assert.match(button.textContent!,/Pending · Radius 120 mmLibrary/);
+  assert.match(button.textContent!,/Pending · Angle 45 degProposed/);
+  mounted.unmount();
+});
