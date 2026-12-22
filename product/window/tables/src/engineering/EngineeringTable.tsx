@@ -13,15 +13,18 @@ type Props = {
 const Option = memo(function Option({item, active, reachable, onSelect}: {
   item: Entry; active: boolean; reachable: boolean; onSelect: Props["onSelect"];
 }) {
-  const {row, name, pending, summary} = item;
+  const {row, name, pending} = item;
   const {kind, id, source} = row;
   const origin = label(source.origin.kind);
   return <button type="button" aria-label={"Select " + label(kind).toLowerCase() + " " + id} data-record-kind={kind} data-record-id={id}
     tabIndex={reachable ? 0 : -1} aria-pressed={active} onClick={() => onSelect({kind,id})}
-    title={[name,id,origin,summary].join(" · ")}>
+    title={[name,id,origin].join(" · ")}>
     <span className="record-title">{name}</span><small>{origin}</small>
     {name !== id && <small className="record-id">{id}</small>}
-    {pending && <span className="record-pending">Pending · {summary || "Assistant record"}</span>}
+    {source.pending && <span className="record-pending">Pending · Assistant record</span>}
+    {pending.map(({field,text,origin}) => <span key={field} className="record-pending">
+      <span>Pending · {text}</span><span>{origin}</span>
+    </span>)}
   </button>;
 });
 
@@ -71,7 +74,7 @@ export function EngineeringTable({rows, selected, onSelect}: Props) {
           if (event.key === "Enter" && items.length && !event.nativeEvent.isComposing) select(0);
         }}/>
     </div>
-    {items.length ? <OverflowRail active={selection} select={select}>
+    {items.length ? <OverflowRail active={current} select={select}>
       {visible.map(({key,found}) => <div key={key} role="group" aria-label={groupName(key)}>
         <div className="record-group">{groupName(key)} <span>{found.length}</span></div>
         {found.map(item => <Option key={item.row.id} item={item} active={current === item}

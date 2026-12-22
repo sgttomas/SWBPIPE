@@ -16,12 +16,13 @@ const byName = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
 
 export function entry(row: TableRow) {
   const name = rowName(row);
-  const pending = Object.entries(row.fields).filter(([, cell]) => cell.entered?.source.pending);
-  const [field, cell] = pending[0] ?? [];
-  const detail = cell?.entered && label(field) + " " + shown(cell.entered.value);
-  const summary = [detail, pending.length > 1 && "+" + (pending.length - 1)].filter(Boolean).join(" ");
-  const search = [name, row.id, label(row.kind), summary].join(" ").toLowerCase();
-  return {row, name, search, summary, pending: Boolean(summary || row.source.pending)};
+  const pending = Object.entries(row.fields).flatMap(([field, cell]) => {
+    if (!cell.entered?.source.pending) return [];
+    const text = label(field) + " " + shown(cell.entered.value);
+    return [{field,text,origin:label(cell.entered.source.origin.kind)}];
+  });
+  const search = [name, row.id, label(row.kind), ...pending.map(item => item.text)].join(" ").toLowerCase();
+  return {row, name, search, pending};
 }
 
 export type Entry = ReturnType<typeof entry>;
