@@ -98,6 +98,23 @@ test("identical table values at one station keep their own nominal or reduced so
   }
 });
 
+test("choosing a support keeps its picker in place when the displacement key grows",async()=>{
+  const source=readings();
+  const quantities=[...source.arrays].map(([kind,a])=>published(kind,a));
+  const {host}=testHost({...source,view:{...source.view,quantities}});
+  await open(host);
+  await show();
+  const picker=screen.getByLabelText("Drawing support");
+  const panel=screen.getByLabelText("Results on model");
+  const notice=()=>panel.textContent?.includes("No reading at fixed for this choice");
+  panel.scrollTop=280;
+  picker.getBoundingClientRect=()=>({top:773+(notice() ? 22 : 0)-panel.scrollTop} as DOMRect);
+  assert.equal(picker.getBoundingClientRect().top,493);
+  enter("Drawing support","fixed");
+  await waitFor(()=>assert.ok(notice()));
+  assert.equal(picker.getBoundingClientRect().top,493);
+});
+
 test("a support scalar follows the reported physical degree, not the iteration frame",()=>{
   const kind="nonlinear_support_final_reaction";
   const data=array("support",["ux","uy","rz"].map((location,i)=>reading(location,kind,"fixed",i,i===2?"N*m":"N",
