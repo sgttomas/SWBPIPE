@@ -6,9 +6,7 @@ import { PropertyInspector } from "./PropertyInspector.js";
 import { located, read, type Reading } from "./inspectorActions.js";
 import registration from "./panel.json" with {type:"json"};
 
-type Props = PanelProps & {selected?: SelectionKey; onSelect?: (item: SelectionKey) => void};
-
-export function ModelTree({session,snapshot,selected,onSelect}: Props) {
+export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
   const {view,pack} = snapshot;
   const [reading, setReading] = useState<Reading>();
   const [failure, setFailure] = useState<string>();

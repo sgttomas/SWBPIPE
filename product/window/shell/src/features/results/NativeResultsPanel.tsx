@@ -54,10 +54,12 @@ export function NativeResultsPanel({ session, run, revision, record, onLocateRes
     setNotice(undefined);
     return () => { requested.current++; };
   }, [page, revision, record, onLocateResult]);
-  const chosen = selectedRow(page, selected);
-  const related = record && page && current && revision === solved
-    ? page.rows.find(item => filterKey(page, item, "entity") === record.id) : undefined;
-  const row = related && page && chosen && filterKey(page, chosen, "entity") !== record?.id ? related : chosen;
+  useLayoutEffect(() => {
+    if (!record || !page || !current || revision !== solved) return;
+    const matching = page.rows.filter(item => filterKey(page, item, "entity") === record.id);
+    if (matching.length) select(before => matching.some(item => item.ordinal === before) ? before : matching[0].ordinal);
+  }, [record, page, current, revision, solved]);
+  const row = selectedRow(page, selected);
   async function choose(item: ResultRow) {
     const sequence = ++requested.current;
     select(item.ordinal);

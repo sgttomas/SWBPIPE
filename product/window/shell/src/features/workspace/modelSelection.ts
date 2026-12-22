@@ -41,9 +41,10 @@ export function useModelSelection(session: Session, snapshot: Snapshot) {
   const view = snapshot.view;
   const item = selection?.item;
   const live = item?.document === document && view && (item.revision === view.revision ||
-    (!item.locate?.source && position(view, item.key)));
+    (!item.locate?.source && session.contains(item.key)));
   const source = item?.locate?.source;
-  const available = !source || snapshot.runs.some(run => run.id === source.solve && run.revision === source.revision);
+  const available = !source || snapshot.runs.some(run => run.id === source.solve
+    && run.revision === source.revision && run.outcome?.report.result_available);
   const active = live && available ? item : undefined;
   const historical = !!source && source.revision !== view?.revision;
   const selected = historical ? undefined : active?.key;
