@@ -47,6 +47,14 @@ fn slot() -> &'static OnceLock<Capabilities> {
     Box::leak(Box::new(OnceLock::new()))
 }
 
+// Why: A connected session delivers events through the smoke gate in the instrumented build.
+fn session_builder() -> tauri::Builder<MockRuntime> {
+    let builder = mock_builder();
+    #[cfg(feature = "native-smoke")]
+    let builder = builder.manage(native_smoke::SmokeState::default());
+    builder
+}
+
 #[cfg(feature = "native-smoke")]
 #[test]
 fn only_the_named_window_trial_can_install_the_fixed_table() {
@@ -153,7 +161,7 @@ fn one_catalogue_and_one_session_serve_the_installed_handler_and_the_host() {
         .unwrap(),
         "Unavailable"
     );
-    let app = register(mock_builder())
+    let app = register(session_builder())
         .build(mock_context(noop_assets()))
         .unwrap();
     let main = WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -332,7 +340,7 @@ fn installed_client() {
     if with_save {
         check_personal_declaration();
     }
-    let app = mock_builder()
+    let app = session_builder()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(command_webview::main_webview_only(|invoke| {
             command_webview::dispatch_with(invoke, |builder| {
@@ -392,7 +400,7 @@ fn only_a_revision_checked_main_window_can_reach_a_model_picker() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static SAVES: AtomicUsize = AtomicUsize::new(0);
     static OPENS: AtomicUsize = AtomicUsize::new(0);
-    let app = mock_builder()
+    let app = session_builder()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(main_webview_only(|invoke| {
             route(
@@ -474,7 +482,7 @@ fn the_scripted_client_must_be_installed_once_on_the_desktop_serving_the_window(
         )
         .unwrap()
     }
-    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let app = session_builder().build(mock_context(noop_assets())).unwrap();
     let session = input();
     let other = input();
     attach(app.handle(), session.clone(), |_| {});

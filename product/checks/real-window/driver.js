@@ -289,9 +289,9 @@
     if (!element.contains(hit)) throw new Error(`${what} is covered or off screen`);
   }
 
-  function reachable(element, what) {
+  function reachable(element, what, block = "nearest") {
     if (element.matches(":disabled") || element.closest('[aria-disabled="true"],[inert]')) throw new Error(`${what} is disabled`);
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    element.scrollIntoView({ behavior: "instant", block, inline: "nearest" });
     exposed(element, what);
   }
 
@@ -322,8 +322,10 @@
 
   async function change({ label, text }, select, read, local) {
     const field = single(fields(label), `field "${label}"`);
-    reachable(field, `field "${label}"`);
-    field.focus();
+    // Why: A second scroll on focus can move a field at the panel edge before the reading.
+    reachable(field, `field "${label}"`, read === label ? "center" : "nearest");
+    field.focus({ preventScroll: true });
+    exposed(field, `focused field "${label}"`);
     if (select) {
       if (!field.matches("select") || field.multiple) throw new Error(`expected a single choice for "${label}"`);
       const option = single([...field.options].filter(o => o.label === text), `option "${text}"`);
