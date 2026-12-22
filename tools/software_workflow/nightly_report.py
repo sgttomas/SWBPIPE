@@ -387,12 +387,16 @@ def interruption(attempt, jobs, investigate):
                 step.get("conclusion") not in PASSED | STOPPED for step in steps):
             return None
         incomplete |= result in STOPPED
-    if skipped and not route_stopped:
-        # Why: Older document runs have only the original workspace job.
-        allowed = {"Product workspace", "Workspace selection", "Case solving and window tests"} if documents else set()
-        if single or plan_stopped:
-            allowed.add("Case solving and window tests")
-        if not set(skipped) <= allowed or len(skipped) != len(set(skipped)):
+    if not route_stopped:
+        expected = set()
+        if documents:
+            # Why: Older document runs have only the original workspace job.
+            expected.add("Product workspace")
+            if any(job.get("name") in ("Workspace selection", "Case solving and window tests") for job in jobs):
+                expected.update(("Workspace selection", "Case solving and window tests"))
+        elif (single and attempt["event"] != "workflow_dispatch") or (plan_stopped and skipped):
+            expected.add("Case solving and window tests")
+        if set(skipped) != expected or len(skipped) != len(expected):
             return None
     if not incomplete:
         return None

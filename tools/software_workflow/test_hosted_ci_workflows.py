@@ -836,7 +836,9 @@ def test_analysis_needs_base_blobs_without_fetching(tmp_path):
     for partial in (False, True):
         repo = tmp_path / ("partial" if partial else "complete")
         options = ["--filter=blob:none"] if partial else []
-        subprocess.run(["git", "clone", "-q", *options, origin.as_uri(), str(repo)], check=True)
+        # Why: Only setup reads missing checkout blobs, from the private file remote.
+        setup = dict(os.environ, GIT_ALLOW_PROTOCOL="file", GIT_NO_LAZY_FETCH="0")
+        subprocess.run(["git", "clone", "-q", *options, origin.as_uri(), str(repo)], env=setup, check=True)
         missing = subprocess.check_output(["git", "rev-list", "--objects", "--missing=print", base],
                                           cwd=repo, text=True).splitlines()
         assert (f"?{old}" in missing) == partial
