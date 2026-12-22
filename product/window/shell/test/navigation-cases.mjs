@@ -31,6 +31,16 @@ export function inventory(work, schema, project) {
   return {steps,expected};
 }
 
+const distantControls=[[91,.45,0],[97,.45,0],[98.45,0,0],[92,.45,0]];
+
+if (import.meta.main) test("unselected nodes clear the whole fitting span in the front view", () => {
+  // Why: The highlight reaches the ends of the fitting even when its centre is far from the sampled node.
+  for (const [x,y] of distantControls) {
+    const nearest=Math.max(90,Math.min(98,x));
+    assert.ok(Math.hypot(x-nearest,y)>.3, `Control at ${x},${y} intersects the fitting bounds`);
+  }
+});
+
 export function distant(work, model) {
   const {project,records}=structuredClone(model);
   const {source}=project;
@@ -42,7 +52,7 @@ export function distant(work, model) {
   const sites=Array.from({length:45},(_,i)=>node("s"+i,2*i));
   const pipes=sites.map(({id},i)=>row("pipe","lead"+i,{from_node:id,to_node:sites[i+1]?.id ?? "n0",
     material:"M",section:"S"}));
-  const controls=[[91,.45,0],[97,.45,0],[98.45,0,0],[92.08,.08,0]];
+  const controls=distantControls;
   records.splice(4,0,...sites,...controls.map(([x,y],i)=>node("beside"+i,x,y)),...pipes);
   const steps=open(work,"Long line.json",{...model,records});
   steps.push({id:"front",click:"Front",read:"Drawing revision",expect:"2"});
