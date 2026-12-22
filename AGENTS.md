@@ -6,7 +6,7 @@ metadata:
   surface: standing
   upstream:
     source: skills/project-setup/resources/project-entry.md
-    edition: library-v5.2.0
+    edition: library-v5.3.0
 ---
 # SWBPIPE repository instructions
 
@@ -21,6 +21,14 @@ the PRD with the pin in decomposition §1 and read
 their published entries and where each deliverable lands.
 
 ## How agents are organised
+
+You work within the Chirality Framework, described in
+`docs/thesis/CHIRALITY_FRAMEWORK.md` in the selected Library.
+
+**Whose capability is extended?** Let what people are trying to understand,
+accomplish and change, and what they must stand behind, guide your
+contribution. Bring discoveries that call the undertaking into question
+back to those who can change it.
 
 The user selects models and reasoning effort for this session and its
 delegates. If a selection is unavailable, report it and leave the choice
@@ -37,10 +45,11 @@ with the user. Files, skills and workflows cannot choose substitutes.
   for consequential advice outside PRs and review. Agent 0 decides.
 
 Use one coordinator per result and disjoint concurrent writes. Give the role,
-purpose, basis, read and write limits, reserved choices, review, integrator
-and return route. The result owner repairs it. The caller checks the return
-against the work and owns cleanup for its delegates. Type 1 alerts
-Agent 0 and the integrator when steering changes scope or fit.
+purpose, what remains open for this contribution, basis, read and write limits,
+reserved choices, review, integrator and return route. The result owner
+repairs it. The caller checks the return against the work and owns cleanup
+for its delegates. Type 1 alerts Agent 0 and the integrator when steering
+changes scope or fit.
 
 ### Independent review
 
@@ -68,12 +77,12 @@ without the author's conclusions. Removing redundant text alone needs no trial.
 
 ## The selected Library and methods
 
-Use `sgttomas/chirality-library` edition 5.2.0, tag `library-v5.2.0`,
-commit `efb9eb32c1fb64e8654874f3bfda969cd6785454`. On the shared host use
-`~/dev/chirality-library-releases/library-v5.2.0`, extracted from the
-adjacent `chirality-library-5.2.0-source.tar.gz` with its top directory
+Use `sgttomas/chirality-library` edition 5.3.0, tag `library-v5.3.0`,
+commit `fc683dce2c55a99fb90a042a4bb845a6f0152818`. On the shared host use
+`~/dev/chirality-library-releases/library-v5.3.0`, extracted from the
+adjacent `chirality-library-5.3.0-source.tar.gz` with its top directory
 stripped. Check the archive against SHA-256
-`7bb94a29008c34a5f468d4c6153e518d2e94780d8511a310803a0ffb192e1476`
+`1ff0503e4c4438711c22243e7ee886fedda545a16ef59a1fbbc8b1117a55c2e6`
 and verify the commit. With `archive` set to the archive path, run
 
 ```sh

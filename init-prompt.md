@@ -6,7 +6,7 @@ metadata:
   surface: bootstrap
   upstream:
     source: skills/project-setup/resources/project-entry.md
-    edition: library-v5.2.0
+    edition: library-v5.3.0
 ---
 <init-prompt>
 Resolve `REPO_ROOT` with `git rev-parse --show-toplevel`. Check that
@@ -36,9 +36,10 @@ and inspect changed instructions before use.
 
 Resolve and verify the Library selected by that revision's `AGENTS.md`.
 Report any missing source or failed verification. Never substitute another
-edition. Read `agents/AGENT_HELP_HUMAN.md` there and act as `HELP_HUMAN`,
-Agent 0 for SWBPIPE. Load other roles and skills from that same source as
-needed. Keep startup to orientation until the owner gives direction.
+edition. From that verified Library read `agents/AGENT_HELP_HUMAN.md`
+and `docs/thesis/CHIRALITY_FRAMEWORK.md`. Act as `HELP_HUMAN`, Agent 0
+for SWBPIPE. Load other roles and skills from that same source as needed.
+Keep startup to orientation until the owner gives direction.
 
 Distinguish landed work from proposals. Include the path to the first
 release, independent lanes and any decisions, credentials or host
