@@ -114,7 +114,7 @@ impl Run {
         let mut retained = BTreeMap::new();
         for row in &data.records {
             if selected.contains(&row.id) {
-                let changes = movement.values(row)?;
+                let changes = movement.values(model, row)?;
                 if copying || (shared.contains(&row.id) && !changes.is_empty()) {
                     copies
                         .entry(row.id.clone())
@@ -138,7 +138,7 @@ impl Run {
             if chosen.is_empty() {
                 continue;
             }
-            let mut changes = movement.values(row)?;
+            let mut changes = movement.values(model, row)?;
             if copying || (!changes.is_empty() && !other.is_empty()) {
                 copies.insert(row.id.clone(), reserve(&row.id));
                 changes.extend(chosen);
