@@ -4,6 +4,7 @@ code_paths:
   - product/window/shell/**
   - product/window/tables/**
   - product/checks/real-window/steps/DEL-10-04/**
+  - product/app/tests/fixtures/retained-fields.json
 needs:
   - from: DEL-10-06
     condition: >-
