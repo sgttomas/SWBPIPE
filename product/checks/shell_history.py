@@ -10,6 +10,7 @@ from unittest.mock import patch
 from product.checks import changeset, hygiene, structure
 from product.checks.lineage import BASELINE
 from product.runner.verification.history import history, tree
+from product.window.shell.test import entry_history
 
 
 DESKTOP = "apps/desktop/"
@@ -256,8 +257,9 @@ class ShellHistory(unittest.TestCase):
         required, excluded = population(earlier, structure.earlier_locations(root, head))
         product = [path for path in files if path.startswith("product/")]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            traces = pool.map(lambda path: (path, sources(root, head, path)), product)
-            found = check_mapping(required, excluded, traces)
+            traces = list(pool.map(lambda path: (path, sources(root, head, path)), product))
+        found = check_mapping(required, excluded, traces)
+        entry_history.check(root, head, earlier, files, traces)
         for old, current in found.items():
             first = SHELL + old.removeprefix(DESKTOP)
             moved = check_transfer(root, head, old, current, earlier[old][2])

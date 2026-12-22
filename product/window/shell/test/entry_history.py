@@ -1,0 +1,363 @@
+"""Trace the forms and both preview guards, and find remnants of the discarded window."""
+from collections import defaultdict
+from contextlib import redirect_stdout
+from fnmatch import fnmatchcase
+from io import StringIO
+from pathlib import Path
+import posixpath
+import re
+import subprocess
+import tempfile
+import unittest
+
+from product.checks import changeset, structure
+from product.checks.lineage import BASELINE
+from product.runner.verification.history import history, tree
+
+DESKTOP = "apps/desktop/src/"
+FEATURES = DESKTOP + "features/"
+SHELL = "product/window/shell/src/"
+FORMS = SHELL + "features/"
+GEOMETRY = FORMS + "geometry-tools/"
+
+
+def population(earlier, rows):
+    """Use the account's locations and the original Git tree, including tests."""
+    folders = rows["P-54"].removeprefix(FEATURES + " (").removesuffix(")").split(", ")
+    if len(set(folders)) != 16 or any(not folder.endswith("/") for folder in folders):
+        raise ValueError("Expected the sixteen model entry folders")
+    carried = {}
+    for prefix, target in [(rows["P-49"], "product/window/tables/src/engineering/"),
+                           (rows["P-51"], FORMS + "model-tree/"),
+                           *((FEATURES + folder, FORMS + folder) for folder in folders)]:
+        paths = [p for p in earlier if p.startswith(prefix) and not p.startswith(rows["P-50"])]
+        if not paths:
+            raise ValueError("No baseline entries at " + prefix)
+        carried.update({p: target + p.removeprefix(prefix) for p in paths})
+
+    panel, *directories = rows["X-09"].split(", ")
+    queue = {panel}
+    patterns = [FEATURES + d.removeprefix("features/") + "*" for d in directories]
+    routing = [DESKTOP + "services/" + Path(p).name for p in rows["P-25a"].split(", ")]
+    results, files = rows["P-37d"].split(" ", 1)
+    excluded = set()
+    for pattern in [*patterns, *routing, *(results + name for name in files.split(", "))]:
+        found = {p for p in earlier if fnmatchcase(p, pattern)}
+        if not found:
+            raise ValueError("No baseline entries at " + pattern)
+        (queue if pattern in patterns + routing else excluded).update(found)
+    return carried, queue, queue | excluded
+
+
+def exports(text):
+    """The fixed baseline has declarations and single-line export lists."""
+    for statement in re.findall(r"^export (.*)", text, re.MULTILINE):
+        name = re.match(r"(?:async )?(?:function|type|const|class|interface|enum) (\w+)", statement)
+        group = re.match(r"(?:type )?\{([^}]+)\}", statement)
+        if name:
+            yield name[1]
+        elif group:
+            yield from (part.strip().split()[-1] for part in group[1].split(",") if part.strip())
+        else:
+            raise ValueError("Unrecognised earlier export " + statement)
+
+
+def name_sites(root, head, names):
+    try:
+        hits = changeset.git(root, "grep", "--threads=2", "-a", "-n", "-w", "-F", "-o", "-f", "-", head, "--", "product",
+                             data="\n".join(sorted(names)).encode() + b"\n")
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 1:
+            return []
+        raise
+    return [line.split(":", 1)[1].rsplit(":", 2) for line in hits.decode().splitlines()]
+
+
+def exclusions(root, head, sources, panel, excluded, earlier, files, traces):
+    blobs = {earlier[path][2]: path for path in excluded}
+    symbols = {name for path in excluded for name in exports(sources[path])}
+    names = symbols | {Path(path).name for path in excluded}
+    names.update(Path(path).stem for path in excluded if Path(path).stem != "index")
+    preview_names = set(exports("".join(sources[panel].splitlines(keepends=True)[30:67])))
+    issues = []
+    for destination, origins in traces:
+        if files[destination][2] in blobs:
+            issues.append(f"{destination} copies {blobs[files[destination][2]]}")
+        for source in sorted(origins & excluded):
+            print(f"Earlier window file {source} -> {destination}")
+            if source != panel:
+                issues.append(f"{destination} carries {source}")
+    hits = name_sites(root, head, names)
+    for path, line, token in hits:
+        print(f"Earlier window name {path}:{line} {token}")
+    matched = {path: files[path][2] for path, _, token in hits if token in symbols}
+    data = changeset._blobs(root, set(matched.values()))
+    for path, oid in matched.items():
+        source = data[oid].decode(errors="replace")
+        for call in re.finditer(r"\b(\w+)\s*(?:\?\.)?\(", source):
+            token = call[1]
+            if token not in symbols:
+                continue
+            if path in (GEOMETRY + "previewPredicate.ts", GEOMETRY + "previewGuard.ts") and token in preview_names:
+                continue
+            line = 1 + source.count("\n", 0, call.start())
+            issues.append(f"{path}:{line} uses {token}")
+    if issues:
+        raise ValueError("\n".join(issues))
+
+
+CALL = re.compile(
+    r"\b(?:queue(?:Batch|Intent)?|onQueue(?:Intent|Batch)|handleQueue\w*|use(?:Rich|ModelData|EngineChecked)Queue)"
+    r"\s*(?:\?\.|!)?\s*\(|\bonQueue(?:Intent|Batch)\s*="
+)
+
+
+def callers(sources, queue):
+    """Trace relative desktop imports and shared handler calls back to their consumers."""
+    imports = defaultdict(set)
+    direct = set()
+    for path, text in sources.items():
+        if path in queue:
+            continue
+        for specifier in re.findall(r'''(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.[^"']+)["']''', text):
+            module = posixpath.normpath(posixpath.join(posixpath.dirname(path), specifier)).removesuffix(".js")
+            for suffix in ("", ".ts", ".tsx", "/index.ts", "/index.tsx"):
+                if module + suffix in sources:
+                    imports[module + suffix].add(path)
+                    break
+        if CALL.search(text):
+            direct.add(path)
+    reached = {handler: "shared handler" for handler in direct}
+    for path in sorted(queue):
+        for caller in imports[path]:
+            reached[caller] = path
+    pending = sorted(reached)
+    for path in pending:
+        for caller in sorted(imports[path]):
+            if caller not in reached:
+                reached[caller] = path
+                pending.append(caller)
+    return reached
+
+
+def check_moves(root, head, earlier, files, traces, carried):
+    origins = defaultdict(list)
+    for destination, names in traces:
+        for name in names & carried.keys():
+            origins[name].append(destination)
+    removed = {FORMS + "model-data/" + name for name in ("AssumptionsPanel.tsx", "ConstraintsPanel.tsx")}
+    for old, path in carried.items():
+        if old in files or origins[old] != ([] if path in removed else [path]):
+            raise ValueError(f"{old} expected only at {path}, found {origins[old]}")
+    # Why: The shell history check already verifies the exact transfers and later edits of the table and tree.
+    folders = {old: path for old, path in carried.items()
+               if not path.startswith(("product/window/tables/", FORMS + "model-tree/"))}
+    first = next(old for old, path in folders.items() if path not in removed)
+    moved = history(root, BASELINE, head, first, folders[first], earlier[first][2])
+    transferred = tree(root, moved)
+    parent = tree(root, moved + "^")
+    for old, path in folders.items():
+        if (path in parent or old in transferred or parent.get(old) != earlier[old]
+                or transferred.get(path) != earlier[old]):
+            raise ValueError(f"Expected the original {old} to move intact to {path}")
+    gaps = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
+                         "--diff-merges=combined", "--name-only", "--format=", "--diff-filter=ADT",
+                         f"{moved}..{head}", "--", *folders.values())
+    if sorted(gaps.decode().splitlines()) != sorted(removed) or removed.intersection(files):
+        raise ValueError("Expected only the two DL-22 removals, found " + gaps.decode().strip())
+    for old, path in folders.items():
+        if path in removed:
+            deletion, = changeset.git(root, "log", "--format=%H", "--diff-filter=D",
+                                       f"{moved}..{head}", "--", path).decode().splitlines()
+            history(root, BASELINE, deletion + "^", old, path, earlier[old][2])
+            print(f"DL-22 {old} -> {moved}:{path} removed at {deletion}")
+
+
+def split_paths(rows):
+    panel = rows["X-09"].split(", ")[0]
+    return [(panel, ((31, 67),), "previewPredicate.ts"),
+            (FEATURES + "workspace/workspaceSession.ts", ((3358, 3368), (3673, 3673)), "previewGuard.ts")]
+
+
+def separate(source, ranges):
+    lines = source.splitlines(keepends=True)
+    taken = {line for first, last in ranges for line in range(first, last + 1)}
+    if max(taken) > len(lines):
+        raise ValueError("Missing preview lines")
+    return tuple(b"".join(row for i, row in enumerate(lines, 1) if (i in taken) == keep) for keep in (True, False))
+
+
+def preview(root, head, source, ranges, name):
+    start, target = SHELL + name, GEOMETRY + name
+    original = changeset.git(root, "show", f"{BASELINE}:{source}")
+    part, rest = separate(original, ranges)
+    oid = changeset.git(root, "hash-object", "--stdin", data=part).decode().strip()
+    move = history(root, BASELINE, head, start, target, oid)
+    split = changeset.commit(root, move + "^")
+    before = changeset.commit(root, split + "^")
+    for revision, path, text in [(before, source, original), (split, source, rest), (split, start, part),
+                                 (move, target, part), (move, source, original)]:
+        if changeset.git(root, "show", f"{revision}:{path}") != text:
+            raise ValueError(f"{source} {ranges} not split intact at {revision}:{path}")
+    for revision, path in [(before, start), (split, target), (move, start)]:
+        if changeset.git(root, "ls-tree", revision, "--", path):
+            raise ValueError(f"Unexpected preview file {revision}:{path}")
+    from product.checks.shell_history import uninterrupted
+    uninterrupted(root, move, head, target)
+    diffs = changeset.git(root, "log", "--reverse", "--format=%H", "--unified=0", "--no-color",
+                          f"{move}..{head}", "--", target).decode().splitlines()
+    trace = [line for line in diffs if re.fullmatch("[0-9a-f]{40}", line) or line.startswith("@@ ")]
+    if not trace:
+        raise ValueError("Missing adaptation of " + target)
+    print(f"Preview {source} {ranges} -> {split}:{start} -> {move}:{target}", *trace, sep="\n")
+    return split, move
+
+
+def preview_consumers(root, head, paths):
+    """Report the lines joining the two transferred guards to each form."""
+    def read(path):
+        return changeset.git(root, "show", f"{head}:{FORMS}{path}").decode()
+
+    def locate(path, *markers):
+        text = read(path)
+        for marker in markers:
+            lines = [str(i) for i, line in enumerate(text.splitlines(), 1) if marker in line]
+            if not lines:
+                raise ValueError(f"Missing preview link {marker} in {path}")
+            print(f"Preview link {FORMS}{path}:{','.join(lines)} {marker}")
+        return text
+
+    original = [separate(changeset.git(root, "show", f"{BASELINE}:{path}"), ranges)[0].decode()
+                for path, ranges, _ in paths]
+    guards = set(exports(original[0])) & set(re.findall(r"(\w+)\(", original[1]))
+    if len(guards) != 2:
+        raise ValueError("Expected two earlier preview guard calls")
+    predicates = sorted(name + "(" for name in guards)
+    locate("geometry-tools/previewPredicate.ts", *predicates, "reconnect_pipe_run", "insert_bend_at_corner")
+    guard = locate("geometry-tools/previewGuard.ts", "previewPredicate.js", *predicates)
+    methods = [name + "(" for name in exports(guard)]
+    if not methods:
+        raise ValueError("The preview guard has no entry")
+    locate("entry/controls.tsx", "previewGuard.js", *methods)
+    locate("geometry-tools/GeometryToolsPanel.tsx", "entry/controls.js", "<Commit", "geometryDraft.js")
+    locate("geometry-tools/geometryDraft.ts", "reconnect_pipe_run")
+    locate("bend-authoring/BendAuthoringForms.tsx", "entry/controls.js", "<Commit", "insert_bend_at_corner")
+
+
+def check(root, head, earlier, files, traces):
+    rows = structure.earlier_locations(root, head)
+    carried, queue, excluded = population(earlier, rows)
+    sources = {p: entry[2] for p, entry in earlier.items() if p.startswith(DESKTOP) and p.endswith((".ts", ".tsx"))}
+    data = changeset._blobs(root, set(sources.values()))
+    sources = {p: data[oid].decode() for p, oid in sources.items()}
+    paths = split_paths(rows)
+    exclusions(root, head, sources, paths[0][0], excluded, earlier, files, traces)
+    check_moves(root, head, earlier, files, traces, carried)
+    for path in paths:
+        preview(root, head, *path)
+    preview_consumers(root, head, paths)
+    destinations = {old: path for path, names in traces for old in names}
+    callers_by_path = callers(sources, queue)
+    for old, via in sorted(callers_by_path.items()):
+        print(f"Earlier caller {old} via {via} -> {destinations.get(old, 'no transfer')}")
+    window = {p: entry[2] for p, entry in files.items()
+              if p.startswith("product/window/") and p.endswith((".ts", ".tsx", ".js", ".mjs"))}
+    data = changeset._blobs(root, set(window.values()))
+    for path, oid in window.items():
+        if CALL.search(data[oid].decode()):
+            raise ValueError("Remaining queue call in " + path)
+
+
+class TransferControls(unittest.TestCase):
+    """Create candidate histories in a local disposable clone, with no checkout of the application."""
+
+    @classmethod
+    def setUpClass(cls):
+        repo = Path(__file__).resolve().parents[4]
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.root = Path(folder.name)
+        changeset.git(repo, "clone", "--quiet", "--shared", "--no-checkout", str(repo), str(cls.root))
+        cls.head = changeset.commit(cls.root, "HEAD")
+        cls.earlier = tree(cls.root, BASELINE)
+        cls.rows = structure.earlier_locations(cls.root, cls.head)
+        cls.carried, cls.queue, cls.excluded = population(cls.earlier, cls.rows)
+
+    def commit(self, revision, parent, changes):
+        changeset.git(self.root, "read-tree", revision)
+        for path, data in changes.items():
+            if data is None:
+                changeset.git(self.root, "update-index", "--force-remove", path)
+            else:
+                oid = changeset.git(self.root, "hash-object", "-w", "--stdin", data=data).decode().strip()
+                changeset.git(self.root, "update-index", "--add", "--cacheinfo", "100644", oid, path)
+        snapshot = changeset.git(self.root, "write-tree").decode().strip()
+        return changeset.git(self.root, "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
+                             "commit-tree", snapshot, "-p", parent, "-m", "Transfer control").decode().strip()
+
+    def test_importers_and_shared_handlers_are_followed_from_the_baseline(self):
+        sources = {
+            "old/index.ts": "",
+            "route.ts": 'import {change} from "./old";',
+            "features/shared.ts": 'export {change} from "../route";',
+            "features/form.tsx": 'import {change} from "./shared.js";',
+            "features/handler.ts": "state.queue?.(value)",
+            "features/panel.ts": 'import "./handler";',
+            "features/clean.tsx": 'send("undo", "{}")',
+        }
+        self.assertEqual(callers(sources, {"old/index.ts"}), {
+            "route.ts": "old/index.ts",
+            "features/shared.ts": "route.ts",
+            "features/form.tsx": "features/shared.ts",
+            "features/handler.ts": "shared handler",
+            "features/panel.ts": "features/handler.ts",
+        })
+        self.assertRegex("onQueueBatch!(change)", CALL)
+        self.assertRegex("<Form onQueueIntent={handler}/>", CALL)
+
+    def test_a_replacement_with_the_same_bytes_has_no_history(self):
+        from product.checks.shell_history import sources
+        old = next(p for p in self.carried if p.startswith(FEATURES + "bend-authoring/"))
+        path = self.carried[old]
+        deleted = self.commit(self.head, self.head, {path: None})
+        replacement = self.commit(self.head, deleted, {})
+        with self.assertRaisesRegex(ValueError, Path(old).name):
+            sources(self.root, replacement, path)
+
+    def test_each_guard_and_the_predicate_need_the_original_split(self):
+        for source, ranges, name in split_paths(self.rows):
+            original = changeset.git(self.root, "show", BASELINE + ":" + source)
+            part, _ = separate(original, ranges)
+            oid = changeset.git(self.root, "hash-object", "--stdin", data=part).decode().strip()
+            moved = history(self.root, BASELINE, self.head, SHELL + name, GEOMETRY + name, oid)
+            for lost in ranges:
+                with self.subTest(source=source, lines=lost):
+                    # Why: Leave just this contribution in the old file. The entire final tree still matches.
+                    kept = tuple(item for item in ranges if item != lost)
+                    rest = separate(original, kept)[1] if kept else original
+                    split = self.commit(moved + "^", moved + "^^", {source: rest})
+                    move = self.commit(moved, split, {})
+                    candidate = self.commit(self.head, move, {})
+                    with self.assertRaisesRegex(ValueError, "not split intact"):
+                        preview(self.root, candidate, source, ranges, name)
+
+    def test_an_excluded_transfer_and_a_planted_export_are_both_detected(self):
+        from product.checks.shell_history import sources
+        text = {path: changeset.git(self.root, "show", f"{BASELINE}:{path}").decode() for path in self.excluded}
+        panel = split_paths(self.rows)[0][0]
+        old = next(path for path in sorted(self.queue) if path != panel and list(exports(text[path])))
+        token = next(exports(text[old]))
+        moved = FORMS + "discarded.tsx"
+        planted = FORMS + "caller.tsx"
+        candidate = self.commit(self.head, self.head, {
+            old: None, moved: text[old].encode(), planted: f"{token}();\nconst copy = {token};\n".encode(),
+        })
+        trace = sources(self.root, candidate, moved)
+        self.assertIn(old, trace)
+        report = StringIO()
+        with redirect_stdout(report), self.assertRaises(ValueError) as error:
+            exclusions(self.root, candidate, text, panel, self.excluded, self.earlier, tree(self.root, candidate),
+                       [(moved, trace), (planted, set())])
+        self.assertIn(f"{planted}:2 {token}", report.getvalue())
+        self.assertIn("carries " + old, str(error.exception))
+        self.assertIn(planted + ":1 uses " + token, str(error.exception))
