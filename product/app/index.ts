@@ -46,7 +46,7 @@ export type ViewReading = Readonly<{
   si_unit: string;
   si_shown: string | null;
   row: Readonly<{
-    id: string; kind: string; entity_ref: string; basis_ref: ResultBasis;
+    id: string; kind: string; entity_ref: string; basis_ref?: ResultBasis;
     value: number | null; unit: string; source_result_refs?: readonly string[];
     metadata?: Readonly<{
       component: string; coordinate_system: string; location: string; basis: string; sign_convention: string;

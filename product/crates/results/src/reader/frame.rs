@@ -477,13 +477,26 @@ impl Frame {
         })?;
         // Why: Model-level readings have no basis and are absent from the array directory.
         if indexed < self.count {
-            for i in 0..self.count {
-                if self.symbol(i, BasisType) == 0 {
-                    *groups.entry((None, self.text(i, Kind)?)).or_default() += 1;
-                }
+            for i in self.model_rows() {
+                *groups.entry((None, self.text(i, Kind)?)).or_default() += 1;
             }
         }
         Ok(groups)
+    }
+
+    fn model_rows(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.count).filter(|&i| self.symbol(i, BasisType) == 0)
+    }
+
+    pub(super) fn model_group(&self, kind: &str) -> Result<Vec<usize>, String> {
+        self.directory.clone()?;
+        let mut ordinals = Vec::new();
+        for i in self.model_rows() {
+            if self.text(i, Kind)? == kind {
+                ordinals.push(i);
+            }
+        }
+        Ok(ordinals)
     }
 
     pub(super) fn group(&self, basis: &Basis, kind: &str) -> Result<Vec<usize>, String> {
@@ -634,6 +647,17 @@ mod tests {
         );
         assert_eq!(groups[0].count, 3);
         assert!(groups[0].basis.is_none());
+        let model = table.model_view_array(groups[0].kind).unwrap();
+        let entries = model
+            .entries
+            .iter()
+            .map(|e| {
+                assert!(e.source.row.basis_ref.is_none());
+                assert!(e.shown.is_none() && e.si_shown.is_none());
+                e.source.ordinal
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(entries, [0, 3, 5]);
         for group in &groups[1..] {
             let basis = group.basis.as_ref().unwrap();
             let array = table.view_array(basis, group.kind).unwrap();
@@ -654,11 +678,40 @@ mod tests {
     }
 
     #[test]
+    fn a_model_reading_uses_the_same_native_rounding_and_units_as_a_case_reading() {
+        let registry = declarations();
+        let kind = "global_nodal_displacement_y";
+        let mut row = registry.get(kind).unwrap().example.clone();
+        row.value = Some(10.15625);
+        let mut builder = Builder::new(2).unwrap();
+        builder.push(row.clone()).unwrap();
+        let case = row.basis_ref.take().unwrap();
+        row.id = "model-only".into();
+        builder.push(row).unwrap();
+        let data = held(builder.finish().unwrap(), registry);
+        let model = data.model_view_array(kind).unwrap();
+        let normal = data.view_array(&case, kind).unwrap();
+        assert_eq!(model.entries.len(), 1);
+        assert_eq!(normal.entries.len(), 1);
+        let entry = &model.entries[0];
+        assert_eq!(entry.source.ordinal, 1);
+        assert_eq!(entry.shown.as_deref(), Some("10.1562 mm"));
+        assert_eq!(entry.si_unit, "m");
+        assert_eq!(entry.si_value, normal.entries[0].si_value);
+        assert_eq!(entry.si_shown, normal.entries[0].si_shown);
+        assert!(data.model_view_array("unknown").is_err());
+    }
+
+    #[test]
     fn unavailable_or_ambiguous_quantity_directory_fails_before_menu_publication() {
         let (mut bytes, registry) = frame();
         let index = read_word(&bytes, 12) as usize * WORD;
         bytes[index + 12..index + 16].copy_from_slice(&0u32.to_le_bytes());
-        assert!(held(bytes, registry.clone()).quantities().is_err());
+        let invalid = held(bytes, registry.clone());
+        assert!(invalid.quantities().is_err());
+        assert!(invalid
+            .model_view_array("global_nodal_displacement_x")
+            .is_err());
 
         let mut unknown = registry
             .get("global_nodal_displacement_x")

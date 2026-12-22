@@ -172,6 +172,17 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
             "Undeclared result kind unknown"
         );
         assert!(array(basis.clone(), kind, 1).is_err());
+        for model in [
+            json!({ "model": false }),
+            json!({ "model": true, "ref_type": "load_case", "ref_id": "case" }),
+            json!({ "model": "true" }),
+        ] {
+            let query = request(json!({"solve":id,"revision":2,"kind":kind,"basis":model}), 2);
+            assert!(command(&session, who, "read_view_array", &query).is_err());
+        }
+        let query = request(json!({"solve":id,"revision":2,"kind":kind,"basis":{"model":true}}), 2);
+        let projected = command(&session, who, "read_view_array", &query).unwrap();
+        assert_eq!(projected["entries"], json!([]));
         assert_eq!(
             array(basis, kind, 2).unwrap()["entries"]
                 .as_array()
