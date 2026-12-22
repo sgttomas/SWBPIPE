@@ -161,6 +161,23 @@ class FourKinds(unittest.TestCase):
 
 
 class BoundaryControls(unittest.TestCase):
+    def test_a_friction_normal_cannot_borrow_the_larger_spring_force_or_drift_from_its_guide(self):
+        import math
+
+        for name, case in [("b3", "load:STICK"), ("c7", "load:SLIDE-N"), ("c7", "load:SLIDE-SAME")]:
+            basis = dict(ref_type="load_case", ref_id=case)
+            normal = dict(kind="nonlinear_support_friction_normal_reaction_derived", unit="N",
+                          entity_ref="support:NL-F", basis_ref=basis, value=35000.)
+            guide = dict(kind="support_reaction_component_v2", unit="N", metadata=dict(component="Fy"),
+                         entity_ref="support:N", basis_ref=basis, value=-35000.)
+            spring = dict(guide, entity_ref="support:KY", value=105000.)
+            observed = check.Output(dict(status=dict(mechanics="MECHANICS_SOLVED"),
+                                         results=[guide, spring, normal]), case, False)
+            check.check_guide_normal(name, observed)
+            for value in (math.nextafter(35000., math.inf), 35000.00006, spring["value"], guide["value"]):
+                with patch.dict(normal, value=value), self.assertRaisesRegex(ValueError, "friction normal"):
+                    check.check_guide_normal(name, observed)
+
     def test_the_imposed_millimetre_needs_a_frame_response_and_an_exact_prescription(self):
         from product.reference.archive import inventory
         from . import restored_controls as controls

@@ -191,6 +191,10 @@ Claims:
     rotations, signed support reactions and states of every case. A
     comparison in a different mode cannot supply that evidence. Require
     every original injection to block with `NONLINEAR_SUPPORT_LAW_UNMET`.
+    In the intact B3 and C7 friction controls, also check that the
+    reported normal is the magnitude of its guide's published Y reaction
+    bit for bit. C7 now publishes the spring's separate reaction. It
+    enters the existing case force scale, but cannot supply the normal.
   * Three A-1 trials now converge at first contact. Require convergence,
     no outstanding residual, the exact prescribed value, an admitted
     state combination and independent cantilever displacements, rotations

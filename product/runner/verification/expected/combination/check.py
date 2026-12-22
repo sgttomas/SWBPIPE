@@ -869,6 +869,14 @@ def shared_actions(run, request, key, output, state, shared):
     run.additional.append(dict(**address, measurements=len(actual["values"])))
 
 
+def check_guide_normal(name, output):
+    """A derived normal in the intact friction controls repeats the guide's own Y reaction in magnitude."""
+    if name == "c7" or (name == "b3" and output.key == "load:STICK"):
+        normal = output.get("support:NL-F", "nonlinear_support_friction_normal_reaction_derived", "N")
+        guide = output.reaction("support:N", "Fy")
+        need(equal_bits(normal, abs(guide)), name, output.key, "friction normal differs from its guide", normal, guide)
+
+
 def measure_motion(run, r, envs, observations):
     doc = canonical(r["request"])
     m = doc["model"]
@@ -943,7 +951,10 @@ def measure_motion(run, r, envs, observations):
                 for x in e["diagnostics"]
                 if x["code"] == "SUPPORT_ACTION_ATTRIBUTION_WITHHELD"
             }
-            if withheld and e["producer"]["semantic_contract_id"].endswith(("/pressure-3", "/pressure-source-1")):
+            exact = e["producer"]["semantic_contract_id"].endswith(("/pressure-3", "/pressure-source-1"))
+            if exact:
+                check_guide_normal(name, o)
+            if withheld and exact:
                 need(not diagnosed, name, key, diagnosed)
                 shared_actions(run, r["id"], key, o, state, withheld)
                 continue
