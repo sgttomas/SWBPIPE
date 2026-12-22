@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { actionOf, discover, falsify, judgeRead, launches, meets, run } from "./run.mjs";
+import { actionOf, discover, falsify, firstFailure, judgeRead, launches, meets, run } from "./run.mjs";
 
 const HEAD = "e".repeat(40);
 const read = (id, label, expect, more = {}) => ({ id, requirements: [], items: [], read: label, expect, ...more });
@@ -167,10 +167,19 @@ test("a value other than the expected one fails its step, and each passing step 
   assert.equal(results.window, "purpose-built");
 });
 
+test("the failure summary identifies the first mismatch even when the final reading passes", async t => {
+  const { results } = await runWith(t, { "DEL-01-04/a.json": { steps: [
+    read("wrong", "Count", "1"), read("last", "Count", "0"),
+  ] } }, [{}]);
+  assert.equal(results.steps.at(-1).status, "passed");
+  assert.equal(firstFailure(results), 'step steps/DEL-01-04/a.json wrong: read "0"');
+});
+
 test("a failed launch fails every step it carried", async (t) => {
   const { results, lines } = await runWith(t, { "DEL-01-04/a.json": { steps: [read("zero", "Count", "0")] } }, [{ failures: ["LAUNCH-NO-REPORT: no report"] }]);
   assert.equal(results.steps[0].status, "failed");
   assert.match(results.steps[0].reason, /LAUNCH-NO-REPORT/);
+  assert.match(firstFailure(results), /launch 1 of steps\/DEL-01-04\/a.json: LAUNCH-NO-REPORT/);
   assert.ok(lines.some((line) => line.includes("LAUNCH-NO-REPORT")));
 });
 

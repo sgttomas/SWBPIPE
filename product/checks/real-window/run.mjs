@@ -343,6 +343,16 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
   return results;
 }
 
+// Why: The hosted reader retains only the tail. A later success can hide the first failure.
+export function firstFailure(results) {
+  const step = results.steps.find(entry => entry.status !== "passed");
+  const launch = results.launches.find(entry => entry.failures.length);
+  const messages = [];
+  if (step) messages.push(`step ${step.file} ${step.id}: ${step.reason}`);
+  if (launch) messages.push(`launch ${launch.launch} of ${launch.file}: ${launch.failures[0]}`);
+  return messages.map(message => message.replace(/[\r\n]+/g, " ").slice(0, 450)).join(" | ");
+}
+
 export function record(results, log, { piece, file, step, passed, reason, observed, falsified }) {
   results.steps.push({ file, piece, id: step.id, requirements: step.requirements, items: step.items,
     status: passed ? "passed" : "failed", observed, falsified, reason });
