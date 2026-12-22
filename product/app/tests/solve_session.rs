@@ -448,6 +448,7 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(group[0]["place"], "node");
         assert_eq!(group[0]["axes"], "model");
         assert_eq!(group[0]["quantity"], "Nodal displacement Y");
+        assert_eq!(group[0]["units"], json!({"mm":{"dimension":"length","family":"displacement"}}));
         assert!(group[0].get("entries").is_none());
         let overlay = call(
             "read_view_array",

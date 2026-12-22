@@ -25,11 +25,13 @@ example("a linked reading follows display units without changing its ordinal or 
   fireEvent.click(within(await ready()).getAllByRole("row")[1]);
   await waitFor(()=>assert.equal(links[0]?.reading?.value,"-2.37505 mm"));
   assert.equal(links[0]?.reading?.station,"-station");
+  assert.equal(links[0]?.reading?.ordinal,7);
   for (const [value,expected] of [["si","-0.00237505 m"],["stored","-2.37505 mm"]]) {
     fireEvent.change(screen.getByLabelText("Display units"),{target:{value}});
     await waitFor(()=>assert.equal(links.at(-1)?.reading?.value,expected));
     assert.equal(screen.getByLabelText("Shown value").textContent,expected);
     assert.deepEqual(links.at(-1)?.key,{kind:"node",id:"N-7"});
+    assert.equal(links.at(-1)?.reading?.ordinal,7);
   }
 });
 
