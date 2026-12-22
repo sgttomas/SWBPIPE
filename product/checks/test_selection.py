@@ -344,6 +344,30 @@ def test_rack_measurements_follow_the_window_build_and_the_checked_sources():
         assert not {path for path in inputs if not reader.matches(path)}
 
 
+def test_local_rack_result_outlives_the_checkout_and_hosted_verification_keeps_its_command(tmp_path, monkeypatch, capsys):
+    commands = []
+    checks, _ = selection.inventory(ROOT, None, None)
+    reader, = [c for c in checks if c.id == "rack-performance"]
+    monkeypatch.setattr(change.verdict, "run", lambda argv, *_: commands.append(tuple(argv)))
+    scratch = tmp_path / "trial"
+    scratch.mkdir()
+    monkeypatch.setattr(change.tempfile, "tempdir", str(scratch))
+    monkeypatch.setenv("SWBPIPE_CHECK_CACHE", str(tmp_path))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    change.declared(scratch / "checkout", (reader,))
+    local, = commands
+    assert local[:-2] == reader.argv and local[-2] == "--record"
+    folder = Path(local[-1])
+    assert folder.parent.parent == tmp_path and folder.parent.is_dir() and not folder.exists()
+    assert str(folder) in capsys.readouterr().out
+    monkeypatch.setenv("SWBPIPE_CHECK_CACHE", str(ROOT / "saved"))
+    with pytest.raises(ValueError, match="outside the checkout"):
+        change.declared(ROOT, (reader,))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    change.declared(ROOT, (reader,))
+    assert commands == [local, reader.argv]
+
+
 def test_changes_to_the_window_builder_reach_each_trial_using_it():
     checks, tracked = selection.inventory(ROOT, None, None)
     trials = {c.id for c in checks if "product/checks/real-window/**" in c.inputs}

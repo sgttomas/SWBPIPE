@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -195,10 +194,7 @@ def examine(root, args, scratch, rows):
 
 def main(argv=None):
     args = options(argv)
-    cache = Path(os.environ.get("SWBPIPE_CHECK_CACHE", Path.home() / ".cache" / "swbpipe-checks")).resolve()
-    if cache.is_relative_to(ROOT):
-        raise ValueError("Keep local check data outside the checkout.")
-    cache.mkdir(parents=True, mode=0o700, exist_ok=True)
+    cache = change.local_cache(ROOT)
     if args.history:
         rows = local_cost.saved(args.history)
     else:

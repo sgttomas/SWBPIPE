@@ -73,12 +73,14 @@ export function report(run, saved) {
   ].join("\n");
 }
 
+const failedTitle=head=>"### Failed development measurement at `"+head+"`";
+
 export function failedReport(run, saved) {
   const samples=readings(run);
   const {current,failed}=regression(saved.samples,samples);
   if (!failed.length || !run.failure) throw Error("Expected a failed comparison");
   return [
-    "### Failed development measurement at `"+run.head+"`",
+    failedTitle(run.head),
     "",
     "The measured median was "+current.time.median+" ms (limit "+saved.time.limit+" ms) and "+
       current.memory.median+" bytes (limit "+saved.memory.limit+" bytes).",
@@ -91,6 +93,9 @@ export function failedReport(run, saved) {
 }
 
 export function verify(body, head, rackHash, saved) {
+  if (body.split(/\r?\n/).some(line=>line.trim()===failedTitle(head))) {
+    throw Error("The rack comparison failed on this head");
+  }
   const matches=[];
   for (const [,line] of body.matchAll(/^```swbpipe-rack\r?\n([^\r\n]+)\r?\n```\r?$/gm)) {
     const entry=JSON.parse(line);

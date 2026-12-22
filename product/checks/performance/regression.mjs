@@ -43,9 +43,9 @@ export async function pullRequest(event,head,read=fetch) {
 
 function collect(head, saved, rackHash, folder) {
   const directory=fresh(folder);
+  const build=join(directory,"build");
   try {
     const output=join(directory,"measurement");
-    const build=join(directory,"build");
     const baseline=join(directory,"baseline.json");
     writeFileSync(baseline,JSON.stringify(calibration(saved)),{flag:"wx"});
     measure("build",build);
@@ -58,21 +58,18 @@ function collect(head, saved, rackHash, folder) {
         if (outcome.comparison?.failed?.length) {
           const failed=failedReport(outcome,saved);
           console.error(failed);
-          if (folder) writeFileSync(join(directory,"failed.md"),failed+"\n",{flag:"wx"});
+          writeFileSync(join(directory,"failed.md"),failed+"\n",{flag:"wx"});
         }
       }
       throw error;
     }
     const text=report(json(result),saved);
     verify(text,head,rackHash,saved);
-    if (folder) {
-      writeFileSync(join(directory,"measurement.md"),text+"\n",{flag:"wx"});
-      console.log("Pull request text in",join(directory,"measurement.md"));
-    } else {
-      console.log("Development measurements",head,saved.samples.length,"complete launches");
-    }
+    writeFileSync(join(directory,"measurement.md"),text+"\n",{flag:"wx"});
+    console.log("Pull request text in",join(directory,"measurement.md"));
   } finally {
-    if (!folder) rmSync(directory,{recursive:true,force:true});
+    console.log("Development observations in",directory);
+    rmSync(build,{recursive:true,force:true});
   }
 }
 

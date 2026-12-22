@@ -57,7 +57,11 @@ test("busy launches are reported and can never excuse a regression",()=>{
   const failure=failedReport({...delayed,failure:"time"},saved);
   assert.equal(failure.split("99%").length,6);
   assert.ok(failure.includes("209 ms"));
-  assert.throws(()=>verify(failure,head,rack,saved),/Expected one/);
+  assert.throws(()=>verify(failure,head,rack,saved),/failed/);
+  for (const both of [failure+"\n"+text, text+"\n"+failure]) {
+    assert.throws(()=>verify(both,head,rack,saved),/failed/);
+  }
+  assert.equal(verify(failure.replaceAll(head,base)+"\n"+text,head,rack,saved).head,head);
   assert.throws(()=>compact(reading("regress",samples.map(s=>({...s,hostBusyPercent:-1})))),/usage/);
 });
 

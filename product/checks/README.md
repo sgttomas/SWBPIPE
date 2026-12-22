@@ -67,6 +67,16 @@ selected. Allow time for the full workspace build on the product route.
 A local result grants no merge or release credit. The required hosted
 verdict, reviewer comparisons and applicable installed trial still apply.
 
+When the plan names `rack-performance`, follow the
+[development rack check](performance/README.md#before-a-change-merges).
+Local integration keeps the measurements and pull request text in a
+private `rack-*` folder in the local check cache and prints the path.
+Retain that folder for review and remove it with the rest of the
+change's scratch when the work is merged. To measure independently on the
+calibrated Mac, run
+`node product/checks/performance/regression.mjs --record "$folder"`
+with a new folder outside the checkout. Use one exact head throughout.
+
 The [local profile](../../software-workflow.json) defaults to repository
 safety and focus. The affected-check query still selects repository
 regressions for tooling changes. Request `--check workspace` explicitly

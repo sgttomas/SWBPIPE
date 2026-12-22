@@ -18,8 +18,12 @@ Keep each attempt's observations for review. Include any `failed.md`
 with the history of the failed attempt. Host CPU use covers each launch,
 including unrelated processes. It helps explain competition for the
 development machine. Every launch counts regardless of load.
-A failed time or memory comparison blocks the change. A new commit
-needs a measurement of that commit.
+A failed time or memory comparison blocks that commit. A later pass
+cannot erase a failure at the same commit. Investigate, make the
+warranted correction, retain the failure in the pull request and
+measure the new commit. A new commit always needs its own measurement.
+Local integration prints the folder holding the same evidence. Use
+that result if it covers the proposed head. The build is disposable.
 
 The hosted pull request check reads the current pull request, checks
 the exact head, rack and development machine, and recomputes the two

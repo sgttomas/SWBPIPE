@@ -6,6 +6,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -130,6 +131,14 @@ def external(root: Path, selected: selection.Plan, *, trials=False) -> None:
         declared(root, checks)
 
 
+def local_cache(root: Path) -> Path:
+    cache = Path(os.environ.get("SWBPIPE_CHECK_CACHE", Path.home() / ".cache" / "swbpipe-checks")).resolve()
+    if cache.is_relative_to(root.resolve()):
+        raise ValueError("Keep local check data outside the checkout.")
+    cache.mkdir(parents=True, mode=0o700, exist_ok=True)
+    return cache
+
+
 def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Future | None = None) -> None:
     """Run the declarations in order, retaining the private interpreter for each requirements file."""
     with tempfile.TemporaryDirectory() as temp:
@@ -139,6 +148,11 @@ def declared(root: Path, checks: tuple[selection.Check, ...], regressions: Futur
                 regressions.result()
             print(f"Checking {check.id} from {check.declaration}", flush=True)
             argv = list(check.argv)
+            if check.id == "rack-performance" and os.environ.get("GITHUB_ACTIONS") != "true":
+                # Why: Local integration discards its checkout. The pull request needs the original observations.
+                folder = Path(tempfile.mkdtemp(prefix="rack-", dir=local_cache(root))) / "observations"
+                print("Retaining the development measurements in", folder, flush=True)
+                argv.extend(["--record", str(folder)])
             if requirements := check.requirements:
                 if requirements not in environments:
                     directory = Path(temp) / str(len(environments))
