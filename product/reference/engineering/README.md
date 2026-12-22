@@ -46,6 +46,7 @@ These fields apply to every model, control and derived record in this tree.
 | [Wind](wind/README.md) | DEL-02-04 (a, g) | DEL-03-07 |
 | [Weight](weight/README.md) | DEL-02-04 (b, g) | DEL-03-07, DEL-05-05 |
 | [Stresses](stress/README.md) | DEL-02-04 (d, e, f) | DEL-03-08, DEL-04-01, DEL-04-02 |
+| [Vectors and envelopes](combinations/README.md) | DEL-02-04 (e, f) | DEL-04-01, DEL-04-02 |
 
 Use the original case and quantity for any actual friction or stress
 release. These examples supply no release of a recorded result. Repeat

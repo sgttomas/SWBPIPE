@@ -9,6 +9,7 @@ code_paths:
   - product/reference/engineering/weight/**
   - product/reference/engineering/conditions/**
   - product/reference/engineering/stress/**
+  - product/reference/engineering/combinations/**
   - product/reference/engineering/README.md
 checks:
   - product/reference/engineering/check.py
@@ -21,6 +22,7 @@ checks:
   - product/reference/engineering/weight/generate.py
   - product/reference/engineering/conditions/generate.py
   - product/reference/engineering/stress/generate.py
+  - product/reference/engineering/combinations/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-

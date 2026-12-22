@@ -16,7 +16,7 @@ SUPPORTS = {
     "restraints": "i", "sizing": "j",
 }
 PACKAGES = ("cancellation", "span", "balance", *SUPPORTS,
-            "conditions", "wind", "weight", "stress")
+            "conditions", "wind", "weight", "stress", "combinations")
 MODULES = {"fractions", "itertools", "json", "math", "pathlib"}
 
 
@@ -29,7 +29,33 @@ def coverage(declarations):
         raise ValueError("incomplete DEL-02-03 subject inventory")
 
 
+def shared_rows(records):
+    """Check independently generated operands after both reproductions."""
+    data = records["combinations"]
+    for label, state in data["exclusions"].items():
+        package, case, support = label.split(".")
+        row = records[package]["cases"][case][support]
+        if row["state"] != state or "support_Fy_N" in row:
+            raise ValueError(f"{label} must be explicitly left out")
+    for model in ("contact", "snubber"):
+        group = data["supplied"][model]
+        for name in group["factors"]:
+            for key, values in group["rows"][name].items():
+                node, frame, _ = key.split(".")
+                if model == "contact":
+                    row = records[model]["cases"]["inclined"][name]["supports"][node]["force_N"]
+                    components = row["local" if frame == "local" else "model"]
+                    magnitude = row["magnitude"]
+                else:
+                    row = records[model]["cases"][name]["supports"][node]
+                    components = row["local_F_N" if frame == "local" else "F_N"]
+                    magnitude = row["magnitude_N"]
+                if values != [*components, magnitude]:
+                    raise ValueError(f"{model}.{name}.{key} supplied load differs")
+
+
 def inventory(records):
+    shared_rows(records)
     declarations = {name: row.get("subjects", []) for name, row in records.items()}
     coverage(declarations)
     for name in SUPPORTS:
