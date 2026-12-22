@@ -948,6 +948,25 @@ test("the selected end keeps its own signed reading when the other end supplies 
   assert.equal(label().textContent,"pipe ab");
 });
 
+test("a chosen node or support shows that table component with its displayed units, including zero",async()=>{
+  document.documentElement.dataset.theme="light";
+  const {host}=testHost();
+  for (const [key,kind,component,value,expected] of [
+    [{kind:"node",id:"b"},"global_nodal_displacement_y","nodal_displacement_y","0.000400000 m","UY 0.000400000 m"],
+    [{kind:"support",id:"fixed"},"support_reaction_component_v2","Fx","0.00000 N","Fx 0.00000 N"],
+  ] as const) {
+    const reading={kind,quantity:"Global component",value,station:"node",component,frame:"global"};
+    const ui=render(<Viewport host={host} revision={4} previews={[identity]} selected={key}
+      locate={{key,source:identity,basis,reading}} onSelect={()=>{}}/>);
+    await waitFor(()=>assert.equal(revision(),"4"));
+    const target=labels(key.kind+" "+key.id);
+    assert.deepEqual([...target.querySelectorAll("span")].map(item=>item.textContent),[expected]);
+    assert.equal(screen.getByLabelText("3D Fy").textContent,"-1000 N");
+    assert.equal(screen.getByLabelText("3D UY").textContent,"0.4 mm");
+    ui.unmount();
+  }
+});
+
 test("a result goes to the original case and support after a move or deletion, with the draft paused",async()=>{
   document.documentElement.dataset.theme="light";
   const solved=cantilever([record("case","first")]);

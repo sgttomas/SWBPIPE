@@ -50,11 +50,12 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
     let position = item.anchor;
     let attachment="";
     const notes:string[] = [];
+    const picked=key===primaryKey ? reading : undefined;
     // Why: A member's peak colour can come from the opposite end with the opposite sign.
-    if (key===primaryKey && reading && "from" in item.record) {
-      notes.push(reading.value);
-      if (reading.station) attachment=" · "+stationName(reading.station);
-      const fraction=stationFraction(reading.station);
+    if (picked && "from" in item.record) {
+      notes.push(picked.value);
+      if (picked.station) attachment=" · "+stationName(picked.station);
+      const fraction=stationFraction(picked.station);
       if (fraction!==null) {
         const from=index.entities.get(entityKey({type:"node",id:item.record.from}))!.anchor;
         const to=index.entities.get(entityKey({type:"node",id:item.record.to}))!.anchor;
@@ -62,10 +63,16 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
       }
     }
     const shape=overlays.deformation;
-    if (shape && shape.state === "available" && type === "node") {
-      position = shape.nodePositions.get(id)!;
-      const text = signedValues(shape.readings.get(id) ?? []);
-      if (text) notes.push(text);
+    if (type === "node") {
+      if (shape?.state === "available") position = shape.nodePositions.get(id)!;
+      if (picked) {
+        const axis = [...shape?.readings.get(id) ?? [], ...overlays.rotations?.readings.get(id) ?? []]
+          .find(entry=>entry.reading.row.kind===picked.kind);
+        notes.push((axis?.key || picked.quantity)+" "+picked.value);
+      } else if (shape?.state === "available") {
+        const text = signedValues(shape.readings.get(id) ?? []);
+        if (text) notes.push(text);
+      }
     }
     if (type === "support") {
       position = below(position,index.up,.28);
@@ -74,7 +81,8 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
       if (data && (reactions?.forces.get(id)?.displayLength || reactions?.moments.get(id)?.displayLength)) {
         attachment=" · node "+data.node;
       }
-      if (data) {
+      if (picked) notes.push((picked.component || picked.quantity)+" "+picked.value);
+      else if (data) {
         if (data.participation === "left_out") notes.push("Left out");
         else for (const prefix of ["F","M"]) {
           const text = signedValues([...data.components.values()].filter(c=>c.key.startsWith(prefix)));
