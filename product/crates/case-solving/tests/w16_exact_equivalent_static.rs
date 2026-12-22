@@ -1044,11 +1044,7 @@ fn generated_identities_are_refused_document_wide() {
     }
     #[cfg(swbpipe_replay)]
     {
-        // A primitive that a lowering adds to another case: operating-condition
-        // added weight on the pressure-free route (condition use is refused on
-        // EX) appends `load:condition-added-weight:<len>:<case>:<len>:<pipe>`.
-        // With a pipe and a generating case named for it, that is the generating
-        // case's identity for the pipe's element.
+        // Why: The added weight in the other case must collide with this element’s generated seismic load.
         let pipe_id = "generated:seismic:global-y:element-0";
         let generating = format!("load:condition-added-weight:{}:{OTHER}:{}", OTHER.len(), pipe_id.len());
         let lowered_id = format!("{generating}:{pipe_id}");

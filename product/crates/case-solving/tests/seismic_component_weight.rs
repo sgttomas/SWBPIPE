@@ -1315,14 +1315,7 @@ fn generated_weight() -> Value {
     copy
 }
 
-/// The condition finding names only what the lowering appended (first
-/// reviewer of PR 536, finding 4): the added-weight primitive the operating
-/// condition resolves to (read from the condition preview), copied into the
-/// seismic case as an authored load with the condition's use removed, is an
-/// entered weight load, though its id and provenance are the resolution's.
-/// On both routes (the exact route admits no operating condition, so the copy
-/// is the only way such a load reaches it), both solver modes and the model
-/// checks.
+// Why: The exact route can consume the copied weight as an authored load. Replay also checks its generated record.
 #[test]
 fn a_copied_condition_weight_is_an_entered_weight_load() {
     #[cfg(swbpipe_replay)]

@@ -777,8 +777,7 @@ fn pressure_free_test_refusal() {
     refused(&pressure_free, "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", "REFUSE-TEST-ON-PRESSURE-FREE-ROUTE");
 }
 
-/// The three refusal scenarios of the package, each by name with no result,
-/// and the remaining named refusals of REQ-011 and REQ-014.
+// Why: Only replay can exercise the refusal specific to the former pressure-free route.
 #[test]
 fn each_refusal_is_raised_by_name_with_no_result() {
     #[cfg(swbpipe_replay)]
