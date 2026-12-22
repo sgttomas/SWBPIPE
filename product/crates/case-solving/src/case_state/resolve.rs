@@ -686,6 +686,7 @@ pub(crate) fn resolve_case(
         .find(|configuration| configuration.id == state.reference_configuration_ref)?;
     let mut members = Vec::new();
     let mut pairs = HashMap::new();
+    let pressureless = crate::pressure_runtime::without_pressure(model);
     let mut member_evidence = Vec::new();
     let mut contributions = Vec::new();
     for (pipe_index, pipe) in model.pipe_segments.iter().enumerate() {
@@ -770,6 +771,7 @@ pub(crate) fn resolve_case(
                 }
             };
         let resolved_material = match material::select_for_member(
+            pressureless,
             &member_material,
             &canonical_selection,
             canonical_operating.as_ref(),

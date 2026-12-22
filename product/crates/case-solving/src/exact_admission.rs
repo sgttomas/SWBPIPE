@@ -145,10 +145,12 @@ pub(crate) fn pressure_v3_formulation_basis_for_model(
         )
     });
     let missing_allowance = model.pipe_segments.iter().any(|pipe| pipe.section.corrosion_allowance.is_none());
-    let implicit_material = model.materials.iter().any(|material| {
-        material.constitutive_basis.is_none()
-            && model.pipe_segments.iter().any(|pipe| pipe.material == material.id)
-    });
+    // Why: A dry load-state selection publishes its resolved E/nu pair regardless of the entered pair.
+    let implicit_material = !(load_state && super::pressure_runtime::without_pressure(model))
+        && model.materials.iter().any(|material| {
+            material.constitutive_basis.is_none()
+                && model.pipe_segments.iter().any(|pipe| pipe.material == material.id)
+        });
     let extended = markers || missing_allowance || implicit_material;
     formulation_basis(
         load_state, connectors, selected, elongation,

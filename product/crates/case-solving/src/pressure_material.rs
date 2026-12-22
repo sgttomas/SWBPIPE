@@ -59,10 +59,14 @@ fn checked_pair(
     }
 }
 
+pub(super) fn isotropic_ratio(e_pa: f64, g_pa: f64) -> f64 {
+    (e_pa / g_pa) * 0.5 - 1.0
+}
+
 fn ratio_from_moduli(e: &Quantity, g: Option<&Quantity>) -> Option<Quantity> {
     let g = g?;
     Some(Quantity {
-        value: (e.value / g.value) * 0.5 - 1.0,
+        value: isotropic_ratio(e.value, g.value),
         unit: "1".to_string(),
     })
 }
