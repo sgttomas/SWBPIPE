@@ -76,6 +76,15 @@ function checkRetained(rows,model) {
   for(const id of ["read-gate","read-leg","read-stop","read-l5","confirmed","pending","renamed","restored","by-tool","after-tool-undo"]) {
     assert.ok(rows[id].navigation.attribute,id);
   }
+  const end=rows["after-tool-undo"].navigation;
+  assert.deepEqual(end.stale,["stale",true]);
+  const [revision,view,marks]=end.confirm;
+  assert.equal(revision,view.revision);
+  assert.deepEqual(view.document,model);
+  assert.equal(marks.length,2);
+  assert.deepEqual(end.prior,model);
+  assert.deepEqual(end.removed,{...model,records:model.records.filter(r=>r.id!=="stop")});
+  assert.deepEqual(end.restored,model);
 }
 
 function redo(steps) {

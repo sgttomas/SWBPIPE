@@ -113,6 +113,8 @@ export function results() {
   const earlier={...support,line:"p5"};
   const load={kind:"point_load",id:"out-force",line:"p5",point:[2.56,1.28,2.2],controls};
   return {
+    "read-n0":{kind:"node",id:"n0",line:"p1",point:[0,0,0],controls},
+    "read-p1":{kind:"pipe",id:"p1",line:"p1",point:[.18,.24,.4],controls},
     "force-at-end":{kind:"pipe",id:"p5",line:"p5",point:[2.16,1.58,2.2],controls},
     "signed-reaction":support,
     "earlier-place":{kind:"node",id:"n2",line:"p5",point:[1.16,1.08,.8],controls},

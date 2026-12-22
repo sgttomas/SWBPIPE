@@ -13,6 +13,27 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   if (step.id==="another-case" || step.id==="load-from-case" || step.id==="load-at-drawing") {
     o.cases=list(".case-link[aria-pressed=true]").filter(drawn).map(e=>e.getAttribute("aria-label"));
   }
+  if (step.id==="after-tool-undo") {
+    const send=async (tool,revision,args)=>{
+      const request={id:tool,request:"check-"+tool,expected:{model:revision},arguments:args};
+      const [receipt]=await call("native_smoke_tool",{calls:[[tool,JSON.stringify(request)]]});
+      return receipt;
+    };
+    const start=await state();
+    const rev=start.view.revision;
+    const stale=await send("set_field",rev-1,{record:"valve",target:"gate",values:{name:"Late"}});
+    o.stale=[stale.refusal?.reason,JSON.stringify(await state())===JSON.stringify(start)];
+    const confirm=await send("confirm_value",rev,{target:"gate",field:"name"});
+    await until(()=>!document.querySelector('[aria-busy="true"]'),3500,"the assistant confirmation");
+    const unchanged=await state();
+    o.confirm=[confirm.result?.model,unchanged.view, list('.record-list [aria-pressed=true] .record-pending, [data-field="name"] .record-pending')
+      .filter(drawn).map(item=>item.textContent)];
+    const deleted=await send("delete_support",unchanged.view.revision,{target:"stop"});
+    o.prior=start.view.document;
+    o.removed=(await state()).view.document;
+    await send("undo",deleted.result.model,{});
+    o.restored=(await state()).view.document;
+  }
   if (outcome.tool?.name==="read_record" && outcome.tool.result.record.kept?.length) {
     const input=readingTarget(step.read);
     const record=outcome.tool.result.record;
