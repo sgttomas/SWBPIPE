@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
 // Why: Only the parent knows the expected identities. The WebView receives coordinates for pixel sampling.
 export async function observeNavigation(step, outcome, target, {call, until, pause, drawn, readingTarget}) {
   const list = selector => [...document.querySelectorAll(selector)];
@@ -14,24 +16,24 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
     o.cases=list(".case-link[aria-pressed=true]").filter(drawn).map(e=>e.getAttribute("aria-label"));
   }
   if (step.id==="after-tool-undo") {
-    const send=async (tool,revision,args)=>{
-      const request={id:tool,request:"check-"+tool,expected:{model:revision},arguments:args};
+    const send=async ({id,operation:tool,arguments:args},revision)=>{
+      const request={id,request:"check-"+tool,expected:{model:revision},arguments:args};
       const [receipt]=await call("native_smoke_tool",{calls:[[tool,JSON.stringify(request)]]});
       return receipt;
     };
     const start=await state();
     const rev=start.view.revision;
-    const stale=await send("set_field",rev-1,{record:"valve",target:"gate",values:{name:"Late"}});
+    const stale=await send({id:"late",operation:"set_field",arguments:{record:"valve",target:"gate",values:{name:"Late"}}},rev-1);
     o.stale=[stale.refusal?.reason,JSON.stringify(await state())===JSON.stringify(start)];
-    const confirm=await send("confirm_value",rev,{target:"gate",field:"name"});
+    const confirm=await send({id:"confirm",operation:"confirm_value",arguments:{target:"gate",field:"name"}},rev);
     await until(()=>!document.querySelector('[aria-busy="true"]'),3500,"the assistant confirmation");
     const unchanged=await state();
     o.confirm=[confirm.result?.model,unchanged.view, list('.record-list [aria-pressed=true] .record-pending, [data-field="name"] .record-pending')
       .filter(drawn).map(item=>item.textContent)];
-    const deleted=await send("delete_support",unchanged.view.revision,{target:"stop"});
+    const deleted=await send({id:"remove",operation:"delete_support",arguments:{target:"stop"}},unchanged.view.revision);
     o.prior=start.view.document;
     o.removed=(await state()).view.document;
-    await send("undo",deleted.result.model,{});
+    await send({id:"restore",operation:"undo",arguments:{}},deleted.result.model);
     o.restored=(await state()).view.document;
   }
   if (outcome.tool?.name==="read_record" && outcome.tool.result.record.kept?.length) {
@@ -50,12 +52,15 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
       const paste=new DataTransfer();
       paste.setData("text/plain","altered");
       input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:paste,bubbles:true,cancelable:true}));
-      const name=record.kind==="line" ? "update_line" : record.kind==="support" ? "update_support" : "set_field";
-      const args={target:record.id,values:{kept:"altered"}};
-      if (name!=="update_line") args.record=record.kind;
-      const change={id:"kept",request:"kept-"+record.id,expected:{model:before.view.revision},arguments:args};
+      const fields={target:record.id,values:{kept:"altered"}};
+      const edit=record.kind==="line"
+        ? {id:"kept",operation:"update_line",arguments:fields}
+        : record.kind==="support"
+          ? {id:"kept",operation:"update_support",arguments:{...fields,record:record.kind}}
+          : {id:"kept",operation:"set_field",arguments:{...fields,record:record.kind}};
+      const change={id:edit.id,request:"kept-"+record.id,expected:{model:before.view.revision},arguments:edit.arguments};
       try {
-        await call("native_smoke_tool",{calls:[[name,JSON.stringify(change)]]});
+        await call("native_smoke_tool",{calls:[[edit.operation,JSON.stringify(change)]]});
       } catch (error) { o.refusal=String(error); }
       await pause();
       if (JSON.stringify(await state())!==JSON.stringify(before) || input.value!==o.attribute[1]) {
@@ -118,3 +123,21 @@ export async function observeNavigation(step, outcome, target, {call, until, pau
   }
   o.delta=[changed(point,blank,18),changed(point,restored,18),changed(other,blank,6)];
 }
+
+if (import.meta.main) test("case observations distinguish visible and cleared links", async t => {
+  const prior=globalThis.document;
+  t.after(()=>{if (prior) globalThis.document=prior; else delete globalThis.document;});
+  const link=(name,visible)=>({visible,getAttribute:key=>key==="aria-label"?name:null});
+  let items=[link("hidden",false),link("load",true)];
+  globalThis.document={querySelectorAll(selector){
+    assert.equal(selector,".case-link[aria-pressed=true]");
+    return items;
+  }};
+  const outcome={};
+  const observe=id=>observeNavigation({id},outcome,null,{drawn:item=>item.visible});
+  await observe("load-at-drawing");
+  assert.deepEqual(outcome.navigation.cases,["load"]);
+  items=[];
+  await observe("leave-load-in-drawing");
+  assert.deepEqual(outcome.navigation.cases,[]);
+});

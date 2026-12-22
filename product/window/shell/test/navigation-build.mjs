@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {test} from "node:test";
+import {tmpdir} from "node:os";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 function insert(path, marker, source) {
@@ -87,3 +89,17 @@ function Pair({session,snapshot,onLocateResult}: PanelProps) {
 export default {id:"pair",title:"Equal values",example:"Locate two identical readings",content:Pair} satisfies Panel;
 `);
 }
+
+if (import.meta.main) test("instrumentation requires a unique insertion point", t => {
+  const dir=mkdtempSync(join(tmpdir(),"navigation-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,"sample.ts");
+  for (const text of ["other();","draw(); draw();"]) {
+    writeFileSync(path,text);
+    assert.throws(()=>insert(path,"draw();","observe();"),assert.AssertionError);
+    assert.equal(readFileSync(path,"utf8"),text);
+  }
+  writeFileSync(path,"draw();");
+  insert(path,"draw();","observe();");
+  assert.equal(readFileSync(path,"utf8"),"draw();\nobserve();");
+});
