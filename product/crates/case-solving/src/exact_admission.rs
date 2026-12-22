@@ -131,8 +131,16 @@ impl ExactContract {
 
 }
 
+pub(super) fn uses_implicit_material(model: &PreviewModel, materials: &[super::MaterialInput]) -> bool {
+    materials.iter().any(|material| {
+        material.constitutive_basis.is_none()
+            && model.pipe_segments.iter().any(|pipe| pipe.material == material.id)
+    })
+}
+
 pub(crate) fn pressure_v3_formulation_basis_for_model(
     model: &PreviewModel,
+    implicit_material: bool,
     load_state: bool,
     connectors: bool,
     selected: bool,
@@ -146,11 +154,7 @@ pub(crate) fn pressure_v3_formulation_basis_for_model(
     });
     let missing_allowance = model.pipe_segments.iter().any(|pipe| pipe.section.corrosion_allowance.is_none());
     // Why: A dry load-state selection publishes its resolved E/nu pair regardless of the entered pair.
-    let implicit_material = !(load_state && super::pressure_runtime::without_pressure(model))
-        && model.materials.iter().any(|material| {
-            material.constitutive_basis.is_none()
-                && model.pipe_segments.iter().any(|pipe| pipe.material == material.id)
-        });
+    let implicit_material = implicit_material && !(load_state && super::pressure_runtime::without_pressure(model));
     let extended = markers || missing_allowance || implicit_material;
     formulation_basis(
         load_state, connectors, selected, elongation,

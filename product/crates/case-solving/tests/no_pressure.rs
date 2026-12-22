@@ -255,3 +255,42 @@ fn missing_and_unsupported_sections_cannot_reach_formation() {
         }
     }
 }
+
+#[test]
+fn formulation_uses_the_selected_material_list() {
+    for mode in [
+        PreviewSolverMode::SparseInteractive,
+        PreviewSolverMode::DenseScrutiny,
+    ] {
+        let implicit = with_allowance(0.0);
+        let mut explicit = implicit.clone();
+        let fields = explicit["model"]["materials"][0].as_object_mut().unwrap();
+        fields.remove("shear_modulus");
+        fields.insert("poisson_ratio".into(), json!({"value":0.25, "unit":"1"}));
+        fields.insert(
+            "constitutive_basis".into(),
+            json!("homogeneous_isotropic_E_nu_v1"),
+        );
+
+        for (selected, unused, derived) in
+            [(&implicit, &explicit, true), (&explicit, &implicit, false)]
+        {
+            let reference = solve(selected, mode);
+            for model_materials in [json!([]), unused["model"]["materials"].clone()] {
+                let mut request = selected.clone();
+                request["materials"] = selected["model"]["materials"].clone();
+                request["model"]["materials"] = model_materials;
+                let actual = solve(&request, mode);
+                assert_eq!(
+                    actual.formulation_basis.limitations[0].contains("nu = E/(2G) - 1"),
+                    derived
+                );
+                assert_eq!(actual.formulation_basis, reference.formulation_basis);
+                assert!(
+                    serde_json::to_vec(&actual.results).unwrap()
+                        == serde_json::to_vec(&reference.results).unwrap()
+                );
+            }
+        }
+    }
+}

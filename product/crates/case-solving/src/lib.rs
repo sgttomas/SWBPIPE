@@ -555,9 +555,9 @@ fn mechanics_producer_for_model(model: &PreviewModel) -> MechanicsProducer {
 }
 
 fn formulation_basis_for_model(model: &PreviewModel) -> FormulationBasis {
-    formulation_basis_for_model_with_source(model, false)
+    formulation_basis_for_model_with_source(model, false, exact_admission::uses_implicit_material(model, &model.materials))
 }
-fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected: bool) -> FormulationBasis {
+fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected: bool, implicit_material: bool) -> FormulationBasis {
     let mut basis = if pressure_runtime::exact_contract(model) == Some(pressure_runtime::ExactContract::PressureV3) {
         // T4-U3: a model with an objective connector states its law; a model
         // without one keeps v3's text unchanged. The join's `source_selected`
@@ -567,7 +567,7 @@ fn formulation_basis_for_model_with_source(model: &PreviewModel, source_selected
         // RT-L2: which pressure-elongation statement is true of the document.
         let elongation = exact_admission::ElongationStatement::of(model);
         let mut basis = exact_admission::pressure_v3_formulation_basis_for_model(
-            model, load_state,
+            model, implicit_material, load_state,
             connectors,
             source_selected,
             elongation,
@@ -2047,6 +2047,8 @@ fn run_linear_static_preview_observed_inner(
     } else {
         request.materials
     };
+    // Why: Formation normalizes the selected list and fills its resolved constitutive basis.
+    let implicit_material = exact_admission::uses_implicit_material(&model, &materials);
     // DEL-04-06 REQ-013: every step before the first stiffness is `pre_formation`, which the on-demand model checks run too.
     let (formable, mut diagnostics) = match pre_formation(model, materials, request_materials_supplied) {
         PreFormation::Formable(formable, diagnostics) => (formable, diagnostics),
@@ -2548,7 +2550,7 @@ fn run_linear_static_preview_observed_inner(
             }
         }
     } else { None };
-    let source_formulation = composite_context.map(|_| formulation_basis_for_model_with_source(&model, true));
+    let source_formulation = composite_context.map(|_| formulation_basis_for_model_with_source(&model, true, implicit_material));
     // W-15 (DEL-03-05 Design §2.5, §2.6): past the last blocked return, the
     // applied-scale info and the precision warning name the members actually
     // formed with a scale; a refused or blocked model states none.
@@ -2578,7 +2580,7 @@ fn run_linear_static_preview_observed_inner(
         producer: mechanics_producer_for_model(&model),
         numerical_quality: assessed_numerical_quality(&model, &diagnostics),
         source_block_recovery: None,
-        formulation_basis: formulation_basis_for_model(&model),
+        formulation_basis: formulation_basis_for_model_with_source(&model, false, implicit_material),
         document_kind: "openpipestress.product_preview.mechanics_result".to_string(),
         run_id: "run:preview-linear-static-001".to_string(),
         model_ref: model.record.project.id,
