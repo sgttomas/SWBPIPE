@@ -78,7 +78,6 @@ fn p(k: i32) -> f64 {
     2.0_f64.powi(k)
 }
 
-/// The S-K1 product cases with the generator's records.
 fn s_k1_cases() -> Vec<(&'static str, Vec<Record>)> {
     vec![
         ("P_S1_spring", vec![spring("spring_B", [3.0, 4.0, 0.0])]),
@@ -304,8 +303,6 @@ fn axis_aligned_twins_are_byte_identical() {
     }
 }
 
-/// The original P_R1_stop refusal control declares a pressure contract
-/// without entering pressure data for the unloaded bore.
 #[cfg(not(swbpipe_replay))]
 #[test]
 fn an_explicit_pressure_contract_admits_the_inclined_stop() {
@@ -326,7 +323,6 @@ fn an_explicit_pressure_contract_admits_the_inclined_stop() {
     }
 }
 
-/// The remaining §2.2 refusals, with no support reactions published.
 #[test]
 fn s_k1_refusals_are_named() {
     let refused = |doc: &Value, code: &str, what: &str| {

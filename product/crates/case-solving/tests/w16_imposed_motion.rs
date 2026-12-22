@@ -413,8 +413,6 @@ fn nozzle_movement_and_thermal_together_on_the_pressure_free_route() {
     oracle_case(BOTH, Route::Primitive);
 }
 
-/// Compare primitives against boundary_motion and the same independent
-/// reference in both modes. Only the replay build uses the old PF route.
 #[test]
 fn route_parity_with_exact_boundary_motion() {
     for id in [MOTION, THERMAL, BOTH] {
@@ -602,8 +600,6 @@ fn one_invalid_case_withholds_the_whole_document() {
     assert!(out["summary"]["max_displacement"].is_null());
 }
 
-/// Without a load/reference-state group the primitive owns the motion,
-/// including on a document that explicitly declares its pressure contract.
 #[test]
 fn primitive_motion_on_an_explicit_exact_contract() {
     let i = inputs();
@@ -617,7 +613,6 @@ fn primitive_motion_on_an_explicit_exact_contract() {
     }
 }
 
-/// A primitive cannot compete with the owner of load/reference-state motion.
 #[test]
 fn load_state_motion_is_owned_by_the_support_state_even_for_unlisted_primitives() {
     let i = inputs();

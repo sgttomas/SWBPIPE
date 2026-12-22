@@ -23,12 +23,7 @@ pub mod resolution;
 /// A test case on the pressure-free route (DEL-05-01 REQ-014), refused by name.
 pub use crate::hydrostatic::LOAD_CASE_TEST_CONDITION_PRESSURE_FREE;
 
-/// What the lowering decides about a model, without changing it: the
-/// diagnostics it adds, whether a document-level rule refused the document, and
-/// the resolution plan, present only when the lowering refuses nothing (so a
-/// refused document never carries part of the generated records). [`lower`]
-/// (the solve and its pre-formation checks) and [`preview_operating_conditions`]
-/// (the read-only preview) both take this one judgement, so they cannot differ.
+// Why: Preview and admission must see the same complete plan or the same refusals.
 pub(crate) struct Judgement {
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) document_refused: bool,
@@ -39,9 +34,6 @@ pub(crate) struct Judgement {
     pub(crate) test_contents: Vec<crate::hydrostatic::ContentsResolution>,
 }
 
-/// §1.3 and §1.5 on a model it reads only: the document-level rules of every
-/// 0.9.0 member, the resolution of each case's `condition_use` ([`resolution`])
-/// and the remaining interim refusals.
 pub(crate) fn judge(model: &PreviewModel) -> Judgement {
     let found = crate::document_members::model_findings(model);
     if !found.is_empty() {

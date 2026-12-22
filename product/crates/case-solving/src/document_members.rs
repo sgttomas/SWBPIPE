@@ -55,7 +55,6 @@ fn single_axis(d: [f64; 3]) -> Option<usize> {
     (nonzero.len() == 1).then(|| nonzero[0])
 }
 
-/// A skewed snubber takes the snubber refusal on every static solve.
 pub(crate) fn interim_support_refusals(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
     for support in &model.supports {
         if support.family.as_deref() == Some("snubber") {
@@ -72,8 +71,6 @@ pub(crate) fn interim_support_refusals(model: &PreviewModel, diagnostics: &mut V
     }
 }
 
-/// Report one refusal per skew record in document order. A nonlinear support
-/// anywhere in the model takes precedence over a direction range refusal.
 fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authored: [f64; 3], diagnostics: &mut Vec<Diagnostic>) {
     let facts = SkewRecordFacts {
         authored,
@@ -90,7 +87,6 @@ fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authore
     ));
 }
 
-/// Reasons shared by the model and single-record checks.
 fn skew_refusal_reason(refusal: &restraint_basis::SkewRefusal) -> Option<(&'static str, String)> {
     Some(match refusal.code {
         SkewCode::NonlinearModelUnsupported => ("direction-skew-nonlinear-model", "is in a model with a nonlinear support; skewed restraints are built for linear models only, so nothing is solved".to_string()),
@@ -147,10 +143,7 @@ pub(crate) fn lower_axis_aligned_directions(model: &mut PreviewModel) {
     }
 }
 
-/// Solve both cases independently. A declared operating comparison needs
-/// its own rules, including the requested support state. Do not publish a
-/// plain subtraction under that declaration. Replay still runs its original
-/// gates and held solve.
+// Why: A declared comparison can require a held support state, so plain subtraction would mislabel the result.
 fn interim_reasons(combination: &crate::PreviewCombination) -> Option<(&'static str, String)> {
     combination.difference_basis.map(|_| (
         "LOAD_COMBINATION_DECLARED_DIFFERENCE_WITHHELD",
@@ -158,8 +151,7 @@ fn interim_reasons(combination: &crate::PreviewCombination) -> Option<(&'static 
     ))
 }
 
-/// Runs after validation of all combinations, including their operands and
-/// cycles. Withhold each dependant in turn and preserve unrelated combinations.
+// Why: A dependant can precede its operand in the document, so withholding follows evaluation order.
 pub(crate) fn withhold_interim_combinations(model: &mut PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
     if !crate::pressure_runtime::is_exact(model) || !model.combinations.iter().any(|c| c.difference_basis.is_some()) {
         return;

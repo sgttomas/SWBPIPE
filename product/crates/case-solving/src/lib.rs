@@ -2676,7 +2676,6 @@ pub(crate) fn pre_formation(mut model: PreviewModel, mut materials: Vec<Material
     // RT-A3 increment 1 (D-1): the junction closures' named warnings, once.
     pressure_runtime::junction_closure_warnings(&model, &mut diagnostics);
     case_state::resolve::validate_document(&model, request_materials_supplied, &mut diagnostics);
-    // Check the motion owner and target before generic load validation.
     if imposed_motion::validate(&model, &mut diagnostics) { return PreFormation::Blocked(model, diagnostics); }
     validate_model_inputs(&model, &materials, &mut diagnostics);
     validate_support_family_tokens(&model, &mut diagnostics);
@@ -3974,9 +3973,6 @@ fn solve_prepared_load_case(
             nonlinear_state: None,
         });
     }
-    // W-16 R-c: a primitive motion case's moved spring bases, one per prepared
-    // spring (0.0 when unmoved), and their formed loads k·g; refusals join
-    // the motion maps' check below.
     let before = diagnostics.len();
     // R-4 §3.7 S6: a resolved case's active spring bases (`base_motion`) take
     // the same per-spring map and the same formed loads.
@@ -4016,8 +4012,6 @@ fn solve_prepared_load_case(
             .copied()
             .chain(force.values().iter().copied()),
     )?;
-    // W-16 slice a: a case's support-targeted primitives, as
-    // its own prescribed map; `None` (the existing path) when it has none.
     let primitive_motion: Option<std::collections::BTreeMap<usize, f64>> = match load_state {
         Some(_) => None,
         None => imposed_motion::case_prescribed(model, load_case, restrained_dofs, diagnostics),
@@ -4028,9 +4022,7 @@ fn solve_prepared_load_case(
         Some(state) => state.ground_motion.clone(),
         None => imposed_motion::case_ground_motion(model, load_case),
     };
-    // R-4 §3.7 S6 (W-16 R-a/R-d): the loop's base prescribed values are the
-    // same map the linear partition prescribes, the resolved case's or the
-    // primitive motion case's.
+    // Why: The nonlinear loop must prescribe the same boundary motion as the linear partition.
     let base_motion = load_state.map(|state| &state.prescribed).or(primitive_motion.as_ref());
     if has_blocking(&diagnostics[before..]) {
         return Ok(LoadCaseSolve {
@@ -4055,8 +4047,6 @@ fn solve_prepared_load_case(
             nonlinear_state: None,
         });
     }
-    // The same prescribed values drive linear reduction and the nonlinear
-    // loop. All other rigid boundary DOFs have zero motion.
     let prescribed: Vec<(usize, f64)> = restrained_dofs
         .iter()
         .map(|&dof| {
@@ -4925,7 +4915,7 @@ fn solve_prepared_load_case(
                     spring_preload::with_skew_cold_load(model, support, attributed.global, attributed.along).1
                 }))
             } else if document_members::is_skewed_record(support) {
-                // A constant-effort hanger has a line of action but no stiffness in the basis.
+                // Why: An inclined constant-effort hanger acts outside the stiffness basis and still needs its directional force.
                 classify_constant_effort_consumption(model, support).ok()
                     .filter(|application| application.direction.is_some())
                     .map(|application| application.force_newtons)
@@ -6289,8 +6279,6 @@ fn append_nonlinear_support_loop_results(
     model: &PreviewModel,
     built: &BuiltModel,
     restrained_dofs: &[usize],
-    // W-16 stage 2 (R-a): the case's prescribed map (global
-    // DOF to m or rad), `None` when the case authors no motion.
     base_motion: Option<&BTreeMap<usize, f64>>,
     // W-16 stage 2 (R-b): the case's ground offsets g_s, by support id.
     ground_motion: &[(String, f64)],
@@ -25343,10 +25331,7 @@ impl CaseMotionEvidence {
         }
     }
 
-    /// The motion `solve_prepared_load_case` resolves for a case, by the same
-    /// resolvers (the resolved case's maps, or the support-targeted primitives),
-    /// for a consumer that did not run the loop. Findings go to a scratch list:
-    /// a refused motion never reaches a completed case's evidence.
+    // Why: A consumer outside the loop must reconstruct the motion from the same normalized loads.
     fn resolve(
         model: &PreviewModel,
         load_case: &PreviewLoadCase,

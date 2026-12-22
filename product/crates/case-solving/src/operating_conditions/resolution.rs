@@ -1,4 +1,4 @@
-//! Resolve ordinary operating cases before formation (DEL-03-13, P-09c).
+//! Resolve ordinary operating cases before formation.
 //! Preview, admission and solve share this read-only plan. D-4 uses the same
 //! ordinary records when replaying the original pressure-free requests.
 //! Hydrostatic contents have their own self-weight path and never generate
@@ -147,9 +147,7 @@ fn axis_token(axis: GlobalAxis) -> &'static str {
     }
 }
 
-/// Ordinary condition records augment the case's authored loads. The
-/// load/reference-state contract owns its thermal strain and source ledger,
-/// so appending those primitives there could leave a requested action out.
+// Why: A resolved load ledger could silently discard an appended thermal or weight primitive.
 fn unsupported(case: &PreviewLoadCase, reason: &str) -> Diagnostic {
     crate::diag(
         &format!("diagnostic:load-case:{}:condition-use", crate::stable_suffix(&case.id)),
@@ -160,7 +158,6 @@ fn unsupported(case: &PreviewLoadCase, reason: &str) -> Diagnostic {
     )
 }
 
-/// Report source conflicts before checking individual pipe assignments.
 fn check_sources(case: &PreviewLoadCase, using: &ConditionUseInput, refusals: &mut Vec<Diagnostic>) {
     let id = case.id.as_str();
     if let Some(key) = &using.pressure {
@@ -200,8 +197,7 @@ fn check_sources(case: &PreviewLoadCase, using: &ConditionUseInput, refusals: &m
     }
 }
 
-/// Keep the two absolute temperatures in the exact decimal domain until
-/// their difference is rounded. Report both missing operands when applicable.
+// Why: Rounding the two temperatures before subtraction would lose small differences.
 fn temperature_load(
     id: &str,
     pipe: &str,
@@ -252,7 +248,6 @@ impl CaseResolution {
         if let Some(key) = &using.temperature {
             self.temperatures.extend(temperature_load(&self.case_id, pipe, set, key, refusals));
         }
-        // A set without added weight contributes no record, even when selected.
         if let (Some(true), Some(weight)) = (using.added_weight, &set.added_weight) {
             self.added_weights.push(PreviewPrimitiveLoad {
                 id: added_weight_load_id(&self.case_id, pipe),
@@ -272,8 +267,6 @@ impl CaseResolution {
     }
 }
 
-/// Document checks have already validated each assigned set. Resolve in case
-/// and pipe order, retaining every refusal and publishing no partial plan.
 pub(crate) fn plan(model: &PreviewModel) -> Result<ResolutionPlan, Vec<Diagnostic>> {
     let sets: HashMap<_, _> = model.condition_sets.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut plan = ResolutionPlan::default();

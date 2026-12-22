@@ -1306,7 +1306,6 @@ fn an_upper_case_wind_direction_is_refused() {
     }
 }
 
-/// Keep generating cases available when the comparison is withheld.
 #[test]
 fn a_declared_difference_over_generating_load_state_cases_keeps_both_cases() {
     let (_, plain) = reference_request(&case_ref("W16C-SEISMIC-EX-EB"));

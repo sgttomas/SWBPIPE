@@ -157,7 +157,6 @@ fn the_reference_is_the_frozen_bytes() {
     assert_eq!(&line[..64], digest);
 }
 
-/// Cases (a) to (d), with and without an explicit pressure contract.
 #[test]
 fn every_directed_case_agrees_with_the_reference_in_both_modes() {
     let reference = directed();
@@ -188,8 +187,6 @@ fn refused_by(document: &Value, code: &str, what: &str) {
     }
 }
 
-/// An inclined hanger has the reach of every skewed restraint (DEL-04-03 skew-restraints
-/// §2.2): refused in a model with a nonlinear support and under force scaling.
 #[test]
 fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
@@ -332,14 +329,7 @@ fn same_rows(unit: &Value, scaled: &Value, what: &str) {
     }
 }
 
-/// DEL-04-03 REQ-014: n does not depend on the scale of the authored direction. D-A's
-/// (a) inclined spring hanger, (b) axis-aligned spring hanger pushing along -Z and (c)
-/// inclined constant-effort hanger, authored at 1e-200 times the reference's direction
-/// (where squaring the components underflows), give the rows of the reference's own
-/// direction, in both modes, and agree with the reference.
-/// The load acts along the line the stiffness is built along: (a)'s along-direction row
-/// and N3's displacements, which follow both, are the reference's. (b) is also authored
-/// as {0, 0, -5e-324}, a subnormal axis-aligned direction, which is exactly -Z.
+// Why: Squaring these small components would erase the direction before normalization.
 #[test]
 fn a_direction_at_any_scale_solves_as_its_unit_direction() {
     let reference = directed();
@@ -408,9 +398,7 @@ fn a_directed_constant_effort_row_on_the_exact_route_states_its_direction() {
     }
 }
 
-/// Check the pressure reader on declared models and the replay reader on its
-/// original inputs. The pressure reader requires an explicit section allowance.
-/// The numerical and admission tests above also cover the dry models without one.
+// Why: The pressure reader requires explicit section deductions, while replay reads the original dry model.
 #[test]
 fn directed_hanger_rows_are_accepted_by_the_model_bound_reader() {
     let reference = directed();

@@ -225,8 +225,6 @@ pub(crate) fn all_cases_held(model: &PreviewModel) -> Option<Vec<HeldSupport>> {
     (!held.is_empty()).then_some(held)
 }
 
-/// Hydrostatic tests may select only contents from operating conditions.
-/// Ordinary cases resolve their own permitted uses separately.
 pub(crate) fn admits_exact_use(case: &PreviewLoadCase) -> bool {
     let Some(using) = case.condition_use.as_ref() else { return true };
     case.test_condition.is_some()

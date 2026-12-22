@@ -687,14 +687,11 @@ fn judge_gate_order_and_named_codes() {
     let code = |f: SkewRecordFacts| judge(&f).unwrap_err().code;
     assert_eq!(judge(&facts(skew, false)).unwrap().unwrap().authored(), skew);
     assert_eq!(code(facts(skew, true)), SkewCode::NonlinearModelUnsupported);
-    // The nonlinear-model refusal still precedes the range refusal.
     assert_eq!(code(facts(range, true)), SkewCode::NonlinearModelUnsupported);
     assert_eq!(code(facts(range, false)), SkewCode::RangeUnsupported);
     assert_eq!(code(facts([0.0; 3], true)), SkewCode::DirectionZero);
     assert_eq!(code(facts([f64::NAN, 1.0, 2.0], true)), SkewCode::DirectionInvalid);
-    // An axis-aligned direction is never a skewed record.
     assert_eq!(judge(&facts([0.0, -2.0, 0.0], true)), Ok(None));
-    // Each remaining code string is in the references' negatives.
     let refs = references();
     let codes: Vec<&str> = refs.at("negatives").items().iter().map(|n| n.at("code").text()).collect();
     for c in [

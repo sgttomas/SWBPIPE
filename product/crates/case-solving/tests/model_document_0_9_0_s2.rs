@@ -61,8 +61,6 @@ fn case_rows<'a>(envelope: &'a Value, case: &str) -> Vec<&'a Value> {
         .filter(|r| r["basis_ref"]["ref_type"] == "load_case" && r["basis_ref"]["ref_id"] == case).collect()
 }
 
-/// E2: D and its independent twin T(D) solve to byte-identical envelopes on both
-/// modes. The public pre-formation checks agree too.
 #[test]
 fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
     let d = document();
@@ -74,8 +72,6 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
         for case in ["OPE", "SUS", "WIND", "PLAIN"] {
             assert!(!case_rows(&solved, case).is_empty(), "{mode:?}: {case} publishes");
         }
-        // D-4 also retains the original difference derivation on the
-        // lowered model, including the condition-generated primitives.
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED"));
         #[cfg(swbpipe_replay)]
         assert!(solved["contract_evidence"].get("difference_basis_derivation").is_some(), "{mode:?}");
@@ -237,14 +233,12 @@ fn e6_every_case_level_code_refuses_by_name() {
     // A generated id meets the existing duplicate-id check.
     assert_refused_by(&mutated(|d| d["load_cases"][3]["primitive_loads"][0]["id"] = json!("load:condition-temperature:3:OPE:2:P1")),
         "DUPLICATE_ID", &["primitive-load IDs must be unique"]);
-    // D-4 has no hydrostatic path.
     #[cfg(swbpipe_replay)]
     assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
         "LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", &["load case `OPE`"]);
     #[cfg(not(swbpipe_replay))]
     assert_refused_by(&mutated(|d| d["load_cases"][0]["test_condition"] = json!({"kind": "hydrostatic", "held_supports": "none"})),
         "LOAD_CASE_TEST_CONTENTS_UNSELECTED", &["hydrostatic test case `OPE`"]);
-    // A skewed spring can act beside a resolvable condition use.
     let skewed = mutated(|d| d["supports"][2]["direction"] = json!({"x": 0.0, "y": 3.0, "z": 4.0}));
     for mode in MODES {
         let solved = solve(&skewed, mode);
@@ -260,7 +254,6 @@ fn e6_every_case_level_code_refuses_by_name() {
         "OPERATING_CONDITION_QUANTITY_INVALID", &["below zero kelvin"]);
 }
 
-/// Source ownership is checked on the same input in preview, admission and both solves.
 fn assert_exact_refusal(model: &Value, reason: &str) {
     let preview = preview_operating_conditions(model);
     assert_eq!(preview["resolved"], false, "{preview}");
@@ -314,7 +307,6 @@ fn analysis_state_owns_temperature_and_primitive_sources_but_allows_wind_exposur
         model["load_cases"][0]["condition_use"] = using;
         assert_exact_refusal(&model, "analysis_state");
     }
-    // Equivalent static generation still acts beside the source ledger.
     let case = &mut model["load_cases"][0];
     case["condition_use"] = json!({"wind_exposure": true});
     case["equivalent_static"] = json!({"provenance": PROV, "wind": {
@@ -331,7 +323,6 @@ fn analysis_state_owns_temperature_and_primitive_sources_but_allows_wind_exposur
     }
 }
 
-/// The lowering visits pipes in input order regardless of set order.
 #[test]
 fn set_order_does_not_change_the_solve() {
     let mut reversed = document();
@@ -436,8 +427,7 @@ fn solved_both_modes(document: &Value) -> Vec<Value> {
     let mut contracted = document.clone();
     contracted["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
     contracted["load_cases"][0]["pressure_regions"] = json!([]);
-    // The historical explicit contract takes E and nu. Preserve the
-    // reference's E and G exactly, including in the D-4 test build.
+    // Why: The explicit contract requires Poisson's ratio, so derive it without changing either modulus.
     let material = &mut contracted["materials"][0];
     let e = material["elastic_modulus"]["value"].as_f64().unwrap();
     let g = material["shear_modulus"]["value"].as_f64().unwrap();
@@ -701,8 +691,7 @@ fn parity_inputs() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// Preserve the original browser answers. DEL-03-13 REQ-002 admits the
-/// exact_route temperature use, so its missing set is now diagnosed per pipe.
+// Why: Resolving the temperature exposes the original model's missing condition sets.
 #[test]
 fn the_native_preview_matches_the_parity_fixture() {
     let fixture: Value = serde_json::from_str(PARITY).unwrap();
@@ -726,8 +715,7 @@ fn the_native_preview_matches_the_parity_fixture() {
             expected["diagnostics"] = json!(checks[..pipes.len()]);
             assert_eq!(preview, expected);
         } else if !cfg!(swbpipe_replay) && matches!(name, "retired_contract" | "unsupported_contract") {
-            // DEL-03-11 already stopped requiring corrosion allowances for
-            // dry models. The namespace refusal itself must remain identical.
+            // Why: Dry sections do not require allowances, but an invalid pressure contract still blocks the preview.
             let mut expected = original["preview"].clone();
             let diagnostics = expected["diagnostics"].as_array_mut().unwrap();
             assert_eq!(diagnostics.len(), 4);
