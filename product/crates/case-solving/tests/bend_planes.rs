@@ -252,3 +252,62 @@ fn inapplicable_modifiers_are_refused_by_name() {
                     .contains("modifiers.flexibility_factor_user_value")));
     }
 }
+
+#[test]
+fn a_rejected_legacy_modifier_is_named_in_admission_and_solve_and_contributes_no_reading() {
+    for (field, code, hint) in [
+        (
+            "sif_user_value",
+            "COMPONENT_STRESS_INTENSIFICATION_NOT_APPLIED",
+            "directional",
+        ),
+        (
+            "flexibility_factor_user_value",
+            "BEND_CHORD_FLEXIBILITY_NOT_APPLIED",
+            "curved",
+        ),
+    ] {
+        let mut clean = request("global_y");
+        let name = format!("modifiers.{field}");
+        if field == "flexibility_factor_user_value" {
+            clean["model"]["components"][0]["mechanics_interface"]["solver_consumption"] =
+                json!("mechanics_geometry_only");
+            for key in [
+                "sif_in_plane_user_value",
+                "sif_out_of_plane_user_value",
+                field,
+            ] {
+                modifiers(&mut clean).remove(key);
+            }
+            modifiers(&mut clean).insert("sif_user_value".into(), factor(1.75));
+        }
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            let control = solve(clean.clone(), mode);
+            assert!(!control.diagnostics.iter().any(|d| d.code == code));
+            for value in [1.5, 2.5] {
+                let mut input = clean.clone();
+                modifiers(&mut input).insert(field.into(), factor(value));
+                let checks =
+                    LinearStaticPreviewRequest::solve_input_checks_value(input.clone()).unwrap();
+                let solved = solve(input, mode);
+                for diagnostics in [&checks.findings(), &solved.diagnostics] {
+                    let mut found = diagnostics.iter().filter(|d| d.code == code);
+                    let refusal = found
+                        .next()
+                        .unwrap_or_else(|| panic!("Missing refusal for {field}"));
+                    assert!(found.next().is_none());
+                    assert_eq!(refusal.severity, "warning");
+                    assert_eq!(refusal.affected_refs, ["elbow", name.as_str()]);
+                    assert!(refusal.message.contains(&name) && refusal.message.contains(hint));
+                }
+                assert_eq!(
+                    serde_json::to_vec(&solved.results).unwrap(),
+                    serde_json::to_vec(&control.results).unwrap()
+                );
+            }
+        }
+    }
+}

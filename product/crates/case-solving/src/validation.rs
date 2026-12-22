@@ -1685,8 +1685,17 @@ fn validate_bend_modifiers(model: &PreviewModel, diagnostics: &mut Vec<Diagnosti
                 &format!("diagnostic:component:{}:scalar-sif", stable_suffix(&component.id)),
                 "COMPONENT_STRESS_INTENSIFICATION_NOT_APPLIED",
                 "warning",
-                "modifiers.sif_user_value is refused on a realized bend. Only the directional SIF pair applies.",
-                vec![component.id.clone()],
+                "Cannot apply modifiers.sif_user_value to a curved bend. Enter a directional SIF pair for intensified arc stresses.",
+                vec![component.id.clone(), "modifiers.sif_user_value".into()],
+            ));
+        }
+        if !realized && modifiers.flexibility_factor_user_value.is_some() {
+            diagnostics.push(diag(
+                &format!("diagnostic:component:{}:chord-flexibility", stable_suffix(&component.id)),
+                "BEND_CHORD_FLEXIBILITY_NOT_APPLIED",
+                "warning",
+                "Cannot apply modifiers.flexibility_factor_user_value to a straight chord. Use a curved bend to apply flexibility.",
+                vec![component.id.clone(), "modifiers.flexibility_factor_user_value".into()],
             ));
         }
     }
