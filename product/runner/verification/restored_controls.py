@@ -53,6 +53,45 @@ def response(item, case, reference, rows, states=None):
                    dict(address, solved=True, states=observed, values=actual))
 
 
+def weak_references(item):
+    """Select the matching W16 cases before reading either solve."""
+    if check.NL not in item["packages"]:
+        return {}
+    doc = check.canonical(item["request"])
+    name, source = check.motion_docs()[doc["model"]["project"]["id"]]
+    records = check.reference(check.NL)["requests"][name]["cases"]
+    weak = {}
+    for case in doc["model"]["load_cases"]:
+        key = case["id"]
+        if check.motion_case(source, key) != check.motion_case(doc, key):
+            continue
+        record = records[key]
+        if record["weak_states"]:
+            require(not record["strict_states"], key + " mixed weak and strict readings")
+            weak[key] = record
+    return weak
+
+
+def weak_contacts(request, weak, product, replay):
+    """Check each entry against whole readings without crediting a state as a numerical measurement."""
+    observed = {}
+    for key, record in weak.items():
+        address = dict(request=request, reference=check.NL, case=key)
+        choices = [dict(states=s, values=[]) for s in record["weak_states"]]
+        expected = dict(address, readings=choices, values=[])
+        observed[key] = {}
+        for entry, reply in (("product", product), ("replay", replay)):
+            output = check.Output(reply, key, False)
+            actual = dict(address, solved=True, states=output.states, values=[])
+            require(evaluate(expected, actual).passed, f"{key} {entry} unrecognized weak states {output.states}")
+            for label, (low, high) in record["base_prescribed"].items():
+                dof, node = label.split("@")
+                require(check.equal_bits(low, high) and check.equal_bits(output.motion(node, dof.lower()), low),
+                        f"{key} {entry} changed prescription {label}")
+            observed[key][entry] = output.states
+    return observed
+
+
 def intact_law(request, original, mode, env):
     """Measure the intact W16 response for the given input and solver mode."""
     doc = check.canonical(original)

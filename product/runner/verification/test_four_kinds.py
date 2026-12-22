@@ -240,6 +240,68 @@ class FourKinds(unittest.TestCase):
 
 
 class BoundaryControls(unittest.TestCase):
+    def test_a_dense_gap_cannot_borrow_the_sparse_state_or_change_replay(self):
+        from product.reference.archive import inventory
+
+        item = next(row for row in inventory() if row["id"].startswith("5c9210fc863b"))
+        key, case = item["id"], "load:EQUAL"
+        entry = dict(project="project:w16nl-b2_positive", cases=[case], packages=[check.NL], kinds=["motion"])
+        calls = {key: {("value", "SparseInteractive"), ("value", "DenseScrutiny")}}
+
+        def answer(code):
+            result = dict(envelope(), contract_evidence=dict(exact_cases=[dict(load_case_id=case)]), diagnostics=[])
+            if code is None:
+                result.update(status=dict(mechanics="MODEL_INCOMPLETE"), results=[],
+                              diagnostics=[dict(code="EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED",
+                                                severity="blocking")])
+            else:
+                result["results"] = [dict(id="state", entity_ref="support:GAP", unit="state_code", value=code,
+                                          kind="nonlinear_support_active_set_state_code",
+                                          basis_ref=dict(ref_type="load_case", ref_id=case))]
+            return encode([dict(Ok=[[], []]), dict(Ok=result)])
+
+        class Build:
+            def __init__(self, sparse, dense):
+                self.answers = {"sparse_interactive": answer(sparse), "dense_scrutiny": answer(dense)}
+
+            def call(self, entry, data, mode):
+                return self.answers[mode]
+
+        def run(dense, replay=1):
+            builds = (Build(None, None), Build(0, dense), Build(1, 1), Build(1, replay))
+            return four_entries.examine((item, item["request"]), calls, builds, {key: entry}, True)[-1]
+
+        bad = run(3)
+        self.assertRegex(" ".join(bad.get("errors", [])), "dense_scrutiny.*load:EQUAL.*sliding")
+        with self.assertRaisesRegex(ValueError, "dense_scrutiny.*result bytes"):
+            run(0, replay=0)
+        good = run(1)
+        self.assertNotIn("errors", good)
+        for mode, state in (("sparse_interactive", "inactive"), ("dense_scrutiny", "active")):
+            reading = good["modes"][mode]["weak_contacts"][case]
+            self.assertEqual(reading["replay"], {"support:GAP": "active"})
+            self.assertEqual(reading["product"], {"support:GAP": state})
+
+    def test_weak_contact_keeps_the_exact_prescription_on_both_entries(self):
+        import math
+        from product.reference.archive import inventory
+        from . import restored_controls
+
+        item = next(row for row in inventory() if row["id"].startswith("6591d975004c"))
+        references = restored_controls.weak_references(item)
+        self.assertEqual(set(references), {"load:EQUAL"})
+        basis = dict(ref_type="load_case", ref_id="load:EQUAL")
+        state = dict(id="state", entity_ref="support:GAP", unit="state_code", value=0, basis_ref=basis,
+                     kind="nonlinear_support_active_set_state_code")
+        motion = dict(id="motion", entity_ref="node:A", unit="m", value=1 / 256, basis_ref=basis,
+                      kind="global_nodal_displacement_z")
+        good = dict(envelope(), results=[state, motion])
+        bad = dict(good, results=[state, dict(motion, value=math.nextafter(motion["value"], 0))])
+        restored_controls.weak_contacts(item["id"], references, good, good)
+        for left, right, entry in [(bad, good, "product"), (good, bad, "replay")]:
+            with self.assertRaisesRegex(ValueError, entry + " changed prescription"):
+                restored_controls.weak_contacts(item["id"], references, left, right)
+
     def test_translated_lift_off_cannot_use_a_good_sparse_reading_for_a_bad_dense_response(self):
         from product.reference.archive import inventory
         from product.reference.translator import translate
@@ -388,6 +450,23 @@ class BoundaryControls(unittest.TestCase):
         old, new = left["cases"][0], right["cases"][0]
         proof = dict(request="request", case="load:EQUAL", replay=old["states"], product=new["states"],
                      alternatives=new["alternatives"])
+
+        def contact():
+            return dict(before=dict(solve=["old refusal"]), weak_contacts={
+                "load:EQUAL": dict(replay=old["states"], product=new["states"])})
+
+        modes = dict(sparse_interactive=contact(), dense_scrutiny=contact())
+        trials = dict(request=dict(project="project:w16nl-b2", modes=modes))
+        self.assertEqual(four_kinds.weak_boundaries(trials, left, right, True), [proof])
+        self.assertEqual(four_kinds.weak_boundaries(trials, right, right, False), [])
+        for mode in modes.values():
+            for edit in (dict(weak_contacts={}), dict(before=dict(solve=[]))):
+                with patch.dict(mode, edit), self.assertRaises(ValueError):
+                    four_kinds.weak_boundaries(trials, left, right, True)
+        sparse = modes["sparse_interactive"]["weak_contacts"]["load:EQUAL"]
+        for edit in (dict(product=old["states"]), dict(replay=new["states"])):
+            with patch.dict(sparse, edit), self.assertRaises(ValueError):
+                four_kinds.weak_boundaries(trials, left, right, True)
         census = left["input_census"]
         assess(left, right, census, transfer=False, weak_boundaries=[proof])
         for broken in ([], [dict(proof, product=old["states"])], [dict(proof, replay=new["states"])],

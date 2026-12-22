@@ -75,7 +75,10 @@ def examine(pair, calls, builds, entries, transition):
     # Why: Product value calls below cover both modes, even for inputs omitted from the old exact list.
     if declared:
         uses = {(entry, mode) for entry, mode in uses if entry != "value"}
-    counts = route_replay.check(pair, {key: uses}, base if declared else previous, head, historical)
+    weak = restored_controls.weak_references(row) if key in entries else {}
+    replay_values = {} if weak else None
+    counts = route_replay.check(pair, {key: uses}, base if declared else previous, head, historical,
+                                replay_values=replay_values)
     solved = {}
     trial = dict(modes={}) if key in entries else None
     for original, mode in MODES.items():
@@ -103,6 +106,10 @@ def examine(pair, calls, builds, entries, transition):
             try:
                 entry = entries[key]
                 require_cases(label, entry, check, env)
+                if weak:
+                    require(mode in replay_values, label + " missing replay")
+                    replayed = admission(replay_values[mode])[1]
+                    trial["modes"][mode]["weak_contacts"] = restored_controls.weak_contacts(key, weak, env, replayed)
                 if (entry["project"], tuple(entry["cases"])) in restored_controls.LAW_STUDIES:
                     trial["modes"][mode]["law_check"] = restored_controls.intact_law(row["request"], request, mode, env)
                 if "seismic_component_weight" in entry["packages"]:

@@ -71,15 +71,18 @@ Each uses that solve's displacements, rotations, signed reactions and
 states. The package-level comparison uses sparse mode and cannot
 establish a dense result.
 
-For the first product solve of a W16 weak boundary, compare the original
-replay state and bytes across the two revisions. At B-1 translated and
-B-2 equality, report either change of weak choice in the product. Each
-entry must independently satisfy a complete permitted reading. This
-distinction applies only when the base product refused the input. Later
-product changes must preserve their product states. A-1 controls that
-now solve also check convergence, the imposed displacement or rotation
-and the response of a cantilever loaded at midspan. Agreement at the
-boundary gives no evidence of a strictly positive contact margin.
+At a W16 contact boundary the reference can permit more than one set of
+support states. Inspect `weak_contacts` under each request’s solver modes
+for the product and historical replay states by case. Each must match a
+complete permitted reading and the prescribed motion in that mode. The
+replay bytes must be identical across revisions. Only a first product
+solve of a previously refused input can differ from the historical choice.
+`weak_boundaries` lists the differences used by the sparse package comparison.
+Later changes must preserve the existing product replies in both modes.
+
+A-1 controls that now solve also check convergence, the imposed displacement
+or rotation and the response of a cantilever loaded at midspan. Agreement
+at the boundary gives no evidence of a strictly positive contact margin.
 
 ## One solve route at DEL-03-11
 

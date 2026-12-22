@@ -48,7 +48,7 @@ def exact(envelope, label):
             and envelope["producer"]["semantic_contract_id"] in EXACT, label + " missing exact solve")
 
 
-def check(pair, calls, base, candidate, historical):
+def check(pair, calls, base, candidate, historical, *, replay_values=None):
     row, request = pair
     key = row["id"]
     data = encode(request)
@@ -63,6 +63,8 @@ def check(pair, calls, base, candidate, historical):
         before = base.call(entry, data, mode)
         after = target.call(entry, data, mode)
         replay.same(before, after, label + " admission or result bytes")
+        if replay_values is not None and not declared and entry == "value":
+            replay_values[mode] = after
         if declared:
             result = json.loads(after)
             exact(result[1]["Ok"] if entry == "value" else result, label)

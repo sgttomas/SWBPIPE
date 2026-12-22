@@ -8,11 +8,10 @@ import tempfile
 from product.checks import hygiene
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
-from product.reference.archive import encode, inventory
 from product.reference.raw.sources import MODES
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
 from . import restored_controls, route_bindings
-from .expected.combination.check import NL, Output
+from .expected.combination.check import NL
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
 from .preservation import group, index, miss
@@ -93,7 +92,7 @@ def start(pool, root, tools, head):
     transition = not route_bindings.restored(tools[0].root)
     population = route_inventory.report()
     paths = history(root, head)
-    return dict(history=paths, transition=transition, tools=tools,
+    return dict(history=paths, transition=transition,
                 trials=pool.submit(four_entries.compare, tools, population, transition),
                 base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
 
@@ -139,35 +138,35 @@ def references(report):
                 **{name: details.get(name) for name in ("robustness", "contact", "operands", "annular", "supplemental", "hanger", "support")})
 
 
-def weak_boundaries(tools, trials, before, after):
-    """The product did not solve these at the base. Compare replay to replay and score the new solve."""
+def weak_boundaries(trials, before, after, transition):
+    """Reconcile both modes. Only the sparse package comparison needs a first-solve state explanation."""
     prior = index(before["cases"], group)
-    changed = {}
-    for row in after["cases"]:
-        key, case = row["request"], row["case"]
-        if key not in trials or row["reference"] != NL or not row["alternatives"]:
-            continue
-        old = prior[group(row)]
-        if old["states"] == row["states"]:
-            continue
-        entry = trials[key]
-        require(entry["modes"]["sparse_interactive"]["before"]["solve"], key + " already solved at base")
-        require((entry["project"], case) in {
-            ("project:w16nl-b1_translated", "load:BOUNDARY"),
-            ("project:w16nl-b2", "load:EQUAL"), ("project:w16nl-b2_positive", "load:EQUAL"),
-            ("project:w16nl-b2_translated", "load:EQUAL"),
-        }, f"{key} {case} unexplained support state change")
-        changed[key, case] = dict(product=row["states"], alternatives=row["alternatives"])
-    if not changed:
-        return []
-    requests = {r["id"]: r["request"] for r in inventory() if r["id"] in trials}
+    cases = index([row for row in after["cases"] if row["request"] in trials and row["reference"] == NL
+                   and row["alternatives"]], lambda row: (row["request"], row["case"]))
     observations = []
-    for (key, case), facts in sorted(changed.items()):
-        data = encode(requests[key])
-        left, right = [route_bindings.driver(t).invoke("value", data=data) for t in tools]
-        four_entries.verify_bytes(key, left, right)
-        state = Output(four_entries.admission(right)[1], case, False).states
-        observations.append(dict(request=key, case=case, replay=state, **facts))
+    for mode in MODES.values():
+        contacts = {(key, case): facts for key, t in trials.items()
+                    for case, facts in t["modes"][mode].get("weak_contacts", {}).items()}
+        require(contacts.keys() == cases.keys(), f"{mode} unmatched weak contacts {contacts.keys() ^ cases.keys()}")
+        for (key, case), facts in sorted(contacts.items()):
+            row = cases[key, case]
+            label = f"{key} {mode} {case}"
+            choices = [a["states"] for a in row["alternatives"] if not a["values"]]
+            require(facts["product"] in choices and facts["replay"] in choices, label + " unrecognized weak states")
+            if mode == "sparse_interactive":
+                require(facts["product"] == row["states"], label + " product disagrees with package")
+                if transition:
+                    require(facts["replay"] == prior[group(row)]["states"], label + " changed replay state")
+            if not transition or facts["product"] == facts["replay"]:
+                continue
+            require(trials[key]["modes"][mode]["before"]["solve"], label + " already solved at base")
+            if mode == "sparse_interactive":
+                require((trials[key]["project"], case) in {
+                    ("project:w16nl-b1_translated", "load:BOUNDARY"),
+                    ("project:w16nl-b2", "load:EQUAL"), ("project:w16nl-b2_positive", "load:EQUAL"),
+                    ("project:w16nl-b2_translated", "load:EQUAL"),
+                }, label + " unexplained support state change")
+                observations.append(dict(request=key, case=case, alternatives=row["alternatives"], **facts))
     return observations
 
 
@@ -216,7 +215,7 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     left, right = work["base"].result(), work["head"].result()
     previous = index(before["misses"], miss)
     current = index(after["misses"], miss)
-    weak = weak_boundaries(work["tools"], trials, before, after) if work["transition"] else []
+    weak = weak_boundaries(trials, before, after, work["transition"])
     results.update(weak_boundaries=weak, base=old, head=new, transition=work["transition"], history=work["history"],
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
                    engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
