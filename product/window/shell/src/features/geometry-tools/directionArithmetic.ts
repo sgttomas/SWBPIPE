@@ -15,7 +15,8 @@
 // s_up and s_sense are ±1, so multiplying by them is exact. No value is rounded to a display
 // precision. cos and sin are the runtime's Math.cos and Math.sin (ECMAScript leaves their last
 // bit to the implementation); the value computed is the value shown and the value emitted.
-import { convertDisplayQuantities } from "../../services/displayQuantityService";
+import type {EntryProps} from "../entry/types.js";
+import {number} from "./batchFormSupport.js";
 
 export type Vec3 = { x: number; y: number; z: number };
 export type Axis = "x" | "y" | "z";
@@ -51,11 +52,16 @@ export const emptyDirectionDraft = (lengthUnit = ""): DirectionDraft => ({
 
 export type Convert = (value: number, from: string, to: string, dimension: "length" | "angle") => Promise<number>;
 
-/** The engine's own convert_for_dimension, through the display-conversion facade (no factor here). */
-export const engineConvert: Convert = async (value, from, to, dimension) => {
-  const [item] = await convertDisplayQuantities([{ id: "entry", value, from_unit: from, to_unit: to, dimension_id: dimension }]);
-  if (!item || item.status !== "converted" || !Number.isFinite(item.value)) {
-    throw new Error(`Cannot convert ${dimension} from ${from || "(no unit)"} to ${to}: ${item && item.status === "unavailable" ? item.message : "conversion unavailable"}.`);
+/** Native conversion for this revision. A stale read cannot supply a coordinate. */
+export const engineConvert = (read: EntryProps["read"]): Convert => async (value, from, to, dimension) => {
+  if (from === to) return value;
+  const {items} = await read("convert_quantities", {items:[
+    {id:"entry", value, from_unit:from, to_unit:to, dimension_id:dimension},
+  ]}) as {items: {id:string; status:string; value:number; unit:string}[]};
+  const [item] = items;
+  if (items.length !== 1 || item.id !== "entry" || item.status !== "converted" || item.unit !== to
+      || !Number.isFinite(item.value) || (value !== 0 && item.value === 0)) {
+    throw new Error(`Cannot convert ${dimension} from ${from || "(no unit)"} to ${to}.`);
   }
   return item.value;
 };
@@ -72,12 +78,11 @@ export type DirectionResult = {
 export const normalizeZero = (value: number): number => value === 0 ? 0 : value;
 
 function finite(value: string, label: string): number {
-  if (!value.trim() || !Number.isFinite(Number(value))) throw new Error(`${label} requires a finite number.`);
-  return Number(value);
+  return number(value, label);
 }
 
 function upAxis(up: UpDirection): { axis: Axis; sign: 1 | -1 } {
-  if (!up) throw new Error("State which global direction is up. The model records no vertical axis, so none is assumed.");
+  if (!up) throw new Error("State which global direction is up. None is assumed for this calculation.");
   return { axis: up[1] as Axis, sign: up[0] === "-" ? -1 : 1 };
 }
 
@@ -128,7 +133,7 @@ function checkDraft(draft: DirectionDraft, projectLengthUnit: string | undefined
 }
 
 /** The end point from `start` (stored coordinates, project length unit). See the header for the formulas. */
-export async function computeDirectionEnd(draft: DirectionDraft, start: Vec3, projectLengthUnit: string | undefined, convert: Convert = engineConvert): Promise<DirectionResult> {
+export async function computeDirectionEnd(draft: DirectionDraft, start: Vec3, projectLengthUnit: string | undefined, convert: Convert): Promise<DirectionResult> {
   checkDraft(draft, projectLengthUnit);
   const unit = projectLengthUnit!.trim();
   const ls = await convert(Number(draft.length), draft.lengthUnit.trim(), unit, "length");

@@ -10,7 +10,6 @@ import {
   computeDirectionEnd,
   directionDraftIssue,
   emptyDirectionDraft,
-  engineConvert,
   exactCoordinateText,
   type Convert,
   type DirectionDraft,
@@ -18,7 +17,7 @@ import {
   type DirectionResult,
   type UpDirection,
   type Vec3
-} from "./directionArithmetic";
+} from "./directionArithmetic.js";
 
 type Props = {
   /** Names the surface in every accessible label, e.g. "Route end" or "Reconnect point". */
@@ -30,14 +29,14 @@ type Props = {
   disabled?: boolean;
   /** Receives the computed coordinates (project length unit), exactly as displayed. */
   onUse: (position: Vec3, unit: string) => void;
-  convert?: Convert;
+  convert: Convert;
 };
 
 const UP_LABELS: Record<Exclude<UpDirection, "">, string> = { "+x": "+X is up", "-x": "−X is up", "+y": "+Y is up", "-y": "−Y is up", "+z": "+Z is up", "-z": "−Z is up" };
 
-export function DirectionEntry({ context, projectLengthUnit, start, startReason, disabled = false, onUse, convert = engineConvert }: Props) {
+export function DirectionEntry({ context, projectLengthUnit, start, startReason, disabled = false, onUse, convert }: Props) {
   const reasonId = useId();
-  const [draft, setDraft] = useState<DirectionDraft>(() => emptyDirectionDraft(projectLengthUnit ?? ""));
+  const [draft, setDraft] = useState<DirectionDraft>(() => emptyDirectionDraft());
   const [computed, setComputed] = useState<{ result: DirectionResult; draft: DirectionDraft; start: Vec3 } | null>(null);
   const [failure, setFailure] = useState("");
   const set = <K extends keyof DirectionDraft>(key: K, value: DirectionDraft[K]) => setDraft((previous) => ({ ...previous, [key]: value }));

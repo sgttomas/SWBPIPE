@@ -3,7 +3,7 @@
 // does not choose for ordinary work, and the selected case's list of sections. Display only:
 // nothing here builds or changes an operation.
 import { forwardRef, useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+
 
 /** A creation form at the top of the editor column. It is a disclosure whose summary is not
  * shown: the page's commands open it, its Cancel closes it, and the workspace's command search
@@ -33,7 +33,6 @@ export const CreateForm = forwardRef<HTMLDetailsElement, {
         <h3>{title}</h3>
         {open ? (
           <button type="button" className="loads-quiet-button" data-testid={cancelTestId} onClick={() => onOpenChange(false)}>
-            <X size={14} aria-hidden="true" />
             Cancel
           </button>
         ) : null}
@@ -114,10 +113,10 @@ export function shortRef(id: string): string {
 }
 
 const BASIS_LABEL: Record<string, string> = {
-  mechanics: "Algebraic sum",
+  algebraic: "Algebraic sum",
   result_state_subtraction: "Difference",
   range_envelope: "Range envelope",
-  absolute_sum: "Absolute sum",
+  absolute: "Absolute sum",
   srss: "SRSS"
 };
 

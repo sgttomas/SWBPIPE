@@ -1,177 +1,58 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { BLANK_PRESSURE_CONTRACT, SI_PROJECT_UNITS, US_CUSTOMARY_PROJECT_UNITS, type ProjectUnitMap } from "../../services/projectService";
-import type { UnitCatalogRoute } from "../../services/unitCatalogService";
-import { unitCatalogFixture } from "../../test-support/unitCatalogFixture";
-import { useWorkspaceSession } from "../workspace/workspaceSession";
-import { ProjectUnitsDialog } from "./ProjectUnitsDialog";
+import {it,assert,choose,input,open,press,project,screen} from "./trial.js";
+import {PROJECT_UNIT_KEYS, PROJECT_UNIT_PRESETS, PROJECT_UNIT_LABELS} from "./projectUnitSelection.js";
 
-// W-17 slice (a), DEL-02-02 Design `project-unit-selection.md` §3 "Units at creation".
-const route = vi.hoisted(() => ({ current: null as UnitCatalogRoute | null }));
-vi.mock("../../services/unitCatalogService", async (original) => ({
-  ...await original<typeof import("../../services/unitCatalogService")>(),
-  loadUnitCatalog: async () => route.current
-}));
-const CATALOG: UnitCatalogRoute = { route: "tauri_unit_catalog", catalog: unitCatalogFixture() };
-const PREVIEW: UnitCatalogRoute = { route: "unavailable_browser_preview", diagnostic: "UNIT-CATALOG-DESKTOP-ONLY: fixture" };
-
-afterEach(() => { cleanup(); route.current = null; });
-
-function open(catalog: UnitCatalogRoute) {
-  route.current = catalog;
-  const create = vi.fn<(units: ProjectUnitMap) => void>();
-  const cancel = vi.fn();
-  render(<ProjectUnitsDialog request={{ opener: null, create, cancel }} />);
-  return { create, cancel };
-}
-
-const byId = (testId: string) => screen.getByTestId(testId);
-const choose = (testId: string, value: string) => fireEvent.change(byId(testId), { target: { value } });
-const optionValues = (testId: string) => [...byId(testId).querySelectorAll("option")].map((option) => option.value);
-const catalogLoaded = () => waitFor(() => expect(byId("project-units-length")).toBeEnabled());
-
-describe("units at creation", () => {
-  it("opens with SI selected, shows the seven keys and the storage text, and creates SI", async () => {
-    const { create } = open(CATALOG);
-    await catalogLoaded();
-    expect(byId("project-units-dialog")).toHaveAttribute("role", "dialog");
-    expect(byId("project-units-preset")).toHaveValue("si");
-    expect(byId("project-units-preset")).toHaveFocus();
-    for (const [key, symbol] of Object.entries(SI_PROJECT_UNITS)) expect(byId(`project-units-${key}`)).toHaveValue(symbol);
-    expect(byId("project-units-detail")).toHaveTextContent(
-      "Values are stored in the units you enter, and the solver converts them at its boundary. The length unit is fixed once the project has nodes."
-    );
-    expect(screen.queryByTestId("project-units-composed")).not.toBeInTheDocument();
-    fireEvent.click(byId("project-units-create"));
-    expect(create).toHaveBeenCalledWith({ ...SI_PROJECT_UNITS });
-  });
-
-  it("applies the US customary preset", async () => {
-    const { create } = open(CATALOG);
-    await catalogLoaded();
-    choose("project-units-preset", "us_customary");
-    for (const [key, symbol] of Object.entries(US_CUSTOMARY_PROJECT_UNITS)) expect(byId(`project-units-${key}`)).toHaveValue(symbol);
-    fireEvent.click(byId("project-units-create"));
-    expect(create).toHaveBeenCalledWith({ ...US_CUSTOMARY_PROJECT_UNITS });
-  });
-
-  it("offers a Custom choice per key from the catalog, canonical symbols only, and lists the composed defaults", async () => {
-    const { create } = open(CATALOG);
-    await catalogLoaded();
-    expect(optionValues("project-units-temperature")).toEqual(["K", "degC", "degF", "degR"]);
-    expect(optionValues("project-units-temperature")).not.toContain("C");
-    expect(optionValues("project-units-moment")).toEqual(["N*m", "kN*m", "lbf*in", "lbf*ft"]);
-    expect(optionValues("project-units-stress")).toContain("MPa");
-    choose("project-units-length", "mm");
-    expect(byId("project-units-preset")).toHaveValue("custom");
-    const composed = byId("project-units-composed");
-    expect(within(composed).getByTestId("project-units-composed-distributed_force")).toHaveTextContent("Distributed force: N/mm");
-    expect(within(composed).getByTestId("project-units-composed-distributed_force")).toHaveAttribute("data-in-catalog", "true");
-    // A mixed SI/US choice composes N/in, which the catalog lacks: a notice, not a refusal.
-    choose("project-units-length", "in");
-    for (const kind of ["distributed_force", "linear_stiffness"]) {
-      expect(byId(`project-units-composed-${kind}`)).toHaveAttribute("data-in-catalog", "false");
-      expect(byId(`project-units-composed-${kind}`)).toHaveTextContent("N/in (not a catalog unit; that field will start unselected)");
-    }
-    expect(byId("project-units-composed-thermal_expansion")).toHaveAttribute("data-in-catalog", "true");
-    expect(byId("project-units-create")).toBeEnabled();
-    fireEvent.click(byId("project-units-create"));
-    expect(create).toHaveBeenCalledWith({ ...SI_PROJECT_UNITS, length: "in" });
-  });
-
-  it("offers presets only where the catalog is not exposed", async () => {
-    const { create } = open(PREVIEW);
-    await waitFor(() => expect(byId("project-units-catalog-status")).toHaveTextContent("Custom units need the desktop unit catalog; presets are available. UNIT-CATALOG-DESKTOP-ONLY: fixture"));
-    for (const key of Object.keys(SI_PROJECT_UNITS)) expect(byId(`project-units-${key}`)).toBeDisabled();
-    expect(byId("project-units-preset").querySelector('option[value="custom"]')).toBeDisabled();
-    choose("project-units-preset", "us_customary");
-    fireEvent.click(byId("project-units-create"));
-    expect(create).toHaveBeenCalledWith({ ...US_CUSTOMARY_PROJECT_UNITS });
-  });
-
-  it("asks for units only: no starting-model choice, and no version, contract, route or pressure on its face", async () => {
-    const { create } = open(CATALOG);
-    await catalogLoaded();
-    const dialog = byId("project-units-dialog");
-    expect(within(dialog).getByRole("heading")).toHaveTextContent(/^New blank project$/);
-    expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
-    expect(screen.queryByTestId("project-units-kind")).not.toBeInTheDocument();
-    expect(dialog).not.toHaveAttribute("data-kind");
-    const face = dialog.textContent ?? "";
-    for (const word of ["Starting model", "Ordinary blank model", "internal pressure", "0.9.0", "3.0.0", "load/reference", "Load/reference", "exact pressure", "pressure-free"]) expect(face).not.toContain(word);
-    fireEvent.click(byId("project-units-create"));
-    expect(create).toHaveBeenCalledWith({ ...SI_PROJECT_UNITS });
-  });
-
-  it("keeps Tab inside the dialog", async () => {
-    open(CATALOG);
-    await catalogLoaded();
-    const order: string[] = [];
-    for (let step = 0; step < 12; step += 1) {
-      fireEvent.keyDown(window, { key: "Tab" });
-      order.push((document.activeElement as HTMLElement).getAttribute("data-testid") ?? "");
-      if (order.at(-1) === "project-units-preset") break;
-    }
-    // From the preset: the seven unit selectors, Cancel, Create, then round to the preset.
-    expect(order).toContain("project-units-cancel");
-    expect(order).toContain("project-units-create");
-    expect(order.at(-1)).toBe("project-units-preset");
-    for (const id of order) expect(byId("project-units-dialog").contains(byId(id))).toBe(true);
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(byId("project-units-create")).toHaveFocus();
-  });
-
-  it("cancels on Cancel and on Escape, creating nothing", async () => {
-    const { create, cancel } = open(CATALOG);
-    await catalogLoaded();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(cancel).toHaveBeenCalledTimes(1);
-    fireEvent.click(byId("project-units-cancel"));
-    expect(cancel).toHaveBeenCalledTimes(2);
-    expect(create).not.toHaveBeenCalled();
-  });
+it("starts without a preset and cancels without a commit",async()=>{
+  const {sent}=await open(project({}));
+  assert.equal(input("Unit preset").value,"");
+  assert.equal(screen.queryByTestId("project-units-table"),null);
+  choose("Unit preset","si");
+  await press("Cancel preset");
+  assert.equal(input("Unit preset").value,"");
+  assert.deepEqual(sent(),[]);
 });
 
-describe("the session's blank routes ask for units first", () => {
-  it("New and file.new-blank open the one dialog; Create builds the one blank, an exact-route document, with the chosen map", async () => {
-    route.current = PREVIEW;
-    const hook = renderHook(() => useWorkspaceSession());
-    await waitFor(() => expect(hook.result.current.model.model).not.toBeNull());
-    act(() => hook.result.current.chrome.runMenuCommand("file.new-blank"));
-    const request = hook.result.current.project.blankProjectUnitsRequest;
-    expect(request).not.toBeNull();
-    // Nothing is created until Create; menu commands are held while the dialog is open.
-    expect(hook.result.current.model.model?.project.name).not.toBe("Blank Local Model");
-    act(() => hook.result.current.chrome.runMenuCommand("file.new-local"));
-    expect(hook.result.current.project.blankProjectUnitsRequest).toBe(request);
-    act(() => request!.create({ ...US_CUSTOMARY_PROJECT_UNITS }));
-    expect(hook.result.current.project.blankProjectUnitsRequest).toBeNull();
-    await waitFor(() => expect(hook.result.current.model.model?.project.name).toBe("Blank Local Model"));
-    expect(hook.result.current.model.model?.project.units).toEqual(US_CUSTOMARY_PROJECT_UNITS);
-    expect(hook.result.current.model.model?.pressure_contract).toEqual(BLANK_PRESSURE_CONTRACT);
-
-    // New (requestBlankProject()) opens the same dialog; Cancel creates nothing.
-    act(() => hook.result.current.project.requestBlankProject());
-    const first = hook.result.current.model.model;
-    act(() => hook.result.current.project.blankProjectUnitsRequest!.cancel());
-    expect(hook.result.current.project.blankProjectUnitsRequest).toBeNull();
-    expect(hook.result.current.model.model).toBe(first);
-    act(() => hook.result.current.project.requestBlankProject());
-    act(() => hook.result.current.project.blankProjectUnitsRequest!.create({ ...SI_PROJECT_UNITS, length: "mm" }));
-    await waitFor(() => expect(hook.result.current.model.model?.project.units).toEqual({ ...SI_PROJECT_UNITS, length: "mm" }));
-    expect(hook.result.current.model.model?.pressure_contract).toEqual(BLANK_PRESSURE_CONTRACT);
+for (const preset of PROJECT_UNIT_PRESETS) {
+  it(`shows all seven ${preset.label} symbols before committing only changed choices as one step`,async()=>{
+    const {sent}=await open(project({force:preset.units.force}));
+    choose("Unit preset",preset.id);
+    for(const key of PROJECT_UNIT_KEYS) {
+      assert.equal(input(PROJECT_UNIT_LABELS[key]+" unit").value,preset.units[key]);
+    }
+    assert.deepEqual(sent(),[]);
+    await press("Apply unit preset");
+    assert.equal(sent().length,1);
+    const changes=sent()[0].arguments.changes;
+    assert.equal(changes.length,6);
+    assert.deepEqual(changes.map((change:{arguments:unknown})=>change.arguments),
+      PROJECT_UNIT_KEYS.filter(key=>key!=="force").map(key=>({target:"study",values:{["display_"+key]:preset.units[key]}})));
   });
+}
 
-  it("File › New Blank Project creates through the same dialog: an exact-route document, not a load/reference-state one", async () => {
-    route.current = PREVIEW;
-    const hook = renderHook(() => useWorkspaceSession());
-    await waitFor(() => expect(hook.result.current.model.model).not.toBeNull());
-    act(() => hook.result.current.chrome.runMenuCommand("file.new-blank"));
-    render(<ProjectUnitsDialog request={hook.result.current.project.blankProjectUnitsRequest} />);
-    fireEvent.click(byId("project-units-create"));
-    expect(hook.result.current.project.blankProjectUnitsRequest).toBeNull();
-    await waitFor(() => expect(hook.result.current.model.model?.pressure_contract).toEqual(BLANK_PRESSURE_CONTRACT));
-    expect(Object.hasOwn(hook.result.current.model.model!, "reference_configurations")).toBe(false);
-    expect(Object.hasOwn(hook.result.current.model.model!, "model_settings")).toBe(false);
-  });
+it("offers a Custom choice per key without silently completing missing values",async()=>{
+  const {sent}=await open(project({}));
+  choose("Unit preset","custom");
+  for (const key of PROJECT_UNIT_KEYS) assert.equal(input(PROJECT_UNIT_LABELS[key]+" unit").value,"");
+  choose("Length unit","mm");
+  await press("Apply unit preset");
+  assert.deepEqual(sent(),[]);
+  choose("Unit preset","si");
+  choose("Length unit","mm");
+  assert.equal(input("Unit preset").value,"custom");
+  await press("Apply unit preset");
+  assert.equal(sent().length,1);
+  assert.deepEqual(sent()[0].arguments.changes[0].arguments,{target:"study",values:{display_length:"mm"}});
+});
+
+it("refuses a custom symbol of the wrong dimension without applying the other units",async()=>{
+  const {sent}=await open(project({length:"in",force:"kN"}),()=>{throw Error("Choose a catalog symbol for force");});
+  choose("Unit preset","si");
+  choose("Force unit","mm");
+  assert.ok(screen.getByText(/mm is not a catalog unit for force/));
+  await press("Apply unit preset");
+  assert.equal(sent().length,1);
+  assert.deepEqual(sent()[0].arguments.changes[1].arguments.values,{display_force:"mm"});
+  assert.match(screen.getByRole("alert").textContent!,/catalog symbol for force/);
+  assert.equal(input("Unit preset").value,"");
+  assert.equal(screen.getByLabelText("study · Display length").textContent,"in");
+  assert.equal(screen.getByLabelText("study · Display force").textContent,"kN");
 });

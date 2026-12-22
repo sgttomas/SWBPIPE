@@ -1,159 +1,57 @@
-// Model document 0.9.0 S3b: the remaining surfaces through the real wasm engine. The
-// engineering table's Condition set column, bulk change's "Assign condition set" panel,
-// the load manager's kind suggestion and the combination editor's "Operating minus
-// sustained difference" template. Base documents are S3a's committed corpus.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { EditorOperationIntent, OperationOutcome, PreviewModel } from "../../types";
-import { applyModelOperation } from "../../services/operationService";
-import { computeModelHash } from "../../services/hashService";
-import { loadWasmEngine } from "../../services/wasmEngine/loadWasmEngine";
-import { sessionCorpusBase } from "../../test-support/conditionSetCorpus";
-import { ModelTree } from "../model-tree/ModelTree";
-import { PropertyInspector } from "../model-tree/PropertyInspector";
-import { BulkChangePanel } from "../bulk-change/BulkChangePanel";
-import { LoadCaseManagerPanel } from "../load-cases/LoadCaseManagerPanel";
-import { OPERATING_DIFFERENCE_BASIS } from "../load-cases/operatingDifferenceTemplate";
+import {test, assert, click, enter, row, entered, screen, offers, trial} from "./trial.js";
+import conditions from "./ConditionSetsSection.js";
+import wind from "../wind-exposure/WindExposureForm.js";
 
-async function applyOutcome(model: PreviewModel, intent: EditorOperationIntent): Promise<OperationOutcome> {
-  return applyModelOperation(model, intent, await computeModelHash(model));
-}
-async function apply(model: PreviewModel, intent: EditorOperationIntent): Promise<PreviewModel> {
-  const outcome = await applyOutcome(model, intent);
-  expect(outcome.diagnostics.filter((item) => item.severity === "blocking"), JSON.stringify(outcome.diagnostics)).toEqual([]);
-  return outcome.applied_model as PreviewModel;
-}
-function chooseVirtualTarget(panel: HTMLElement, testId: string, value: string) {
-  const picker = within(panel).getByTestId(testId);
-  fireEvent.change(within(picker).getByRole("combobox"), { target: { value } });
-  fireEvent.click(within(picker).getByRole("option", { name: new RegExp(`${value}$`) }));
-}
-const current = (panel: HTMLElement, testId: string) => within(panel).getByTestId(testId).querySelector(".virtual-target-picker-current")!;
-
-beforeAll(async () => { await loadWasmEngine(); });
-afterEach(cleanup);
-
-describe("the engineering table's Condition set column", () => {
-  it("assigns and clears a pipe's set from the pipes grid through assign_condition_set", async () => {
-    let model = sessionCorpusBase("s3a_02"); // cs:a exists; no pipe carries it
-    const queued: EditorOperationIntent[] = [];
-    const view = render(<ModelTree model={model} onQueueIntent={(intent) => queued.push(intent)} onSelect={vi.fn()} selection={{ type: "pipe", id: "P2" }} />);
-    fireEvent.click(screen.getByTestId("layout-mode-grid"));
-    fireEvent.click(screen.getByTestId("entity-grid-type-pipes"));
-    const cell = screen.getByTestId("entity-grid-input-P2-condition-set") as HTMLSelectElement;
-    expect([...cell.options].map((option) => [option.value, option.textContent])).toEqual([["", "not stated"], ["cs:a", "cs:a"]]);
-    expect(cell).toHaveValue("");
-    fireEvent.change(cell, { target: { value: "cs:a" } });
-    fireEvent.click(screen.getByTestId("queue-entity-grid-intents"));
-    expect(queued).toHaveLength(1);
-    expect(queued[0].target).toEqual({ object_type: "Element", ref: "P2" });
-    expect(queued[0].change).toMatchObject({ change_kind: "assign_condition_set", field_path: "condition_set_ref", before: "not_present", after: JSON.stringify({ condition_set_ref: "cs:a" }), unit: "none", dimension: "dimensionless" });
-    model = await apply(model, queued[0]);
-    expect(model.pipe_segments.find((pipe) => pipe.id === "P2")?.condition_set_ref).toBe("cs:a");
-
-    view.rerender(<ModelTree model={model} onQueueIntent={(intent) => queued.push(intent)} onSelect={vi.fn()} selection={{ type: "pipe", id: "P2" }} />);
-    fireEvent.change(screen.getByTestId("entity-grid-input-P2-condition-set"), { target: { value: "" } });
-    fireEvent.click(screen.getByTestId("queue-entity-grid-intents"));
-    expect(queued).toHaveLength(2);
-    expect(queued[1].change).toMatchObject({ before: JSON.stringify({ condition_set_ref: "cs:a" }), after: "not_present" });
-    model = await apply(model, queued[1]);
-    expect(model.pipe_segments.find((pipe) => pipe.id === "P2")).not.toHaveProperty("condition_set_ref");
-  });
-
-  it("shows the Condition sets section in the model tree", () => {
-    render(<ModelTree model={sessionCorpusBase("s3a_04")} onQueueIntent={vi.fn()} onSelect={vi.fn()} selection={{ type: "pipe", id: "P1" }} />);
-    expect(screen.getByTestId("condition-sets-section")).toBeInTheDocument();
-    expect(screen.getByTestId("condition-set-summary-cs:a")).toHaveTextContent("carried by P1, P3");
-  });
+test("the pipe condition field assigns and clears an operating condition by identity", async () => {
+  const records = [row("condition","hot",{name:entered("Hot run")}), row("pipe","p")];
+  const {calls,publish} = trial(conditions,records,{offered:offers("assign_condition_set")});
+  assert.equal((screen.getByLabelText("Assigned pipe") as HTMLSelectElement).value,"");
+  enter("Assignment id","hot-p");
+  enter("Assigned pipe","p");
+  enter("Condition set","hot");
+  enter("Temperature","180");
+  enter("Temperature unit","degC");
+  await click("Assign condition set");
+  assert.deepEqual(calls[0].changes,[{id:"entry-0",operation:"assign_condition_set",arguments:{
+    target:"hot-p",position:2,values:{condition:"hot",element:"p",temperature:{value:180,unit:"degC"}}
+  }}]);
+  publish([...records,row("operating_values","hot-p",{
+    condition:entered("hot"),element:entered("p"),temperature:entered({value:180,unit:"degC"},true)
+  })]);
+  assert.equal(screen.getByLabelText("hot-p · Temperature").textContent,"180 degC");
+  assert.ok(screen.getByText(/Pending/));
+  assert.match(screen.getByRole("note").textContent!,/In use by p/);
+  await click("Clear assignment hot-p");
+  assert.deepEqual(calls[1].changes[0].arguments,{target:"hot-p"});
+  assert.deepEqual(calls[1].expected,{model:5});
 });
 
-describe("the pipe inspector's Condition set field", () => {
-  it("shows the pipe's set in its properties and offers assignment from the model's sets", () => {
-    const model = sessionCorpusBase("s3a_04"); // P1 carries cs:a; P2 carries none
-    // The corpus's pipes carry no label: the inspector must open them (it crashed on an absent label).
-    expect(model.pipe_segments.every((pipe) => pipe.label === undefined)).toBe(true);
-    const view = render(<PropertyInspector model={model} onQueueIntent={vi.fn()} selection={{ type: "pipe", id: "P1" }} />);
-    expect(screen.getByTestId("pipe-condition-set-current")).toHaveTextContent("Carries condition set cs:a.");
-    expect(screen.getByRole("region", { name: "Pipe condition set" })).toBeInTheDocument();
-    expect(within(screen.getByTestId("inspector-overview")).getByText("Condition set", { selector: "dt" }).nextElementSibling).toHaveTextContent("cs:a");
-    view.rerender(<PropertyInspector model={model} onQueueIntent={vi.fn()} selection={{ type: "pipe", id: "P2" }} />);
-    expect(within(screen.getByTestId("inspector-overview")).getByText("Condition set", { selector: "dt" }).nextElementSibling).toHaveTextContent("not stated");
-    expect(screen.getByLabelText("Condition set", { selector: "select" })).toHaveValue("");
-  });
-});
-
-describe("bulk change: Assign condition set", () => {
-  it("previews each pipe's before and after, refuses non-pipes, and queues one batch", async () => {
-    const model = sessionCorpusBase("s3a_04"); // P1 and P3 carry cs:a
-    const batches: Array<{ operations: EditorOperationIntent[] }> = [];
-    render(<BulkChangePanel model={model} scope={[{ type: "pipe", id: "P1" }, { type: "pipe", id: "P2" }]} onQueueBatch={(batch) => { batches.push(batch); }} />);
-    fireEvent.change(screen.getByTestId("bulk-change-kind"), { target: { value: "condition-set" } });
-    expect(screen.getByTestId("bulk-change-blocked")).toHaveTextContent("Choose a condition set.");
-    fireEvent.change(screen.getByTestId("bulk-change-condition-set"), { target: { value: "cs:a" } });
-    expect(screen.getByTestId("bulk-change-count")).toHaveTextContent("1 entity affected; 1 unchanged; 0 not matched; 0 refused.");
-    expect(within(screen.getByTestId("bulk-change-affected")).getAllByRole("row")[1]).toHaveTextContent("P2not statedcs:a");
-    fireEvent.click(screen.getByTestId("bulk-change-queue"));
-    await screen.findByTestId("bulk-change-message");
-    expect(batches).toHaveLength(1);
-    expect(batches[0].operations.map((operation) => [operation.target.ref, operation.change.change_kind, operation.change.after])).toEqual([["P2", "assign_condition_set", JSON.stringify({ condition_set_ref: "cs:a" })]]);
-
-    fireEvent.change(screen.getByTestId("bulk-change-condition-set"), { target: { value: "\u0000clear" } });
-    expect(screen.getByTestId("bulk-change-count")).toHaveTextContent("1 entity affected; 1 unchanged");
-    expect(within(screen.getByTestId("bulk-change-affected")).getAllByRole("row")[1]).toHaveTextContent("P1cs:anot stated (cleared)");
-  });
-});
-
-describe("the load manager's kind suggestion and difference template", () => {
-  it("offers operating among the kind suggestions, as vocabulary only", () => {
-    const model = sessionCorpusBase("s3a_01");
-    render(<LoadCaseManagerPanel model={model} onQueueIntent={vi.fn()} onSelect={vi.fn()} selection={{ type: "load", id: "SUS" }} />);
-    const suggestions = [...screen.getByTestId("load-manager-kind-suggestions").querySelectorAll("option")].map((option) => option.getAttribute("value"));
-    expect(suggestions).toContain("operating");
-    expect(screen.getByTestId("load-manager-create-load-kind")).not.toHaveValue("operating");
-  });
-
-  it("writes exactly the chosen operating and sustained cases plus difference_basis, choosing neither, and the engine stores it", async () => {
-    let model = sessionCorpusBase("s3a_01");
-    const queued: EditorOperationIntent[] = [];
-    render(<LoadCaseManagerPanel model={model} onQueueIntent={(intent) => queued.push(intent)} onSelect={vi.fn()} selection={{ type: "load", id: "SUS" }} />);
-    const manager = screen.getByTestId("load-case-manager");
-    expect(within(manager).queryByTestId("load-manager-operating-difference")).toBeNull(); // only on a subtraction
-    fireEvent.change(within(manager).getByTestId("load-manager-create-combination-basis"), { target: { value: "result_state_subtraction" } });
-    const template = within(manager).getByTestId("load-manager-operating-difference");
-    expect(template).toHaveTextContent("Operating minus sustained difference");
-    // The template is never called "expansion"; that naming belongs to the user's rule pack.
-    expect(within(manager).getByRole("region", { name: "Create combination" }).textContent?.toLowerCase()).not.toContain("expansion");
-    expect(within(manager).queryByText(/subtrahend_support_state/)).toBeNull();
-    expect(within(manager).queryByText(/minuend_final/)).toBeNull();
-    fireEvent.click(within(manager).getByTestId("load-manager-operating-difference-toggle"));
-    expect(current(manager, "load-manager-create-combination-minuend")).toHaveTextContent("No target selected");
-    expect(current(manager, "load-manager-create-combination-subtrahend")).toHaveTextContent("No target selected");
-    expect(within(manager).getByTestId("load-manager-operating-difference-note")).toHaveTextContent("withholds the combination with a warning");
-    expect(within(manager).getByRole("region", { name: "Create combination" }).textContent?.toLowerCase()).not.toContain("expansion");
-    expect(within(manager).getByTestId("queue-create-combination-intent")).toBeDisabled();
-    chooseVirtualTarget(manager, "load-manager-create-combination-minuend", "WIND");
-    chooseVirtualTarget(manager, "load-manager-create-combination-subtrahend", "SUS");
-    fireEvent.click(within(manager).getByTestId("queue-create-combination-intent"));
-    expect(queued).toHaveLength(1);
-    const payload = JSON.parse(queued[0].change.after);
-    expect(payload).toMatchObject({ basis: "result_state_subtraction", minuend_id: "WIND", subtrahend_id: "SUS", difference_basis: OPERATING_DIFFERENCE_BASIS });
-    expect(payload).not.toHaveProperty("subtrahend_support_state");
-    model = await apply(model, queued[0]);
-    const stored = model.combinations!.find((item) => item.id === payload.id)!;
-    expect(stored).toMatchObject({ minuend_id: "WIND", subtrahend_id: "SUS", difference_basis: OPERATING_DIFFERENCE_BASIS });
-    expect(stored).not.toHaveProperty("subtrahend_support_state");
-  });
-
-  it("shows the template refused by name on a document with a pressure contract, and a stored subtrahend_support_state as retained", () => {
-    const model = sessionCorpusBase("s3a_12");
-    model.combinations = [{ id: "C-DIFF", label: "Difference", basis: "result_state_subtraction", minuend_id: "WIND", subtrahend_id: "SUS", difference_basis: OPERATING_DIFFERENCE_BASIS, subtrahend_support_state: "own", provenance: "invented" }];
-    render(<LoadCaseManagerPanel model={model} onQueueIntent={vi.fn()} onSelect={vi.fn()} selection={{ type: "load", id: "SUS" }} />);
-    const manager = screen.getByTestId("load-case-manager");
-    fireEvent.change(within(manager).getByTestId("load-manager-create-combination-basis"), { target: { value: "result_state_subtraction" } });
-    expect(within(manager).getByTestId("load-manager-operating-difference-toggle")).toBeDisabled();
-    expect(within(manager).getByTestId("load-manager-operating-difference-refused")).toHaveTextContent("LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED");
-    expect(within(manager).getByTestId("load-condition-use-refused-exact")).toHaveTextContent("LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED");
-    fireEvent.click(within(manager).getByTestId("load-manager-combination-select-C-DIFF"));
-    expect(within(manager).getByTestId("load-manager-combination-declared")).toHaveTextContent(`difference_basis=${OPERATING_DIFFERENCE_BASIS}; subtrahend_support_state=own (retained as authored; not written by this editor)`);
-  });
+test("wind exposure commits a new span with the load and refuses overlapping intervals", async () => {
+  const {calls} = trial(wind,[row("pipe","p"),row("wind_load","gust")],
+    {offered:offers("create_wind_span","update_load")});
+  enter("Wind load","gust");
+  await click("Add exposure span");
+  enter("Span 1 id","s");
+  enter("Span 1 pipe","p");
+  enter("Span 1 start fraction (1)","0.25");
+  enter("Span 1 end fraction (1)","0.75");
+  enter("Whole exposed pipes","p");
+  await click("Apply wind exposure");
+  assert.match(screen.getByRole("alert").textContent!,/whole-pipe or partial/);
+  enter("Whole exposed pipes","");
+  await click("Add exposure span");
+  enter("Span 2 id","t");
+  enter("Span 2 pipe","p");
+  enter("Span 2 start fraction (1)","0.5");
+  enter("Span 2 end fraction (1)","1");
+  await click("Apply wind exposure");
+  assert.match(screen.getByRole("alert").textContent!,/overlap/);
+  assert.equal(calls.length,0);
+  await click("Remove span 2");
+  await click("Apply wind exposure");
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].changes.map(item => item.operation),["create_wind_span","update_load"]);
+  assert.deepEqual(calls[0].changes[0].arguments,{target:"s",position:2,values:{
+    element:"p",start_fraction:{value:0.25,unit:"1"},end_fraction:{value:0.75,unit:"1"}}});
+  assert.deepEqual(calls[0].changes[1].arguments,{record:"wind_load",target:"gust",values:{spans:["s"]}});
 });

@@ -1,49 +1,52 @@
-import { describe, expect, it } from "vitest";
-import { buildGeometryBatch, emptyGeometryDraft, geometryPayload, orphanCleanupNode, reconnectPayload, type GeometryDraft } from "./geometryDraft";
-import { canonicalJsonString, computeModelHash } from "../../services/hashService";
-import { validateOperationBatch } from "../../services/operationBatchService";
-import { reconnectModel } from "../../test-support/reconnectModel";
+import {assert, describe, it, reconnectModel, wire, props} from "./trial.js";
+import {buildGeometryBatch,emptyGeometryDraft,geometryPayload,orphanCleanupNode,reconnectPayload,type GeometryDraft} from "./geometryDraft.js";
+import {reconnectCandidates,reconnectOperationExample} from "./reconnectExample.js";
+import {encode} from "../entry/encoding.js";
 
 const draft = (over: Partial<GeometryDraft> = {}): GeometryDraft =>
   ({ ...emptyGeometryDraft(), action: "reconnect", pipeRefs: ["pipe:P"], reconnectEnd: "to", targetNode: "node:C", ...over });
 
-describe("reconnect geometry draft (W-10)", () => {
+describe("reconnect geometry draft", () => {
   it("builds the exact payload and refuses incomplete drafts", () => {
     const model = reconnectModel();
-    expect(geometryPayload(model, draft())).toEqual({ pipe_ref: "pipe:P", end: "to", target_node_ref: "node:C" });
-    expect(reconnectPayload(model, draft({ yReference: { x: "0", y: "1", z: "0" } }))).toEqual({ pipe_ref: "pipe:P", end: "to", target_node_ref: "node:C", y_reference: { x: 0, y: 1, z: 0 } });
-    expect(() => reconnectPayload(model, draft({ pipeRefs: ["pipe:P", "pipe:Q"] }))).toThrow("exactly one source pipe");
-    expect(() => reconnectPayload(model, draft({ reconnectEnd: "" }))).toThrow("Choose which end");
-    expect(() => reconnectPayload(model, draft({ targetNode: "node:absent" }))).toThrow("is not a node of the model");
-    expect(() => reconnectPayload(model, draft({ yReference: { x: "1", y: "", z: "" } }))).toThrow("all three y_reference components");
+    const expected = {previous:"node:B",end:"to",node:"node:C"};
+    assert.deepEqual(geometryPayload(model,draft()),expected);
+    assert.deepEqual(wire(reconnectPayload(model,draft({yReference:{x:"0",y:"1",z:"0"}}))),{...expected,local_y:[0,1,0]});
+    assert.throws(() => reconnectPayload(model,draft({pipeRefs:["pipe:P","pipe:Q"]})),/exactly one source pipe/);
+    assert.throws(() => reconnectPayload(model,draft({reconnectEnd:""})),/Choose which end/);
+    assert.throws(() => reconnectPayload(model,draft({targetNode:"node:absent"})),/is not a node/);
+    assert.throws(() => reconnectPayload(model,draft({yReference:{x:"1",y:"",z:""}})),/all three/);
+    assert.deepEqual(buildGeometryBatch(model,draft()),[
+      {operation:"reconnect_pipe_run",arguments:{target:"pipe:P",connection:expected}},
+    ]);
   });
-  it("queues one reconnect intent on the exact wire", async () => {
+  it("groups create_node and reconnect and keeps original engineering tokens", () => {
     const model = reconnectModel();
-    const batch = await buildGeometryBatch(model, draft(), "batch:one");
-    expect(batch.operations).toHaveLength(1);
-    const [intent] = batch.operations;
-    expect(intent).toMatchObject({ operation_kind: "modify", author_type: "user", target: { object_type: "Element", ref: "pipe:P" },
-      change: { change_kind: "reconnect_pipe_run", field_path: "pipe_segments", unit: "none", dimension: "dimensionless", before: await canonicalJsonString(model.pipe_segments[0]) } });
-    expect(JSON.parse(intent.change.after)).toEqual({ pipe_ref: "pipe:P", end: "to", target_node_ref: "node:C" });
+    const batch = buildGeometryBatch(model,draft({toNewPoint:true,newNode:{id:"node:N",label:"",provenance:""},
+      newPoint:{x:"9007199254740993",y:"5",z:"0"},pointUnit:"m",yReference:{x:"0",y:"0",z:"1"}}));
+    assert.deepEqual(batch.map(op => op.operation),["create_node","reconnect_pipe_run"]);
+    assert.equal(wire(batch)[1].arguments.connection.node,"node:N");
+    assert.match(encode(batch),/"value":9007199254740993,/);
   });
-  it("queues [create_node, reconnect] for a new point and the batch validates on the engine", async () => {
+  it("offers and appends delete_node only when nothing else names the node left", () => {
     const model = reconnectModel();
-    const batch = await buildGeometryBatch(model, draft({ toNewPoint: true, newNode: { id: "node:N", label: "New end", provenance: "invented UI test" }, newPoint: { x: "0", y: "5", z: "0" }, yReference: { x: "0", y: "0", z: "1" } }), "batch:new-point");
-    expect(batch.operations.map((op) => op.change.change_kind)).toEqual(["create_node", "reconnect_pipe_run"]);
-    expect(JSON.parse(batch.operations[1].change.after).target_node_ref).toBe("node:N");
-    const outcome = await validateOperationBatch(model, batch, await computeModelHash(model));
-    expect(outcome.validation.batch_validation_status, JSON.stringify(outcome.operation_outcomes.map((s) => s.diagnostics))).toBe("passed");
+    assert.equal(orphanCleanupNode(model,draft()),null);
+    assert.equal(orphanCleanupNode(model,draft({reconnectEnd:"from"})),null);
+    const free = model.filter(row => row.kind !== "support");
+    assert.equal(orphanCleanupNode(free,draft({reconnectEnd:"from"})),"node:A");
+    const batch = buildGeometryBatch(free,draft({reconnectEnd:"from",deleteOrphan:true}));
+    assert.deepEqual(batch.map(op => op.operation),["reconnect_pipe_run","delete_node"]);
+    assert.throws(() => buildGeometryBatch(model,draft({deleteOrphan:true})),/still in use/);
   });
-  it("offers and appends delete_node only when nothing else names the node left", async () => {
-    const model = reconnectModel();
-    // B keeps Q: no cleanup. A is P's other end, with an anchor: no cleanup either.
-    expect(orphanCleanupNode(model, draft())).toBeNull();
-    expect(orphanCleanupNode(model, draft({ reconnectEnd: "from" }))).toBeNull();
-    model.supports = model.supports.filter((s) => s.node !== "node:A");
-    expect(orphanCleanupNode(model, draft({ reconnectEnd: "from" }))).toBe("node:A");
-    const batch = await buildGeometryBatch(model, draft({ reconnectEnd: "from", deleteOrphan: true }), "batch:cleanup");
-    expect(batch.operations.map((op) => op.change.change_kind)).toEqual(["reconnect_pipe_run", "delete_node"]);
-    const outcome = await validateOperationBatch(model, batch, await computeModelHash(model));
-    expect(outcome.validation.batch_validation_status, JSON.stringify(outcome.operation_outcomes.map((s) => s.diagnostics))).toBe("passed");
+  it("checks candidate examples without applying them", async () => {
+    const data = props(reconnectModel());
+    assert.equal(reconnectCandidates(data.records)[0].target,"node:C");
+    let tries = 0;
+    const example = await reconnectOperationExample({...data,read:async name => {
+      assert.equal(name,"check_changes");
+      if (++tries === 1) throw Error("Cannot join here");
+    }});
+    assert.equal(tries,2);
+    assert.match(example,/Example only.*node:D/);
   });
 });

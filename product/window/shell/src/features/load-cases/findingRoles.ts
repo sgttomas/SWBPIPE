@@ -1,15 +1,6 @@
-// DEL-05-01 REQ-014, DEL-07-03 REQ-017: the roles of the references of each finding the engine's operating
-// conditions and hydrostatic test judgements emit, read from the engine's own source. One table, keyed by
-// code: for each code the role of each position of its `affected_refs`, with the source line that builds
-// them. A finding belongs to a case only when that case stands at its code's case position (for a
-// combination's finding, in its list of cases); a code not in the table, or a finding whose references do not
-// fit its row, is never read for a role and is said only to exist, with the engine's own message.
-//
-// Sources, at the lines cited: `core/product_physics/src/hydrostatic.rs` (H), `core/product_physics/src/
-// operating_conditions.rs` (O) and `core/product_physics/src/operating_conditions/resolution.rs` (R). The
-// codes the two modules emit and this table does not read are listed in SAID_ONLY_TO_EXIST; a maintained test
-// reads the engine's source and fails on a code in neither.
-import type { Diagnostic, PreviewModel } from "../../types";
+import type {TableRow} from "@swbpipe/tables";
+export type Diagnostic = {code:string;message:string;severity:string;affected_refs?:readonly string[]};
+type Records = readonly TableRow[];
 
 /** A position's role. `supports` and `cases` take one or more references; every other role takes one.
  * `absentNode` is a node a support names that the model does not have; `absentSet` a condition set a pipe
@@ -23,7 +14,8 @@ export type RoleRow = Readonly<{ code: string; shapes: readonly Shape[] }>;
 
 const CONDITION_MEMBERS = ["contents_density", "temperature", "added_weight", "wind_exposure"] as const;
 
-/** Every code whose references this desktop reads, with each shape the engine builds. */
+// Historical shape references H, O, R are hydrostatic.rs, operating_conditions.rs
+// and operating_conditions/resolution.rs respectively. Unknown shapes stay unclassified.
 export const FINDING_ROLES: Readonly<Record<string, RoleRow>> = Object.freeze(Object.fromEntries(([
   ["LOAD_CASE_TEST_CONDITION_PRESSURE_FREE", [{ roles: ["case"], source: "H:321-323" }]],
   ["LOAD_CASE_TEST_PRESSURE_REGION_REQUIRED", [{ roles: ["case", { member: ["pressure_regions"] }], source: "H:342-344" }]],
@@ -99,14 +91,14 @@ export type ReadFinding = Readonly<{
   member?: string;
 }>;
 
-const ids = (items: ReadonlyArray<{ id: string }> | undefined) => new Set((items ?? []).map((item) => item.id));
+const ids = (rows: Records, kind: string) => new Set(rows.filter(row=>row.kind===kind).map(row=>row.id));
 
 /** Whether `refs` fits `shape` on `model`: the right number of references, each naming a thing of its role
  * the model has (a case, a support, a node, a pipe, a set, a load of the case, a combination), and each
  * member name one the engine writes there. */
-function fit(shape: Shape, refs: readonly string[], model: PreviewModel): ReadFinding | null {
-  const cases = ids(model.load_cases), supports = ids(model.supports), nodes = ids(model.nodes), pipes = ids(model.pipe_segments);
-  const sets = ids(model.condition_sets), combinations = ids(model.combinations as ReadonlyArray<{ id: string }> | undefined);
+function fit(shape: Shape, refs: readonly string[], model: Records): ReadFinding | null {
+  const cases = ids(model,"case"), supports = ids(model,"support"), nodes = ids(model,"node"), pipes = ids(model,"pipe");
+  const sets = ids(model,"condition"), combinations = ids(model,"combination");
   const roles = shape.roles;
   const many = roles.findIndex((role) => role === "supports" || role === "cases");
   const fixed = roles.length - (many >= 0 ? 1 : 0);
@@ -141,15 +133,15 @@ function fit(shape: Shape, refs: readonly string[], model: PreviewModel): ReadFi
   }
   // A load stands in its case's own loads.
   if (read.load !== undefined && read.case !== undefined) {
-    const owner = model.load_cases.find((item) => item.id === read.case);
-    if (!(owner?.primitive_loads ?? []).some((load) => (load as { id?: unknown }).id === read.load)) return null;
+    const loads = model.find(row=>row.kind==="case" && row.id===read.case)?.fields.loads?.entered?.value;
+    if (!Array.isArray(loads) || !loads.includes(read.load)) return null;
   }
   return { ...read, shape } as unknown as ReadFinding;
 }
 
 /** The finding read in its roles on `model`, or null where its code is not in the table or its references
  * fit none of its row's shapes. */
-export function readFinding(finding: Diagnostic, model: PreviewModel): ReadFinding | null {
+export function readFinding(finding: Diagnostic, model: Records): ReadFinding | null {
   const row = FINDING_ROLES[finding.code];
   if (!row) return null;
   for (const shape of row.shapes) {
@@ -161,13 +153,13 @@ export function readFinding(finding: Diagnostic, model: PreviewModel): ReadFindi
 
 /** How a finding stands to a case: it belongs to the case (read in its roles); it names the case somewhere
  * among references this desktop does not read ("unread"); or it does not concern the case. */
-export function findingFor(finding: Diagnostic, caseId: string, model: PreviewModel): { kind: "belongs"; read: ReadFinding } | { kind: "unread" } | { kind: "other" } {
+export function findingFor(finding: Diagnostic, caseId: string, model: Records): { kind: "belongs"; read: ReadFinding } | { kind: "unread" } | { kind: "other" } {
   const read = readFinding(finding, model);
   if (read) return read.cases.includes(caseId) ? { kind: "belongs", read } : { kind: "other" };
   return (finding.affected_refs ?? []).includes(caseId) ? { kind: "unread" } : { kind: "other" };
 }
 
 /** The cases a finding belongs to, read in its roles; empty for a finding of no case or one not read. */
-export function casesOfFinding(finding: Diagnostic, model: PreviewModel): readonly string[] {
+export function casesOfFinding(finding: Diagnostic, model: Records): readonly string[] {
   return readFinding(finding, model)?.cases ?? [];
 }

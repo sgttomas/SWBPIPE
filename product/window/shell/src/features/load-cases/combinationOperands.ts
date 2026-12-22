@@ -1,24 +1,25 @@
-// The operands of a combination as the desktop's views show them (model document
-// 0.9.0 §2.4). A term names a load case or a combination; a subtraction or a
-// range envelope names its operands in its own members and may omit `terms`.
-// Nothing here fills a default in: an absent `terms` is shown as absent, never
-// as an empty sum.
-import type { PreviewModel } from "../../types";
+// IF-02 stores each term separately. A missing factor stays visible as absent.
+import {shown, type TableRow} from "@swbpipe/tables";
 
-export type Combination = NonNullable<PreviewModel["combinations"]>[number];
-export type CombinationTerm = NonNullable<Combination["terms"]>[number];
+export type Combination = TableRow;
+export type CombinationTerm = TableRow;
 
-/** A load-case term shows its load case id, as the engine's displays do; a
- * combination term names itself as a combination. */
-export function combinationTermOperand(term: CombinationTerm): string {
-  return term.load_case ?? `combination ${term.combination}`;
+export function combinationTerms(records: readonly TableRow[], id: string) {
+  return records.filter(row=>row.kind === "term" && row.fields.combination?.entered?.value === id);
 }
 
-export function combinationTermText(term: CombinationTerm): string {
-  return `${combinationTermOperand(term)} x ${String(term.factor)}`;
+export function combinationTermOperand(term: CombinationTerm, records: readonly TableRow[]) {
+  const id = term.fields.operand?.entered?.value;
+  if (typeof id !== "string") return "Operand not entered";
+  return records.find(row=>row.id === id)?.kind === "combination" ? "combination " + id : id;
 }
 
-/** The stored terms joined by "; ", or null when the record carries no `terms`. */
-export function combinationTermsText(combination: Combination): string | null {
-  return combination.terms ? combination.terms.map(combinationTermText).join("; ") : null;
+export function combinationTermText(term: CombinationTerm, records: readonly TableRow[]) {
+  const factor = term.fields.factor?.entered;
+  return combinationTermOperand(term,records) + " × " + (factor ? shown(factor.value) : "factor not entered");
+}
+
+export function combinationTermsText(combination: Combination, records: readonly TableRow[]) {
+  const terms = combinationTerms(records,combination.id);
+  return terms.length ? terms.map(term=>combinationTermText(term,records)).join(" + ") : null;
 }

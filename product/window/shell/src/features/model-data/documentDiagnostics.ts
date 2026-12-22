@@ -1,24 +1,23 @@
-// The one document validator's findings for the session model, as entries of
-// the existing diagnostics list. They come from the same
-// helper the stores use (`modelDocumentSlotFindings`), so the validator is the
-// applier's Rust code through the wasm engine and the webview never
-// re-implements it. When the engine cannot judge the document (not loaded, or
-// an input error) that is listed too, as a warning: the list shows the
-// document is unchecked rather than staying silent.
-import type { Diagnostic, PreviewModel } from "../../types";
-import { modelDocumentSlotFindings } from "../model-file/modelDocumentShape";
+// Use the native validator against the document returned for this exact
+// revision. Never save, normalize or update the document in the window.
+import {encode} from "../entry/encoding.js";
+import type {EntryProps} from "../entry/types.js";
+import type {OperationOutcomeDiagnostic} from "../condition-sets/engineCheckedQueue.js";
 
-export const DOCUMENT_VALIDATOR_SOURCE = "core/model_operations/operation_applier/src/document_validator.rs";
+type Finding = OperationOutcomeDiagnostic & {path?: string};
 
-export function modelDocumentDiagnostics(model: PreviewModel): Diagnostic[] {
-  return modelDocumentSlotFindings(model).map((finding, index) => ({
+export async function modelDocumentDiagnostics({read, revision}: EntryProps) {
+  const view = await read("read_model", {}) as {revision: number; document?: unknown};
+  if (view.revision !== revision || !view.document) throw Error("The model changed before validation.");
+  const result = await read("check_document", {scope:"model", text:encode(view.document)}) as {
+    scope: string; report: {blocking: boolean; diagnostics: Finding[]};
+  };
+  if (result?.scope !== "model" || !Array.isArray(result.report?.diagnostics)) {
+    throw Error("The model-data slots were not checked.");
+  }
+  return result.report.diagnostics.map((finding, index) => ({
+    ...finding,
     id: `model-document:${finding.code}:${finding.path || "document"}:${index}`,
-    code: finding.code,
-    severity: finding.origin === "engine" ? "warning" : finding.severity,
-    message: finding.origin === "engine"
-      ? `The model-data slots were not checked: ${finding.message}`
-      : finding.path ? `${finding.message} (at ${finding.path})` : finding.message,
-    affected_refs: finding.affected_refs,
-    source: DOCUMENT_VALIDATOR_SOURCE
+    message: finding.path ? `${finding.message} (at ${finding.path})` : finding.message
   }));
 }

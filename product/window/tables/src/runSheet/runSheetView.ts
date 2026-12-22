@@ -1,7 +1,32 @@
 import {axes,display,entered,idsForNumber,elements,numberText,supportIdFor,value,
-  type Key,type Row,type RunSheetNumbering,type Sheet} from "./runSheetModel.js";
+  type Key,type Row,type RunSheetNumbering,type Sheet,type Source} from "./runSheetModel.js";
+import {label,sourceText} from "../engineering/tableState.js";
 import {supportKinds} from "./runSheetComponents.js";
 import {cell,columns,owner,visibleRows,type Column,type Offers,type Typed} from "./runSheetLedger.js";
+
+function credit(source:Source,compact=false) {
+  const {origin,author,pending,confirmation,note}=source;
+  let text=sourceText(source);
+  if (!confirmation && note===undefined) {
+    if (origin.kind==="carried") text="Carried from "+origin.record;
+    if (origin.kind==="entered") text=compact ? author : "Entered by "+author;
+  }
+  return text+(pending ? " · pending" : "");
+}
+
+export function pendingValues(rows:readonly Row[]) {
+  const entries=new Map<string, Map<string,string>>();
+  for (const row of rows) {
+    const pending = new Map<string,string>();
+    for (const [field,{entered}] of Object.entries(row.fields)) {
+      if (entered?.source.pending) {
+        pending.set(field,row.id+" · "+label(field)+" "+display(entered.value)+" · "+sourceText(entered.source));
+      }
+    }
+    if (pending.size) entries.set(row.id,pending);
+  }
+  return entries;
+}
 
 export function rowsOf(sheet: Sheet) {
   const rows=sheet.document.records;
@@ -64,9 +89,7 @@ export function details(sheet:Sheet,row:Row) {
     if (!record) continue;
     const entry=entered(record,column.field);
     if (!entry) continue;
-    const {origin,pending,author}=entry.source;
-    const credit=origin.kind==="carried" ? "Carried from "+origin.record : "Entered by "+author;
-    data.push({label:column.label,text:display(entry.value),origin:credit+(pending ? " · pending" : ""),column});
+    data.push({label:column.label,text:display(entry.value),origin:credit(entry.source),column});
     if (record===row) shown.add(column.field);
   }
   for (const [name,field] of Object.entries(row.fields)) {
@@ -74,7 +97,7 @@ export function details(sheet:Sheet,row:Row) {
     if (shown.has(name)) continue;
     const {source,value:amount}=field.entered;
     const label=name==="branch_node" ? "Stored branch node" : name.replaceAll("_"," ");
-    data.push({label,text:display(amount),origin:source.author});
+    data.push({label,text:display(amount),origin:credit(source,true)});
   }
   return data;
 }

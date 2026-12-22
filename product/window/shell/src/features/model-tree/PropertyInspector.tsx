@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
-  FieldInput, fieldEdit, label, routes, rowName, shown, sourceText, type Route, type TableRow,
+  FieldInput, fieldEdit, label, routes, rowName, shown, sourceText, type Route, type Source, type TableRow,
 } from "@swbpipe/tables";
 import type { Session } from "../../session.js";
 import type { SendEdit } from "./inspectorActions.js";
-import { clearField } from "./removalIntents.js";
+import { clearField, removal } from "./removalIntents.js";
 import { families } from "./supportFamilyDraft.js";
 
 type Props = {
@@ -44,6 +44,59 @@ function Attributes({row}: Pick<Props,"row">) {
   </div>;
 }
 
+function Credit({title,source}: {title:string; source:Source}) {
+  const id = useId();
+  const {note,...credit} = source;
+  return <>
+    <small><span id={id}>{title} origin</span> · <span aria-labelledby={id}>{sourceText(credit)}</span></small>
+    {note !== undefined && <small className="record-note">
+      <span id={id+"-note"}>{title} source note</span> · <span aria-labelledby={id+"-note"}>{note}</span>
+    </small>}
+    {source.author === "assistant" && <small className={source.pending ? "record-pending" : undefined}>
+      <span id={id+"-review"}>{title} review</span>{" "}
+      <span aria-labelledby={id+"-review"}>{source.pending ? "Pending" :
+        source.confirmation ? "Confirmed by " + source.confirmation.by : "No pending review"}</span>
+    </small>}
+  </>;
+}
+
+function SourceForm({row,field,command,remove,busy,send,cancel}: Pick<Props,"row"|"send"|"busy"> & {
+  field:string; command:string; remove?:string; cancel:()=>void;
+}) {
+  const [failure,setFailure] = useState<string>();
+  const current = row.fields[field].entered!.source.note;
+  async function commit(operation:string,note?:string) {
+    try {
+      await send(operation,JSON.stringify({target:row.id,field,note}));
+      cancel();
+    } catch (reason) { setFailure(String(reason)); }
+  }
+  return <form className="record-edit" onSubmit={event => {
+    event.preventDefault();
+    const text = String(new window.FormData(event.currentTarget).get("note"));
+    if (!text.trim()) return setFailure("Enter a source note.");
+    void commit(command,text);
+  }} onKeyDown={event => {
+    if (event.key === "Escape" && !busy && !event.nativeEvent.isComposing) {
+      event.stopPropagation();
+      cancel();
+    }
+  }}>
+    <fieldset disabled={busy}>
+      <label>Source note for {label(field)}
+        <textarea autoFocus rows={3} name="note" defaultValue={current}/>
+      </label>
+      <div className="record-tools">
+        <button type="submit" className="primary">Save note</button>
+        <button type="button" onClick={cancel}>Cancel</button>
+        {current !== undefined && remove &&
+          <button type="button" onClick={() => void commit(remove)}>Remove note</button>}
+      </div>
+      {failure && <div role="alert">{failure}</div>}
+    </fieldset>
+  </form>;
+}
+
 function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"busy"> & {
   field: string; route: Route; cancel: () => void;
 }) {
@@ -68,7 +121,7 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
     }
   }}>
     <fieldset disabled={busy}>
-      <legend>{label(field)}</legend>
+      <legend>Change {label(field)}</legend>
       <FieldInput row={row} field={field} options={field === "family" ? families : undefined}/>
       <div className="record-tools">
         <button type="submit" className="primary">Apply</button>
@@ -82,11 +135,16 @@ function FieldForm({row,field,route,busy,send,cancel}: Pick<Props,"row"|"send"|"
 }
 
 export function PropertyInspector({row,offered,send,busy,show}: Props) {
-  const [editing,setEditing] = useState<string>();
+  const [editing,setEditing] = useState<{field:string; mode:"value" | "note"}>();
   const [problem,setProblem] = useState<string>();
-  const {fields,confirm} = routes(offered,row.kind);
+  const {fields,confirm,note,removeNote,offer} = routes(offered,row.kind);
+  const deletion = removal(row,offered);
   const keys = [...new Set([...Object.keys(row.fields), ...fields.keys()])];
   const name = rowName(row);
+  function apply(command:string,args:object) {
+    setProblem(undefined);
+    void send(command,JSON.stringify(args)).catch(reason => setProblem(String(reason)));
+  }
 
   function property(field: string) {
     const cell = row.fields[field];
@@ -95,17 +153,27 @@ export function PropertyInspector({row,offered,send,busy,show}: Props) {
     const title = label(field);
     const value = entered ? shown(entered.value) : "Not entered";
     const content = <><span>{title}</span><span className="record-value">{value}</span></>;
+    const mode = editing?.field === field ? editing.mode : undefined;
+    const noteAction = entered?.source.note === undefined ? "Add source note" : "Edit source note";
+    const target = {target:row.id,field};
     return <div className="record-field" key={field} data-field={field}>
-      {route && field === editing
-        ? <FieldForm row={row} field={field} route={route} busy={busy} send={send} cancel={() => setEditing(undefined)}/>
-        : route ? <button className="record-pair" type="button" aria-label={"Edit " + title}
-          onClick={() => setEditing(field)} disabled={busy}>{content}</button>
+      {route && !mode ? <button className="record-pair" type="button" aria-label={"Edit " + title}
+          onClick={() => setEditing({field,mode:"value"})} disabled={busy}>{content}</button>
         : <div className="record-pair">{content}</div>}
+      {entered && <Credit title={title} source={entered.source}/>}
       {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
-      {entered && <small>{sourceText(entered.source)}</small>}
-      {entered?.source.pending && <div className="record-pending">Pending
-        {confirm && <button type="button" aria-label={"Confirm " + title} disabled={busy}
-          onClick={() => send(confirm,JSON.stringify({target:row.id,field})).catch(reason => setProblem(String(reason)))}>
+      {mode === "value" && route &&
+        <FieldForm row={row} field={field} route={route} busy={busy} send={send} cancel={() => setEditing(undefined)}/>}
+      {mode === "note" && note &&
+        <SourceForm row={row} field={field} command={note} remove={removeNote} busy={busy}
+          send={send} cancel={() => setEditing(undefined)}/>}
+      {!editing && <div className="record-tools">
+        {cell?.offered !== undefined && offer && <button type="button" aria-label={"Use offered " + title}
+          disabled={busy} onClick={() => apply(offer,target)}>Use offered value</button>}
+        {entered && note && <button type="button" aria-label={noteAction+" for "+title}
+          disabled={busy} onClick={() => setEditing({field,mode:"note"})}>{noteAction}</button>}
+        {entered?.source.pending && confirm && <button type="button" aria-label={"Confirm " + title} disabled={busy}
+          onClick={() => apply(confirm,target)}>
           Confirm
         </button>}
       </div>}
@@ -123,5 +191,7 @@ export function PropertyInspector({row,offered,send,busy,show}: Props) {
     {problem && <div role="alert">{problem}</div>}
     <Attributes row={row}/>
     {keys.map(property)}
+    {deletion && !editing && <button type="button" disabled={busy}
+      onClick={() => apply(deletion.command,deletion.args)}>Delete {label(row.kind).toLowerCase()} {row.id}</button>}
   </div>;
 }

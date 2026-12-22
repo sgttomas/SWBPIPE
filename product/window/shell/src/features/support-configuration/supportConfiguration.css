@@ -10,7 +10,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Six restraint checkboxes as two rows: translations, then rotations. */
+/* Six restraint toggles as two rows: translations, then rotations. */
 #rich-support-form .support-dofs {
   display: grid;
   grid-template-columns: repeat(3, max-content);
@@ -18,7 +18,7 @@
   row-gap: var(--space-2);
 }
 
-#rich-support-form .support-dofs > label {
+#rich-support-form .support-dofs > button {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -41,10 +41,16 @@
 #rich-support-form .support-subgroup-title {
   margin: 0 0 var(--space-2);
   padding: 0;
-  color: var(--ui-muted);
+  color: var(--text-secondary);
   font-size: var(--type-size-caption);
   font-weight: var(--type-weight-semibold);
   line-height: 14px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+#rich-support-form .support-dofs > button[aria-pressed="true"] {
+  background: var(--selection-band);
+  border-color: var(--border-focus);
+  font-weight: var(--type-weight-semibold);
 }

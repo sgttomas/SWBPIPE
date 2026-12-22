@@ -1,68 +1,36 @@
-// Rule Pack Manager: "Use with this model" and "Remove from model".
-// A reference carries the stored pack's identity and its stamped checksum,
-// projected to the subset the document validator checks; rule content never
-// enters the model. A reference never makes a check pass. References whose
-// pack the refreshed local list no longer holds are named
-// (MODEL-RULE-PACK-REF-UNRESOLVED, a warning).
-import type { LocalRulePackIndexEntry, RulePackOpenRoute } from "../../services/rulePackService";
-import { RECORD_FAMILIES, disabledBy, recordIntent, rulePackReferenceFromDocument } from "./modelDataIntents";
-import { useModelDataQueue, type ModelDataQueueProps } from "./useModelDataQueue";
-import { RULE_PACK_REF_UNRESOLVED } from "../../services/rulePackRefDiagnostics";
+import {useId} from "react";
+// A reference carries the stored pack's identity and stamped checksum.
+// It never makes a check pass.
+import type {EntryProps} from "../entry/types.js";
+import {Commit, Current, Input, text} from "../entry/controls.js";
+import {RECORD_FAMILIES, REDISTRIBUTION_STATUSES, recordIntent, rulePackReference} from "./modelDataIntents.js";
 
-export { RULE_PACK_REF_UNRESOLVED };
-
-export function RulePackModelReferences(props: ModelDataQueueProps & {
-  entries: LocalRulePackIndexEntry[];
-  listRefreshed: boolean;
-  openPack: (entry: LocalRulePackIndexEntry) => Promise<RulePackOpenRoute>;
-}) {
-  const { model, entries, listRefreshed } = props;
-  const references = model.rule_pack_refs ?? [];
-  const { busy, error, notice, queue } = useModelDataQueue(props);
+export function RulePackModelReferences({records}: EntryProps) {
+  const summary = useId();
+  const references = records.filter(row => row.kind === "rule_pack_ref");
   const family = RECORD_FAMILIES.rulePackRef;
-  const unresolved = listRefreshed
-    ? references.filter((reference) => !entries.some((entry) => entry.rule_pack_id === reference.rule_pack_id))
-    : [];
-
-  async function use(entry: LocalRulePackIndexEntry) {
-    await queue(async (canonicalize) => {
-      const route = await props.openPack(entry);
-      if (route.route === "unavailable_browser_preview") throw new Error(route.diagnostic);
-      if (!route.envelope) throw new Error(`No stored rule pack matched ${entry.rule_pack_id}; refresh the list and retry.`);
-      return recordIntent(canonicalize, family, "create", rulePackReferenceFromDocument(route.envelope.document));
-    });
-  }
-
   return (
     <div className="report-list" data-testid="rule-pack-model-references">
-      <strong>Used with this model</strong>
-      <small>A reference records which pack the model uses; it never makes a check pass.</small>
+      <h3>Used with this model</h3>
+      <div id={summary}>Referenced pack identities</div>
+      <output aria-labelledby={summary}>{references.map(row => row.id).join(", ") || "None"}</output>
+      <small>A reference records which pack the model uses. It never makes a check pass.</small>
       {references.length === 0 ? <small data-testid="rule-pack-model-references-empty">No rule pack is referenced by this model.</small> : null}
-      {references.map((reference) => (
-        <article className="operation-record" key={reference.rule_pack_id} data-testid={`rule-pack-model-ref-${reference.rule_pack_id}`}>
-          <span>{reference.name} ({reference.rule_pack_id} v{reference.rule_pack_version}) sha256 {reference.checksum.value.slice(0, 12)}…</span>
-          <button type="button" data-testid={`rule-pack-remove-from-model-${reference.rule_pack_id}`} {...disabledBy(busy)}
-            onClick={() => void queue((canonicalize) => recordIntent(canonicalize, family, "delete", reference, reference))}>
-            Remove from model
-          </button>
+      {references.map(reference => (
+        <article className="operation-record" key={reference.id} data-testid={`rule-pack-model-ref-${reference.id}`}>
+          <strong>{reference.id}</strong>
+          <Current row={reference} />
+          <Commit label={`Remove reference ${reference.id}`} build={() => recordIntent(family, "delete", reference.id)} />
         </article>
       ))}
-      {unresolved.map((reference) => (
-        <small key={reference.rule_pack_id} role="note" data-testid={`rule-pack-ref-unresolved-${reference.rule_pack_id}`}>
-          {RULE_PACK_REF_UNRESOLVED} (warning): {reference.rule_pack_id} is referenced by the model but is not in the local store.
-        </small>
-      ))}
-      {entries.map((entry) => {
-        const used = references.some((reference) => reference.rule_pack_id === entry.rule_pack_id);
-        return (
-          <button key={JSON.stringify([entry.project_id, entry.rule_pack_id])} type="button" data-testid={`rule-pack-use-with-model-${entry.project_id}-${entry.rule_pack_id}`} {...disabledBy(busy, [used, "Already referenced by this model."])}
-            onClick={() => void use(entry)}>
-            Use with this model: {entry.rule_pack_name} ({entry.project_id})
-          </button>
-        );
-      })}
-      {error ? <p role="alert">{error}</p> : null}
-      {notice ? <p role="status">{notice}</p> : null}
+      <Commit label="Use with this model" build={data => recordIntent(family, "create", text(data, "id"),
+        rulePackReference(text(data, "name"), text(data, "version"), text(data, "checksum"), text(data, "status")), records.length)}>
+        <Input name="id" label="Pack id" required/>
+        <Input name="name" label="Pack name" required/>
+        <Input name="version" label="Pack version" required/>
+        <Input name="checksum" label="Stamped checksum" required/>
+        <Input name="status" label="Redistribution status" required options={REDISTRIBUTION_STATUSES}/>
+      </Commit>
     </div>
   );
 }

@@ -1,48 +1,38 @@
-// The combination editor's operand rules on an invented model.
-import { describe, expect, it } from "vitest";
-import type { PreviewModel } from "../../types";
-import { combinationOperandRefusal, moveTerm, resolveReference, termPayload, termsDraftProblem } from "./combinationAuthoring";
+// The combination editor’s operand rules on invented native records.
+import {describe,it} from "node:test";
+import assert from "node:assert/strict";
+import {combinationOperandRefusal, moveTerm, resolveReference, termPayload, termsDraftProblem} from "./combinationAuthoring.js";
+import {cases, combo, term} from "./trial.js";
+import {encode} from "../entry/encoding.js";
 
-function model(): PreviewModel {
-  return {
-    load_cases: [{ id: "A" }, { id: "B" }, { id: "S" }],
-    supports: [],
-    combinations: [
-      // S is both a load case and a combination: a bare "S" names the load case.
-      { id: "S", label: "shadowed", basis: "mechanics", terms: [{ load_case: "A", factor: 1 }], provenance: "t" },
-      { id: "D", label: "d", basis: "result_state_subtraction", minuend_id: "E", subtrahend_id: "A", provenance: "t" },
-      { id: "E", label: "e", basis: "range_envelope", operand_ids: ["F", "S"], mode: "max", provenance: "t" },
-      { id: "F", label: "f", basis: "srss", terms: [{ load_case: "B", factor: 1 }], provenance: "t" }
-    ]
-  } as unknown as PreviewModel;
+function model() {
+  return [...cases("A","B","S"),combo("D"),combo("E"),combo("F","srss"),
+    term("d1","D","E",1),term("d2","D","A",-1),term("e1","E","F",1),term("f1","F","B",1)];
 }
 
-describe("combination operand rules", () => {
-  it("resolves a bare reference to the load case first, then the combination", () => {
-    expect(resolveReference(model(), "S")).toEqual({ id: "S", kind: "load_case", shadowsCombination: true });
-    expect(resolveReference(model(), "E")).toEqual({ id: "E", kind: "combination", shadowsCombination: false });
-    expect(resolveReference(model(), "Z").kind).toBe("unknown");
+describe("combination operand rules",()=>{
+  it("resolves each reference to its record kind",()=>{
+    assert.equal(resolveReference(model(),"S").kind,"load_case");
+    assert.equal(resolveReference(model(),"E").kind,"combination");
+    assert.equal(resolveReference(model(),"Z").kind,"unknown");
   });
-
-  it("follows bare references that resolve to combinations, and not those that resolve to load cases, when finding a cycle", () => {
-    // D names E (minuend), E names F (operand); its "S" resolves to the load case.
-    expect(combinationOperandRefusal(model(), "F", "D")).toContain("D → E → F → D");
-    expect(combinationOperandRefusal(model(), "S", "E")).toBeNull();
-    expect(combinationOperandRefusal(model(), "F", "F")).toContain("self-reference");
+  it("follows the native term graph to identify cycles",()=>{
+    assert.match(combinationOperandRefusal(model(),"F","D")!,/D → E → F → D/);
+    assert.equal(combinationOperandRefusal(model(),"S","E"),null);
+    assert.match(combinationOperandRefusal(model(),"F","F")!,/self-reference/);
   });
-
-  it("checks a term list and writes each term in its exact shape", () => {
-    expect(termsDraftProblem(model(), [], "N")).toBe("add at least one term");
-    expect(termsDraftProblem(model(), [{ kind: "load_case", ref: "S", factor: "1" }, { kind: "combination", ref: "S", factor: "2" }], "N")).toBeNull();
-    expect(termsDraftProblem(model(), [{ kind: "combination", ref: "A", factor: "1" }], "N")).toBe("term 1: A is not a combination of this model");
-    expect(termsDraftProblem(model(), [{ kind: "load_case", ref: "A", factor: "1e" }], "N")).toBe("term 1: enter a finite factor");
-    expect(JSON.stringify(termPayload({ kind: "load_case", ref: "A", factor: "-0.5" }))).toBe('{"load_case":"A","factor":-0.5}');
-    expect(JSON.stringify(termPayload({ kind: "combination", ref: "F", factor: "2" }))).toBe('{"combination":"F","factor":2}');
+  it("checks each term and writes the selected factor, never an implicit zero",()=>{
+    assert.equal(termsDraftProblem(model(),[],"N"),"Add at least one term.");
+    assert.equal(termsDraftProblem(model(),[{kind:"load_case",ref:"S",factor:"1"},{kind:"combination",ref:"D",factor:"2"}],"N"),null);
+    assert.equal(termsDraftProblem(model(),[{kind:"combination",ref:"A",factor:"1"}],"N"),"term 1: A is not a combination of this model");
+    assert.equal(termsDraftProblem(model(),[{kind:"load_case",ref:"A",factor:"1e"}],"N"),"term 1: enter a finite factor");
+    assert.throws(()=>termPayload("N",{kind:"load_case",ref:"A",factor:""}));
+    assert.equal(encode(termPayload("N",{kind:"combination",ref:"D",factor:"-9007199254740993"})),
+      '{"combination":"N","operand":"D","factor":{"value":-9007199254740993,"unit":"1"}}');
   });
-
-  it("moves a term within the list and leaves out-of-range moves unchanged", () => {
-    expect(moveTerm(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
-    expect(moveTerm(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
-    expect(moveTerm(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]);
+  it("moves a term within the list and leaves out-of-range moves unchanged",()=>{
+    assert.deepEqual(moveTerm(["a","b","c"],2,-1),["a","c","b"]);
+    assert.deepEqual(moveTerm(["a","b","c"],0,-1),["a","b","c"]);
+    assert.deepEqual(moveTerm(["a","b","c"],2,1),["a","b","c"]);
   });
 });

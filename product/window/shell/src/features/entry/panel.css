@@ -1,0 +1,44 @@
+@import "../support-configuration/supportConfiguration.css";
+
+.native-entry {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.native-entry :is(fieldset, section, form, details) { min-width: 0; margin: 0; }
+.native-entry fieldset, .entry-preview {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-4);
+  margin-block: var(--space-3);
+}
+.native-entry legend { color: var(--accent-text); font-weight: var(--type-weight-semibold); }
+.native-entry :is(label, small) { display: block; margin-block: var(--space-2); }
+.native-entry :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-panel);
+}
+.native-entry button { white-space: normal; height: auto; min-height: 30px; }
+.native-entry button:disabled { color: var(--text-disabled); }
+.native-entry .primary { margin-block-start: var(--space-3); }
+.native-entry summary { cursor: pointer; }
+.native-entry [role=alert] { color: var(--issue-blocking); }
+.entry-toolbar, .entry-field { display: flex; gap: var(--space-3); align-items: end; }
+.entry-toolbar label, .entry-field label:first-child { flex: 1; min-width: 0; }
+.entry-toolbar label { margin: 0; }
+.entry-toolbar { padding-bottom: var(--space-3); }
+.entry-values { margin-block: var(--space-3); font-variant-numeric: tabular-nums; }
+.entry-values > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); padding-block: var(--space-2); border-bottom: 1px solid var(--border-hairline); }
+.entry-values dd { margin: 0; }
+.entry-values strong { background: var(--proposal-band); color: var(--proposal-new); }
+.entry-preview { background: var(--surface-header); }
+.entry-preview h3 { margin-top: 0; }
+.entry-preview b { display: block; margin-top: var(--space-3); }
+.entry-caption { display: block; color: var(--text-secondary); }
+.stale-preview { color: var(--issue-blocking); font-weight: var(--type-weight-semibold); }

@@ -1,8 +1,9 @@
-import type { EditorOperationIntent, EntityRef, PreviewModel } from "../../types";
-import { isPressureV3 } from "../pressure-authoring/pressureContract";
-import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
+import type {TableRow} from "@swbpipe/tables";
+import type {Change} from "../entry/types.js";
+import {numeric} from "../entry/encoding.js";
+import {isPressureV3} from "../pressure-authoring/pressureContract.js";
 
-export const creatableComponentKinds = ["bend", "tee", "reducer", "valve", "flange", "expansion_joint"] as const;
+export const creatableComponentKinds = ["bend", "tee", "branch", "reducer", "valve", "flange", "rigid", "expansion_joint"] as const;
 export type CreatableComponentKind = (typeof creatableComponentKinds)[number];
 
 export type ComponentDraft = {
@@ -11,7 +12,13 @@ export type ComponentDraft = {
   kind: CreatableComponentKind;
   node: string;
   primaryPipeRef: string;
-  secondaryPipeRef: string;
+  endNode: string;
+  branchNode: string;
+  inPlane: string;
+  outOfPlane: string;
+  bendSource: string;
+  eccentricOffset: string;
+  offsetLengthUnit: string;
   lengthUnit: string;
   endASizeUnit: string;
   endBSizeUnit: string;
@@ -24,7 +31,7 @@ export type ComponentDraft = {
   branchHeaderSize: string;
   branchConnectionAngle: string;
   branchConnectionType: string;
-  branchReinforcementReference: string;
+
   rigidBodyLength: string;
   endASize: string;
   endBSize: string;
@@ -32,35 +39,30 @@ export type ComponentDraft = {
   centerOfGravityX: string;
   centerOfGravityY: string;
   centerOfGravityZ: string;
-  connectionEndAReference: string;
-  connectionEndBReference: string;
   stiffnessBehaviorReference: string;
   /** W-15: the optional DEC-045 stiffness scale (dimensionless) with its
-   * source reference, and the optional solver-consumption mode. Empty means
+   * source reference. Empty means
    * not entered; nothing is defaulted. */
   rigidStiffnessScale: string;
   rigidScaleSourceReference: string;
-  rigidSolverConsumption: string;
+
   geometrySourceReference: string;
   provenance: string;
 } & ConnectorDraft;
 
-/** W-15: the consumption modes offered for a valve, flange or reducer: the
- * DEC-045 mode (stiffness scale and component weight are applied) and the
- * annotation mode (analysed as pipe). */
-export const RIGID_SOLVER_CONSUMPTIONS = ["mechanics_geometry_only", "not_solver_consumed"] as const;
 /** The owner's R10 ruling (DEL-03-05, 2026-10-24) on the centre of gravity. */
 export const CENTER_OF_GRAVITY_CONVENTION =
   "Centre of gravity: global X/Y/Z from the component's node, in its entered length unit. Self-weight applies the weight at the node with the moment r × F.";
 
 /** T4-U3/T4-U2: an expansion joint is authored as an objective connector
- * (objective_connector 1.0.0) on a 3.0.0/exact_pressure_v3 document, replacing
+ * (objective_connector 1.0.0) on a exact_pressure_v3 document, replacing
  * the selected span (the primary pipe), whose end nodes are its ends. Every
  * value is the user's; nothing is inferred from the pipe or defaulted. Matrices
  * are three rows of three numbers ("1 0 0; 0 1 0; 0 0 1"), vectors three
  * numbers, and the work matrix the 21 upper-triangle coefficients (N*m) in the
  * order tx, ty, tz, rx, ry, rz. */
 export type ConnectorDraft = {
+  connectorBasis: string;
   connectorAxes: string;
   endINodeAxes: string;
   endJNodeAxes: string;
@@ -98,11 +100,7 @@ export const CONNECTOR_REFERENCE_STATES = ["stress_free", "prestressed"] as cons
  * DEL-04-07 Design u4b-u5b-implementation.md §3.1) explicit bilateral linear
  * elastic tie rods. Ideal, tension-only and gapped rods, nuts, stops and
  * collective constraints are not offered. */
-export const CONNECTOR_HARDWARE_KINDS = ["untied"] as const;
 export const CURRENT_CONNECTOR_HARDWARE_KINDS = ["untied", "explicit_axial_rods_v1"] as const;
-export function connectorHardwareKinds(model: PreviewModel): readonly string[] {
-  return model.schema_version === MODEL_SCHEMA_VERSION ? CURRENT_CONNECTOR_HARDWARE_KINDS : CONNECTOR_HARDWARE_KINDS;
-}
 /** One tie rod of the table. Offsets are in the connector axes from the
  * connector's end nodes i and j; every value is the user's. */
 export type TieRodDraft = {
@@ -148,14 +146,10 @@ function tieRodsValid(text: string): boolean {
     positiveFinite(row.stiffness) && validUnit(row.stiffnessUnit) &&
     finiteNumber(row.referenceExtension) && validUnit(row.referenceExtensionUnit) && row.sourceReference.trim());
 }
-export const CONNECTOR_PRESSURE_MODELS = ["unpressurized"] as const;
 export const CURRENT_CONNECTOR_PRESSURE_MODELS = ["unpressurized", "constant_effective_area_reference_v1"] as const;
-export function connectorPressureModels(model: PreviewModel): readonly string[] {
-  return model.schema_version === MODEL_SCHEMA_VERSION ? CURRENT_CONNECTOR_PRESSURE_MODELS : CONNECTOR_PRESSURE_MODELS;
-}
 export function emptyConnectorDraft(): ConnectorDraft {
   return {
-    connectorAxes: "", endINodeAxes: "", endJNodeAxes: "", endIOffset: "", endJOffset: "", offsetUnit: "",
+    connectorBasis:"", connectorAxes: "", endINodeAxes: "", endJNodeAxes: "", endIOffset: "", endJOffset: "", offsetUnit: "",
     qRefTranslation: "", qRefTranslationUnit: "", qRefRotation: "", qRefRotationUnit: "", referenceState: "",
     installedTemperature: "", installedTemperatureUnit: "", translationScale: "", translationScaleUnit: "",
     workMatrixUpperTriangle: "", stiffnessSourceReference: "", measurementRestraints: "", basisTransformReference: "",
@@ -163,31 +157,30 @@ export function emptyConnectorDraft(): ConnectorDraft {
     effectiveArea: "", effectiveAreaUnit: "", pressureBasis: "", pressureSourceReference: ""
   };
 }
-/** Expansion joints are created only on a 3.0.0/exact_pressure_v3 document. */
-export function connectorCreationAvailable(model: PreviewModel): boolean {
-  return isPressureV3(model);
+/** Expansion joints are created only on a exact_pressure_v3 document. */
+export function connectorCreationAvailable(project: TableRow): boolean {
+  return isPressureV3(project);
 }
-export const CONNECTOR_CONTRACT_NOTICE = "An expansion joint is created as an objective connector, which needs a 3.0.0/exact_pressure_v3 document: select that pressure profile first. It replaces the selected span; its hardware is untied or explicit bilateral linear elastic tie rods.";
-function numbers(text: string): number[] | null {
+export const CONNECTOR_CONTRACT_NOTICE = "An expansion joint is created as an objective connector, which needs a exact_pressure_v3 document: select that pressure profile first. It replaces the selected span; its hardware is untied or explicit bilateral linear elastic tie rods.";
+function numbers(text: string): string[] | null {
   const parts = text.split(/[\s,]+/).filter(Boolean);
-  const values = parts.map(Number);
-  return parts.length && values.every(Number.isFinite) ? values : null;
+  return parts.length && parts.every(finiteNumber) ? parts : null;
 }
-function vector3(text: string): number[] | null {
+function vector3(text: string): string[] | null {
   const values = numbers(text);
   return values && values.length === 3 ? values : null;
 }
-function matrix3(text: string): number[][] | null {
+function matrix3(text: string): string[][] | null {
   const rows = text.split(";").map(row => vector3(row));
-  return rows.length === 3 && rows.every(Boolean) ? rows as number[][] : null;
+  return rows.length === 3 && rows.every(Boolean) ? rows as string[][] : null;
 }
-function upperTriangle(text: string): number[] | null {
+function upperTriangle(text: string): string[] | null {
   const values = numbers(text);
   return values && values.length === 21 ? values : null;
 }
-function connectorDraftValid(model: PreviewModel, draft: ConnectorDraft): boolean {
+function connectorDraftValid(draft: ConnectorDraft): boolean {
   return Boolean(
-    matrix3(draft.connectorAxes) && matrix3(draft.endINodeAxes) && matrix3(draft.endJNodeAxes) &&
+    draft.connectorBasis === CONNECTOR_BASIS && matrix3(draft.connectorAxes) && matrix3(draft.endINodeAxes) && matrix3(draft.endJNodeAxes) &&
     vector3(draft.endIOffset) && vector3(draft.endJOffset) && validUnit(draft.offsetUnit) &&
     vector3(draft.qRefTranslation) && validUnit(draft.qRefTranslationUnit) &&
     vector3(draft.qRefRotation) && validUnit(draft.qRefRotationUnit) &&
@@ -196,106 +189,102 @@ function connectorDraftValid(model: PreviewModel, draft: ConnectorDraft): boolea
     positiveFinite(draft.translationScale) && validUnit(draft.translationScaleUnit) &&
     upperTriangle(draft.workMatrixUpperTriangle) &&
     [draft.stiffnessSourceReference, draft.measurementRestraints, draft.basisTransformReference, draft.validityStatement, draft.installedGeometry].every(text => text.trim()) &&
-    connectorHardwareKinds(model).includes(draft.hardwareKind) &&
+    CURRENT_CONNECTOR_HARDWARE_KINDS.some(kind => draft.hardwareKind === kind) &&
     (draft.hardwareKind !== "explicit_axial_rods_v1" || tieRodsValid(draft.tieRods)) &&
-    connectorPressureModels(model).includes(draft.pressureModel) &&
+    CURRENT_CONNECTOR_PRESSURE_MODELS.some(kind => draft.pressureModel === kind) &&
     (draft.pressureModel !== "constant_effective_area_reference_v1" ||
       (positiveFinite(draft.effectiveArea) && validUnit(draft.effectiveAreaUnit) && draft.pressureBasis === "internal_differential_zero_external_v1" && draft.pressureSourceReference.trim()))
   );
 }
-/** The objective connector record for the span the draft names. */
-function objectiveConnector(model: PreviewModel, draft: ConnectorDraft & { primaryPipeRef: string }): Record<string, unknown> {
-  const span = model.pipe_segments.find(pipe => pipe.id === draft.primaryPipeRef.trim());
-  if (!span) throw new Error("CONNECTOR_SPAN_MISSING");
-  const xyz = (text: string, unit: string) => { const [x, y, z] = vector3(text)!; return { x, y, z, unit: unit.trim() }; };
+export const CONNECTOR_BASIS = "Symmetric midpoint, small rotation · fixed installed parameters · constant structural elasticity · no pressure-dependent tangent · scaled work coefficients · rotation scale 1 rad";
+
+const q = (value:string, unit:string) => ({value:numeric(value),unit:unit.trim()});
+const xyz = ["x","y","z"];
+const coordinateOrder = ["tx","ty","tz","rx","ry","rz"];
+
+function components(prefix:string, text:string, unit:string) {
+  const parts = vector3(text);
+  if (!parts || !validUnit(unit)) throw Error("Enter three components and their unit.");
+  return Object.fromEntries(xyz.map((axis,index) => [prefix+"_"+axis,q(parts[index],unit)]));
+}
+
+/** The frames and any rods must exist before the joint references them.
+ * They are created together with the connector in one native edit. */
+function objectiveConnector(draft: ComponentDraft, records: readonly TableRow[], changes:Change[]) {
+  const span = records.find(row => row.kind === "pipe" && row.id === draft.primaryPipeRef);
+  if (!span) throw new Error("Choose a pipe to replace.");
+  const input = (record:string, target:string, values:Record<string,unknown>) => {
+    changes.push({operation:"create_joint_input",arguments:{target,record,position:records.length+changes.length,values}});
+    return target;
+  };
+  const frame = (name:string, text:string) => {
+    const rows = matrix3(text)!;
+    const values:Record<string,unknown> = {};
+    xyz.forEach((axis,i) => xyz.forEach((other,j) => { values[axis+other] = q(rows[i][j],"1"); }));
+    return input("joint_axes",draft.id+":"+name,values);
+  };
+  const work:Record<string,unknown> = {};
+  const triangle = upperTriangle(draft.workMatrixUpperTriangle)!;
+  let next = 0;
+  for (const [index,axis] of coordinateOrder.entries()) {
+    for (const other of coordinateOrder.slice(index)) work["work_"+axis+"_"+other] = q(triangle[next++],"N*m");
+  }
   const provenance = {
-    source_reference: draft.stiffnessSourceReference.trim(),
-    measurement_restraints: draft.measurementRestraints.trim(),
-    basis_transform_reference: draft.basisTransformReference.trim()
+    source_reference: draft.stiffnessSourceReference,
+    measurement_restraints: draft.measurementRestraints,
+    basis_transform_reference: draft.basisTransformReference,
   };
   return {
-    version: "1.0.0",
-    motion_basis: "symmetric_midpoint_small_rotation_v1",
-    end_i: { node_ref: span.from, initial_node_axes_global: matrix3(draft.endINodeAxes), offset_local: xyz(draft.endIOffset, draft.offsetUnit) },
-    end_j: { node_ref: span.to, initial_node_axes_global: matrix3(draft.endJNodeAxes), offset_local: xyz(draft.endJOffset, draft.offsetUnit) },
-    connector_axes_global: matrix3(draft.connectorAxes),
-    installed_reference_temperature: { value: Number(draft.installedTemperature), unit: draft.installedTemperatureUnit.trim() },
-    temperature_applicability: "fixed_installed_parameters_v1",
-    reference_state: draft.referenceState,
-    q_ref: { translation: xyz(draft.qRefTranslation, draft.qRefTranslationUnit), rotation: xyz(draft.qRefRotation, draft.qRefRotationUnit) },
-    stiffness: {
-      version: "1.0.0",
-      representation: "scaled_work_coefficients_v1",
-      translation_scale: { value: Number(draft.translationScale), unit: draft.translationScaleUnit.trim() },
-      rotation_scale: { value: 1, unit: "rad" },
-      coefficient_unit: "N*m",
-      upper_triangle: upperTriangle(draft.workMatrixUpperTriangle),
-      coordinate_order: ["tx", "ty", "tz", "rx", "ry", "rz"],
-      provenance
-    },
-    topology: { type: "replaces_span", span_ref: span.id },
-    calibration: { kind: "constant_structural_elasticity_v1", includes_pressure_dependent_tangent: false, installed_geometry: draft.installedGeometry.trim() },
-    hardware: draft.hardwareKind === "explicit_axial_rods_v1"
-      ? {
-          kind: draft.hardwareKind,
-          rods: tieRodDrafts(draft.tieRods).map((row) => {
-            const offset = (text: string) => {
-              const [x, y, z] = vector3(text)!;
-              const unit = row.offsetUnit.trim();
-              return { x: { value: x, unit }, y: { value: y, unit }, z: { value: z, unit } };
-            };
-            return {
-              id: row.id.trim(),
-              law: TIE_ROD_LAW,
-              offset_i: offset(row.offsetI),
-              offset_j: offset(row.offsetJ),
-              stiffness: { value: Number(row.stiffness), unit: row.stiffnessUnit.trim() },
-              reference_extension: { value: Number(row.referenceExtension), unit: row.referenceExtensionUnit.trim() },
-              source_reference: row.sourceReference.trim()
-            };
-          })
-        }
-      : { kind: draft.hardwareKind },
-    pressure_model: draft.pressureModel === "constant_effective_area_reference_v1"
-      ? { kind: draft.pressureModel, effective_area: { value: Number(draft.effectiveArea), unit: draft.effectiveAreaUnit.trim() }, pressure_basis: draft.pressureBasis, source_reference: draft.pressureSourceReference.trim() }
-      : { kind: draft.pressureModel },
-    provenance: { ...provenance, validity_statement: draft.validityStatement.trim() }
+    from_node:span.fields.from_node?.entered?.value, to_node:span.fields.to_node?.entered?.value, replaces_span:span.id,
+    motion_basis:"symmetric_midpoint_small_rotation_v1",
+    end_i_axes:frame("end-i",draft.endINodeAxes), end_j_axes:frame("end-j",draft.endJNodeAxes),
+    joint_axes:frame("joint",draft.connectorAxes),
+    ...components("end_i_offset",draft.endIOffset,draft.offsetUnit),
+    ...components("end_j_offset",draft.endJOffset,draft.offsetUnit),
+    installed_reference_temperature:q(draft.installedTemperature,draft.installedTemperatureUnit),
+    temperature_applicability:"fixed_installed_parameters_v1",
+    reference_state:draft.referenceState,
+    ...components("reference_translation",draft.qRefTranslation,draft.qRefTranslationUnit),
+    ...components("reference_rotation",draft.qRefRotation,draft.qRefRotationUnit),
+    stiffness_representation:"scaled_work_coefficients_v1",
+    translation_scale:q(draft.translationScale,draft.translationScaleUnit),
+    rotation_scale:q("1","rad"), ...work, ...provenance,
+    stiffness_source_reference:provenance.source_reference,
+    stiffness_measurement_restraints:provenance.measurement_restraints,
+    stiffness_basis_transform_reference:provenance.basis_transform_reference,
+    calibration:"constant_structural_elasticity_v1",
+    includes_pressure_dependent_tangent:false, installed_geometry:draft.installedGeometry,
+    hardware:draft.hardwareKind,
+    ...(draft.hardwareKind === "explicit_axial_rods_v1" ? {
+      rods:tieRodDrafts(draft.tieRods).map(row => input("tie_rod",row.id,{
+        law:TIE_ROD_LAW,
+        ...components("offset_i",row.offsetI,row.offsetUnit),
+        ...components("offset_j",row.offsetJ,row.offsetUnit),
+        stiffness:q(row.stiffness,row.stiffnessUnit),
+        reference_extension:q(row.referenceExtension,row.referenceExtensionUnit),
+        source_reference:row.sourceReference,
+      })),
+    } : {}),
+    pressure_model:draft.pressureModel,
+    ...(draft.pressureModel === "constant_effective_area_reference_v1" ? {
+      effective_area:q(draft.effectiveArea,draft.effectiveAreaUnit),
+      thrust_basis:draft.pressureBasis, pressure_thrust_reference:draft.pressureSourceReference,
+    } : {}),
+    validity_statement:draft.validityStatement,
   };
 }
 
-export function defaultComponentDraft(
-  model: PreviewModel,
-  selection: EntityRef | null,
-  queuedIntents: EditorOperationIntent[],
-  kind: CreatableComponentKind = "bend"
-): ComponentDraft {
-  const id = nextComponentId(model, queuedIntents);
-  const selectedNode =
-    selection?.type === "node" && model.nodes.some((node) => node.id === selection.id) ? selection.id : null;
-  const node = selectedNode ?? model.nodes[0]?.id ?? "";
-  const connectedPipes = incidentPipes(model, node);
-  const units = model.project.units as PreviewModel["project"]["units"] | undefined;
+export function defaultComponentDraft(kind: CreatableComponentKind): ComponentDraft {
   return {
-    id,
-    label: `${componentKindLabel(kind)} ${shortEntityToken(id)}`,
-    kind,
-    node,
-    primaryPipeRef: kind === "bend" ? (connectedPipes[0]?.id ?? "") : "",
-    secondaryPipeRef: "",
-    // an absent project key leaves the unit unselected ("TBD"); nothing is assumed.
-    lengthUnit: units?.length ?? "TBD",
-    endASizeUnit: units?.length ?? "TBD",
-    endBSizeUnit: units?.length ?? "TBD",
-    centerOfGravityUnit: units?.length ?? "TBD",
-    angleUnit: units?.angle ?? "TBD",
-    forceUnit: units?.force ?? "TBD",
+    id:"", label:"", kind, node:"", endNode:"", branchNode:"", primaryPipeRef:"",
+    inPlane:"", outOfPlane:"", bendSource:"", eccentricOffset:"", offsetLengthUnit:"",
+    lengthUnit:"", endASizeUnit:"", endBSizeUnit:"", centerOfGravityUnit:"", angleUnit:"", forceUnit:"",
     bendRadius: "",
     bendAngle: "",
     branchRunSize: "",
     branchHeaderSize: "",
     branchConnectionAngle: "",
     branchConnectionType: "",
-    branchReinforcementReference: "",
     rigidBodyLength: "",
     endASize: "",
     endBSize: "",
@@ -303,111 +292,33 @@ export function defaultComponentDraft(
     centerOfGravityX: "",
     centerOfGravityY: "",
     centerOfGravityZ: "",
-    connectionEndAReference: "",
-    connectionEndBReference: "",
     stiffnessBehaviorReference: "",
     rigidStiffnessScale: "",
     rigidScaleSourceReference: "",
-    rigidSolverConsumption: "",
     ...emptyConnectorDraft(),
-    geometrySourceReference: kind === "expansion_joint" ? "" : "user_entered_component_form",
-    provenance: kind === "expansion_joint" ? "" : "user_entered_local_preview"
+    geometrySourceReference:"", provenance:"",
   };
 }
 
-export function componentDraftForKind(
-  model: PreviewModel,
-  draft: ComponentDraft,
-  kind: CreatableComponentKind
-): ComponentDraft {
-  const primaryPipeRef = kind === "bend" ? (incidentPipes(model, draft.node)[0]?.id ?? "") : "";
-  const leavingExpansionJoint = draft.kind === "expansion_joint" && kind !== "expansion_joint";
-  return {
-    ...draft,
-    ...(kind === "expansion_joint" ? emptyExpansionJointInputs() : {}),
-    ...(leavingExpansionJoint
-      ? {
-          geometrySourceReference: "user_entered_component_form",
-          provenance: "user_entered_local_preview"
-        }
-      : {}),
-    kind,
-    label: `${componentKindLabel(kind)} ${shortEntityToken(draft.id)}`,
-    primaryPipeRef,
-    secondaryPipeRef: ""
-  };
-}
-
-function emptyExpansionJointInputs(): Partial<ComponentDraft> {
-  return { ...emptyConnectorDraft(), geometrySourceReference: "", provenance: "" };
-}
-
-export function componentDraftForNode(model: PreviewModel, draft: ComponentDraft, node: string): ComponentDraft {
-  const connectedPipes = incidentPipes(model, node);
-  return {
-    ...draft,
-    node,
-    primaryPipeRef: draft.kind === "bend" ? (connectedPipes[0]?.id ?? "") : "",
-    secondaryPipeRef: ""
-  };
-}
-
-export function isComponentDraftValid(
-  model: PreviewModel,
-  draft: ComponentDraft,
-  queuedIntents: EditorOperationIntent[] = []
-): boolean {
-  const commonValid = Boolean(
-    draft.id.trim() &&
-      draft.label.trim() &&
-      draft.node.trim() &&
-      model.nodes.some((node) => node.id === draft.node.trim()) &&
-      (draft.kind === "expansion_joint" || draft.geometrySourceReference.trim()) &&
-      draft.provenance.trim() &&
-      !model.components.some((component) => component.id === draft.id.trim()) &&
-      !queuedIntents.some(
-        (intent) =>
-          intent.change.change_kind === "insert_component_symbol" &&
-          intent.change.field_path === "components" &&
-          intent.target.ref === draft.id.trim()
-      )
-  );
-  if (!commonValid) return false;
-
-  if (draft.kind === "bend") {
-    return Boolean(
-      incidentPipe(model, draft.node, draft.primaryPipeRef) &&
-        positiveFinite(draft.bendRadius) &&
-        validUnit(draft.lengthUnit) &&
-        positiveFinite(draft.bendAngle) &&
-        validUnit(draft.angleUnit)
-    );
-  }
-  if (draft.kind === "tee") {
-    return Boolean(
-      draft.primaryPipeRef.trim() !== draft.secondaryPipeRef.trim() &&
-        incidentPipe(model, draft.node, draft.primaryPipeRef) &&
-        incidentPipe(model, draft.node, draft.secondaryPipeRef) &&
-        positiveFinite(draft.branchRunSize) &&
-        positiveFinite(draft.branchHeaderSize) &&
-        validUnit(draft.lengthUnit) &&
-        positiveFinite(draft.branchConnectionAngle) &&
-        validUnit(draft.angleUnit) &&
-        draft.branchConnectionType.trim() &&
-        draft.branchReinforcementReference.trim()
-    );
-  }
+export function isComponentDraftValid(project:TableRow, records:readonly TableRow[], draft: ComponentDraft): boolean {
+  if (!draft.id.trim() || records.some(row => row.id === draft.id)) return false;
   if (draft.kind === "expansion_joint") {
-    return Boolean(
-      connectorCreationAvailable(model) &&
-        incidentPipe(model, draft.node, draft.primaryPipeRef) &&
-        connectorDraftValid(model, draft)
-    );
+    return connectorCreationAvailable(project) && records.some(row => row.kind === "pipe" && row.id === draft.primaryPipeRef)
+      && connectorDraftValid(draft);
   }
-  return Boolean(
-    incidentPipe(model, draft.node, draft.primaryPipeRef) &&
-      rigidGeometryIssues(draft).length === 0
-  );
+  const node = (id:string) => records.some(row => row.kind === "node" && row.id === id);
+  if (!node(draft.node) || !node(draft.endNode) || draft.node === draft.endNode || !draft.geometrySourceReference.trim()) return false;
+  if (draft.kind === "bend") {
+    return Boolean(positiveFinite(draft.bendRadius) && validUnit(draft.lengthUnit) &&
+      positiveFinite(draft.bendAngle) && validUnit(draft.angleUnit) && positiveFinite(draft.inPlane)
+      && positiveFinite(draft.outOfPlane) && draft.bendSource.trim());
+  }
+  if (draft.kind === "tee" || draft.kind === "branch") {
+    return Boolean(node(draft.branchNode) && draft.branchNode !== draft.node && draft.branchNode !== draft.endNode &&
+      positiveFinite(draft.branchRunSize) && positiveFinite(draft.branchHeaderSize) && validUnit(draft.lengthUnit) &&
+      positiveFinite(draft.branchConnectionAngle) && validUnit(draft.angleUnit) && draft.branchConnectionType.trim());
+  }
+  return rigidGeometryIssues(draft).length === 0;
 }
 
 /** The rigid forms and run-sheet component rows share these completeness rules.
@@ -423,7 +334,7 @@ export function rigidGeometryIssues(draft: ComponentDraft): Array<{ field: keyof
   for (const field of ["centerOfGravityX", "centerOfGravityY", "centerOfGravityZ"] as const) {
     if (!finiteNumber(draft[field])) issues.push({ field, message: "Enter a finite value." });
   }
-  for (const field of ["connectionEndAReference", "connectionEndBReference", "stiffnessBehaviorReference"] as const) {
+  for (const field of ["stiffnessBehaviorReference"] as const) {
     if (!draft[field].trim()) issues.push({ field, message: "Enter the reference." });
   }
   if (!rigidInterfacesValid(draft)) {
@@ -431,220 +342,73 @@ export function rigidGeometryIssues(draft: ComponentDraft): Array<{ field: keyof
     const source = draft.rigidScaleSourceReference.trim();
     if (scale && !positiveFinite(scale)) issues.push({ field: "rigidStiffnessScale", message: "Enter a finite positive stiffness scale." });
     if (Boolean(scale) !== Boolean(source)) issues.push({ field: scale ? "rigidScaleSourceReference" : "rigidStiffnessScale", message: "Enter the stiffness scale and its source together." });
-    if (draft.rigidSolverConsumption && !(RIGID_SOLVER_CONSUMPTIONS as readonly string[]).includes(draft.rigidSolverConsumption)) issues.push({ field: "rigidSolverConsumption", message: "Choose an offered solver consumption mode or leave it undeclared." });
+  }
+  if (draft.kind === "reducer" && (draft.eccentricOffset || draft.offsetLengthUnit)
+    && (!vector3(draft.eccentricOffset) || !validUnit(draft.offsetLengthUnit))) {
+    issues.push({field:"eccentricOffset",message:"Enter the three eccentric offset components and their length unit."});
   }
   return issues;
 }
 
-/** W-15: a stiffness scale is finite positive and entered with its source
- * reference, or both are left empty; a consumption mode is one offered or
- * none. */
 export function rigidInterfacesValid(draft: ComponentDraft): boolean {
   const scale = draft.rigidStiffnessScale.trim();
   const source = draft.rigidScaleSourceReference.trim();
-  const scaleValid = scale === "" ? source === "" : positiveFinite(scale) && source !== "";
-  const consumption = draft.rigidSolverConsumption;
-  return scaleValid && (consumption === "" || (RIGID_SOLVER_CONSUMPTIONS as readonly string[]).includes(consumption));
+  return scale === "" ? source === "" : positiveFinite(scale) && source !== "";
 }
 
-export function buildCreateComponentIntent({
-  draft,
-  model,
-  sourceRef,
-  sourceRole,
-  unitValidation,
-  sequence
-}: {
-  draft: ComponentDraft;
-  /** The document the component is created in (the connector's span ends). */
-  model: PreviewModel;
-  sourceRef: string;
-  sourceRole: "gui_editor" | "viewport_editor";
-  unitValidation: string;
-  sequence?: number;
-}): EditorOperationIntent {
-  const componentId = draft.id.trim();
-  const kind = draft.kind;
-  const suffix = sequence === undefined ? "" : `-${sequence.toString().padStart(3, "0")}`;
-  const payload = kind === "expansion_joint"
-    ? {
-        id: componentId,
-        label: draft.label.trim(),
-        kind,
-        node: draft.node.trim(),
-        objective_connector: objectiveConnector(model, draft),
-        provenance: draft.provenance.trim()
-      }
-    : {
-        id: componentId,
-        label: draft.label.trim(),
-        kind,
-        node: draft.node.trim(),
-        geometry: componentGeometry(draft),
-        ...rigidInterfaces(draft),
-        provenance: draft.provenance.trim()
-      };
-  return {
-    operation_id: `op:create-${kind}-${safeToken(componentId)}${suffix}`,
-    operation_kind: "insert",
-    operation_status: "proposed",
-    author_type: "user",
-    source: {
-      source_ref: sourceRef,
-      source_channel: "local_desktop_preview",
-      source_role: sourceRole
-    },
-    target: { object_type: "Component", ref: componentId },
-    change: {
-      change_id: `change:create-${kind}:${safeToken(componentId)}`,
-      change_kind: "insert_component_symbol",
-      field_label: `Explicit ${kind} component`,
-      field_path: "components",
-      before: "not_present",
-      after: JSON.stringify(payload),
-      unit: "none",
-      dimension: "dimensionless",
-      source_note: componentSourceNote(kind)
-    },
-    validation: {
-      schema_validation: "not_run",
-      constraint_validation: "not_run",
-      unit_validation: unitValidation,
-      diff_preview_status: "not_generated",
-      application_status: "not_applied"
-    },
-    audit_boundary: {
-      mutation_route: "structured_operations_only",
-      direct_model_mutation_allowed: false,
-      requires_user_acceptance: true,
-      mutates_accepted_model_state: false
-    },
-    professional_boundary: {
-      human_review_required: true,
-      software_makes_compliance_claim: false,
-      software_makes_certification_claim: false,
-      software_makes_sealing_claim: false,
-      software_makes_approval_claim: false,
-      software_makes_authentication_claim: false
-    },
-    rationale: `explicit ${kind} component creation; requires service validation before durable model change.`
+export function buildCreateComponentIntent(project:TableRow, records:readonly TableRow[], draft:ComponentDraft): Change[] {
+  if (!isComponentDraftValid(project,records,draft)) {
+    throw Error("Enter a unique component ID, the connections, each required quantity with its unit and the sources.");
+  }
+  const changes:Change[] = [];
+  const values = {
+    ...(draft.label.trim() ? {name:draft.label} : {}),
+    ...(draft.provenance.trim() ? {notes:draft.provenance} : {}),
+    ...(draft.kind === "expansion_joint" ? objectiveConnector(draft,records,changes) : {
+      from_node:draft.node, to_node:draft.endNode, geometry_source:draft.geometrySourceReference,
+      ...componentGeometry(draft),
+    }),
   };
+  changes.push({operation:"insert_component_symbol", arguments:{
+    target:draft.id,record:draft.kind,position:records.length+changes.length,values,
+  }});
+  return changes;
 }
 
-function componentGeometry(draft: ComponentDraft): Record<string, unknown> {
-  if (draft.kind === "bend") {
-    return {
-      bend_pipe_ref: draft.primaryPipeRef.trim(),
-      bend_radius: { value: Number(draft.bendRadius), unit: draft.lengthUnit.trim() },
-      bend_angle: { value: Number(draft.bendAngle), unit: draft.angleUnit.trim() },
-      bend_geometry_source_reference: draft.geometrySourceReference.trim()
-    };
-  }
-  if (draft.kind === "tee") {
-    return {
-      branch_header_pipe_ref: draft.primaryPipeRef.trim(),
-      branch_branch_pipe_ref: draft.secondaryPipeRef.trim(),
-      branch_run_size: { value: Number(draft.branchRunSize), unit: draft.lengthUnit.trim() },
-      branch_header_size: { value: Number(draft.branchHeaderSize), unit: draft.lengthUnit.trim() },
-      branch_connection_angle: { value: Number(draft.branchConnectionAngle), unit: draft.angleUnit.trim() },
-      branch_connection_type: draft.branchConnectionType.trim(),
-      branch_reinforcement_reference: draft.branchReinforcementReference.trim(),
-      branch_geometry_source_reference: draft.geometrySourceReference.trim()
-    };
-  }
-  return {
-    rigid_pipe_ref: draft.primaryPipeRef.trim(),
-    rigid_body_length: { value: Number(draft.rigidBodyLength), unit: draft.lengthUnit.trim() },
-    end_a_size: { value: Number(draft.endASize), unit: draft.endASizeUnit.trim() },
-    end_b_size: { value: Number(draft.endBSize), unit: draft.endBSizeUnit.trim() },
-    weight: { value: Number(draft.weight), unit: draft.forceUnit.trim() },
-    center_of_gravity: {
-      x: Number(draft.centerOfGravityX),
-      y: Number(draft.centerOfGravityY),
-      z: Number(draft.centerOfGravityZ),
-      unit: draft.centerOfGravityUnit.trim()
-    },
-    connection_end_a_reference: draft.connectionEndAReference.trim(),
-    connection_end_b_reference: draft.connectionEndBReference.trim(),
-    stiffness_behavior_reference: draft.stiffnessBehaviorReference.trim(),
-    rigid_component_source_reference: draft.geometrySourceReference.trim()
+function componentGeometry(draft:ComponentDraft) {
+  if (draft.kind === "bend") return {
+    radius:q(draft.bendRadius,draft.lengthUnit), angle:q(draft.bendAngle,draft.angleUnit),
+    flexibility_in_plane:q(draft.inPlane,"1"), flexibility_out_of_plane:q(draft.outOfPlane,"1"),
+    modifier_source:draft.bendSource,
   };
-}
-
-/** W-15: the optional `modifiers` (stiffness scale with its source) and
- * `mechanics_interface` (consumption mode) of a rigid-family draft. */
-function rigidInterfaces(draft: ComponentDraft): Record<string, unknown> {
-  if (draft.kind === "bend" || draft.kind === "tee" || draft.kind === "expansion_joint") return {};
-  const interfaces: Record<string, unknown> = {};
-  if (draft.rigidStiffnessScale.trim()) {
-    interfaces.modifiers = {
-      stiffness_scaling_user_value: { value: Number(draft.rigidStiffnessScale), unit: "none" },
-      source_reference: draft.rigidScaleSourceReference.trim()
-    };
-  }
-  if (draft.rigidSolverConsumption) {
-    interfaces.mechanics_interface = { solver_consumption: draft.rigidSolverConsumption };
-  }
-  return interfaces;
-}
-
-function componentSourceNote(kind: CreatableComponentKind): string {
-  if (kind === "bend") {
-    return "explicit user-entered bend node, realized pipe connectivity, radius, angle, and geometry source";
-  }
-  if (kind === "tee") {
-    return "explicit user-entered tee node, two-pipe connectivity, run/header sizes, connection angle/type, reinforcement reference, and geometry source";
-  }
-  if (kind === "expansion_joint") {
-    return "explicit user-entered objective connector (objective_connector 1.0.0): replaced span, frames, offsets, installed reference state, 6x6 work matrix, calibration, hardware, pressure model and provenance";
-  }
-  return `explicit user-entered ${kind} node, realized pipe connectivity, dimensions, weight, center of gravity (global X/Y/Z from the component's node), connection references, stiffness behavior, optional stiffness scale and solver consumption, and geometry source`;
-}
-
-function incidentPipes(model: PreviewModel, node: string) {
-  return model.pipe_segments.filter((pipe) => pipe.from === node || pipe.to === node);
-}
-
-function incidentPipe(model: PreviewModel, node: string, pipeRef: string): boolean {
-  return incidentPipes(model, node).some((pipe) => pipe.id === pipeRef.trim());
-}
-
-function nextComponentId(model: PreviewModel, queuedIntents: EditorOperationIntent[]): string {
-  const reserved = new Set(model.components.map((component) => component.id));
-  for (const intent of queuedIntents) {
-    if (intent.change.change_kind === "insert_component_symbol" && intent.change.field_path === "components") {
-      reserved.add(intent.target.ref);
-    }
-  }
-  for (let index = 1; index < 100000; index += 1) {
-    const candidate = `component:C-${index}`;
-    if (!reserved.has(candidate)) return candidate;
-  }
-  return "component:C-TBD";
+  if (draft.kind === "tee" || draft.kind === "branch") return {
+    branch_node:draft.branchNode, run_size:q(draft.branchRunSize,draft.lengthUnit),
+    header_size:q(draft.branchHeaderSize,draft.lengthUnit), connection_angle:q(draft.branchConnectionAngle,draft.angleUnit),
+    connection_type:draft.branchConnectionType,
+  };
+  return {
+    rigid_body_length:q(draft.rigidBodyLength,draft.lengthUnit),
+    end_a_size:q(draft.endASize,draft.endASizeUnit),
+    end_b_size:q(draft.endBSize,draft.endBSizeUnit),
+    component_weight:q(draft.weight,draft.forceUnit),
+    centre_of_gravity_x:q(draft.centerOfGravityX,draft.centerOfGravityUnit),
+    centre_of_gravity_y:q(draft.centerOfGravityY,draft.centerOfGravityUnit),
+    centre_of_gravity_z:q(draft.centerOfGravityZ,draft.centerOfGravityUnit),
+    stiffness_behaviour_reference:draft.stiffnessBehaviorReference,
+    ...(draft.rigidStiffnessScale.trim() ? {stiffness_scale:q(draft.rigidStiffnessScale,"1"),modifier_source:draft.rigidScaleSourceReference} : {}),
+    ...(draft.kind === "reducer" && draft.eccentricOffset ? components("eccentric_offset",draft.eccentricOffset,draft.offsetLengthUnit) : {}),
+  };
 }
 
 function positiveFinite(value: string): boolean {
-  return value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) > 0;
+  return finiteNumber(value) && Number(value) > 0;
 }
 
 function finiteNumber(value: string): boolean {
-  return value.trim() !== "" && Number.isFinite(Number(value));
+  try { numeric(value); return true; } catch { return false; }
 }
 
 function validUnit(value: string): boolean {
   const unit = value.trim();
   return Boolean(unit && unit !== "TBD");
-}
-
-function componentKindLabel(kind: CreatableComponentKind): string {
-  return kind.charAt(0).toUpperCase() + kind.slice(1);
-}
-
-function safeToken(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "unknown";
-}
-
-function shortEntityToken(value: string): string {
-  const parts = value.split(":");
-  return parts[parts.length - 1] || value;
 }

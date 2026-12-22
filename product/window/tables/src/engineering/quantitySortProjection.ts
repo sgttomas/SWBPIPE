@@ -19,10 +19,14 @@ export function entry(row: TableRow) {
   const pending = Object.entries(row.fields).flatMap(([field, cell]) => {
     if (!cell.entered?.source.pending) return [];
     const text = label(field) + " " + shown(cell.entered.value);
-    return [{field,text,origin:label(cell.entered.source.origin.kind)}];
+    const {origin} = cell.entered.source;
+    const credit = [label(origin.kind), origin.file, origin.version, origin.proposal].filter(Boolean).join(" · ");
+    return [{field,text,origin:credit}];
   });
-  const search = [name, row.id, label(row.kind), ...pending.map(item => item.text)].join(" ").toLowerCase();
-  return {row, name, search, pending};
+  const quantities = Object.entries(row.fields).flatMap(([field, {entered}]) =>
+    entered && !entered.source.pending && isQuantity(entered.value) ? [label(field) + " " + shown(entered.value)] : []);
+  const search = [name, row.id, label(row.kind), ...quantities, ...pending.map(item => item.text)].join(" ").toLowerCase();
+  return {row, name, search, pending, quantities};
 }
 
 export type Entry = ReturnType<typeof entry>;

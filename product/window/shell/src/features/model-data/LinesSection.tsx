@@ -1,96 +1,84 @@
-// Model tree: the Lines section. A line groups existing pipes
-// and is not read by the solve. The user creates a line from the selected
-// pipes, renames it, or removes it; each edit is a structured operation queued
-// for validation, diff review and apply.
-import { useState } from "react";
-import type { EntityRef, ModelLine } from "../../types";
-import { entityRefFromKey, type OrderedSelectionState } from "../workspace/selectionState";
-import { RECORD_FAMILIES, disabledBy, lineOfPipe, nextModelDataId, recordIntent, selectedPipeIds, useReseed } from "./modelDataIntents";
-import { useModelDataQueue, type ModelDataQueueProps } from "./useModelDataQueue";
+// The Lines section. Group existing elements, rename or remove a line.
+// Every commit names the native identity, never the label.
+import {useId, useState} from "react";
+import {rowName, type TableRow} from "@swbpipe/tables";
+import type {EntryProps, Entry} from "../entry/types.js";
+import {Commit, Current, Input, text} from "../entry/controls.js";
+import {EngineFeedback} from "../condition-sets/engineCheckedQueue.js";
+import {RECORD_FAMILIES, lineOfPipe, orderedElements, recordIntent} from "./modelDataIntents.js";
+import {useModelDataCheck} from "./useModelDataQueue.js";
+import {ModelDataAnnotations} from "./ModelDataAnnotations.js";
+import {RulePackModelReferences} from "./RulePackModelReferences.js";
 
-export function LinesSection(props: ModelDataQueueProps & { selectionState?: OrderedSelectionState; selection?: EntityRef }) {
-  const { model, selectionState, selection } = props;
-  const lines = model.lines ?? [];
-  const refs: EntityRef[] = selectionState
-    ? selectionState.orderedKeys.flatMap((key) => {
-        const ref = entityRefFromKey(key);
-        return ref ? [ref] : [];
-      })
-    : selection ? [selection] : [];
-  const pipes = selectedPipeIds(model, refs);
-  const lined = pipes.filter((pipe) => lineOfPipe(model, pipe));
-  const [label, setLabel] = useState("");
-  const { busy, error, notice, queue } = useModelDataQueue(props);
-  const family = RECORD_FAMILIES.line;
-
-  function create() {
-    const id = nextModelDataId(model, "line:L", props.queuedIntents);
-    const record: ModelLine = { id, pipe_refs: pipes, provenance: "user_entered" };
-    if (label.trim()) record.label = label.trim();
-    void queue((canonicalize) => recordIntent(canonicalize, family, "create", record)).then((queued) => {
-      if (queued) setLabel("");
-    });
-  }
+export function LinesSection(props: EntryProps) {
+  const {records, selected} = props;
+  const summary = useId();
+  const lines = records.filter(row => row.kind === "line");
+  const [elements,setElements] = useState("");
+  const user = selected && lineOfPipe(lines, selected.id);
+  const {busy,error,diagnostics,check} = useModelDataCheck(props);
 
   return (
     <section className="model-tree-lines" aria-label="Lines" data-testid="lines-section">
-      {/* Closed on first open, so the tree keeps its height; the summary is the name and the count. */}
-      <details className="model-tree-records-disclosure" data-testid="lines-disclosure">
-      <summary>Lines ({lines.length})</summary>
-      <p className="model-data-note">A line groups pipes; the solve does not read it.</p>
+      <h3>Lines and annotations</h3>
+      <div id={summary}>Line identities</div>
+      <output aria-labelledby={summary}>{lines.map(row => row.id).join(", ") || "None"}</output>
+      <p className="model-data-note">A line groups elements by identity. Renaming the line leaves those elements in place.</p>
       {lines.length === 0 ? <p data-testid="lines-empty">No lines in this model.</p> : (
         <ul className="model-data-list">
-          {lines.map((line) => <LineRow key={line.id} line={line} {...props} />)}
+          {lines.map(line => <LineRow key={line.id} line={line} />)}
         </ul>
       )}
       <div className="model-data-create">
-        <label>New line label
-          <input aria-label="New line label" data-testid="line-create-label" value={label} onChange={(event) => setLabel(event.target.value)} />
-        </label>
-        <button type="button" data-testid="line-create" {...disabledBy(busy, [pipes.length === 0, "Select one or more pipes to group."], [lined.length > 0, "A selected pipe already belongs to a line."])} onClick={create}>
-          Create line from selected pipes ({pipes.length})
-        </button>
-        {lined.length > 0 ? (
-          <p role="note" data-testid="line-create-conflict">
-            {lined.map((pipe) => `${pipe} belongs to ${lineOfPipe(model, pipe)?.id}`).join("; ")}; a pipe belongs to at most one line.
-          </p>
-        ) : null}
+        <Commit label="Create line" build={data => {
+          const values = {
+            elements: orderedElements(text(data, "elements")),
+            ...(data.get("label") && {name: text(data, "label")})
+          };
+          return recordIntent(RECORD_FAMILIES.line, "create", text(data, "id"), values, records.length);
+        }}>
+          <Input name="id" label="Line id" required/>
+          <Input name="label" label="New line label"/>
+          <label>Ordered elements
+            <input aria-label="Ordered elements" name="elements" required placeholder="Comma-separated identities"
+              value={elements} onChange={event => setElements(event.target.value)}/>
+          </label>
+          {selected?.kind === "pipe" && <button type="button"
+            onClick={() => setElements(elements ? elements + ", " + selected.id : selected.id)}>
+            Add selected pipe {selected.id}
+          </button>}
+          {user && <p role="note" data-testid="line-create-conflict">{selected?.id} belongs to {rowName(user)}.</p>}
+        </Commit>
       </div>
-      {error ? <p role="alert">{error}</p> : null}
-      {notice ? <p role="status">{notice}</p> : null}
-      </details>
+      <ModelDataAnnotations key={selected?.id} {...props}/>
+      <RulePackModelReferences {...props}/>
+      {props.offered.has("check_document") && <>
+        <button type="button" disabled={busy} onClick={() => void check()}>Check model records</button>
+        <EngineFeedback testId="model-data-findings" diagnostics={diagnostics ?? []} error={error}
+          notice={busy ? "Checking model records…" : diagnostics?.length === 0 ? "No record findings." : ""}/>
+      </>}
     </section>
   );
 }
 
-function LineRow(props: ModelDataQueueProps & { line: ModelLine }) {
-  const { line } = props;
-  const [name, setName] = useState(line.label ?? "");
-  useReseed(line, () => setName(line.label ?? ""));
-  const { busy, error, queue } = useModelDataQueue(props);
+function LineRow({line}: {line: TableRow}) {
   const family = RECORD_FAMILIES.line;
-  const renamed = (): ModelLine => {
-    const next: ModelLine = { ...line };
-    if (name.trim()) next.label = name.trim();
-    else delete next.label;
-    return next;
-  };
   return (
     <li data-testid={`line-row-${line.id}`}>
-      <strong>{line.label ?? line.id}</strong> <code>{line.id}</code>{" "}
-      <span data-testid={`line-pipes-${line.id}`}>{line.pipe_refs.length ? line.pipe_refs.join(", ") : "no pipes"}</span>
+      <strong>{rowName(line)}</strong> <code>{line.id}</code>
+      <Current row={line}/>
       <div className="model-data-actions">
-        <input aria-label={`Rename ${line.id}`} data-testid={`line-rename-input-${line.id}`} value={name} onChange={(event) => setName(event.target.value)} />
-        <button type="button" data-testid={`line-rename-${line.id}`} {...disabledBy(busy, [(name.trim() || undefined) === line.label, "Enter a different label to rename the line."])}
-          onClick={() => void queue((canonicalize) => recordIntent(canonicalize, family, "update", renamed(), line))}>
-          Rename
-        </button>
-        <button type="button" data-testid={`line-remove-${line.id}`} {...disabledBy(busy)}
-          onClick={() => void queue((canonicalize) => recordIntent(canonicalize, family, "delete", line, line))}>
-          Remove line
-        </button>
+        <Commit label={`Rename line ${line.id}`} build={data => {
+          const name = text(data, "name");
+          if (name === line.fields.name?.entered?.value) throw Error("Enter a different label to rename the line.");
+          return recordIntent(family, "update", line.id, {name});
+        }}>
+          <Input name="name" label={`Rename ${line.id}`} required/>
+        </Commit>
+        <Commit label={`Remove line ${line.id}`} build={() => recordIntent(family, "delete", line.id)}/>
       </div>
-      {error ? <p role="alert">{error}</p> : null}
     </li>
   );
 }
+
+export default {title: "Lines and annotations", content: LinesSection} satisfies Entry;

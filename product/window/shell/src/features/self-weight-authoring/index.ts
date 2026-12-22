@@ -1,1 +1,1 @@
-export { SelfWeightPlanPanel, selfWeightPlanBatch } from "./SelfWeightPlanPanel";
+export {default, SelfWeightPlanPanel, selfWeightPlanBatch, selfWeightProposedChanges} from "./SelfWeightPlanPanel.js";

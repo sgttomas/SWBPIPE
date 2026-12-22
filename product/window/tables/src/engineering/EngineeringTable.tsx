@@ -1,14 +1,58 @@
-import { memo, useLayoutEffect, useMemo, useState } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
 import { groupName, isLoad, label, sameRecord, type TableRow } from "./tableState.js";
-import { sortedGroups, type Entry } from "./quantitySortProjection.js";
+import { isQuantity, shown, sortedGroups, type Entry } from "./quantitySortProjection.js";
+import { fieldEdit, routes, type Route } from "./modelTableAdapter.js";
+import { FieldInput } from "./useEnumEditor.js";
 import { OverflowRail } from "./OverflowRail.js";
 
 type Props = {
   rows: readonly TableRow[];
   selected?: SelectionKey;
   onSelect: (item: SelectionKey) => void;
+  editor?: {
+    offered: Parameters<typeof routes>[0];
+    revision: number;
+    busy: boolean;
+    send: (command:string, args:string) => Promise<void>;
+  };
 };
+
+function Cell({editor,row,field,route,cancel}: {
+  editor:NonNullable<Props["editor"]>; row:TableRow; field:string; route:Route; cancel:()=>void;
+}) {
+  const [failure,setFailure] = useState("");
+  const id = useId();
+  const saved = row.fields[field].entered!;
+  async function submit(data:FormData) {
+    setFailure("");
+    try {
+      const args = fieldEdit(row,field,route,String(data.get("value")),String(data.get("unit") ?? ""));
+      await editor.send(route.command,args);
+      cancel();
+    } catch (reason) { setFailure(String(reason)); }
+  }
+  return <form className="record-edit" onSubmit={event=>{
+    event.preventDefault();
+    void submit(new window.FormData(event.currentTarget));
+  }} onKeyDown={event=>{
+    if (event.key === "Escape" && !editor.busy && !event.nativeEvent.isComposing) {
+      event.stopPropagation();
+      cancel();
+    }
+  }}>
+    <fieldset disabled={editor.busy}>
+      <legend>{row.id} · {label(field)}{saved.source.pending && " · Pending"}</legend>
+      <small><span id={id}>Stored cell</span> · <span aria-labelledby={id}>{shown(saved.value)}</span></small>
+      <FieldInput row={row} field={field} prefix="Cell "/>
+      {failure && <div role="alert">{failure}</div>}
+      <div className="record-tools">
+        <button type="submit" className="primary">Apply cell</button>
+        <button type="button" onClick={cancel}>Cancel cell</button>
+      </div>
+    </fieldset>
+  </form>;
+}
 
 const Option = memo(function Option({item, active, reachable, onSelect}: {
   item: Entry; active: boolean; reachable: boolean; onSelect: Props["onSelect"];
@@ -21,6 +65,7 @@ const Option = memo(function Option({item, active, reachable, onSelect}: {
     title={[name,id,origin].join(" · ")}>
     <span className="record-title">{name}</span><small>{origin}</small>
     {name !== id && <small className="record-id">{id}</small>}
+    {item.quantities.length > 0 && <small className="record-quantities">{item.quantities.join(" · ")}</small>}
     {source.pending && <span className="record-pending">Pending · Assistant record</span>}
     {pending.map(({field,text,origin}) => <span key={field} className="record-pending">
       <span>Pending · {text}</span><span>{origin}</span>
@@ -32,7 +77,7 @@ function matches(kind: string, filter: string) {
   return !filter || filter === kind || (filter === "loads" && isLoad(kind));
 }
 
-export function EngineeringTable({rows, selected, onSelect}: Props) {
+export function EngineeringTable({rows, selected, onSelect, editor}: Props) {
   const [kind, setKind] = useState("");
   const [filter, setFilter] = useState("");
   const groups = useMemo(() => sortedGroups(rows), [rows]);
@@ -45,6 +90,16 @@ export function EngineeringTable({rows, selected, onSelect}: Props) {
   }), [groups, kind, query]);
   const items = visible.flatMap(group => group.found);
   const current = items.find(item => sameRecord(item.row,selected));
+  const [edit,setEdit] = useState<{target:SelectionKey; field:string; revision:number}>();
+  const field = edit && sameRecord(edit.target,current?.row) && edit.revision === editor?.revision ? edit.field : "";
+  useLayoutEffect(() => {
+    if (!field && edit) setEdit(undefined);
+  }, [field,edit]);
+  const cells = editor && current ? [...routes(editor.offered,current.row.kind).fields].filter(([key]) => {
+    const value = current.row.fields[key]?.entered?.value;
+    return isQuantity(value) || (value !== undefined && ["number","name","tags"].includes(key));
+  }) : [];
+  const route = cells.find(([name])=>name===field)?.[1];
   const selection = JSON.stringify([selected?.kind, selected?.id]);
   useLayoutEffect(() => {
     if (selected && !current) {
@@ -73,12 +128,20 @@ export function EngineeringTable({rows, selected, onSelect}: Props) {
         onChange={event => setFilter(event.target.value)} onKeyDown={event => {
           if (event.key === "Enter" && items.length && !event.nativeEvent.isComposing) select(0);
         }}/>
+      {editor && current && cells.length > 0 && <select aria-label="Table field" value={field} disabled={editor.busy}
+        onChange={event=>setEdit({target:{kind:current.row.kind,id:current.row.id},field:event.target.value,revision:editor.revision})}>
+        <option value="">Edit cell…</option>
+        {cells.map(([key])=><option key={key} value={key}>{label(key)}</option>)}
+      </select>}
     </div>
     {items.length ? <OverflowRail active={current} select={select}>
       {visible.map(({key,found}) => <div key={key} role="group" aria-label={groupName(key)}>
         <div className="record-group">{groupName(key)} <span>{found.length}</span></div>
-        {found.map(item => <Option key={item.row.id} item={item} active={current === item}
-          reachable={(current ?? items[0]) === item} onSelect={onSelect}/>)}
+        {found.map(item => <Fragment key={item.row.id}>
+          <Option item={item} active={current === item} reachable={(current ?? items[0]) === item} onSelect={onSelect}/>
+          {editor && route && current === item && <Cell key={field} row={item.row} field={field} editor={editor}
+            route={route} cancel={()=>setEdit(undefined)}/>}
+        </Fragment>)}
       </div>)}
     </OverflowRail> : <p role="status">{rows.length ? "No matching records" : "No records yet"}</p>}
   </>;

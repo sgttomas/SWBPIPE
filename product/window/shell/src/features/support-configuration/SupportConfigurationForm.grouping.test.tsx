@@ -1,86 +1,52 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PreviewModel } from "../../types";
-import { changeFormControl } from "../../test-support/workspaceTestControls";
-import { SupportConfigurationForm } from "./SupportConfigurationForm";
+import { assert, test, screen, within, formTrial, tick, enter, input } from "./formTrial.js";
+import supports from "./SupportConfigurationForm.js";
 
-vi.mock("../../services/hashService", () => ({ canonicalJsonString: vi.fn(async (value: unknown) => JSON.stringify(value)) }));
-afterEach(cleanup);
-
-/** Invented model: every entity and value is synthetic test input. */
-function model(): PreviewModel {
-  return {
-    schema_version: "test", document_kind: "test", data_boundary: {},
-    project: { id: "project:test", name: "Invented", description: "Synthetic test data", units: {} },
-    analysis_status: { mechanics: "not_run", rule_check: "not_run", professional_acceptance: "not_run" },
-    nodes: [{ id: "node:a", label: "A", provenance: "invented", position: { x: 0, y: 0, z: 0 } }],
-    supports: [{ id: "support:a", label: "Invented hanger", node: "node:a", restraints: ["UY"], provenance: "invented" }],
-    materials: [], pipe_segments: [], components: [], diagnostics: [], load_cases: []
-  } as unknown as PreviewModel;
-}
-
-/** The named controls inside a container, in document (and so Tab) order. */
+/** The named controls inside a group, in document (and so Tab) order. */
 const controlNames = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll<HTMLElement>('input[aria-label], [role="combobox"][aria-label]')).map((control) => control.getAttribute("aria-label"));
+  Array.from(container.querySelectorAll<HTMLElement>('input[aria-label], select[aria-label], button[aria-label]')).map(control => control.getAttribute("aria-label"));
+const quantity = (name: string) => [name, name+" unit"];
 
-const quantity = (name: string) => [`${name} value`, `${name} unit`];
+test("groups the hanger's fields under titled runs, keeping their order and names", async () => {
+  await formTrial(supports,["create_support"]);
+  tick("Include hanger data");
+  const hanger = screen.getByRole("group",{name:"Hanger"});
+  assert.deepEqual(controlNames(within(hanger).getByRole("group",{name:"Loads"})),[
+    ...quantity("Hanger installed load"), ...quantity("Hanger cold load"), ...quantity("Hanger hot load"), ...quantity("Hanger constant load"),
+  ]);
+  assert.deepEqual(controlNames(within(hanger).getByRole("group",{name:"Travel"})),[
+    ...quantity("Hanger travel"), ...quantity("Hanger movement limit"),
+  ]);
+  assert.deepEqual(controlNames(within(hanger).getByRole("group",{name:"Sources and references"})),[
+    "Hanger hardware","Hanger source reference","Hanger load side review reference",
+  ]);
+  assert.equal(input("Hanger type").value,"");
+  assert.equal(input("Hanger travel unit").value,"");
+});
 
-describe("support configuration grouping", () => {
-  it("groups the hanger's fields under titled runs, keeping their order and names", () => {
-    render(<SupportConfigurationForm model={model()} selection={{ type: "support", id: "support:a" }} onQueueIntent={vi.fn()} />);
-    fireEvent.click(screen.getByLabelText("Include hanger data"));
-    const hanger = screen.getByRole("group", { name: "Hanger" });
-    expect(controlNames(hanger)).toEqual([
-      "Hanger type",
-      ...quantity("Hanger installed load"), ...quantity("Hanger cold load"), ...quantity("Hanger hot load"), ...quantity("Hanger constant load"),
-      ...quantity("Hanger travel range"), ...quantity("Hanger movement limit"),
-      "Hanger manufacturer reference", "Hanger source reference", "Hanger load side review reference", "Hanger mechanics consumption"
-    ]);
-    expect(controlNames(within(hanger).getByRole("group", { name: "Loads" }))).toEqual([
-      ...quantity("Hanger installed load"), ...quantity("Hanger cold load"), ...quantity("Hanger hot load"), ...quantity("Hanger constant load")
-    ]);
-    expect(controlNames(within(hanger).getByRole("group", { name: "Travel" }))).toEqual([
-      ...quantity("Hanger travel range"), ...quantity("Hanger movement limit")
-    ]);
-    expect(controlNames(within(hanger).getByRole("group", { name: "Sources and references" }))).toEqual([
-      "Hanger manufacturer reference", "Hanger source reference", "Hanger load side review reference", "Hanger mechanics consumption"
-    ]);
-    // Each quantity still states its expected dimension.
-    expect(within(hanger).getByRole("group", { name: "Hanger travel range" })).toHaveTextContent("Expected dimension: length.");
-    expect(within(hanger).getByRole("group", { name: "Hanger cold load" })).toHaveTextContent("Expected dimension: force.");
-  });
+test("groups nonlinear behavior's selections apart from its quantities", async () => {
+  await formTrial(supports,["create_support"]);
+  tick("Include nonlinear behavior");
+  const nonlinear = screen.getByRole("group",{name:"Nonlinear behavior"});
+  assert.deepEqual(controlNames(within(nonlinear).getByRole("group",{name:"Behavior and state"})),["Sense"]);
+  assert.deepEqual(controlNames(within(nonlinear).getByRole("group",{name:"Gap, friction and normal reaction"})),[
+    ...quantity("Gap"),...quantity("Friction coefficient"),...quantity("Normal reaction"),"Reaction source support",
+  ]);
+});
 
-  it("groups nonlinear behavior's selections apart from its quantities, keeping their order and names", () => {
-    render(<SupportConfigurationForm model={model()} selection={{ type: "support", id: "support:a" }} onQueueIntent={vi.fn()} />);
-    fireEvent.click(screen.getByLabelText("Include nonlinear behavior"));
-    const nonlinear = screen.getByRole("group", { name: "Nonlinear behavior" });
-    expect(controlNames(within(nonlinear).getByRole("group", { name: "Behavior and state" }))).toEqual([
-      "Nonlinear behavior", "Nonlinear DOF", "Initial state", "active when", "contact when", "closes when"
-    ]);
-    expect(controlNames(within(nonlinear).getByRole("group", { name: "Gap, friction and normal reaction" }))).toEqual([
-      ...quantity("gap"), ...quantity("friction coefficient"), ...quantity("normal reaction")
-    ]);
-    expect(within(nonlinear).getByLabelText("Derive normal reaction from a support")).toBeInTheDocument();
-  });
-
-  it("keeps the six restraints in one fieldset and queues the same payload through the grouped fields", async () => {
-    const queue = vi.fn();
-    render(<SupportConfigurationForm model={model()} selection={{ type: "support", id: "support:a" }} onQueueIntent={queue} />);
-    expect(controlNames(screen.getByRole("group", { name: "Restrained degrees of freedom" }))).toEqual(
-      ["UX", "UY", "UZ", "RX", "RY", "RZ"].map((dof) => `Restrain ${dof}`)
-    );
-    fireEvent.click(screen.getByLabelText("Include hanger data"));
-    changeFormControl(screen.getByLabelText("Hanger cold load value"), { target: { value: "12.5" } });
-    changeFormControl(screen.getByLabelText("Hanger cold load unit"), { target: { value: "kN" } });
-    changeFormControl(screen.getByLabelText("Hanger movement limit value"), { target: { value: "25" } });
-    changeFormControl(screen.getByLabelText("Hanger movement limit unit"), { target: { value: "mm" } });
-    changeFormControl(screen.getByLabelText("Hanger source reference"), { target: { value: "invented catalogue" } });
-    fireEvent.click(screen.getByText("Queue support configuration"));
-    await waitFor(() => expect(queue).toHaveBeenCalledOnce());
-    expect(JSON.parse(queue.mock.calls[0][0].change.after)).toEqual({
-      restraints: ["UY"],
-      provenance: "invented",
-      hanger: { cold_load: { value: 12.5, unit: "kN" }, movement_limit: { value: 25, unit: "mm" }, source_reference: "invented catalogue" }
-    });
+test("keeps the six restraints in one fieldset and sends only explicitly edited fields", async () => {
+  const {apply} = await formTrial(supports,["update_support"]);
+  enter("Support to edit","support:a");
+  assert.deepEqual(controlNames(screen.getByRole("group",{name:"Restrained degrees of freedom"})),
+    ["UX","UY","UZ","RX","RY","RZ"].map(dof => "Restrain "+dof));
+  tick("Include hanger data");
+  enter("Hanger cold load","12.5");
+  enter("Hanger cold load unit","kN");
+  enter("Hanger movement limit","25");
+  enter("Hanger movement limit unit","mm");
+  enter("Hanger source reference","invented catalogue");
+  const [change] = await apply("Apply support configuration");
+  assert.equal(change.operation,"update_support");
+  assert.deepEqual(change.arguments.values,{
+    cold_load:{value:12.5,unit:"kN"},movement_limit:{value:25,unit:"mm"},source_reference:"invented catalogue",
   });
 });

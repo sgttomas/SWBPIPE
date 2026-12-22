@@ -1,44 +1,59 @@
-import { useEffect, useState } from "react";
-import { clone, parseQuantities, QueueFeedback, QuantityField, record, requireText, setMember, TextField, useRichQueue, type DraftRecord, type RichFormProps } from "../rich-authoring/formSupport";
-import { isPressureV3 } from "./pressureContract";
-import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
+import { useState } from "react";
+import type { TableRow } from "@swbpipe/tables";
+import { Commit, Current, Input, quantity, text } from "../entry/controls.js";
+import type { EntryProps, Change } from "../entry/types.js";
+import { isPressureV3 } from "./pressureContract.js";
 
-export function JointPressureModelEditor(props: RichFormProps) {
-  const component = props.model.components.find(component => props.selection.type === "component" && component.id === props.selection.id);
-  const connector = record(record(component).objective_connector);
-  if (props.model.schema_version !== MODEL_SCHEMA_VERSION || !isPressureV3(props.model) || component?.kind !== "expansion_joint" || connector.version !== "1.0.0") return null;
-  return <details className="inspector-details" data-testid="joint-pressure-model-details">
+export function JointPressureModelEditor({project,records}: EntryProps) {
+  const [id,setId] = useState("");
+  const components = records.filter(row => row.kind === "expansion_joint");
+  const component = components.find(row => row.id === id);
+  if (!isPressureV3(project) || !components.length) return null;
+  return <details open className="inspector-details" data-testid="joint-pressure-model-details">
     <summary>Joint pressure model</summary>
-    <Editor key={component.id} {...props} componentId={component.id} pressureModel={connector.pressure_model} />
+    <label>Expansion joint
+      <select aria-label="Expansion joint" value={id} onChange={event => setId(event.target.value)}>
+        <option value="">Choose…</option>
+        {components.map(row => <option key={row.id}>{row.id}</option>)}
+      </select>
+    </label>
+    {component && <Editor key={component.id} component={component}/>}
   </details>;
 }
-function Editor(props: RichFormProps & { componentId: string; pressureModel: unknown }) {
-  const [draft, setDraft] = useState<DraftRecord>(() => clone(record(props.pressureModel)));
-  useEffect(() => setDraft(clone(record(props.pressureModel))), [props.pressureModel]);
-  const state = useRichQueue(props);
-  const update = (key: string, value: unknown) => setDraft(current => setMember(current, key, value));
-  async function submit() { try {
-    const kind = requireText(draft.kind, "Joint pressure model");
-    let after: DraftRecord = { kind };
-    if (kind === "constant_effective_area_reference_v1") {
-      const effectiveArea = record(parseQuantities(draft.effective_area));
-      if (typeof effectiveArea.value !== "number" || effectiveArea.value <= 0) throw new Error("Enter a positive joint effective area.");
-      const pressureBasis = requireText(draft.pressure_basis, "Joint pressure basis");
-      if (pressureBasis !== "internal_differential_zero_external_v1") throw new Error("Select the internal differential pressure basis.");
-      after = { kind, effective_area: effectiveArea, pressure_basis: pressureBasis, source_reference: requireText(draft.source_reference, "Joint area source reference") };
-    } else if (kind !== "unpressurized") throw new Error("Select a supported joint pressure model.");
-    await state.queue({ object_type: "Component", ref: props.componentId }, "set_field", "objective_connector.pressure_model", props.pressureModel, after, "Joint pressure model");
-  } catch (error) { state.setError(String(error)); } }
+
+const pressureFields = ["effective_area","thrust_basis","pressure_thrust_reference"];
+export function jointEdit(component:TableRow,kind:string,data:FormData):Change {
+  const values: Record<string,unknown> = {pressure_model:kind};
+  const remove:string[] = [];
+  if (kind === "constant_effective_area_reference_v1") {
+    values.effective_area = quantity(data,"effective_area");
+    if (!(Number(data.get("effective_area")) > 0)) throw Error("Enter a positive joint effective area.");
+    values.thrust_basis = text(data,"thrust_basis");
+    values.pressure_thrust_reference = text(data,"pressure_thrust_reference");
+  } else if (kind === "unpressurized") {
+    remove.push(...pressureFields.filter(key => component.fields[key]?.entered));
+  } else throw Error("Select a supported joint pressure model.");
+  return {operation:"set_field",arguments:{target:component.id,record:component.kind,values,...(remove.length ? {remove} : {})}};
+}
+
+function Editor({component}:{component:TableRow}) {
+  const [kind,setKind] = useState("");
   return <section aria-label="Joint pressure model"><h3>Joint pressure model</h3>
     <p>The effective area is explicit user data. Pressure magnitude comes from the case region that lists this connector.</p>
-    <fieldset disabled={state.busy}>
-      <TextField label="Joint pressure model kind" value={draft.kind} choices={["unpressurized", "constant_effective_area_reference_v1"]} onChange={value => update("kind", value)} />
-      {draft.kind === "constant_effective_area_reference_v1" && <>
-        <QuantityField label="Joint effective area" dimension="area" value={draft.effective_area} onChange={value => update("effective_area", value)} />
-        <TextField label="Joint pressure basis" value={draft.pressure_basis} choices={["internal_differential_zero_external_v1"]} onChange={value => update("pressure_basis", value)} />
-        <TextField label="Joint area source reference" value={draft.source_reference} onChange={value => update("source_reference", value)} />
+    <Current row={component} fields={["pressure_model",...pressureFields]}/>
+    <Commit label="Apply joint pressure model" build={data => jointEdit(component,kind,data)}>
+      <label>Joint pressure model kind
+        <select aria-label="Joint pressure model kind" value={kind} onChange={event => setKind(event.target.value)}>
+          <option value="">Choose…</option>
+          <option>unpressurized</option><option>constant_effective_area_reference_v1</option>
+        </select>
+      </label>
+      {kind === "unpressurized" && <p>This removes any stored effective area, thrust basis and area source.</p>}
+      {kind === "constant_effective_area_reference_v1" && <>
+        <Input name="effective_area" label="Joint effective area" units={["m^2","mm^2","in^2"]} required/>
+        <Input name="thrust_basis" label="Joint pressure basis" options={["internal_differential_zero_external_v1"]} required/>
+        <Input name="pressure_thrust_reference" label="Joint area source reference" required/>
       </>}
-      <button type="button" onClick={() => void submit()}>Queue joint pressure model</button>
-    </fieldset><QueueFeedback {...state} />
+    </Commit>
   </section>;
 }

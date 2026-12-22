@@ -1,10 +1,9 @@
 // B2 (DEL-07-02 Design `bulk-change.md`): the Bulk change panel. It previews the plan for the
-// current selection and queues it as one batch through the session's existing batch queue.
-import { useHandOver, NOT_QUEUED_SEE_REVIEW } from "../workspace/handOvers";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { OperationBatch } from "../../services/operationBatchService";
-import { canonicalJsonString } from "../../services/hashService";
-import type { EntityRef, PreviewModel } from "../../types";
+// current selection and applies it as one undoable change.
+import { useMemo, useState } from "react";
+import { Commit, Current, Input } from "../entry/controls.js";
+import type { Entry, EntryProps } from "../entry/types.js";
+import { TEMPERATURE, PRESSURE, DENSITY } from "../condition-sets/conditionSetIntents.js";
 import {
   BULK_CHANGE_LABELS,
   DOFS,
@@ -18,97 +17,70 @@ import {
   type BulkChangeRequest,
   type Dof,
   type ReasonEntry
-} from "./bulkChange";
-
-type Props = {
-  model: PreviewModel;
-  /** The ordered selection the change acts on. */
-  scope: readonly EntityRef[];
-  onQueueBatch: (batch: OperationBatch) => void | Promise<unknown>;
-  busy?: boolean;
-  /** Each new value moves focus to the panel ("Change selected…"). */
-  focusRequest?: number;
-  canonicalize?: (value: unknown) => Promise<string>;
-};
+} from "./bulkChange.js";
 
 const KINDS = Object.keys(BULK_CHANGE_LABELS) as BulkChangeKind[];
-/** The choice that clears each selected pipe's condition set (no id can contain a NUL). */
-const CLEAR_CONDITION_SET = "\u0000clear";
 
-export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focusRequest = 0, canonicalize = canonicalJsonString }: Props) {
-  const panel = useRef<HTMLElement>(null);
-  const [kind, setKind] = useState<BulkChangeKind>("support-kind");
+export function BulkChangePanel(props: EntryProps) {
+  const {records,selected,offered} = props;
+  const [ids,setIds] = useState<string[]>([]);
+  const scope = useMemo(() => ids.flatMap(id => records.filter(row => row.id === id)),[records,ids]);
+  function add(id:string) {
+    if (id && !ids.includes(id)) setIds([...ids,id]);
+  }
+  const [clear,setClear] = useState(false);
+  const [kind, setKind] = useState<BulkChangeKind | "">("");
   const [sectionId, setSectionId] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [fromFamily, setFromFamily] = useState("guide");
+  const [fromFamily, setFromFamily] = useState("");
+  const [sense,setSense] = useState("");
   const [toFamily, setToFamily] = useState("");
   const [restraintMode, setRestraintMode] = useState<"keep" | "enter">("enter");
   const [restraints, setRestraints] = useState<readonly Dof[]>([]);
-  const [removeFamily, setRemoveFamily] = useState("guide");
+  const [removeFamily, setRemoveFamily] = useState("");
   const [radius, setRadius] = useState("");
-  const [radiusUnit, setRadiusUnit] = useState(model.project.units.length ?? "");
+  const [radiusUnit, setRadiusUnit] = useState("");
   const [tag, setTag] = useState("");
   const [conditionSetId, setConditionSetId] = useState("");
-  const [queuing, setQueuing] = useState(false);
-  const [message, setMessage] = useState<{ tone: "status" | "alert"; text: string } | null>(null);
-  const sequence = useRef(0);
-  const latest = useRef({ model, scope });
-  latest.current = { model, scope };
-
-  useEffect(() => {
-    if (focusRequest > 0) panel.current?.focus();
-  }, [focusRequest]);
-
-  const request: BulkChangeRequest = useMemo(() => {
+  const request: BulkChangeRequest | undefined = useMemo(() => {
     switch (kind) {
+      case "": return undefined;
       case "section": return { kind, sectionId };
       case "material": return { kind, materialId };
-      case "support-kind": return { kind, fromFamily, toFamily, restraints: restraintMode === "keep" ? "keep" : restraints };
+      case "support-kind": return { kind, fromFamily, toFamily, sense, restraints: restraintMode === "keep" ? "keep" : restraints };
       case "support-remove": return { kind, family: removeFamily };
       case "bend-radius": return { kind, value: radius, unit: radiusUnit };
       case "tag": return { kind, tag };
-      case "condition-set": return conditionSetId === CLEAR_CONDITION_SET ? { kind, setId: "", clear: true } : { kind, setId: conditionSetId };
+      case "condition-set": return { kind, setId: conditionSetId, clear };
     }
-  }, [kind, sectionId, materialId, fromFamily, toFamily, restraintMode, restraints, removeFamily, radius, radiusUnit, tag, conditionSetId]);
-  const plan = useMemo(() => planBulkChange(model, scope, request), [model, scope, request]);
-  const blocked = scope.length === 0 ? "Select the entities to change first." : busy || queuing ? "Another operation is running." : planBlockedReason(plan);
-
-  const handOver = useHandOver();
-  async function queue() {
-    if (blocked) return;
-    const captured = { model, scope };
-    setQueuing(true);
-    setMessage(null);
-    // Rule 2 (`useHandOver`): from the press until the batch is in the review queue, or refused.
-    return handOver(async (attempt) => {
-      try {
-        const batch = await buildBulkChangeBatch(model, scope, request, canonicalize, `bulk-${kind}-${++sequence.current}`);
-        if (latest.current.model !== captured.model || latest.current.scope !== captured.scope) {
-          attempt.notQueued("The model or the selection changed. Review the preview and queue again.", (text) => setMessage({ tone: "alert", text }));
-          return;
-        }
-        // Repair d: refused only where the form cannot tell (its document replaced, or closed with the model changed).
-        const why = attempt.stands();
-        if (why) { attempt.notQueued(why, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }
-        // The sink's result is read: a refusal is never said as queued (its reason is beside the review queue).
-        const registered = await attempt.within(() => onQueueBatch(batch));
-        if (registered === false) { attempt.notQueued(NOT_QUEUED_SEE_REVIEW, (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` })); return; }
-        setMessage({ tone: "status", text: `${batch.operations.length} changes queued as one batch for review.` });
-      } catch (error) {
-        attempt.notQueued(error instanceof Error ? error.message : String(error), (text) => setMessage({ tone: "alert", text: `Nothing was queued: ${text}` }));
-      } finally {
-        setQueuing(false);
-      }
-    });
-  }
-
-  const familyOptions = [...SUPPORT_FAMILIES, ""].map((family) => <option key={family || "none"} value={family}>{familyLabel(family)}</option>);
+  }, [kind, sectionId, materialId, fromFamily, toFamily, sense, restraintMode, restraints, removeFamily, radius, radiusUnit, tag, conditionSetId, clear]);
+  const plan = useMemo(() => request ? planBulkChange(records,scope,request,offered) :
+    {requestError:"Choose a change.",affected:[],unchanged:[],refused:[],notMatched:[]}, [records, scope, request, offered]);
+  const blocked = scope.length === 0 ? "Select the entities to change first." : planBlockedReason(plan);
+  const familyOptions = [<option key="" value="">Choose a kind</option>,
+    ...SUPPORT_FAMILIES.map(family => <option key={family} value={family}>{familyLabel(family)}</option>)];
   return (
-    <section className="panel" id="bulk-change" ref={panel} tabIndex={-1} aria-label="Bulk change" data-testid="bulk-change">
-      <h3>Bulk change</h3>
-      <p data-testid="bulk-change-scope">Acts on the selection: {scope.length} selected {scope.length === 1 ? "entity" : "entities"}. Select a range in the tree or grid with Shift, or add with Ctrl or Cmd.</p>
+    <Commit label="Apply bulk change" build={data => {
+      if (!request) throw Error("Choose a change.");
+      return buildBulkChangeBatch(props,scope,request,data);
+    }}>
+      <label>Add target
+        <select aria-label="Add target" value="" onChange={event => add(event.target.value)}>
+          <option value="">Choose a record</option>
+          {records.filter(row => !ids.includes(row.id)).map(row => <option key={row.id}>{row.id}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={!selected || !records.some(row => row.id === selected.id)}
+        onClick={() => selected && add(selected.id)}>Add selected record</button>
+      {scope.map(row => <details key={row.id} open>
+        <summary>{row.kind} · {row.id}</summary>
+        <button type="button" onClick={() => setIds(ids.filter(id => id !== row.id))}>Remove {row.id} from selection</button>
+        <Current row={row}/>
+      </details>)}
+      <p data-testid="bulk-change-scope">{scope.length} selected {scope.length === 1 ? "entity" : "entities"}.</p>
       <label>Change
-        <select aria-label="Change" data-testid="bulk-change-kind" value={kind} onChange={(event) => { setKind(event.target.value as BulkChangeKind); setMessage(null); }}>
+        <select aria-label="Change" data-testid="bulk-change-kind" value={kind} onChange={(event) => { setKind(event.target.value as BulkChangeKind); }}>
+          <option value="">Choose a change</option>
           {KINDS.map((item) => <option key={item} value={item}>{BULK_CHANGE_LABELS[item]}</option>)}
         </select>
       </label>
@@ -116,7 +88,7 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
         <label>Shared section
           <select aria-label="Shared section" data-testid="bulk-change-section" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
             <option value="">Choose a section</option>
-            {(model.sections ?? []).filter((section) => section.section_type === "pipe").map((section) => <option key={section.id} value={section.id}>{section.name} ({section.id})</option>)}
+            {records.filter(row => row.kind === "section").map((section) => <option key={section.id} value={section.id}>{section.id}</option>)}
           </select>
         </label>
       ) : null}
@@ -124,7 +96,7 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
         <label>Material
           <select aria-label="Material" data-testid="bulk-change-material" value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
             <option value="">Choose a material</option>
-            {(model.materials ?? []).map((material) => <option key={material.id} value={material.id}>{material.id}</option>)}
+            {records.filter(row => row.kind === "material").map((material) => <option key={material.id} value={material.id}>{material.id}</option>)}
           </select>
         </label>
       ) : null}
@@ -140,10 +112,21 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
               {TARGET_SUPPORT_FAMILIES.map((family) => <option key={family} value={family}>{familyLabel(family)}</option>)}
             </select>
           </label>
+          {toFamily === "rest" && <label>Rest sense
+            <select aria-label="Rest sense" value={sense} onChange={event => setSense(event.target.value)}>
+              <option value="">Choose a sense</option>
+              {["positive","negative","both"].map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>}
           <fieldset>
             <legend>Restraints written</legend>
-            <label><input type="radio" name="bulk-change-restraints" data-testid="bulk-change-restraints-keep" checked={restraintMode === "keep"} onChange={() => setRestraintMode("keep")} /> Keep each support's restraints</label>
-            <label><input type="radio" name="bulk-change-restraints" data-testid="bulk-change-restraints-enter" checked={restraintMode === "enter"} onChange={() => setRestraintMode("enter")} /> Write these restraints</label>
+            <label>Restraint action
+              <select aria-label="Restraint action" value={restraintMode}
+                onChange={event => setRestraintMode(event.target.value === "keep" ? "keep" : "enter")}>
+                <option value="enter">Write these restraints</option>
+                <option value="keep">Keep each support’s restraints</option>
+              </select>
+            </label>
             {restraintMode === "enter" ? <p>Tick each restrained degree of freedom. None is filled in from the kind.</p> : null}
             {restraintMode === "enter" ? DOFS.map((dof) => (
               <label key={dof}><input type="checkbox" data-testid={`bulk-change-dof-${dof}`} checked={restraints.includes(dof)}
@@ -166,13 +149,22 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
         </fieldset>
       ) : null}
       {kind === "condition-set" ? (
-        <label>Condition set
+        <fieldset><label>Condition set
           <select aria-label="Condition set" data-testid="bulk-change-condition-set" value={conditionSetId} onChange={(event) => setConditionSetId(event.target.value)}>
             <option value="">Choose a condition set</option>
-            {(model.condition_sets ?? []).map((set) => <option key={set.id} value={set.id}>{set.label ? `${set.label} (${set.id})` : set.id}</option>)}
-            <option value={CLEAR_CONDITION_SET}>Clear the condition set</option>
+            {records.filter(row => row.kind === "condition").map((set) => <option key={set.id} value={set.id}>{set.id}</option>)}
+
           </select>
         </label>
+        <label><input type="checkbox" checked={clear} onChange={event => setClear(event.target.checked)}/> Remove matching assignments</label>
+        {!clear && <>
+          {plan.affected.map(({ref},index) => <Input key={ref.id} name={"assignment-"+index} label={"Assignment ID for "+ref.id} required/>)}
+          <Input name="temperature" units={TEMPERATURE}/>
+          <Input name="pressure" units={PRESSURE}/>
+          <Input name="contents_name"/>
+          <Input name="contents_density" units={DENSITY}/>
+        </>}
+        </fieldset>
       ) : null}
       {kind === "tag" ? (
         <label>Tag<input aria-label="Tag" data-testid="bulk-change-tag" value={tag} onChange={(event) => setTag(event.target.value)} /></label>
@@ -184,20 +176,15 @@ export function BulkChangePanel({ model, scope, onQueueBatch, busy = false, focu
         <table data-testid="bulk-change-affected">
           <caption>Affected entities</caption>
           <thead><tr><th scope="col">Entity</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
-          <tbody>{plan.affected.map((entry) => <tr key={`${entry.ref.type}:${entry.ref.id}`}><td>{entry.ref.id}</td><td>{entry.before}</td><td>{entry.after}</td></tr>)}</tbody>
+          <tbody>{plan.affected.map((entry) => <tr key={`${entry.ref.kind}:${entry.ref.id}`}><td>{entry.ref.id}</td><td>{entry.before}</td><td>{entry.after}</td></tr>)}</tbody>
         </table>
       ) : null}
       <ReasonList title="Refused" testId="bulk-change-refused" entries={plan.refused} />
       <ReasonList title="Unchanged" testId="bulk-change-unchanged" entries={plan.unchanged} />
       <ReasonList title="Not matched" testId="bulk-change-not-matched" entries={plan.notMatched} />
-      <button type="button" data-testid="bulk-change-queue" disabled={Boolean(blocked)} title={blocked ?? undefined}
-        aria-describedby={blocked ? "bulk-change-blocked" : undefined} onClick={() => void queue()}>
-        Queue as one batch
-      </button>
-      {blocked ? <p id="bulk-change-blocked" data-testid="bulk-change-blocked">{blocked}</p> : null}
-      {message ? <p role={message.tone} data-testid="bulk-change-message">{message.text}</p> : null}
-      <p>Validate and apply the batch in Batch review. It is applied whole or not at all, and one Undo reverts it.</p>
-    </section>
+      {blocked && <p id="bulk-change-blocked" data-testid="bulk-change-blocked">{blocked}</p>}
+      <p>One Undo reverts the entire change.</p>
+    </Commit>
   );
 }
 
@@ -206,7 +193,9 @@ function ReasonList({ title, testId, entries }: { title: string; testId: string;
   return (
     <details data-testid={testId} open={title === "Refused"}>
       <summary>{title}: {entries.length}</summary>
-      <ul>{entries.map((entry) => <li key={`${entry.ref.type}:${entry.ref.id}`}><code>{entry.ref.id}</code>: {entry.reason}</li>)}</ul>
+      <ul>{entries.map((entry) => <li key={`${entry.ref.kind}:${entry.ref.id}`}><code>{entry.ref.id}</code>: {entry.reason}</li>)}</ul>
     </details>
   );
 }
+
+export default {title:"Bulk change",content:BulkChangePanel} satisfies Entry;

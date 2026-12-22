@@ -1,7 +1,12 @@
-import type { PreviewModel } from "../../types";
-import type { OperationBatch } from "../../services/operationBatchService";
-import { makeRichIntent } from "../rich-authoring/formSupport";
-import { number, text } from "../geometry-tools/batchFormSupport";
+import { decimal, type TableRow } from "@swbpipe/tables";
+import type { Change } from "../entry/types.js";
+import { numeric } from "../entry/controls.js";
+
+function text(value:string, name:string) {
+  if (!value.trim()) throw Error("Enter " + name + ".");
+  return value.trim();
+}
+
 export const DOFS = ["UX", "UY", "UZ", "RX", "RY", "RZ"] as const;
 export type Dof = typeof DOFS[number];
 export type BoundaryAssociation = {
@@ -22,10 +27,10 @@ export function emptyBoundaryDraft(): BoundaryDraft {
 }
 export type BoundaryMember = {
   id: string; label: string; node: string; provenance: string; family: "anchor" | "spring";
-  restraints: Dof[]; stiffness?: { dof: Dof; value: { value: number; unit: string } };
+  restraints: Dof[]; stiffness?: { dof: Dof; value: { value: string; unit: string } };
   boundary_association: BoundaryAssociation;
 };
-export function boundaryMembers(model: PreviewModel, draft: BoundaryDraft): BoundaryMember[] {
+export function boundaryMembers(records: readonly TableRow[], draft: BoundaryDraft): BoundaryMember[] {
   const boundaryId = text(draft.boundaryId, "Boundary ID");
   const label = text(draft.label, "Boundary label");
   if (draft.kind !== "equipment" && draft.kind !== "equipment_nozzle") throw new Error("Choose a boundary kind.");
@@ -34,10 +39,12 @@ export function boundaryMembers(model: PreviewModel, draft: BoundaryDraft): Boun
     equipment_reference: text(draft.equipmentReference, "Equipment reference"), coordinate_system: "global" };
   if (draft.kind === "equipment_nozzle") association.nozzle_reference = text(draft.nozzleReference, "Nozzle reference");
   const node = text(draft.node, "Boundary node");
-  if (model.nodes.filter(n => n.id === node).length !== 1) throw new Error("Choose an existing unique boundary node.");
+  if (records.filter(n => n.kind === "node" && n.id === node).length !== 1) throw new Error("Choose an existing unique boundary node.");
   const provenance = text(draft.provenance, "Boundary provenance");
-  const supports = model.supports as Array<PreviewModel["supports"][number] & { boundary_association?: BoundaryAssociation }>;
-  if (supports.some(s => s.boundary_association?.boundary_id === boundaryId)) throw new Error("Boundary ID already exists. Inspect the actual members; appending to an existing group is unsupported.");
+  const supports = records.filter(row => row.kind === "support");
+  if (supports.some(s => s.id === boundaryId+":rigid" || s.id.startsWith(boundaryId+":spring:"))) {
+    throw Error("Boundary ID already exists. Inspect the remaining members before creating another boundary.");
+  }
   for (const dof of DOFS) if (!["free", "rigid", "spring"].includes(draft.dofs[dof].mode)) throw new Error(`Choose an explicit mode for ${dof}.`);
   const rigid = DOFS.filter(dof => draft.dofs[dof].mode === "rigid");
   const members: BoundaryMember[] = [];
@@ -46,23 +53,34 @@ export function boundaryMembers(model: PreviewModel, draft: BoundaryDraft): Boun
   for (const dof of DOFS) {
     const row = draft.dofs[dof];
     if (row.mode !== "spring") continue;
-    const value = number(row.value, `${dof} stiffness`);
-    if (value <= 0) throw new Error(`${dof} stiffness must be positive.`);
+    const value = decimal(row.value);
+    if (Number(value) <= 0) throw new Error(`${dof} stiffness must be positive.`);
     members.push({ id: `${boundaryId}:spring:${dof}`, label: `${label} / spring ${dof}`, node, provenance,
       family: "spring", restraints: [dof], stiffness: { dof, value: { value, unit: text(row.unit, `${dof} stiffness unit`) } }, boundary_association: association });
   }
   if (!members.length) throw new Error("All DOFs are free. Choose at least one rigid or spring DOF to create a boundary.");
-  if (members.some(m => supports.some(s => s.id === m.id))) throw new Error("A generated support ID already exists. Choose a new boundary ID.");
+  if (members.some(m => records.some(s => s.id === m.id))) throw new Error("A generated support ID already exists. Choose a new boundary ID.");
   return members;
 }
-export function buildBoundaryBatch(model: PreviewModel, draft: BoundaryDraft, id: string): OperationBatch {
-  const members = boundaryMembers(model, draft);
-  return { batch_id: id, operations: members.map((member, index) => {
-    const intent = makeRichIntent({ object_type: "Support", ref: member.id }, "create_support", "supports", "not_present", member, member.label);
-    intent.operation_id = `op:${id}:${index}`;
-    intent.change.change_id = `change:${id}:${index}`;
-    intent.source!.source_ref = "apps/desktop/src/features/boundary-authoring/BoundaryAuthoringPanel.tsx";
-    intent.rationale = `User-authored boundary at ${member.boundary_association.equipment_reference}${member.boundary_association.nozzle_reference ? ` / nozzle ${member.boundary_association.nozzle_reference}` : ""}; global ${member.family} DOFs ${member.restraints.join(",")}.`;
-    return intent;
-  }) };
+export function memberNotes(member: BoundaryMember) {
+  const association = member.boundary_association;
+  const nozzle = association.nozzle_reference ? " / nozzle " + association.nozzle_reference : "";
+  return [association.kind, association.equipment_reference + nozzle, association.coordinate_system,
+    member.provenance].join(" · ");
+}
+
+export function buildBoundaryBatch(records: readonly TableRow[], draft: BoundaryDraft): Change[] {
+  return boundaryMembers(records,draft).map((member,index) => {
+    const values: Record<string,unknown> = {
+      name: member.label, node: member.node, restraints: member.restraints,
+      family: member.family === "spring" ? "linear_spring" : "anchor", notes:memberNotes(member),
+    };
+    if (member.stiffness) {
+      const {dof,value:{value,unit}} = member.stiffness;
+      const linear = dof.startsWith("U");
+      if (linear) values.stiffness_axis = dof;
+      values[linear ? "spring_stiffness" : "rotational_stiffness"] = {value:numeric(value),unit};
+    }
+    return {operation:"create_support",arguments:{target:member.id,position:records.length+index,values}};
+  });
 }

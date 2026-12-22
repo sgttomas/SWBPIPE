@@ -1,9 +1,9 @@
 /* draft helpers for per-member and
  * per-case lists. Each returns a new draft for the person to review; nothing here
- * queues, applies or prefills a value the person did not enter. The draft is
- * still submitted whole, as one reviewed intent, through the existing editors. */
-import { clone } from "./loadStateAuthoring";
-import type { DraftRecord } from "../rich-authoring/formSupport";
+ * applies or prefills a value the person did not enter. The draft is
+ * still submitted whole, as one native edit, through the existing editors. */
+import { clone, type DraftRecord } from "./loadStateAuthoring.js";
+import { decimal } from "@swbpipe/tables";
 
 /** How a fill chooses its targets. */
 export type FillScope =
@@ -50,7 +50,7 @@ export function fillFromTemplate(list: readonly DraftRecord[], template: DraftRe
 /** Appends `{source_ref, factor}` for each of the case's primitives the list does not
  * already name, with the factor the person entered. */
 export function addEverySource(list: readonly DraftRecord[], primitives: readonly string[], factor: string): { rows: DraftRecord[]; added: string[] } {
-  if (factor.trim() === "" || !Number.isFinite(Number(factor))) throw new Error("Enter the factor for every primitive as a finite number.");
+  try { decimal(factor); } catch { throw Error("Enter the factor for every source as a finite number."); }
   const named = new Set(list.map(row => row.source_ref));
   const added = primitives.filter(id => !named.has(id));
   return { rows: [...list, ...added.map(source_ref => ({ source_ref, factor }))], added };

@@ -20,6 +20,22 @@ function branch(closed = false) {
   return {...app,sheet};
 }
 
+example("offset entry identifies pending coordinates of the measured and moving nodes by axis",async()=>{
+  const app=branch();
+  const source={author:"assistant",pending:true,origin:{kind:"entered_by_assistant"}};
+  const find=(id:string)=>app.sheet.document.records.find(row=>row.id===id)!;
+  for (const id of ["b","f","spare"]) find(id).fields.x={entered:{source,value:{value:2,unit:"m"}}};
+  render(<RunSheet {...app.props}/>);
+  await ready();
+  press("Inspect leg");
+  press("Change offset");
+  const mark=read("Offset X source")!;
+  assert.match(mark,/Pending · b · X 2 m/);
+  assert.match(mark,/f · X 2 m/);
+  assert.doesNotMatch(mark,/spare/);
+  assert.equal(read("Offset Y source"),"Current 1 m");
+});
+
 example("a signed offset moves the end and every connected branch once in one revision-bound edit",async()=>{
   const app = branch();
   render(<RunSheet {...app.props}/>);

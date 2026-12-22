@@ -1,0 +1,6 @@
+{
+  "id": "model-entry",
+  "title": "Model entry",
+  "example": "Choose Geometry tools to preview a reconnect, or Model settings to check the up axis and pipe weights.",
+  "entry": "ModelEntry.tsx"
+}

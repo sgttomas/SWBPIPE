@@ -1,12 +1,34 @@
-    // W-10, O6: an operation that requires preview (a reconnect, a bend
-    // insertion) is never applied without one; route it to batch review.
-    if (operationRequiresPreview(intent?.change?.change_kind)) {
-      const reconnect = intent.change.change_kind === "reconnect_pipe_run";
-      // Repair e (D F4): said after the queueing has returned, and as what it did: R9, on the row (outcomeWords.ts
-      // routedToBatchReview, which names batch review's panel as shown).
-      const queued = await handleQueueOperationBatch({ batch_id: `${reconnect ? "reconnect" : "preview"}-${intentKey(intent)}`, operations: [structuredClone(intent)] });
-      // A queued row's change is one the Review panel lists: its top keeps the line, in the row's words.
-      setOperationMessage(routedToBatchReview(intent.change.change_kind, queued));
-      return { kind: "routed", changeKind: intent.change.change_kind, queued };
-    }
-    if (binding.form === "commit" && batchRequiresPreview(batch)) return editorRefusal(`Nothing was applied. ${PREVIEW_REQUIRED_REASON(batch)}`);
+import type {Session} from "../../session.js";
+import type {Change} from "../entry/types.js";
+import {batchRequiresPreview, operationRequiresPreview, previewSatisfied, type CheckedChange, type Preview} from "./previewPredicate.js";
+
+export function needsPreview(batch: readonly Change[]) {
+  if (batch.length === 1) return operationRequiresPreview(batch[0].operation);
+  return batchRequiresPreview(batch);
+}
+
+export async function checkPreview(session: Session, revision: number, argumentsText: string): Promise<Preview> {
+  const response = await session.send("check_changes", argumentsText, {model:revision}) as {
+    model: number; step?: number; changes: CheckedChange[];
+  };
+  if (response.model !== revision || response.step !== undefined || session.snapshot().view?.revision !== revision) {
+    throw Error("The model changed. Preview again.");
+  }
+  const {changes} = JSON.parse(argumentsText) as {changes: Change[]};
+  if (!changes.length || response.changes.length !== changes.length || changes.some((intent,index) => {
+    const change = response.changes[index];
+    return change.operation !== intent.operation || change.target !== intent.arguments.target ||
+      !Array.isArray(change.records) || !change.records.length;
+  })) throw Error("The preview did not identify the requested changes.");
+  return {argumentsText, basisRevision:revision, changes:response.changes};
+}
+
+export async function commit(session: Session, revision: number, argumentsText: string, preview?: Preview) {
+  const {changes} = JSON.parse(argumentsText) as {changes: Change[]};
+  if (!changes.length) throw Error("Enter a change.");
+  if (session.snapshot().view?.revision !== revision) throw Error("The model changed. Review the current values.");
+  if (batchRequiresPreview(changes) && !previewSatisfied(preview, argumentsText, revision)) {
+    throw Error("Preview these exact changes on the current revision first.");
+  }
+  return session.send("apply_changes", argumentsText, {model:revision});
+}

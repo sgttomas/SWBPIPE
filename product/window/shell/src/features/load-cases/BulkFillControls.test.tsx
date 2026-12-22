@@ -1,9 +1,11 @@
 // Review findings N2 and N3 (PR #38) on the fill and copy controls. Invented ids.
+import "../../test/dom.js";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
-import type { DraftRecord } from "../rich-authoring/formSupport";
-import { CopyFromCase, TemplateFill } from "./BulkFillControls";
+import {afterEach,it,mock} from "node:test";
+import assert from "node:assert/strict";
+import type { DraftRecord } from "./loadStateAuthoring.js";
+import { CopyFromCase, TemplateFill } from "./BulkFillControls.js";
 
 afterEach(cleanup);
 const TARGETS = ["pipe:A", "pipe:B", "pipe:C"].map(value => ({ value, label: value }));
@@ -21,29 +23,29 @@ it("N3: a chosen template lapses when its row is removed, instead of becoming th
   render(<Harness initial={[{ pipe_ref: "pipe:A", t: "20" }, { pipe_ref: "pipe:B", t: "200" }]} />);
   fireEvent.change(screen.getByLabelText("Element state template"), { target: { value: "0" } });
   fireEvent.change(screen.getByLabelText("Element state fill targets"), { target: { value: "missing" } });
-  expect(screen.getByRole("button", { name: "Fill element states" })).toBeEnabled();
+  assert.equal((screen.getByRole("button", { name: "Fill element states" }) as HTMLButtonElement).disabled, false);
   fireEvent.click(screen.getByRole("button", { name: "Remove first row" }));
-  expect(screen.getByLabelText("Element state template")).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Fill element states" })).toBeDisabled();
-  expect(screen.getByText("The rows changed; choose the template row again.")).toBeTruthy();
+  assert.equal((screen.getByLabelText("Element state template") as HTMLSelectElement).value,"");
+  assert.equal((screen.getByRole("button", { name: "Fill element states" }) as HTMLButtonElement).disabled, true);
+  assert.ok(screen.getByText("The rows changed; choose the template row again."));
 });
 
 it("N2: a source case no longer offered cannot be copied from", () => {
-  const onCopy = vi.fn(() => "copied");
+  const onCopy = mock.fn(() => "copied");
   const { rerender } = render(<CopyFromCase what="pressure regions" cases={[{ value: "load:A", label: "A" }, { value: "load:B", label: "B" }]} onCopy={onCopy} />);
   fireEvent.change(screen.getByLabelText("Copy pressure regions from case"), { target: { value: "load:A" } });
   rerender(<CopyFromCase what="pressure regions" cases={[{ value: "load:B", label: "B" }]} onCopy={onCopy} />);
-  expect(screen.getByLabelText("Copy pressure regions from case")).toHaveValue("");
+  assert.equal((screen.getByLabelText("Copy pressure regions from case") as HTMLSelectElement).value,"");
   const button = screen.getByRole("button", { name: "Replace this draft's pressure regions with the copy" });
-  expect(button).toBeDisabled();
+  assert.equal((button as HTMLButtonElement).disabled, true);
   fireEvent.click(button);
-  expect(onCopy).not.toHaveBeenCalled();
+  assert.equal(onCopy.mock.callCount(),0);
 });
 
 it("a refused copy reports why and leaves the draft to the caller unchanged", () => {
-  const onCopy = vi.fn(() => { throw new Error("load:A has no pressure regions to copy."); });
+  const onCopy = mock.fn(() => { throw new Error("load:A has no pressure regions to copy."); });
   render(<CopyFromCase what="pressure regions" cases={[{ value: "load:A", label: "A" }]} onCopy={onCopy} />);
   fireEvent.change(screen.getByLabelText("Copy pressure regions from case"), { target: { value: "load:A" } });
   fireEvent.click(screen.getByRole("button", { name: "Replace this draft's pressure regions with the copy" }));
-  expect(screen.getByRole("status")).toHaveTextContent("load:A has no pressure regions to copy.");
+  assert.equal(screen.getByRole("status").textContent,"load:A has no pressure regions to copy.");
 });

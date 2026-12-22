@@ -1,10 +1,9 @@
 import type { ReactElement } from "react";
 import {
-  CONNECTOR_CONTRACT_NOTICE, connectorHardwareKinds, connectorPressureModels, CONNECTOR_REFERENCE_STATES,
+  CONNECTOR_CONTRACT_NOTICE, CONNECTOR_BASIS, CURRENT_CONNECTOR_HARDWARE_KINDS, CURRENT_CONNECTOR_PRESSURE_MODELS, CONNECTOR_REFERENCE_STATES,
   connectorCreationAvailable, emptyTieRodDraft, TIE_ROD_LAW, tieRodDrafts, type ConnectorDraft, type TieRodDraft
-} from "./componentIntent";
-import type { PreviewModel } from "../../types";
-import { MODEL_SCHEMA_VERSION } from "../../services/modelSchemaVersion";
+} from "./componentIntent.js";
+import type { TableRow } from "@swbpipe/tables";
 
 type TextInput = (props: { label: string; testId: string; value: string; onChange: (value: string) => void }) => ReactElement;
 
@@ -13,7 +12,7 @@ type TextInput = (props: { label: string; testId: string; value: string; onChang
  * picker; its end nodes are the connector's ends. Closed vocabularies are
  * offered as choices the user selects; nothing is preselected. */
 export function ConnectorDraftFields({ model, draft, prefix, TextInput, update }: {
-  model: PreviewModel;
+  model: TableRow;
   draft: ConnectorDraft;
   prefix: string;
   TextInput: TextInput;
@@ -37,6 +36,8 @@ export function ConnectorDraftFields({ model, draft, prefix, TextInput, update }
     <fieldset data-testid={`${prefix}-component-connector-fields`}>
       <legend>Objective connector (replaces the selected span)</legend>
       <p>Matrices are three rows of three numbers separated by semicolons; vectors are three numbers. The work matrix is the 21 upper-triangle coefficients in N*m, ordered tx, ty, tz, rx, ry, rz. No value is defaulted.</p>
+      <p>{CONNECTOR_BASIS}. The stiffness source, restraints and transform apply to both the calibration and the joint.</p>
+      {choice("Connector basis", "connectorBasis", "basis", [CONNECTOR_BASIS])}
       {text("Connector axes (global)", "connectorAxes", "axes")}
       {text("End i node axes (global)", "endINodeAxes", "end-i-axes")}
       {text("End j node axes (global)", "endJNodeAxes", "end-j-axes")}
@@ -54,11 +55,11 @@ export function ConnectorDraftFields({ model, draft, prefix, TextInput, update }
       {text("Translation scale unit", "translationScaleUnit", "translation-scale-unit")}
       {text("Work matrix upper triangle (N*m)", "workMatrixUpperTriangle", "work-matrix")}
       {text("Installed geometry (calibration)", "installedGeometry", "installed-geometry")}
-      {choice("Hardware", "hardwareKind", "hardware", connectorHardwareKinds(model))}
+      {choice("Hardware", "hardwareKind", "hardware", CURRENT_CONNECTOR_HARDWARE_KINDS)}
       {draft.hardwareKind === "explicit_axial_rods_v1" &&
         <TieRodTable draft={draft} prefix={prefix} TextInput={TextInput} update={update} />}
-      {choice("Pressure model", "pressureModel", "pressure-model", connectorPressureModels(model))}
-      {model.schema_version === MODEL_SCHEMA_VERSION && draft.pressureModel === "constant_effective_area_reference_v1" && <>
+      {choice("Pressure model", "pressureModel", "pressure-model", CURRENT_CONNECTOR_PRESSURE_MODELS)}
+      {draft.pressureModel === "constant_effective_area_reference_v1" && <>
         {text("Joint effective area", "effectiveArea", "effective-area")}
         {text("Joint effective area unit", "effectiveAreaUnit", "effective-area-unit")}
         {choice("Joint pressure basis", "pressureBasis", "pressure-basis", ["internal_differential_zero_external_v1"])}

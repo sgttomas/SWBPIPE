@@ -25,6 +25,7 @@
   gap: var(--space-3);
 }
 .model-browser .record-tools button { flex: 1; padding: 0 var(--space-3); }
+.model-browser .record-tools select { flex: 1.4; min-width: 88px; }
 .model-browser button:disabled { color: var(--text-disabled); }
 .model-browser .record-picker:not([hidden]) {
   display: flex;
@@ -37,6 +38,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: var(--space-3);
+}
+.model-browser .record-filter:has([aria-label="Table field"]) {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 .model-browser .record-list {
   overflow: auto;
@@ -71,6 +75,11 @@
   overflow: hidden;
 }
 .model-browser .record-id, .model-browser .record-pending { grid-column: 1 / -1; }
+.model-browser .record-quantities {
+  grid-column: 1 / -1;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
 .model-browser [data-record-id][aria-pressed=true] {
   background: var(--selection-band);
   box-shadow: inset var(--border-width-selectionBar) 0 var(--selection-bar);

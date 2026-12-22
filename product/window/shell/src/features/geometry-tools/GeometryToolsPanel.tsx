@@ -1,64 +1,72 @@
-import { useMemo, useState } from "react";
-import { TextField } from "../rich-authoring/formSupport";
-import { VirtualMultiTargetPicker, VirtualTargetPicker } from "../workspace/VirtualTargetPicker";
-import { VirtualList } from "../workspace/VirtualList";
-import { batchId, issue, useBatchQueue, type BatchFormProps } from "./batchFormSupport";
-import { DirectionEntry } from "./DirectionEntry";
-import { exactCoordinateText } from "./directionArithmetic";
-import { buildGeometryBatch, emptyGeometryDraft, emptyIdentity, geometryPayload, orphanCleanupNode, selectedGeometry, type GeometryDraft, type NewIdentity } from "./geometryDraft";
-export { buildGeometryBatch, geometryPayload } from "./geometryDraft";
-export type { GeometryDraft } from "./geometryDraft";
+import { useEffect, useMemo, useState } from "react";
+import type { Entry, EntryProps } from "../entry/types.js";
+import { Commit, Current } from "../entry/controls.js";
+import { TextField, field, issue } from "./batchFormSupport.js";
+import { DirectionEntry } from "./DirectionEntry.js";
+import { SplitIntoPartsPanel } from "./SplitIntoPartsPanel.js";
+import { reconnectOperationExample } from "./reconnectExample.js";
+import { engineConvert, exactCoordinateText, type Vec3 } from "./directionArithmetic.js";
+import { positionIn } from "./splitIntoParts.js";
+import { buildGeometryBatch, emptyGeometryDraft, emptyIdentity, geometryPayload, orphanCleanupNode, selectedGeometry, type GeometryDraft, type NewIdentity } from "./geometryDraft.js";
+export { buildGeometryBatch, geometryPayload } from "./geometryDraft.js";
+export type { GeometryDraft } from "./geometryDraft.js";
 
 function IdentityFields({ label, value, onChange }: { label: string; value: NewIdentity; onChange: (next: NewIdentity) => void }) {
   return <fieldset>
     <legend>{label}</legend>
     {(["id", "label", "provenance"] as const).map(key => <TextField
       key={key}
-      label={`${label} ${key === "id" ? "ID" : key}`}
+      label={`${label} ${key === "id" ? "ID" : key === "provenance" ? "label source note" : key}`}
       value={value[key]}
       onChange={next => onChange({ ...value, [key]: next })}
     />)}
   </fieldset>;
 }
-export function GeometryToolsPanel(props: BatchFormProps & { selectedPipeRefs?: readonly string[] }) {
+export function GeometryToolsPanel(props: EntryProps) {
+  const {records,selected,read} = props;
   const [draft, setDraft] = useState(emptyGeometryDraft);
-  const [focusedCopyKey, setFocusedCopyKey] = useState<string | null>(null);
-  const state = useBatchQueue(props, draft);
-  const invalid = useMemo(() => issue(() => geometryPayload(props.model, draft)), [draft, props.model]);
-  const pipeOptions = useMemo(() => props.model.pipe_segments.map((pipe) => ({
-    value: pipe.id,
-    label: pipe.label || pipe.id,
-    keywords: [pipe.from, pipe.to]
-  })), [props.model.pipe_segments]);
-  const nodeOptions = useMemo(() => props.model.nodes.map((node) => ({
-    value: node.id,
-    label: node.label || node.id
-  })), [props.model.nodes]);
+  const [equal, setEqual] = useState(false);
+  const [example, setExample] = useState("");
+  const invalid = useMemo(() => issue(() => geometryPayload(records, draft)), [draft, records]);
+  const pipes = useMemo(() => records.filter(row => row.kind === "pipe"), [records]);
+  const nodes = useMemo(() => records.filter(row => row.kind === "node"), [records]);
   const reconnectSource = draft.action === "reconnect" && draft.pipeRefs.length === 1
-    ? props.model.pipe_segments.find((pipe) => pipe.id === draft.pipeRefs[0]) : undefined;
-  const orphan = orphanCleanupNode(props.model, draft);
-  // B5: the end that stays is the start of the length-and-direction entry for the new point.
-  const fixedEndId = reconnectSource && (draft.reconnectEnd === "from" || draft.reconnectEnd === "to")
-    ? reconnectSource[draft.reconnectEnd === "to" ? "from" : "to"] : null;
-  const fixedEnd = fixedEndId ? props.model.nodes.find((node) => node.id === fixedEndId) : undefined;
-  const selectedNode = props.selection.type === "node" ? props.selection.id : "";
+    ? pipes.find(pipe => pipe.id === draft.pipeRefs[0]) : undefined;
+  const orphan = orphanCleanupNode(records, draft);
+  // The end that stays is the start of the length-and-direction entry for the new point.
+  const fixedEndId = reconnectSource && draft.reconnectEnd
+    ? field(reconnectSource,draft.reconnectEnd === "to" ? "from_node" : "to_node") : null;
+  const fixedEnd = nodes.find(node => node.id === fixedEndId);
+  const selectedNode = selected?.kind === "node" ? selected.id : "";
+  const convert = useMemo(() => engineConvert(read), [read]);
+  const [start,setStart] = useState<{id:string;unit:string;position:Vec3}>();
+  const [reason,setReason] = useState("");
+  useEffect(() => {
+    let live = true;
+    setStart(undefined);
+    setReason("");
+    const unit = draft.pointUnit;
+    if (fixedEnd && draft.toNewPoint && unit) {
+      positionIn(fixedEnd,unit,convert).then(position => {
+        if (live) setStart({id:fixedEnd.id,unit,position});
+      }, error => { if (live) setReason(String(error)); });
+    }
+    return () => { live = false; };
+  },[fixedEnd,draft.pointUnit,draft.toNewPoint,convert]);
   const copyRows = useMemo(() => [
     ...draft.copyNodes.map((value) => ({ kind: "copyNodes" as const, value })),
     ...draft.copyPipes.map((value) => ({ kind: "copyPipes" as const, value }))
   ], [draft.copyNodes, draft.copyPipes]);
-  const focusedCopyIndex = focusedCopyKey === null
-    ? null
-    : copyRows.findIndex((row) => `${row.kind}:${row.value.source_ref}` === focusedCopyKey);
   const set = <K extends keyof GeometryDraft>(key: K, value: GeometryDraft[K]) => setDraft(previous => ({ ...previous, [key]: value }));
   function selectPipes(refs: string[]) {
     // Populate source identities only. New IDs, labels and provenance stay blank.
     let selected: ReturnType<typeof selectedGeometry> = { nodes: [], pipe_segments: [] };
-    try { if (refs.length) selected = selectedGeometry(props.model, refs); }
+    try { if (refs.length) selected = selectedGeometry(records, refs); }
     catch { /* Retain selected IDs; the visible draft validation explains missing source records. */ }
     setDraft(previous => {
       const priorNodes = new Map(previous.copyNodes.map((row) => [row.source_ref, row]));
       const priorPipes = new Map(previous.copyPipes.map((row) => [row.source_ref, row]));
-      return { ...previous, pipeRefs: refs,
+      return { ...previous, pipeRefs: refs, deleteOrphan:false,
         copyNodes: selected.nodes.map(n => priorNodes.get(n.id) ?? { source_ref: n.id, ...emptyIdentity() }),
         copyPipes: selected.pipe_segments.map(p => priorPipes.get(p.id) ?? { source_ref: p.id, ...emptyIdentity() })
       };
@@ -66,54 +74,63 @@ export function GeometryToolsPanel(props: BatchFormProps & { selectedPipeRefs?: 
   }
   return <section id="geometry-tools" tabIndex={-1} aria-labelledby="geometry-tools-title">
     <h2 id="geometry-tools-title">Geometry tools</h2>
-    <p>Split a straight run or transform explicitly selected geometry. All changes enter one batch for validation, preview and separate application.</p>
-    <p>Split preserves endpoint nodal loads and supports but blocks components at either endpoint, pipe loads and wind exposure. Transforms block attached supports, components, loads, wind and unknown references. In-place transforms also block unselected incident pipes. Rotation and mirror require existing explicit local Y orientation. The engine reports exact blockers in the batch preview.</p>
-    <p>Reconnect moves one end of one pipe to another node; the other end stays and the pipe keeps its ID and data. It refuses a pipe that a component names, a pipe with a component other than a terminal marker at its fixed end or at the node it leaves or joins, a pressure-region member, a move onto a region's internal node, and any record it cannot carry across the geometry change; each refusal names its blocker. Parallel or coincident spans, a node left with no pipe, a model split and a junction without a branch component are warnings. A batch with a reconnect is applied only after a clean Validate on the current model.</p>
-    <fieldset disabled={state.preparing}>
-      <legend>Geometry draft</legend>
-      <TextField label="Geometry tool" value={draft.action} choices={["split", "translate", "rotate", "mirror", "reconnect"]} onChange={value => { state.cancel(); setDraft({ ...emptyGeometryDraft(), action: value as GeometryDraft["action"] }); }} />
+    <p>Split a straight run or transform explicitly selected geometry. Undo restores the entire change.</p>
+    <TextField label="Geometry tool" value={equal ? "equal parts" : draft.action}
+      choices={["split", "equal parts", "translate", "rotate", "mirror", "reconnect"]}
+      onChange={value => {
+        setEqual(value === "equal parts");
+        setDraft({ ...emptyGeometryDraft(), action: value === "equal parts" ? "" : value as GeometryDraft["action"] });
+      }}/>
+    {equal && <SplitIntoPartsPanel {...props}/>}
+    {draft.action && <Commit key={draft.action}
+      label={draft.action === "reconnect" ? "Reconnect pipe" : draft.action === "split" ? "Split pipe" : "Transform run"}
+      build={() => buildGeometryBatch(records,draft)}>
       <fieldset>
         <legend>Source pipe runs</legend>
-        <VirtualMultiTargetPicker
-          label="Source pipe runs"
-          onChange={(values) => selectPipes([...values])}
-          options={pipeOptions}
-          testId="geometry-source-pipes"
-          values={draft.pipeRefs}
-        />
-        <button
-          disabled={!props.selectedPipeRefs?.length}
-          title={props.selectedPipeRefs?.length ? "Freeze the current selected pipes into this geometry draft." : "Select one or more pipes first."}
-          onClick={() => selectPipes([...(props.selectedPipeRefs ?? [])])}
-          type="button"
-        >Use selected pipes</button>
-        <p>{draft.pipeRefs.length > 0
-          ? `Frozen source snapshot: ${draft.pipeRefs.length} pipe${draft.pipeRefs.length === 1 ? "" : "s"}.`
-          : "Select one or more pipes, then freeze them into this draft."}</p>
+        {draft.action === "split" || draft.action === "reconnect"
+          ? <TextField label="Source pipe run" choices={pipes.map(row => row.id)} value={draft.pipeRefs[0] ?? ""}
+              onChange={id => selectPipes(id ? [id] : [])}/>
+          : <>
+            <TextField label="Add source pipe" value=""
+              choices={pipes.map(pipe => pipe.id).filter(id => !draft.pipeRefs.includes(id))}
+              onChange={id => id && selectPipes([...draft.pipeRefs,id])}/>
+            {draft.pipeRefs.map(id => <button key={id} type="button"
+              onClick={() => selectPipes(draft.pipeRefs.filter(other => other !== id))}>Remove {id} from run</button>)}
+          </>}
+        <button disabled={selected?.kind !== "pipe"} type="button"
+          onClick={() => selected && selectPipes([selected.id])}>Use selected pipe</button>
+        {draft.pipeRefs.map(id => <Current key={id} row={pipes.find(pipe => pipe.id === id)}/>)}
       </fieldset>
       {draft.action === "reconnect" ? <>
         <p data-testid="reconnect-current-ends">{reconnectSource
-          ? `Current ends of ${reconnectSource.id}: from ${reconnectSource.from}, to ${reconnectSource.to}.`
+          ? `Current ends of ${reconnectSource.id}: from ${field(reconnectSource,"from_node")}, to ${field(reconnectSource,"to_node")}.`
           : "Select exactly one source pipe."}</p>
+        <p>The pipe keeps its ID. Preview the checked change before reconnecting.</p>
+        <button type="button" onClick={() => void reconnectOperationExample(props).then(setExample)}>Find a reconnect example</button>
+        {example && <p>{example}</p>}
         <TextField label="Reconnect end" value={draft.reconnectEnd} choices={["from", "to"]} onChange={value => setDraft(previous => ({ ...previous, reconnectEnd: value as GeometryDraft["reconnectEnd"], deleteOrphan: false }))} />
-        <label><input type="checkbox" checked={draft.toNewPoint} onChange={event => set("toNewPoint", event.target.checked)} /> To a new point</label>
+        <button type="button" aria-pressed={draft.toNewPoint}
+          onClick={() => set("toNewPoint",!draft.toNewPoint)}>To a new point</button>
         {draft.toNewPoint ? <>
           <IdentityFields label="New node" value={draft.newNode} onChange={value => set("newNode", value)} />
           <fieldset>
-            <legend>New point (project length unit {props.model.project.units.length})</legend>
+            <legend>New point</legend>
+            <TextField label="New point unit" value={draft.pointUnit} choices={["m","mm","in","ft"]}
+              onChange={unit => set("pointUnit",unit)}/>
             {(["x", "y", "z"] as const).map(key => <TextField key={key} label={`New point ${key.toUpperCase()}`}
               value={draft.newPoint[key]} onChange={value => set("newPoint", { ...draft.newPoint, [key]: value })} />)}
           </fieldset>
           <DirectionEntry
             context="Reconnect point"
-            projectLengthUnit={props.model.project.units.length}
-            start={fixedEnd ? { id: fixedEnd.id, position: fixedEnd.position } : null}
-            startReason="Choose the source pipe and which end moves; the end that stays is the start."
+            projectLengthUnit={draft.pointUnit} convert={convert}
+            start={start && start.id === fixedEnd?.id && start.unit === draft.pointUnit ? start : null}
+            startReason={reason || (fixedEnd ? "Choose a new point unit." : "Choose the source pipe and which end moves. The end that stays is the start.")}
             onUse={(position) => set("newPoint", { x: exactCoordinateText(position.x), y: exactCoordinateText(position.y), z: exactCoordinateText(position.z) })}
           />
         </> : <fieldset>
           <legend>Target node</legend>
-          <VirtualTargetPicker label="Target node" options={nodeOptions} value={draft.targetNode} onChange={value => set("targetNode", value)} testId="reconnect-target-node" />
+          <TextField label="Target node" choices={nodes.map(node => node.id)} value={draft.targetNode} onChange={value => set("targetNode", value)}/>
+          <Current row={nodes.find(node => node.id === draft.targetNode)}/>
           <button
             type="button"
             disabled={!selectedNode}
@@ -126,10 +143,12 @@ export function GeometryToolsPanel(props: BatchFormProps & { selectedPipeRefs?: 
           {(["x", "y", "z"] as const).map(key => <TextField key={key} label={`Y reference ${key.toUpperCase()}`}
             value={draft.yReference[key]} onChange={value => set("yReference", { ...draft.yReference, [key]: value })} />)}
         </fieldset>
-        {orphan ? <label><input type="checkbox" checked={draft.deleteOrphan} onChange={event => set("deleteOrphan", event.target.checked)} /> Also delete node {orphan}</label> : null}
+        {orphan ? <button type="button" aria-pressed={draft.deleteOrphan}
+          onClick={() => set("deleteOrphan",!draft.deleteOrphan)}>Also delete node {orphan}</button> : null}
+        {orphan && draft.deleteOrphan && <p>Node {orphan} will be removed in this change.</p>}
       </> : draft.action === "split" ? <>
         <TextField label="Split fraction" value={draft.fraction} onChange={value => set("fraction", value)} />
-        <p>Fraction measured from the source start node; original pipe ID remains on the first half. Coordinates use entered project length units.</p>
+        <p>Fraction measured from the source start node; original pipe ID remains on the first half. The new node uses the start node’s units.</p>
         <IdentityFields label="New node" value={draft.newNode} onChange={value => set("newNode", value)} />
         <IdentityFields label="New pipe" value={draft.newPipe} onChange={value => set("newPipe", value)} />
       </> : draft.action && <>
@@ -151,32 +170,18 @@ export function GeometryToolsPanel(props: BatchFormProps & { selectedPipeRefs?: 
           <TextField label="Rotation angle unit" value={draft.angle.unit} onChange={unit => set("angle", { ...draft.angle, unit })} />
         </>}
         {draft.mode === "copy" && copyRows.length > 0 ? <section aria-label="Copied entity identities">
-          <p>{copyRows.length} copied entity identities. Edit only the focused virtual row.</p>
-          <VirtualList
-            height={360}
-            itemKey={(row) => `${row.kind}:${row.value.source_ref}`}
-            items={copyRows}
-            pinIndex={focusedCopyIndex === -1 ? null : focusedCopyIndex}
-            renderItem={(row) => <div
-              onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedCopyKey(null); }}
-              onFocusCapture={() => setFocusedCopyKey(`${row.kind}:${row.value.source_ref}`)}
-            ><IdentityFields
-              label={`${row.kind === "copyNodes" ? "Copied node" : "Copied pipe"} ${row.value.source_ref}`}
-              value={row.value}
-              onChange={(value) => set(row.kind, draft[row.kind].map((old) => old.source_ref === row.value.source_ref ? { ...value, source_ref: old.source_ref } : old))}
-            /></div>}
-            rowHeight={180}
-            testId="geometry-copy-identities"
-          />
+          {copyRows.map(row => <IdentityFields key={row.value.source_ref}
+            label={`${row.kind === "copyNodes" ? "Copied node" : "Copied pipe"} ${row.value.source_ref}`}
+            value={row.value}
+            onChange={value => set(row.kind, draft[row.kind].map(old =>
+              old.source_ref === row.value.source_ref ? { ...value, source_ref:old.source_ref } : old))}
+          />)}
         </section> : null}
       </>}
-    </fieldset>
-    {invalid && <p id="geometry-draft-reason" role="status">{invalid}</p>}
-    <button type="button" disabled={state.preparing || Boolean(invalid)} aria-describedby={invalid ? "geometry-draft-reason" : undefined}
-      onClick={() => void state.queue(() => buildGeometryBatch(props.model, draft, batchId("geometry")))}>
-      Queue geometry batch
-    </button>
-    <button type="button" onClick={() => { state.cancel("Geometry draft cleared. No model changes applied."); setDraft(emptyGeometryDraft()); }}>Clear / cancel geometry draft</button>
-    {state.feedback && <p role="status">{state.feedback}</p>}
+      {invalid && <p id="geometry-draft-reason" role="status">{invalid}</p>}
+      <button type="button" onClick={() => setDraft(emptyGeometryDraft())}>Clear geometry draft</button>
+    </Commit>}
   </section>;
 }
+
+export default {title:"Geometry tools",content:GeometryToolsPanel} satisfies Entry;

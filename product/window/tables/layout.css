@@ -81,6 +81,16 @@
   overflow: hidden;
 }
 .run-grid td.numeric { text-align: end; }
+.layout-pending {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  background: var(--proposal-band);
+  color: var(--proposal-new);
+  font-size: var(--type-size-chip);
+  padding-inline: var(--space-2);
+  cursor: help;
+}
+.layout-pending::after { content: "Pending"; }
 .run-grid tbody tr { cursor: pointer; }
 .run-grid tbody tr:nth-child(even) { background: var(--surface-rowAlt); }
 .run-grid tbody tr:hover { background: var(--hover-wash); }
