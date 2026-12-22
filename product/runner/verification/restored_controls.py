@@ -62,6 +62,7 @@ def intact_law(request, original, mode, env):
         require(not reference["weak_states"], key + " unexpected state alternatives")
         state = check.unique(reference["strict_states"], key)
         observed = check.Output(env, key, False)
+        check.check_guide_normal(name, observed)
         values = []
         for node, bounds in state["displacements"].items():
             for dof, bound in zip(check.DOFS, bounds, strict=True):
