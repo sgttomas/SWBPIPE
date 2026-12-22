@@ -84,7 +84,7 @@ def independent_path(path, token, files, origins, excluded):
 
 def inspection(path, line, token, panel):
     if token == "index.ts":
-        # The checkers name package roots, test inputs and the suffix used to resolve modules.
+        # Why: The same filename identifies package roots and the module lookup suffix in these checks.
         return (path.startswith("product/checks/") and path.endswith((".py", ".md"))
                 or path == "product/app/swbpipe-checks.json"
                 or path == "product/window/shell/test/entry_history.py"
@@ -125,7 +125,7 @@ def exclusions(root, head, sources, panel, excluded, earlier, files, traces):
 
     hits = name_sites(root, head, names)
     matched = {path: files[path][2] for path, _, _ in hits}
-    # Rust already had these names independently. Require the actual line in the corresponding original file.
+    # Why: Rust already used these names independently in the original result reader.
     originals = {}
     for path in matched:
         old = path.replace("product/crates/results/", "core/reporting/result_export/", 1)
