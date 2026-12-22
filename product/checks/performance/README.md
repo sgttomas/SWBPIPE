@@ -40,6 +40,21 @@ to whole milliseconds) and one byte (the physical footprint counter).
 Report the separate service-inclusive peak too. A refusal, missing worker,
 failed case, wrong model or incomplete observation is a failed run.
 
+To check existing screen recording access from the same macOS account and
+launch context as the trial, run the following command.
+
+```sh
+node product/checks/performance/capture.mjs --preflight
+```
+
+This compiles the capture helper in temporary storage, runs its
+`--preflight` mode and removes the build. The helper only calls
+`CGPreflightScreenCaptureAccess`. It requests no permission, enumerates no
+windows and captures no images. Read the boolean `screenCaptureAccess` in
+the JSON output. A successful query can return `false`. An existing build of
+the same helper can be queried directly with `capture-window --preflight`.
+The probe checks access again in its own process.
+
 Only at the agreed phase-3 trial on the 16 GB M3 MacBook Air, with window
 recording access already granted, run the following command.
 
@@ -53,7 +68,10 @@ colour key for the fresh job. It checks the other cases and quantities after
 the timed work. Each run compares the solved quantity inventory to the
 applicable kinds and exclusions for all three cases. The full audit checks
 every published ordinal in stored and SI projections against the drawing
-arrays. It selects each unit, component, axis, section and station separately,
+arrays. The unit symbols, dimensions and families must match each declaration.
+The drawing must show the dimension of each reading. Where a quantity mixes
+dimensions, the driver selects each dimension before its unit and component.
+It also checks each axis, section and station separately,
 including aggregate choices where available. The case witnesses record the
 displayed source, value and state. Model inputs with no case use the native
 page filtered by the unstated basis, and keep the bend member location.
