@@ -59,3 +59,20 @@ def test_classification_requires_the_recorded_selection_and_the_right_attempt(tm
         {"numerical": True, "attempts": 1, "target_minutes": 60, "median_active_minutes": 5}]
     (tmp_path / "run.json").write_text(json.dumps(dict(RUN, conclusion="failure")))
     assert timing.report([tmp_path])["medians"] == []
+
+
+def test_only_the_second_mac_waits_for_selection():
+    sample = jobs(300)
+    planner = dict(sample[2], name="Workspace selection")
+    cases = dict(sample[1], name="Case solving and window tests")
+    result = timing.measure(RUN, [*sample, planner, cases], YES)
+    assert result["active"] == 345 and result["wait"] == 80
+    assert result["job_seconds"] == 345 + 45 + 285
+    skipped = dict(cases, started_at=None, completed_at=None, conclusion="skipped")
+    result = timing.measure(RUN, [*sample, planner, skipped], NO)
+    assert result["active"] == 300 and result["job_seconds"] == 390
+    for lone in (planner, cases):
+        with pytest.raises(KeyError):
+            timing.measure(RUN, [*sample, lone], YES)
+    with pytest.raises((TypeError, ValueError)):
+        timing.measure(RUN, [*sample, planner, dict(cases, completed_at=None)], YES)

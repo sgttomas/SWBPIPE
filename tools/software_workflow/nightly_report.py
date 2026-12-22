@@ -47,7 +47,8 @@ WATCHED = {"governance-harness.yml": "governance-harness", "nightly-full-ci.yml"
 RUN_KINDS = {"nightly-full-ci": "Full run of main", "governance-harness": "harness on main",
              "main-watch": "main-watch on main"}
 # Every job of nightly-full-ci.yml the verdict requires to have succeeded.
-FULL_RUN_JOBS = frozenset({"safety", "workspace", "repository-regressions", "declarations", "native-build", "numerical"})
+FULL_RUN_JOBS = frozenset({"safety", "workspace", "workspace-plan", "workspace-cases", "repository-regressions",
+                           "declarations", "native-build", "numerical"})
 # GitHub lets a run be re-run up to 30 days after it began, so an attempt can complete that long after its run
 # was created; the window covers that.
 WINDOW = timedelta(days=30)
@@ -356,7 +357,7 @@ def interruption(attempt, jobs, investigate):
     aggregate = ("Require every job of the full run to have passed" if full else
                  "Require every job of the route to have run and passed")
     skipped = []
-    route_stopped = documents = aggregate_failed = False
+    route_stopped = documents = single = plan_stopped = aggregate_failed = False
     for job in jobs:
         steps = job.get("steps", [])
         if (job.get("status") != "completed" or not isinstance(steps, list)
@@ -365,6 +366,11 @@ def interruption(attempt, jobs, investigate):
         result = job.get("conclusion")
         if result == "skipped":
             skipped.append(job.get("name"))
+        if not full and job.get("name") == "Workspace selection":
+            plan_stopped = result in STOPPED
+            single = result == "success" and any(
+                step.get("name") == "Confirm single Mac selection" and step.get("conclusion") == "success"
+                for step in steps)
         if not full and job.get("name") == "Route and document checks":
             route_stopped = result in STOPPED
             documents = result == "success" and any(
@@ -381,9 +387,13 @@ def interruption(attempt, jobs, investigate):
                 step.get("conclusion") not in PASSED | STOPPED for step in steps):
             return None
         incomplete |= result in STOPPED
-    # Why: All checks depend on route selection. Only the document route skips the workspace.
-    if skipped and not route_stopped and not (documents and skipped == ["Product workspace"]):
-        return None
+    if skipped and not route_stopped:
+        # Why: Older document runs have only the original workspace job.
+        allowed = {"Product workspace", "Workspace selection", "Case solving and window tests"} if documents else set()
+        if single or plan_stopped:
+            allowed.add("Case solving and window tests")
+        if not set(skipped) <= allowed or len(skipped) != len(set(skipped)):
+            return None
     if not incomplete:
         return None
     if not run_stopped and not (attempt["conclusion"] == "failure" and aggregate_failed):
@@ -496,10 +506,11 @@ def reconcile(repository: str, now: datetime, server: str = "https://github.com"
 
 def verdict() -> int:
     if __package__:
-        from . import reader_outputs
+        from . import reader_outputs, workspace_outputs
         from .numerical_outputs import consistent, unique
     else:
         import reader_outputs
+        import workspace_outputs
         from numerical_outputs import consistent, unique
 
     try:
@@ -511,6 +522,8 @@ def verdict() -> int:
         failed, summary = True, "missing or mismatched numerical observations"
     if not failed and not reader_outputs.matched(needs["repository-regressions"], needs["declarations"], needs["numerical"]):
         failed, summary = True, "missing or mismatched reader jobs"
+    if not failed and not workspace_outputs.matched(needs, os.environ):
+        failed, summary = True, "missing or mismatched workspace commands"
     print(("The full run did not pass: " if failed else "The full run passed: ") + summary + ".")
     return 1 if failed else 0
 

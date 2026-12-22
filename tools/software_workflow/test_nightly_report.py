@@ -45,7 +45,12 @@ def test_every_job_of_the_full_run_is_required_to_have_succeeded():
 
 
 def test_the_verdict_step_fails_the_run_unless_it_passed(monkeypatch):
+    from test_hosted_ci_workflows import ATTEMPT, add_workspace
+
     complete = needs()
+    for key, value in ATTEMPT.items():
+        monkeypatch.setenv(key, value)
+    add_workspace(complete, "schedule")
     complete["repository-regressions"]["outputs"] = {"checks": f"checks:{A}:{B}:{A}:selected:" + "e" * 64}
     complete["declarations"]["outputs"] = {
         part: f"{part}:{A}:{B}:{A}:selected:" + "e" * 64 for part in ("native", "reference", "window", "panels")
@@ -449,6 +454,9 @@ def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, mon
     aggregate = jobs["harness"]["steps"][-1]["run"]
 
     def verdict(before, selected=True):
+        from test_hosted_ci_workflows import ATTEMPT, add_workspace
+
+        add_workspace(results, "push", base=before, head=head)
         record = f"{before}:{head}:{before}:selected:" + "e" * 64
         results["readers"]["outputs"] = {"checks": "checks:" + record}
         results["declarations"]["outputs"] = {
@@ -459,7 +467,7 @@ def test_failing_check_on_first_commit_of_push_reaches_main_report(tmp_path, mon
             for kind in ("clean", "worker") for side, value in (("base", "c" * 64), ("head", "d" * 64))
         }
         return subprocess.run(["bash", "-e", "-c", aggregate], cwd=root,
-                              env={**os.environ, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "push",
+                              env={**os.environ, **ATTEMPT, "HEAD_SHA": head, "BASE_SHA": base, "GITHUB_EVENT_NAME": "push",
                                    "RESULTS": json.dumps(results)}, capture_output=True).returncode
 
     assert verdict(base) == 0
@@ -632,8 +640,20 @@ def test_an_unexplained_skip_is_not_excused_by_another_job_stopping(monkeypatch)
     event = run(1, "cancelled", workflow="nightly-full-ci", event="schedule")
     halted = job("Unit tests", "cancelled")
     skipped = job("Safety scans and Python syntax", "skipped")
+    cases = job("Case solving and window tests", "skipped")
+    single = job("Workspace selection", "success", [("Confirm single Mac selection", "success")])
+    split = job("Workspace selection", "success", [("Confirm single Mac selection", "skipped")])
+    documents = job("Route and document checks", "success", [("Verify the route and parse changed specifications", "success")])
     for attempt, jobs, expected in [
         (event, [halted, skipped], None),
+        (event, [halted, single, cases], None),
+        (run(1, "cancelled"), [halted, single, cases], nightly_report.REQUIRED),
+        (run(1, "cancelled"), [halted, split, cases], None),
+        (run(1, "cancelled"), [halted, cases], None),
+        (run(1, "cancelled"), [job("Workspace selection", "cancelled"), cases], nightly_report.REQUIRED),
+        (run(1, "cancelled"), [halted, single, cases, skipped], None),
+        (run(1, "cancelled"), [documents, halted, job("Product workspace", "skipped"),
+                               job("Workspace selection", "skipped"), cases], nightly_report.REQUIRED),
         ({**event, "conclusion": "failure"}, [halted], None),
         (run(1, "cancelled"), [halted, skipped], None),
         (run(1, "cancelled"), [job("Route and document checks", "cancelled"), skipped], nightly_report.REQUIRED),

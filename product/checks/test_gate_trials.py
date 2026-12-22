@@ -144,7 +144,7 @@ def test_drill_runs_every_required_suite_and_target(monkeypatch):
     "tools/validation/execution_boundary.py", "tools/software_workflow/documentation_ci.py",
     "product/checks/hygiene.py", "product/checks/hygiene-requirements.txt", "product/checks/outside.json",
     "product/checks/desktop_assets.py", "product/checks/changeset.py", "product/checks/policy.py",
-    "tools/software_workflow/reader_outputs.py",
+    "tools/software_workflow/reader_outputs.py", "tools/software_workflow/workspace_outputs.py",
     "product/checks/selection.py", "product/checks/gate_trials.py", "product/reference/swbpipe-checks.json",
     "execution/PRODUCT_STRUCTURE.md", "AGENTS.md", "software-workflow.json",
     "execution/PKG-01/DEL-01-02/ScopeOfWork.md", "execution/PKG-01/DEL-01-02/deliverable.yaml",

@@ -155,7 +155,7 @@ def document_checks(root: Path, paths: list[str], *, guard: bool, revision=None)
 
 
 # Only these jobs are conditional. Every additional dependency must pass on both routes.
-PRODUCT_JOBS = ("workspace",)
+PRODUCT_JOBS = ("workspace", "workspace-plan", "workspace-cases")
 
 
 def require_results(results: dict) -> bool:
@@ -169,8 +169,12 @@ def require_results(results: dict) -> bool:
     outputs = changes_job.get("outputs")
     if not isinstance(outputs, dict) or outputs.get("mode") not in ("documentation", "product"):
         return False
+    documents = outputs["mode"] == "documentation"
+    plan = results["workspace-plan"]
+    expected = plan.get("outputs") if isinstance(plan, dict) else None
+    single = isinstance(expected, dict) and expected.get("cases") == "none"
     for name, job in results.items():
-        skip = outputs["mode"] == "documentation" and name in PRODUCT_JOBS
+        skip = (documents and name in PRODUCT_JOBS) or (single and name == "workspace-cases")
         if not isinstance(job, dict) or job.get("result") != ("skipped" if skip else "success"):
             return False
     return True
@@ -207,6 +211,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.command == "aggregate":
         import reader_outputs
+        import workspace_outputs
         from numerical_outputs import consistent
 
         try:
@@ -223,6 +228,9 @@ def main() -> int:
         target = os.environ.get("BASE_SHA") if os.environ.get("GITHUB_EVENT_NAME") in CANDIDATE_EVENTS else None
         if not reader_outputs.matched(results["readers"], results["declarations"], results["numerical"], target=target):
             print("Missing or mismatched reader jobs.", file=sys.stderr)
+            return 1
+        if results["changes"]["outputs"]["mode"] == "product" and not workspace_outputs.matched(results, os.environ):
+            print("Missing or mismatched workspace commands.", file=sys.stderr)
             return 1
         return 0
     if args.command == "verify":
