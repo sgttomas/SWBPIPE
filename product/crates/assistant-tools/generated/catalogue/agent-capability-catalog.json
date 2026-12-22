@@ -4072,6 +4072,9 @@
                   "interval": {
                     "$ref": "#/$defs/temperature_interval"
                   },
+                  "is_weight": {
+                    "$ref": "#/$defs/switch"
+                  },
                   "moment_x": {
                     "$ref": "#/$defs/moment"
                   },
