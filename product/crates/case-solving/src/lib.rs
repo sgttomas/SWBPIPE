@@ -7919,7 +7919,7 @@ fn build_model_for_basis(
                             Err(pressure_exact::ExactPressureError::InvalidGeometry)
                         }
                     }),
-                None => pressure_exact::ExactSectionBases::without_allowance(od, nominal_wall, mill, pipe.section.nominal_metal()),
+                None => pressure_exact::ExactSectionBases::without_allowance(od, nominal_wall, mill, pipe.section.specifies_nominal_wall()),
             };
             let geometry = match geometry {
                 Ok(geometry) => geometry,

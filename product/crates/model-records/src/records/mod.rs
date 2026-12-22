@@ -297,7 +297,7 @@ pub enum MechanicalWall {
     Nominal,
 }
 impl PipeSectionInput {
-    pub fn nominal_metal(&self) -> bool {
+    pub fn specifies_nominal_wall(&self) -> bool {
         self.mechanical_wall == MechanicalWall::Nominal
     }
 }

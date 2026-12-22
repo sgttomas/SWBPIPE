@@ -356,7 +356,7 @@ fn generate_operations(
         if exact {
             e["mass_inputs"]["corrosion_allowance"] = optional(&s.corrosion_allowance);
         }
-        if !exact && s.nominal_metal() {
+        if !exact && s.specifies_nominal_wall() {
             e["mass_inputs"]["mechanical_wall"] = json!("nominal");
         }
         e["mass_method"] = json!(mass_method(s, exact));
@@ -932,7 +932,7 @@ pub(crate) fn stable_mass_per_length(pipe: &super::PreviewPipe, exact: bool, d: 
     } else {
         let wall = s.wall_thickness.value;
         let bore = wall - mill;
-        (if s.nominal_metal() { wall } else { bore }, bore)
+        (if s.specifies_nominal_wall() { wall } else { bore }, bore)
     };
     let Some(density) = s.material_density.as_ref().map(|q| q.value) else {
         invalid(d, &pipe.id, "explicit material density required");
@@ -987,7 +987,7 @@ pub const NOMINAL_DRY_MASS_METHOD: &str = "source_od_nominal_wall_mill_bore_area
 pub(crate) fn mass_method(section: &super::PipeSectionInput, exact: bool) -> &'static str {
     if exact {
         EXACT_MASS_METHOD
-    } else if section.nominal_metal() {
+    } else if section.specifies_nominal_wall() {
         NOMINAL_DRY_MASS_METHOD
     } else {
         STABLE_MASS_METHOD
@@ -1041,7 +1041,7 @@ fn dependency_projection(s: &super::PipeSectionInput, reference: &Option<String>
     // D-5 (EXACT_MASS_METHOD): the allowance moves the contents bore.
     if exact {
         projection["corrosion_allowance"] = optional(&s.corrosion_allowance);
-    } else if s.nominal_metal() {
+    } else if s.specifies_nominal_wall() {
         projection["mechanical_wall"] = json!("nominal");
     }
     projection
@@ -1669,7 +1669,7 @@ pub(super) fn disclose_bore(
     if let Some(reference) = &pipe.section_ref {
         refs.push(reference.clone());
     }
-    if pipe.section.nominal_metal() {
+    if pipe.section.specifies_nominal_wall() {
         diagnostics.push(super::diag(
             &format!("diagnostic:mass-bore:{load}:{}:{case}:{}", case.len(), pipe.id),
             "MASS_NOMINAL_WALL",
