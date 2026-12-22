@@ -57,10 +57,15 @@ pub(super) fn contact(
             let normal_axis = translation(normal)?;
             if axis == normal_axis
                 || normal.text("node") != row.text("node")
-                || normal.text("family") != Some("rest")
-                || normal.text("sense") != Some("both")
+                || !matches!(
+                    normal.text("family"),
+                    Some("rest" | "guide" | "line_stop" | "anchor")
+                )
             {
-                return Err(format!("support[{}].normal_support requires an orthogonal bilateral rest at the same node",row.id));
+                return Err(format!(
+                    "support[{}].normal_support needs one orthogonal bearing direction at the same node",
+                    row.id
+                ));
             }
             law["behavior"] = value("friction");
             law["initial_state"] = value("sticking");
