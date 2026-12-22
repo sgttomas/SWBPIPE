@@ -251,6 +251,25 @@
   }
 
   function inventory(list) {
+    if (list === "model records") {
+      const entries = elements(".record-list [data-record-id]").map(e => [e.dataset.recordKind, e.dataset.recordId]);
+      return {label:"Window model records", value:JSON.stringify(entries.sort())};
+    }
+    if (list === "model selection") {
+      const entries = [];
+      for (const [name, selector] of [
+        ["layout", '.run-grid tbody tr[aria-selected="true"] th'],
+        ["browser", '.record-list [data-record-id][aria-pressed="true"]'],
+        ["drawing", '.figure-labels button[aria-pressed="true"]'],
+        ["cases", '.case-link[aria-pressed="true"]'],
+      ]) {
+        for (const item of elements(selector)) {
+          exposed(item, name + " selection");
+          entries.push([name, name === "layout" ? text(item) : nameOf(item)]);
+        }
+      }
+      return {label:"Window model selection", value:JSON.stringify(entries)};
+    }
     if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
     if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()
@@ -406,7 +425,8 @@
   async function perform(step, session) {
     const outcome = { id: step.id, observed: [] };
     try {
-      const before = step.solve ? await session.before() : null;
+      const before = step.solve && !step.solve.delayed ? await session.before() : null;
+      if (step.holdOutcome) await session.hold(step.id);
       if (step.call) outcome.tool = await session.tool(step.call);
       if (step.choice) {
         if (step.choice.kind === "csv") outcome.table = displayedTable();
@@ -414,6 +434,7 @@
         await call("native_smoke_choose", {path: step.choice.path});
       }
       if (step.click !== undefined) await click(step.click);
+      if (step.holdOutcome) outcome.held = await session.pending();
       const local = session ? pageTurn : pause;
       if (step.enter !== undefined) await change(step.enter, false, step.read, local);
       if (step.select !== undefined) await change(step.select, true, step.read, local);
@@ -426,7 +447,7 @@
       if (step.call) await pause();
       let card;
       if (step.solve) {
-        const native = await session.solution(before);
+        const native = await session.solution(before, step.solve.delayed);
         await until(() => !document.querySelector('[aria-busy="true"]'), SETTLE_MS, "solve output to settle");
         const labels = step.solve;
         // Why: Earlier solves can have the same revision and progress labels. Bind every reading to this outcome.
@@ -436,7 +457,7 @@
         exposed(list, "progress list");
         const value = label => read(label, undefined, card).value;
         const job = value(labels.job);
-        outcome.solve = { native, job, panel: solvePanel(list), revision: value(labels.revision),
+        outcome.solve = { native, job, ...(step.solve.delayed && {preview:value("Preview")}), panel: solvePanel(list), revision: value(labels.revision),
           progress: [...list.children].filter(drawn).map(text), outcome: value(labels.outcome + job) };
       }
       await until(windowSettled, SETTLE_MS, "the window to settle");

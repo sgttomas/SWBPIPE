@@ -1,0 +1,124 @@
+import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
+import { ResultsPanel } from "./ResultsPanel.js";
+import { service } from "../../test/session.js";
+import { useModelSelection, type Location } from "../workspace/modelSelection.js";
+
+async function linkedTable(current=true) {
+  const detail={...row(7),cells:row(7).cells.map((v,i)=>i===3?"'-station":v)};
+  const {props}=await client((_,args)=>{
+    if (args.units!=="si") return page({current,rows:[detail]});
+    const si=page({current,rows:[{...detail,cells:detail.cells.map((v,i)=>i===6?"-0.00237505":i===7?"m":v)}]});
+    return {...si,columns:si.columns.map(([key,label])=>[key==="unit"?"si_unit":key,label])};
+  });
+  const session={...props.session,offered:new Map([...props.session.offered,["read_view_array",service("Read")]]),
+    send:async (name:string,text:string)=>name==="read_view_array"?
+      {identity,current,place:"node",quantity:"Displacement Y",entries:[{
+        ordinal:7,row:{id:"row-7",kind:detail.cells[9],entity_ref:"N-7",basis_ref:{ref_type:"load_case",ref_id:"A"}},
+      }]}:props.session.send(name,text)};
+  return {props,session};
+}
+
+example("a linked reading follows display units without changing its ordinal or displaying CSV quoting",async()=>{
+  const {props,session}=await linkedTable();
+  const links:(Location|undefined)[]=[];
+  render(<ResultsPanel {...props} session={session} onLocateResult={value=>links.push(value)}/>);
+  fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+  await waitFor(()=>assert.equal(links[0]?.reading?.value,"-2.37505 mm"));
+  assert.equal(links[0]?.reading?.station,"-station");
+  for (const [value,expected] of [["si","-0.00237505 m"],["stored","-2.37505 mm"]]) {
+    fireEvent.change(screen.getByLabelText("Display units"),{target:{value}});
+    await waitFor(()=>assert.equal(links.at(-1)?.reading?.value,expected));
+    assert.equal(screen.getByLabelText("Shown value").textContent,expected);
+    assert.deepEqual(links.at(-1)?.key,{kind:"node",id:"N-7"});
+  }
+});
+
+for (const current of [true,false]) {
+  example("changing units after returning from a "+(current?"current":"past")+" reading keeps the model open",async()=>{
+    const {props,session}=await linkedTable(current);
+    const snapshot={...props.snapshot,view:{...props.snapshot.view!,revision:current?2:3},
+      runs:props.snapshot.runs.map(run=>({...run,outcome:{...run.outcome!,current}}))};
+    const live={...session,snapshot:()=>snapshot};
+    function Window() {
+      const nav=useModelSelection(live,snapshot);
+      return <>
+        <button onClick={nav.returnToModel}>Return to model</button>
+        <output aria-label="Drawing">{nav.request?.reading?.value ?? "model"}</output>
+        <ResultsPanel {...props} session={live} snapshot={snapshot} selected={nav.selected} onLocateResult={nav.locate}/>
+      </>;
+    }
+    render(<Window/>);
+    fireEvent.click(within(await ready()).getAllByRole("row")[1]);
+    const drawing=()=>screen.getByLabelText("Drawing").textContent;
+    await waitFor(()=>assert.equal(drawing(),"-2.37505 mm"));
+    fireEvent.click(screen.getByRole("button",{name:"Return to model"}));
+    assert.equal(drawing(),"model");
+    fireEvent.change(screen.getByLabelText("Display units"),{target:{value:"si"}});
+    await waitFor(()=>assert.equal(screen.getByLabelText("Shown value").textContent,"-0.00237505 m"));
+    assert.equal(drawing(),"model");
+  });
+}
+
+example("a record outside the page never marks the first result, even after a new page request",async()=>{
+  const {props}=await linkedTable();
+  const other={kind:"pipe",id:"off-page"};
+  const ui=render(<ResultsPanel {...props} selected={other}/>);
+  const marks=async()=>within(await ready()).queryAllByRole("row",{selected:true}).length;
+  assert.equal(await marks(),0);
+  ui.rerender(<ResultsPanel {...props} selected={{kind:"node",id:"N-7"}}/>);
+  assert.equal(await marks(),1);
+  ui.rerender(<ResultsPanel {...props} selected={other}/>);
+  assert.equal(await marks(),0);
+  fireEvent.change(screen.getByLabelText("Display units"),{target:{value:"si"}});
+  assert.equal(await marks(),0);
+  assert.match((await ready()).textContent!,/-0.00237505/);
+  fireEvent.click(screen.getByRole("button",{name:"Sort by Entity"}));
+  assert.equal(await marks(),0);
+});
+
+example("changing or clearing an external selection leaves no unrelated row marked",async()=>{
+  const {props}=await client(()=>page({rows:[row(7)]}));
+  const matching={kind:"node",id:"N-7"};
+  const ui=render(<ResultsPanel {...props} selected={matching}/>);
+  const table=await ready();
+  for (const selected of [{kind:"pipe",id:"off-page"},undefined]) {
+    ui.rerender(<ResultsPanel {...props} selected={matching}/>);
+    assert.equal(within(table).getAllByRole("row",{selected:true}).length,1);
+    ui.rerender(<ResultsPanel {...props} selected={selected}/>);
+    assert.equal(within(table).queryAllByRole("row",{selected:true}).length,0);
+    assert.equal(screen.queryByLabelText("Shown value"),null);
+    assert.equal(within(table).getAllByRole("row")[1].tabIndex,0);
+  }
+});
+
+example("the last chosen number owns the drawing, and totals release its location", async () => {
+  const detail = row(7);
+  const aggregate = {...row(8), cells: [...row(8).cells]};
+  aggregate.cells[1] = "case-total";
+  aggregate.cells[9] = "combined";
+  const pending: ((array: unknown) => void)[] = [];
+  const {props} = await client(() => page({rows: [detail, aggregate], total: 2}));
+  const session = {...props.session,
+    offered: new Map([...props.session.offered, ["read_view_array",service("Read the selected result")]]),
+    send: (name: string, text: string) => name === "read_view_array"
+      ? new Promise(resolve => pending.push(resolve)) : props.session.send(name,text),
+  };
+  const selected: (Location | undefined)[] = [];
+  render(<ResultsPanel {...props} session={session} onLocateResult={target => selected.push(target)}/>);
+  const [, first, total] = within(await ready()).getAllByRole("row");
+  const array = {identity,current:true,place:"node",quantity:"Nodal displacement Y",entries:[{
+    ordinal:7, row:{id:"row-7",entity_ref:"N-7",kind:detail.cells[9],basis_ref:{ref_type:"load_case",ref_id:"A"}},
+  }]};
+  fireEvent.click(first);
+  await act(async () => pending.shift()!(array));
+  assert.deepEqual(selected[0]?.key,{kind:"node",id:"N-7"});
+  assert.equal(selected[0]?.reading?.value,"-2.37505 mm");
+  fireEvent.click(first);
+  fireEvent.keyDown(total,{key:"Enter"});
+  const [late, latest] = pending.splice(0);
+  await act(async () => latest({...array,place:"case",entries:[]}));
+  assert.ok(screen.getByText("This reading has no location on the drawing."));
+  await act(async () => late(array));
+  assert.equal(selected.length,2);
+  assert.equal(selected[1],undefined);
+});

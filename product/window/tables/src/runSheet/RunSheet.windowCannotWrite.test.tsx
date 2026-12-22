@@ -23,6 +23,7 @@ example("the native refusal or failed conversion keeps the inputs and cannot rep
     await ready();
     press("Add row");straight();press("Enter row");
     assert.match((await screen.findByRole("alert")).textContent!,/Refused/);
+    assert.equal(screen.queryByLabelText("Layout entry")?.textContent,blocked==="apply_changes" ? "Refused" : undefined);
     assert.equal(cell("End node ID").value,"b");
     assert.equal(t.calls.filter(c=>c.name==="apply_changes").length,Number(blocked==="apply_changes"));
     assert.deepEqual(t.selected,[]);

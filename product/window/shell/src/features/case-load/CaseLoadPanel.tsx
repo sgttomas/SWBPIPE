@@ -52,11 +52,24 @@ function LoadFields({model}: {model: Inventory}) {
 
 type Case = Inventory["cases"][number];
 
-function CaseRow({id, loads, points, inspect, busy}: Case & {inspect: (id: string) => void; busy: boolean}) {
+function CaseRow({id, loads, points, loadKinds, inspect, busy, selected, onSelect}: Case & Pick<PanelProps,"selected"|"onSelect">
+  & Pick<Inventory,"loadKinds">
+  & {inspect: (id: string) => void; busy: boolean}) {
   const label = useId();
+  function link(load: string) {
+    const kind=loadKinds.get(load);
+    if (!onSelect || !kind) return load;
+    return <button type="button" className="case-link" disabled={busy} aria-label={"Select "+load+" in "+id}
+      aria-pressed={selected?.kind===kind && selected.id===load}
+      onClick={()=>onSelect({kind,id:load})}>{load}</button>;
+  }
+  const caption = <span id={label}>Case {id}</span>;
   return <li>
-    <span id={label}>Case {id}</span>
-    <output aria-labelledby={label}>{loads ? (loads.length ? loads.join(", ") : "No loads") : "Loads not entered"}</output>
+    {onSelect ? <button type="button" className="case-link" disabled={busy}
+      aria-label={"Select load case "+id} aria-pressed={selected?.kind==="case" && selected.id===id}
+      onClick={()=>onSelect({kind:"case", id})}>{caption}</button> : caption}
+    <output aria-labelledby={label}>{!loads ? "Loads not entered" : !loads.length ? "No loads" :
+      loads.map((load,i)=><span key={load}>{i!==0 && ", "}{link(load)}</span>)}</output>
     {points.length > 0 && <button type="button" disabled={busy} aria-label={"Inspect loads in " + id}
       onClick={() => inspect(id)}>Inspect</button>}
   </li>;
@@ -72,16 +85,16 @@ function Component({item, choose}: {item: Reading; choose: (item: Reading) => vo
   </div>;
 }
 
-export function CaseLoadPanel({session, snapshot}: PanelProps) {
+export function CaseLoadPanel({session, snapshot, selected, onSelect}: PanelProps) {
   const view = snapshot.view;
   const [load, setLoad] = useState(false);
   const [opened, inspect] = useState<string>();
   if (!view) return <p>Waiting for the native model.</p>;
   return <RevisionEntry key={view.revision} session={session} view={view} load={load} setLoad={setLoad}
-    opened={opened} inspect={inspect}/>;
+    opened={opened} inspect={inspect} selected={selected} onSelect={onSelect}/>;
 }
 
-type EntryProps = {
+type EntryProps = Pick<PanelProps, "selected" | "onSelect"> & {
   session: PanelProps["session"];
   view: View;
   load: boolean;
@@ -90,7 +103,7 @@ type EntryProps = {
   inspect: (id?: string) => void;
 };
 
-function RevisionEntry({session, view, load, setLoad, opened, inspect}: EntryProps) {
+function RevisionEntry({session, view, load, setLoad, opened, inspect, selected, onSelect}: EntryProps) {
   const [model, setModel] = useState<Inventory>();
   const [editing, edit] = useState<Reading>();
   const [opening, reopen] = useReducer(n => n + 1, 0);
@@ -136,8 +149,13 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect}: EntryPro
         <strong>Point loads in {active.id}</strong>
         {active.points.map(point => {
           const cases = others(point.id);
-          return <div key={point.id} className="load-details">
-            <strong>{point.id}</strong>
+          const chosen = selected?.kind === "point_load" && selected.id === point.id;
+          return <div key={point.id} className="load-details" data-selected={chosen}>
+            <div className="load-heading">
+              <strong>{point.id}</strong>
+              {onSelect && <button type="button" aria-pressed={chosen} aria-label={"Show " + point.id + " in model"}
+                onClick={() => onSelect({kind:"point_load",id:point.id})}>Show in model</button>}
+            </div>
             <small>{point.place}</small>
             {cases.length > 0 && <p>Also used in {cases.join(", ")}</p>}
             {point.readings.map(item => <Component key={item.key} item={item} choose={choose}/>)}
@@ -178,7 +196,8 @@ function RevisionEntry({session, view, load, setLoad, opened, inspect}: EntryPro
     </form>
     <div className="case-members">
       <h3>Loads by case</h3>
-      {model.cases.length ? <ul>{model.cases.map(row => <CaseRow key={row.id} {...row} inspect={inspect} busy={busy}/>)}</ul>
+      {model.cases.length ? <ul>{model.cases.map(row => <CaseRow key={row.id} {...row} inspect={inspect} busy={busy}
+        loadKinds={model.loadKinds} selected={selected} onSelect={onSelect}/>)}</ul>
         : <small>No cases in this model.</small>}
     </div>
   </div>;

@@ -103,6 +103,21 @@ Where it lands, when it may start, and what it rests on:
 - **CLM-006** — This piece carries P-49 from `apps/desktop/src/features/workspace/table/` into MOD-24 and P-51 from `apps/desktop/src/features/model-tree/` except P-50's `runSheet/` into MOD-25. Move with history, then adapt the table, tree and inspector for native queries and direct operations by kind, with undo at the move (X-09, sections 11 and 15).
 - **CLM-007** — The layout table and 3D view already give and receive IF-22 keys in phase 2 using stand-ins. Here the shell connects both to one selection. Use IF-04’s place on each row for any table and kind, including later additions (§16).
 
+- **CLM-008** — For a joint change, distinguish the contributions by their
+  actual paths and effects. This piece owns the browser, inspector,
+  shared selection, integration steps and comparisons. The layout binds
+  rows in `runSheet/` (DEL-10-02). The drawing binds keys, frames the
+  chosen place and presents the reading in `view3d/` (DEL-10-03).
+  DEL-10-06 owns the optional panel contract in `panels.ts` and the
+  shell's extension tests. DEL-10-10 supplies selections in `case-load/`
+  and DEL-07-01 supplies row identities and displayed readings in
+  `results/` and `result-export/`. DEL-01-04 supplies the runner's
+  observations. The path bindings include shared interfaces so a change
+  there brings the consumer into review. They transfer no responsibility.
+  For VER-011 examine each contribution's diff against its own scope,
+  including shared files, then check the full diff for any unassigned or
+  excluded act. All affected checks still apply.
+
 ## Completion and Reliance Basis — Epistemology
 
 - **REQ-001** — What is selected in one view is selected in every view: the 3D view, the layout table, the engineering table, the table that lists the model by kind, and any other panel of the window that shows the model's records one by one. A view shows as selected only what is selected. Where a view lets the person select several things, every one of them is selected in every other view. A view shows what is selected among the kinds of item it shows: the 3D view shows nodes, elements, fittings and supports (section 13, MOD-23; DEL-10-03); the layout table shows elements as rows ending at nodes, with what is placed on them (PRD/REQ-006); the table that lists the model by kind shows every record (REQ-003). Source: SOW-021; PRD/REQ-006 ("What is selected in one is selected in the other."); PRD/CON-10; `Deliverables.csv`, DEL-10-04; decomposition §13, MOD-25; §16, DEL-10-04's check.

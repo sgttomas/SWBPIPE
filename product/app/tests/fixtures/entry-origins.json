@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "project": {
+    "kind": "project",
+    "id": "study",
+    "source": {
+      "author": "person",
+      "pending": false,
+      "origin": {
+        "kind": "entered"
+      }
+    },
+    "fields": {
+      "invented_values_statement": {
+        "entered": {
+          "value": "Invented section sample S-12 | wall 0.375 in | version 3",
+          "source": {
+            "author": "person",
+            "pending": false,
+            "origin": {
+              "kind": "entered"
+            }
+          }
+        }
+      }
+    }
+  },
+  "records": [
+    {
+      "kind": "section",
+      "id": "master",
+      "fields": {
+        "wall_thickness": {
+          "entered": {
+            "value": {
+              "value": 8,
+              "unit": "mm"
+            },
+            "source": {
+              "author": "person",
+              "pending": false,
+              "origin": {
+                "kind": "entered"
+              }
+            }
+          }
+        },
+        "outside_diameter": {
+          "entered": {
+            "value": {
+              "value": 200,
+              "unit": "mm"
+            },
+            "source": {
+              "author": "person",
+              "pending": false,
+              "origin": {
+                "kind": "entered"
+              }
+            }
+          }
+        }
+      },
+      "source": {
+        "author": "person",
+        "pending": false,
+        "origin": {
+          "kind": "entered"
+        }
+      }
+    },
+    {
+      "kind": "section",
+      "id": "sample",
+      "fields": {
+        "wall_thickness": {
+          "entered": {
+            "value": {
+              "value": 0.375,
+              "unit": "in"
+            },
+            "source": {
+              "author": "assistant",
+              "pending": true,
+              "origin": {
+                "kind": "library",
+                "version": "3",
+                "record": "S-12",
+                "file": "Invented sections",
+                "content_sha256": "344ede7a963e8339efe85becac1adfb4cd0da6b99bd16bff44c5d4cc2103b730"
+              }
+            }
+          }
+        },
+        "outside_diameter": {
+          "entered": {
+            "value": {
+              "value": 200,
+              "unit": "mm"
+            },
+            "source": {
+              "author": "person",
+              "pending": false,
+              "origin": {
+                "kind": "carried",
+                "record": "master",
+                "field": "outside_diameter"
+              }
+            }
+          }
+        }
+      },
+      "source": {
+        "author": "person",
+        "pending": false,
+        "origin": {
+          "kind": "entered"
+        }
+      }
+    }
+  ]
+}

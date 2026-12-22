@@ -162,7 +162,7 @@ function displayedExtent(
   if (!indexed?.geometryBounds) return null;
   const extent = indexed.ref.type === "pipe"
     ? actualOdRadii.get(key) ?? 0.052
-    : indexed.ref.type === "node"
+    : indexed.ref.type === "node" || indexed.ref.type === "load"
       ? 0.095
       : indexed.ref.type === "support"
         ? 0.43
@@ -259,10 +259,28 @@ export function effectiveHiddenEntityKeys(
   if (hiddenNodeIds.size === 0) return effective;
   for (const key of index.treeOrder) {
     const indexed = index.entities.get(key);
-    if (!indexed || (indexed.ref.type !== "support" && indexed.ref.type !== "component")) continue;
+    if (!indexed || !attached(indexed.ref.type)) continue;
     if (attachments(indexed.record).some(id => hiddenNodeIds.has(id))) effective.add(key);
   }
   return effective;
+}
+
+function attached(type:EntityRef["type"]) {
+  return type==="support" || type==="component" || type==="load";
+}
+
+/** Reveal just the target and any hidden attachment that would still suppress it. */
+export function revealSelection(index:GeometryIndex, hidden:ReadonlySet<EntityKey>, keys:readonly EntityKey[]) {
+  if (!hidden.size) return hidden;
+  const next=new Set(hidden);
+  for (const key of keys) {
+    next.delete(key);
+    const item=index.entities.get(key);
+    if (item && attached(item.ref.type)) {
+      for (const id of attachments(item.record)) next.delete(entityKey({type:"node",id}));
+    }
+  }
+  return next.size===hidden.size ? hidden : next;
 }
 
 export function composedVisibilityHiddenKeys(
@@ -307,7 +325,7 @@ export function isolateSelectionVisibility(
       anchorNodeIds.add(pipe.from);
       anchorNodeIds.add(pipe.to);
     }
-    if (indexed.ref.type === "support" || indexed.ref.type === "component") {
+    if (attached(indexed.ref.type)) {
       for (const id of attachments(indexed.record)) anchorNodeIds.add(id);
     }
   }
@@ -315,7 +333,7 @@ export function isolateSelectionVisibility(
   if (anchorNodeIds.size > 0) {
     for (const key of index.treeOrder) {
       const indexed = index.entities.get(key);
-      if (!indexed || (indexed.ref.type !== "support" && indexed.ref.type !== "component")) continue;
+      if (!indexed || !attached(indexed.ref.type)) continue;
       if (attachments(indexed.record).some(id => anchorNodeIds.has(id))) context.add(key);
     }
   }
@@ -660,7 +678,7 @@ export function prioritizedLabelKeys(index: GeometryIndex, input: LabelPriorityI
   const include = (key: EntityKey | null | undefined) => {
     if (output.length >= limit || !key || seen.has(key) || hidden.has(key)) return;
     const entity = index.entities.get(key);
-    if (!entity?.anchor) return;
+    if (!entity?.anchor || (entity.ref.type==="load" && key!==input.primaryKey)) return;
     seen.add(key);
     output.push(key);
   };

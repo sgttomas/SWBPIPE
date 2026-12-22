@@ -20,28 +20,12 @@
         "-B",
         "-m",
         "unittest",
-        "product.checks.shell_history"
+        "product.checks.shell_history",
+        "product.window.shell.test.entry_history"
       ],
       "inputs": [
-        "product/checks/changeset.py",
-        "product/checks/departures.py",
-        "product/checks/hygiene.py",
-        "product/checks/lineage.py",
-        "product/checks/shell_history.py",
-        "product/checks/structure.py",
-        "product/reference/__init__.py",
-        "product/reference/capture/__init__.py",
-        "product/reference/capture/instrument.py",
-        "product/reference/capture/python_suites.py",
-        "product/reference/capture/suites.py",
-        "product/reference/raw/__init__.py",
-        "product/reference/raw/reconcile.py",
-        "product/reference/raw/sources.py",
-        "product/runner/verification/history.py",
-        "product/window/shell/**",
-        "apps/desktop/src/features/**",
-        "apps/desktop/src/design/**",
-        "apps/desktop/src/tokens.css",
+        "product/**",
+        "apps/desktop/src/**",
         "apps/desktop/scripts/generate-tokens.mjs",
         "execution/_Decomposition/EarlierVersionAccount.csv"
       ]

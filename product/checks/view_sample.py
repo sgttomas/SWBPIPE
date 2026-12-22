@@ -125,10 +125,10 @@ def install(product, after):
     if trial.get("supplied").is_none() && trial["inspection"] == "overlays" {
         return session.supply_drawing();
     }""")
-    after(product / "window/shell/src/Window.tsx", "  const [selected,select] = useState<RecordKey>();\n  const revision=snapshot.view?.revision;", """
+    after(product / "window/shell/src/Window.tsx", "  const navigation = useModelSelection(session, snapshot);", """
   useLayoutEffect(() => {
-    Reflect.set(window, "selectionTrial", {select, selected});
-  }, [selected]);""")
+    Reflect.set(window, "selectionTrial", {select: navigation.pick, selected: navigation.selected});
+  }, [navigation.pick, navigation.selected]);""")
     after(product / "window/view3d/src/display.ts",
           "this.binding.afterFrame(resource.contextSnapshot.generation,this.generation,sequence);", """
         Object.assign(resource.renderer.domElement, {

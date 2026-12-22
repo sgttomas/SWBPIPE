@@ -227,8 +227,21 @@ pub(super) fn check(
     values: &Values,
     remove: &[String],
 ) -> Result<(), String> {
-    if row.kind == "condition" {
-        return creation::required(row, "name").map(drop);
+    match row.kind.as_str() {
+        "condition" | "material_basis" | "material_point" | "support_choice"
+        | "pressure_region" | "end" | "combination" | "term" | "envelope" => {
+            return creation::check(model, row)
+        }
+        "case" => {
+            if values.contains_key("modulus_basis_temperature") {
+                super::inputs::basis_temperature(row)?;
+            }
+            if values.contains_key("pressure_regions") {
+                super::inputs::case_regions(model, row)?;
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     let labels = ["name", "number", "notes", "tags"];
     if values
@@ -248,7 +261,17 @@ pub(super) fn check(
         "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
         kind if super::component::is_component(kind) => {
-            super::component::check(model, row)?;
+            if kind == "bend"
+                && values.len() == 1
+                && values.contains_key("radius")
+                && remove.is_empty()
+                && row.entered("flexibility_in_plane").is_none()
+                && row.entered("flexibility_out_of_plane").is_none()
+            {
+                super::component::marker_radius(model, row)?;
+            } else {
+                super::component::check(model, row)?;
+            }
             if kind == "bend" {
                 check_stations(model, &BTreeSet::from([row.id.as_str()]))?;
             }

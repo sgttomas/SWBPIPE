@@ -2,6 +2,7 @@ id: DEL-05-01
 name: The model's records
 code_paths:
   - product/crates/model-records/**
+  - product/app/tests/fixtures/retained-fields.json
   - product/crates/case-solving/**
   - product/**/generated/**
   - product/reference/translator/**

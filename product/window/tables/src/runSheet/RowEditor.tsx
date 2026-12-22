@@ -1,8 +1,8 @@
-import {useId, type KeyboardEvent} from "react";
+import {useId, useMemo, type KeyboardEvent} from "react";
 import {axes,kinds,supportIdFor} from "./runSheetModel.js";
 import {columns,offers} from "./runSheetLedger.js";
 import {componentFields,needsSectionChoice,nodeChoices,supportFields,supportKinds,type Field} from "./runSheetComponents.js";
-import {carryCell} from "./runSheetView.js";
+import {carryCell, pendingValues} from "./runSheetView.js";
 import type {Store} from "./runSheetStore.js";
 
 const captions = new Map([["family",supportKinds],["kind",kinds],
@@ -49,6 +49,13 @@ export function RowEditor({store}: {store:Store}) {
   const draft=store.draft!;
   // Why: A superseded draft must still show the choices and carries the person saw when typing.
   const {rows,input,proposed,placement,offset}=draft;
+  const pending=useMemo(()=>offset ? pendingValues(rows.filter(row =>
+    row.kind === "node" && (offset.moving.has(row.id) || row.id === offset.start))) : undefined,[offset,rows]);
+  function offsetMark(axis:typeof axes[number]) {
+    const sources=pending ? [...pending.values()].flatMap(fields=>fields.get(axis) ?? []) : [];
+    const review=sources.length ? " · Pending · "+sources.join(" / ") : "";
+    return "Current "+offset!.current[axis]+" m"+review;
+  }
   const disabled=store.busy || store.stale;
   const data={...proposed,...input};
   const nodes=nodeChoices(rows);
@@ -83,7 +90,7 @@ export function RowEditor({store}: {store:Store}) {
     <fieldset disabled={disabled}>
       {field("dunit","Offset unit",lengths,undefined,locked)}
       {axes.map(axis=><EditorCell key={axis} name={"d"+axis} label={"Offset "+axis.toUpperCase()}
-        mark={"Current "+offset.current[axis]+" m"} content={input["d"+axis] || ""}
+        mark={offsetMark(axis)} content={input["d"+axis] || ""}
         change={text=>change("d"+axis,text)}/>)}
     </fieldset>
   </form>;

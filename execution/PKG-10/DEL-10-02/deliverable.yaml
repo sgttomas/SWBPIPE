@@ -171,4 +171,11 @@ needs:
   - from: DEL-10-01
     condition: >-
       IF-22 selection keys pass both ways between the layout table
-      and its host, tested with a stand-in until DEL-10-04 (AC-012).
+      and its host, tested with a stand-in (AC-012).
+  - from: DEL-10-04
+    gating: false
+    when: Exercising the layout with the real shell selection
+    condition: >-
+      The shell passes the record key to the layout and receives the key
+      of the chosen row, node, support or load. Check the visible row at
+      a junction and after navigation from another view.

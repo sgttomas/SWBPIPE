@@ -1,6 +1,7 @@
 import type { ViewArray, ViewReading } from "@swbpipe/app";
+import { stateSlot, statesFor, type StateName } from "./supportState.js";
 import type { EntityKey, GeometryIndex } from "./geometry.js";
-import { resultNoValueHex, resultScaleHex, type ViewportPaletteTheme } from "./viewportPalette.js";
+import { viewportTokenColour, resultNoValueHex, resultScaleHex, type ViewportPaletteTheme } from "./viewportPalette.js";
 
 export type ResultColourResolution = "member" | "station";
 export type ColourScale = "absolute" | "maximum" | "minimum";
@@ -20,6 +21,12 @@ export const RESULT_STATION_FRACTIONS: Readonly<Record<string, number>> = Object
 
 export function stationFraction(location: string | null | undefined): number | null {
   return typeof location === "string" && Object.hasOwn(RESULT_STATION_FRACTIONS, location) ? RESULT_STATION_FRACTIONS[location] : null;
+}
+
+export function stationName(station:string) {
+  if (station==="end_i") return "End i";
+  if (station==="end_j") return "End j";
+  return station.replaceAll("_"," ");
 }
 
 /** The producer's statement that an end row is the node-on-element action at its end. */
@@ -97,7 +104,7 @@ export function aboveThreshold(value: number, threshold: number | null | undefin
   return threshold == null || value > threshold;
 }
 
-/** Only named scalar quantities. Mixed units and missing readings never get a colour. */
+/** Short menu labels retained for existing controls and hosts without a publication list. */
 export const quantities = [
   ...["x", "y", "z"].map(axis => ["global_nodal_displacement_" + axis, "Displacement " + axis.toUpperCase()]),
   ...["x", "y", "z"].map(axis => ["global_nodal_rotation_" + axis, "Rotation " + axis.toUpperCase()]),
@@ -169,7 +176,14 @@ export type Colours = ResultColourOverlay & Readonly<{
   highest?: ViewReading;
   lowest?: ViewReading;
   keys: ReadonlyMap<EntityKey,string>;
+  states?:ReadonlyMap<string,StateName>;
+  support?:boolean;
 }>;
+
+export function drawingPlace(entry:ViewReading) {
+  // Why: The bend component owns the input, but its location names the member in the solved geometry.
+  return entry.row.kind==="curved_bend_macro_element_review" ? entry.row.metadata?.location : entry.row.entity_ref;
+}
 
 export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray, resolution: ResultColourResolution,
   requested: ColourScale = "absolute"): Colours {
@@ -178,26 +192,32 @@ export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray,
   const keys = new Map<EntityKey,string>();
   const groups = new Map<string,ViewReading[]>();
   const units = new Set<string>();
-  if (!["node","member"].includes(array.place)) throw Error("Select a node or member quantity.");
+  const support=array.place==="support";
+  const member=array.place==="member" || array.place==="connector";
+  if (!support && !member && array.place!=="node") throw Error("Select a spatial quantity.");
   const nodal = array.place === "node";
   for (const [key, { ref }] of model.entities) {
-    if (nodal ? ref.type === "node" : ["pipe","component"].includes(ref.type)) {
+    if (member ? ref.type==="component" || (array.place==="member" && ref.type==="pipe") : ref.type===array.place) {
       keys.set(key, ref.id);
       groups.set(ref.id, []);
     }
   }
   for (const entry of array.entries) {
-    const group = groups.get(entry.row.entity_ref);
-    if (!group) throw Error("Unknown drawing position for " + entry.row.id);
+    const id=drawingPlace(entry);
+    const group=id && groups.get(id);
+    if (!group) throw Error("Unknown drawing position for " + entry.row.id +
+      (support ? " · Expected a support, not a node or member." : ""));
+    if (support && group.length) throw Error("Ambiguous support colour at "+id);
     if (nodal && group.length) throw Error("Ambiguous nodal colour at " + entry.row.entity_ref);
     units.add(entry.row.unit);
     group.push(entry);
   }
   if (units.size > 1) throw Error("Colour requires a common unit.");
-  const scale: ColourScale = array.combine !== "signed_component" ? "absolute"
-    : nodal && requested === "minimum" ? "maximum" : requested;
+  const states=support && array.combine==="state" ? statesFor(model,array.entries) : undefined;
+  const scale: ColourScale = !["signed_component","separate"].includes(array.combine) ? "absolute"
+    : !member && requested === "minimum" ? "maximum" : requested;
   const absolute = scale === "absolute";
-  if (nodal || !absolute) resolution = "member";
+  if (!member || !absolute) resolution = "member";
   for (const [id, rows] of groups) {
     const entry = extreme(rows,rank[scale]);
     if (entry) readings.set(id, entry);
@@ -216,7 +236,7 @@ export function buildResultColourOverlay(model: GeometryIndex, array: ViewArray,
     }
     members.set(id, { value, position: position(value,minimum!,maximum!), rowId: entry.row.id, stations });
   }
-  return { state: highest ? "available" : "unavailable", label: array.quantity,
+  return { support,states,state: highest ? "available" : "unavailable", label: array.quantity,
     scale, resolution, members, keys, unit: highest?.row.unit ?? "",
     maximum, highest, lowest, readings, signGapIntervalCount };
 }
@@ -225,7 +245,9 @@ export function colourTable(overlay: Colours) {
   const colours = new Map<EntityKey, Readonly<Record<ViewportPaletteTheme, number>>>();
   for (const [key, id] of overlay.keys) {
     const value = overlay.members.get(id);
-    const hex = (theme: ViewportPaletteTheme) => value ? resultScaleHex(theme, value.position) : resultNoValueHex(theme);
+    const state=overlay.states?.get(id);
+    const hex = (theme: ViewportPaletteTheme) => state ? viewportTokenColour(theme,`cat.${stateSlot(state)}`).hex
+      : value ? resultScaleHex(theme, value.position) : resultNoValueHex(theme);
     colours.set(key, { light: hex("light"), dark: hex("dark") });
   }
   return colours;

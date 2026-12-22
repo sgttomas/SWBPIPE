@@ -1,0 +1,43 @@
+import type { ResultBasis, ViewArray } from "@swbpipe/app";
+import type { Session } from "../../session.js";
+import type { Location } from "../workspace/modelSelection.js";
+import type { ResultRow, ResultTable } from "../result-export/csvTable.js";
+import { sameSource } from "../result-export/csvProvenance.js";
+import { displayed, filterKey } from "../result-export/csvValues.js";
+
+type NamedArray = ViewArray & { names?: Record<string, {kind: string}> };
+
+/** Resolve the published ordinal in the same solve, using the kind's declared place. */
+export async function locateResult(session: Session, page: ResultTable, item: ResultRow,
+  revision: number): Promise<Location | undefined> {
+  if (item.value === null) return;
+  const source = page.identity;
+  const group = filterKey(page, item, "case");
+  const colon = group.indexOf(":");
+  if (colon <= 0 || colon === group.length - 1) return;
+  const basis: ResultBasis = {ref_type: group.slice(0, colon), ref_id: group.slice(colon + 1)};
+  const kind = filterKey(page, item, "kind");
+  const args = {solve: source.solve, revision: source.revision, kind, basis};
+  const data = await session.send("read_view_array", JSON.stringify(args), {model: revision}) as NamedArray;
+  if (!sameSource(data.identity, source) || data.current !== (revision === source.revision)) {
+    throw Error("The drawing and table refer to different solves. Choose the result again.");
+  }
+  if (!["node", "support", "member"].includes(data.place)) return;
+  const found = data.entries.filter(entry => entry.ordinal === item.ordinal);
+  const row = found[0]?.row;
+  if (found.length !== 1 || row.kind !== kind || row.entity_ref !== filterKey(page, item, "entity")
+      || row.id !== filterKey(page, item, "id") || row.basis_ref?.ref_type !== basis.ref_type
+      || row.basis_ref.ref_id !== basis.ref_id) {
+    throw Error("The selected reading is missing or ambiguous in the solved model.");
+  }
+  const id = row.entity_ref;
+  const record = data.names && Object.hasOwn(data.names, id) ? data.names[id].kind : undefined;
+  const target = data.place === "member" ? record : data.place;
+  if (!target || !id || (record && record !== target)) {
+    throw Error("The selected reading has no matching record in this solve.");
+  }
+  const reading = {kind, quantity: data.quantity, value: displayed(page, item),
+    station: filterKey(page, item, "station"), component: filterKey(page, item, "component"),
+    frame: filterKey(page, item, "frame")};
+  return {key: {kind: target, id}, source, basis, reading};
+}

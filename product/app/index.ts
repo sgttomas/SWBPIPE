@@ -22,7 +22,21 @@ export type NativeModelView = Readonly<{
   document: Readonly<{project: NativeRecord; records: readonly NativeRecord[]}>;
 }>;
 export type SolveIdentity = Readonly<{solve: string; state: string; revision: number}>;
-export type SolvedView = NativeModelView & SolveIdentity & Readonly<{current: boolean}>;
+export type ViewQuantity = Readonly<{
+  basis: ResultBasis | null;
+  kind: string;
+  quantity: string;
+  place: string;
+  axes: string;
+  section: string;
+  sign: string;
+  combine: ViewArray["combine"];
+  count: number;
+}>;
+export type SolvedView = NativeModelView & SolveIdentity & Readonly<{
+  current: boolean;
+  quantities?: readonly ViewQuantity[];
+}>;
 export type ResultBasis = Readonly<{ref_type: string; ref_id: string}>;
 export type ViewReading = Readonly<{
   ordinal: number;

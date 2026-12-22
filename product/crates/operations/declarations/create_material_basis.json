@@ -1,0 +1,15 @@
+{
+  "name": "create_material_basis",
+  "description": "Name a shared basis for material properties.",
+  "effect": {
+    "action": "create",
+    "record": "material_basis"
+  },
+  "example": {
+    "target": "running-basis",
+    "position": 0,
+    "values": {
+      "name": "Running properties"
+    }
+  }
+}

@@ -63,6 +63,20 @@ pub struct Array<'a> {
     pub entries: Vec<Published>,
 }
 
+/// One declared quantity present in the held solve. Model-level readings have no case.
+#[derive(Debug, Serialize)]
+pub struct ViewQuantity<'a> {
+    pub basis: Option<Basis>,
+    pub kind: &'a str,
+    pub quantity: &'a str,
+    pub place: Place,
+    pub axes: &'a str,
+    pub section: Section,
+    pub sign: &'a str,
+    pub combine: Combination,
+    pub count: usize,
+}
+
 #[derive(Debug)]
 pub struct Held {
     identity: Identity,
@@ -111,6 +125,31 @@ impl Held {
 
     pub fn kinds(&self) -> &Kinds {
         &self.kinds
+    }
+
+    /// List actual case and quantity choices without decoding or copying any result values.
+    pub fn quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.frame
+            .counts()?
+            .into_iter()
+            .map(|((basis, kind), count)| {
+                let declaration = self.kinds.get(kind)?;
+                Ok(ViewQuantity {
+                    basis: basis.map(|(ty, id)| Basis {
+                        ref_type: ty.into(),
+                        ref_id: id.into(),
+                    }),
+                    kind,
+                    quantity: &declaration.label,
+                    place: declaration.place,
+                    axes: &declaration.axes,
+                    section: declaration.section,
+                    sign: &declaration.sign,
+                    combine: declaration.combine,
+                    count,
+                })
+            })
+            .collect()
     }
 
     /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.

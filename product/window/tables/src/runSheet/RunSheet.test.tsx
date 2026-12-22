@@ -1,4 +1,4 @@
-import {act,example,model,node,pipe,trial,assert,fill,press,ready,render,screen,cell,read,button,fireEvent,waitFor,straight} from "./test/actions.js";
+import {act,example,model,node,pipe,row,trial,assert,fill,press,ready,render,screen,cell,read,button,fireEvent,waitFor,straight} from "./test/actions.js";
 import {RunSheet} from "./RunSheet.js";
 
 example("the layout enters the two new nodes and the run at once with no model writes while typing",async()=>{
@@ -80,6 +80,24 @@ example("selection and fit address the exact element, independent of its positio
   press("Add row");
   assert.equal(cell("From node").value,"D");
   assert.equal(read("From node source"),"Offered");
+});
+
+example("loads at a junction appear once on the incoming member and keep their own identities",async()=>{
+  const data=model([node("A"),node("B"),node("C"),node("D"),
+    pipe("branch","B","D"),pipe("in","A","B"),pipe("out","B","C"),
+    row("support","rest",{node:"B",family:"anchor"}),row("point_load","lift",{node:"B"}),
+    row("occasional_load","push",{node:"B"}),row("point_load","pull",{node:"A"}),
+    row("point_load","mid",{element:"branch"})]);
+  const t=trial(data);
+  render(<RunSheet {...t.props} selected={{kind:"point_load",id:"lift"}}/>);
+  await ready();
+  assert.deepEqual(screen.getAllByRole("row").slice(1).map(r=>r.getAttribute("aria-selected")),["false","true","false"]);
+  assert.equal(button("Select point load lift on in").getAttribute("aria-pressed"),"true");
+  assert.equal(button("Select occasional load push on in").getAttribute("aria-pressed"),"false");
+  assert.equal(screen.queryAllByRole("button",{name:/Select .*load .* on /}).length,3);
+  press("Select occasional load push on in");
+  press("Select point load pull on in");
+  assert.deepEqual(t.selected,[{kind:"occasional_load",id:"push"},{kind:"point_load",id:"pull"}]);
 });
 
 example("a row opens the host menu at the pointer or row header without selecting or writing",async()=>{
