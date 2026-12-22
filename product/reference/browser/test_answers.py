@@ -128,10 +128,11 @@ class NativeAnswers(unittest.TestCase):
         work = Path(cls.directory.name).resolve()
         product = assurance_run.export(ROOT, changeset.commit(ROOT, "HEAD"), work / "tree", native_inputs=True)
         cls.binary = native_examples.compile_session(product, work / "target", False)
-        cls.observed = conditions.observer(product, work / "target")
+        cls.observed, cls.historical = conditions.observer(product, work / "target")
 
     def test_independent_resolution_and_comparison(self):
-        counts = conditions.compare_all(self.observed, self.binary)
+        counts = conditions.compare_all(self.observed, self.historical, self.binary)
+        self.assertEqual(counts["changed"], 10)
         self.assertEqual(counts["exercised"], 1179)
         self.assertEqual(counts["resolved"], 39)
         self.assertEqual(counts["cases"], 4)
@@ -145,6 +146,7 @@ class NativeAnswers(unittest.TestCase):
         plain = deepcopy(controls["/rows/0/model"])
         for case in plain["load_cases"]:
             case.pop("condition_use", None)
+        plain["combinations"] = [c for c in plain["combinations"] if "difference_basis" not in c]
         unsupported = deepcopy(plain)
         unsupported["supports"].append(next(s for s in controls["/cases/18/base_model"]["supports"]
                                             if s["family"] == "snubber"))
@@ -159,7 +161,7 @@ class NativeAnswers(unittest.TestCase):
             self.assertTrue(empty["resolved"])
             self.assertEqual(empty["cases"], [])
             valid = apply(plain)
-            self.assertIn("LOAD_CASE_APPLIES_NO_ACTION", {d["code"] for d in valid[0]["Ok"]})
+            self.assertIn("LOAD_CASE_APPLIES_NO_ACTION", {d["code"] for d in valid[1]["Ok"]})
             conditions.inspect(valid, empty, "no condition use")
             for name, model in refused.items():
                 with self.subTest(variant=name):
@@ -316,8 +318,18 @@ class NativeAnswers(unittest.TestCase):
                 wrong[key]["sha256"] = "0" * 64
                 with self.assertRaisesRegex(ValueError, "hash or form changed"):
                     compare_document(call, texts, wrong)
+            # A stale earlier answer on a changed control, and one wrong
+            # diagnostic on an unaffected input, must fail independently.
+            def stale(name, **args):
+                if name == "preview_condition_source":
+                    return {"Ok": model["preview"]}
+                return call(name, **args)
+
+            with self.assertRaisesRegex(ValueError, "condition preview"):
+                compare_document(stale, texts, model)
+            unchanged, = [row for row in documents if row["pointer"] == "/rows/6/model"]
             for part, label in [("preview", "condition preview"), ("check", "document report")]:
-                wrong = deepcopy(model)
+                wrong = deepcopy(unchanged)
                 wrong[part]["diagnostics"].append({"code": "invented"})
                 with self.assertRaisesRegex(ValueError, label):
                     compare_document(call, texts, wrong)
@@ -330,7 +342,7 @@ class NativeAnswers(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "shear modulus mismatch"):
                     compare_shear(call, [modulus])
 
-        with conditions.stages(self.observed) as apply:
+        with conditions.stages(self.historical, replay=True) as apply:
             actual = apply(json.loads(texts[model["text"]]))
             conditions.inspect(actual, model["preview"], "control")
             for field in ("generated_primitive_loads", "wind_exposed_pipe_refs", "case_id"):

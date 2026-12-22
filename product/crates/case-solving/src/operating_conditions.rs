@@ -78,7 +78,11 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
         if exact && !crate::hydrostatic::admits_exact_use(case) {
             diagnostics.push(crate::diag(&format!("diagnostic:load-case:{}:condition-use", crate::stable_suffix(&case.id)),
                 LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED, "blocking",
-                format!("load case `{}` uses operating conditions on a document with a pressure contract; the exact route resolves only a hydrostatic test case's contents_density, so nothing is solved", case.id),
+                if model.pressure_contract.is_none() {
+                    format!("load case `{}` uses operating conditions that the exact route cannot yet resolve, so nothing is solved", case.id)
+                } else {
+                    format!("load case `{}` uses operating conditions on a document with a pressure contract; the exact route resolves only a hydrostatic test case's contents_density, so nothing is solved", case.id)
+                },
                 vec![case.id.clone()]));
         }
     }
