@@ -474,3 +474,25 @@ test("showing a new revision at the previous size submits the restored canvas wh
   assert.equal(resource.pendingAppOwnedRafCount,0);
   assert.deepEqual(rendered,[4,5]);
 });
+
+test("a locate waits for a visible canvas, checks depth and retains the fit through a diameter read",()=>{
+  const {view,resource,size}=drawing();
+  view.show(index,{},options);
+  view.fitCamera("front");
+  const {camera,controls}=resource;
+  camera.position.z=-2;
+  camera.updateMatrixWorld();
+  size.width=0;
+  view.locate([tip]);
+  assert.equal(camera.position.z,-2);
+  size.width=450;
+  window.dispatchEvent(new Event("resize"));
+  assert.equal(controls.target.x,1);
+  assert.ok(camera.position.z>0);
+  view.show(index,{},{...options,radii:new Map([[member,.4]])});
+  assert.equal(controls.target.x,1);
+  size.width=240;
+  view.locate([root]);
+  assert.equal(camera.aspect,.4);
+  assert.equal(controls.target.x,-1);
+});

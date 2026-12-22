@@ -184,8 +184,8 @@ function vectorNote(label:string,vector?:{displayLength:number}) {
   return label==="Force" ? "Single arrow for force" : "Double arrow for moment";
 }
 
-export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads}: {
-  view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;
+export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads,missing}: {
+  view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;missing?:boolean;
   select:(key:SelectionKey)=>void;selected?:SelectionKey;
   fitLoads?:FitLoads;
 }) {
@@ -195,10 +195,13 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const member=quantity?.place==="member";
   const current=view.view?.current;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
-    <Readout label="Drawing results">{view.pending ? "Loading" : view.problem ? "Unavailable"
+    <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
       : current ? "Current revision" : "Earlier revision"}</Readout>
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>
+        {!previews.some(p=>p.solve===choice.solve) && <option disabled value={choice.solve}>
+          Unavailable · {choice.solve}
+        </option>}
         {previews.map(p=><option key={p.solve} value={p.solve}>Revision {p.revision} · {p.name || p.solve}</option>)}
       </select>
     </label>
@@ -220,7 +223,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
           {member && <option value="minimum">Lowest per member</option>}
         </select>
       </label>}
-      <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>
+      {!missing && <Readings source={source} overlays={overlays} selected={selected} select={select} fitLoads={fitLoads}/>}
       <fieldset>
         <legend>Display</legend>
         {member && overlays.colours?.scale==="absolute" &&

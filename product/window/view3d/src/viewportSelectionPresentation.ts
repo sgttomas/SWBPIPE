@@ -2,17 +2,20 @@ import * as THREE from "three";
 import type { EntityKey } from "./geometry.js";
 import type { PointPickPrimitive } from "./viewportSelection.js";
 
+export type SelectionMarker = Pick<PointPickPrimitive,"key"|"ref"|"center"|"start"|"end">;
+
 /** Display-only geometry. Never register this group with either picking path. */
 export class ViewportSelectionPresentation {
   readonly group = new THREE.Group();
   readonly spans: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   readonly markers: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor(private readonly primitives: readonly PointPickPrimitive[]) {
+  constructor(private readonly primitives: readonly SelectionMarker[]) {
     const spans = new THREE.BufferGeometry();
     spans.setAttribute("position", new THREE.BufferAttribute(new Float32Array(primitives.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
     const markers = new THREE.BufferGeometry();
     markers.setAttribute("position", new THREE.BufferAttribute(new Float32Array(primitives.length * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    markers.setAttribute("isLoad", new THREE.BufferAttribute(new Float32Array(primitives.length), 1).setUsage(THREE.DynamicDrawUsage));
     this.spans = new THREE.LineSegments(spans, new THREE.LineBasicMaterial({
       transparent: true, depthTest: false, depthWrite: false, toneMapped: false
     }));
@@ -25,19 +28,24 @@ export class ViewportSelectionPresentation {
       },
       vertexShader: `
         uniform float pixelRatio;
+        attribute float isLoad;
+        varying float loadMarker;
         void main() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = 11.0 * pixelRatio;
+          loadMarker = isLoad;
+          gl_PointSize = mix(11.0, 21.0, isLoad) * pixelRatio;
         }
       `,
       fragmentShader: `
         uniform vec3 selectedColor;
         uniform vec3 rimColor;
+        varying float loadMarker;
         void main() {
           vec2 offset = abs(gl_PointCoord - vec2(0.5));
-          float diamond = offset.x + offset.y;
-          if (diamond > 0.5) discard;
-          gl_FragColor = vec4(diamond > 0.34 ? rimColor : selectedColor, 1.0);
+          float radius = loadMarker > 0.5 ? length(offset) : offset.x + offset.y;
+          if (radius > 0.5 || (loadMarker > 0.5 && radius < 0.24)) discard;
+          bool rim = loadMarker > 0.5 ? radius > 0.44 || radius < 0.30 : radius > 0.34;
+          gl_FragColor = vec4(rim ? rimColor : selectedColor, 1.0);
           #include <colorspace_fragment>
         }
       `
@@ -60,6 +68,7 @@ export class ViewportSelectionPresentation {
   update(selected: ReadonlySet<EntityKey>, hidden: ReadonlySet<EntityKey>, color: number, rim: number, pixelRatio: number): void {
     const spans = this.spans.geometry.getAttribute("position") as THREE.BufferAttribute;
     const markers = this.markers.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const loads = this.markers.geometry.getAttribute("isLoad") as THREE.BufferAttribute;
     let spanCount = 0;
     let markerCount = 0;
     for (const primitive of this.primitives) {
@@ -67,6 +76,7 @@ export class ViewportSelectionPresentation {
       // Primitives already use the authored model's render-local coordinates;
       // no deformed/result geometry or second origin subtraction belongs here.
       const { center, start, end } = primitive;
+      loads.setX(markerCount, primitive.ref.type==="load" ? 1 : 0);
       markers.setXYZ(markerCount++, center.x, center.y, center.z);
       if (start && end) {
         spans.setXYZ(spanCount++, start.x, start.y, start.z);
@@ -77,6 +87,7 @@ export class ViewportSelectionPresentation {
     this.markers.geometry.setDrawRange(0, markerCount);
     spans.needsUpdate = true;
     markers.needsUpdate = true;
+    loads.needsUpdate = true;
     this.spans.material.color.setHex(color);
     this.markers.material.uniforms.selectedColor.value.setHex(color);
     this.markers.material.uniforms.rimColor.value.setHex(rim);

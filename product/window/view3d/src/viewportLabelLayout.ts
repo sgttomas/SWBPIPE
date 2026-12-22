@@ -27,7 +27,7 @@
 // tests. The view recomputes it only when the camera, the model, the label set or the canvas size
 // has changed.
 
-export type LabelKind = "node" | "pipe" | "support" | "component";
+export type LabelKind = "node" | "pipe" | "support" | "component" | "load";
 
 export type LabelCandidate<K extends string = string> = {
   key: K;
@@ -71,7 +71,7 @@ export const LABEL_TARGET_PX = 24;
  * writes each place rounded to a whole pixel, which can move a box by half a pixel. */
 export const LABEL_TARGET_GAP_PX = 1;
 
-const KIND_ORDER: Record<LabelKind, number> = { node: 1, support: 2, component: 3, pipe: 4 };
+const KIND_ORDER: Record<LabelKind, number> = { node: 1, support: 2, component: 3, pipe: 4, load: 5 };
 
 function kindRank(candidate: LabelCandidate): number {
   return candidate.kind === "node" && candidate.boundary ? 0 : KIND_ORDER[candidate.kind];
