@@ -1,0 +1,443 @@
+{
+  "pipe": {
+    "fixed_A_m": [
+      0,
+      0,
+      0
+    ],
+    "B_m": [
+      4,
+      0,
+      0
+    ],
+    "up": "+Y",
+    "g_m_per_s2": 10,
+    "nominal": {
+      "OD_m": 0.2,
+      "ID_m": 0.16,
+      "E_Pa": 200000000000.0,
+      "nu": 0.25,
+      "kg_per_m3": 7000
+    },
+    "theory": "Euler-Bernoulli",
+    "closed_ends": true,
+    "pressure_lengthening": true,
+    "installed_K": 300,
+    "S_at_B_Y_N_per_m": 1000000.0,
+    "F_at_B": {
+      "rigid_normal": "+Z",
+      "clearance_m": 0,
+      "mu": 0.2
+    },
+    "tip_Fz_N": -300,
+    "weight": "wall and contents"
+  },
+  "models": {
+    "line": {
+      "alpha_per_K": 1e-05,
+      "cases": {
+        "warm": {
+          "kind": "operating",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 380,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "S": "acting",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 380,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "final_states": {
+            "S": "acting",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.003235555555556,
+            "B_dy_m": -0.0009538305583967,
+            "B_rz_rad": -0.0002265211477456,
+            "A_Fy_N": 2695.443468013,
+            "A_Mz_Nm": 3483.225819233,
+            "S_Fy_N": 953.8305583967,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "cool": {
+          "kind": "operating",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 280,
+            "pressure_Pa": 1000000.0,
+            "contents_kg_per_m3": 350
+          },
+          "S": "acting",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 280,
+            "pressure_Pa": 1000000.0,
+            "contents_kg_per_m3": 350
+          },
+          "final_states": {
+            "S": "acting",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": -0.0007822222222222,
+            "B_dy_m": -0.0009012779105511,
+            "B_rz_rad": -0.0002140406437376,
+            "A_Fy_N": 2546.934186029,
+            "A_Mz_Nm": 3291.312550956,
+            "S_Fy_N": 901.2779105511,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "test": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0009244444444444,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001456187895212,
+            "A_Fy_N": 2532.123678793,
+            "A_Mz_Nm": 2025.698943035,
+            "S_Fy_N": 1519.274207276,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "reuse_all": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": "warm",
+            "pressure_Pa": "warm",
+            "contents_kg_per_m3": "warm"
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 380,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.003235555555556,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001311653116531,
+            "A_Fy_N": 2280.796266506,
+            "A_Mz_Nm": 1824.637013205,
+            "S_Fy_N": 1368.477759904,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "reuse_temperature_K": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": "warm",
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 380,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.003324444444444,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001456187895212,
+            "A_Fy_N": 2532.123678793,
+            "A_Mz_Nm": 2025.698943035,
+            "S_Fy_N": 1519.274207276,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "reuse_pressure_Pa": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 320,
+            "pressure_Pa": "warm",
+            "contents_kg_per_m3": 1100
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 320,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0008355555555556,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001456187895212,
+            "A_Fy_N": 2532.123678793,
+            "A_Mz_Nm": 2025.698943035,
+            "S_Fy_N": 1519.274207276,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "reuse_contents_kg_per_m3": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": "warm"
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0009244444444444,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001311653116531,
+            "A_Fy_N": 2280.796266506,
+            "A_Mz_Nm": 1824.637013205,
+            "S_Fy_N": 1368.477759904,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        }
+      },
+      "test_minus_warm": {
+        "method": "algebraic",
+        "factors": {
+          "test": 1,
+          "warm": -1
+        },
+        "response": {
+          "B_dx_m": -0.002311111111112,
+          "B_dy_m": 0.0009538305583967,
+          "B_rz_rad": 0.0003721399372668,
+          "A_Fy_N": -163.31978922,
+          "A_Mz_Nm": -1457.526876198,
+          "S_Fy_N": 565.4436488793,
+          "F_Fz_N": 0.0,
+          "F_Fx_N": 0.0,
+          "F_Fy_N": 0.0
+        }
+      }
+    },
+    "standalone": {
+      "alpha_per_K": 1e-05,
+      "cases": {
+        "test": {
+          "kind": "hydrostatic",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 320,
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0009244444444444,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001456187895212,
+            "A_Fy_N": 2532.123678793,
+            "A_Mz_Nm": 2025.698943035,
+            "S_Fy_N": 1519.274207276,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "no_thermal": {
+          "kind": "hydrostatic",
+          "thermal_load": false,
+          "inputs_or_condition_name": {
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "S": "locked",
+          "friction": false,
+          "resolved": {
+            "pressure_Pa": 7000000.0,
+            "contents_kg_per_m3": 1100
+          },
+          "final_states": {
+            "S": "locked",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0001244444444444,
+            "B_dy_m": 0.0,
+            "B_rz_rad": 0.0001456187895212,
+            "A_Fy_N": 2532.123678793,
+            "A_Mz_Nm": 2025.698943035,
+            "S_Fy_N": 1519.274207276,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        }
+      }
+    },
+    "wide": {
+      "alpha_per_K": 1e-63,
+      "cases": {
+        "high": {
+          "kind": "operating",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 1e+60,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "S": "acting",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 1e+60,
+            "pressure_Pa": 2000000.0,
+            "contents_kg_per_m3": 600
+          },
+          "final_states": {
+            "S": "acting",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.004035555555556,
+            "B_dy_m": -0.0009538305583967,
+            "B_rz_rad": -0.0002265211477456,
+            "A_Fy_N": 2695.443468013,
+            "A_Mz_Nm": 3483.225819233,
+            "S_Fy_N": 953.8305583967,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        },
+        "lower": {
+          "kind": "operating",
+          "thermal_load": true,
+          "inputs_or_condition_name": {
+            "temperature_K": 2e+59,
+            "pressure_Pa": 1000000.0,
+            "contents_kg_per_m3": 350
+          },
+          "S": "acting",
+          "friction": false,
+          "resolved": {
+            "temperature_K": 2e+59,
+            "pressure_Pa": 1000000.0,
+            "contents_kg_per_m3": 350
+          },
+          "final_states": {
+            "S": "acting",
+            "F": {
+              "in_contact": true,
+              "friction": false
+            }
+          },
+          "response": {
+            "B_dx_m": 0.0008177777777778,
+            "B_dy_m": -0.0009012779105511,
+            "B_rz_rad": -0.0002140406437376,
+            "A_Fy_N": 2546.934186029,
+            "A_Mz_Nm": 3291.312550956,
+            "S_Fy_N": 901.2779105511,
+            "F_Fz_N": 300.0,
+            "F_Fx_N": 0.0,
+            "F_Fy_N": 0.0
+          }
+        }
+      }
+    }
+  },
+  "basis": "nominal, model axes, support on pipe, right-hand moments and rotations, PRD/CON-02"
+}

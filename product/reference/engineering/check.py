@@ -10,10 +10,53 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parent
-PACKAGES = ("cancellation", "span", "balance", "contact")
-MODULES = {"__future__", "collections", "copy", "dataclasses", "decimal", "fractions",
-           "functools", "itertools", "json", "math", "operator", "pathlib", "statistics",
-           "typing"}
+# Independent population from DEL-02-03 REQ-006, including cross-set (i).
+SUPPORTS = {
+    "contact": "abgh", "snubber": "ci", "lifted": "d", "springs": "ef",
+    "restraints": "i", "sizing": "j",
+}
+PACKAGES = ("cancellation", "span", "balance", *SUPPORTS,
+            "conditions", "wind", "weight", "stress")
+MODULES = {"fractions", "itertools", "json", "math", "pathlib"}
+
+
+def coverage(declarations):
+    for name, subjects in SUPPORTS.items():
+        for subject in subjects:
+            if subject not in declarations.get(name, ()):
+                raise ValueError(f"DEL-02-03 ({subject}) missing from {name}")
+    if set().union(*declarations.values()) != set("abcdefghij"):
+        raise ValueError("incomplete DEL-02-03 subject inventory")
+
+
+def inventory(records):
+    declarations = {name: row.get("subjects", []) for name, row in records.items()}
+    coverage(declarations)
+    for name in SUPPORTS:
+        try:
+            coverage({k: v for k, v in declarations.items() if k != name})
+        except ValueError as error:
+            if name not in str(error):
+                raise
+        else:
+            raise ValueError(f"removing {name} did not fail")
+    required = {
+        ("contact", "models"): "gap inclined confined skew skew-down parallel antiparallel",
+        ("restraints", "mixed"): "anchor guide stop linear variable constant gap rest friction "
+                                "pair imposed prescribed unmarked",
+        ("restraints", "overflow"): "B C",
+        ("snubber", "cases"): "marked reverse unmarked",
+        ("sizing", "schedules"): "inclined vertical large own dependent",
+        ("lifted", "cases"): "source target own",
+        ("springs", "cases"): "service maintenance reversed",
+    }
+    for (name, group), keys in required.items():
+        for key in keys.split():
+            if key not in records[name][group]:
+                raise ValueError(f"missing {name}.{group}.{key}")
+    for kind in ("linear spring", "variable spring", "constant-effort hanger"):
+        if sum(row["kind"] == kind for row in records["springs"]["arms"].values()) != 2:
+            raise ValueError(f"missing pair of {kind} supports")
 
 
 # The temporary copy has no input files. Check direct file access as well
@@ -127,10 +170,14 @@ def check(name):
     else:
         raise ValueError(f"{name} accepted manual change to {key}")
     print(f"{name} reproduced, {len(numbers)} numeric inputs and results, controls passed")
+    return data
 
 
 if __name__ == "__main__":
+    records = {}
     for package in sys.argv[1:] or PACKAGES:
         if package not in PACKAGES:
             raise SystemExit(f"unknown package {package}")
-        check(package)
+        records[package] = check(package)
+    if len(sys.argv) == 1:
+        inventory(records)

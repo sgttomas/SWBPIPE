@@ -4,6 +4,11 @@ code_paths:
   - product/reference/engineering/cancellation/**
   - product/reference/engineering/span/**
   - product/reference/engineering/balance/**
+  - product/reference/engineering/snubber/**
+  - product/reference/engineering/wind/**
+  - product/reference/engineering/weight/**
+  - product/reference/engineering/conditions/**
+  - product/reference/engineering/stress/**
   - product/reference/engineering/README.md
 checks:
   - product/reference/engineering/check.py
@@ -11,6 +16,11 @@ checks:
   - product/reference/engineering/cancellation/generate.py
   - product/reference/engineering/span/generate.py
   - product/reference/engineering/balance/generate.py
+  - product/reference/engineering/snubber/generate.py
+  - product/reference/engineering/wind/generate.py
+  - product/reference/engineering/weight/generate.py
+  - product/reference/engineering/conditions/generate.py
+  - product/reference/engineering/stress/generate.py
 needs:
   - from: doc:docs/PRD.md#CON-02
     condition: >-

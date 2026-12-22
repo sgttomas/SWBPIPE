@@ -28,3 +28,25 @@ These fields apply to every model, control and derived record in this tree.
 | contributor_certification | Original invented inputs and independent mechanics, with no data copied from protected sources |
 | redistribution_status | public_permissive |
 | review_status | pending |
+
+## Which comparisons to run
+
+| Package | Subjects | First consumers |
+| --- | --- | --- |
+| [Cancellation](cancellation/README.md) | DEL-02-04 (j) | DEL-03-02 before any correction affecting these calculations |
+| [Span](span/README.md) | DEL-02-04 (i, g) | DEL-03-12, then DEL-03-09 |
+| [Balance](balance/README.md) | DEL-02-04 (g) | DEL-03-09 |
+| [Contact and frames](contact/README.md) | DEL-02-03 (a, b, g, h) | DEL-03-09 for available frames, DEL-03-03 for overrides and DEL-03-04 for inclined contact |
+| [Springs](springs/README.md) | DEL-02-03 (e, f) | DEL-03-03 |
+| [Inclined restraints](restraints/README.md) | DEL-02-03 (i) | DEL-03-04 |
+| [Snubbers](snubber/README.md) | DEL-02-03 (c, i), DEL-02-04 (g) | DEL-03-05, DEL-07-02 |
+| [Lifted rests](lifted/README.md) | DEL-02-03 (d) | DEL-03-06 |
+| [Sizing](sizing/README.md) | DEL-02-03 (j) | DEL-03-10 |
+| [Operating and test conditions](conditions/README.md) | DEL-02-04 (c, h, e) | DEL-03-03, DEL-04-01 |
+| [Wind](wind/README.md) | DEL-02-04 (a, g) | DEL-03-07 |
+| [Weight](weight/README.md) | DEL-02-04 (b, g) | DEL-03-07, DEL-05-05 |
+| [Stresses](stress/README.md) | DEL-02-04 (d, e, f) | DEL-03-08, DEL-04-01, DEL-04-02 |
+
+Use the original case and quantity for any actual friction or stress
+release. These examples supply no release of a recorded result. Repeat
+the applicable comparisons as later live cases become available.
