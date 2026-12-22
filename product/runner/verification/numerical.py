@@ -247,9 +247,10 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     if extra:
         restoration = four_kinds.finish(extra, old, new, before, after, recorded, four_report)
-    counts = assess(before, after, census, transfer=transfer)
-    if extra:
+        counts = assess(before, after, census, transfer=transfer, weak_boundaries=restoration["weak_boundaries"])
         counts["four_kinds"] = restoration
+    else:
+        counts = assess(before, after, census, transfer=transfer)
     if transfer:
         check_publications(before, after)
         counts["raw_refusals"] = replay.raw_refusals(builds)

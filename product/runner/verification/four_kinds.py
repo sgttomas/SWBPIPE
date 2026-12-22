@@ -7,11 +7,13 @@ import tempfile
 
 from product.checks.changeset import commit, git
 from product.checks.lineage import BASELINE
+from product.reference.archive import encode, inventory
 from . import condition_trials, four_direct, four_entries, prepare, refusal_trials, route_history, route_inventory
-from . import restored_controls
+from . import restored_controls, route_bindings
+from .expected.combination.check import NL, Output
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
-from .preservation import index, miss
+from .preservation import group, index, miss
 
 
 def history(root, head):
@@ -35,12 +37,10 @@ def side(tool, transition_base):
 
 
 def start(pool, root, tools, head):
-    from .route_bindings import restored
-
-    transition = not restored(tools[0].root)
+    transition = not route_bindings.restored(tools[0].root)
     population = route_inventory.report()
     paths = history(root, head)
-    return dict(history=paths, transition=transition,
+    return dict(history=paths, transition=transition, tools=tools,
                 trials=pool.submit(four_entries.compare, tools, population, transition),
                 base=pool.submit(side, tools[0], transition), head=pool.submit(side, tools[1], False))
 
@@ -52,6 +52,8 @@ def readings(trials, report):
     shared = defaultdict(list)
     for action in report["details"].get("combination", {}).get("shared_actions", []):
         shared[action["request"]].append(action)
+    gap_checks = {r["id"] for r in report["details"].get("loads", {}).get("solved", [])
+                  if r["purpose"] == "gap state and prescribed motion"}
     for key, trial in trials.items():
         groups = cases[key]
         trial["comparisons"] = groups
@@ -60,6 +62,11 @@ def readings(trials, report):
         trial["expected_values"] = sum(g["expected_values"] for g in groups) + trial["new_shared_reactions"]
         trial["retained"] = sum(sum(g["retained_criteria"].values()) for g in groups)
         trial["states"] = sum(len(g["states"]) for g in groups)
+        if key in gap_checks:
+            trial["separate_checks"] = ["inactive gap", "prescribed displacement"]
+            trial["retained"] += 1
+            trial["expected_values"] += 1
+            trial["states"] += 1
         trial["no_expected_value"] = not trial["expected_values"]
         trial["state_only"] = trial["no_expected_value"] and bool(trial["states"])
         for name, difference in trial["modes"]["sparse_interactive"].get("formed", {}).items():
@@ -79,13 +86,46 @@ def references(report):
                 **{name: details.get(name) for name in ("robustness", "contact", "operands", "annular", "supplemental", "hanger", "support")})
 
 
+def weak_boundaries(tools, trials, before, after):
+    """The product did not solve these at the base. Compare replay to replay and score the new solve."""
+    prior = index(before["cases"], group)
+    changed = {}
+    for row in after["cases"]:
+        key, case = row["request"], row["case"]
+        if key not in trials or row["reference"] != NL or not row["alternatives"]:
+            continue
+        old = prior[group(row)]
+        if old["states"] == row["states"]:
+            continue
+        entry = trials[key]
+        require(entry["modes"]["sparse_interactive"]["before"]["solve"], key + " already solved at base")
+        require((entry["project"], case) in {
+            ("project:w16nl-b1_translated", "load:BOUNDARY"),
+            ("project:w16nl-b2", "load:EQUAL"), ("project:w16nl-b2_positive", "load:EQUAL"),
+            ("project:w16nl-b2_translated", "load:EQUAL"),
+        }, f"{key} {case} unexplained support state change")
+        changed[key, case] = dict(product=row["states"], alternatives=row["alternatives"])
+    if not changed:
+        return []
+    requests = {r["id"]: r["request"] for r in inventory() if r["id"] in trials}
+    observations = []
+    for (key, case), facts in sorted(changed.items()):
+        data = encode(requests[key])
+        left, right = [route_bindings.driver(t).invoke("value", data=data) for t in tools]
+        four_entries.verify_bytes(key, left, right)
+        state = Output(four_entries.admission(right)[1], case, False).states
+        observations.append(dict(request=key, case=case, replay=state, **facts))
+    return observations
+
+
 def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     results = work["trials"].result()
     trials = results["requests"]
     left, right = work["base"].result(), work["head"].result()
     previous = index(before["misses"], miss)
     current = index(after["misses"], miss)
-    results.update(base=old, head=new, transition=work["transition"], history=work["history"],
+    weak = weak_boundaries(work["tools"], trials, before, after) if work["transition"] else []
+    results.update(weak_boundaries=weak, base=old, head=new, transition=work["transition"], history=work["history"],
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
                    engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
                    misses=[dict(before=previous.get(k), after=current.get(k)) for k in sorted(previous.keys() | current.keys())])
@@ -104,7 +144,7 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
     require(not right["refusals"]["pending_standing"], "unassigned refusal")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
-    return dict(models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
+    return dict(weak_boundaries=weak, models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
                 no_expected_value=len(results["no_expected_value"]), differences=len(formed),
                 controls=right["refusals"]["ac_013"], pending_standing=right["refusals"]["pending_standing"])
 

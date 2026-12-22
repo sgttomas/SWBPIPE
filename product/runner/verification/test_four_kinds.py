@@ -116,3 +116,92 @@ class FourKinds(unittest.TestCase):
                 git("commit", "-qm", "copy")
                 with self.assertRaisesRegex(ValueError, "history"):
                     route_history.follow(root, "HEAD", "old", "new", "new", original)
+
+
+class BoundaryControls(unittest.TestCase):
+    def test_a1_needs_joint_state_convergence_prescription_and_physical_response(self):
+        from product.reference.archive import inventory
+        from . import restored_controls
+
+        item, = [row for row in inventory() if row["id"].startswith("465ed73c0c2f")]
+        force = -item["request"]["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"]
+        states = {"support:PROP": "inactive"}
+        flags = {"iteration_count": 2, "converged_flag": 1, "final_residual_count": 0}
+
+        def facts(entity, kind, unit):
+            if entity == "nonlinear_supports":
+                return flags[kind.removeprefix("nonlinear_support_active_set_")]
+            return 0.
+
+        positions = {("node:A", "uz"): 1 / 1024, ("node:M", "uz"): 3 / 5120, ("node:T", "uz"): 0.,
+                     ("node:M", "ry"): 3 / 10240, ("node:T", "ry"): 3 / 10240}
+        forces = {("support:ANCHOR", "Fz"): force, ("support:ANCHOR", "My"): -2 * force,
+                  ("support:PROP", "Fz"): 0.}
+        with patch.object(check, "Output") as output:
+            rows = output.return_value
+            rows.states = states
+            rows.get.side_effect = facts
+            rows.motion.side_effect = lambda node, dof: positions[node, dof]
+            rows.reaction.side_effect = lambda support, part: forces[support, part]
+
+            def run():
+                return restored_controls.boundary(item, None, "load:BOUNDARY")
+
+            self.assertEqual(run()["measurements"], 8)
+            for target, bad in ((states, {"unknown": "active"}), (flags, {"converged_flag": 0}),
+                                (flags, {"final_residual_count": 1}),
+                                (positions, {("node:A", "uz"): 1 / 1024 + 1e-16}),
+                                (forces, {("support:PROP", "Fz"): force})):
+                with patch.dict(target, bad), self.assertRaises(ValueError):
+                    run()
+
+    def test_only_independently_met_weak_readings_can_differ_from_preserved_replay(self):
+        from .preservation import assess
+
+        def sample(state):
+            report = PackageControls(set())
+            facts = dict(reference=check.NL, request="request", case="load:EQUAL")
+            choices = [dict(states=dict(gap=v), values=[]) for v in ("active", "inactive")]
+            report.compare("combinations", dict(facts, readings=choices, values=[]),
+                           dict(facts, solved=True, states=dict(gap=state), values=[]))
+            return dict(report.result(), observed_requests=3147)
+
+        left, right = sample("active"), sample("inactive")
+        old, new = left["cases"][0], right["cases"][0]
+        proof = dict(request="request", case="load:EQUAL", replay=old["states"], product=new["states"],
+                     alternatives=new["alternatives"])
+        census = left["input_census"]
+        assess(left, right, census, transfer=False, weak_boundaries=[proof])
+        for broken in ([], [dict(proof, product=old["states"])], [dict(proof, replay=new["states"])],
+                       [dict(proof, alternatives=[])], [dict(proof, case="another")]):
+            with self.assertRaises(ValueError):
+                assess(left, right, census, transfer=False, weak_boundaries=broken)
+        with self.assertRaises(ValueError):
+            assess(left, right, census, transfer=True, weak_boundaries=[proof])
+        for damaged in (dict(states={"gap": "sliding"}), dict(states={"gap": "active"}, values=1)):
+            with patch.dict(new["alternatives"][0], damaged), self.assertRaises(ValueError):
+                assess(left, right, census, transfer=False, weak_boundaries=[proof])
+
+    def test_weight_warning_belongs_to_the_case_and_stops_at_ten_loads(self):
+        from product.reference.archive import inventory
+
+        item, = [r for r in inventory() if r["id"].startswith("07005ec9")]
+        body = item["request"]
+        case = "case:SCW-CANT-PF-SEISMIC-XYZ"
+        names = ["AB", "BC", "CD", *(f"P{i}" for i in range(1, 8))]
+        refs = [case]
+        for name in names:
+            refs.extend([f"load:condition-added-weight:28:{case}:2:{name}", name])
+        finding = dict(code="EQUIVALENT_STATIC_SEISMIC_CONDITION_WEIGHT_ADDED", severity="warning",
+                       affected_refs=refs)
+
+        def run(actual):
+            return four_entries.seismic_weight(body, encode([dict(Ok=[[finding], []]),
+                                                            dict(Ok=dict(diagnostics=actual))]))
+
+        self.assertEqual(run([finding])["generated"], 12)
+        for damaged in ([], [finding, finding], [dict(finding, severity="blocking")],
+                        [dict(finding, affected_refs=refs[:-2])], [dict(finding, affected_refs=refs + ["extra"])],
+                        [dict(finding, code="EQUIVALENT_STATIC_SEISMIC_WEIGHT_LOAD_ENTERED")]):
+            with self.assertRaisesRegex(ValueError, "warning"):
+                run(damaged)
