@@ -436,6 +436,19 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(model["state"], page["identity"]["state"]);
         assert_eq!(model["document"], json!(snapshot.records()));
         assert_eq!(model["geometry"]["revision"], 2);
+        let groups = model["quantities"].as_array().unwrap();
+        let group = groups
+            .iter()
+            .filter(|q| {
+                q["kind"] == kind && q["basis"] == json!({"ref_type":"load_case","ref_id":"case"})
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(group.len(), 1);
+        assert_eq!(group[0]["count"], 2);
+        assert_eq!(group[0]["place"], "node");
+        assert_eq!(group[0]["axes"], "model");
+        assert_eq!(group[0]["quantity"], "Nodal displacement Y");
+        assert!(group[0].get("entries").is_none());
         let overlay = call(
             "read_view_array",
             json!({"solve":id,"revision":2,"basis":{"ref_type":"load_case","ref_id":"case"},"kind":kind}),
