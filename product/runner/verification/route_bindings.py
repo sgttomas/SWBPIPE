@@ -5,7 +5,7 @@ import json
 from product.reference.archive import identity, inventory
 from .expected.population import require
 from .expected.runtime import Build
-from .route_inventory import by_request, is_deferred
+from .route_inventory import by_request, classify, is_deferred
 
 
 @lru_cache(maxsize=1)
@@ -15,8 +15,10 @@ def deferred():
 
 @lru_cache(maxsize=1)
 def controls():
+    """A refusal at the value entry need not prevent the original typed entry solving."""
     return frozenset(r["id"] for r in inventory() if r.get("reason") in {"runner refusal", "dense only"}
-                     and "pressure_contract" not in r["request"]["model"])
+                     and "pressure_contract" not in r["request"]["model"]
+                     and is_deferred(classify(r["request"]["model"])))
 
 
 def isolated(root):
@@ -53,9 +55,12 @@ class Routes:
     def historical(self, body):
         if "pressure_contract" in body["model"]:
             return False
+        if self.family in {"annular", "contact", "supplemental"}:
+            return True
+        if self.restored:
+            return False
         key = identity(body)
-        return ((not self.restored and key in deferred()) or key in controls()
-                or self.family in {"annular", "contact", "supplemental"})
+        return key in deferred() or key in controls()
 
     def invoke(self, command, *args, data=None, timeout=600):
         output = self.product.invoke(command, *args, data=data, timeout=timeout)

@@ -29,6 +29,22 @@ def repository(root):
 
 
 class FourKinds(unittest.TestCase):
+    def test_typed_support_scores_must_come_from_the_ordinary_build(self):
+        trials = {k: {mode: dict(case="case", reference="support", answers=k, measurements=16)
+                      for mode in ("sparse_interactive", "dense_scrutiny")} for k in ("stop", "scaled", "spring")}
+        rows = [dict(request=k, entry="support", current_count=16, current_passed=True,
+                     case="case", reference="support", answers=k) for k in trials]
+        report = dict(cases=rows)
+        four_kinds.check_typed_sources(trials, report)
+        for row in rows:
+            for edit in (dict(answers="replay"), dict(current_passed=False), dict(current_count=15),
+                         dict(entry="other"), dict(case="other"), dict(reference="other")):
+                with patch.dict(row, edit), self.assertRaisesRegex(ValueError, "product answer"):
+                    four_kinds.check_typed_sources(trials, report)
+        for missing in ("stop", "spring", "scaled"):
+            with self.assertRaisesRegex(ValueError, "missing typed"):
+                four_kinds.check_typed_sources({k: v for k, v in trials.items() if k != missing}, report)
+
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
         one = dict(case="A", reference="loads", values=1, measurements=1)
         observed = dict(mode="dense_scrutiny", input="raw", request="test", cases=[one])
@@ -362,7 +378,8 @@ class BoundaryControls(unittest.TestCase):
         row = dict(request=key, case="load:PRESSED", entry="support", reference="kd5_nonlinear/u1_oracle.json",
                    combination=False, current_passed=True, states={support: "active"}, alternatives=[])
         report = dict(cases=[row])
-        self.assertEqual(four_kinds.weak_boundaries({key: trial}, report, report, True), [])
+        self.assertEqual(four_kinds.weak_boundaries({key: trial}, report, report, True),
+                         {"sparse_interactive": [], "dense_scrutiny": []})
         for mode, reading in trial["modes"].items():
             for edit in ({}, {row["case"]: {support: "inactive"}}):
                 with patch.dict(reading, support_states=edit), self.assertRaisesRegex(ValueError, mode):
@@ -573,8 +590,16 @@ class BoundaryControls(unittest.TestCase):
 
         modes = dict(sparse_interactive=contact(), dense_scrutiny=contact())
         trials = dict(request=dict(project="project:w16nl-b2", modes=modes))
-        self.assertEqual(four_kinds.weak_boundaries(trials, left, right, True), [proof])
-        self.assertEqual(four_kinds.weak_boundaries(trials, right, right, False), [])
+        self.assertEqual(four_kinds.weak_boundaries(trials, left, right, True),
+                         {"sparse_interactive": [proof], "dense_scrutiny": [proof]})
+        self.assertEqual(four_kinds.weak_boundaries(trials, right, right, False),
+                         {"sparse_interactive": [], "dense_scrutiny": []})
+        with patch.dict(modes["sparse_interactive"]["weak_contacts"]["load:EQUAL"], replay=new["states"]):
+            self.assertEqual(four_kinds.weak_boundaries(trials, right, right, True),
+                             {"sparse_interactive": [], "dense_scrutiny": [proof]})
+        with patch.dict(modes["sparse_interactive"]["weak_contacts"]["load:EQUAL"], product=old["states"]), \
+                patch.dict(trials["request"], project="unknown"), self.assertRaisesRegex(ValueError, "unexplained"):
+            four_kinds.weak_boundaries(trials, left, left, True)
         for mode in modes.values():
             for edit in (dict(weak_contacts={}), dict(before=dict(solve=[]))):
                 with patch.dict(mode, edit), self.assertRaises(ValueError):

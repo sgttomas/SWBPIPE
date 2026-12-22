@@ -291,14 +291,22 @@ Choices that define the product:
   adds, and the reviewer runs VER-002, VER-005 and VER-006 at the reviewed
   head as the decisive comparisons.
 
-For a prescribed motion, changing the last bit of a section property
+An authored `analysis_state` specifies the thermal state of each element
+and the sources of the case loads. Refuse condition temperature or added
+weight in that case and identify the conflicting source. Wind exposure
+can still select members because it supplies neither of those inputs.
+DEL-03-03 takes up the resolution of each case's own condition (REQ-001).
+
+For a support-targeted imposed movement or rotation entered as a
+primitive load, changing the last bit of a section property
 can put two consecutive dense iterations on opposite sides of zero.
 Keep the exact route's section. If the same boundary recurs with a
 released contact, use one correction from the existing dense factor
 within the ordinary residual and iteration limits. This applies only
 to independent one-way supports or lifting rests with a nonzero
-prescribed or ground motion. Gaps, friction and shared directions
-keep their own iteration. Require neighbouring loads on both sides
+prescribed or ground motion. A motion in `analysis_state` alone,
+gaps, friction and shared directions keep their own iteration.
+Require neighbouring loads on both sides
 to retain their distinct responses. No tolerance or branch is inferred
 from the case name.
 
@@ -309,6 +317,13 @@ replay with historical replay byte for byte, name both choices and
 check the product independently against the original alternatives.
 Keep every existing product solve under VER-005. This gives no release
 at the later measurement or at removal.
+
+Keep separately the 26 undeclared inputs the value entry refused but
+the typed entry could read. At the base, the product typed entry
+solves 21 of them. Preserve their replies in both modes. Compare the
+three newly admitted inclined supports with their independent answers
+at the product typed entry in both modes. The two other inputs still
+refuse. Preserve historical replay separately (VER-002, VER-005).
 
 - **VER-001** — Executable check (observes each request of the four kinds, as DEL-02-02's translated model, solved by the solve entry on the exact route as this piece leaves case solving; the population is read per package and kind from `ReferenceClassification.csv` and from DEL-03-11's named list, not from what solves): it fails naming any request with a case not solved, any departure from DEL-03-11's reconciled list by identity or per-package and per-kind count, or any unexplained difference from the original trial; run at the base commit, it fails on every one of them.
 - **VER-002** — Comparison with a named reference (each carried package's expected values, and each new package's present at the base commit, by PRD/CON-02's rule, its clauses on support states and on loads given as a range included, or by the reference's own criterion where PRD/CON-02 keeps it, the clause named for each such value, through each package's entry point solved by the solve entry, by DEL-02-01's comparison): the list of packages solvable at the base commit is fixed by running there before the change; after it, every one of those, every package of the four kinds, including the original nine, and each entry of the seven packages without recorded solves is run or tried, a value met at the base and missed after fails, a value missed at the base and missed by more after fails, an inherited miss is reported by name with both values and judged under §15 (CLM-010), a value of a request of the four kinds missed after is reported by name as unmet, a package solvable before and not after fails, a request of the four kinds listed as not yet solvable fails, each request of the four kinds is reported with the number of expected values compared for it and each with none is named, and any other listing gives the refusal by name with the piece of work that first makes it runnable; it is shown to fail on one perturbed expected value of each package of the four kinds, including the original nine; the author runs it, and the reviewer runs it again at the reviewed head. Exercise direct entries independently. Revisit all 201 `numerical_robustness` fixtures, including directional spring deferrals, and separately account for the additional 12 RF-LARGE generated inputs, distinct from the 12 plus 6 parity runs. Check newly solvable cases against their applicable values and name remaining deferrals with the first piece to measure them. Preserve the first correction assignments of DEL-03-01 VER-005. DEL-03-02 addresses the eleven RF-RANGE inputs and DEL-03-15 the four large systems and bend. Fix the available cases and operands of all seven packages at the base, including the `exact_difference_basis` pairs already runnable at DEL-03-01. Compare the operands again at the head. Detect a lost operand even when another input still solves. Distinguish differences computed in the check from product combinations at DEL-04-01.

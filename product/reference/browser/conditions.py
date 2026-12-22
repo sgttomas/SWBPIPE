@@ -182,7 +182,12 @@ def compare_all(program, historical, binary, folder=DATA):
             expected = current(row)
             inspect(apply(model), expected, key + " production")
             if expected != preview:
-                requirement = "REQ-012" if row["pointer"] == "/rows/4/model" else "DEL-03-11"
+                if row["pointer"] == "/rows/4/model":
+                    requirement = "DEL-03-13 PRD/REQ-012"
+                elif row["pointer"] in {"/cases/14/base_model", "/cases/19/base_model"}:
+                    requirement = "DEL-03-11 PRD/REQ-012"
+                else:
+                    requirement = "DEL-03-11 REQ-004"
                 print(requirement, key, "original", encode(preview), "current", encode(expected), flush=True)
                 counts["changed"] += 1
             counts["exercised"] += 1

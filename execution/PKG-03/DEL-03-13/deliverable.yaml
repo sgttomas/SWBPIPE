@@ -10,6 +10,11 @@ checks:
   - product/runner/swbpipe-checks.json
   - product/runner/verification/numerical.py
   - product/runner/verification/four_kinds.py
+  - product/runner/verification/route_bindings.py
+  - product/runner/verification/test_one_route.py
+  - product/runner/verification/expected/support/skew.py
+  - product/runner/verification/expected/deferred.py
+  - product/runner/verification/test_preservation.py
   - product/runner/verification/route_history.py
   - product/runner/verification/route_replay.py
   - product/runner/verification/four_entries.py

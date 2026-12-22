@@ -171,7 +171,7 @@ def references(report):
 
 
 def weak_boundaries(trials, before, after, transition):
-    """Check support states in both modes and explain only the initial W16 differences in the sparse comparison."""
+    """Record each first product choice separately from the other mode and from replay."""
     prior = index(before["cases"], group)
     cases = {}
     for row in after["cases"]:
@@ -186,7 +186,13 @@ def weak_boundaries(trials, before, after, transition):
             observed = trials[key]["modes"][mode].get("support_states", {}).get(case)
             require(row["current_passed"] and observed == row["states"],
                     f"{key} {mode} {case} support states disagree with the checked package")
-    observations = []
+    gaps = {("project:w16nl-" + model, "load:EQUAL") for model in ("b2", "b2_positive", "b2_translated")}
+    allowed = {
+        "sparse_interactive": gaps | {("project:w16nl-b1_translated", "load:BOUNDARY")},
+        "dense_scrutiny": gaps | {("project:w16nl-" + model, "load:BOUNDARY")
+                                  for model in ("b1", "d1", "d1_translated")},
+    }
+    observations = {mode: [] for mode in MODES.values()}
     for mode in MODES.values():
         contacts = {(key, case): facts for key, t in trials.items()
                     for case, facts in t["modes"][mode].get("weak_contacts", {}).items()}
@@ -203,13 +209,8 @@ def weak_boundaries(trials, before, after, transition):
             if not transition or facts["product"] == facts["replay"]:
                 continue
             require(trials[key]["modes"][mode]["before"]["solve"], label + " already solved at base")
-            if mode == "sparse_interactive":
-                require((trials[key]["project"], case) in {
-                    ("project:w16nl-b1_translated", "load:BOUNDARY"),
-                    ("project:w16nl-b2", "load:EQUAL"), ("project:w16nl-b2_positive", "load:EQUAL"),
-                    ("project:w16nl-b2_translated", "load:EQUAL"),
-                }, label + " unexplained support state change")
-                observations.append(dict(request=key, case=case, alternatives=row["alternatives"], **facts))
+            require((trials[key]["project"], case) in allowed[mode], label + " unexplained support state change")
+            observations[mode].append(dict(request=key, case=case, alternatives=row["alternatives"], **facts))
     return observations
 
 
@@ -252,14 +253,30 @@ def checked_reversals(controls, lifted, trials):
     return checked
 
 
+def check_typed_sources(trials, report):
+    """The package's sparse comparison must use this product's published rows."""
+    scored = {key: modes["sparse_interactive"] for key, modes in trials.items()
+              if "answers" in modes["sparse_interactive"]}
+    require(len(scored) == 3, "missing typed inclined-support comparisons")
+    for key, result in scored.items():
+        rows = [r for r in report["cases"] if r["request"] == key and r["entry"] == "support"]
+        require(len(rows) == 1 and rows[0]["current_passed"] and
+                all(rows[0][field] == result[field] for field in ("case", "reference", "answers"))
+                and rows[0]["current_count"] == result["measurements"],
+                key + " typed support comparison did not use the product answer")
+
+
 def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     results = work["trials"].result()
     trials = results["requests"]
+    check_typed_sources(results["typed_controls"], after)
     left, right = work["base"].result(), work["head"].result()
     previous = index(before["misses"], miss)
     current = index(after["misses"], miss)
     weak = weak_boundaries(trials, before, after, work["transition"])
-    results.update(weak_boundaries=weak, base=old, head=new, transition=work["transition"], history=work["history"],
+    # Why: Only the sparse list belongs to the package comparison in preservation.assess.
+    results.update(weak_boundaries=weak["sparse_interactive"], dense_weak_boundaries=weak["dense_scrutiny"],
+                   base=old, head=new, transition=work["transition"], history=work["history"],
                    before=dict(**left, references=references(before)), after=dict(**right, references=references(after)),
                    engineering=engineering, recorded=recorded, criteria=after["criteria"], no_expected_value=readings(trials, after),
                    misses=[dict(before=previous.get(k), after=current.get(k)) for k in sorted(previous.keys() | current.keys())])
@@ -279,7 +296,8 @@ def finish(work, old, new, before, after, recorded, path, *, engineering=None):
     require(sum(t["new_shared_reactions"] for t in trials.values()) == 60, "missing shared reactions")
     require(results["checked_reversals"] == 19, "missing control comparisons")
     require(not any(m["request"] in trials for m in current.values()), "new input missed a reference")
-    return dict(weak_boundaries=weak, models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
+    return dict(weak_boundaries=results["weak_boundaries"], dense_weak_boundaries=results["dense_weak_boundaries"],
+                models=results["preserved"], mode_pairs=results["mode_pairs"], restored=len(trials),
                 no_expected_value=len(results["no_expected_value"]), differences=len(formed),
                 checked_reversals=results["checked_reversals"], controls=len(right["refusals"]["controls"]))
 

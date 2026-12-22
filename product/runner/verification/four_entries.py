@@ -7,8 +7,11 @@ import json
 from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
 from . import replay, restored_controls, route_bindings, route_inventory, route_replay
+from .expected import accounting
 from .expected.combination.difference import form
+from .expected.current import evaluate
 from .expected.population import require
+from .expected.support import skew
 
 # Why: Both runs could miss the same formerly solved input. Bind the base by model and mode.
 BASE_SOLVES = "115000763c1c1507e869d475cc1ec7873c1a77bd9c9282bdad8e33f1737b3026"
@@ -74,6 +77,46 @@ def seismic_weight(request, raw):
 def verify_bytes(label, before, after):
     require(after is not None, label + " absent at head")
     replay.same(before, after, label + " admission or solve bytes")
+
+
+def typed_controls(wire, base, head, transition):
+    """Score the typed solver even when the same input cannot enter through JSON."""
+    refs = {v["name"]: v for v in skew.read(skew.NAME)["product"]["cases"]}
+    trials = {}
+    for row, request in wire:
+        if row.get("reason") != "runner refusal" or "pressure_contract" in request["model"]:
+            continue
+        key, data = row["id"], encode(request)
+        solved = row["typed"] == "MECHANICS_SOLVED"
+        modes = {}
+        for mode in MODES.values():
+            label = f"{key} typed {mode}"
+            old = base.call("typed", data, mode)
+            new = head.call("typed", data, mode)
+            previous, current = json.loads(old), json.loads(new)
+            if not (transition and key in route_bindings.controls()):
+                verify_bytes(label, old, new)
+            else:
+                require(previous["status"]["mechanics"] == "MODEL_INCOMPLETE" and not previous["results"]
+                        and blocking(previous["diagnostics"]), label + " missing base refusal")
+            require(current["status"]["mechanics"] == row["typed"], label + " changed typed outcome")
+            modes[mode] = dict(before=sha256(old).hexdigest(), after=sha256(new).hexdigest())
+            if not solved:
+                require(not current["results"] and blocking(current["diagnostics"]), label + " missing refusal")
+                continue
+            route_replay.exact(current, label)
+            if skew.NAME in row["packages"]:
+                case, = request["model"]["load_cases"]
+                name = skew.reference_shape(request["model"], case)
+                trial = skew.trial(row, [current], case, name, refs)
+                observed, = trial.actual
+                reading = evaluate(trial.expect, observed).head
+                require(reading.passed and len(reading.measurements) == 16, label + " wrong inclined support")
+                modes[mode].update(reference=trial.ref, case=case["id"], measurements=len(reading.measurements),
+                                   answers=accounting.answers(observed))
+        trials[key] = modes
+    require(len(trials) == 26, "missing typed control")
+    return trials
 
 
 def examine(pair, calls, builds, entries, transition):
@@ -177,5 +220,6 @@ def compare(tools, population, transition):
     else:
         require(entries.keys() <= successful.keys(), "base lost a restored solve")
     return dict(requests=observed, by_package=coverage(observed), base_solves=successful, entries=counts,
+                typed_controls=typed_controls(wire, base, head, transition),
                 preserved=len(successful), mode_pairs=sum(map(len, successful.values())),
                 trial_differences=population["trial_differences"], by_kind=population["by_kind"])

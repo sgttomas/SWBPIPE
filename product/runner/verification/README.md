@@ -45,6 +45,15 @@ weight into a case by hand and require the entered-load warning, with and
 without a pressure declaration. The package perturbation uses a separate
 case with an independent numerical reading.
 
+The 26 undeclared inputs under `typed_controls` are separate. The
+value entry refused them before solving. At isolation the product
+typed entry already solved 21. Compare their complete replies between
+builds in each mode. The other five used replay in the earlier package
+check. At restoration, two still refuse and three large inclined
+directions solve. Check all 16 readings on each of the three in each
+mode. Match the sparse package comparison to the actual typed product
+publications. Continue to check historical replies separately.
+
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.
 `781982eb3184` uses ordinary subtraction and a range envelope. The latter
@@ -99,7 +108,8 @@ support states. Inspect `weak_contacts` in each solver mode for the two
 entries’ choices. Each must match a complete permitted reading and the
 prescribed motion in that mode. Replay bytes must match across revisions.
 For a first product solve of a previously refused input, `weak_boundaries`
-lists the W16 differences used by the sparse package comparison. Later
+lists the W16 differences used by the sparse package comparison.
+`dense_weak_boundaries` records the dense choices independently. Later
 changes must preserve the established product replies in both modes.
 
 A-1 controls that now solve also check convergence, the imposed displacement
@@ -412,9 +422,10 @@ preservation.
 
 Direct inputs that cannot form a result have no measured error. Keep them
 separate. Require the same input, expected quantities, attempted entries
-and refusal details on both sides. The next examination of the range and
-conditioning inputs is DEL-03-13. DEL-03-02 checks the near-semicircle
-input before removal. Each record names the correction separately.
+and refusal details on both sides. DEL-03-13 rechecked the 201 original
+robustness inputs and 12 additional generated inputs. DEL-03-02 examines
+all 15 unresolved inputs and the near-semicircle input before removal.
+Each record names the correction separately.
 DEL-03-02 corrects the eleven RF-RANGE inputs before the number gate
 goes. DEL-03-15 rechecks their 863 quantities and completes the four
 large systems and the bend, another 606 quantities. DEL-03-09 checks
