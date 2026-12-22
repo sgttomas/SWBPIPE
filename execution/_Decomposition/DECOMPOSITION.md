@@ -1128,7 +1128,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | accepted |
 | IF-30 | MOD-06 | in-process | Pure stress recovery at a member station and side from the section and its basis, signed actions in stated axes, pressure terms and applicable intensification factors | Return the REQ-044 stress parts on the stated nominal or reduced section. Use this same calculation for bending and shear in algebraic sums. No stress without a pipe section. No solve or change to the model | DEL-03-08 | free (held to CON-01) | accepted |
 | IF-06 | MOD-07 | in-process | Solve a case and return its results. The audit can run admission alone | DEL-03-01 moves the exact route unchanged with its partial admission check (section 15). From DEL-03-09 each case ends solved, solved with a named warning, or not solved with the reason and place. A failed case withholds no successful case. Give support identities and states, member forces and moments and support loads in both model and respective local axes, and the loads actually applied to each solved case. DEL-03-07 completes the generated contributions through IF-31. From DEL-03-14 admission alone and the solve give all and only the independently knowable refusals across stages, even within one case, by code, case and item, without guessing consequences. CON-01 applies throughout | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15); declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
+| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | Apply REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15). Declared envelopes require all operands (REQ-030). The automatic summary lists gaps (REQ-045). Apply DL-73 to deliberately omitted supports in sums and extrema. Solve nothing again. Each combined number identifies its operands, factors and method. Propose only one and minus one. | DEL-04-01 | free | accepted |
 | IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
 | IF-09 | MOD-09 | in-process; kept through crash recovery (DEL-06-02) | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together across model and open rule pack, with author, origin and pending marks | DEL-05-03 | free | accepted |
 | IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it: every check that refuses a solve is that admission check and stays in case solving; the checks that only warn or inform are the audit's, graded by REQ-093; the audit prevents no solve of its own (section 15) | DEL-05-05 | free | accepted |
@@ -2458,8 +2458,35 @@ tables grow to large and the model file to medium.
 stress calculation. The weight check and load generation use the same
 weights. The balance shows what was applied in the solve being read.
 Three pieces grow from medium to large without changing phase (section 20).
-How a deliberately left-out support enters arithmetic and extrema remains
-for discussion with the owner.
+DL-52 left one support question open. The owner subsequently delegated
+that choice to Agent 0, who settled it in DL-73.
+
+**Support loads when a case leaves out a support (DL-73).** A solved
+case can deliberately leave a support out under REQ-016 or REQ-017.
+Keep the case, support and state visible. The support exerts no force
+or moment on the pipe in that case, so its contribution to an algebraic
+sum, absolute sum or square root of the sum of squares is zero. Never
+publish that contribution as a measured or solved zero load.
+
+Apply the rule separately at each support. Carry the excluded sources
+through nested combinations. If every operand leaves that support out,
+the combination also leaves it out and gives no load there. Otherwise
+the combined value is eligible for extrema, even when it is zero.
+The rule changes no other support or quantity.
+
+Named envelopes, nested envelopes and the automatic support summary
+take extrema only over eligible values. A real zero and a reaction at
+a locked support qualify. A deliberate omission cannot govern. With no
+eligible value, show the omissions and give neither an extreme nor a
+source. For example, if A gives +8 kN and B leaves the support out,
+B minus A gives −8 kN. The envelope over A and B alone has both limits
+at +8 kN from A.
+
+Only an explicit exclusion in a solved case establishes this state.
+An absent support, missing reading, failed case or unformed combination
+cannot supply a zero term. Keep the existing failure rules for sums
+and named envelopes. The automatic summary still reports available
+values and every omission.
 
 **Application core (DL-72).** DEL-10-01 supplies the worker protocol
 and shared provider. DEL-07-01 connects the reader to that provider.
@@ -2618,6 +2645,7 @@ block every merge except a repair or revert until recovery.
 | DL-70 | Make the ordinary corrections required by the 29 requests and the 1e80 companions between DEL-03-02 steps (a) and (b). This advances part of DL-68. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | Replacing the number gate alone leaves missing and inaccurate results. Fix each cause once for direct and request entries. Equal concentrated moments can cancel even when distributed loads form unequal end moments. Land independent comparisons of both before changing either calculation. One earlier typed answer fails where source recovery succeeds. Correct the ordinary calculation separately and require exact identity with it across (b). Preserve the original comparison at the base, owner referrals, exact replay through its deletion, recorded results and the order of changes to each part. No expected value, limit or release changes. Acceptance of the account remains with the owner. |
 | DL-71 | Require independent review on every pull request. Keep affected checks before merge and on main, with a separate full suite. Use advisory native coverage, retire compulsory mutation and the custom engines, and review cost and distinct protection together. | Owner approved this direction on 2026-12-19, with implementation through the project’s scope change and independent review process | DL-54 and DL-60 are amended as specified in §19. Preserve CON-01, CON-02, CON-04, DL-66, the owner’s reservations and release checks. An incomplete extra run and a failed required check have different consequences. |
 | DL-72 | Separate shared service dispatch from independent additions. Allocate concrete IF-04 binding in MOD-19 to DEL-07-01. Make worker publication explicit in IF-23, mark MOD-18 high consequence and include any interim sum adapter and worker removal in DEL-04-01. This grants no authority to introduce that path. Distinguish development order from demonstration order in phases 2 and 3. | Agent 0 under the engineering delegation, subject to independent review and passing checks | Shared dispatch edits can affect both callers. A worker change can alter result identity, memory and numerical publication. Carry the comparison through the transfer to IF-07. Preserve all stewards, module dependencies, numerical limits and acceptance obligations. |
+| DL-73 | Apply §19’s rule for a support deliberately left out of a solved case. Its load contributes zero in arithmetic and cannot govern an extreme. | HELP_HUMAN under the owner’s explicit delegation of the choice left open in DL-52 | A difference must show the loss of a reaction. A support excluded from a case has no reading to set a limit (REQ-016, REQ-017, REQ-018, REQ-023, REQ-045). |
 
 ## 22. Files of this decomposition
 
