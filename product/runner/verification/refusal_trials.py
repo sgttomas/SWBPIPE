@@ -1,4 +1,4 @@
-"""DEL-03-13 VER-013 and the inclined nonlinear model in VER-011."""
+"""Exercise captured and constructed refusal controls through their original entries."""
 
 from collections import Counter
 from copy import deepcopy
@@ -82,7 +82,7 @@ def restraint_case(template, row):
                           magnitude=dict(unit="m", value=value), dimension="displacement",
                           provenance=stop["provenance"]))
 
-    # Directions and prescribed displacements from skew_reference.py's case builders.
+    # Why: Directions and prescribed displacements from skew_reference.py's case builders.
     name = row["name"].removeprefix("P_")
     if name.startswith("K2_"):
         second = {
@@ -115,7 +115,7 @@ def restraint_case(template, row):
         if "moving_guide" in name:
             motion("guide_uz_B", "UZ", 2**-10 if name == "K3_moving_guide_plus_stop" else 2**-11)
         if name != "K3_moving_guide_plus_stop":
-            # Both proposed ground meanings have the same authored primitive.
+            # Why: Both proposed ground meanings have the same authored primitive.
             motion("stop_B", stop["restraints"][0])
     model["supports"].append(stop)
     return request
@@ -200,13 +200,13 @@ def blocking(rows):
 
 
 def error_code(error):
-    # A serde field error has no separate diagnostic code.
+    # Why: A serde field error has no separate diagnostic code.
     return error if error.startswith("request:") else error.split(":")[0]
 
 
 def observe(tool, request, mode, entry="value"):
     if entry == "typed":
-        # Only the original typed calls may supply nonfinite bit patterns.
+        # Why: Only the original typed calls may supply nonfinite bit patterns.
         tag = marker(request)
         env = json.loads(tool.invoke("typed", mode, *(tag[::-1] if tag else ()), data=encode(request)))
         admission = None
@@ -257,7 +257,6 @@ def enforce(name, expected, observed, *, base):
 
 
 def kinds(model):
-    # Include malformed targets and directions that cannot be classified as a solved model.
     cases = model.get("load_cases", [])
     return [k for k, present in (
         ("motion", any(load.get("category") == "imposed_displacement"
@@ -273,7 +272,6 @@ def controls():
         outcome = call["outcome"]
         if not outcome.get("blocking") and not outcome.get("error"):
             continue
-        # CLM-004 names two tests excluded from the package totals.
         if call.get("excluded") and call["test"] not in {
             "e6_the_exact_route_refuses_every_use_and_the_blanket_code_is_gone",
             "v5_the_member_on_the_exact_route_is_refused_by_name",
@@ -324,8 +322,7 @@ def assigned(call, model, original):
         require(left == right, "missing duplicate operand")
         return blocked(reason, ("LOAD_COMBINATION_DUPLICATE_TERM", [combo["id"], left]))
     if "NONLINEAR_SUPPORT_LAW_UNMET" in original:
-        # These callers alter judged facts *after* solving. Their separate
-        # fault tests exercise those alterations. This is the intact input.
+        # Why: The original tests alter the judged facts after solving the intact model.
         require(call["test"].startswith("support_law_gate_tests::table::round_two_"),
                 "unrecognized injected fault")
         return "intact input of injected law failure", [], None
@@ -391,7 +388,6 @@ def assigned(call, model, original):
         require(load["target"]["type"] in {"node", "element"}, "expected invalid motion target")
         return blocked("motion does not target a support", (original[0], [load["id"], case["id"]]))
     if set(original).intersection(REMOVED):
-        # Report the present deferral separately from CLM-008's held expectations.
         piece = "DEL-03-03" if RANGE in original else "DEL-03-04"
         return "deferred to " + piece, original, None
     return "original blocking reason", original, None
@@ -411,8 +407,7 @@ def check_control(call, result, label, *, base):
     model = call["input"]["model"]
     if original == [STOPS]:
         first, second = [s for s in model["supports"] if "direction" in s]
-        # P_K2_parallel has two standings. Do not require the earlier stop
-        # when the same input reaches the held rank refusal directly.
+        # Why: The parallel stops can reach the rank refusal before the stops-per-node limit.
         if first["node"] == second["node"] and all(
             second["direction"][axis] == 2 * first["direction"][axis] for axis in "xyz"
         ):
@@ -451,7 +446,7 @@ def run_controls(tool, base):
         require(row["expected"] == expected, "different control expectations " + key[0])
         row["callers"].append([call["site"], call["test"]])
         if "NONLINEAR_SUPPORT_LAW_UNMET" in expected:
-            # Identical valid requests can have different injected facts.
+            # Why: Identical valid requests can have different injected facts.
             row.setdefault("original_faults", []).append(outcome["blocking"])
     primary = {key: row for key, row in entries.items() if row["kinds"]}
     require(sum(len(row["callers"]) for row in primary.values()) == 478
@@ -490,8 +485,7 @@ def check(tool, *, base=False):
     negatives = {r["code"]: r["inputs"] for r in skew["negatives"]}
     require(len(negatives) == len(skew["negatives"]) == 14, "skew negatives changed")
     references = {}
-    # The package describes some inputs without naming a case. Keep that fact
-    # visible even when a generated variant or an original test exercises it.
+    # Why: Generated variants cannot supply missing case names in the original package.
     named = {r["name"] for part in ("kernel", "product") for r in skew[part]["cases"]}
     named.update(r["name"] for part in ("direction_policy", "attribution_range") for r in skew[part])
     named.update(r["id"] for r in conditions["temperature_differences"])

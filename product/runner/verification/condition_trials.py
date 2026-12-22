@@ -1,4 +1,4 @@
-"""DEL-03-13 VER-003 mechanics and VER-011 condition pressure at the value entry."""
+"""Observe single-use conditions and pressure refusals at the value entry."""
 
 from copy import deepcopy
 import json
@@ -25,9 +25,6 @@ USES = {
     "wind_cantilever": ("wind_exposure", True),
 }
 
-# The other eleven requests in model_document_0_9_0_s2 have relational
-# assertions or publication checks, not independent numerical expectations.
-# Prefixes select from the pinned inventory, with full IDs in the report.
 VARIANTS = {
     "f728d2225ceb": "authored",
     "5100bb2c0560": "twin",
@@ -111,14 +108,14 @@ def refused(tool, body, mode, label, *, pressure=False):
             label + " expected refusal without results")
     require(formation == refusals and not generation and formation and formation[0][0] == VETO
             and formation[0][2] == ["L"], f"{label} wrong admission or solve refusal {formation} {refusals}")
-    # Without the condition plan the old solve can also find no explicit loads.
+    # Why: Without the condition plan the old solve can also find no explicit loads.
     if pressure:
         require(len(formation) == 1, "condition pressure must be the only refusal")
     return [code for code, _, _ in formation]
 
 
 def pressure_control(tool, pairs):
-    # An ordinary applied load makes the otherwise identical control solvable.
+    # Why: An ordinary applied load makes the otherwise identical control solvable.
     body = deepcopy(pairs["added_weight_cantilever", "condition"])
     model = body["model"]
     case, = model["load_cases"]
@@ -227,7 +224,6 @@ def check(tool, *, base=False):
     pressure = pressure_control(tool, pairs)
     cases = mechanics(tool, pairs, callers, document, base)
     temperatures = temperature_trials(tool, pairs, document, base)
-    # VER-001 already observes the original refusals at the base.
     if not base:
         for mode in MODES.values():
             relationships({name: solved(tool, body, mode, name)["results"] for name, body in variants.items()})

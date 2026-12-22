@@ -1,4 +1,4 @@
-//! DEL-03-13 negatives whose own inputs are kernel facts, outside the JSON solve domain.
+//! Exercise direction overflow and reaction attribution at their kernel entries.
 use open_pipe_stress_frame_kernel::restraint_basis::{
     judge, BasisError, PublishedValue, RestraintBasis, SkewCode, SkewDirection, SkewRecordFacts,
     SkewStop,

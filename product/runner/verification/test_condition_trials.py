@@ -1,4 +1,4 @@
-"""Adverse controls for the DEL-03-13 condition comparisons."""
+"""Adverse controls for the operating-condition comparison."""
 
 from copy import deepcopy
 import json

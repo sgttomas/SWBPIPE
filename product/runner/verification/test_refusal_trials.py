@@ -1,4 +1,4 @@
-"""Adverse inputs for DEL-03-13 VER-011 and VER-013."""
+"""Adverse inputs for named and captured refusals."""
 
 import json
 from unittest import TestCase
