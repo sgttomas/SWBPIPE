@@ -173,6 +173,10 @@ Choices that define the product:
   (`EarlierVersionAccount.csv`).
 - Each kind of result is declared once in files of its own (IF-05); the table,
   the arrays and the CSV read what a number means from its declaration.
+  List the quantities present in a solve with their case or combination,
+  count, declared units and interpretation. Model-level rows have no case.
+  Use the same reader, conversions, rounding and original row positions
+  for their drawing arrays. Listing quantities need not decode the values.
 - Where a kind of result the checks need is added by a piece that has not
   landed (stresses by DEL-03-08, member and support axes by DEL-03-09), the
   checks use the kinds the moved solver gives, and the synthetic kind of

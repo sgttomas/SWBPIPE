@@ -84,6 +84,20 @@ test("a linked ordinal fixes face, section and end, and impossible publications 
   assert.equal(availableFor({...cantilever(),quantities:[item]},{...basis,ref_type:"combination"})?.length,0);
 });
 
+test("identical table values at one station keep their own nominal or reduced source",()=>{
+  const equal=array("member",[
+    sample("first",11,"end_i","inner","nominal_section"),
+    sample("second",11,"end_i","inner","reduced_section"),
+  ]);
+  const item=published(stress,equal);
+  for (const entry of equal.entries) {
+    const group=refine(equal,item,{},entry.ordinal);
+    assert.equal(group.target,entry);
+    assert.equal(group.selected.section,entry.ordinal ? "reduced_section" : "nominal_section");
+    assert.deepEqual(group.array.entries,[entry]);
+  }
+});
+
 test("a support scalar follows the reported physical degree, not the iteration frame",()=>{
   const kind="nonlinear_support_final_reaction";
   const data=array("support",["ux","uy","rz"].map((location,i)=>reading(location,kind,"fixed",i,i===2?"N*m":"N",
@@ -103,11 +117,12 @@ test("model input markers keep both the component source and the original member
   const item={...published(kind,array("member",[raw],"Bend review")),basis:null};
   const source=readings();
   const view={...source.view,quantities:[item]};
-  const page={identity:view,offset:0,current:true,total:1,rows:[{ordinal:678,row}]};
-  const host:ViewHost={offered:new Map(),async send(name,raw){
-    assert.equal(name,"read_result_page");
-    assert.deepEqual(JSON.parse(raw).query.filter,{case:"unstated",kinds:[kind]});
-    return page;
+  const entry={...raw,ordinal:678,row,shown:"5.00000 unitless",si_shown:"5.00000 unitless"};
+  const response={...item,identity:view,current:true,entries:[entry]};
+  const host:ViewHost={offered:new Map(),async send(name,request){
+    assert.equal(name,"read_view_array");
+    assert.deepEqual(JSON.parse(request),{solve:view.solve,revision:view.revision,basis:{model:true},kind});
+    return response;
   }};
   const actual=await readArrays(host,view,basis,4,[kind]);
   const group=refine(actual.arrays.get(kind)!,item);
@@ -116,12 +131,9 @@ test("model input markers keep both the component source and the original member
   assert.equal(marker.row.entity_ref,"component:2:ab");
   assert.equal(marker.ordinal,678);
   assert.equal(marker.shown,"5.00000 unitless");
-  const input={...page,rows:[{ordinal:678,row:{...row,value:10.15625}}]};
-  const tied=await readArrays({...host,send:async()=>input},view,basis,4,[kind]);
-  assert.equal(tied.arrays.get(kind)?.entries[0].shown,"10.1562 unitless");
-  for (const replacement of [{current:false},{offset:1},{rows:[]},{identity:{...view,state:"wrong"}},
-    {rows:[{ordinal:678,row:{...row,basis_ref}}]}]) {
-    await assert.rejects(readArrays({...host,send:async()=>({...page,...replacement})},view,basis,4,[kind]));
+  for (const replacement of [{current:false},{entries:[]},{identity:{...view,state:"wrong"}},
+    {entries:[{...entry,row:{...row,basis_ref}}]}, {entries:[{...entry,shown:null}]}]) {
+    await assert.rejects(readArrays({...host,send:async()=>({...response,...replacement})},view,basis,4,[kind]));
   }
 });
 

@@ -68,36 +68,6 @@ export function verifyArray(array:ViewArray,kind:string,view:SolvedView,basis:Re
   }
 }
 
-type ModelPage=Readonly<{
-  identity:SolveIdentity; current:boolean; offset:number; total:number; rows:readonly Pick<ViewReading,"row"|"ordinal">[];
-}>;
-
-function modelLabel(value:number,unit:string) {
-  // Why: The table rounds a midpoint to even. JavaScript rounds it away from zero.
-  const [full]=Math.abs(value).toExponential(100).split("e");
-  const [rounded,power]=Math.abs(value).toExponential(5).split("e");
-  const digits=/^\d\.\d{4}[02468]50+$/.test(full) ? full.slice(0,7) : rounded;
-  const exponent=Number(power);
-  const label=exponent>=-4 && exponent<6 ? Number(digits+"e"+power).toFixed(5-exponent) : digits+"e"+exponent;
-  return (value<0 || Object.is(value,-0) ? "-" : "")+label+" "+unit;
-}
-
-async function readModelInputs(host:ViewHost,view:SolvedView,item:Publication,revision:number):Promise<ViewArray> {
-  const entries:ViewReading[]=[];
-  while (entries.length<item.count) {
-    const query={offset:entries.length,limit:1000,filter:{case:"unstated",kinds:[item.kind]}};
-    const request={solve:view.solve,revision:view.revision,query};
-    const page=await host.send("read_result_page",JSON.stringify(request),{model:revision}) as ModelPage;
-    if (!sameSolve(page.identity,view) || page.current!==view.current || page.offset!==query.offset ||
-        page.total!==item.count || !page.rows.length) throw Error("Incomplete model inputs for "+item.quantity);
-    for (const {ordinal,row} of page.rows) {
-      const shown=row.value===null ? null : modelLabel(row.value,row.unit);
-      entries.push({ordinal,row,shown,si_unit:row.unit,si_shown:shown,si_value:row.value});
-    }
-  }
-  return {...item,identity:view,current:view.current,entries};
-}
-
 export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis,revision:number,
   kinds:readonly string[]):Promise<Sources> {
   const arrays=new Map<string,ViewArray>();
@@ -105,10 +75,10 @@ export async function readArrays(host:ViewHost,view:SolvedView,basis:ResultBasis
   for(const kind of new Set(kinds)) {
     const item=list?.find(entry=>entry.kind===kind);
     if (list && !item) continue;
-    const request={solve:view.solve,revision:view.revision,basis:item ? item.basis : basis,kind};
-    const response=item && !item.basis ? await readModelInputs(host,view,item,revision) :
-      await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
-    verifyArray(response,kind,view,request.basis);
+    const source=item ? item.basis : basis;
+    const request={solve:view.solve,revision:view.revision,basis:source ?? {model:true},kind};
+    const response=await host.send("read_view_array",JSON.stringify(request),{model:revision}) as ViewArray;
+    verifyArray(response,kind,view,source);
     if (item) verifyPublication(response,item);
     arrays.set(kind,response);
   }
