@@ -251,6 +251,25 @@
   }
 
   function inventory(list) {
+    if (list === "model records") {
+      const entries = elements(".record-list [data-record-id]").map(e => [e.dataset.recordKind, e.dataset.recordId]);
+      return {label:"Window model records", value:JSON.stringify(entries.sort())};
+    }
+    if (list === "model selection") {
+      const entries = [];
+      for (const [name, selector] of [
+        ["layout", '.run-grid tbody tr[aria-selected="true"] th'],
+        ["browser", '.record-list [data-record-id][aria-pressed="true"]'],
+        ["drawing", '.figure-labels button[aria-pressed="true"]'],
+        ["cases", '.case-link[aria-pressed="true"]'],
+      ]) {
+        for (const item of elements(selector)) {
+          exposed(item, name + " selection");
+          entries.push([name, name === "layout" ? text(item) : nameOf(item)]);
+        }
+      }
+      return {label:"Window model selection", value:JSON.stringify(entries)};
+    }
     if (list === "layout rows") return { label: "Window layout rows", value: JSON.stringify(layoutRows()) };
     if (list.startsWith("drawing ")) return { label: "Window " + list, value: JSON.stringify(drawingInventory(list)) };
     const entries = list === "controls" ? controls()

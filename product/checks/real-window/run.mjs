@@ -21,7 +21,7 @@ const PIECE = /^DEL-\d{2}-\d{2}$/;
 const ENDINGS = new Set(["quit", "kill"]);
 const INVENTORIES = new Set(["controls", "regions", "unclassified"]);
 const PRODUCT_INVENTORIES = new Set(["layout rows", "drawing nodes", "drawing spans", "drawing symbols", "drawing shape",
-  "drawing reactions", "drawing peak"]);
+  "drawing reactions", "drawing peak", "model selection", "model records"]);
 const STEP_FIELDS = new Set(["id", "requirements", "items", "expect", "call", "read", "click", "enter", "select", "scroll"]);
 const nonempty = value => typeof value === "string" && value.trim() !== "";
 
