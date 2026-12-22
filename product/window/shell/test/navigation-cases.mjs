@@ -70,8 +70,8 @@ export function pairs() {
       const tag=i+"-"+id;
       steps.push({id:"find-"+tag,click:"Find "+id,read:"Selected",expect:"node · "+id},
         {id:"number-"+tag,read:"Table reading",expect:"4.25000 mm"},
-        {id:"node-"+tag,read:"Drawing node",expect:id},
-        {id:"map-"+tag,read:"Colour by",expect:"No colouring"});
+        {id:"node-"+tag,scroll:"Drawing node",read:"Drawing node",expect:id},
+        {id:"map-"+tag,scroll:"Colour by",read:"Colour by",expect:"No colouring"});
       targets["node-"+tag]={kind:"node",id,line:"span",point:[id==="a"?0:2,0,0],controls:[[0,0,0],[2,0,0]]};
     }
   }
@@ -79,7 +79,7 @@ export function pairs() {
     {id:"results",click:"Results",read:"Table status",expect:"Current revision"},
     {id:"find",enter:{label:"Search results",text:"trial-row-b"},read:"Result rows",expect:"1–1 of 1"},
     {id:"standard",click:"Show in model",read:"Shown value",expect:"4.25000 mm"},
-    {id:"also-b",read:"Drawing node",expect:"b"});
+    {id:"also-b",scroll:"Drawing node",read:"Drawing node",expect:"b"});
   targets["also-b"]=targets["node-0-b"];
   return {steps,targets,supplied:"cantilever"};
 }
