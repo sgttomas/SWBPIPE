@@ -954,6 +954,28 @@ test("the selected end keeps its own signed reading when the other end supplies 
   assert.equal(label().textContent,"pipe ab");
 });
 
+test("a new result at a node without displacement rows never borrows another node's readings",async()=>{
+  document.documentElement.dataset.theme="light";
+  const {host}=testHost(readings(cantilever(),{b:[0,.4,-.1]}));
+  const reading={kind:"paired_displacement",quantity:"Trial displacement",value:"4.25000 mm",
+    component:"y",frame:"global",station:"node"};
+  const choose=(id:string)=>{
+    const key={kind:"node",id};
+    return <Viewport host={host} revision={4} previews={[identity]} selected={key}
+      locate={{key,source:identity,basis,reading}} onSelect={()=>{}}/>;
+  };
+  const ui=render(choose("a"));
+  await screen.findByLabelText("Table reading");
+  await waitFor(()=>assert.equal(revision(),"4"));
+  for (const id of ["a","b","a"]) {
+    ui.rerender(choose(id));
+    assert.equal(labels("node "+id).getAttribute("aria-pressed"),"true");
+    assert.equal((screen.getByLabelText("Drawing node") as HTMLSelectElement).value,id);
+    assert.equal(screen.getByLabelText("3D UY").textContent,id==="a" ? "Unavailable" : "0.4 mm");
+    assert.equal(screen.getByLabelText("Table reading").textContent,"4.25000 mm");
+  }
+});
+
 test("a chosen node or support shows that table component with its displayed units, including zero",async()=>{
   document.documentElement.dataset.theme="light";
   const {host}=testHost();

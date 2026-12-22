@@ -50,11 +50,6 @@ function Places({label,ids,at,choose}: {label:string;ids:readonly string[];at:st
   </label>;
 }
 
-function selectedPlace(selected:SelectionKey|undefined,kind:string,places:string[],fallback:string|undefined) {
-  if (!selected) return fallback;
-  return selected.kind===kind && places.includes(selected.id) ? selected.id : fallback;
-}
-
 type FitLoads = (support:string, directions:readonly Vec3[])=>void;
 
 function Reactions({source,reactions,selected,select,fitLoads}: {
@@ -62,9 +57,9 @@ function Reactions({source,reactions,selected,select,fitLoads}: {
   fitLoads?:FitLoads;
 }) {
   const supports=[...reactions.readings.keys()];
-  const id=selectedPlace(selected,"support",supports,supports[0]);
-  if (!id) return null;
-  const support=reactions.readings.get(id)!;
+  const id=selected?.kind==="support" ? selected.id : supports[0];
+  const support=reactions.readings.get(id);
+  if (!support) return null;
   const locked=support.participation==="locked";
   const arrows=[reactions.forces.get(id),reactions.moments.get(id)]
     .flatMap(vector=>vector?.displayLength ? [vector.direction] : []);
@@ -146,8 +141,12 @@ function Readings({source,overlays,selected,select,fitLoads}: {
   fitLoads?:FitLoads;
 }) {
   const {deformation,reactions,colours,rotations}=overlays;
-  const nodes = [...(deformation?.readings.keys() ?? rotations?.readings.keys() ?? [])];
-  const node = selectedPlace(selected,"node",nodes,nodes.at(-1));
+  const places = new Set(deformation?.readings.keys());
+  for (const id of rotations?.readings.keys() ?? []) places.add(id);
+  // Why: A row of another quantity can name a node with no displacement or rotation entries.
+  if (selected?.kind==="node") places.add(selected.id);
+  const nodes = [...places];
+  const node = selected?.kind==="node" ? selected.id : nodes.at(-1);
   return <>
     {colours && <div className="drawing-key">
       <strong>{colours.label} · {caseName(source.basis)}</strong>
