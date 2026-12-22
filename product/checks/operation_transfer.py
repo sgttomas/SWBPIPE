@@ -547,17 +547,21 @@ class Transfer(unittest.TestCase):
             if path in fragments:
                 self.assertEqual(data[key], fragments[path], path)
                 continue
-            unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
-            unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
-            contents = catalogue_inputs(data[key], offered) if path == PROJECTION else data[key]
-            if path == RECORD_TRIAL and not unchanged and self.present[path][:2] == prior[path][:2]:
-                edited = pressure_trial_edit(contents, blob(self.root, EARLIER_ENTRY, path))
+            if (path in (RECORD_TRIAL, WEIGHT_SOURCE) and self.present[path] != prior[path]
+                    and self.present[path][:2] == prior[path][:2]):
+                original = blob(self.root, EARLIER_ENTRY, path)
+                if path == WEIGHT_SOURCE:
+                    other_declarations(path, weight_caller_inputs(data[key], original), names)
+                    continue
+                edited = pressure_trial_edit(data[key], original)
                 if edited is not None:
                     other_declarations(path, edited, names)
                     # Why: The rest matches the reviewed fixture, which predates later operation names.
-                    unchanged = True
-            if path == WEIGHT_SOURCE and not unchanged and self.present[path][:2] == prior[path][:2]:
-                contents = weight_caller_inputs(contents, blob(self.root, EARLIER_ENTRY, path))
+                    other_declarations(path, data[key], names - earlier_names)
+                    continue
+            unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
+            unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
+            contents = catalogue_inputs(data[key], offered) if path == PROJECTION else data[key]
             other_declarations(path, contents, names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]

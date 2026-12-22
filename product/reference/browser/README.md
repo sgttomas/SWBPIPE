@@ -66,6 +66,27 @@ or that resolution failed. The comparison checks that decision, the
 diagnostics and the applied loads separately. A later mechanics failure
 can follow a successful condition resolution.
 
+### Preview changes when the solve routes are separated
+
+The comparison runs the ordinary library as an integration target and
+the historical route in a unit test. Each reports its route. Both observe
+the input, admission, actual generated actions and diagnostics in both
+solver modes. The historical route must match every original preview.
+For the native call and the ordinary solver, the comparison prints both
+answers for each changed input. The captured files stay fixed.
+
+* In `preview_parity.json`, rows 0, 1, 2 and 5 declare a difference.
+  Rows 0, 1 and 2 also use conditions, as does case 7 of
+  `condition_set_contract_corpus.json`. Under CON-01 there is only one
+  production route. It refuses these uses until DEL-03-13. The missing set
+  and wind conflict in rows 1 and 2 remain visible in historical replay.
+* In rows 12 and 13 the retired or invalid pressure contract still blocks
+  the model. Under DEL-03-11 REQ-004 the absence of pressure removes the
+  corrosion allowance diagnostics. For the same reason case 11 of the
+  corpus needs neither those allowances nor empty pressure regions.
+* Corpus cases 14 and 19 are hydrostatic tests. On the exact route they
+  reach the missing contents selection under REQ-012. Neither solves.
+
 ### Earlier result-reader exports
 
 The capture uses `reader_dispatch_json` for the binding and the live

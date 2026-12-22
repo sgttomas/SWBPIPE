@@ -92,6 +92,11 @@ fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authore
     };
     let Err(refusal) = restraint_basis::judge(&facts) else { return };
     let Some((slug, reason)) = skew_refusal_reason(&refusal) else { return };
+    let reason = if model.pressure_contract.is_none() && refusal.code == SkewCode::ExactUnsupported {
+        "is inclined and the exact route cannot yet solve an inclined restraint".to_string()
+    } else {
+        reason
+    };
     diagnostics.push(crate::diag(
         &format!("diagnostic:support:{}:{slug}", crate::stable_suffix(&support.id)),
         skew_code(refusal.code),
@@ -137,7 +142,11 @@ pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnosti
                 &format!("diagnostic:combination:{}:difference-basis-exact", crate::stable_suffix(&combination.id)),
                 LOAD_COMBINATION_DIFFERENCE_BASIS_EXACT_UNSUPPORTED,
                 "blocking",
-                format!("combination `{}` declares a difference basis on a document with a pressure contract; the exact route's operating comparison is not built", combination.id),
+                if model.pressure_contract.is_none() {
+                    format!("combination `{}` declares a difference basis that the exact route cannot yet resolve", combination.id)
+                } else {
+                    format!("combination `{}` declares a difference basis on a document with a pressure contract; the exact route's operating comparison is not built", combination.id)
+                },
                 vec![combination.id.clone()],
             ));
         }

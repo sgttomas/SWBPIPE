@@ -13,6 +13,7 @@ import struct
 import subprocess
 
 from product.reference.archive import lines
+from .preview import current
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "answers"
@@ -136,7 +137,7 @@ def compare_document(invoke, texts, row):
         require(answer == {"Ok": {"scope": "earlier_fields", "report": row["check"]}},
                 f"{label}: document report changed")
         preview = invoke("preview_condition_source", text=raw)
-        require(preview == {"Ok": row["preview"]}, f"{label}: condition preview changed")
+        require(preview == {"Ok": current(row)}, f"{label}: condition preview changed")
     return reasons
 
 

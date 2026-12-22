@@ -73,14 +73,16 @@ fn observations() -> Vec<Value> {
     OBSERVED.with(|held| held.take())
 }
 
-#[test]
-fn actual_case_inputs() {
+#[cfg_attr(test, test)]
+pub fn actual_case_inputs() {
     let mut output = std::io::stdout().lock();
-    writeln!(output, "\nSWBPIPE-ADMISSION").unwrap();
+    let route = if crate::replaying() { "REPLAY" } else { "PRODUCT" };
+    writeln!(output, "\nSWBPIPE-ADMISSION-{route}").unwrap();
     output.flush().unwrap();
     let mut inputs = 0;
     for frame in std::io::stdin().lock().lines() {
         let model: Value = serde_json::from_str(&frame.unwrap()).unwrap();
+        let preview = crate::operating_conditions::preview_operating_conditions(&model);
         let request = json!({"model":model,"materials":[]});
         let checks = LinearStaticPreviewRequest::solve_input_checks_value(request.clone())
             .map(|result| result.before_formation);
@@ -95,7 +97,7 @@ fn actual_case_inputs() {
             );
             (solved, observations())
         });
-        serde_json::to_writer(&mut output, &(checks, before, outcomes)).unwrap();
+        serde_json::to_writer(&mut output, &(preview, checks, before, outcomes)).unwrap();
         writeln!(output).unwrap();
         output.flush().unwrap();
         inputs += 1;
