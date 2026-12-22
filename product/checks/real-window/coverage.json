@@ -585,6 +585,8 @@
       "parts": {
         "member": ["Selected", "Drawing results", "Table reading", "Colour by"],
         "support": ["Selected", "Drawing results", "Table reading", "Colour by", "Drawing support", "Reaction node", "3D Fy"],
+        "support moved": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision"],
+        "support removed": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision"],
         "earlier node": ["Drawing results", "Table reading", "Colour by", "Drawing node", "Drawing revision"]
       }
     },
