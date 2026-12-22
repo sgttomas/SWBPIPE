@@ -94,6 +94,7 @@ fn committed_nonlinear_documents_publish_untouched() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let mut published = 0;
     let mut exact = 0;
+    let mut moving = 0;
     for file in COMMITTED {
         let text = std::fs::read_to_string(root.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
         let mut request: Value = serde_json::from_str(&text).unwrap();
@@ -104,6 +105,8 @@ fn committed_nonlinear_documents_publish_untouched() {
         document["model"]["schema_version"] = json!(MODEL_SCHEMA_VERSION);
         if document["model"]["pressure_contract"].is_object() {
             exact += 1;
+        } else if file.contains("/w16_nonlinear_motion/") {
+            moving += 1;
         } else if !cfg!(swbpipe_replay) {
             continue;
         }
@@ -121,8 +124,9 @@ fn committed_nonlinear_documents_publish_untouched() {
         }
     }
     assert_eq!(exact, 13);
+    assert_eq!(moving, 22);
     #[cfg(not(swbpipe_replay))]
-    assert_eq!(published, 2 * exact - REFUSED_BEFORE_THE_GATE.len());
+    assert_eq!(published, 2 * (exact + moving) - REFUSED_BEFORE_THE_GATE.len());
     #[cfg(swbpipe_replay)]
     assert_eq!(published, 2 * COMMITTED.len() - REFUSED_BEFORE_THE_GATE.len());
 }
