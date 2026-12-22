@@ -516,7 +516,6 @@
       ],
       "support_choice": [
         "behaviour",
-        "friction_override",
         "name",
         "tags",
         "notes"
@@ -545,10 +544,7 @@
         "notes",
         "modulus_basis",
         "modulus_basis_temperature",
-        "pressure_regions",
-        "friction_active",
-        "snubbers_active",
-        "resisted_loads"
+        "pressure_regions"
       ],
       "combination": [
         "name",

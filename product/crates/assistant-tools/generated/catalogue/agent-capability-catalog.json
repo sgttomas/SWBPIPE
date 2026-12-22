@@ -5756,7 +5756,7 @@
       "name": "create_support"
     },
     {
-      "description": "Specify behaviour or a friction override for one support in one case.",
+      "description": "Specify the behaviour of one support in one case.",
       "inputSchema": {
         "$defs": {
           "case_ref": {
@@ -5779,9 +5779,6 @@
             "x-record-kinds": [
               "support"
             ]
-          },
-          "switch": {
-            "type": "boolean"
           },
           "tags": {
             "items": {
@@ -5846,9 +5843,6 @@
                   },
                   "case": {
                     "$ref": "#/$defs/case_ref"
-                  },
-                  "friction_override": {
-                    "$ref": "#/$defs/switch"
                   },
                   "name": {
                     "$ref": "#/$defs/text"
