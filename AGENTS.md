@@ -4,48 +4,130 @@ description: Carry SWBPIPE work under its standing authority and boundaries.
 metadata:
   kind: instruction
   surface: standing
+  upstream:
+    source: skills/project-setup/resources/project-entry.md
+    edition: library-v5.2.0
 ---
 # SWBPIPE repository instructions
 
-This repository owns SWBPIPE. The owner controls `docs/PRD.md`. Agents do
-not amend it. Sections 3–9 define the first release. Sections 10–11 guide
-inquiry and confer no authority to build a capability. Check the PRD
-revision in the accepted decomposition
-(`execution/_Decomposition/DECOMPOSITION.md` §1) before planning new work.
-Read `execution/PRODUCT_STRUCTURE.md` before choosing work. It names the
-parts, what each publishes and where each deliverable lands. Prefer a check
-to a rule. When a test, a lint or the hosted check can enforce an instruction
-here, make the check and delete the instruction.
+Build the first release of `sgttomas/SWBPIPE` in the order of the
+[accepted decomposition](execution/_Decomposition/DECOMPOSITION.md).
+Section 16 gives the engineering tasks that demonstrate the product in use.
+The owner controls [the PRD](docs/PRD.md). Agents do not amend it.
+Sections 3–9 define the first release. Sections 10–11 guide inquiry and
+confer no authority to build a capability. Before choosing work, compare
+the PRD with the pin in decomposition §1 and read
+[the product structure](execution/PRODUCT_STRUCTURE.md) for the parts,
+their published entries and where each deliverable lands.
+
+## How agents are organised
+
+The user selects models and reasoning effort for this session and its
+delegates. If a selection is unavailable, report it and leave the choice
+with the user. Files, skills and workflows cannot choose substitutes.
+
+- Agent 0 (`HELP_HUMAN`) holds the whole project with the owner. If no other agent
+  holds that responsibility, a sole agent working with the owner takes it and reads that role.
+- A Type 1 (`HELPS_HUMANS` for design or `WORKING_ITEMS` for implementation)
+  owns an undertaking in its own top-level thread. Agent 0 or a Type 1 can
+  start one. If the host cannot, Agent 0 tells the owner. Never substitute a child.
+- A Type 2 is a child with one bounded assignment. It returns to the caller
+  and starts no agents. Agent 0 and Type 1 may delegate to `TASK`.
+- When the owner opts in, Agent 0 keeps one continuing child, the `INTERLOCUTOR`,
+  for consequential advice outside PRs and review. Agent 0 decides.
+
+Use one coordinator per result and disjoint concurrent writes. Give the role,
+purpose, basis, read and write limits, reserved choices, review, integrator
+and return route. The result owner repairs it. The caller checks the return
+against the work and owns cleanup for its delegates. Type 1 alerts
+Agent 0 and the integrator when steering changes scope or fit.
+
+## The selected Library and methods
+
+Use `sgttomas/chirality-library` edition 5.2.0, tag `library-v5.2.0`,
+commit `efb9eb32c1fb64e8654874f3bfda969cd6785454`. On the shared host use
+`~/dev/chirality-library-releases/library-v5.2.0`, extracted from the
+adjacent `chirality-library-5.2.0-source.tar.gz` with its top directory
+stripped. Check the archive against SHA-256
+`7bb94a29008c34a5f468d4c6153e518d2e94780d8511a310803a0ffb192e1476`
+and verify the commit. With `archive` set to the archive path, run
+
+```sh
+shasum -a 256 "$archive"
+gzip -dc "$archive" | git get-tar-commit-id
+```
+
+Compare the files used with the archive, or use a clean checkout at the
+named commit. Report an unavailable edition or prerequisite, continue
+unaffected work and never silently substitute another source.
+
+Read your role once before starting, from `agents/AGENT_<ROLE>.md` there.
+Check `agents/registry.json` and the recipient's role before delegating.
+Give the recipient this project's rules and the verified source or a way
+to read both. Keep instructions in their source locations. Link evidence
+in the return, including the reviewed head. Read an assignee's session
+only if its return is missing or conflicts with the artifacts.
+
+When the owner opts in, continue the same Interlocutor by message for the
+session. Consult it while advice can still change a consequential decision
+and continue unaffected work. Its advice requires no sign-off, changes no
+reserved choice, hold or check, and cannot replace independent review.
+
+Select methods in that same edition's `skills/index.json` with
+`Skill: <name>`. Check the source, `SKILL.md`, `execution.json`, role limits
+and required resources. Report same-name copies and use the qualified
+Library identity. A missing selection blocks only work that needs it. For example, from the verified Library root with
+Python 3.12+ and PyYAML 6+, a TASK reviewer can resolve the method with
+
+```sh
+python3 -B tools/skill_runtime/resolve_skill.py --root . --role TASK \
+  --skill chirality-library:bundled:skill:conduct-independent-review
+```
+
+Use `WORKING_ITEMS` for `project-setup`, `software-activation` and
+`software-decomp`. Legacy `Workflow:` briefs need conversion to eligible
+skills before use. A host listing supplies no authority. The Library's
+own grants and working locations do not transfer here. Keep the build,
+tests and CI independent of a sibling Library checkout.
+
+Each project decides within its own authority. When coordination is needed,
+identify the affected project's current Agent 0 in T3 Code and verify the
+thread before relying on it. A message grants no access or permission.
+These instructions govern development agents. The product's assistant,
+tool access and containment remain governed by the PRD and their scopes.
 
 ## How the work is organised
 
-The decomposition names the packages and deliverables, listed in
-`execution/_Decomposition/Deliverables.csv`. Each deliverable has a
-locality, `execution/PKG-nn/DEL-nn-nn/`, holding only its
-scope of work (`ScopeOfWork.md`: what the part must achieve, under what
-conditions, and what would show it adequate) and its needs and code paths
-(`deliverable.yaml`); code, tests, schemas, fixtures and validation references
-live in the project's code locations, outside `execution/`. The scope leads: where code and scope disagree, the
-difference is work to do or a finding to report.
+The scope governs. Read it and the declared needs before the code. See the
+[SWBPIPE query guide](#swbpipe-deliverable-queries) for `neighborhood` by purpose or
+`touches main...HEAD` by change. If a query fails, report it and read the sources.
+Before merge the author applies `bounded-reconciliation` in the same PR
+and the integrator checks agreement. Use `create-skill` before writing
+or revising skills. Regenerate affected indexes from source. Refer questions of
+purpose or practice to Agent 0 and the human for `reflect-on-work`.
 
-From a purpose, find the part in that list, open its scope, then check its
-declared inputs and consumers with `<query> neighborhood DEL-nn-nn`.
-To see whether a predecessor has landed, check `planned` or `built` in
-`execution/PRODUCT_STRUCTURE.md` under Locations, then `git log` and the code,
-since `observed` and `unknown` describe only what the query found.
-Once the branch has a committed change, run `<query> touches origin/main...HEAD`
-and inspect changes to `execution/PRODUCT_STRUCTURE.md` directly because
-`touches` leaves that file unmapped. Run `<query> check` to validate the
-declarations across the project.
-`<query>` is `python3 -m tools.deliverables --project .`, run from the
-repository root with Python 3 and PyYAML. Read the scope and its needs, then the code. A query that
-fails is not an empty answer: read the files and say the check was
-unavailable.
+## SWBPIPE deliverable queries
 
-Before a pull request merges, whoever did the work reconciles it with each
-scope, need and code path that `<query> touches origin/main...HEAD` shows it bears on
-(method: `bounded-reconciliation`), making the warranted edits within their
-authority in the same pull request; whoever integrates checks that they agree.
+Find the work by purpose in [the register](execution/_Decomposition/Deliverables.csv).
+Each `execution/PKG-nn/DEL-nn-nn/` contains only `ScopeOfWork.md` and
+`deliverable.yaml`. Keep code, tests, schemas, fixtures and validation
+references outside `execution/`. Use the project's
+[query tool](tools/deliverables/README.md) from the repository root with
+Git, a resolvable HEAD, Python 3 and PyYAML. For example, to inspect the
+layout table and a committed change, run
+
+```sh
+python3 -m tools.deliverables --project . neighborhood DEL-10-02
+python3 -m tools.deliverables --project . touches origin/main...HEAD
+python3 -m tools.deliverables --project . check
+```
+
+Use freshly fetched `origin/main` for the `main` comparison above. If the
+fetch or query fails, report the limit and inspect the declarations and
+sources directly. Check unmapped paths, including changes to
+`execution/PRODUCT_STRUCTURE.md` itself. Check `planned` or `built` under
+Locations, Git history and code before relying on a predecessor.
+`observed` and `unknown` describe only what the query found.
 
 A changed commitment or criterion is the owner's unless an explicit delegation
 covers it. If a criterion looks wrong, cannot be met or no longer serves its
@@ -55,86 +137,42 @@ around it or present an unmet criterion as passed. Carry on with what it does
 not affect; the other criteria stay in force. Take an assumption you were given that proves false, and its
 consequence, to whoever integrates your work.
 
-## How agents are organised
+## Independent review
 
-Agent 0 (role `HELP_HUMAN`) holds the whole project with the owner; where the
-owner works with one agent and no other holds that perspective, that agent
-does, whatever role it entered through. A Type 1 (`WORKING_ITEMS` or
-`HELPS_HUMANS`) holds one undertaking in a thread of its own, at Agent 0's
-level. A Type 2 (`TASK` or `INTERLOCUTOR`) has one bounded assignment as a
-child of the agent that delegated it, reports back to it and starts no agent. Agent 0 and a
-Type 1 may start a Type 1 in a new thread or delegate to Type 2 agents. If the
-host cannot start a thread, Agent 0 tells the owner and does not run a Type 1
-as a child. Models and effort come from the owner's steering for the session,
-never from a file.
+Every pull request requires independent review. No agent approves its own
+work. The owner determines reviewer count. Keep independent examination at
+deliverable activation and completion. Assign each reviewer as a fresh
+non-author TASK in its own thread with `Skill: conduct-independent-review`
+from the selected Library. Give it the exact revision pair. Apply the
+preceding rules when a change revises how it will be judged. Examine
+primary sources directly, exercise the work where practical and identify
+what was and was not examined.
 
-Read your role text once, before you start, in the selected Library:
-`agents/AGENT_<ROLE>.md`. An assignment gives the role to load, what is wanted
-and why, what it rests on, what may be read and written, who integrates the
-result, how it will be reviewed, which choices are not the assignee's, and how
-to reach the assigner. A return links its evidence, including the reviewed
-head for a pull request; the assigner checks it against the artifacts and
-reads the assignee's session only when a return is missing or disagrees with
-them. Whoever owns a result owns its repair. When the owner's steering changes
-an undertaking's scope or how it fits with other work, a Type 1 tells Agent 0
-and whoever integrates the affected work.
+A failing check, a reproduction including a miss in use, or an unmet
+written criterion or contract blocks the change. Other findings are
+notes the integrator may drop. Capture reproduced defects as checks.
+Stop after one round if nothing was repaired. Otherwise continue **every
+original reviewer** by message with all findings, dispositions and the
+repair. Each verifies every repair and repeats only the failed comparisons
+and added defect checks. Stop at two rounds. The integrator resolves what
+remains within its authority. No round waives a check or reserved choice.
 
-No agent approves its own work. Every pull request receives independent
-review before merge. Routing selects checks only.
-The owner's steering says how many reviewers. A review has up to two rounds,
-and its reviewers are kept across them, each a Type 2 agent in its own thread,
-continued by message. Each reviewer starts as a fresh agent that did not write
-the work, examines the artifacts and what governs them directly and not the
-author's account, builds and runs the code where practical, and says what it
-read and what it did not. A blocking finding is a
-failing check, a reproduction (or trial-by-use miss), or a named written
-acceptance criterion or contract requirement that is unmet; anything else is a
-note the integrator may drop, and a reproduced defect lands as a check. The
-first round examines the work, and is the only round when nothing is repaired
-after it. Otherwise the second round goes to every reviewer of the first, each
-given the first round's findings, what was done about each, and the repair;
-each verifies that every repair made is proper and complete, and re-runs only
-what failed, including any landed defect check. Stop at two rounds: the
-integrator then decides what is unresolved within its authority, and that
-waives no required check or reserved choice. For an instruction or workflow
-change that claims
-agents will act differently, normal evidence by use is a blind trial alongside
-review, commissioned by the author or reviewer: a fresh agent tries it on a
-representative case without the author's conclusions. Removing redundant text
-needs no trial.
-
-The INTERLOCUTOR is a second opinion for Agent 0 on a consequential decision,
-in a session the owner opts in. Agent 0 keeps the same one as its child
-through the session, continued by message, brings it a proposal while its
-advice can still change it, and carries on with unaffected work while it
-answers. It is not consulted on pull requests or in review rounds. Agent 0
-keeps the decision: the advice needs no sign-off, changes no reserved choice,
-hold or required check, and does not replace independent review.
-
-## The selected Library and methods
-
-Use `sgttomas/chirality-library` edition 3.11.0, tag `library-v3.11.0`,
-commit `ba23c9108b9ddb267ea1fc6ea1c12d5e4368740f`. On the shared host use
-`~/dev/chirality-library-releases/library-v3.11.0`, extracted from
-`chirality-library-3.11.0-source.tar.gz` with its top directory stripped.
-Check the archive against SHA-256
-`4876de4bad733b43143376970a60d2639d7cff3aeb0829e0b46635455defd367`
-and its commit with `gzip -dc "$archive" | git get-tar-commit-id`. Check
-the files used against the archive, or use a clean checkout at the named
-commit. Report an unavailable edition without substituting another. Select methods
-from its `workflows/index.json`. Its own grants and work locations do not
-transfer here.
+When instructions claim a change in agent behaviour, the author or reviewer
+also commissions a blind trial. A fresh agent tries representative work
+without the author's conclusions. Removing redundant text alone needs no trial.
 
 ## Verification
 
-The owner’s DL-71 replaces the coverage, mutation, review exception and
-failing-main provisions in the selected Library’s software activation
-and project entry guidance. For local feedback run `python3 -B -m product.checks.local` from the
-repository root. See [local checks](product/checks/README.md#local-feedback)
-for planning, overlapping work, costs and integration. Use
-`product/checks/POLICY.md` to read the
-comparison and review reasons. No change is exempt. Keep independent
-examination at deliverable activation and completion.
+Prefer a check to a rule. When a test, a lint or the hosted check can
+enforce an instruction here, make the check and delete the instruction.
+Use `python3 -B -m product.checks.local` from the repository root for
+focused feedback. See [local checks](product/checks/README.md#local-feedback)
+for prerequisites, planning, overlaps, costs and integration.
+[Policy](product/checks/POLICY.md) identifies review reasons. Routing
+selects checks only. The required `harness` checks the change before
+merge and on each push to main. The full suite runs nightly and on
+dispatch. Keep release qualifications and explicit scope comparisons due
+at their assigned stages.
 
 Examine the behaviour and the tests that would detect a wrong result.
 Use native coverage where available and identify what it misses.
