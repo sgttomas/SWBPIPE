@@ -107,8 +107,10 @@ export async function checkNavigation(work, run, runner, schema) {
   const scenario=name=>plans.find(plan=>plan.file.endsWith("/"+name+".json"));
   let count=0;
   async function observe({steps,setup,supplied},targets={}) {
+    const probes=Object.fromEntries(Object.entries(targets).map(([step,{point,controls,before}])=>
+      [step,{point,controls,before}]));
     const {report,pid}=await run("navigation",setup,steps,home=>choices(home,work,steps),
-      {inspection:"navigation",targets,supplied});
+      {inspection:"navigation",targets:probes,supplied});
     for (const [i,step] of steps.entries()) {
       const result=runner.judgeRead(step,report.steps[i],pid,[]);
       assert.ok(result.passed && result.falsified==="failed",step.id+" "+result.reason);
