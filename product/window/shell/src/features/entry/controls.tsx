@@ -19,12 +19,14 @@ export function quantity(data: FormData, name: string) {
   return {value:numeric(text(data,name)), unit:text(data,name+"Unit")};
 }
 
-export function Input({name, label = describe(name), required, options, units}: {
+export function Input({name, label = describe(name), required, options, units, draft, onChoice}: {
   name: string; label?: string; required?: boolean;
   options?: readonly string[]; units?: readonly string[];
+  draft?: string; onChoice?: (name:string, value:string) => void;
 }) {
   function select(key: string, title: string, choices: readonly string[]) {
-    return <select name={key} aria-label={title} required={required} defaultValue="">
+    return <select name={key} aria-label={title} required={required} defaultValue={draft ?? ""}
+      onChange={event=>onChoice?.(key,event.currentTarget.value)}>
       <option value="">Choose…</option>
       {choices.map(item => <option key={item} value={item}>{item}</option>)}
     </select>;

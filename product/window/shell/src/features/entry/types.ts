@@ -13,6 +13,7 @@ export type EntryProps = {
   project: TableRow;
   records: readonly TableRow[];
   selected?: SelectionKey;
+  draft?: ReturnType<typeof import("./caseDraft.js").caseDraft>;
   offered: Session["offered"];
   read: (name: string, args: Record<string, unknown>) => Promise<unknown>;
 };

@@ -1,7 +1,8 @@
-import {useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useMemo, useState} from "react";
 import type {PanelProps} from "../../panels.js";
 import {read, type Reading} from "../model-tree/inspectorActions.js";
 import {CommitContext, Current} from "./controls.js";
+import {caseDraft} from "./caseDraft.js";
 import {encode} from "./encoding.js";
 import type {Entry} from "./types.js";
 
@@ -9,6 +10,7 @@ type Host = Pick<PanelProps,"session"|"snapshot"|"selected">;
 
 export function EntryHost({session,snapshot,selected,entry}: Host & {entry:Entry}) {
   const {view} = snapshot;
+  const draft = useMemo(caseDraft,[entry,session,snapshot.openedAt]);
   const [value,setValue] = useState<Reading>();
   const [failure,setFailure] = useState("");
   const [retry,setRetry] = useState(0);
@@ -17,21 +19,21 @@ export function EntryHost({session,snapshot,selected,entry}: Host & {entry:Entry
     let attached = true;
     setFailure("");
     read(session,view).then(result => {
-      if (attached) setValue(result);
+      if (attached) { draft.advance(result); setValue(result); }
     },error => {
       if (attached) setFailure(String(error));
     });
     return () => { attached = false; };
-  },[session,view,retry]);
+  },[session,view,retry,draft]);
   if (!view) return <p>Open a model to enter values.</p>;
   if (failure) return <p role="alert">{failure} <button onClick={() => setRetry(retry+1)}>Retry</button></p>;
   if (!value || value.revision !== view.revision || value.state !== view.state) {
     return <p aria-busy="true">Reading model records…</p>;
   }
-  return <Editor key={value.revision} session={session} value={value} entry={entry} selected={selected}/>;
+  return <Editor draft={draft} key={value.revision} session={session} value={value} entry={entry} selected={selected}/>;
 }
 
-function Editor({session,value,entry,selected}: Omit<Host,"snapshot"> & {value:Reading; entry:Entry}) {
+function Editor({session,value,entry,selected,draft}: Omit<Host,"snapshot"> & {value:Reading; entry:Entry; draft:ReturnType<typeof caseDraft>}) {
   const [refusal,setRefusal] = useState("");
   const [expanded,setExpanded] = useState(false);
   const [attempt,setAttempt] = useState(0);
@@ -51,10 +53,11 @@ function Editor({session,value,entry,selected}: Omit<Host,"snapshot"> & {value:R
       <output aria-labelledby="entry-status">Refused</output> · {refusal}
     </div>}
     <CommitContext.Provider value={{session,revision,refused: reason => {
+      draft.clear();
       setRefusal(reason);
       setAttempt(previous => previous+1);
     }}}>
-      <entry.content key={attempt} revision={revision} records={records} project={project} selected={selected}
+      <entry.content draft={draft} key={attempt} revision={revision} records={records} project={project} selected={selected}
         offered={session.offered} read={query}/>
     </CommitContext.Provider>
   </div>;

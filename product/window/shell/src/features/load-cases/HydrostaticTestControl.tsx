@@ -26,7 +26,9 @@ export function HydrostaticTestControl(props: EntryProps & {loadCase: TableRow})
     {!pressure && <p>Choose a pressure treatment before marking a hydrostatic test.</p>}
     {read.state !== "not-form" &&
       <Commit label="Set test condition" build={data=>testConditionIntent(loadCase,text(data,"test")==="Yes")}>
-        <Input name="test" label="Hydrostatic test" options={pressure ? ["Yes","No"] : ["No"]} required/>
+        <Input name="test" label="Hydrostatic test" draft={props.draft?.current?.fields.test}
+          onChoice={(name,value)=>props.draft?.choose(loadCase,project,props.revision,name,value)}
+          options={pressure ? ["Yes","No"] : ["No"]} required/>
       </Commit>}
     {read.state !== "absent" &&
       <Commit label="Clear test condition" build={()=>testConditionIntent(loadCase,null)}>

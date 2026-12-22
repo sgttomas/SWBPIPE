@@ -339,8 +339,8 @@ export function LoadCaseManagerPanel(props:EntryProps) {
 function LoadCaseManagerPanelForDocument(props:EntryProps) {
   const {records}=props;
   const inventory=useId();
-  const [task,setTask] = useState(tasks[0]);
-  const [id,setId] = useState("");
+  const [task,setTask] = useState(props.draft?.current ? "Edit case" : tasks[0]);
+  const [id,setId] = useState(props.draft?.current?.id ?? "");
   const edit = task.startsWith("Edit ");
   const kind = task.slice(5);
   const choices = records.filter(row=>kind==="load" ? row.kind.endsWith("_load") || row.kind==="imposed_motion" : row.kind===kind);
@@ -357,6 +357,7 @@ function LoadCaseManagerPanelForDocument(props:EntryProps) {
       ].join(" · ")}</output>
     </div>
     <label>Load task<select aria-label="Load task" value={task} onChange={event=>{
+      props.draft?.clear();
       setTask(event.currentTarget.value);
       setId("");
     }}>{tasks.filter(name=>!name.includes("envelope") || props.offered.has("create_envelope")).map(name=><option key={name}>{name}</option>)}</select></label>
@@ -366,7 +367,7 @@ function LoadCaseManagerPanelForDocument(props:EntryProps) {
     {task==="New case" && <NewCase {...props}/>}
     {task==="New combination" && <NewCombination {...props}/>}
     {task===SEISMIC_TEMPLATE_LABEL && <SeismicTemplateSection {...props}/>}
-    {edit && choose("Existing "+kind,id,choices.map(item=>item.id),setId)}
+    {edit && choose("Existing "+kind,id,choices.map(item=>item.id),next=>{props.draft?.clear();setId(next);})}
     {row && task==="Edit case" && <CaseEditor key={id} row={row} {...props}/>}
     {row && task==="Edit load" && <PrimitiveEditor key={id} row={row} {...props}/>}
     {row && task==="Edit combination" && <CombinationEditor key={id} row={row} {...props}/>}
