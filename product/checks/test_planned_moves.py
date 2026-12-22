@@ -154,6 +154,9 @@ def test_planned_moves_in_partial_checkout_after_source_retirement(tmp_path, mon
     put(origin, structure.RECORD, b"later structure")
     retired = save(origin, original)
     git(origin, "update-ref", "HEAD", retired)
+    # Why: This trial reads retired blobs on demand from its disposable local history.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.delenv("GIT_NO_LAZY_FETCH", raising=False)
     git(tmp_path, "clone", "-q", "--filter=blob:none", origin.as_uri(), str(runner))
     assert git(runner, "config", "remote.origin.partialclonefilter") == "blob:none"
     assert "?" in git(runner, "rev-list", "--objects", "--missing=print", original)
