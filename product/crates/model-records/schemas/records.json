@@ -575,7 +575,7 @@
     },
     "point_load": {
       "groups": ["identity_labels", "loading", "force_moment", "point_location"],
-      "fields": {}
+      "fields": {"is_weight": "switch"}
     },
     "imposed_motion": {
       "groups": ["identity_labels", "loading"],
@@ -622,6 +622,7 @@
     "distributed_load": {
       "groups": ["identity_labels", "loading"],
       "fields": {
+        "is_weight": "switch",
         "element": "element_ref",
         "start": "length",
         "end": "length",
