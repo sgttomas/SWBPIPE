@@ -163,6 +163,18 @@ def parse(path: str, text: str) -> list[Check]:
     return checks
 
 
+def rack_reader(checks, tracked):
+    """The change that removes a required reader cannot rely on that reader to notice."""
+    folder = "product/checks/performance/"
+    reader = next((check for check in checks if check.id == "rack-performance"), None)
+    if not reader and folder + "perf.mjs" not in tracked:
+        return
+    if (not reader or reader.declaration != folder + DECLARATION or reader.output or reader.requirements
+            or reader.argv != ("node", folder + "regression.mjs")
+            or not {folder + f for f in ("perf.mjs", "calibration.json", "regression.mjs")} <= tracked):
+        raise ValueError("Missing or substituted rack-performance declaration")
+
+
 def inventory(root: Path, base: str | None, changed: set[str] | None, *,
               preview_issues: list[str] | None = None) -> tuple[list[Check], set[str]]:
     tracked = set(git(root, "ls-files", "-z", "--", "product").split("\0")) - {""}
@@ -179,6 +191,7 @@ def inventory(root: Path, base: str | None, changed: set[str] | None, *,
     if len({check.id for check in checks}) != len(checks):
         raise ValueError("Duplicate check id")
     model_projections.validate(checks, tracked)
+    rack_reader(checks, tracked)
     outputs = [c.output for c in checks if c.output]
     for path in outputs:
         if any(path != other and path.startswith(other + "/") for other in outputs) or outputs.count(path) > 1:

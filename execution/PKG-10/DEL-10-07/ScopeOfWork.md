@@ -109,6 +109,17 @@ Regression thresholds (Agent 0's resolution under `AGENTS.md`):
   with one measurement-granularity step for a zero range. AC-010 sets
   the sample count and failure rule. These thresholds govern the cheap
   regression only. The limits on NI-08 remain PRD/REQ-033's.
+- Use the real window to time the three cases on the development machine.
+  Keep the measured calibration inputs, medians and limits together under
+  `product/checks/performance/`. Identify the rack by its exact bytes and
+  the machine by model, chip, memory and operating system build. Keep the
+  same calibration between changes. Never adjust it to pass a candidate.
+- Selection by DEL-01-02 requires the development run and the hosted
+  verification of its samples on the exact pull request head. The person
+  reviewing the work can inspect the launches behind the posted values.
+  The hosted verification recomputes both medians against the fixed
+  limits. A run from another machine or commit cannot fill a missing
+  measurement.
 
 Not settled by the sources, and stated here as such:
 
@@ -125,17 +136,8 @@ Not settled by the sources, and stated here as such:
   form a combination, by what section 13 says each part does. The
   sources leave the other cases open. This scope
   neither requires nor forbids the regression for them.
-- How the regression's result on the development machine reaches the merge of
-  a pull request (whether invoked locally before merge or through an automated
-  job running on that machine). `Deliverables.csv` places the regression on the
-  development machine, and `PRD/CON-04` says "Every change passes a check that
-  runs the tests it bears on before it merges". This scope requires that the
-  regression run on the development machine before a relevant change merges and
-  that its two values appear in that change's pull request (AC-009).
-- Whether the regression runs through the real window, and whether it forms
-  the three differences once DEL-04-01 has landed. This scope requires the
-  three cases, solved, and neither requires nor forbids the window or the
-  differences.
+- Whether the regression forms the three differences once DEL-04-01
+  has landed. This scope requires the three solved cases.
 - Section 19 says of the expensive checks that "a small model is used for
   every change"; `Deliverables.csv` and section 16 say the regression is of
   "the rack's solve time and peak memory". This scope follows the latter.
