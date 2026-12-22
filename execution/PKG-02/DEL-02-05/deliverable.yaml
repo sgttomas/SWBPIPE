@@ -39,6 +39,13 @@ needs:
       rack reader or cached answer is permitted. Keep explicitly entered
       weights distinct from applied forces and from generated weight
       (REQ-002, REQ-003, AC-001 to AC-003, VER-001).
+  - from: DEL-05-02
+    condition: >-
+      Through the ordinary IF-08 operations, both actors can revise an
+      opened bend's flexibility, reselect section mass and change up
+      with every affected weight identified, without filling an absent
+      angle or changing unrelated records. Reopen and check admission
+      on the edited records (DEL-05-02 AC-014, AC-018).
   - from: DEL-03-01
     condition: >-
       The unchanged exact route of IF-06 supplies the results, warnings

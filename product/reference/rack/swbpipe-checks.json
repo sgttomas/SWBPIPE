@@ -16,7 +16,6 @@
         "product/reference/rack/**",
         "product/reference/__init__.py",
         "product/app/**",
-        "product/crates/**",
         "product/Cargo.toml",
         "product/Cargo.lock",
         "product/checks/assurance_run.py",

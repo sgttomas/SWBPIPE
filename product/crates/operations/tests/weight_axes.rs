@@ -1,4 +1,4 @@
-//! Explicit gravity actions through the public editor, including opened model records.
+//! Explicit gravity actions through the public editor, including connected runs.
 #[path = "../../model-records/tests/support/cantilever.rs"]
 mod beam;
 #[path = "support/requests.rs"]
@@ -12,33 +12,6 @@ use serde_json::{json, Value};
 
 fn up(project: &str, axis: &str) -> Value {
     json!({"id":"up","operation":"set_model_setting","arguments":{"target":project,"values":{"up":axis}}})
-}
-
-#[test]
-fn opened_rack_reports_every_quantified_weight_including_standalone_couples() {
-    let list = catalogue();
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../reference/rack/generated/rack.json");
-    let model = Model::open(&std::fs::read_to_string(file).unwrap()).unwrap();
-    let expected: Vec<_> = model
-        .records()
-        .records
-        .iter()
-        .filter(|r| matches!(r.kind.as_str(), "point_load" | "distributed_load"))
-        .map(|r| r.id.as_str())
-        .collect();
-    assert_eq!(expected.len(), 3213);
-    let mut editor = Editor::new(&list, model.clone(), ()).unwrap();
-    let change = editor
-        .apply(
-            AUTHORS[0],
-            "rack",
-            &up(&model.records().project.id, "+Y").to_string(),
-        )
-        .unwrap();
-    assert_eq!(change[0].affected_loads.len(), expected.len());
-    assert_eq!(change[0].affected_loads, expected);
-    assert_eq!(editor.model().records().records, model.records().records);
 }
 
 fn loaded() -> Draft {

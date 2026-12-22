@@ -185,7 +185,88 @@ fn opening_checks_the_inputs_even_when_counts_match() {
 
 #[test]
 fn opening_the_committed_file_preserves_every_input() {
-    opened_rack();
+    check_admission(&opened_rack());
+}
+
+fn check_admission(model: &Model) {
+    let input = model.straight_static_input().unwrap();
+    let report =
+        swbpipe_case_solving::LinearStaticPreviewRequest::solve_input_checks_value(input).unwrap();
+    for finding in report.findings() {
+        assert_ne!(finding.severity, "blocking", "{finding:?}");
+    }
+}
+
+#[test]
+fn editing_the_opened_rack_preserves_its_geometry_and_identifies_every_weight() {
+    let model = opened_rack();
+    let list = catalogue();
+    let bend = rows(&model, "bend").next().unwrap();
+    let pipe = rows(&model, "pipe").next().unwrap();
+    let weights = model
+        .records()
+        .records
+        .iter()
+        .filter(|r| matches!(r.kind.as_str(), "point_load" | "distributed_load"))
+        .map(|r| r.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(weights.len(), 3213);
+    let edits = json!({"changes":[
+        {"id":"flex","operation":"set_field","arguments":{
+            "target":bend.id,"record":"bend","values":{"flexibility_in_plane":q(4.5,"1")}}},
+        {"id":"section","operation":"choose_bare_weight","arguments":{
+            "target":pipe.id,"basis":"from_section","gravity":q(9.80665,"m/s^2")}},
+        {"id":"up","operation":"set_model_setting","arguments":{
+            "target":model.records().project.id,"values":{"up":"+Y"}}}
+    ]});
+    for assistant in [false, true] {
+        let session = start(&list, model.clone());
+        let client = session.begin("client", "R").unwrap();
+        let change = command(
+            &session,
+            assistant.then_some(&client),
+            "apply_changes",
+            &request(edits.clone(), 1),
+        )
+        .unwrap();
+        assert_eq!(change["changes"][2]["affected_loads"], json!(weights));
+        let (revision, current) = session.current();
+        assert_eq!(revision, 2);
+        let after = Model::open(current.stored()).unwrap();
+        assert_eq!(after.records().project.text("up"), Some("+Y"));
+        assert!(after.get(&bend.id).unwrap().entered("angle").is_none());
+        assert_eq!(
+            after
+                .get(&bend.id)
+                .unwrap()
+                .quantity("flexibility_in_plane")
+                .unwrap()
+                .value,
+            4.5
+        );
+        assert_eq!(
+            after.get(&pipe.id).unwrap().text("conversion_basis"),
+            Some("mass_per_length")
+        );
+        assert!(
+            after
+                .get(&pipe.id)
+                .unwrap()
+                .entered("section_weight")
+                .is_none()
+        );
+        for row in &model.records().records {
+            if row.id != bend.id && row.id != pipe.id {
+                assert_eq!(
+                    after.get(&row.id),
+                    Some(row),
+                    "unexpected edit to {}",
+                    row.id
+                );
+            }
+        }
+        check_admission(&after);
+    }
 }
 
 // Why: Run all four solves in release and in the optimised hosted check that keeps debug assertions.

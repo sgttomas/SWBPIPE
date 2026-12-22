@@ -30,7 +30,9 @@ python3 -B -m product.reference.rack.check
 
 The last command exports the committed sources. It opens the model in a
 fresh application session and checks every record, identity and hash
-against the generator. It then solves all three cases with the production
+against the generator. Both the window and assistant edit a separate
+copy, check the affected weight actions and submit the reopened inputs
+for admission. The check solves all three original cases with the production
 case solver. The test reads each final state from the result rows. It
 requires at least one gap to close, one rest to lift off and one friction
 support to slide. Three separate copies prevent those behaviours one at a
