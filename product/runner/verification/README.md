@@ -56,6 +56,12 @@ one altered normal on C7 in each mode. Each must produce the named
 blocking diagnostic and no result rows. The probe feature stays off
 in ordinary builds.
 
+For each intact control, compare `direct_check` under the original
+input with `law_check` under the translated request and the same mode.
+Each uses that solve's displacements, rotations, signed reactions and
+states. The package-level comparison uses sparse mode and cannot
+establish a dense result.
+
 For the first product solve of a W16 weak boundary, compare the original
 replay state and bytes across the two revisions. At B-1 translated and
 B-2 equality, report either change of weak choice in the product. Each
@@ -74,14 +80,21 @@ their original inputs in that build. Ordinary integration tests exercise
 the product entry. The public command, the typed entry and admission are
 checked separately.
 
+Run the isolation comparisons at the revision that isolated the dry
+route. Set `ISOLATION` to that reviewed head. Both the attribution check
+and the refusal census compare it to the fixed pre-isolation base.
+Later changes restore previously refused uses and adapt their tests.
+At the restoration revision, use the `four_kinds` comparison above,
+which also follows the condition and inclined-restraint files back
+through their moves.
+
 ```sh
 python3 -B -m product.runner.verification.route_inventory
-python3 -B -m product.runner.verification.route_history --head HEAD --verbose
+python3 -B -m product.runner.verification.route_history --head "$ISOLATION" --verbose
 python3 -B -m product.runner.verification.replay_tests
-python3 -B -m product.runner.verification.one_route --head HEAD --output "$TMPDIR/one-route.json"
+python3 -B -m product.runner.verification.one_route --head "$ISOLATION" --output "$TMPDIR/one-route.json"
 ```
 
-Use the last command at the isolation revision, where the four kinds still refuse.
 Choose a new output path outside the repository. The last command uses
 the fixed pre-isolation base and independent release builds. It compares
 the exact and replay entries byte for byte, runs the recorded comparison,

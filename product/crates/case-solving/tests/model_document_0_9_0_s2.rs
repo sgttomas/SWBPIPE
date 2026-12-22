@@ -73,6 +73,7 @@ fn e2_the_authored_conditions_solve_as_their_twin_byte_for_byte() {
             assert!(!case_rows(&solved, case).is_empty(), "{mode:?}: {case} publishes");
         }
         assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_COMBINATION_DIFFERENCE_BASIS_UNSUPPORTED"));
+        assert!(!diagnostics(&solved).iter().any(|(code, _, _)| code == "LOAD_CASE_CONDITION_USE_UNSUPPORTED"));
         #[cfg(swbpipe_replay)]
         assert!(solved["contract_evidence"].get("difference_basis_derivation").is_some(), "{mode:?}");
         assert_same_bytes(&solved, &reference, &format!("{mode:?}: D against T(D)"));

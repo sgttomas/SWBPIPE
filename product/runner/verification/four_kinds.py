@@ -142,6 +142,9 @@ def checked_reversals(controls, lifted, trials):
             trial = trials[key]
             require(control["original_faults"] and mode in trial["modes"], key + " missing support-law control")
             require(all(c["reference"] == NL for c in direct["cases"]), key + " wrong independent reference")
+            # Why: The package comparison alone cannot establish a dense response on the translated study.
+            translated = trial["modes"][mode].get("law_check")
+            require(translated == dict(direct, input=key), f"{key} {mode} missing independent translated response")
             verified = [c["case"] for c in trial["comparisons"] if c["reference"] == NL and
                         c["current_passed"] and c["current_count"] and not c["combination"]]
         else:

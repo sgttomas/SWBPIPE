@@ -7,22 +7,28 @@ code_paths:
   - product/runner/swbpipe-checks.json
   - product/reference/browser/**
 checks:
+  - product/runner/swbpipe-checks.json
+  - product/runner/verification/numerical.py
   - product/runner/verification/four_kinds.py
   - product/runner/verification/four_entries.py
   - product/runner/verification/four_direct.py
   - product/runner/verification/condition_trials.py
   - product/runner/verification/restored_controls.py
   - product/runner/verification/refusal_trials.py
+  - product/runner/verification/refusal_trials.rs
   - product/runner/verification/test_condition_trials.py
   - product/runner/verification/test_four_kinds.py
   - product/runner/verification/test_refusal_trials.py
   - product/runner/verification/expected/combination/check.py
   - product/runner/verification/expected/combination/difference.py
   - product/crates/case-solving/src/support_law_gate_tests.rs
+  - product/crates/case-solving/tests/model_document_0_9_0_s2.rs
   - product/crates/case-solving/tests/support_law_probe.rs
   - product/crates/case-solving/tests/common/original_support_inputs.rs
   - product/crates/case-solving/tests/common/support_law_faults.rs
   - product/runner/verification/engineering/__init__.py
+  - product/runner/verification/engineering/direct.rs
+  - product/runner/verification/engineering/test_engineering.py
   - product/reference/browser/test_answers.py
 needs:
   - from: DEL-03-01

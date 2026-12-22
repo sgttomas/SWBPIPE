@@ -49,6 +49,15 @@ class FourKinds(unittest.TestCase):
         direct = dict(mode="dense_scrutiny", input="raw", request="test",
                       cases=[dict(case="A", reference=four_kinds.NL, values=18, measurements=18)])
         intact["direct_check"] = direct
+        translated = dict(direct, input="test")
+        mode = replay["test"]["modes"]["dense_scrutiny"]
+        for missing in (None, direct, dict(translated, mode="sparse_interactive"),
+                        dict(translated, cases=[]), dict(translated, request="other"),
+                        dict(translated, cases=[dict(one, reference=four_kinds.NL, measurements=0)])):
+            mode["law_check"] = missing
+            with self.assertRaisesRegex(ValueError, "translated"):
+                check([intact], {}, replay)
+        mode["law_check"] = translated
         self.assertEqual(check([intact], {}, replay), 1)
         for change in (dict(mode="sparse_interactive"), dict(input="another input"),
                        dict(request="other"), dict(cases=[]),
@@ -161,6 +170,48 @@ class FourKinds(unittest.TestCase):
 
 
 class BoundaryControls(unittest.TestCase):
+    def test_translated_lift_off_cannot_use_a_good_sparse_reading_for_a_bad_dense_response(self):
+        from product.reference.archive import inventory
+        from product.reference.translator import translate
+
+        item = next(row for row in inventory() if row["id"].startswith("616091b88f37"))
+        request = translate(item["request"])
+        case = "load:ACTIVE"
+        entry = dict(project="project:w16nl-b1", cases=[case], packages=[check.NL], kinds=["motion"])
+        state, = check.reference(check.NL)["requests"]["b1"]["cases"][case]["strict_states"]
+        rows = []
+
+        def publish(entity, kind, unit, value, component=None):
+            rows.append(dict(id=str(len(rows)), entity_ref=entity, kind=kind, unit=unit, value=value,
+                             basis_ref=dict(ref_id=case, ref_type="load_case"), metadata=dict(component=component)))
+
+        publish("support:LIFT", "nonlinear_support_active_set_state_code", "state_code", 1)
+        for node, bounds in state["displacements"].items():
+            for dof, bound in zip(check.DOFS, bounds, strict=True):
+                kind = "displacement_" if dof.startswith("u") else "rotation_"
+                publish(node, "global_nodal_" + kind + dof[1], "m" if dof.startswith("u") else "rad", check.middle(bound))
+        for support, signed in state["signed"].items():
+            for part, bound in zip(check.PARTS, signed["components"], strict=True):
+                publish(support, "support_reaction_component_v2", "N" if part[0] == "F" else "N*m", check.middle(bound), part)
+
+        reply = dict(envelope(), contract_evidence=dict(exact_cases=[dict(load_case_id=case)]), results=rows, diagnostics=[])
+        sparse = encode([dict(Ok=[[], []]), dict(Ok=reply)])
+        force, = [row for row in rows if row["entity_ref"] == "support:LIFT" and row["metadata"]["component"] == "Fz"]
+        force["value"] *= -1
+        dense = encode([dict(Ok=[[], []]), dict(Ok=reply)])
+
+        class SameAtBothBuilds:
+            def call(self, entry, data, mode):
+                return {"dense_scrutiny": dense, "sparse_interactive": sparse}[mode]
+
+        builds = (SameAtBothBuilds(),) * 4
+        *_, trial = four_entries.examine((item, request), {}, builds, {item["id"]: entry}, False)
+        self.assertEqual(trial["modes"]["sparse_interactive"]["law_check"]["cases"][0]["measurements"], 24)
+        self.assertNotIn("law_check", trial["modes"]["dense_scrutiny"])
+        error, = trial["errors"]
+        self.assertIn("dense_scrutiny", error)
+        self.assertIn("signed/support:LIFT/Fz", error)
+
     def test_a_friction_normal_cannot_borrow_the_larger_spring_force_or_drift_from_its_guide(self):
         import math
 

@@ -6,7 +6,7 @@ import json
 
 from product.reference.archive import encode, identity
 from product.reference.raw.sources import MODES
-from . import replay, route_bindings, route_inventory, route_replay
+from . import replay, restored_controls, route_bindings, route_inventory, route_replay
 from .expected.combination.difference import form
 from .expected.population import require
 
@@ -101,10 +101,13 @@ def examine(pair, calls, builds, entries, transition):
                 require(not exact and trial["modes"][mode]["before"]["solve"] and not answer["results"],
                         label + " absent base refusal")
             try:
-                require_cases(label, entries[key], check, env)
-                if "seismic_component_weight" in entries[key]["packages"]:
+                entry = entries[key]
+                require_cases(label, entry, check, env)
+                if (entry["project"], tuple(entry["cases"])) in restored_controls.LAW_STUDIES:
+                    trial["modes"][mode]["law_check"] = restored_controls.intact_law(row["request"], request, mode, env)
+                if "seismic_component_weight" in entry["packages"]:
                     trial["modes"][mode]["weight_warning"] = seismic_weight(request, after)
-                if "difference" in entries[key]["kinds"]:
+                if "difference" in entry["kinds"]:
                     formed = form(row, env)
                     trial["modes"][mode]["formed"] = formed
             except (ValueError, KeyError) as exc:

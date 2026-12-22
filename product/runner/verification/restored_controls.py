@@ -16,6 +16,11 @@ from .expected.population import require
 from .expected.support import skew
 
 IMPOSED = "e40e16494a609a06c5428f3d9e982fc81b0570bbb8c48e682555f2e36a01efa9"
+LAW_STUDIES = {
+    ("project:w16nl-b1", ("load:ACTIVE",)),
+    ("project:w16nl-b3", ("load:STICK",)),
+    ("project:w16nl-c7", ("load:SLIDE-N", "load:SLIDE-SAME")),
+}
 LIFTED = {
     "80e7e2bf217a": "DA-CE",
     "bd8166eed4b6": "DA-INCLINED",
@@ -49,7 +54,7 @@ def response(item, case, reference, rows, states=None):
 
 
 def intact_law(request, original, mode, env):
-    """Measure the uncorrupted control at the original entry, including its dense calls."""
+    """Measure the intact W16 response for the given input and solver mode."""
     doc = check.canonical(original)
     name, source = check.motion_docs()[doc["model"]["project"]["id"]]
     require(doc == check.canonical(request), name + " original law control changed")
