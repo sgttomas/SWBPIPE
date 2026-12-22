@@ -407,7 +407,8 @@ test("a local choice yields to the page, then waits for any busy work before rea
       positioned = options.behavior === "instant" && options.block === "center";
     };
     field.focus = options => {
-      if (mode === "covered on focus" || (mode === "focus scroll" && (!positioned || !options?.preventScroll))) {
+      if (mode === "covered on focus" ||
+          (["focus scroll","dependent"].includes(mode) && (!positioned || !options?.preventScroll))) {
         trial.document.elementFromPoint = () => trial.add;
       }
     };

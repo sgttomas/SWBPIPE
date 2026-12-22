@@ -323,7 +323,7 @@
   async function change({ label, text }, select, read, local) {
     const field = single(fields(label), `field "${label}"`);
     // Why: A second scroll on focus can move a field at the panel edge before the reading.
-    reachable(field, `field "${label}"`, read === label ? "center" : "nearest");
+    reachable(field, `field "${label}"`, "center");
     field.focus({ preventScroll: true });
     exposed(field, `focused field "${label}"`);
     if (select) {
