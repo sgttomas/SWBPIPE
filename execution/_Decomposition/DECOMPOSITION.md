@@ -1185,7 +1185,7 @@ code land in none.
 | DEL-02-04 | none (reference data) |
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
-| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement, ordinary kernel corrections between steps (a) and (b)) |
+| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement, the full-span correction brought forward under DL-74 and the remaining ordinary kernel corrections between steps (a) and (b)) |
 | DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
@@ -1299,7 +1299,7 @@ same code. Treatments:
   wrong by a later piece of work is changed by it, after DEL-05-01, one such
   change at a time in the order of the phases, each carrying CON-01 and the
   expected values. The order is given at the head of this item.
-- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
+- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** The listed order places DEL-03-02's measurement and removals. DL-74 brings only its full-span end moments forward as a repair of main after DEL-03-11 and before DEL-03-13. The repair changes no MOD-07 product code. MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). DEL-03-11 separates the second route. DEL-03-02 takes it out after measurement, before the first of the five steps on the kept route. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
@@ -1546,9 +1546,12 @@ admits a point load inside a span, once refused, with its expected values
 from DEL-02-04. Of the sixteen direct inputs named in DEL-03-01 VER-005,
 DEL-03-02 resolves the eleven RF-RANGE inputs before step (b). The 29
 requests behind the number gate exercise the same ordinary calculations.
-After D-4 removal and step (a), correct short spans, range, skew and
-formation of uniform loads in separate changes. Land both independent
-DEL-02-04 cancellation controls before changing either calculation.
+The main repair in DL-74 corrects only the full-span uniform end
+moments before DEL-03-13. The two independent DEL-02-04 cancellation
+comparisons must precede any correction affecting either calculation.
+Preserve the old moments in D-4 replay. After measurement, its report
+and referrals, D-4 removal and step (a), correct short spans, range
+and skew in separate changes. Recheck the full-span correction then.
 Keep each change subject to both comparisons. Measure every case that
 used source recovery with all remaining certifying contributions
 disabled. Compare step (b) itself bit for bit against the ordinary
@@ -2646,6 +2649,7 @@ block every merge except a repair or revert until recovery.
 | DL-71 | Require independent review on every pull request. Keep affected checks before merge and on main, with a separate full suite. Use advisory native coverage, retire compulsory mutation and the custom engines, and review cost and distinct protection together. | Owner approved this direction on 2026-12-19, with implementation through the project’s scope change and independent review process | DL-54 and DL-60 are amended as specified in §19. Preserve CON-01, CON-02, CON-04, DL-66, the owner’s reservations and release checks. An incomplete extra run and a failed required check have different consequences. |
 | DL-72 | Separate shared service dispatch from independent additions. Allocate concrete IF-04 binding in MOD-19 to DEL-07-01. Make worker publication explicit in IF-23, mark MOD-18 high consequence and include any interim sum adapter and worker removal in DEL-04-01. This grants no authority to introduce that path. Distinguish development order from demonstration order in phases 2 and 3. | Agent 0 under the engineering delegation, subject to independent review and passing checks | Shared dispatch edits can affect both callers. A worker change can alter result identity, memory and numerical publication. Carry the comparison through the transfer to IF-07. Preserve all stewards, module dependencies, numerical limits and acceptance obligations. |
 | DL-73 | Apply §19’s rule for a support deliberately left out of a solved case. Its load contributes zero in arithmetic and cannot govern an extreme. | HELP_HUMAN under the owner’s explicit delegation of the choice left open in DL-52 | A difference must show the loss of a reaction. A support excluded from a case has no reading to set a limit (REQ-016, REQ-017, REQ-018, REQ-023, REQ-045). |
+| DL-74 | Bring forward only the full-span uniform-load correction in DL-70 as a repair of main before DEL-03-13. Keep its pre-correction observations and the repeated comparisons in DEL-03-02. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | The alternate typed entry changed an already unmet rotation at route isolation. Historical replay concealed the change. Resolve the error under DL-66, preserve the original replay and compare the product at its actual entry. No certifying machinery is removed. No other change moves forward and no result is released. |
 
 ## 22. Files of this decomposition
 

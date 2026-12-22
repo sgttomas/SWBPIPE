@@ -15,8 +15,8 @@
 //! current 0.9.0 exact document before it runs (the labels keep the frozen
 //! version they were built from).
 //!
-//! Regenerate with `T4_U2_WRITE_ARC_CORPUS=1`; otherwise the committed bytes
-//! must be current.
+//! Preserve the frozen reader bytes in replay. Recheck the current structural
+//! residuals after the full-span load correction.
 use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode};
 use open_pipe_stress_result_export::semantic_contract;
 use serde_json::{json, Value};
@@ -25,11 +25,12 @@ use serde_json::{json, Value};
 mod current_model;
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
+#[path = "common/reader_corpus.rs"]
+mod reader_corpus;
 
 const I7_DOCUMENTS: &str =
     include_str!("../../../reference/validation/references/t4_i7/u2_document_sketches.json");
 const CORPUS: &str = include_str!("../../../../fixtures/results/pressure_v3_arc_reader_corpus.json");
-const CORPUS_PATH: &str = "../../../fixtures/results/pressure_v3_arc_reader_corpus.json";
 const PROVENANCE: &str = "invented T4-U2 phase-2 reader corpus input (from T4-I7's L line); not library, component, catalog or code-rule data";
 
 /// A frozen T4-I7 sketch document (bytes unchanged), its copy re-authored by
@@ -214,6 +215,10 @@ fn shared_arc_reader_corpus_is_current() {
     let mut cases = Vec::new();
     for (label, document, mode, name) in inputs() {
         let envelope = run(&document, mode);
+        let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
+            serde_json::from_value(document.clone()).unwrap(), mode,
+        );
+        assert!(envelope == serde_json::to_value(typed).unwrap(), "{label} entry mismatch");
         assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{label}");
         semantic_contract::validate_pressure_evidence(&envelope).unwrap();
         cases.push(json!({"label": format!("{label} {name}"),
@@ -226,10 +231,5 @@ fn shared_arc_reader_corpus_is_current() {
         "inputs": ["validation/references/t4_i7/u2_document_sketches.json U2-L-ANCH-PTW-K2 (0.3.0, 0.4.0) and U2-L-KINK-ANCH-P-K2 (0.3.0); the L line with a connector tail and a replaced-span-only model, both built by the generator from U2-L-ANCH-PTW-K2 0.3.0; T4-U4b: U2-L-ANCH-PTW-K2 0.4.0 with an invented directional SIF pair on its bend and a 0.0005 m corrosion allowance on every pipe; every frozen sketch copy re-authored to model document 0.9.0 (exact_pressure_v3, euler_bernoulli, corrosion allowance 0 m unless stated) at test time, the frozen bytes unchanged"],
         "cases": cases,
     });
-    let bytes = serde_json::to_string_pretty(&corpus).unwrap() + "\n";
-    if std::env::var_os("T4_U2_WRITE_ARC_CORPUS").is_some() {
-        std::fs::write(CORPUS_PATH, &bytes).unwrap();
-        return;
-    }
-    assert!(CORPUS == bytes, "the shared arc reader corpus is stale; regenerate it");
+    reader_corpus::compare(CORPUS, corpus, &[0, 1, 3, 5], &[]);
 }

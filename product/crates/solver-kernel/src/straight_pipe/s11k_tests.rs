@@ -122,11 +122,18 @@ fn uniform_y(q: f64) -> SpannedUniformLocalLoad {
 
 const LENGTH: f64 = 2.0;
 
-/// Today's single-load fixed-end formula for a full-span local-y load
-/// (a = 0, b = 1), in the original expression order, rounded as before.
+// Why: The two-metre beam has signed shape integrals of one third. D-4 replays the original polynomials.
 fn uniform_y_terms_today(q: f64) -> [f64; ELEMENT_DOF] {
     let (a, b, length) = (0.0_f64, 1.0_f64, LENGTH);
     let mut loads = [0.0; ELEMENT_DOF];
+    if !cfg!(swbpipe_replay) {
+        assert_eq!(length, 2.0);
+        loads[UY] = q;
+        loads[DOF_PER_NODE + UY] = q;
+        loads[RZ] = q / 3.0;
+        loads[DOF_PER_NODE + RZ] = -q / 3.0;
+        return loads;
+    }
     loads[UY] +=
         q * length * ((b - b.powi(3) + 0.5 * b.powi(4)) - (a - a.powi(3) + 0.5 * a.powi(4)));
     loads[RZ] += q
@@ -195,6 +202,32 @@ fn k4_e1_single_load_is_bit_identical_and_cancelling_loads_are_exact() {
                     (single[dof] + 0.0).to_bits(),
                     "{order:?} {dof}"
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn full_and_half_spans_in_both_bending_planes() {
+    let pipe = cantilever();
+    for (axis, slot, sign) in [(LocalLoadDirection::Y, RZ, 1.0), (LocalLoadDirection::Z, RY, -1.0)] {
+        for q in [48.0, -48.0] {
+            let loads = |a, b| {
+                let span = UniformLoadSpan::new(a, b).unwrap();
+                let load = SpannedUniformLocalLoad::new(axis, q, span).unwrap();
+                pipe.equivalent_nodal_loads_with_spans(&[load], &[]).unwrap()
+            };
+            let full = loads(0., 1.);
+            if !cfg!(swbpipe_replay) {
+                assert_eq!(full[slot], sign * q / 3.0);
+                assert_eq!(full[slot], -full[DOF_PER_NODE + slot]);
+            }
+            // Why: Integrating s(1-s)^2 and -s^2(1-s) over the first half gives 11/192 and -5/192.
+            for (a, b, i, j) in [(0., 0.5, 11., -5.), (0.5, 1., 5., -11.)] {
+                let partial = loads(a, b);
+                let orientation = sign * q.signum();
+                within(partial[slot], Dy::of(orientation * i), 0., "partial i moment");
+                within(partial[DOF_PER_NODE + slot], Dy::of(orientation * j), 0., "partial j moment");
             }
         }
     }

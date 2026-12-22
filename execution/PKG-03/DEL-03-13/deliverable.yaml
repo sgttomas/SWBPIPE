@@ -11,8 +11,10 @@ needs:
       evidence giving identical results before and after the move, the gate
       that refuses an inclined direction on the exact route
       (`restraint_basis.rs:456` at `a47e75ffc9`) among the moved code
-      (DEL-03-01: REQ-001, REQ-002, AC-001, AC-003). DEL-03-01 is immediately
-      before this piece in MOD-03's order (DEL-03-01 > DEL-03-13, section 15).
+      (DEL-03-01: REQ-001, REQ-002, AC-001, AC-003). Under section 15 the
+      intervening main repair in DL-74 pairs full-span uniform moments
+      in the product and keeps their original calculation in D-4.
+      Compare against that repaired base. The support gate is unchanged.
       This piece changes that gate so that an inclined support in a model
       whose supports are all linear is admitted (REQ-003).
   - from: DEL-03-11

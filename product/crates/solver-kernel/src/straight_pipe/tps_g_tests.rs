@@ -128,6 +128,36 @@ fn oracle_cleared_local(
     out
 }
 
+// Why: Multiplying the subnormal term by s D can produce a fraction of the smallest binary64 value.
+fn tight_enough(sd: &[f64], magnitude: &[f64], held: &[f64]) -> bool {
+    // Why: Computing 2^-1070 with powi can give zero. Its exact value is 16 units of 2^-1074.
+    const FLOOR: f64 = f64::from_bits(16);
+    let mut slack = ExactAccumulator::new();
+    for &value in magnitude {
+        slack.add_product(value, 1.0 + 2f64.powi(-49)).unwrap();
+    }
+    for &factor in sd {
+        slack.add_product(factor, FLOOR).unwrap();
+    }
+    for &value in held {
+        slack.add(-value).unwrap();
+    }
+    slack.signum() >= 0
+}
+
+#[test]
+fn tightness_keeps_the_subnormal_term_and_its_fractional_remainder() {
+    let unit = f64::from_bits(1);
+    assert!(tight_enough(&[1.0], &[], &[16.0 * unit]));
+    assert!(!tight_enough(&[1.0], &[], &[17.0 * unit]));
+
+    // Why: With |S| = 2^-1074, equality at 33 units requires s D = 2 - 2^-53.
+    let held = [33.0 * unit];
+    assert!(!tight_enough(&[2.0, -2f64.powi(-52)], &[unit], &held));
+    assert!(tight_enough(&[2.0, -2f64.powi(-53)], &[unit], &held));
+    assert!(tight_enough(&[2.0, -2f64.powi(-54)], &[unit], &held));
+}
+
 /// Checks every slot's bound of `loads` against the oracle: soundness and
 /// tightness. Returns the bounds.
 fn judge(member: &StraightPipeElement, loads: &[SpannedGlobalUniformLoad]) -> Vec<f64> {
@@ -166,11 +196,7 @@ fn judge(member: &StraightPipeElement, loads: &[SpannedGlobalUniformLoad]) -> Ve
         // Soundness: s D B >= |S|, exactly.
         assert!(sign_of(&sum(&[&held, &magnitude], &[1.0, -1.0])) >= 0, "slot {row}: bound {bound} below the defect");
         // Tightness: s D B <= (1 + 2^-49)|S| + s D 2^-1070.
-        let slack = sum(
-            &[&mul(&magnitude, &[1.0 + 2f64.powi(-49)]), &mul(&sd, &[2f64.powi(-1070)])],
-            &[1.0, 1.0],
-        );
-        assert!(sign_of(&sum(&[&held, &slack], &[1.0, -1.0])) <= 0, "slot {row}: bound {bound} is loose");
+        assert!(tight_enough(&sd, &magnitude, &held), "slot {row}: bound {bound} is loose");
         bounds.push(bound);
     }
     bounds

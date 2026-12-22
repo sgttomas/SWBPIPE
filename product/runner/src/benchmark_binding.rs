@@ -1437,6 +1437,47 @@ mod tests {
         "MECH-TP-PHYS-009-COMBINED-LOAD-AXIAL-EFFECTS",
     ];
 
+    fn check_uniform_moment(current: &serde_json::Value, frozen: &serde_json::Value, sign: f64, payload: bool) {
+        // Why: On the 4 m member the line contributes qL²/12 and the central point contributes PL/8.
+        let line = 2.0 * 4.0 * 4.0;
+        let point = 4.0 * 4.0 / 8.0;
+        let old = sign * (line * (0.5 - 2.0 / 3.0 + 0.25) + point);
+        let paired = sign * (line / 12.0 + point);
+        let reference = sign * (14.0 / 3.0);
+        assert_ne!(old, paired);
+        assert!((paired - reference).abs() <= (old - reference).abs());
+        let name = if payload { "node_0_rz_equivalent_moment" } else { "assembled_node_0_rz_moment" };
+        let mut inspected = 0;
+        assert_eq!(current.as_object().unwrap().keys().collect::<Vec<_>>(),
+                   frozen.as_object().unwrap().keys().collect::<Vec<_>>());
+        for (key, value) in frozen.as_object().unwrap() {
+            if key != "values" {
+                assert_eq!(&current[key], value, "{key}");
+                continue;
+            }
+            let archived = value.as_array().unwrap();
+            let now = current[key].as_array().unwrap();
+            assert_eq!(now.len(), archived.len());
+            for (prior, result) in archived.iter().zip(now) {
+                if prior["name"] != name {
+                    assert_eq!(result, prior);
+                    continue;
+                }
+                inspected += 1;
+                // Why: TP-PHYS-014 derives its recorded column from its own solve. Check both columns independently.
+                for (row, moment) in [(prior, old), (result, paired)] {
+                    let recorded = if payload { moment } else { reference };
+                    assert_eq!(row, &serde_json::json!({
+                        "name": name, "dimension": "moment", "unit": "N-m",
+                        "observed": moment, "recorded": recorded,
+                        "delta": moment - recorded, "within_recorded_basis": true
+                    }));
+                }
+            }
+        }
+        assert_eq!(inspected, 1);
+    }
+
     #[test]
     fn mechanics_whole_suite_is_24_cases_192_values_and_preserves_original_11_91() {
         let outcome = run_benchmark_cases("mechanics", &[]);
@@ -1502,6 +1543,18 @@ mod tests {
                 assert_eq!(current_case["status"], "executed_and_matched", "{fixture_id}");
                 assert_eq!(names(current_case), frozen_names, "{fixture_id}");
                 continue;
+            }
+            if !cfg!(swbpipe_replay) {
+                let change = match fixture_id {
+                    "MECH-TP-PHYS-004-LOAD-TO-RESULTANT" => Some((-1.0, false)),
+                    "MECH-TP-PHYS-005-ORIENTED-LOAD-TO-RESULTANT" => Some((1.0, false)),
+                    "MECH-TP-PHYS-014-CANONICAL-ANALYTICAL-PAYLOAD" => Some((-1.0, true)),
+                    _ => None,
+                };
+                if let Some((sign, payload)) = change {
+                    check_uniform_moment(current_case, frozen_case, sign, payload);
+                    continue;
+                }
             }
             assert_eq!(
                 current_case, *frozen_case,

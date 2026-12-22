@@ -5,26 +5,57 @@ code_paths:
   - product/crates/case-solving/**
   - product/crates/model-records/**
   - product/runner/**
+checks:
+  - product/crates/solver-kernel/src/straight_pipe/s11k_tests.rs
+  - product/crates/solver-kernel/src/straight_pipe/tps_g_tests.rs
+  - product/crates/case-solving/tests/uniform_joint.rs
+  - product/crates/case-solving/tests/common/reader_bytes.rs
+  - product/crates/case-solving/tests/common/reader_corpus.rs
+  - product/crates/case-solving/tests/seismic_component_weight.rs
+  - product/crates/case-solving/tests/connector_readers.rs
+  - product/crates/case-solving/tests/connector_system_references.rs
+  - product/crates/case-solving/tests/pressure_arc_readers.rs
+  - product/crates/case-solving/tests/exact_route_limitations.rs
+  - product/crates/case-solving/tests/report_standing_witnesses.rs
+  - product/crates/case-solving/src/u4b_tests.rs
+  - product/crates/case-solving/src/s11f_tests.rs
+  - product/crates/case-solving/src/s11g_tests.rs
+  - product/runner/src/benchmark_binding.rs
+  - product/runner/verification/route_bindings.py
+  - product/runner/verification/test_one_route.py
+  - product/runner/verification/engineering/__init__.py
+  - product/runner/verification/engineering/direct.rs
+  - product/runner/verification/engineering/test_engineering.py
+  - product/runner/verification/numerical.py
+  - product/runner/swbpipe-checks.json
 needs:
+  - from: DEL-03-11
+    when: Before the main repair in DL-74.
+    condition: >-
+      Compare the alternate typed entry before and after route isolation.
+      Retain D-4's historical calculation and test every original input.
+      Both independent DEL-02-04 cancellation controls must already have landed.
   - from: DEL-03-13
+    when: Before measurement and removal, after the separate DL-74 repair.
     condition: >-
       The solver kernel (MOD-03) as DEL-03-13 leaves it: the gate that refused
       an inclined direction on the exact route changed so that an inclined
       support in a model whose supports are all linear is admitted, every
       exact-route model giving identical result bytes before and after, and
       every recorded case passing DEL-02-01's comparison (DEL-03-13: REQ-003,
-      AC-006, AC-007). DEL-03-13 is immediately before this piece in MOD-03's
+      AC-006, AC-007). DEL-03-13 is immediately before measurement and removal in MOD-03's
       order (DEL-03-13 > DEL-03-02, section 15). This piece makes its
       measurement and takes the parts of the certifying machinery that change
       no published value out of the kernel from that state (REQ-014; OUT-001).
   - from: DEL-03-13
+    when: Before measurement and removal, after the separate DL-74 repair.
     condition: >-
       Case solving (MOD-07) as DEL-03-13 leaves it: the four kinds the earlier
       version solved only on its pressure-free route (imposed support motion,
       operating conditions in the uses it admitted, inclined linear supports,
       a declared operating-minus-sustained difference) solved on the exact
       route, every case of every request of them solving (DEL-03-13: AC-001,
-      AC-006, AC-009). DEL-03-13 is immediately before this piece in MOD-07's
+      AC-006, AC-009). DEL-03-13 is immediately before measurement and removal in MOD-07's
       order (DEL-03-13 > DEL-03-02, section 15), and DEL-03-11 and DEL-03-13
       "come before any certifying machinery is removed" (section 11), so that
       the measurement and each removal step of this piece are checked against

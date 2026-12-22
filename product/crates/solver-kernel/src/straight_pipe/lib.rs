@@ -1494,6 +1494,9 @@ fn local_axial_effect_terms(
     Ok(terms)
 }
 
+// Why: D-4 must reproduce the original end moments until the pre-removal measurement.
+const REPLAY_UNIFORM_END_MOMENTS: bool = cfg!(swbpipe_replay);
+
 /// One uniform load's own fixed-end terms (formation from one source).
 /// `phi` is the element's [phi_y, phi_z] when it is Timoshenko.
 fn spanned_uniform_equivalent_terms(
@@ -1510,16 +1513,23 @@ fn spanned_uniform_equivalent_terms(
     let axial_j = q * length * (0.5 * b * b - 0.5 * a * a);
     let transverse_i =
         q * length * ((b - b.powi(3) + 0.5 * b.powi(4)) - (a - a.powi(3) + 0.5 * a.powi(4)));
-    let rotation_i = q
-        * length
-        * length
-        * ((0.5 * b * b - (2.0 / 3.0) * b.powi(3) + 0.25 * b.powi(4))
-            - (0.5 * a * a - (2.0 / 3.0) * a.powi(3) + 0.25 * a.powi(4)));
     let transverse_j = q * length * ((b.powi(3) - 0.5 * b.powi(4)) - (a.powi(3) - 0.5 * a.powi(4)));
-    let rotation_j = q
-        * length
-        * length
-        * (((-b.powi(3) / 3.0) + 0.25 * b.powi(4)) - ((-a.powi(3) / 3.0) + 0.25 * a.powi(4)));
+    // Why: Two rounded antiderivatives leave a fictitious joint couple under equal full-span loads.
+    let (rotation_i, rotation_j) = if a == 0.0 && b == 1.0 && !REPLAY_UNIFORM_END_MOMENTS {
+        let moment = q * length * length / 12.0;
+        (moment, -moment)
+    } else {
+        let rotation_i = q
+            * length
+            * length
+            * ((0.5 * b * b - (2.0 / 3.0) * b.powi(3) + 0.25 * b.powi(4))
+                - (0.5 * a * a - (2.0 / 3.0) * a.powi(3) + 0.25 * a.powi(4)));
+        let rotation_j = q
+            * length
+            * length
+            * (((-b.powi(3) / 3.0) + 0.25 * b.powi(4)) - ((-a.powi(3) / 3.0) + 0.25 * a.powi(4)));
+        (rotation_i, rotation_j)
+    };
     validate_finite("spanned_uniform_i_force", axial_i)?;
     validate_finite("spanned_uniform_j_force", axial_j)?;
     validate_finite("spanned_uniform_i_transverse", transverse_i)?;
