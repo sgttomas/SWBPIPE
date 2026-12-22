@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useId, useState} from "react";
 import type {TableRow} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Input, text} from "../entry/controls.js";
@@ -16,11 +16,13 @@ export function describeTestCondition(stored: unknown): string {
 
 export function HydrostaticTestControl(props: EntryProps & {loadCase: TableRow}) {
   const {loadCase,project} = props;
+  const classification = useId();
   const stored = loadCase.fields.hydrostatic?.entered?.value;
   const read = readTestCondition(stored);
   const pressure = project.fields.pressure_treatment?.entered;
   return <section aria-label="Hydrostatic test options">
-    <p>{describeTestCondition(stored)}</p>
+    <span id={classification}>Test classification</span>
+    <output aria-labelledby={classification}>{describeTestCondition(stored)}</output>
     {!pressure && <p>Choose a pressure treatment before marking a hydrostatic test.</p>}
     {read.state !== "not-form" &&
       <Commit label="Set test condition" build={data=>testConditionIntent(loadCase,text(data,"test")==="Yes")}>

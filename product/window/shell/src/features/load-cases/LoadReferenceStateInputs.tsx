@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useId, useState} from "react";
 import {rowName, type TableRow} from "@swbpipe/tables";
 import type {Change, EntryProps} from "../entry/types.js";
 import {Commit, Current, Input, quantity, text} from "../entry/controls.js";
@@ -89,7 +89,7 @@ function StoredInput({row}: {row:TableRow}) {
   const [field,setField] = useState("");
   const units = field==="temperature" ? ["degC","degF","K","degR"] :
     field==="pressure" ? ["Pa","kPa","MPa","bar","psi"] : ["kg/m^3","lb/in^3"];
-  return <details><summary>Test input {row.id}</summary>
+  return <>
     <Current row={row}/>
     <Text label="Test field" value={field} choices={ownFields} onChange={setField}/>
     {field && <Commit key={field} label="Change test value" build={data=>({
@@ -99,14 +99,23 @@ function StoredInput({row}: {row:TableRow}) {
       <Input name="replacement" label="New test value" required units={field==="contents_name" ? undefined : units}/>
     </Commit>}
     <Commit label="Remove test input" build={()=>({operation:"assign_test_values",arguments:{target:row.id}})}/>
-  </details>;
+  </>;
 }
 
 export function LoadReferenceStateInputs({records,loadCase}:Props) {
   const [list,setList] = useState<DraftRecord[]>([]);
+  const [selected,setSelected] = useState<string>();
+  const inventory = useId();
+  const stored = assignments(records,loadCase.id);
   const cases = records.filter(row=>row.kind==="case" && row.id!==loadCase.id && assignments(records,row.id).length);
   return <section aria-label="Test inputs">
-    {assignments(records,loadCase.id).map(row=><StoredInput key={row.id} row={row}/>)}
+    <span id={inventory}>Stored test inputs</span>
+    <output aria-labelledby={inventory}>{stored.map(row=>row.id).join(", ") || "None"}</output>
+    {stored.map(row=><div key={row.id}>
+      <button type="button" aria-expanded={selected===row.id}
+        onClick={()=>setSelected(selected===row.id ? undefined : row.id)}>Test input {row.id}</button>
+      {selected===row.id && <StoredInput row={row}/>}
+    </div>)}
     <Commit label="Apply test inputs" build={()=>testValueChanges(records,loadCase.id,list)}>
       <p>Use separate test values, or choose operating inputs on the same pipe.</p>
       <ElementStates records={records} list={list} onChange={setList}/>

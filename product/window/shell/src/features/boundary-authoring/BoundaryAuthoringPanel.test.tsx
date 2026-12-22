@@ -12,8 +12,18 @@ function draft(node:string):BoundaryDraft {
 }
 
 test("clears explicit modes and shows actual remaining members after deletion",async () => {
-  const {edits} = await formTrial(boundaries,["create_support"],[node,row("support","boundary:test:spring:UY",{family:"linear_spring"})]);
-  screen.getByText("Supports with boundary member IDs (1)");
+  const member = row("support","boundary:test:spring:UY",{
+    family:"linear_spring",node:node.id,spring_stiffness:{value:25,unit:"lbf/in"},
+  },"spring_stiffness");
+  const {edits} = await formTrial(boundaries,["create_support"],[node,member]);
+  const toggle = "Supports with boundary member IDs (1)";
+  const field = "boundary:test:spring:UY · Spring stiffness";
+  assert.equal(screen.queryByLabelText(field),null);
+  click(toggle);
+  assert.equal(screen.getByLabelText(field).textContent,"25 lbf/in");
+  assert.equal(screen.getByLabelText(field+" source").textContent,"Pending · Entered · assistant");
+  click(toggle);
+  assert.equal(screen.queryByLabelText(field),null);
   enter("UX mode","rigid");
   click("Clear / cancel boundary draft");
   assert.equal(input("UX mode").value,"");

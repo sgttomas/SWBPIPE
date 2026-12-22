@@ -267,7 +267,8 @@
         "loads": {
           "entered": {
             "value": [
-              "dead"
+              "dead",
+              "wind"
             ],
             "source": {
               "origin": {
@@ -336,6 +337,255 @@
             "value": {
               "value": 9.8,
               "unit": "m/s^2"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "wind_profile",
+      "id": "altitude",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "datum_elevation": {
+          "entered": {
+            "value": {
+              "value": 5,
+              "unit": "ft"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "wind_level",
+      "id": "base-wind",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "profile": {
+          "entered": {
+            "value": "altitude",
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "elevation": {
+          "entered": {
+            "value": {
+              "value": 5,
+              "unit": "ft"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "pressure": {
+          "entered": {
+            "value": {
+              "value": 100,
+              "unit": "Pa"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "wind_level",
+      "id": "top-wind",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "profile": {
+          "entered": {
+            "value": "altitude",
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "elevation": {
+          "entered": {
+            "value": {
+              "value": 40,
+              "unit": "ft"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "pressure": {
+          "entered": {
+            "value": {
+              "value": 150,
+              "unit": "Pa"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "kind": "wind_load",
+      "id": "wind",
+      "source": {
+        "origin": {
+          "kind": "entered"
+        },
+        "author": "person",
+        "pending": false
+      },
+      "fields": {
+        "elements": {
+          "entered": {
+            "value": [
+              "leg"
+            ],
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "profile": {
+          "entered": {
+            "value": "altitude",
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "axes": {
+          "entered": {
+            "value": "model",
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "shape_factor": {
+          "entered": {
+            "value": {
+              "value": 1.2,
+              "unit": "1"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "direction_x": {
+          "entered": {
+            "value": {
+              "value": 0,
+              "unit": "1"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "direction_y": {
+          "entered": {
+            "value": {
+              "value": -1,
+              "unit": "1"
+            },
+            "source": {
+              "origin": {
+                "kind": "entered"
+              },
+              "author": "person",
+              "pending": false
+            }
+          }
+        },
+        "direction_z": {
+          "entered": {
+            "value": {
+              "value": 0,
+              "unit": "1"
             },
             "source": {
               "origin": {
