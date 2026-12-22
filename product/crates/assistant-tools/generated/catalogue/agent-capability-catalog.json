@@ -2277,7 +2277,7 @@
       "name": "create_condition_set"
     },
     {
-      "description": "Supply a pair of intensification factors and the location at which they apply.",
+      "description": "Supply a pair of intensification factors and their location. Only whole_bend covers a bend's full arc and both ends. It takes no distance and cannot overlap another pair on that bend.",
       "inputSchema": {
         "$defs": {
           "dimensionless": {
@@ -2350,7 +2350,8 @@
               "end",
               "along",
               "header",
-              "branch"
+              "branch",
+              "whole_bend"
             ]
           },
           "tags": {

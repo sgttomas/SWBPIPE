@@ -243,7 +243,7 @@ def geometry(rack):
             yield record("bend", pid, number=component, name=label(component), **common,
                          radius=q(BEND_RADIUS * 1000, "mm"), flexibility_in_plane=q(BEND_K, "1"),
                          flexibility_out_of_plane=q(BEND_K, "1"), geometry_source=SOURCE, modifier_source=SOURCE)
-            yield record("intensification", f"sif:{pid}", element=pid, place="start",
+            yield record("intensification", f"sif:{pid}", element=pid, place="whole_bend",
                          in_plane=q(BEND_SIF_IN, "1"), out_of_plane=q(BEND_SIF_OUT, "1"))
         elif pid in bodies:
             body = bodies[pid]

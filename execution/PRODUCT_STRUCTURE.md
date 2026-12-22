@@ -394,7 +394,9 @@ same code. Treatments:
   - marking a case for snubbers and the loads a snubber resists;
   - a wind profile, and lining and coating;
   - combination factors and kinds, envelopes and categories;
-  - a bend's flexibility factor in each plane (DL-42);
+  - a bend's flexibility factor in each plane (DL-42). Distinguish a
+    pair of intensification factors for the whole bend, including both
+    ends, from one at a named place. Never extend a local pair;
   - findings marked as intended;
   - source notes and labels;
   - each value's origin (entered by the person or assistant, carried from
