@@ -75,22 +75,19 @@ Claims:
 - **CLM-003** — What neighbouring pieces own, which a builder might take for this piece's: measuring the rack on the least machine (the probe of its open, solve time, peak memory and frame time, and the regression of its solve time and peak memory) is `DEL-10-07`'s, and section 7's measurements in full, the three differences and the sort, filter and search of the largest table among them, are `DEL-12-05`'s (section 16); opening the rack through the model file on first availability is `DEL-06-04`’s, retaining that path through the project format change and measuring the project file’s size and memory on the rack is `DEL-06-01`'s (section 16); forming the three differences by the rules of PRD/REQ-018 is `DEL-04-01`'s (section 16, DEL-10-07's row); solving each case with its own operating condition's temperature, pressure and contents, and giving the committed rack's cases each its own operating condition through the rack's generator, are `DEL-03-03`'s (section 11; section 16, DEL-03-03's row; `Deliverables.csv`, DEL-03-03); restoring the earlier version's uses of operating conditions on the kept route is `DEL-03-13`'s (`Deliverables.csv`, DEL-03-13); committing the measurement tools it uses is `DEL-10-07`'s (section 7, NI-01; section 16, DEL-10-07's row); updating the rack's generator when a later piece of work changes the form of the model's records is that piece's, as it updates the translator (`Deliverables.csv`, DEL-02-05: "a change to the records updates the generator as it does the translator"; section 15, "Shared things outside the product"; DL-50, A12); the definition of the model's records is `DEL-05-01`'s (section 14, IF-02); moving the solver, and the published entry that solves a case, are `DEL-03-01`'s (section 14, IF-06); turning the solver's findings into plain outcomes and support states is `DEL-03-09`'s (`Deliverables.csv`); checking generated files against their generators is `DEL-01-02`'s (section 16; PRD/CON-04); the scans for protected standards content and private data are `DEL-01-05`'s; removing the rest of the performance harness and the release timing (P-19b, left) is `DEL-01-06`'s (`EarlierVersionAccount.csv`).
 - **CLM-004** — This piece carries no comparison under PRD/CON-01 (the kept solver's results against its recorded results): it lands in no part section 15 names among the parts that comparison travels with, and section 16 gives it none. Its check compares no computed number with an expected one; it reads support states. It sets no tolerance or threshold. Where a solved result is held to an expected value, PRD/CON-02's rule is the criterion, and PRD/CON-01's test is unchanged (section 19, "Tolerances"; DL-50); this piece applies neither.
 
-Not settled by the sources, and stated here as such:
+The invented NI-01 input settles the load cases. The generator keeps its
+one sustained case SUS and its two operating cases OPE1 and OPE2 with
+explicit weight and pressure. OPE1 and OPE2 apply thermal intervals of
+160 K and 100 K and use material properties at 180 °C and 120 °C
+respectively. Category and case identity distinguish the three. EXP1 is
+OPE1 minus SUS, EXP2 is OPE2 minus SUS, and EXR is OPE1 minus OPE2.
+Differences remain algebraic declarations until DEL-04-01.
 
-- Which case of each pair is subtracted from which, in the three
-  differences. `docs/PRD.md` §7 says "the three differences between them".
-- In which of the three cases each of the three properties must show,
-  whether "some" means more than one, and whether it also means "not all".
-  AC-004 asks for at least one of each, the least the word can mean; a
-  rack with one of each is not thereby shown to be what `docs/PRD.md` §7
-  describes.
-- What the two operating cases differ by, within what the kept route solves
-  by phase 3 (REQ-009).
-- How the rack names which case is sustained and which are operating.
-- P-19c says the generator's pressure-free profile goes; it does not say
-  whether its other three profiles stay.
-- Whether NI-01's model, in the rebuilt format, is exactly what the adapted
-  generator writes, and which governs if they differ.
+Use the one NI-01 model for every measurement. The adapted generator has
+no other profile. A difference from the original engineering inputs
+fails VER-006. The three required behaviours may occur in different
+cases. Check each separately across the three cases and retain the
+individual states.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -105,7 +102,7 @@ Not settled by the sources, and stated here as such:
 - **REQ-009** — The rack's cases use only what the kept route solves by phase 3, the uses of operating conditions DEL-03-13 restores among them. Each case's own operating condition is not given by this piece: DEL-03-03 adds it, through this piece's generator, when it lands. Source: `Deliverables.csv`, DEL-02-05 ("its cases use only what the kept route solves by phase 3, the uses of operating conditions DEL-03-13 restores among them, and each case's own operating condition is added when DEL-03-03 lands"); section 16, DEL-02-05's and DEL-03-03's rows; `Deliverables.csv`, DEL-03-03; DL-50, point 6.
 
 - **AC-001** — Read through the product's own reading of the model records, the committed rack has exactly 1,000 nodes and at least one bend, and among its supports at least one gap, one friction support and one rest that lifts off. Verified by VER-001.
-- **AC-002** — The committed rack is read by the same reading of the model records by which the translated reference models are read, and no code reads the rack alone. Opening the committed file through the model-file path gives the same canonical inputs, identities and hash and no results. Repeat that comparison through the project store when it replaces the model-file path. Verified by VER-001.
+- **AC-002** — The ordinary model-file entry reads the editable records. Their static projection passes through the same solver input reader as the translated reference models. No code reads the rack alone. Opening the committed file through the model-file path gives the same canonical inputs, identities and hash and no results. Repeat that comparison through the project store when it replaces the model-file path. Verified by VER-001.
 - **AC-003** — Read the same way, the rack holds one case named sustained and two named operating, and three combinations, each the algebraic sum of a distinct pair of those three cases with the factors one and minus one. Verified by VER-001.
 - **AC-004** — Each of the rack's three cases, solved by case solving (IF-06), solves on the exact route, with any warning named, and the support states reported for the three cases include at least one gap closed, at least one rest lifted off and at least one friction support sliding. Verified by VER-002 and VER-003.
 - **AC-005** — Every value in the generator and the committed rack is invented: none comes from a library, a supplier, a published standard or a project. Verified by VER-004.
@@ -124,11 +121,12 @@ Choices that define the product:
   (REQ-006). It is reference data, not product code: it lands in no part
   (section 15).
 - The property check observes what the solve reports, not what the rack
-  holds: a gap in the model is not a gap that closed. It is cheap, about 30
-  seconds (section 16, DEL-02-05's row), so it can run on every change that
-  bears on it.
-- The check compares no number with an expected value, so no criterion of
-  agreement is needed or set (CLM-004).
+  holds. A gap closes only if the calculation reports it closed. Run
+  the check on every relevant change, with the three physical controls
+  in an optimised build. Account for all four solves in its cost.
+- The property check reads the final states. It adds no numerical
+  tolerance (CLM-004). Changes to the solver input projection still
+  carry the comparisons of §15.
 - This is a change to reference data (`AGENTS.md`, Verification; section 15,
   "none (reference data)"). The author adds VER-002 and VER-003 as the
   targeted regression check, with VER-005. The reviewer runs the decisive
@@ -136,7 +134,7 @@ Choices that define the product:
   compared with the committed rack (VER-005), and the property check with its
   controls (VER-002, VER-003).
 
-- **VER-001** — Executable check (observes the committed rack as the product's own reading of the model records returns it, the reading the translated reference models also go through): counts its nodes (1,000 exactly), its bends, and its gaps, friction supports and rests that lift off (at least one each); finds one case named sustained, two named operating, and three combinations, each the algebraic sum of a distinct pair of the three cases with factors one and minus one; and a search of the code finds no reader of the rack alone. Compare the canonical inputs, identities and hash after opening the exact committed file in a fresh session with the generated inputs. Check the absence of results and of any solve on open. Reject a changed load or attached solve even if every count matches. Repeat on the project format transition in DEL-06-01.
+- **VER-001** — Executable check (observes the committed rack as the ordinary model-file entry returns it, then passes its projection through the same solver input reader as the translated models): counts its nodes (1,000 exactly), its bends, and its gaps, friction supports and rests that lift off (at least one each); finds one case named sustained, two named operating, and three combinations, each the algebraic sum of a distinct pair of the three cases with factors one and minus one; and a search of the code finds no reader of the rack alone. Compare the canonical inputs, identities and hash after opening the exact committed file in a fresh session with the generated inputs. Check the absence of results and of any solve on open. Reject a changed load or attached solve even if every count matches. Repeat on the project format transition in DEL-06-01.
 - **VER-002** — Executable check (observes the outcome and support states case solving reports for each of the rack's three cases, read from the solve's output and not from the model): each case solved, or solved with a named warning, and across the three cases at least one gap closed, one rest lifted off and one friction support sliding, each reported by its support. Start a fresh solve from the opened inputs and repeat against the independent case outcomes when DEL-03-09 supplies them.
 - **VER-003** — Executable check (the control of VER-002, on copies of the committed rack the check makes when it runs): for each of the three properties in turn, a copy in which the supports of that kind are kept but changed so that none can end in that state, all else unchanged, makes VER-002 fail naming that property.
 - **VER-004** — Judgment by the independent reviewer (reads the generator's inputs and the committed rack, and names any value that comes from a library, a supplier, a published standard or a project), with DEL-01-05's scans run on the change where they exist.
@@ -156,12 +154,12 @@ Choices that define the product:
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | OBJ-009 | REQ-001, REQ-002, REQ-003 | AC-001, AC-002, AC-003 | VER-001 | The counts and the case set come from `docs/PRD.md` §7 and PRD/REQ-033, not from the rack. A rack in a format the records' own reading cannot read fails to load; one read by a reader of its own fails the search. An input changed during opening or a cached solve fails even if the support-state check would pass. A rack of 999 or 1,001 nodes, without a support family, or with the earlier `nonlinear-ex` case set (one operating case alone) fails. Which case is subtracted from which is not settled (ontology) and not examined. |
+| OUT-001 | OBJ-009 | REQ-001, REQ-002, REQ-003 | AC-001, AC-002, AC-003 | VER-001 | The counts and the case set come from `docs/PRD.md` §7 and PRD/REQ-033, not from the rack. A rack in a format the records' own reading cannot read fails to load; one read by a reader of its own fails the search. An input changed during opening or a cached solve fails even if the support-state check would pass. A rack of 999 or 1,001 nodes, without a support family, or with the earlier `nonlinear-ex` case set (one operating case alone) fails. VER-006 checks the signed order of every pair against NI-01. |
 | OUT-003 | OBJ-009 | REQ-004 | AC-004 | VER-002, VER-003 | VER-002 reads fresh results before and after the transition to per-case outcomes, so a check that counts supports in the model fails it; a case that refuses fails it. VER-003 keeps each kind of support and stops only its change of state, so a check that passes on presence, or on any one property, fails the control. In which case each property must show is not settled (ontology); the check reads the three cases together. |
 | OUT-001 | OBJ-009 | REQ-005 | AC-005 | VER-004 | Whether a value is invented is judged by a reviewer reading the generator's inputs; a scan recognises only the forms it holds. |
 | OUT-001 | OBJ-009 | REQ-006 | AC-006 | VER-005 | The generator is run again, so a committed rack that differs from its output, or is edited by hand, fails by name; after a later change to the records updates the generator, a rack not written again fails the same way. |
-| OUT-001 | OBJ-009 | REQ-006 | AC-007 | VER-006 | NI-01's model is outside the repository and held by Agent 0, so only Agent 0, or one given it, can compare; a reviewer without it cannot. Which governs if NI-01's model and the generator's output differ is not settled (ontology). |
+| OUT-001 | OBJ-009 | REQ-006 | AC-007 | VER-006 | NI-01's model is outside the repository and held by Agent 0, so only Agent 0, or one given it, can compare; a reviewer without it cannot. Any engineering difference fails. |
 | OUT-002 | OBJ-009 | REQ-007, CLM-001 | AC-008 | VER-007 | A generator written afresh in `product/reference/` has no history reaching `a47e75ffc9` and fails; finding the code in its new place is not enough. |
-| OUT-002 | OBJ-009 | REQ-007, CLM-001 | AC-009 | VER-008 | The pressure-free profile is identified at `a47e75ffc9` (`rack_model.py:150-151`). Whether the other three profiles stay is not settled (ontology) and not examined. |
+| OUT-002 | OBJ-009 | REQ-007, CLM-001 | AC-009 | VER-008 | The pressure-free profile is identified at `a47e75ffc9` (`rack_model.py:150-151`). Only the NI-01 rack is generated. |
 | OUT-001 | OBJ-009 | REQ-008, CLM-003, CLM-004 | AC-010 | VER-009 | The owners come from section 15, section 16, `Deliverables.csv` and `EarlierVersionAccount.csv`. The reviewer's reading establishes the boundary; no test does. |
 | OUT-001 | OBJ-009 | REQ-009, CLM-002 | AC-011 | VER-002, VER-010 | VER-002 at this piece's head fails a rack whose case the phase-3 kept route refuses; VER-010 fails a rack that gives a case its own operating condition beyond DEL-03-13's uses, which a solve that does not refuse it would let through. What else the two operating cases differ by is not settled (ontology) and not examined. |
