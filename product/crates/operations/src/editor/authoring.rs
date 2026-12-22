@@ -224,7 +224,7 @@ pub(super) fn edit(
         }
         ModelEdit::Weight(field, basis, gravity) => {
             let row = record(data, target).ok_or_else(|| format!("Unknown record {target}"))?;
-            let fields = super::choices::weight_choice(row, field, basis, gravity)?;
+            let fields = super::choices::weight_choice(original, row, field, basis, gravity)?;
             // Why: The conversion basis describes the selected source, even when two sources have the same dimension.
             if row.text("bare_basis") != Some(basis) {
                 row.fields.remove("conversion_basis");

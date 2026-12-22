@@ -87,15 +87,36 @@ pub(super) fn weight_field(basis: &str, acceleration: &Quantity) -> Result<&'sta
 }
 
 pub(super) fn weight_choice(
+    model: &Model,
     row: &Record,
     field: &str,
     basis: &str,
     acceleration: &Quantity,
 ) -> Result<Values, String> {
-    let source = super::creation::weight_dimension(row, field)?.as_str();
+    let source = if field == "section_weight"
+        && row.entered(field).is_none()
+        && row.text("bare_basis") == Some("from_section")
+        && row.text("conversion_basis") == Some("mass_per_length")
+    {
+        // Why: A density basis needs no cached mass. An invalidated mass loses its conversion basis.
+        let linked = |key| super::creation::required(row, key).map(|id| model.get(id).unwrap());
+        super::creation::section(linked("section")?)?;
+        super::creation::normalized(
+            linked("material")?,
+            "density",
+            Dimension::Density,
+            super::creation::Range::Positive,
+        )?;
+        Dimension::MassPerLength
+    } else {
+        super::creation::weight_dimension(row, field)?
+    };
     Ok(Values::from([
         ("bare_basis".into(), Datum::Text(basis.into())),
-        ("conversion_basis".into(), Datum::Text(source.into())),
+        (
+            "conversion_basis".into(),
+            Datum::Text(source.as_str().into()),
+        ),
         (
             "conversion_gravity".into(),
             Datum::Quantity(acceleration.clone()),
