@@ -174,6 +174,11 @@ Claims:
   its location. A warning cannot replace a required refusal. For every
   reversal compare the actual reply at the original entry and mode
   independently, as well as checking its translated reference input.
+  A prescribed value alone gives no evidence of the frame's response.
+  For the W16 frame with only a 1 mm translation at D, keep that exact
+  displacement check and use the independent W16 force method and its
+  direct stiffness check for both anchors, the free corner and the
+  section actions at all five stations on each leg.
 
   * Twelve trials lose restrictions on imposed motion, condition use,
     inclined linear restraints or a declared difference under REQ-010,

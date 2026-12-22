@@ -21,13 +21,19 @@ def envelope():
 
 class FourKinds(unittest.TestCase):
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
-        one = dict(case="A", reference="loads", values=1)
+        one = dict(case="A", reference="loads", values=1, measurements=1)
         observed = dict(mode="dense_scrutiny", input="raw", request="test", cases=[one])
         solved = dict(solved=True, request="test", mode="DenseScrutiny", exact_cases=["A"], assignment="lifted",
                       entry="value", input="raw", direct_check=observed)
         results = dict(test=dict(dense_scrutiny=one))
         check = four_kinds.checked_reversals
         self.assertEqual(check([solved], results, {}), 1)
+        for missing in (0, None, -1, True, 2):
+            retained_only = dict(one, measurements=missing)
+            with self.assertRaisesRegex(ValueError, "independent"):
+                check([dict(solved, direct_check=dict(observed, cases=[retained_only]))], results, {})
+            with self.assertRaisesRegex(ValueError, "independent"):
+                check([solved], dict(test=dict(dense_scrutiny=retained_only)), {})
         for changed in (dict(solved, mode="SparseInteractive"), dict(solved, exact_cases=["A", "B"]),
                         dict(solved, solved=False), dict(solved, request="other"),
                         dict(solved, input="wrong"), dict(solved, direct_check=None),
@@ -41,13 +47,13 @@ class FourKinds(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "independent"):
             check([intact], {}, replay)
         direct = dict(mode="dense_scrutiny", input="raw", request="test",
-                      cases=[dict(case="A", reference=four_kinds.NL, values=18)])
+                      cases=[dict(case="A", reference=four_kinds.NL, values=18, measurements=18)])
         intact["direct_check"] = direct
         self.assertEqual(check([intact], {}, replay), 1)
         for change in (dict(mode="sparse_interactive"), dict(input="another input"),
                        dict(request="other"), dict(cases=[]),
                        dict(cases=[dict(case="A", reference=four_kinds.NL, values=0)]),
-                       dict(cases=[dict(case="B", reference=four_kinds.NL, values=18)])):
+                       dict(cases=[dict(case="B", reference=four_kinds.NL, values=18, measurements=18)])):
             with self.assertRaisesRegex(ValueError, "independent"):
                 check([dict(intact, direct_check=dict(direct, **change))], {}, replay)
         row["current_passed"] = False
@@ -155,6 +161,44 @@ class FourKinds(unittest.TestCase):
 
 
 class BoundaryControls(unittest.TestCase):
+    def test_the_imposed_millimetre_needs_a_frame_response_and_an_exact_prescription(self):
+        from product.reference.archive import inventory
+        from . import restored_controls as controls
+        from .expected import loads
+
+        item, = (row for row in inventory() if row["id"] == controls.IMPOSED)
+        published = {}
+        for row in controls.imposed_reference():
+            entity, part, unit, value = (row[key] for key in ("entity", "component", "unit", "value"))
+            location = "node"
+            if row["quantity"] == "nodal_motion":
+                if unit == "m":
+                    unit, value = "mm", 1000 * value
+                part = ("nodal_displacement_" if part.startswith("u") else "nodal_rotation_") + part[1:]
+                kind = "global_" + part
+            elif row["quantity"] == "section_action":
+                kind = "element_local_" + part
+                location = loads.STATIONS[row["station"]]
+                if location == "end_i":
+                    value = -value
+            else:
+                kind = "support_reaction_component_v2"
+            published[entity, part, location] = dict(kind=kind, entity_ref=entity, unit=unit, value=value,
+                metadata=dict(component=part, location=location), basis_ref=dict(ref_type="load_case", ref_id="case:w16"))
+        env = dict(status=dict(mechanics="MECHANICS_SOLVED"), results=list(published.values()))
+        result = controls.trial(item, env, "imposed UX")
+        self.assertEqual((result["measurements"], result["values"]), (89, 90))
+        for point in [("support:a", "Fx", "node"), ("support:d", "Mz", "node"),
+                      ("node:c", "nodal_displacement_y", "node"), ("node:c", "nodal_rotation_z", "node"),
+                      ("pipe:c-d", "bending_moment_z", "midspan"), ("pipe:a-c", "axial_force", "end_i")]:
+            row = published[point]
+            self.assertNotEqual(row["value"], 0)
+            with self.subTest(point=point), patch.dict(row, value=-row["value"]), self.assertRaises(ValueError):
+                controls.trial(item, env, "imposed UX")
+        prescribed = published["node:d", "nodal_displacement_x", "node"]
+        with patch.dict(prescribed, value=1.0000000000000002), self.assertRaises(ValueError):
+            controls.trial(item, env, "imposed UX")
+
     def test_a1_needs_joint_state_convergence_prescription_and_physical_response(self):
         from product.reference.archive import inventory
         from . import restored_controls

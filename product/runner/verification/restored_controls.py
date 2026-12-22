@@ -1,5 +1,8 @@
 """Check the physical answers of old refusal controls on newly solved inputs."""
 import math
+from decimal import localcontext
+from fractions import Fraction
+from functools import cache
 
 from product.reference.archive import identity, inventory
 from product.reference.raw.sources import MODES
@@ -12,13 +15,14 @@ from .expected.current import evaluate
 from .expected.population import require
 from .expected.support import skew
 
+IMPOSED = "e40e16494a609a06c5428f3d9e982fc81b0570bbb8c48e682555f2e36a01efa9"
 LIFTED = {
     "80e7e2bf217a": "DA-CE",
     "bd8166eed4b6": "DA-INCLINED",
     "9742fa24ec08": "added_weight",
     "5d6a36a0c8dc": "P_R1_stop",
     "1e324adb4b6a": "W16C-SEISMIC-EX-EB",
-    "e40e16494a60": "imposed UX",
+    IMPOSED[:12]: "imposed UX",
     "465ed73c0c2f": "load:BOUNDARY",
     "7a6ed678bf67": "load:ROT-BOUNDARY",
 }
@@ -129,6 +133,45 @@ def seismic(item, env, name):
     return dict(operands=results, test_difference=form(item, env))
 
 
+@cache
+def imposed_reference():
+    """Use the independent W16 frame with just the historical 1 mm end translation."""
+    # Why: The reference generator sets decimal precision when first imported.
+    with localcontext() as context:
+        context.prec = 100
+        from product.reference.validation.references.w16_imposed_motion.generators import w16_reference as frame
+
+        motion = {"UX": Fraction(1, 1000)}
+        name = "W16-UX"
+        first = len(frame.CROSS)
+        reactions, nodes, sections, _ = frame.force_method(name, motion, False)
+        frame.check_direct_stiffness(name, motion, False, reactions, nodes, sections)
+        checks = frame.CROSS[first:]
+        require(len(checks) >= 55 and all(c["agrees"] for c in checks), "independent W16 methods disagree")
+        rows, _ = frame.publish(name, reactions, nodes, sections)
+    require(len(rows) == 90 and len({loads.tag(r) for r in rows}) == 90, "incomplete W16 frame reference")
+    return rows
+
+
+def imposed(item, env):
+    """Check the free corner, both anchor reactions and member actions at all five stations."""
+    require(identity(item["request"]) == item["id"] == IMPOSED, "wrong W16 imposed motion input")
+    model = item["request"]["model"]
+    case, = model["load_cases"]
+    read = loads.row_index(env, case["id"], False, model)
+    rows = []
+    for row in imposed_reference():
+        observed = loads.observed(read, row)
+        if (row["quantity"], row["entity"], row["component"]) == ("nodal_motion", "node:d", "ux"):
+            require(row["value"] == .001, "wrong W16 prescribed displacement")
+            rows.append(("prescribed UX", "m", .001, observed, check.equal_bits))
+        else:
+            rows.append((loads.tag(row), loads.unit(row), row["value"], observed))
+    result = response(item, case["id"], "w16_imposed_motion/W16-UX", rows)
+    require(result["measurements"] == 89, "incomplete W16 response or missing exact prescription")
+    return result
+
+
 def trial(item, env, name):
     case = item["request"]["model"]["load_cases"][0]
     if name.startswith("load:"):
@@ -143,15 +186,14 @@ def trial(item, env, name):
         return compare(test.expect, test.actual[0])
     if name == "W16C-SEISMIC-EX-EB":
         return seismic(item, env, name)
+    if name == "imposed UX":
+        return imposed(item, env)
+    require(name == "added_weight", "unknown restored input")
     output = check.Output(env, case["id"], False)
-    if name == "added_weight":
-        # Why: The 2 m span carries -1 N/m in Z. The original torque is taken by the root spring.
-        rows = [("root Fz", "N", 2., output.reaction("anchor", "Fz")),
-                ("root My", "N*m", -2., output.reaction("anchor", "My")),
-                ("spring Mx", "N*m", -1e-8, output.reaction("independent-spring", "Mx"))]
-    else:
-        require(name == "imposed UX", "unknown restored input")
-        rows = [("prescribed UX", "m", .001, output.motion("node:d", "ux"), check.equal_bits)]
+    # Why: The 2 m span carries -1 N/m in Z. The original torque is taken by the root spring.
+    rows = [("root Fz", "N", 2., output.reaction("anchor", "Fz")),
+            ("root My", "N*m", -2., output.reaction("anchor", "My")),
+            ("spring Mx", "N*m", -1e-8, output.reaction("independent-spring", "Mx"))]
     return response(item, case["id"], name, rows)
 
 
@@ -163,6 +205,8 @@ def direct_check(request, original, mode, env):
         return intact_law(request, original, mode, env)
     if name == "W16C-SEISMIC-EX-EB":
         loads.initialize()
+    if name == "imposed UX":
+        require(check.canonical(request) == check.canonical(original), "changed original W16 motion input")
     measured = trial({"id": key, "request": request}, env, name)
     return dict(input=identity(original), request=key, mode=mode, cases=measured.get("operands", [measured]))
 
