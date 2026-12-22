@@ -34,7 +34,7 @@ export function ModelTree({session,snapshot,selected,onSelect}: PanelProps) {
 
   if (!view) return <p>Open a model to browse its records.</p>;
   if (failure) return <div role="alert">{failure} <button onClick={() => setRetry(retry+1)}>Retry</button></div>;
-  if (!reading) return <p role="status">Reading model records…</p>;
+  if (!reading) return <p role="status" aria-busy="true">Reading model records…</p>;
   const current = reading.revision === view.revision && reading.state === view.state;
   const {records,project} = reading.document;
   const row = sameRecord(project,selected) ? project : records.find(item => sameRecord(item,selected));
