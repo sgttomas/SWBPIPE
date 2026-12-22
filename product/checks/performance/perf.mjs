@@ -41,7 +41,8 @@ export function readPerfBinding(appDir, head) {
 function hardware() {
   const system = JSON.parse(run("/usr/sbin/system_profiler", "SPHardwareDataType", "-json")).SPHardwareDataType[0];
   return {model:system.machine_name, identifier:system.machine_model, chip:system.chip_type,
-    bytes:Number(run("/usr/sbin/sysctl", "-n", "hw.memsize")), os:run("/usr/bin/sw_vers", "-productVersion")};
+    bytes:Number(run("/usr/sbin/sysctl", "-n", "hw.memsize")), os:run("/usr/bin/sw_vers", "-productVersion"),
+    osBuild:run("/usr/bin/sw_vers","-buildVersion")};
 }
 
 export function driver() {
@@ -183,11 +184,13 @@ async function main([mode, directory, out, baseline]) {
   }
   if (!["exercise","rehearse"].includes(mode) && run("git","status","--porcelain","--untracked-files=all")) throw Error("Dirty checkout");
   const reference = mode === "regress" ? readJSON(baseline) : null;
-  if (mode === "regress" && (!reference || reference.failure || reference.instrument !== instrument || reference.mode !== "calibrate" || !isDeepStrictEqual(reference.machine, machine) ||
+  const request = rack(head);
+  if (mode === "regress" && (!reference || reference.failure || reference.instrument !== instrument ||
+      reference.mode !== "calibrate" || !isDeepStrictEqual(reference.machine, machine) ||
+      reference.rack?.sha256 !== request.sha256 ||
       !isDeepStrictEqual(reference.distribution, distribution(reference.samples)))) throw Error("Wrong calibration");
   const output = fresh(out);
   const build = readPerfBinding(directory, head);
-  const request = rack(head);
   const record = {mode, head, instrument, sha256:build.sha256, machine, rack:request, samples:[]};
   if (turn) record.omitted = {
     combinations:"The three differences await combinations.",
