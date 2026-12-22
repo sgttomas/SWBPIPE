@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { SelectionKey, ViewReading } from "@swbpipe/app";
 import { caseName, displacementKinds, reactionKind, shown, type Preview, type Sources, type VectorComponent } from "./arraySource.js";
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
@@ -45,8 +45,21 @@ function Components({names,items=[]}: {names:readonly string[];items?:readonly V
 }
 
 function Places({label,ids,at,choose}: {label:string;ids:readonly string[];at:string;choose:(id:string)=>void}) {
+  const anchor=useRef<{field:HTMLSelectElement; top:number} | null>(null);
+  useLayoutEffect(()=>{
+    // Why: The reading above this picker can grow when a newly selected place has no matching value.
+    const last=anchor.current;
+    anchor.current=null;
+    if (!last) return;
+    const panel=last.field.closest(".view-legend");
+    if (panel) panel.scrollTop+=last.field.getBoundingClientRect().top-last.top;
+  });
   return <label>{label}
-    <select aria-label={label} value={at} onChange={e=>choose(e.target.value)}>
+    <select aria-label={label} value={at} onChange={e=>{
+      const field=e.currentTarget;
+      anchor.current={field,top:field.getBoundingClientRect().top};
+      choose(field.value);
+    }}>
       {ids.map(id=><option key={id} value={id}>{id}</option>)}
     </select>
   </label>;
