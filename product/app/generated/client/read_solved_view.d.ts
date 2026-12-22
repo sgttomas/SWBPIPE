@@ -1,6 +1,6 @@
-// Why: Verify the exact declaration by SHA-256 32a9e784064cc13c059b7e7515a6c7fd9eab864f0257a25fa88251b1aeeb8aa1
+// Why: Verify the exact declaration by SHA-256 fe1f1c7bdcacfedc638416c826f12abe5ea66add4dae52ff97c5adb96e7ffac7
 declare namespace SWBPIPE {
   interface WindowCapabilities {
-    readonly "read_solved_view": {"arguments": {"revision": "integer","solve": "text"},"description": "Read the geometry and records of the selected solve without replacing the open model.","layers": ["window","assistant"]};
+    readonly "read_solved_view": {"arguments": {"revision": "integer","solve": "text"},"description": "Read the selected solve's geometry, records and quantities by basis without replacing the open model. A null basis identifies a model input.","layers": ["window","assistant"]};
   }
 }
