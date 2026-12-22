@@ -2,12 +2,14 @@
 // a sleeve slightly wider than the member's own tube, from its first stated station to its last,
 // with a ring of vertices at each of `contourRings` and a vertex colour per ring for each theme.
 // The GPU blends colour linearly between two rings; the rings are close enough on the scale that
-// the blend follows it. One merged mesh per spatial chunk, built when the overlay, threshold,
+// the blend follows it. Fittings also carry these colours on their visible symbol faces.
+// One merged mesh, built when the overlay, threshold,
 // geometry or visibility changes and never per frame. Display only: it is not picked, not haloed
 // and not registered for selection; the member's own tube stays underneath, unchanged.
 
 import * as THREE from "three";
-import type { GeometryIndex, Vec3 } from "./geometry.js";
+import { fittingPath, fittingSurfaces, straightRuns, visibleRadius } from "./componentContour.js";
+import type { GeometryIndex, Member, Fitting, Vec3 } from "./geometry.js";
 import { entityKey, type EntityKey } from "./geometry.js";
 import { type ResultColourOverlay } from "./resultColourOverlay.js";
 import { contourRings, type ContourRing } from "./resultContour.js";
@@ -40,6 +42,7 @@ export type ContourMeshMember = Readonly<{
   /** The member's own tube radius in the drawing. */
   radius: number;
   rings: readonly ContourRing[];
+  fitting?: ReturnType<typeof fittingPath>;
 }>;
 
 /** The members drawn along their length: those with two or more stated stations and a drawable
@@ -57,23 +60,25 @@ export function contourMeshMembers(
 ): Map<EntityKey, ContourMeshMember> {
   const members = new Map<EntityKey, ContourMeshMember>();
   if (!overlay || overlay.state !== "available" || overlay.resolution !== "station" || overlay.maximum === null) return members;
-  for (const pipe of model.members) {
+  const pipes: readonly (Member | Fitting)[] = [...model.members, ...model.components];
+  for (const pipe of pipes) {
     const member = overlay.members.get(pipe.id);
-    const key = entityKey({ type: "pipe", id: pipe.id });
-    if (!member || member.stations.length < 2 || options.excluded?.has(key)) continue;
+    const key = entityKey({ type: "kind" in pipe ? "component" : "pipe", id: pipe.id });
+    if (!member || member.stations.length < 2 || options.excluded?.has(key) || model.invalidGeometry.has(key)) continue;
     const from = options.nodes.get(pipe.from);
     const to = options.nodes.get(pipe.to);
     if (!from || !to) continue;
     const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     if (!Number.isFinite(length) || length <= 0) continue;
     const radius = options.radii.get(key) ?? options.defaultRadius;
+    const fitting = "kind" in pipe ? fittingPath(pipe.kind, from, to, model.up, length) : undefined;
     const rings = contourRings(member.stations, {
       maximum: overlay.maximum,
       threshold: options.threshold ?? null,
-      bandHalfFraction: contourBandHalfFraction(radius, length)
+      bandHalfFraction: contourBandHalfFraction(radius, fitting?.length ?? length)
     });
     if (rings.length < 2) continue;
-    members.set(key, Object.freeze({ key, from, to, radius, rings }));
+    members.set(key, Object.freeze({ key, from, to, radius, rings, fitting }));
   }
   return members;
 }
@@ -95,11 +100,14 @@ const scratchColour = new THREE.Color();
  */
 export function buildResultContourMesh(members: readonly ContourMeshMember[], theme: ViewportPaletteTheme): THREE.Mesh | null {
   const segments = CONTOUR_RADIAL_SEGMENTS;
-  const ringCount = members.reduce((count, member) => count + member.rings.length, 0);
-  if (members.length === 0 || ringCount === 0) return null;
-  const positions = new Float32Array(ringCount * segments * 3);
-  const normals = new Float32Array(ringCount * segments * 3);
-  const colours: ContourColours = { light: new Float32Array(ringCount * segments * 3), dark: new Float32Array(ringCount * segments * 3) };
+  const tubes = members.flatMap(straightRuns);
+  const surfaces = fittingSurfaces(members, CONTOUR_RADIUS_FACTOR);
+  const ringCount = tubes.reduce((count, member) => count + member.rings.length, 0);
+  const size = (ringCount * segments + surfaces.colours.length) * 3;
+  if (!size) return null;
+  const positions = new Float32Array(size);
+  const normals = new Float32Array(size);
+  const colours: ContourColours = { light: new Float32Array(size), dark: new Float32Array(size) };
   const indices: number[] = [];
   const axis = new THREE.Vector3();
   const u = new THREE.Vector3();
@@ -107,16 +115,17 @@ export function buildResultContourMesh(members: readonly ContourMeshMember[], th
   const helper = new THREE.Vector3();
   const radial = new THREE.Vector3();
   let vertex = 0;
-  for (const member of members) {
+  for (const member of tubes) {
     axis.set(member.to.x - member.from.x, member.to.y - member.from.y, member.to.z - member.from.z);
     const length = axis.length();
     axis.divideScalar(length);
     helper.set(Math.abs(axis.y) < 0.9 ? 0 : 1, Math.abs(axis.y) < 0.9 ? 1 : 0, 0);
     u.crossVectors(axis, helper).normalize();
     v.crossVectors(axis, u).normalize();
-    const radius = member.radius * CONTOUR_RADIUS_FACTOR;
     const first = vertex;
     member.rings.forEach((ring) => {
+      const distance = length * Math.min(ring.fraction, 1 - ring.fraction);
+      const radius = (member.fitting ? visibleRadius(member.radius, distance) : member.radius) * CONTOUR_RADIUS_FACTOR;
       const light = scratchColour.setHex(contourRingHex("light", ring));
       const [lr, lg, lb] = [light.r, light.g, light.b];
       const dark = scratchColour.setHex(contourRingHex("dark", ring));
@@ -147,6 +156,24 @@ export function buildResultContourMesh(members: readonly ContourMeshMember[], th
       }
     }
   }
+  positions.set(surfaces.positions, vertex * 3);
+  normals.set(surfaces.normals, vertex * 3);
+  for (const index of surfaces.indices) indices.push(vertex + index);
+  // Adjacent symbol faces repeat the same scale positions many times.
+  const painted = new Map<number | string, number>();
+  for (const ring of surfaces.colours) {
+    const key = ring.kind === "value" ? ring.position : ring.kind;
+    const previous = painted.get(key);
+    const start = vertex++ * 3;
+    if (previous === undefined) {
+      painted.set(key, start);
+      scratchColour.setHex(contourRingHex("light", ring)).toArray(colours.light, start);
+      scratchColour.setHex(contourRingHex("dark", ring)).toArray(colours.dark, start);
+    } else {
+      colours.light.copyWithin(start, previous, previous + 3);
+      colours.dark.copyWithin(start, previous, previous + 3);
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
@@ -155,6 +182,12 @@ export function buildResultContourMesh(members: readonly ContourMeshMember[], th
   geometry.computeBoundingSphere();
   const material = createFigureMaterial();
   material.vertexColors = true;
+  // Keep the overlay in front of coincident symbol faces while retaining depth testing.
+  if (surfaces.indices.length) {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -1;
+    material.polygonOffsetUnits = -1;
+  }
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "viewport-result-contour";
   mesh.userData.viewportContourColours = colours;
