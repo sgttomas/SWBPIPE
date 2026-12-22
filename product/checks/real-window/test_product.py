@@ -27,6 +27,81 @@ class Product(unittest.TestCase):
                 check(data, {path: value})
 
 
+    def test_unchanged_confirmation_requires_the_original_pending_entry_and_matching_event(self):
+        name = reader.engine_action.CONFIRM["name"]
+        request = dict(id="q", request="verify", expected={"model": 4}, arguments={"target": "tip", "field": "x"})
+        step = dict(call=dict(via="engine", tool=name, arguments=request),
+                    toolCheck=dict(effect="change", fields={"model": 5}))
+        key = dict(request="verify", session="window", sequence=1)
+        entry = dict(value={"value": 1, "unit": "in"}, source=dict(pending=True, author="assistant"))
+        record = dict(id="tip", fields={"x": {"entered": entry}})
+        snapshot = dict(record=record)
+        change = dict(operation=name, author="assistant", target="tip", request="verify",
+                      entries={"x": entry}, records=[dict(before=snapshot, after=deepcopy(snapshot))])
+        event = dict(event="change", model=5, operation=name, author="assistant", request="verify", change=deepcopy(change))
+        before = dict(revision=4, state="a"*64)
+        after = dict(revision=5, state=before["state"])
+        tool = dict(route="engine", name=name, key=key, started=key, ended=key, before=before, after=after,
+                    visible=after, input=request, events=[event], result=dict(model=5, changes=[change]), refusal=None)
+        check = reader.engine_action.check
+        self.assertEqual(check(step, tool, None, 0), 1)
+        for field, value in [("pending", False), ("author", "person"), ("confirmation", {"by": "person"})]:
+            bad = deepcopy(tool)
+            edit = bad["result"]["changes"][0]
+            edit["records"][0]["after"]["record"]["fields"]["x"]["entered"]["source"][field] = value
+            bad["events"][0]["change"] = deepcopy(edit)
+            with self.assertRaises(ValueError):
+                check(step, bad, None, 0)
+            edit["entries"]["x"]["source"][field] = value
+            bad["events"][0]["change"] = deepcopy(edit)
+            with self.assertRaises(ValueError):
+                check(step, bad, None, 0)
+        for mutation in [dict(events=[dict(event, change=dict(change, target="other"))]),
+                         dict(events=[dict(event, author="person")]), dict(before=dict(before, state="b"*64))]:
+            with self.assertRaises(ValueError):
+                check(step, {**tool, **mutation}, None, 0)
+        other = dict(step, call=dict(step["call"], tool="other"))
+        substitute = dict(change, operation="other")
+        with self.assertRaises(ValueError):
+            check(other, dict(tool, name="other", result=dict(model=5, changes=[substitute]),
+                              events=[dict(event, operation="other", change=substitute)]), None, 0)
+
+    def test_late_solve_is_for_the_pre_edit_load_and_arrives_only_after_the_new_view(self):
+        state = "a"*64
+        held = dict(job="B", revision=6, modelState=state)
+        delayed = dict(start="hold", target="pull", field="force_y")
+        value = dict(value=850, unit="N")
+        delivery = dict(job="B", order=[0, 1, 2, 3], author="person", revision=7, model=7, state="b"*64,
+                        kind="point_load", entered=value, visible=value, **delayed,
+                        source=dict(solve="B", revision=6, state=state, current=False, target="pull",
+                                    value=dict(value=1, unit="kN")))
+        def solve(job, current):
+            native = dict(id=job, revision=6, modelState=state, solved=6, current=True, available=True,
+                          worker=88, phase="completed", progress=[dict(state="queued", revision=6)],
+                          status=dict(id=job, revision=6, current=current, phase="completed"))
+            return dict(job=job, native=native, revision="6", outcome="Completed", progress=["Queued"],
+                        panel=f"Job {job} Completed")
+
+        expected = {("test", "first"): {"solve": {}}, ("test", "hold"): dict(id="hold", click="Solve", holdOutcome=True),
+                    ("test", "late"): dict(solve=dict(delayed=delayed))}
+        def check(evidence=delivery, saved=held, preview="Earlier revision", current=False):
+            late = solve("B", current)
+            late["native"]["delivery"] = evidence
+            late["preview"] = preview
+            launch = dict(pid=44, file="test", actions=[dict(id="first", solve=solve("A", True)),
+                          dict(id="hold", held=saved), dict(id="late", solve=late)])
+            reader.check_actions(launch, expected, False, Path("."), {})
+
+        check()
+        for bad in [dict(saved=dict(held, job="A")), dict(preview="Current revision"), dict(current=True)]:
+            with self.assertRaises(ValueError):
+                check(**bad)
+        for bad in [dict(order=[0, 1, 3, 2]), dict(order=[0, True, 2, 3]), dict(target="other"), dict(model=6),
+                    dict(source=dict(delivery["source"], solve="A")), dict(source=dict(delivery["source"], value=value)),
+                    dict(state=state), dict(visible=dict(value=850, unit="kN"))]:
+            with self.assertRaises(ValueError):
+                check({**delivery, **bad})
+
     def test_the_engine_start_receipt_names_the_visible_job(self):
         input = dict(request="build", id="queue", expected=dict(model=3), arguments=dict(mode="sparse_interactive"))
         call = dict(via="engine", tool="solve", arguments=input)
@@ -455,6 +530,7 @@ class Product(unittest.TestCase):
                  "crates/units": set(), "crates/assistant-host": set(), "crates/assistant-tools": set()}
         tracked = {"product/" + unit + "/package.json" for unit in graph}
         self.assertTrue(any(check.matches(EDIT) for check in checks))
+        self.assertTrue(any(check.matches("product/crates/operations/declarations/confirm_value.json") for check in checks))
         self.assertTrue(any(check.matches("product/window/view3d/src/display.ts") for check in checks))
         self.assertTrue(any(check.matches("product/window/view3d/src/viewportResource.ts") for check in checks))
         for unit in graph:

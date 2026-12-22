@@ -194,3 +194,39 @@ test("the script runs in sequence and the displayed result must agree with the w
     assert.ok(productFailures(plan, altered, 20).length > 0);
   }
 });
+
+test("the load edit separates the second job's queued message from its original completed outcome", () => {
+  const steps = discover(join(ROOT,"product/checks/real-window/steps"))
+    .find(file => file.file.endsWith("/DEL-10-08/solve-and-edit.json")).steps;
+  const sequence = steps.filter(s => s.solve || s.holdOutcome);
+  const [first, hold, late] = sequence;
+  assert.equal(sequence.length,3);
+  assert.equal(hold.click,"Solve");
+  const editAt = steps.findIndex(s => s.click === "Change magnitude");
+  assert.ok(steps.indexOf(hold) < editAt && editAt < steps.indexOf(late));
+  assert.deepEqual(late.solve.delayed,{start:hold.id,target:"pull",field:"force_y"});
+  const modelState = "a".repeat(64);
+  const outcome = (job,current) => ({job, revision:"6", progress:["Queued"], outcome:"Completed",
+    panel:"Job "+job+" Completed", native:{id:job,revision:6,solved:6,modelState,worker:82,
+      current:true,available:true,phase:"completed",progress:[{revision:6,state:"queued"}],
+      status:{id:job,revision:6,current,phase:"completed"}}});
+  const solve=outcome("second",false);
+  solve.preview="Earlier revision";
+  solve.native.delivery={start:hold.id,job:"second",order:[0,1,2,3],author:"person",revision:7,model:7,
+    state:"b".repeat(64),kind:"point_load",target:"pull",field:"force_y",
+    entered:{value:850,unit:"N"},visible:{value:850,unit:"N"},
+    source:{solve:"second",revision:6,state:modelState,current:false,target:"pull",value:{value:1,unit:"kN"}}};
+  const plan={steps:sequence};
+  const report={identity:{title:"SWBPIPE",capabilities:["read_capabilities"]},
+    steps:[{id:first.id,solve:outcome("first",true)},{id:hold.id,held:{job:"second",revision:6,modelState}},
+      {id:late.id,solve}]};
+  assert.deepEqual(productFailures(plan,report,81),[]);
+  challenge(plan,report,81);
+  for (const corrupt of [d=>{d.job="first";},d=>{d.state=modelState;},d=>{d.author="assistant";},
+    d=>{d.order=[0,1,3,2];},d=>{d.order=[0,1,1,2];},d=>{d.source.solve="first";},
+    d=>{d.source.revision=7;},d=>{d.source.value=d.visible;}]) {
+    const bad=structuredClone(report);
+    corrupt(bad.steps[2].solve.native.delivery);
+    assert.ok(productFailures(plan,bad,81).length);
+  }
+});

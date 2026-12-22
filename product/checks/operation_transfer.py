@@ -192,6 +192,54 @@ def preview_inputs(path, data):
     return data
 
 
+def commit_builder(arrow):
+    expression = arrow.parent
+    if expression.type != "jsx_expression" or expression.parent.type != "jsx_attribute":
+        return False
+    attribute = expression.parent
+    return (attribute.named_children[0].text == b"build"
+            and attribute.parent.child_by_field_name("name").text == b"Commit")
+
+
+def form_return(site):
+    while site and site.type not in {"function_declaration", "function_expression", "method_definition", "arrow_function"}:
+        site = site.parent
+    if not site:
+        return False
+    if site.type == "function_declaration":
+        return True
+    if site.type != "arrow_function":
+        return False
+    if commit_builder(site):
+        return True
+    args = site.parent
+    return (args.type == "arguments" and args.parent.type == "call_expression"
+            and args.parent.child_by_field_name("function").text.endswith(b".map")
+            and args.parent.parent.type == "return_statement")
+
+
+def offered_control(path, call, literal):
+    """Only the two rendered controls that test availability before offering an edit."""
+    parent = call.parent
+    if parent.type != "binary_expression":
+        return False
+    if path == FORMS + "load-cases/LoadReferenceStateInputs.tsx":
+        right = parent.child_by_field_name("right")
+        return (parent.child_by_field_name("left") == call and parent.parent.type == "jsx_expression"
+                and parent.child_by_field_name("operator").text == b"&&" and right.type == "jsx_element"
+                and right.named_children[0].child_by_field_name("name").text == b"Commit"
+                and any(n.type == "pair" and n.child_by_field_name("key").text == b"operation"
+                        and n.child_by_field_name("value").text == literal.text for n in hygiene._walk(right)))
+    if path == FORMS + "load-cases/LoadCaseManagerPanel.tsx":
+        view = parent
+        while view and view.type != "jsx_expression":
+            view = view.parent
+        return view and re.sub(rb"\s+", b"", view.text) == (
+            b'{tasks.filter(name=>!name.includes("envelope")||props.offered.has(' + literal.text +
+            b')).map(name=><optionkey={name}>{name}</option>)}')
+    return False
+
+
 def form_request(field):
     """The entry host adds the change ID when it submits the form's operation and arguments."""
     if field.type != "pair" or field.child_by_field_name("key").text != b"operation":
@@ -207,7 +255,7 @@ def form_request(field):
         annotation = site.child_by_field_name("type")
         if not annotation or re.sub(rb"\s+", b"", annotation.text) != b":Change[]":
             return False
-    elif site.type not in {"return_statement", "arrow_function"}:
+    elif site.type not in {"return_statement", "arrow_function"} or not form_return(site):
         return False
     siblings = [n for n in field.parent.named_children if n != field and n.type != "comment"]
     if len(siblings) != 1 or siblings[0].type != "pair" or siblings[0].child_by_field_name("key").text != b"arguments":
@@ -304,7 +352,7 @@ def entry_use(path, root, offset, name):
                 and parent.named_children[1] == literal and parent.named_children[2].text.startswith(b'json!({"target":'))
     if parent.type == "arguments" and parent.parent.type == "call_expression":
         return (parent.parent.child_by_field_name("function").text in {b"offered.has", b"props.offered.has"}
-                and parent.named_children == [literal])
+                and parent.named_children == [literal] and offered_control(path, parent.parent, literal))
     return form_request(parent) and parent.child_by_field_name("value") == literal
 
 
@@ -318,7 +366,7 @@ def history_observations(request, fields):
         return
     for key in fields:
         if key not in ("model", "steps.length") and not re.fullmatch(
-                r"steps\.(?:0|[1-9][0-9]*)\.(?:step|author|applied|changes\.(?:0|[1-9][0-9]*)\.(?:operation|target))", key):
+                r"steps\.(?:0|[1-9][0-9]*)\.(?:step|author|applied|changes\.length|changes\.(?:0|[1-9][0-9]*)\.(?:operation|target))", key):
             return
     for key, value in fields.items():
         match = re.fullmatch(r"steps\.(0|[1-9][0-9]*)\.changes\.(0|[1-9][0-9]*)\.operation", key)
@@ -326,6 +374,9 @@ def history_observations(request, fields):
             continue
         step = "steps." + match[1]
         number = fields.get(step + ".step")
+        count = fields.get(step + ".changes.length")
+        if step + ".changes.length" in fields and (type(count) is not int or not 0 <= int(match[2]) < count):
+            continue
         target = fields.get(key.removesuffix("operation") + "target")
         if (type(number) is int and str(number - 1) == match[1] and number < revision
                 and (length is None or number <= length)
@@ -816,10 +867,16 @@ const selected = changes.find(c => c.operation === "trial_edit");'''
         offered = b'''import {offers} from "../condition-sets/trial.js";
 trial(entry, rows, {offered:offers("trial_edit")});'''
         sources = [(form, b"function edit(){return " + call + b";}"),
-                   (test, observed), (test, offered), (form, b'offered.has("trial_edit");')]
+                   (test, observed), (test, offered), (FORMS + "load-cases/LoadReferenceStateInputs.tsx",
+                    b'<div>{offered.has("trial_edit") && <Commit build={() => (' + call + b')}></Commit>}</div>;')]
         for path, good in sources:
             other_declarations(path, good, {"trial_edit"})
             for extra in [b'const ops = {trial_edit:{action:"create"}};',
+                          b'if (offered.has("trial_edit")) { localDispatch(); }',
+                          b'const dispatch = {a: (target:string) => ({operation:"trial_edit",arguments:{target}})};',
+                          b'const dispatch = {a: () => {return {operation:"trial_edit",arguments:{target}};}};',
+                          b'<Runner build={() => ({operation:"trial_edit",arguments:{target}})}/>;',
+                          b'<Commit run={() => ({operation:"trial_edit",arguments:{target}})}/>;',
                           b'const family = {create:"trial_edit",label:"support"};',
                           b'const command = {operation:"trial_edit",arguments:{target},run:handler};',
                           b'changes.push({operation:"trial_edit",arguments:{target,handler}});',
@@ -882,9 +939,10 @@ trial(entry, rows, {offered:offers("trial_edit")});'''
             other_declarations(path, json.dumps(dict(window="product", steps=[step])).encode(), {"trial_edit"})
 
         check(fields)
-        check({**fields, "steps.1.applied": True, "steps.1.changes.1.operation": "trial_edit",
+        check({**fields, "steps.1.applied": True, "steps.1.changes.length": 2, "steps.1.changes.1.operation": "trial_edit",
                "steps.1.changes.1.target": "pipe"})
         for override in [{"model": 3}, {"model": True}, {"steps.length": 1}, {"steps.1.step": True},
+                         {"steps.1.changes.length": 0}, {"steps.1.changes.length": True},
                          {"steps.1.step": 1}, {"steps.1.author": "tool"}, {"steps.1.applied": 1},
                          {"steps.1.changes.0.target": ""}, {"steps.1.changes.0.handler": "dispatch"},
                          {"steps.1.changes.1.operation": "trial_edit"}, {"steps.1.changes.01.operation": "trial_edit"},

@@ -2,6 +2,12 @@
 from copy import deepcopy
 import json
 import re
+from pathlib import Path
+
+DECLARATION = Path(__file__).resolve().parents[2] / "crates/operations/declarations/confirm_value.json"
+CONFIRM = json.loads(DECLARATION.read_bytes())
+if CONFIRM["name"] != DECLARATION.stem or CONFIRM["effect"] != {"action": "confirm"}:
+    raise ValueError("Invalid confirmation declaration")
 
 
 def same(a, b):
@@ -25,6 +31,18 @@ def match_fields(value, fields):
                 raise ValueError("Missing tool reading " + path)
         if isinstance(expected, (list, dict)) or not same(target, expected):
             raise ValueError("Wrong tool reading " + path)
+
+
+def retained_pending(args, change, event):
+    target, field = args["target"], args["field"]
+    pair, = change["records"]
+    record = pair["before"]["record"]
+    entry = record["fields"][field]["entered"]
+    source = entry["source"]
+    return (args.keys() == {"target", "field"} and target and field and target == change["target"] == record["id"]
+            and same(change, event["change"]) and same(pair["before"], pair["after"])
+            and source["author"] == "assistant" and source["pending"] is True and "confirmation" not in source
+            and "value" in entry and same(change["entries"], {field: entry}))
 
 
 def check(step, tool, last, sequence, *, solve=None):
@@ -87,8 +105,9 @@ def check(step, tool, last, sequence, *, solve=None):
         if not unchanged:
             raise ValueError("Tool read changed the model")
         return key["sequence"]
+    confirm = proof["effect"] == "change" and call["tool"] == CONFIRM["name"]
     if (len(events) != 1 or type(result.get("model")) is not int or result["model"] != after["revision"]
-            or after["revision"] != before["revision"] + 1 or before["state"] == after["state"]):
+            or after["revision"] != before["revision"] + 1 or (before["state"] == after["state"]) != confirm):
         raise ValueError("Missing tool mutation")
     event, = events
     if (event["author"] != "assistant" or event["request"] != key["request"]
@@ -101,6 +120,8 @@ def check(step, tool, last, sequence, *, solve=None):
             raise ValueError("Wrong history movement")
     elif proof["effect"] == "change":
         change, = result["changes"]
+        if confirm and not retained_pending(request["arguments"], change, event):
+            raise ValueError("Assistant confirmation did not retain the pending entry")
         if (event["event"] != "change" or event["operation"] != call["tool"] or change["operation"] != call["tool"]
                 or change["request"] != key["request"] or change["author"] != "assistant"):
             raise ValueError("Wrong tool change")

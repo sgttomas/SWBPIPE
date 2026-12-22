@@ -125,6 +125,7 @@
     {"id": "built-Fy-case", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "read": "Case", "expect": "load_case:tip-load"},
     {"id": "built-Fy-axes", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "read": "Frame", "expect": "global"},
     {"id": "built-Fy-signed", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "read": "Shown value", "expect": "-1000.00 N"},
+    {"id": "hold-second", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Solve", "holdOutcome": true, "read": "Revision", "expect": "6"},
     {"id": "click-92", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Panels", "read": "Revision", "expect": "6"},
     {"id": "click-93", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Model entry", "read": "Revision", "expect": "6"},
     {"id": "field-94", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "select": {"label": "Entry form", "text": "Loads and combinations"}, "read": "Entry form", "expect": "Loads and combinations"},
@@ -137,6 +138,9 @@
     {"id": "observe-101", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "scroll": "Stale results", "read": "Stale results", "expect": "1"},
     {"id": "native-102", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "call": {"tool": "read_record", "via": "engine", "arguments": {"id": "native-102", "request": "entry-native-102", "expected": {"model": 7}, "arguments": {"record": "pull", "revision": 7}}}, "toolCheck": {"effect": "read", "fields": {"record.id": "pull", "record.fields.force_y.entered.value.value": 850, "record.fields.force_y.entered.value.unit": "N"}}, "read": "Revision", "expect": "7"},
     {"id": "click-103", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Panels", "read": "Revision", "expect": "7"},
-    {"id": "check-age", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Results", "read": "Table status", "expect": "Earlier revision"}
+    {"id": "check-age", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Results", "read": "Table status", "expect": "Earlier revision"},
+    {"id": "activity-menu", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Panels", "read": "Revision", "expect": "7"},
+    {"id": "late-outcome", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "click": "Solve activity", "solve": {"job": "Job", "revision": "Model revision", "progress": "Progress", "outcome": "Outcome for ", "delayed": {"start": "hold-second", "target": "pull", "field": "force_y"}}, "read": "Preview", "expect": "Earlier revision"},
+    {"id": "both-stale", "requirements": [], "items": [{"item": "SOW-209", "part": "entry through solve and load change"}], "read": "Stale results", "expect": "2"}
   ]
 }

@@ -98,6 +98,7 @@ function validSteps(file, document) {
   const steps = document?.steps;
   const saved = new Map();
   const solves = new Set();
+  let pending;
   if (!Array.isArray(steps) || !steps.length) throw new Error(`${file}: expected a nonempty "steps" list`);
   const ids = new Set();
   let afterRestart = false;
@@ -107,6 +108,7 @@ function validSteps(file, document) {
       if (!ENDINGS.has(step.restart) || Object.keys(step).length !== 1) throw new Error(`${file}: a restart is {"restart": "quit" | "kill"}`);
       if (!observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
       afterRestart = true;
+      if (pending) throw Error(file + ": unreleased outcome before restart");
       solves.clear();
       observedSince = false;
       continue;
@@ -115,7 +117,7 @@ function validSteps(file, document) {
     ids.add(step.id);
     const product = document.window === "product";
     for (const key of Object.keys(step)) {
-      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "toolCheck", "csvFrom"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
+      if (!STEP_FIELDS.has(key) && !(product && ["solve", "choose", "toolCheck", "csvFrom", "holdOutcome"].includes(key))) throw new Error(`${file} ${step.id}: unknown step field "${key}"`);
     }
     for (const key of ["requirements", "items"]) if (!Array.isArray(step[key])) throw new Error(`${file} ${step.id}: "${key}" must be a list`);
     if (!Object.hasOwn(step, "expect")) throw new Error(`${file} ${step.id}: a step must state what it expects`);
@@ -141,6 +143,18 @@ function validSteps(file, document) {
     if (Object.hasOwn(step, "csvFrom") && (!step.choose?.csv || !solves.has(step.csvFrom))) {
       throw Error(`${file} ${step.id}: CSV source must name a previous solve in this launch`);
     }
+    if (Object.hasOwn(step, "holdOutcome")) {
+      if (step.holdOutcome !== true || pending || !solves.size || step.click !== "Solve" || step.solve)
+        throw Error(file + ": expected one additional solve to hold");
+      pending = step.id;
+    }
+    if (step.solve && Object.hasOwn(step.solve, "delayed")) {
+      const late = step.solve.delayed;
+      if (!pending || late?.start !== pending || !nonempty(late.target) || !nonempty(late.field)
+          || step.click !== "Solve activity" || step.read !== "Preview" || step.expect !== "Earlier revision")
+        throw Error(file + ": missing held solve or stale preview observation");
+      pending = undefined;
+    } else if (pending && step.solve) throw Error(file + ": solve already pending");
     if (step.solve) solves.add(step.id);
     if (action === "scroll" && (!nonempty(step.scroll) || step.scroll !== step.read)) {
       throw new Error(`${file} ${step.id}: scroll must name the label being read`);
@@ -160,6 +174,7 @@ function validSteps(file, document) {
       observedSince = true;
     }
   }
+  if (pending) throw Error(file + ": unreleased solve outcome");
   if (afterRestart && !observedSince) throw new Error(`${file}: each launch must read the window before it ends`);
   return steps;
 }
@@ -195,8 +210,8 @@ export function falsify(expect, pid) {
 }
 
 /** The webview's instruction. Expected values stay in the parent process. */
-export function actionOf({ id, click, enter, select, scroll, read, call, solve }) {
-  return { id, click, enter, select, scroll, read, call, solve };
+export function actionOf({ id, click, enter, select, scroll, read, call, solve, holdOutcome }) {
+  return { id, click, enter, select, scroll, read, call, solve, holdOutcome };
 }
 
 export function judgeRead(step, done, pid, failures) {
@@ -312,8 +327,8 @@ async function execute({ app, stepsDir, head, invocation, withStub = true, homeR
             results.launches.push({ file, launch: number, ending: planned.ending, pid, status: outcome.status, signal: outcome.signal, failures,
               ...(build && { executable: installed.sha256, identity: report?.identity, opened: report?.opened,
                 supplied: report?.supplied,
-                actions: report?.steps?.map(({ id, tool, solve, choice, table }) => ({
-                  id, tool, solve, table, choice: failures.length ? undefined : chooser.receipt(id, choice),
+                actions: report?.steps?.map(({ id, tool, solve, held, choice, table }) => ({
+                  id, tool, solve, held, table, choice: failures.length ? undefined : chooser.receipt(id, choice),
                 })) }) });
             for (const failure of failures) log(`launch ${number} of ${file}: ${failure}`);
           }

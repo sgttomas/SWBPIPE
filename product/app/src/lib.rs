@@ -107,6 +107,10 @@ fn attach<R: tauri::Runtime>(
 ) {
     let handle = app.clone();
     session.connect(move |event| {
+        #[cfg(feature = "native-smoke")]
+        let Some(event) = native_smoke::intercept(&handle, event) else {
+            return;
+        };
         let _ = handle.emit_to(command_webview::COMMAND_WEBVIEW, "session-change", event);
     });
     app.manage(session.clone());
@@ -120,6 +124,7 @@ use register as install_commands;
 fn install_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     let driver: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = ::tauri::generate_handler![
         native_smoke::native_smoke_choose,
+        native_smoke::native_smoke_delivery,
         native_smoke::native_smoke_clear_choices,
         native_smoke::native_smoke_plan,
         native_smoke::native_smoke_supplied,
