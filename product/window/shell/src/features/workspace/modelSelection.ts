@@ -1,10 +1,11 @@
 import { useCallback, useLayoutEffect } from "react";
-import type { ResultBasis, SelectionKey, SolveIdentity } from "@swbpipe/app";
+import type { SelectionKey } from "@swbpipe/app";
+import type { ViewProps } from "@swbpipe/view3d";
 import type { Session, Snapshot } from "../../session.js";
 import { useSelectionSessionState } from "./selectionSessionState.js";
 import { applySelection, emptySelection } from "./selectionState.js";
 
-export type Location = Readonly<{ key: SelectionKey; source?: SolveIdentity; basis?: ResultBasis }>;
+export type Location = NonNullable<ViewProps["locate"]>;
 
 export type EntityRef = Readonly<{
   type: "project" | "material" | "section" | "node" | "pipe" | "support" | "component" | "load" | "combination" | "diagnostic";

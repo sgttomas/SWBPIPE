@@ -147,6 +147,13 @@
   font-size: var(--type-size-chip);
   overflow-wrap: anywhere;
 }
+.view-legend .linked-reading {
+  margin-block: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--selection-band);
+  border-inline-start: 3px solid var(--selection-bar);
+}
+.linked-reading > span { color: var(--text-secondary); }
 .view-legend fieldset {
   min-width: 0;
   border: none;

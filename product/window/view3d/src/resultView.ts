@@ -5,10 +5,15 @@ import { addQuantities, caseName, cases, displacementKinds, readArrays, reaction
 import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
-import { buildResultColourOverlay, type ColourScale } from "./resultColourOverlay.js";
+import { buildResultColourOverlay, quantities, type ColourScale } from "./resultColourOverlay.js";
 import type { Overlays } from "./layers.js";
 
-export type Locate = Readonly<{key:SelectionKey;source?:SolveIdentity;basis?:ResultBasis}>;
+export type Locate = Readonly<{
+  key: SelectionKey;
+  source?: SolveIdentity;
+  basis?: ResultBasis;
+  reading?: Readonly<{kind: string; quantity: string; value: string; station: string; component: string; frame: string}>;
+}>;
 type Choice = Readonly<{solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate}>;
 const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
@@ -172,11 +177,14 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     if (locate?.source) {
       const {solve}=locate.source;
       const basis=locate.basis && caseName(locate.basis);
+      const kind = locate.reading?.kind;
+      // Why: A reaction or a newly declared kind may have no colour map. Never substitute another quantity.
+      const colour = kind ? (quantities.some(([id]) => id === kind) ? kind : "") : undefined;
       if (choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
-        choose({...choice,request:locate});
+        choose({...choice,quantity:colour ?? choice.quantity,request:locate});
       }
-      else change({solve,basis,quantity:defaultQuantity,openedAt:revision,request:locate});
+      else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate});
     } else if (!locate && choice && result?.view?.current) {
       choose({...choice,request:undefined,openedAt:revision});
     } else if (locate || request) change();
