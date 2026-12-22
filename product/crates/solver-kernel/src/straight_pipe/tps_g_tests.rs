@@ -128,10 +128,10 @@ fn oracle_cleared_local(
     out
 }
 
-// Why: D times the subnormal term need not itself fit in binary64.
-// Keep the full difference in the accumulator until the sign test.
+// Why: Multiplying the subnormal term by s D can produce a fraction of the smallest binary64 value.
 fn tight_enough(sd: &[f64], magnitude: &[f64], held: &[f64]) -> bool {
-    const FLOOR: f64 = f64::from_bits(16); // 16 * 2^-1074 = 2^-1070
+    // Why: Computing 2^-1070 with powi can give zero. Its exact value is 16 units of 2^-1074.
+    const FLOOR: f64 = f64::from_bits(16);
     let mut slack = ExactAccumulator::new();
     for &value in magnitude {
         slack.add_product(value, 1.0 + 2f64.powi(-49)).unwrap();
@@ -151,7 +151,7 @@ fn tightness_keeps_the_subnormal_term_and_its_fractional_remainder() {
     assert!(tight_enough(&[1.0], &[], &[16.0 * unit]));
     assert!(!tight_enough(&[1.0], &[], &[17.0 * unit]));
 
-    // With |S| = 2^-1074, equality at 33 units requires s D = 2 - 2^-53.
+    // Why: With |S| = 2^-1074, equality at 33 units requires s D = 2 - 2^-53.
     let held = [33.0 * unit];
     assert!(!tight_enough(&[2.0, -2f64.powi(-52)], &[unit], &held));
     assert!(tight_enough(&[2.0, -2f64.powi(-53)], &[unit], &held));
