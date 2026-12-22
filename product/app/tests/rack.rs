@@ -84,7 +84,17 @@ fn rows<'a>(model: &'a Model, kind: &'a str) -> impl Iterator<Item = &'a Record>
 
 fn check_inputs(model: &Model) {
     assert_eq!(rows(model, "node").count(), 1000);
-    assert!(rows(model, "bend").count() > 0);
+    let bends = rows(model, "bend")
+        .map(|r| r.id.as_str())
+        .collect::<BTreeSet<_>>();
+    assert!(!bends.is_empty());
+    let mut covered = BTreeSet::new();
+    for pair in rows(model, "intensification") {
+        assert_eq!(pair.text("place"), Some("whole_bend"));
+        assert!(covered.insert(pair.text("element").unwrap()));
+        assert!(pair.quantity("in_plane").is_some() && pair.quantity("out_of_plane").is_some());
+    }
+    assert_eq!(bends, covered);
     for family in ["gap", "friction", "rest"] {
         assert!(
             rows(model, "support").any(|s| {
@@ -206,7 +216,7 @@ mod mechanics {
         }
     }
 
-    fn check_states(model: &Model) -> Result<(), Vec<Property>> {
+    fn check_states(model: &Model) -> Result<BTreeSet<String>, Vec<Property>> {
         let answer = solve_straight_model(model, PreviewSolverMode::SparseInteractive).unwrap();
         let mut warnings = BTreeMap::new();
         for d in &answer.diagnostics {
@@ -223,6 +233,7 @@ mod mechanics {
         assert_eq!(answer.formulation_basis.profile_id, "exact_pressure_v3");
         println!("Warnings {warnings:?}");
         let mut found = BTreeSet::new();
+        let mut lifted = BTreeSet::new();
         let mut converged = BTreeSet::new();
         let mut pending = BTreeMap::new();
         for case in rows(model, "case") {
@@ -258,6 +269,9 @@ mod mechanics {
                 _ => panic!("unknown state for {key:?} {effect:?} {}", row.value),
             };
             if occurred {
+                if effect == RestLifted {
+                    lifted.insert(row.entity_ref.clone());
+                }
                 found.insert(effect);
                 *counts.entry((case, effect)).or_insert(0) += 1;
             }
@@ -273,13 +287,13 @@ mod mechanics {
             .filter(|p| !found.contains(p))
             .collect();
         if missing.is_empty() {
-            Ok(())
+            Ok(lifted)
         } else {
             Err(missing)
         }
     }
 
-    fn control(model: &Model, target: Property) -> Model {
+    fn control(model: &Model, target: Property, lifted: &BTreeSet<String>) -> Model {
         let mut data = model.records().clone();
         let mut changed = 0;
         for row in &mut data.records {
@@ -299,10 +313,10 @@ mod mechanics {
                 }
                 RestLifted => {
                     // Why: The valve weight keeps a one-way rest seated even when its loop grows upward.
-                    let node = model.get(row.text("node").unwrap()).unwrap();
-                    if node.quantity("z").unwrap().value <= 6.0 {
+                    if !lifted.contains(&row.id) {
                         continue;
                     }
+                    let node = model.get(row.text("node").unwrap()).unwrap();
                     let x = node.quantity("x").unwrap().value;
                     let upstream = rows(model, "valve")
                         .map(|v| model.get(v.text("to_node").unwrap()).unwrap())
@@ -327,16 +341,19 @@ mod mechanics {
             changed += 1;
         }
         assert!(changed > 0);
+        if target == RestLifted {
+            assert_eq!(changed, lifted.len());
+        }
         model.changed(data).unwrap()
     }
 
     #[test]
     fn three_cases_and_physical_controls() {
         let rack = opened_rack();
-        check_states(&rack).unwrap();
+        let lifted = check_states(&rack).unwrap();
         for target in PROPERTIES {
             println!("Preventing {target:?}");
-            let copy = control(&rack, target);
+            let copy = control(&rack, target, &lifted);
             check_inputs(&copy);
             assert_eq!(check_states(&copy), Err(vec![target]));
         }

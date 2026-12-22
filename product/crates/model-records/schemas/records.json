@@ -67,7 +67,7 @@
     "curve_scale": {"form": "choice", "of": ["linear", "log"]},
     "spectrum_x": {"form": "choice", "of": ["frequency", "period"]},
     "spectrum_y": {"form": "choice", "of": ["acceleration", "g_multiple"]},
-    "station": {"form": "choice", "of": ["start", "end", "along", "header", "branch"]},
+    "station": {"form": "choice", "of": ["start", "end", "along", "header", "branch", "whole_bend"]},
     "translation": {"form": "choice", "of": ["UX", "UY", "UZ"]},
     "restraints": {"form": "set", "of": ["UX", "UY", "UZ", "RX", "RY", "RZ"]},
     "parts": {"form": "set", "of": ["pipe", "contents", "insulation", "lining", "coating", "components"]},

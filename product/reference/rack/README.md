@@ -4,6 +4,8 @@ Open [the generated model](generated/rack.json) as an ordinary model file.
 All geometry, properties and actions are invented. The model contains no
 previous solve. It has 999 members on a header with 24 expansion loops and
 branches with rigid valves and flanges. Alternate loops rise above the header.
+Each bend carries an explicit pair of intensification factors for its
+whole arc and both ends. Neither neighbouring member inherits the pair.
 
 The sustained case SUS applies weight and pressure. OPE1 and OPE2 add
 thermal intervals of 160 K and 100 K. They select the elastic modulus at
@@ -32,7 +34,9 @@ against the generator. It then solves all three cases with the production
 case solver. The test reads each final state from the result rows. It
 requires at least one gap to close, one rest to lift off and one friction
 support to slide. Three separate copies prevent those behaviours one at a
-time. Each copy must still solve, with only its intended observation missing.
+time. The lift-off control moves the rests that lifted in any of the three
+cases to loaded valve nodes and checks all the rests again. Each copy must
+still solve, with only its intended observation missing.
 
 To see case counts and warnings directly, use
 `cargo test --locked --release --manifest-path product/Cargo.toml -p swbpipe-app --features native-smoke --test rack -- --nocapture`.

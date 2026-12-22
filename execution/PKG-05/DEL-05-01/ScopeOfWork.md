@@ -230,10 +230,24 @@ Choices that define the product:
   existing case solver. It adds no mechanics. In a pressurised study,
   preserve the member sequence and the indicated wall transfer at each
   closed end. Keep thermal interval separate from the temperature used
-  to select the modulus. Preserve a bend's two flexibility factors,
-  paired intensifications at the stated start and its physical member
-  identity. Valve and flange centres of gravity use model axes relative
-  to the member's end node. An eccentric weight applied as a load already
+  to select the modulus. Preserve a bend's two flexibility factors and
+  pass an entered angle to the solver to check against the chord and
+  radius. A component id in a solved result identifies the original
+  member for reading its name and inputs. Edits use the member's own id.
+- Only an explicit `whole_bend` intensification pair applies along the
+  arc and at both ends. It stops at the ends. It requires a bend, takes
+  no distance and cannot overlap any other pair on it. Retain local
+  pairs at the places entered. Even identical pairs at the two ends
+  supply no factor between them. The current solver can apply only one
+  pair across the arc. Until DEL-03-08 can withhold only the affected
+  stress, stop the projection and identify the local pair. An absent
+  pair gives no intensified stress.
+- The two nodes set the span of a valve or flange. Its body length and
+  end sizes describe the component, independently of the reference pipe
+  section chosen for stiffness and stress. Keep each positive dimension
+  as entered. Centres of gravity use model axes relative to the end
+  node. The recorded weight is a property. A case applies only the
+  actions it names, and an eccentric weight entered as a load already
   includes its stated couple.
 - Use the named translation on a support. A one-sided rest specifies
   the sign of its reaction and a gap the sign of its closing displacement.

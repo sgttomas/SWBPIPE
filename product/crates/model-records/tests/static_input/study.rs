@@ -392,7 +392,7 @@ fn fitting(kind: &str) -> Draft {
         q(member, "flexibility_out_of_plane", 1.6, "1");
         let mut factors = row("intensification", "pair");
         text(&mut factors, "element", "pipe");
-        text(&mut factors, "place", "start");
+        text(&mut factors, "place", "whole_bend");
         q(&mut factors, "in_plane", 2.1, "1");
         q(&mut factors, "out_of_plane", 1.9, "1");
         data.records.insert(0, factors);
@@ -412,7 +412,7 @@ fn fitting(kind: &str) -> Draft {
 }
 
 #[test]
-fn bend_plane_factors_and_start_intensification_belong_to_one_physical_member() {
+fn bend_plane_factors_and_whole_arc_intensification_belong_to_one_physical_member() {
     let mut data = fitting("bend");
     let model = reopened(data.clone()).unwrap();
     let c = &model["components"][0];
@@ -451,13 +451,22 @@ fn bend_plane_factors_and_start_intensification_belong_to_one_physical_member() 
         get(&mut bad, id).fields.remove(key);
         assert!(reopened(bad).unwrap_err().contains(key));
     }
-    let mut bad = data.clone();
-    text(get(&mut bad, "pair"), "place", "end");
-    assert!(reopened(bad).unwrap_err().contains("place"));
-    let mut extra = get(&mut data, "pair").clone();
-    extra.id = "second".into();
-    data.records.push(extra);
-    assert!(reopened(data).unwrap_err().contains("second"));
+    for place in ["start", "end", "along"] {
+        let mut local = data.clone();
+        text(get(&mut local, "pair"), "place", place);
+        if place == "along" {
+            q(get(&mut local, "pair"), "distance", 0.6, "m");
+        }
+        let refusal = reopened(local).unwrap_err();
+        assert!(refusal.contains("intensification[pair].place") && refusal.contains("whole_bend"));
+    }
+    assert!(c["geometry"].get("bend_angle").is_none());
+    q(get(&mut data, "pipe"), "angle", 60., "deg");
+    let explicit = reopened(data).unwrap();
+    assert_eq!(
+        explicit["components"][0]["geometry"]["bend_angle"],
+        json!({"value":60.,"unit":"deg"})
+    );
 }
 
 #[test]
@@ -501,6 +510,19 @@ fn body_offsets_are_measured_from_the_far_node_and_never_add_a_load() {
         assert!(reopened(no_section)
             .unwrap_err()
             .contains("use_pipe_section"));
+        for (key, unit) in [
+            ("rigid_body_length", "m"),
+            ("end_a_size", "mm"),
+            ("end_b_size", "mm"),
+            ("component_weight", "N"),
+            ("stiffness_scale", "1"),
+        ] {
+            for invalid in [0., -1.] {
+                let mut bad = data.clone();
+                q(get(&mut bad, "pipe"), key, invalid, unit);
+                assert!(reopened(bad).unwrap_err().contains(key));
+            }
+        }
         let mut mass = data;
         q(get(&mut mass, "pipe"), "component_weight", 55., "kg");
         assert!(reopened(mass).unwrap_err().contains("component_weight"));
@@ -509,6 +531,15 @@ fn body_offsets_are_measured_from_the_far_node_and_never_add_a_load() {
 
 #[test]
 fn derived_component_identity_cannot_alias_an_unrelated_record() {
+    for kind in ["bend", "valve", "flange"] {
+        let file = Model::from_records(fitting(kind)).unwrap();
+        let id = "component:4:pipe";
+        assert!(file.get(id).is_none());
+        assert_eq!(file.solved_record(id), file.get("pipe"));
+        for unrelated in ["component:04:pipe", "component:3:pipe", "component:4:root"] {
+            assert!(file.solved_record(unrelated).is_none());
+        }
+    }
     let mut data = fitting("bend");
     let model = reopened(data.clone()).unwrap();
     let id = model["components"][0]["id"].as_str().unwrap();

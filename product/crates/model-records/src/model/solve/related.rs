@@ -52,11 +52,17 @@ impl<'a> Related<'a> {
                 }
                 "intensification" => {
                     let element = reference("element")?;
-                    if model.get(element).unwrap().kind != "bend"
-                        || index.factors.insert(element, row).is_some()
-                    {
+                    if model.get(element).unwrap().kind != "bend" {
                         return Err(unsupported(row));
                     }
+                    if reference("place")? != "whole_bend" {
+                        return Err(format!(
+                            "intensification[{}].place is local. The solver currently needs a whole_bend pair for the entire arc of {element}, including both ends",
+                            row.id
+                        ));
+                    }
+                    // Why: The record validator has already excluded overlapping pairs.
+                    index.factors.insert(element, row);
                 }
                 "operating_values" => {
                     check_fields(

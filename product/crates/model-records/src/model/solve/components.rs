@@ -9,6 +9,7 @@ pub(super) const BEND: &[&str] = &[
     "geometry_source",
     "modifier_source",
     "radius",
+    "angle",
     "flexibility_in_plane",
     "flexibility_out_of_plane",
 ];
@@ -28,7 +29,7 @@ pub(super) const BODY: &[&str] = &[
 ];
 
 fn bend(row: &Record, factors: Option<&Record>) -> Result<(Value, Value), String> {
-    let geometry = map([
+    let mut geometry = map([
         ("bend_pipe_ref", value(&row.id)),
         ("bend_radius", required(row, "radius")?),
         (
@@ -36,6 +37,9 @@ fn bend(row: &Record, factors: Option<&Record>) -> Result<(Value, Value), String
             required(row, "geometry_source")?,
         ),
     ]);
+    if let Some(angle) = row.quantity("angle") {
+        geometry["bend_angle"] = value(angle);
+    }
     let mut modifiers = map([
         ("source_reference", required(row, "modifier_source")?),
         (
@@ -49,12 +53,6 @@ fn bend(row: &Record, factors: Option<&Record>) -> Result<(Value, Value), String
     ]);
     if let Some(factors) = factors {
         check_fields(factors, &["element", "place", "in_plane", "out_of_plane"])?;
-        if factors.text("place") != Some("start") {
-            return Err(format!(
-                "intensification[{}].place must be the bend start",
-                factors.id
-            ));
-        }
         modifiers["sif_in_plane_user_value"] = required(factors, "in_plane")?;
         modifiers["sif_out_of_plane_user_value"] = required(factors, "out_of_plane")?;
     }
@@ -68,24 +66,21 @@ fn body(row: &Record) -> Result<(Value, Value), String> {
             row.kind, row.id
         ));
     }
-    let weight = row
-        .quantity("component_weight")
-        .ok_or_else(|| missing(row, "component_weight"))?;
+    let positive = |key| {
+        let q = row.quantity(key).ok_or_else(|| missing(row, key))?;
+        if q.value <= 0. {
+            return Err(format!("{}[{}].{key} must be positive", row.kind, row.id));
+        }
+        Ok(q)
+    };
+    let weight = positive("component_weight")?;
     if unit_by_symbol(&weight.unit, Dimension::Force).is_err() {
         return Err(format!(
             "{}[{}].component_weight requires a force",
             row.kind, row.id
         ));
     }
-    let scale = row
-        .quantity("stiffness_scale")
-        .ok_or_else(|| missing(row, "stiffness_scale"))?;
-    if scale.value <= 0. {
-        return Err(format!(
-            "{}[{}].stiffness_scale must be positive",
-            row.kind, row.id
-        ));
-    }
+    let scale = positive("stiffness_scale")?;
     let centre = map([
         ("x", component(row, "centre_of_gravity_x", UnitId::Meter)?),
         ("y", component(row, "centre_of_gravity_y", UnitId::Meter)?),
@@ -94,9 +89,9 @@ fn body(row: &Record) -> Result<(Value, Value), String> {
     ]);
     let geometry = map([
         ("rigid_pipe_ref", value(&row.id)),
-        ("rigid_body_length", required(row, "rigid_body_length")?),
-        ("end_a_size", required(row, "end_a_size")?),
-        ("end_b_size", required(row, "end_b_size")?),
+        ("rigid_body_length", value(positive("rigid_body_length")?)),
+        ("end_a_size", value(positive("end_a_size")?)),
+        ("end_b_size", value(positive("end_b_size")?)),
         ("connection_end_a_reference", required(row, "from_node")?),
         ("connection_end_b_reference", required(row, "to_node")?),
         ("weight", value(weight)),
@@ -117,12 +112,29 @@ fn body(row: &Record) -> Result<(Value, Value), String> {
     Ok((geometry, modifiers))
 }
 
+fn component_id(member: &str) -> String {
+    format!("component:{}:{}", member.len(), member)
+}
+
+impl Model {
+    /// Resolve a published component to its original editable member on this solved state.
+    /// Editing still requires the actual record id.
+    pub fn solved_record(&self, id: &str) -> Option<&Record> {
+        self.get(id).or_else(|| {
+            let (_, member) = id.strip_prefix("component:")?.split_once(':')?;
+            let row = self.get(member)?;
+            (matches!(row.kind.as_str(), "bend" | "valve" | "flange") && component_id(member) == id)
+                .then_some(row)
+        })
+    }
+}
+
 pub(super) fn fitting(
     row: &Record,
     model: &Model,
     factors: Option<&Record>,
 ) -> Result<Value, String> {
-    let id = format!("component:{}:{}", row.id.len(), row.id);
+    let id = component_id(&row.id);
     if model.get(&id).is_some() {
         return Err(format!(
             "{}[{}] conflicts with solver component id {id}",
