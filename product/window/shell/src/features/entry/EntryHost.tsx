@@ -45,7 +45,7 @@ function Editor({session,value,entry,selected}: Omit<Host,"snapshot"> & {value:R
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         Selection · {selection.id}
       </button>
-      {expanded && <Current row={selection}/>}
+      {expanded && <Current row={selection} prefix="Selected "/>}
     </>}
     {refusal && <div role="alert"><span id="entry-status">Entry status</span>{" "}
       <output aria-labelledby="entry-status">Refused</output> · {refusal}

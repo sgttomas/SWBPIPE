@@ -10,7 +10,7 @@ export function operationRequiresPreview(changeKind: unknown): boolean {
 export function previewOperationKinds(batch: readonly Change[]): string[] {
   const kinds: string[] = [];
   for (const operation of batch) {
-    const kind = operation.operation;
+    const kind = operation?.operation;
     if (operationRequiresPreview(kind) && !kinds.includes(kind)) kinds.push(kind);
   }
   return kinds;

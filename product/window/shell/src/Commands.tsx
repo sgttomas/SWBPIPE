@@ -2,6 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { CommandNotice, DirectCommand } from "./panels.js";
 import { revisions, type Revisions, type Session } from "./session.js";
 
+import {checkPreview, commit, needsPreview} from "./features/geometry-tools/previewGuard.js";
+import type {Preview} from "./features/geometry-tools/previewPredicate.js";
+import {PreviewDetails} from "./features/entry/controls.js";
+
+function guardedBatch(name: string, args: string) {
+  const input = JSON.parse(args);
+  if (name === "apply_changes") {
+    return Array.isArray(input?.changes) && needsPreview(input.changes) ? args : undefined;
+  }
+  if (!input?.target || !needsPreview([{operation:name,arguments:input}])) return;
+  // Why: Preserve every argument digit when enclosing a single command for the native check.
+  return '{"changes":[{"id":"command","operation":' + JSON.stringify(name) + ',"arguments":' + args + '}]}';
+}
+
 type Input = Readonly<{ name: string; expected: Revisions }>;
 
 function caption(name: string) {
@@ -17,6 +31,8 @@ export function Commands({ session, directCommands }: {
   const [input, setInput] = useState<Input>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const [preview,setPreview] = useState<Preview>();
+  const generation = useRef(0);
   const [notice, setNotice] = useState<CommandNotice>();
   const [failure, setFailure] = useState("");
   useEffect(() => {
@@ -28,6 +44,8 @@ export function Commands({ session, directCommands }: {
     return () => signal.removeEventListener("abort", clear);
   }, [notice]);
   const close = () => {
+    ++generation.current;
+    setPreview(undefined);
     setShow(false);
     setFilter("");
     setInput(undefined);
@@ -48,7 +66,20 @@ export function Commands({ session, directCommands }: {
         }
         action = handler;
       }
-      const reply = await session.send(name, args, expected);
+      const batch = guardedBatch(name,args);
+      let reply: unknown;
+      if (batch !== undefined) {
+        if (!expected.model || session.snapshot().view?.revision !== expected.model) {
+          throw Error("The model changed. Open the command again.");
+        }
+        if (!preview) {
+          const attempt = generation.current;
+          const result = await checkPreview(session,expected.model,batch);
+          if (attempt === generation.current) setPreview(result);
+          return;
+        }
+        reply = await commit(session,expected.model,batch,preview);
+      } else reply = await session.send(name, args, expected);
       const result = action ? action.complete(reply) : {message: caption(name) + " requested"};
       if (typeof result?.message !== "string" || !result.message.trim()) {
         throw Error("No confirmation for " + caption(name));
@@ -56,6 +87,7 @@ export function Commands({ session, directCommands }: {
       close();
       setNotice(result);
     } catch (error) {
+      setPreview(undefined);
       const reason = error instanceof Error ? error.message : String(error ?? "");
       setFailure(reason.trim() ? String(error) : caption(name) + " failed");
       action?.fail(error);
@@ -94,10 +126,14 @@ export function Commands({ session, directCommands }: {
       }}>
         <h2>{caption(input.name)}</h2>
         <p>{session.offered.get(input.name)!.description}</p>
-        <label>Arguments (JSON)<textarea name="arguments" rows={6} required disabled={busy} defaultValue="{}" /></label>
+        <label>Arguments (JSON)<textarea name="arguments" onChange={() => {
+          ++generation.current;
+          setPreview(undefined);
+        }} rows={6} required disabled={busy} defaultValue="{}" /></label>
+        {preview && preview.basisRevision === session.snapshot().view?.revision && <PreviewDetails preview={preview}/>}
         <div className="form-actions">
           <button type="button" disabled={busy} onClick={close}>Cancel</button>
-          <button type="submit" disabled={busy} className="primary">Run</button>
+          <button type="submit" disabled={busy} className="primary">{preview ? "Commit change" : "Run"}</button>
         </div>
       </form> : <>
         <input type="search" placeholder="Find a command" aria-label="Find a command" value={filter} disabled={busy}

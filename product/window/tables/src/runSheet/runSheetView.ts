@@ -18,8 +18,8 @@ export function pendingValues(rows:readonly Row[]) {
   const entries=new Map<string, Map<string,string>>();
   for (const row of rows) {
     const pending = new Map<string,string>();
-    for (const [field,{entered}] of Object.entries(row.fields)) {
-      if (entered?.source.pending) {
+    for (const [field,{entered}] of Object.entries(row.fields ?? {})) {
+      if (entered?.source?.pending) {
         pending.set(field,row.id+" · "+label(field)+" "+display(entered.value)+" · "+sourceText(entered.source));
       }
     }
@@ -92,7 +92,7 @@ export function details(sheet:Sheet,row:Row) {
     data.push({label:column.label,text:display(entry.value),origin:credit(entry.source),column});
     if (record===row) shown.add(column.field);
   }
-  for (const [name,field] of Object.entries(row.fields)) {
+  for (const [name,field] of Object.entries(row.fields ?? {})) {
     if (!field.entered) continue;
     if (shown.has(name)) continue;
     const {source,value:amount}=field.entered;

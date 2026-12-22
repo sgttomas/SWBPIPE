@@ -38,7 +38,7 @@ export function Input({name, label = describe(name), required, options, units}: 
   </div>;
 }
 
-export function Current({row, fields}: {row?: TableRow; fields?: readonly string[]}) {
+export function Current({row, fields, prefix=""}: {row?: TableRow; fields?: readonly string[]; prefix?:string}) {
   const id = useId();
   if (!row) return null;
   return <dl className="entry-values">
@@ -46,11 +46,11 @@ export function Current({row, fields}: {row?: TableRow; fields?: readonly string
       const cell = row.fields[field];
       const entered = cell?.entered;
       return <div key={field}>
-        <dt id={id+field}>{row.id} · {describe(field)}</dt>
+        <dt id={id+field}>{prefix}{row.id} · {describe(field)}</dt>
         <dd>
           <output aria-labelledby={id+field}>{entered ? shown(entered.value) : "Not entered"}</output>
           {entered && <small>
-            <span className="entry-caption" id={id+field+"-source"}>{row.id} · {describe(field)} source</span>
+            <span className="entry-caption" id={id+field+"-source"}>{prefix}{row.id} · {describe(field)} source</span>
             <output aria-labelledby={id+field+"-source"}>{entered.source.pending && <strong>Pending · </strong>}{sourceText(entered.source)}</output>
           </small>}
           {cell?.offered !== undefined && <small>Offered · {shown(cell.offered)}</small>}
@@ -61,9 +61,10 @@ export function Current({row, fields}: {row?: TableRow; fields?: readonly string
 }
 
 export function PreviewDetails({preview}: {preview: Preview}) {
+  const id = useId();
   return <section className="entry-preview" aria-label="Geometry preview">
-    <h3><span id="checked-revision">Preview revision</span>{" "}
-      <output aria-labelledby="checked-revision">{preview.basisRevision}</output></h3>
+    <h3><span id={id}>Preview revision</span>{" "}
+      <output aria-labelledby={id}>{preview.basisRevision}</output></h3>
     {preview.changes.map((change,index) => <div key={index}>
       <strong>{describe(change.operation)} · {change.target}</strong>
       {change.records.map(({before,after},position) => {

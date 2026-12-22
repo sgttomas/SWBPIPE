@@ -131,24 +131,23 @@ export function ModelSettingsSection({project,records}: EntryProps) {
 function Elongation({loadCases}: {loadCases:readonly TableRow[]}) {
   const [chosen,setChosen] = useState<string[]>([]);
   return <Commit label="Apply pressure elongation" build={data => {
-
-          const action = text(data,"elongation");
-          return setPressureElongationIntent(loadCases.filter(row => chosen.includes(row.id)),
-            action === "Clear" ? undefined : action === "Include");
-        }}>
-          <fieldset className="model-data-fieldset" data-testid="model-settings-pressure-elongation-cases">
-            <legend>Operating load cases</legend>
-            {loadCases.map(loadCase => <div key={loadCase.id}>
-              <button type="button" aria-pressed={chosen.includes(loadCase.id)}
-                onClick={() => setChosen(prior => prior.includes(loadCase.id)
-                  ? prior.filter(id => id !== loadCase.id) : [...prior,loadCase.id])}>
-                {name(loadCase)}
-              </button>
-              <Current row={loadCase} fields={[PRESSURE_ELONGATION_PATH]}/>
-            </div>)}
-          </fieldset>
-          <Input label="Pressure elongation" name="elongation" options={["Include","Exclude","Clear"]} required/>
-        </Commit>;
+    const action = text(data,"elongation");
+    return setPressureElongationIntent(loadCases.filter(row => chosen.includes(row.id)),
+      action === "Clear" ? undefined : action === "Include");
+  }}>
+    <fieldset className="model-data-fieldset" data-testid="model-settings-pressure-elongation-cases">
+      <legend>Operating load cases</legend>
+      {loadCases.map(loadCase => <div key={loadCase.id}>
+        <button type="button" aria-pressed={chosen.includes(loadCase.id)}
+          onClick={() => setChosen(prior => prior.includes(loadCase.id)
+            ? prior.filter(id => id !== loadCase.id) : [...prior,loadCase.id])}>
+          {name(loadCase)}
+        </button>
+        <Current row={loadCase} fields={[PRESSURE_ELONGATION_PATH]}/>
+      </div>)}
+    </fieldset>
+    <Input label="Pressure elongation" name="elongation" options={["Include","Exclude","Clear"]} required/>
+  </Commit>;
 }
 
 export default {title:"Model settings",content:ModelSettingsSection} satisfies Entry;

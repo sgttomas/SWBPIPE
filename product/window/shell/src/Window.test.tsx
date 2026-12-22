@@ -641,3 +641,47 @@ windowTest("the real layout opens the shell menu for its row and discards it on 
   assert.equal(screen.queryAllByRole("menu").length,0);
   assert.equal(screen.queryAllByLabelText("Inspected element").length,0);
 });
+
+windowTest("an older completion cannot appear current after a later model edit",async()=>{
+  const {session,emit}=await trial();
+  render(<Window session={session} additions={[]}/>);
+  act(()=>emit({event:"view",view:view(2)}));
+  act(()=>emit({event:"outcome",revision:1,current:true,report:outcome("late")}));
+  assert.equal(screen.getByLabelText("Stale results").textContent,"1");
+  act(()=>emit({event:"preview_discarded",solve:"late"}));
+  assert.equal(screen.queryByLabelText("Stale results"),null);
+});
+
+windowTest("direct command and grouped geometry changes cannot bypass a fresh preview",async()=>{
+  const op="reconnect_pipe_run";
+  const offered={...service("Reconnect"),operation:{action:"reconnect"}};
+  const change={id:"end",operation:op,arguments:{target:"pipe",connection:{end:"to",previous:"b",node:"c"}}};
+  const {session,calls,emit}=await trial({[op]:offered,apply_changes:service("Group",{changes:"array"}),
+    check_changes:service("Preview",{changes:"array"})},name=>name==="check_changes" ?
+      {model:1,changes:[{operation:op,target:"pipe",records:[{after:{record:{id:"pipe",fields:{}}}}]}]} : {});
+  render(<Window session={session} additions={[]}/>);
+  const press=async (name:string)=>act(async()=>{fireEvent.click(screen.getByText(name));});
+  const enter=(args:object)=>fireEvent.change(screen.getByLabelText("Arguments (JSON)"),{target:{value:JSON.stringify(args)}});
+  await press("Commands");
+  await press("Reconnect pipe run");
+  enter(change.arguments);
+  await press("Run");
+  assert.equal(calls.at(-1)?.name,"check_changes");
+  assert.equal(screen.getByLabelText("Preview revision").textContent,"1");
+  enter({...change.arguments,connection:{...change.arguments.connection,node:"d"}});
+  assert.equal(screen.queryByText("Commit change"),null);
+  await press("Run");
+  const checked=JSON.parse(calls.at(-1)!.source).arguments;
+  await press("Commit change");
+  assert.equal(calls.at(-1)?.name,"apply_changes");
+  assert.deepEqual(JSON.parse(calls.at(-1)!.source).arguments,checked);
+  await press("Commands");
+  await press("Apply changes");
+  enter({changes:[change]});
+  await press("Run");
+  assert.equal(calls.at(-1)?.name,"check_changes");
+  act(()=>emit({event:"view",view:view(2)}));
+  await press("Commit change");
+  assert.equal(calls.at(-1)?.name,"check_changes");
+  assert.match(screen.getByRole("alert").textContent!,/model changed/);
+});
