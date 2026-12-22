@@ -261,7 +261,17 @@ pub(super) fn check(
         "joint_axes" | "tie_rod" => super::joint::input(model, row),
         "intensification" => super::component::intensification(model, row),
         kind if super::component::is_component(kind) => {
-            super::component::check(model, row)?;
+            if kind == "bend"
+                && values.len() == 1
+                && values.contains_key("radius")
+                && remove.is_empty()
+                && row.entered("flexibility_in_plane").is_none()
+                && row.entered("flexibility_out_of_plane").is_none()
+            {
+                super::component::marker_radius(model, row)?;
+            } else {
+                super::component::check(model, row)?;
+            }
             if kind == "bend" {
                 check_stations(model, &BTreeSet::from([row.id.as_str()]))?;
             }
