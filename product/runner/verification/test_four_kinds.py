@@ -1,10 +1,10 @@
 """Adverse controls for the restored input comparisons."""
 from pathlib import Path
-import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from product.checks import changeset
 from product.reference.archive import encode
 from . import four_entries, four_kinds, route_history
 from .expected import live
@@ -17,6 +17,15 @@ def envelope():
                 producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/pressure-3"),
                 contract_evidence=dict(exact_cases=[dict(load_case_id=k) for k in ("S", "O")]),
                 results=[dict(id=k, basis_ref=dict(ref_type="load_case", ref_id=k)) for k in ("S", "O")])
+
+
+def repository(root):
+    def git(*args):
+        return changeset.git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                             "-c", "commit.gpgsign=false", *args).decode().strip()
+
+    git("init", "-q", "-b", "original")
+    return git
 
 
 class FourKinds(unittest.TestCase):
@@ -148,10 +157,7 @@ class FourKinds(unittest.TestCase):
     def test_disconnected_copy_does_not_inherit_the_old_rename(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            def git(*args):
-                return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                                                "-c", "commit.gpgsign=false", *args], cwd=root).decode().strip()
-            git("init", "-q")
+            git = repository(root)
             (root / "old").write_text("earlier")
             git("add", "old")
             git("commit", "-qm", "original")
@@ -167,6 +173,70 @@ class FourKinds(unittest.TestCase):
                 git("commit", "-qm", "copy")
                 with self.assertRaisesRegex(ValueError, "history"):
                     route_history.follow(root, "HEAD", "old", "new", "new", original)
+
+    def test_the_records_rename_cannot_cover_a_disconnected_condition_solver(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            git = repository(root)
+
+            def save(message):
+                git("add", "-A")
+                git("commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            source = "core/product_physics/src/operating_conditions.rs"
+            solver = "product/crates/case-solving/src/operating_conditions.rs"
+            records = "product/crates/model-records/src/records/operating_conditions.rs"
+            skew = "product/crates/case-solving/src/skew.rs"
+            gate = "product/crates/solver-kernel/src/restraint_basis.rs"
+            old_skew = "core/product_physics/src/skew.rs"
+            old_gate = "core/solver/frame_kernel/src/restraint_basis.rs"
+            for path in (source, solver, records, skew, gate, old_gate):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+            fields = "pub struct Conditions { pub installation_temperature: f64 }\n"
+            functions = {name: f"fn {name}() {{\n    evaluate_{name}_from_the_members_and_their_case();\n}}\n"
+                         for name in ("judge", "lower", "preview_operating_conditions")}
+            body = "".join(functions.values())
+            (root / source).write_text(fields + body)
+            (root / old_skew).write_text("fn inclined_support() {}\n")
+            (root / old_gate).write_text("fn restraint_admission() {}\n")
+            baseline = save("original")
+            for old, new in [(source, solver), (old_skew, skew), (old_gate, gate)]:
+                git("mv", old, new)
+            save("carry the solver")
+            git("mv", solver, records)
+            move = save("move records intact")
+            (root / records).write_text(fields)
+            (root / solver).write_text(body)
+            split = save("extract the solver")
+            adapted = "use records::Conditions;\n" + body.replace("fn judge() {", "fn judge() {\n    validate();")
+            (root / solver).write_text(adapted)
+            head = save("adapt the solver")
+            with patch.object(four_kinds, "BASELINE", baseline), patch.object(route_history, "BASELINE", baseline):
+                report = four_kinds.history(root, head)
+                self.assertEqual(report["files"], {source: records, old_skew: skew, old_gate: gate})
+                trace = report["condition_split"]
+                self.assertEqual((trace["move"], trace["split"]), (move, split))
+                self.assertEqual((trace["records"], trace["solver"]), (records, solver))
+                self.assertEqual(trace["statements"], {"judge": [[3, 4]], "lower": [[6, 7]],
+                                                       "preview_operating_conditions": [[9, 10]]})
+                self.assertGreaterEqual(trace["lines"], len(functions))
+                (root / solver).write_text(adapted.replace("fn lower()", "fn lower() { replace(); }\nfn unused()"))
+                replaced = save("keep the old statements outside the active function")
+                with self.assertRaisesRegex(ValueError, "history for lower"):
+                    four_kinds.history(root, replaced)
+                for i, path in enumerate((solver, records, skew, gate)):
+                    with self.subTest(path=path):
+                        git("switch", "-qc", f"disconnected-{i}", head)
+                        original = (root / path).read_bytes()
+                        (root / path).unlink()
+                        missing = save("lose a carried file")
+                        with self.assertRaisesRegex(ValueError, "history.*" + path):
+                            four_kinds.history(root, missing)
+                        (root / path).write_bytes(original)
+                        copied = save("copy the same text back")
+                        with self.assertRaisesRegex(ValueError, "history.*" + path):
+                            four_kinds.history(root, copied)
 
 
 class BoundaryControls(unittest.TestCase):

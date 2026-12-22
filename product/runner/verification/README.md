@@ -2,10 +2,11 @@
 
 Run these commands from a clean project root. Use Python 3.13 and the same
 Rust toolchain for both builds. Each command that prepares a comparison
-builds in new directories. Install the annular reference's pinned
-calculation dependencies in the Python environment used for the checks.
+builds in new directories. Install the source parsers and the annular
+reference's pinned dependencies in the Python environment used for the checks.
 
 ```sh
+python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
@@ -23,6 +24,14 @@ This runs the direct numerical comparison and writes the detailed report.
 The normal numerical selection also runs these checks on its own builds.
 It retains the selected application and reader checks. Allow both
 numerical builds to finish before reading a verdict.
+
+The report’s `history.files` follows the shared condition records, inclined
+supports and kernel restraint gate back to their original files. The condition
+solver split off after the second move. Inspect `history.condition_split` for
+that move, the extraction and the original and current statement lines in
+each of `judge`, `lower` and `preview_operating_conditions`. The line count
+describes what survived the edits. It is not a threshold. The rewritten
+condition resolution has no history requirement.
 
 The input list comes from the reconciled undeclared inventory. Inspect
 `requests` for the original callers, both modes, standalone admission,

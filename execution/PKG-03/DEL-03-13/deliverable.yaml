@@ -10,6 +10,7 @@ checks:
   - product/runner/swbpipe-checks.json
   - product/runner/verification/numerical.py
   - product/runner/verification/four_kinds.py
+  - product/runner/verification/route_history.py
   - product/runner/verification/four_entries.py
   - product/runner/verification/four_direct.py
   - product/runner/verification/condition_trials.py
