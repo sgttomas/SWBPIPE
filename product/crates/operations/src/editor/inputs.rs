@@ -34,10 +34,7 @@ pub(super) fn material_point(row: &Record) -> Result<(), String> {
 pub(super) fn support_choice(row: &Record) -> Result<(), String> {
     required(row, "case")?;
     required(row, "support")?;
-    if row.entered("behaviour").is_none() && row.entered("friction_override").is_none() {
-        return Err(format!("{} needs a behaviour or friction override", row.id));
-    }
-    Ok(())
+    required(row, "behaviour").map(drop)
 }
 
 fn terminal<'a>(row: &'a Record, members: &[String]) -> Result<&'a str, String> {

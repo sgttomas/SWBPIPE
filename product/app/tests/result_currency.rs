@@ -153,6 +153,7 @@ fn unmapped_prerequisites(
     let (ids, reason): (&[&str], _) = match &op.effect {
         Action::Create {
             record: RecordKinds::Fixed(kind),
+            ..
         } => match kind.as_str() {
             "pressure_region" => (
                 &["inlet-end", "outlet-end"],

@@ -1,6 +1,6 @@
-// Why: Verify the exact declaration by SHA-256 a00290d460c6ac71a2603f7f367e6fb6f679b73bca6619b02368bc831ae8c781
+// Why: Verify the exact declaration by SHA-256 303af9302394794e8c8612b3044d84f789bc1635076b51344a53c32703dd96cb
 declare namespace SWBPIPE {
   interface WindowCapabilities {
-    readonly "create_support_choice": {"description": "Specify behaviour or a friction override for one support in one case.","layers": ["window","assistant"],"operation": {"action": "create","record": "support_choice"}};
+    readonly "create_support_choice": {"description": "Specify the behaviour of one support in one case.","layers": ["window","assistant"],"operation": {"action": "create","fields": ["case","support","behaviour","name","tags","notes"],"record": "support_choice"}};
   }
 }

@@ -111,6 +111,66 @@ fn material_points_keep_named_bases_separate_from_interpolation() {
 }
 
 #[test]
+fn editing_the_interpolation_temperature_checks_the_absolute_value() {
+    trial(|t| {
+        let edit = |q| fields("case", "case", json!({"modulus_basis_temperature": q}));
+        t.apply(edit(q(20., "degC")));
+        for invalid in [q(-300., "degC"), q(0., "K")] {
+            t.reject(edit(invalid));
+            t.quantity("case", "modulus_basis_temperature", 20., "degC");
+        }
+    });
+}
+
+#[test]
+fn editing_a_selected_region_rechecks_member_overlap_in_every_case_that_uses_it() {
+    trial(|t| {
+        t.apply(json!([
+            create(
+                "create_end",
+                "inlet",
+                json!({"node":"origin","element":"next-row","kind":"open"})
+            ),
+            create(
+                "create_pressure_region",
+                "second",
+                json!({
+                    "members":["next-row"],"terminals":["inlet","spare-end"],
+                    "pressure_basis":"gauge","pressure":q(1.,"bar")
+                })
+            ),
+            fields("case", "case", json!({"pressure_regions":["second"]})),
+            fields(
+                "case",
+                "base-case",
+                json!({"pressure_regions":["spare-region","second"]})
+            )
+        ]));
+        let overlap = fields(
+            "pressure_region",
+            "second",
+            json!({"members":["next-row","pipe"]}),
+        );
+        let reason = t.reject(overlap.clone());
+        assert!(
+            reason.contains("pipe") && reason.contains("base-case"),
+            "{reason}"
+        );
+        assert_eq!(t.row("second").list("members").unwrap(), ["next-row"]);
+        t.apply(fields(
+            "case",
+            "base-case",
+            json!({"pressure_regions":["spare-region"]}),
+        ));
+        t.apply(overlap);
+        assert_eq!(
+            t.row("second").list("members").unwrap(),
+            ["next-row", "pipe"]
+        );
+    });
+}
+
+#[test]
 fn a_choice_is_scoped_to_one_pair_and_cannot_silently_activate_another_input() {
     trial(|t| {
         let other = t.row("spare-choice").clone();
@@ -120,14 +180,24 @@ fn a_choice_is_scoped_to_one_pair_and_cannot_silently_activate_another_input() {
         for key in ["friction_active", "snubbers_active", "resisted_loads"] {
             assert!(t.row("case").entered(key).is_none());
         }
-        t.apply(fields(
-            "case",
-            "case",
-            json!({"friction_active":false,"snubbers_active":true}),
+        for values in [
+            json!({"friction_active":false}),
+            json!({"snubbers_active":true}),
+            json!({"resisted_loads":["load"]}),
+        ] {
+            t.reject(fields("case", "case", values));
+        }
+        for values in [
+            json!({"case":"case","support":"support","friction_override":false}),
+            json!({"case":"case","support":"support","behaviour":"locked","friction_override":true}),
+        ] {
+            t.reject(create("create_support_choice", "override", values));
+        }
+        t.reject(fields(
+            "support_choice",
+            "lock-spring",
+            json!({"friction_override":true}),
         ));
-        assert!(t.row("case").entered("resisted_loads").is_none());
-        t.apply(fields("case", "case", json!({"resisted_loads":["load"]})));
-        assert_eq!(t.row("case").list("resisted_loads").unwrap(), ["load"]);
         let mut duplicate = choice.clone();
         duplicate["arguments"]["target"] = json!("different-id");
         for bad in [
@@ -167,30 +237,50 @@ fn a_choice_is_scoped_to_one_pair_and_cannot_silently_activate_another_input() {
             json!({"behaviour":"left_out"}),
         ));
         assert_eq!(t.row("lock-spring").text("behaviour"), Some("left_out"));
-        t.apply(create(
-            "create_support_choice",
-            "override",
-            json!({"case":"case","support":"support","friction_override":false}),
-        ));
-        assert_eq!(
-            t.row("override").entered("friction_override"),
-            Some(&Datum::Flag(false))
-        );
-        assert!(t.row("override").entered("behaviour").is_none());
-        t.apply(fields(
-            "support_choice",
-            "override",
-            json!({"friction_override":true}),
-        ));
-        t.reject(remove("support_choice", "override", "friction_override"));
-        assert_eq!(
-            t.row("case").entered("friction_active"),
-            Some(&Datum::Flag(false))
-        );
-        t.apply(remove("case", "case", "friction_active"));
-        assert!(t.row("case").entered("friction_active").is_none());
         assert_eq!(t.row("spare-choice"), &other);
         t.apply(call("delete_support_choice", "lock-spring"));
+    });
+}
+
+#[test]
+fn behaviour_edits_preserve_existing_case_controls_and_friction_overrides() {
+    trial(|t| {
+        let mut data = json!(t.model().records());
+        let entry = |value: Value| {
+            json!({"entered":{"source":{
+            "author":"assistant","origin":{"kind":"entered_by_assistant"},"pending":true,
+            "note":"Invented stored choice"},"value":value}})
+        };
+        for row in data["records"].as_array_mut().unwrap() {
+            if row["id"] == "case" {
+                row["fields"]["friction_active"] = entry(json!(false));
+                row["fields"]["snubbers_active"] = entry(json!(true));
+                row["fields"]["resisted_loads"] = entry(json!(["load"]));
+            }
+            if row["id"] == "spare-choice" {
+                row["fields"]["friction_override"] = entry(json!(false));
+            }
+        }
+        let initial = Model::open(&data.to_string()).unwrap();
+        t.editor = Editor::new(t.operations, initial.clone(), ()).unwrap();
+        t.apply(json!([
+            fields(
+                "support_choice",
+                "spare-choice",
+                json!({"behaviour":"locked"})
+            ),
+            fields("case", "case", json!({"name":"Invented case"}))
+        ]));
+        assert_eq!(t.row("spare-choice").text("behaviour"), Some("locked"));
+        for (kind, id, key) in [
+            ("case", "case", "friction_active"),
+            ("case", "case", "snubbers_active"),
+            ("case", "case", "resisted_loads"),
+            ("support_choice", "spare-choice", "friction_override"),
+        ] {
+            t.reject(remove(kind, id, key));
+            assert_eq!(t.row(id).fields[key], initial.get(id).unwrap().fields[key]);
+        }
     });
 }
 
