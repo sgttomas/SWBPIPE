@@ -491,6 +491,85 @@
         "name",
         "tags",
         "notes"
+      ],
+      "project": [
+        "tags",
+        "notes"
+      ],
+      "material_basis": [
+        "name",
+        "tags",
+        "notes"
+      ],
+      "material_point": [
+        "basis",
+        "temperature",
+        "elastic_modulus",
+        "shear_modulus",
+        "poisson_ratio",
+        "density",
+        "expansion_coefficient",
+        "engineering_strain",
+        "name",
+        "tags",
+        "notes"
+      ],
+      "support_choice": [
+        "behaviour",
+        "friction_override",
+        "name",
+        "tags",
+        "notes"
+      ],
+      "end": [
+        "node",
+        "element",
+        "kind",
+        "name",
+        "tags",
+        "notes"
+      ],
+      "pressure_region": [
+        "members",
+        "terminals",
+        "pressure",
+        "pressure_basis",
+        "name",
+        "tags",
+        "notes"
+      ],
+      "case": [
+        "name",
+        "category",
+        "tags",
+        "notes",
+        "modulus_basis",
+        "modulus_basis_temperature",
+        "pressure_regions",
+        "friction_active",
+        "snubbers_active",
+        "resisted_loads"
+      ],
+      "combination": [
+        "name",
+        "category",
+        "tags",
+        "notes",
+        "method"
+      ],
+      "term": [
+        "operand",
+        "factor",
+        "name",
+        "tags",
+        "notes"
+      ],
+      "envelope": [
+        "operands",
+        "name",
+        "category",
+        "tags",
+        "notes"
       ]
     }
   },

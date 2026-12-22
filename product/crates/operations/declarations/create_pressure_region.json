@@ -1,0 +1,26 @@
+{
+  "name": "create_pressure_region",
+  "description": "Enter pressure and its basis for members between two ordered ends.",
+  "effect": {
+    "action": "create",
+    "record": "pressure_region"
+  },
+  "example": {
+    "target": "pressurised-run",
+    "position": 0,
+    "values": {
+      "members": [
+        "pipe"
+      ],
+      "terminals": [
+        "inlet-end",
+        "outlet-end"
+      ],
+      "pressure": {
+        "value": 2,
+        "unit": "bar"
+      },
+      "pressure_basis": "gauge"
+    }
+  }
+}

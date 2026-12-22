@@ -3,7 +3,9 @@ extern crate swbpipe_model_records as open_pipe_stress_canonical_json;
 #[path = "support/currency.rs"]
 mod currency;
 pub mod support;
-use open_pipe_stress_operation_applier::editor::{Action, Catalogue, Definition, Sources};
+use open_pipe_stress_operation_applier::editor::{
+    Action, Catalogue, Definition, RecordKinds, Sources,
+};
 use support::*;
 #[path = "../../crates/operations/tests/support/editor.rs"]
 mod fixture;
@@ -23,6 +25,7 @@ fn model() -> Model {
     let rows = data["records"].as_array_mut().unwrap();
     rows.retain(|row| {
         row["id"] != "unused-node"
+            && row["id"] != "example-spring"
             && matches!(
                 row["kind"].as_str().unwrap(),
                 "pipe"
@@ -108,6 +111,153 @@ fn start_case(list: &Capabilities, start: Model) -> Session<'_, ()> {
     Session::open(list, start, (), inputs, jobs(), Bindings::new()).unwrap()
 }
 
+// Why: Every mapped hanger needs an explicit choice in every case before a solve.
+fn with_hanger(model: &Model) -> Model {
+    let mut document = json!(model.records());
+    let source = document["project"]["source"].clone();
+    let field = |value: Value| json!({"entered":{"source":source,"value":value}});
+    let rows = document["records"].as_array_mut().unwrap();
+    rows.push(json!({"kind":"support","id":"suspension","source":source,"fields":{
+        "node":field(json!("end")), "family":field(json!("constant_effort_support")),
+        "hanger_type":field(json!("constant_effort_support")), "restraints":field(json!(["UZ"])),
+        "constant_load":field(q(125.,"N")), "travel":field(q(50.,"mm")),
+        "source_reference":field(json!("Invented suspension"))
+    }}));
+    for case in model
+        .records()
+        .records
+        .iter()
+        .filter(|row| row.kind == "case")
+    {
+        let id = if case.id == "base-case" {
+            "spare-choice".into()
+        } else {
+            format!("choice-{}", case.id)
+        };
+        rows.push(
+            json!({"kind":"support_choice","id":id,"source":source,"fields":{
+                "case":field(json!(case.id)), "support":field(json!("suspension")),
+                "behaviour":field(json!("as_designed"))
+            }}),
+        );
+    }
+    Model::open(&document.to_string()).unwrap()
+}
+
+// Why: A solve before a linked creation cannot prove currency for an edit made alone.
+fn unmapped_prerequisites(
+    op: &Definition,
+    solved: &Model,
+    draft: &Model,
+) -> Option<(Model, &'static str, Vec<Value>)> {
+    let (ids, reason): (&[&str], _) = match &op.effect {
+        Action::Create {
+            record: RecordKinds::Fixed(kind),
+        } => match kind.as_str() {
+            "pressure_region" => (
+                &["inlet-end", "outlet-end"],
+                "end[inlet-end] requires a separate solver mapping",
+            ),
+            "support_choice" => (
+                &["example-spring"],
+                "support[example-spring].family linear_spring has no straight static mapping",
+            ),
+            _ => return None,
+        },
+        Action::Delete {
+            record: RecordKinds::Fixed(kind),
+        } => match kind.as_str() {
+            "material_point" => (
+                &["spare-point"],
+                "material_point[spare-point] requires a separate solver mapping",
+            ),
+            "material_basis" => (
+                &["spare-basis"],
+                "material_basis[spare-basis] requires a separate solver mapping",
+            ),
+            "end" => (
+                &["spare-end"],
+                "end[spare-end] requires a separate solver mapping",
+            ),
+            "pressure_region" => (
+                &["spare-region", "inlet-end", "outlet-end"],
+                "pressure_region[spare-region] requires a separate solver mapping",
+            ),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut data = solved.records().clone();
+    let mut linked = Vec::new();
+    for &id in ids {
+        let row = draft.get(id).unwrap();
+        if matches!(op.effect, Action::Create { .. }) {
+            let values: Value = row
+                .fields
+                .iter()
+                .map(|(k, v)| (k.clone(), json!(v.entered.as_ref().unwrap().value)))
+                .collect();
+            linked.push(match row.kind.as_str() {
+                "end" => json!({"id":id,"operation":"create_end","arguments":{"target":id,"position":0,"values":values}}),
+                "support" => json!({"id":id,"operation":"create_support","arguments":{"target":id,"position":0,"values":values}}),
+                _ => unreachable!(),
+            });
+        }
+        data.records.push(row.clone());
+    }
+    if !linked.is_empty() {
+        linked.push(json!({"id":"linked","operation":op.name,"arguments":op.example}));
+    }
+    Some((Model::from_records(data).unwrap(), reason, linked))
+}
+
+fn undo_redo(
+    session: &Session<'_, ()>,
+    who: Option<&Assistant<'_, ()>>,
+    initial: &Model,
+    edit: &Value,
+) {
+    let after = session.current().1;
+    for (action, at, restored) in [("undo", 2, initial), ("redo", 3, &after)] {
+        let moved = command(session, who, action, &request(json!({}), at)).unwrap();
+        assert_eq!(moved["movement"]["steps"], json!([1]));
+        assert_eq!(moved["movement"]["changes"], edit["changes"]);
+        assert_eq!(session.current().0, at + 1);
+        assert_eq!(session.current().1.stored(), restored.stored());
+    }
+}
+
+fn refused_before_edit(list: &Capabilities, op: &Definition, initial: &Model, reason: &str) {
+    assert_eq!(initial.straight_static_input().unwrap_err(), reason);
+    for by_assistant in [false, true] {
+        let session = start_case(list, initial.clone());
+        let host = session.begin("trial", "R").unwrap();
+        let who = by_assistant.then_some(&host);
+        let events = session.subscribe();
+        let solve = request(json!({"mode":"sparse_interactive"}), 1);
+        assert_eq!(command(&session, who, "solve", &solve).unwrap_err(), reason);
+        assert!(events.try_recv().is_err());
+        assert_eq!(session.current().0, 1);
+        assert_eq!(session.current().1.stored(), initial.stored());
+        let args = json!(op.example);
+        let edit = command(&session, who, &op.name, &request(args.clone(), 1)).unwrap();
+        assert_eq!(edit["model"], 2);
+        assert_eq!(edit["step"], 1);
+        let after = session.current().1;
+        let target = args["target"].as_str().unwrap();
+        if matches!(op.effect, Action::Delete { .. }) {
+            assert!(initial.get(target).is_some() && after.get(target).is_none());
+        } else {
+            let row = after.get(target).unwrap();
+            assert!(initial.get(target).is_none());
+            for (field, value) in args["values"].as_object().unwrap() {
+                assert_eq!(json!(row.entered(field)), *value);
+            }
+        }
+        undo_redo(&session, who, initial, &edit);
+    }
+}
+
 // Why: An edit that requires an unmapped input still needs its real prerequisite in both layers.
 fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Option<String>) {
     let mut args = json!(op.example);
@@ -150,6 +300,12 @@ fn example(op: &Definition, solved: &Model, draft: &Model) -> (Model, Value, Opt
             args["values"] = json!({"use_added_weight":false});
         }
         Action::Assign { .. } if args["values"]["condition"].is_string() => add("hot"),
+        Action::Delete { .. } if target == "spare-choice" => {
+            return (with_hanger(solved), args, None);
+        }
+        Action::Delete { .. } if target == "spare-envelope" => {
+            data.records.push(draft.get(&target).unwrap().clone())
+        }
         Action::Delete { .. } if target == "unused-node" => {
             let mut node = draft.get("origin").unwrap().clone();
             node.id = target;
@@ -253,18 +409,42 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
     let draft = example_model::example_document();
     let mut solved_count = 0;
     let mut unavailable = Vec::new();
+    let mut unproved = Vec::new();
+    let mut linked_solves = 0;
     for op in editor.operations() {
-        let (initial, args, unmapped) = example(op, &solved, &draft);
         let name = op.name.as_str();
+        let (initial, args, unmapped, command_name) =
+            if let Some((initial, reason, linked)) = unmapped_prerequisites(op, &solved, &draft) {
+                refused_before_edit(&list, op, &initial, reason);
+                unproved.push(format!("{name}: {reason}"));
+                if linked.is_empty() {
+                    continue;
+                }
+                (
+                    solved.clone(),
+                    json!({"changes":linked}),
+                    None,
+                    "apply_changes",
+                )
+            } else {
+                let (initial, args, unmapped) = example(op, &solved, &draft);
+                (initial, args, unmapped, name)
+            };
         for by_assistant in [false, true] {
             let s = start_case(&list, initial.clone());
             let host = s.begin("trial", "R").unwrap();
             let who = by_assistant.then_some(&host);
             let events = s.subscribe();
             let step = |s: &Session<'_, ()>| {
-                let response = command(s, who, name, &request(args.clone(), 1))
+                let response = command(s, who, command_name, &request(args.clone(), 1))
                     .unwrap_or_else(|e| panic!("{name} assistant={by_assistant}: {e}"));
                 assert_eq!(response["model"], 2, "{name}");
+                assert_eq!(response["step"], 1, "{name}");
+                assert_eq!(
+                    response["changes"].as_array().unwrap().last().unwrap()["operation"],
+                    name
+                );
+                response
             };
             let start = command(
                 &s,
@@ -314,12 +494,16 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
                     unavailable.push(format!("{name}: unattached node"));
                 }
             } else {
-                solved_count += 1;
+                if command_name == name {
+                    solved_count += 1;
+                } else {
+                    linked_solves += 1;
+                }
             }
             check_readers(&s, &host, id, &initial, true, name);
             let complete = value["status"]["mechanics"] == "MECHANICS_SOLVED";
             let earlier = currency::readings(&s, &host, id, 1, &initial, name, complete);
-            step(&s);
+            let edit = step(&s);
             check_readers(&s, &host, id, &initial, false, name);
             assert_eq!(
                 currency::readings(&s, &host, id, 1, &initial, name, complete),
@@ -328,13 +512,33 @@ fn independent_edits_keep_the_solved_revision_and_unmapped_inputs_remain_explici
             );
             assert!(Arc::ptr_eq(&s.solved(id, 1).unwrap(), &before));
             assert!(s.solved(id, 2).is_err());
+            if command_name == "apply_changes" {
+                let after = s.current().1;
+                for change in args["changes"].as_array().unwrap() {
+                    let input = &change["arguments"];
+                    let row = after.get(input["target"].as_str().unwrap()).unwrap();
+                    for (field, value) in input["values"].as_object().unwrap() {
+                        assert_eq!(json!(row.entered(field)), *value);
+                    }
+                }
+                undo_redo(&s, who, &initial, &edit);
+                assert_eq!(
+                    currency::readings(&s, &host, id, 1, &initial, name, complete),
+                    earlier
+                );
+            }
         }
     }
     println!(
         "Successful pre-edit solves {solved_count}. No completed mechanics before these edits {unavailable:?}"
     );
+    println!(
+        "Unproved individual pre-edit comparisons {unproved:?}. Separately solved linked creations {linked_solves}"
+    );
+    assert_eq!(unproved.len(), 6);
+    assert_eq!(linked_solves, 4);
     assert_eq!(
-        solved_count + 2 * unavailable.len(),
+        solved_count + 2 * (unavailable.len() + unproved.len()),
         2 * editor.operations().count()
     );
     assert!(

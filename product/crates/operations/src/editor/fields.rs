@@ -227,8 +227,21 @@ pub(super) fn check(
     values: &Values,
     remove: &[String],
 ) -> Result<(), String> {
-    if row.kind == "condition" {
-        return creation::required(row, "name").map(drop);
+    match row.kind.as_str() {
+        "condition" | "material_basis" | "material_point" | "support_choice"
+        | "pressure_region" | "end" | "combination" | "term" | "envelope" => {
+            return creation::check(model, row)
+        }
+        "case" => {
+            if values.contains_key("modulus_basis_temperature") {
+                super::inputs::basis_temperature(row)?;
+            }
+            if values.contains_key("pressure_regions") {
+                super::inputs::case_regions(model, row)?;
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     let labels = ["name", "number", "notes", "tags"];
     if values

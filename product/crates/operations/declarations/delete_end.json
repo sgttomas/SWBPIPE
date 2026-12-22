@@ -1,0 +1,11 @@
+{
+  "name": "delete_end",
+  "description": "Remove the selected end if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "end"
+  },
+  "example": {
+    "target": "spare-end"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "create_support_choice",
+  "description": "Specify behaviour or a friction override for one support in one case.",
+  "effect": {
+    "action": "create",
+    "record": "support_choice"
+  },
+  "example": {
+    "target": "lock-spring",
+    "position": 0,
+    "values": {
+      "case": "case",
+      "support": "example-spring",
+      "behaviour": "locked"
+    }
+  }
+}
