@@ -193,7 +193,7 @@ fn formulation_basis(
     });
     identity.push_str(" Section bases: ");
     if newly_admitted.is_some_and(|model| model.pipe_segments.iter().any(|p| p.section.corrosion_allowance.is_none())) {
-        identity.push_str("Where corrosion allowance is absent, stiffness, shear area, metal and contents use the entered wall less the entered mill deduction. A positive mill deduction gives a separate mill-only stress section alongside the nominal one. Corrosion-dependent results are unavailable. With an entered allowance, including zero, stiffness and metal use the nominal wall and contents use the reduced bore.");
+        identity.push_str("SWBPIPE uses nominal wall for stiffness, shear area and metal mass. Contents use the bore after the entered deductions. Without a corrosion allowance, corrosion-dependent results are unavailable. Earlier sections without a mechanical wall designation or allowance use the mill-deducted wall. Their additional mill-only stresses are labelled separately.");
     } else {
         identity.push_str("stiffness and pipe metal mass use the nominal wall; contents mass and pressure end-cap areas use the reduced bore; every stress row is published on the nominal section and on the reduced section (wall minus mill tolerance and corrosion allowance) and names its basis, and each basis has its own maximum and headline; no governing basis is chosen. Each basis's Lamé stresses are those of its own annulus, while the axial membrane stress divides the one wall force by that basis's area.");
         if selected {

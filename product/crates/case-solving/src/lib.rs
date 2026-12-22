@@ -5448,7 +5448,7 @@ fn solve_prepared_load_case(
                 diagnostics.push(diag(
                     &format!("diagnostic:mill-section:{}", exact_source_identity(&[&load_case.id, &pipe.element_id])),
                     "MILL_SECTION_STIFFNESS", "info",
-                    format!("{} in {} uses wall less mill tolerance for stiffness and shear area because corrosion_allowance is absent. Nominal and mill-only stresses use the same signed actions.", pipe.element_id, load_case.id),
+                    format!("{} in {} uses the historical mill-deducted wall for stiffness and shear area because mechanical_wall and corrosion_allowance are absent. Nominal and mill-only stresses use the same signed actions.", pipe.element_id, load_case.id),
                     vec![pipe.element_id.clone(), load_case.id.clone(), "mill_tolerance".into(), "corrosion_allowance".into()],
                 ));
             }
@@ -7904,7 +7904,7 @@ fn build_model_for_basis(
             // nominal section (wall t), the reduced section (t_r = (t - c_m) - c_a,
             // with derive_pipe_section's t - c_m, in that binary64 order) and the
             // pressure bore D/2 - t_r, derived once here and threaded by name.
-            // Why: Without an allowance only the mill deduction applies to stiffness and eigenloads.
+            // Why: Earlier unmarked sections without an allowance used the mill wall for stiffness.
             let mill = pipe.section.mill_tolerance.as_ref().map_or(0.0, |q| q.value);
             let nominal_wall = pipe.section.wall_thickness.value;
             let od = pipe.section.outside_diameter.value;
@@ -7917,7 +7917,7 @@ fn build_model_for_basis(
                             Err(pressure_exact::ExactPressureError::InvalidGeometry)
                         }
                     }),
-                None => pressure_exact::ExactSectionBases::without_allowance(od, nominal_wall, mill),
+                None => pressure_exact::ExactSectionBases::without_allowance(od, nominal_wall, mill, pipe.section.nominal_metal()),
             };
             let geometry = match geometry {
                 Ok(geometry) => geometry,
@@ -10090,39 +10090,32 @@ pub(crate) fn exact_equivalent_static_record(
         .filter(|load| is_generated_equivalent_static_load(load_case, &load.load_id, None))
         .map(|load| load.load_id.as_str())
         .collect::<Vec<_>>();
-    let mut mill_members = std::collections::BTreeSet::new();
-    let mut nominal_members = std::collections::BTreeSet::new();
+    let mut members = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    let mut assign = |pipe: &PreviewPipe| {
+        let method = self_weight::mass_method(&pipe.section, pipe.section.corrosion_allowance.is_some());
+        members.entry(method).or_default().insert(pipe.id.clone());
+    };
+    let mut seismic = false;
     for load in loads.iter().filter(|load| is_generated_equivalent_static_load(load_case, &load.load_id, Some("seismic"))) {
         if let Some(open_pipe_stress_primitive_loads::LoadTarget::Element(index)) = load.target {
-            let pipe = &model.pipe_segments[index];
-            if pipe.section.corrosion_allowance.is_some() {
-                nominal_members.insert(&pipe.id);
-            } else {
-                mill_members.insert(&pipe.id);
-            }
+            assign(&model.pipe_segments[index]);
+            seismic = true;
         }
     }
-    // Why: Even a wind-only case publishes the selected mass basis, though it generates no member inertia.
-    if mill_members.is_empty() && nominal_members.is_empty() {
+    // Why: Even a wind-only case publishes the mass basis, though it generates no member inertia.
+    if !seismic {
         for pipe in &model.pipe_segments {
-            if pipe.section.corrosion_allowance.is_some() {
-                nominal_members.insert(&pipe.id);
-            } else {
-                mill_members.insert(&pipe.id);
-            }
+            assign(pipe);
         }
     }
     let mut record = serde_json::json!({"mass_method": self_weight::EXACT_MASS_METHOD, "generated_load_ids": generated});
-    if !mill_members.is_empty() {
-        if nominal_members.is_empty() {
-            record["mass_method"] = serde_json::json!(self_weight::STABLE_MASS_METHOD);
-        } else {
-            record["mass_method"] = serde_json::json!("member_section_areas/v1");
-            record["mass_members"] = serde_json::json!([
-                {"mass_method":self_weight::STABLE_MASS_METHOD, "pipe_ids":mill_members},
-                {"mass_method":self_weight::EXACT_MASS_METHOD, "pipe_ids":nominal_members}
-            ]);
-        }
+    if members.len() > 1 {
+        record["mass_method"] = serde_json::json!("member_section_areas/v1");
+        record["mass_members"] = serde_json::Value::Array(members.into_iter().map(|(method, ids)| {
+            serde_json::json!({"mass_method":method, "pipe_ids":ids})
+        }).collect());
+    } else if let Some(method) = members.keys().next() {
+        record["mass_method"] = serde_json::json!(method);
     }
     // DEL-05-01 (issue 450 item 4): only a case that forms a component item carries the key.
     if let Some(items) = seismic_component::record(model, load_case, &generated) { record["component_forces"] = items; }
@@ -11511,6 +11504,8 @@ fn exact_section_evidence(pipe_id: &str, g: pressure_exact::ExactSectionBases) -
     if g.secondary() == Some(pressure_exact::SectionBasis::Mill) {
         evidence["mill_section"] = section(g.stiffness());
         evidence["stiffness_basis"] = serde_json::json!("mill_section");
+    } else if g.corrosion_allowance_m().is_none() && g.mill_tolerance_m() > 0.0 {
+        evidence["stiffness_basis"] = serde_json::json!("nominal_section");
     }
     evidence
 }
@@ -20891,6 +20886,7 @@ mod tests {
 
     fn mill_tolerance_section(mill_tolerance: Option<f64>) -> PipeSectionInput {
         PipeSectionInput {
+            mechanical_wall: Default::default(),
             outside_diameter: Quantity {
                 value: 0.2,
                 unit: "m".to_string(),
@@ -21039,6 +21035,7 @@ mod tests {
             z: 0.0,
         });
         request.model.pipe_segments[0].section = PipeSectionInput {
+            mechanical_wall: Default::default(),
             outside_diameter: Quantity {
                 value: 0.2,
                 unit: "m".to_string(),

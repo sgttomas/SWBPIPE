@@ -286,11 +286,29 @@ pub struct PreviewSection {
     #[serde(default)]
     pub provenance_record: serde::de::IgnoredAny,
 }
+/// The transient solve projection identifies the mechanical wall independently
+/// of the optional corrosion allowance. Older requests lack this field.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum MechanicalWall {
+    #[default]
+    #[serde(skip)]
+    Historical,
+    #[serde(rename = "nominal")]
+    Nominal,
+}
+impl PipeSectionInput {
+    pub fn nominal_metal(&self) -> bool {
+        self.mechanical_wall == MechanicalWall::Nominal
+    }
+}
+
 /// A pipe segment's section. Closed record (`model_fields`), with closed
 /// quantities; the self-weight evidence readers read it closed too.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PipeSectionInput {
+    #[serde(default)]
+    pub mechanical_wall: MechanicalWall,
     #[serde(deserialize_with = "model_fields::closed_quantity")]
     pub outside_diameter: Quantity,
     #[serde(deserialize_with = "model_fields::closed_quantity")]

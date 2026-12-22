@@ -41,6 +41,9 @@ class DrySectionTests(TestCase):
                          affected_refs=["AB", "dry", "mill_tolerance", "corrosion_allowance"])
         response = dict(diagnostics=[missing, stiffness], summary={})
         dry.diagnostics(response, (None, 0.))
+        dry.diagnostics(dict(response, diagnostics=[missing]), (None, 0.), native=True)
+        with self.assertRaises(ValueError):
+            dry.diagnostics(response, (None, 0.), native=True)
         other = dict(stiffness, affected_refs=["AB", "other", "mill_tolerance", "corrosion_allowance"])
         for diagnostics in ([missing], [stiffness], [missing, missing, stiffness], [missing, other]):
             with self.assertRaises(ValueError):

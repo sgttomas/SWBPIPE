@@ -1,5 +1,4 @@
-//! A pipe without an allowance uses the mill-deducted wall for metal and
-//! contents. Entered allowances select the two distinct section bases.
+//! Check historical mass conventions and the native nominal mechanical wall.
 #![cfg(not(swbpipe_replay))]
 
 use open_pipe_stress_product_physics::{
@@ -21,12 +20,19 @@ const WATER: f64 = 1000.;
 const GRAVITY: f64 = -9.81;
 
 fn document(mill: f64, allowance: Option<f64>, contents: bool) -> Value {
+    with_basis(mill, allowance, contents, false)
+}
+
+fn with_basis(mill: f64, allowance: Option<f64>, contents: bool, nominal: bool) -> Value {
     let mut section = json!({
         "outside_diameter":{"value":DIAMETER,"unit":"m"},
         "wall_thickness":{"value":WALL,"unit":"m"},
         "material_density":{"value":STEEL,"unit":"kg/m^3"},
         "mill_tolerance":{"value":mill,"unit":"m"}
     });
+    if nominal {
+        section["mechanical_wall"] = json!("nominal");
+    }
     if let Some(value) = allowance {
         section["corrosion_allowance"] = json!({"value":value,"unit":"m"});
     }
@@ -369,4 +375,61 @@ fn mixed_seismic_masses_identify_which_member_uses_each_basis() {
         .iter()
         .filter(|d| d["code"] == "MASS_MILL_SECTION")
         .all(|d| d["affected_refs"][1] == "span"));
+}
+
+#[test]
+fn native_metal_mass_is_nominal_and_the_contents_use_only_entered_deductions() {
+    use open_pipe_stress_product_physics::self_weight::NOMINAL_DRY_MASS_METHOD;
+    for contents in [false, true] {
+        let mut first = None;
+        for allowance in [None, Some(0.), Some(0.001)] {
+            let mut request = with_basis(MILL, allowance, contents, true);
+            let evidence: Value =
+                serde_json::from_str(primitive(&mut request)["provenance"].as_str().unwrap())
+                    .unwrap();
+            let method = if allowance.is_none() {
+                NOMINAL_DRY_MASS_METHOD
+            } else {
+                EXACT_MASS_METHOD
+            };
+            assert_eq!(evidence["mass_method"], method);
+            for key in ["mass_inputs", "normalized_dependencies"] {
+                if allowance.is_none() {
+                    assert_eq!(evidence[key]["mechanical_wall"], "nominal");
+                    assert!(evidence[key].get("corrosion_allowance").is_none());
+                }
+            }
+            let bore = match allowance {
+                None => WALL - MILL,
+                Some(loss) => WALL - MILL - loss,
+            };
+            let expected = mass(WALL, bore, contents);
+            assert_eq!(evidence["mass_kg_per_m"].as_f64(), Some(expected));
+            let solved = solve(&request);
+            assert_eq!(
+                solved["contract_evidence"]["exact_cases"][1]["equivalent_static"]["mass_method"],
+                method
+            );
+            let reactions = solved["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| {
+                    r["kind"] == "support_reaction_component_v2"
+                        && r["metadata"]["component"] == "Fy"
+                })
+                .map(|r| r["value"].as_f64().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(reactions.len(), 2);
+            assert_eq!(reactions[0], reactions[1]);
+            assert!((reactions[0] - expected * (-GRAVITY) * 3.).abs() < 1e-8);
+            if !contents || allowance == Some(0.) {
+                assert_eq!(*first.get_or_insert(reactions[0]), reactions[0]);
+            } else if allowance.is_none() {
+                first = Some(reactions[0]);
+            } else {
+                assert!(reactions[0] > first.unwrap());
+            }
+        }
+    }
 }

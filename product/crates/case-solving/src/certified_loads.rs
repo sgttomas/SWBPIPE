@@ -215,7 +215,9 @@ pub(super) fn attach_last(ledger: &mut LoadLedger, source: Summand) {
     attach(ledger, ledger.term_count() - 1, vec![source]);
 }
 
-// Why: An absent allowance selects the mill-deducted wall for both metal and contents in the kernel.
+// Why: The kernel represents nominal metal and a separate bore by the deduction
+// beyond mill tolerance. The dry nominal method has no further bore deduction.
+// This operand is confined to the mass check. The section still lacks an allowance.
 fn mass(section: &PipeSectionInput, exact: bool) -> MassPrimitive {
     MassPrimitive {
         outer_diameter: section.outside_diameter.value,
@@ -228,7 +230,9 @@ fn mass(section: &PipeSectionInput, exact: bool) -> MassPrimitive {
             .as_ref()
             .map_or(0.0, |q| q.value),
         insulation_density: section.insulation_density.as_ref().map_or(0.0, |q| q.value),
-        corrosion_allowance: if exact {
+        corrosion_allowance: if section.nominal_metal() && section.corrosion_allowance.is_none() {
+            Some(0.0)
+        } else if exact {
             section.corrosion_allowance.as_ref().map(|q| q.value)
         } else {
             None

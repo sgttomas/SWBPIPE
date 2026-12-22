@@ -80,7 +80,7 @@ fn entered_moduli_and_shear_choice_survive_the_projection_and_solve() {
 }
 
 #[test]
-fn a_positive_mill_tolerance_changes_stiffness_without_inventing_an_allowance() {
+fn only_an_earlier_unmarked_section_uses_the_mill_wall_for_stiffness() {
     let mut dry = loaded(1000.);
     dry.project.fields.remove("pressure_treatment");
     get(&mut dry, "case").fields.remove("pressure_regions");
@@ -120,11 +120,83 @@ fn a_positive_mill_tolerance_changes_stiffness_without_inventing_an_allowance() 
             (tip, section.clone())
         };
         let (base_tip, base) = solve(&dry);
-        let (milled_tip, section) = solve(&milled);
+        let (nominal_tip, current) = solve(&milled);
+        assert_eq!(nominal_tip.to_bits(), base_tip.to_bits());
+        assert_eq!(current["stiffness_basis"], "nominal_section");
+        assert!(current.get("mill_section").is_none());
+        let mut input = milled.straight_static_input().unwrap();
+        let pipe = &mut input["model"]["pipe_segments"][0]["section"];
+        assert_eq!(pipe["mechanical_wall"], "nominal");
+        assert!(pipe.get("corrosion_allowance").is_none());
+        pipe.as_object_mut().unwrap().remove("mechanical_wall");
+        let earlier = open_pipe_stress_product_physics::run_linear_static_preview_value_with_mode(
+            input, mode,
+        )
+        .unwrap();
+        let milled_tip = earlier
+            .results
+            .iter()
+            .find(|r| r.id == "result:disp:tip:uy")
+            .unwrap()
+            .value;
+        let section =
+            &earlier.contract_evidence.as_ref().unwrap()["exact_cases"][0]["pipe_sections"][0];
         assert!(base.get("mill_section").is_none());
         assert_eq!(section["stiffness_basis"], "mill_section");
         assert_eq!(section["mill_tolerance_m"], 0.0005);
         assert_eq!(section["mill_section"]["wall_m"], 0.0095);
         assert!(milled_tip > base_tip && base_tip > 0.);
+    }
+}
+
+#[test]
+fn entering_an_allowance_cannot_change_native_stiffness_or_retained_readings() {
+    for shear in ["euler_bernoulli", "timoshenko_annulus_energy_v1"] {
+        let mut data = loaded(1000.);
+        data.project.fields.remove("pressure_treatment");
+        text(&mut data.project, "shear_model", shear);
+        get(&mut data, "case").fields.remove("pressure_regions");
+        let section = get(&mut data, "section");
+        section.fields.remove("corrosion_allowance");
+        q(section, "mill_tolerance", 0.5, "mm");
+        let dry = Model::from_records(data.clone()).unwrap();
+        for mode in [
+            PreviewSolverMode::SparseInteractive,
+            PreviewSolverMode::DenseScrutiny,
+        ] {
+            let reference = solve_straight_model(&dry, mode).unwrap();
+            assert_eq!(reference.status.mechanics, "MECHANICS_SOLVED");
+            assert!(reference
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "REDUCED_SECTION_ALLOWANCE_MISSING"));
+            assert!(!reference
+                .results
+                .iter()
+                .any(|r| r.id.contains("reduced") || r.id.contains("mill-section")));
+            for ca in [0., 0.25, 0.6] {
+                let mut entered = data.clone();
+                q(
+                    get(&mut entered, "section"),
+                    "corrosion_allowance",
+                    ca,
+                    "mm",
+                );
+                let answer =
+                    solve_straight_model(&Model::from_records(entered).unwrap(), mode).unwrap();
+                assert_eq!(answer.status.mechanics, "MECHANICS_SOLVED");
+                assert!(answer.results.len() > reference.results.len());
+                for original in &reference.results {
+                    let actual = answer.results.iter().find(|r| r.id == original.id).unwrap();
+                    assert_eq!(
+                        serde_json::to_value(actual).unwrap(),
+                        serde_json::to_value(original).unwrap(),
+                        "{}",
+                        original.id
+                    );
+                    assert_eq!(actual.value.to_bits(), original.value.to_bits());
+                }
+            }
+        }
     }
 }

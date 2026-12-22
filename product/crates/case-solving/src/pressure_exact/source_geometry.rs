@@ -292,9 +292,9 @@ impl ExactSectionBases {
     pub(crate) fn mill_tolerance_m(self) -> f64 {
         self.mill_tolerance_m
     }
-    pub(crate) fn without_allowance(od: f64, wall: f64, mill_tolerance_m: f64) -> Result<Self, ExactPressureError> {
+    pub(crate) fn without_allowance(od: f64, wall: f64, mill_tolerance_m: f64, nominal_metal: bool) -> Result<Self, ExactPressureError> {
         let nominal = SourceAnnulus::from_od_wall(od, wall)?;
-        let mill = (mill_tolerance_m > 0.0)
+        let mill = (!nominal_metal && mill_tolerance_m > 0.0)
             .then(|| SourceAnnulus::from_od_wall(od, wall - mill_tolerance_m)).transpose()?;
         Ok(Self { nominal, mill, reduced: None, mill_tolerance_m, corrosion_allowance_m: None, timoshenko: None })
     }

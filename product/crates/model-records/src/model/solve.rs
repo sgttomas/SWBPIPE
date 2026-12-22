@@ -139,6 +139,8 @@ fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, 
     }
     if let Projection::Static = projection {
         if let Some(tolerance) = section.quantity("mill_tolerance") {
+            // Why: A mill deduction affects the reduced section and bore, even when the allowance is absent.
+            shape["mechanical_wall"] = value("nominal");
             shape["mill_tolerance"] = value(tolerance);
         }
     }

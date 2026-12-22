@@ -19,7 +19,7 @@ MILLS = (1 / 512, 1 / 1024)
 ALLOWANCES = (None, 0., 1 / 1024, 3 / 1024)
 
 
-def request(allowances, theory, declared):
+def request(allowances, theory, declared, *, native=False):
     def metres(value):
         return dict(value=value, unit="m")
 
@@ -30,6 +30,8 @@ def request(allowances, theory, declared):
         nodes.append(dict(id=b, position=dict(x=sum(LENGTHS[:i + 1]), y=0., z=0.), provenance="invented"))
         section = dict(outside_diameter=metres(DIAMETERS[i]), wall_thickness=metres(WALLS[i]),
                        mill_tolerance=metres(MILLS[i]))
+        if native:
+            section["mechanical_wall"] = "nominal"
         if allowance is not None:
             section["corrosion_allowance"] = metres(allowance)
         pipes.append({"id": a + b, "from": a, "to": b, "material": "steel", "section": section,
@@ -58,7 +60,7 @@ def request(allowances, theory, declared):
     return dict(model=model, materials=[])
 
 
-def diagnostics(envelope, allowances):
+def diagnostics(envelope, allowances, *, native=False):
     """A missing input must stay attached to its own member and case."""
     missing = ["ABC"[i:i + 2] for i, value in enumerate(allowances) if value is None]
     for code, severity, fields in (
@@ -66,14 +68,15 @@ def diagnostics(envelope, allowances):
         ("MILL_SECTION_STIFFNESS", "info", ["mill_tolerance", "corrosion_allowance"]),
     ):
         rows = [d for d in envelope["diagnostics"] if d["code"] == code]
-        require(sorted(d["affected_refs"] for d in rows) == [[p, "dry", *fields] for p in missing]
+        members = [] if native and code == "MILL_SECTION_STIFFNESS" else missing
+        require(sorted(d["affected_refs"] for d in rows) == [[p, "dry", *fields] for p in members]
                 and all(d["severity"] == severity for d in rows), f"incorrect {code} for {missing}")
     if missing:
         require(envelope["summary"].get("max_open_formula_stress_reduced_section") is None,
                 "incomplete reduced section has a headline")
 
 
-def sections(case, i, allowance, theory, add):
+def sections(case, i, allowance, theory, add, native):
     from product.reference.validation.references.annular_bend_elasticity.generators.frame_solver import Section
 
     member = "ABC"[i:i + 2]
@@ -84,7 +87,10 @@ def sections(case, i, allowance, theory, add):
         secondary = "mill_section"
         thinner = Section(diameter, wall - mill, E, G)
         require(record["pressure_bore"] is None and record["reduced_section"] is None, "assumed allowance")
-        stiffness = thinner
+        stiffness = nominal if native else thinner
+        if native:
+            require(record.get("mill_section") is None and record.get("stiffness_basis") == "nominal_section",
+                    "native pipe uses the historical wall")
     else:
         secondary = "reduced_section"
         thinner = Section(diameter, wall - mill - allowance, E, G)
@@ -95,7 +101,7 @@ def sections(case, i, allowance, theory, add):
             and record["wall_thickness_m"] == wall and record["mill_tolerance_m"] == mill
             and record["corrosion_allowance_m"] == allowance
             and record.get("stiffness_basis", "nominal_section")
-            == ("mill_section" if allowance is None else "nominal_section"), f"wrong section for {member}")
+            == ("mill_section" if allowance is None and not native else "nominal_section"), f"wrong section for {member}")
     beam = record["beam_theory"]
     require(beam["model"] == theory, f"wrong theory for {member}")
     if theory == TIM:
@@ -103,7 +109,9 @@ def sections(case, i, allowance, theory, add):
         add(member + "/shear_area", "area", "m2", stiffness.As, beam["shear_area_m2"])
     else:
         require("shear_area_m2" not in beam and "shear_factor" not in beam, "unexpected shear area")
-    bases = {"nominal_section": nominal, secondary: thinner}
+    bases = {"nominal_section": nominal}
+    if not native or allowance is not None:
+        bases[secondary] = thinner
     for basis, section in bases.items():
         values = record[basis]
         label = member + "/" + basis
@@ -157,7 +165,7 @@ def stresses(read, member, arm, length, bases, add):
                 add(peak["id"], "stress", "Pa", axial + bending, peak["value"])
 
 
-def compare(body, envelope, allowances, theory):
+def compare(body, envelope, allowances, theory, native):
     from .fittings.common import Output
 
     case, = envelope["contract_evidence"]["exact_cases"]
@@ -185,7 +193,7 @@ def compare(body, envelope, allowances, theory):
     motion = (0., 0., 0.)
     for i, allowance in enumerate(allowances):
         member = "ABC"[i:i + 2]
-        stiffness, bases = sections(case, i, allowance, theory, add)
+        stiffness, bases = sections(case, i, allowance, theory, add, native)
         labels = {r["metadata"]["basis"].partition("; section_basis=")[2] for r in envelope["results"]
                   if r["entity_ref"] == member and "stress" in r["kind"]}
         require(labels == bases.keys(), f"unexpected stress sections {member} {labels}")
@@ -201,6 +209,9 @@ def compare(body, envelope, allowances, theory):
     address = dict(reference="dry cantilever", case="dry", request=identity(body), states={}, solved=True)
     result = compare_expected(dict(**address, values=expected), dict(address, values=actual, states=output.states))
     count = 6 + len(allowances) * (80 if theory == TIM else 78)
+    if native:
+        # Why: With no allowance there is no second section (four geometric values and 26 stresses).
+        count -= 30 * allowances.count(None)
     require(result.passed and len(result.measurements) == len(expected) == count,
             f"{theory} {allowances} dry cantilever disagreement {result.failures[:2]}")
     return result
@@ -211,10 +222,10 @@ def check(tool):
     layouts = [(a,) for a in ALLOWANCES] + [pair for a in ALLOWANCES[1:] for pair in ((None, a), (a, None))]
     stable = {}
     largest = count = runs = 0
-    for theory, mode, allowances in product((EB, TIM), MODES, layouts):
+    for theory, mode, allowances, native in product((EB, TIM), MODES, layouts, (False, True)):
         replies = []
         for declared in (False, True):
-            body = request(allowances, theory, declared)
+            body = request(allowances, theory, declared, native=native)
             raw = tool.invoke("value", mode, data=encode(body))
             replies.append(raw)
             admission, solve = json.loads(raw)
@@ -227,15 +238,15 @@ def check(tool):
             row, = [r for r in envelope["results"] if r["kind"] == "linear_solver_mode_basis"]
             mode_basis = row["metadata"]["basis"]
             require(f"solver_mode={mode};" in mode_basis and "dense_fallback=false;" in mode_basis, "wrong dry mode")
-            diagnostics(envelope, allowances)
-            report = compare(body, envelope, allowances, theory)
+            diagnostics(envelope, allowances, native=native)
+            report = compare(body, envelope, allowances, theory, native)
             largest = max(largest, *(float(m.error / m.allowance) for m in report.measurements))
             count += len(report.measurements)
             runs += 1
-            key = (theory, mode, tuple(a is None for a in allowances))
+            key = (theory, mode, native, len(allowances) if native else tuple(a is None for a in allowances))
             kept = encode([r for r in envelope["results"]
                            if not r["id"].endswith((":reduced-section", ":reduced_section"))])
             require(stable.setdefault(key, kept) == kept, "unchanged dry basis gave different results")
         require(replies[0] == replies[1], f"pressure declaration changed {theory} {mode} {allowances}")
-    require(runs == 80 and len(stable) == 16, "incomplete dry cantilever grid")
+    require(runs == 160 and len(stable) == 24, "incomplete dry cantilever grid")
     return dict(solves=runs, measurements=count, maximum_use=largest)
