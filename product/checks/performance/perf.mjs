@@ -8,7 +8,7 @@ import { newNonce } from "../real-window/launch-outcome.mjs";
 import { installProduct } from "../real-window/product.mjs";
 import { judgedLaunch } from "../real-window/judged-launch.mjs";
 import { buildCapture, startCapture } from "./capture.mjs";
-import { distribution, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
+import { challenge, distribution, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
 import { digest, rack, rackPath, root, verifyCase, verifyOpen, workload } from "./rack.mjs";
 import { auditCase } from "./audit.mjs";
 
@@ -154,12 +154,16 @@ async function launch(build, output, launch, request, mode) {
   const memory = JSON.parse(python("--summarize", samples, "--start", startMs, "--end", endMs,
     "--worker", worker, ...(maximum ? ["--worker-peak", maximum] : [])));
   const time = {...report.time};
-  if (turn) Object.assign(time, {limitMs:60000, verdict:time.elapsedMs <= 60000 ? "met" : "not met"});
+  const unavailable = audit ? report.cases.map(item => ({id:item.id, kinds:Object.keys(item.counts)
+    .filter(kind => item.witnesses[kind].display.unavailable)})) : [];
+  if (turn) Object.assign(time, {limitMs:60000, verdict:time.elapsedMs > 60000 ? "not met" :
+    unavailable.some(item => item.kinds.length) ? "full display readiness unproved" : "met"});
   const submitted = audit ? judgeFrames(report.turn.frames) : undefined;
   const frames = turn && captured?.rotates ? submitted : undefined;
-  writeJSON(path.join(directory,"measurement.json"), {mode,time,memory,frames,expected,pid,worker});
+  writeJSON(path.join(directory,"measurement.json"), {mode,time,memory,frames,expected,unavailable,pid,worker});
   if (failure) throw failure;
   if (turn && !frames) throw Error("No captured turn");
+  if (turn && unavailable.some(item => item.kinds.length)) throw Error("Applicable results lack drawing controls");
   rmSync(scratch, {recursive:true});
   return {elapsedMs:Math.ceil(time.elapsedMs), peakBytes:memory.peakBytes,
     peakWithServicesBytes:memory.peakWithServicesBytes, pid, worker, runtimeMs:Date.now() - started};
@@ -199,7 +203,10 @@ async function main([mode, directory, out, baseline]) {
       record.samples.push(sample);
       console.log(JSON.stringify(sample));
     }
-    if (count > 1) record.distribution = distribution(record.samples);
+    if (count > 1) {
+      record.distribution = distribution(record.samples);
+      record.comparisonControls = challenge(reference?.samples ?? record.samples);
+    }
     if (reference) {
       record.comparison = regression(reference.samples, record.samples);
       if (record.comparison.failed.length) throw Error("Regression in " + record.comparison.failed.join(", "));

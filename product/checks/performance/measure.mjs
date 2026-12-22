@@ -71,3 +71,21 @@ export function regression(baseline, samples) {
   const failed = ["time", "memory"].filter(name => current[name].median > reference[name].limit);
   return { reference, current, failed };
 }
+
+export function challenge(samples) {
+  const baseline = distribution(samples);
+  const controls = {};
+  for (const [metric, field] of [["time","elapsedMs"], ["memory","peakBytes"]]) {
+    const delta = baseline[metric].spread;
+    const compare = increase => regression(samples,
+      samples.map(row => ({...row, [field]:row[field] + increase}))).failed;
+    const boundary = compare(delta);
+    const over = compare(delta + 1);
+    const restored = compare(0);
+    if (boundary.length || over.length !== 1 || over[0] !== metric || restored.length) {
+      throw Error("Regression comparison failed its control for " + metric);
+    }
+    controls[metric] = {delta, boundary, over, restored};
+  }
+  return controls;
+}

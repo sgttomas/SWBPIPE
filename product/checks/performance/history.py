@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
 
 from product.checks import changeset, safeguards
@@ -35,8 +36,19 @@ def references(path, text):
             yield target
     if path.endswith(".py"):
         for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("memory_"):
-                yield HERE + node.module + ".py"
+            modules = []
+            if isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            for module in modules:
+                if module.partition(".")[0] in sys.stdlib_module_names:
+                    continue
+                if path == HERE + "build.py" and module == "product.checks":
+                    continue
+                if not module.isidentifier():
+                    raise ValueError("Unexpected Python dependency " + module)
+                yield HERE + module + ".py"
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith((".py", ".c")):
                 if "/" in node.value:
                     raise ValueError("Unexpected tool path")
@@ -68,12 +80,15 @@ def inspect():
         raise ValueError("Wrong instrument")
 
     def trace(name):
-        log = changeset.git(ROOT, "log", "--follow", "--format=", "--name-only",
+        log = changeset.git(ROOT, "log", "--follow", "--format=", "--name-status",
                             BASELINE + ".." + head, "--", name).decode().splitlines()
-        return name, sorted({line for line in log if line.startswith(OLD)})
+        return name, sorted({part for line in log for part in line.split("\t") if part.startswith(OLD)})
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         origins = dict(pool.map(trace, sorted(inputs)))
+    for name in CARRIED:
+        if origins[HERE + name] != [OLD + name]:
+            raise ValueError("Broken history for " + name)
     with TemporaryDirectory() as scratch:
         binary = safeguards.build_linter(Path(scratch))
         checks = safeguards.lint(binary, inputs)

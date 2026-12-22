@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureSolve, revealResults, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
+import { challenge, measureSolve, revealResults, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
 
 test("the clock includes the stand-in worker and both displays", async () => {
   const run = (work, table, drawing) => {
@@ -66,6 +66,7 @@ test("median increases must exceed the range, including one-step minima", () => 
   for (const [times, spread] of [[[1, 4, 2, 7, 2], 6], [[2, 2, 2, 2, 2], 1]]) {
     const baseline = times.map(n => ({elapsedMs: n, peakBytes: n + 100}));
     const result = distribution(baseline);
+    assert.deepEqual(challenge(baseline).time.over, ["time"]);
     assert.deepEqual(result.time, {median: 2, spread, limit: 2 + spread});
     assert.deepEqual(result.memory, {median: 102, spread, limit: 102 + spread});
     for (const [metric, field] of [["time","elapsedMs"], ["memory","peakBytes"]]) {
