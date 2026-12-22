@@ -1,5 +1,40 @@
 # Rack measurements on macOS
 
+## Before a change merges
+
+When the check plan selects `rack-performance`, use the calibrated
+development Mac. Keep its screen available for the launches. With
+the change committed and the working tree clean, choose a new folder
+outside the checkout and run from the repository root.
+
+```sh
+node product/checks/performance/regression.mjs --record "$folder"
+```
+
+The command checks the instrument and the actual selection, builds the
+committed sources and launches a fresh installation five times. Include
+the complete `measurement.md` from that folder in the pull request.
+Keep each attempt's observations for review, including any failure.
+A failed time or memory comparison blocks the change. A new commit
+needs a measurement of that commit.
+
+The hosted pull request check reads the current pull request, checks
+the exact head, rack and development machine, and recomputes the two
+medians and limits from the samples. It rejects missing or duplicate
+records for the head. An edit to the pull request text alone does not
+start a hosted job. If the required result was missing, rerun the failed
+job once the record is available. On main and nightly, the hosted Mac
+also opens and solves the rack in the installed application. Its
+observation cannot establish performance on the development machine.
+
+The inputs to the regression are in [calibration.json](calibration.json).
+They come from the unchanged build identified there. Keep the same
+inputs across changes. Never replace them to make a failing comparison
+pass. A different rack or machine requires a separate calibration and
+review before its measurements can be compared.
+
+## Exercising the instrument
+
 Use the repository's check prerequisites, full Git history, the macOS SDK and a
 coordinated window slot. Run from the repository root. Use new directories
 outside the checkout for each build and each set of observations. The commands

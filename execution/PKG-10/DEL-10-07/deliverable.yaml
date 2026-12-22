@@ -2,6 +2,11 @@ id: DEL-10-07
 name: 'Speed and memory: early probe and regression'
 code_paths:
   - product/checks/performance/**
+checks:
+  - product/checks/performance/swbpipe-checks.json
+  - product/checks/performance/selection_trials.py
+  - product/checks/performance/regression.mjs
+  - product/checks/performance/controls.mjs
 needs:
   - from: DEL-02-05
     condition: >-

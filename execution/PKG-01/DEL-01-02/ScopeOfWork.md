@@ -140,6 +140,16 @@ Choices that define the product:
 - The tests a change bears on are found from the build's own graph and the
   workspace, so that a unit added later is covered without a list being
   edited (REQ-002). How the selection is built is the work's to choose.
+- The selected rack regression has two parts because DEL-10-07 requires
+  the same development machine for the calibration and the change. Run
+  the repeated launches on that machine at the exact candidate commit.
+  The hosted change check runs the instrument controls, checks selection
+  and independently compares the samples in that pull request with the
+  committed calibration. A missing, stale, conflicting or failing result
+  blocks that change. This arrangement applies only to the rack regression.
+  On main and nightly, also exercise the fresh installed solve and both
+  displays on the hosted Mac. Distinguish that observation from the
+  pre-merge development measurement.
 - The ordinary reader job had used about 42 of its 45 minutes before
   the solver move. Run the ordinary checks in parallel, with a
   75-minute limit for each job. Keep the regression job and divide the

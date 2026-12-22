@@ -9,7 +9,11 @@ const command = (file, args) => execFileSync(file, args, {cwd:root,stdio:"inheri
 const here = import.meta.dirname;
 const tests = readdirSync(here).filter(name => name.endsWith(".test.mjs")).map(name => join(here,name));
 if (!tests.length) throw Error("Missing instrument tests");
-command(process.execPath, ["--test",...tests]);
+const reporter=new URL("../node-reporter.mjs",import.meta.url);
+const verdict=execFileSync(process.execPath,["--test","--test-reporter="+reporter,...tests],{cwd:root,encoding:"utf8"});
+const count=verdict.match(/^SWBPIPE node ([1-9]\d*)\n$/);
+if (!count) throw Error("Missing or unsuccessful instrument tests");
+console.log("Instrument tests passed",count[1]);
 command("python3", ["-B",join(here,"memory_controls.py")]);
 const scratch = mkdtempSync(join(tmpdir(),"rack-images-"));
 try {

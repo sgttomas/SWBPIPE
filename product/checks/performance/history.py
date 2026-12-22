@@ -31,7 +31,7 @@ def references(path, text):
                 continue
             file = ROOT / name if name.startswith("product/") else directory / name
             target = file.resolve().relative_to(ROOT).as_posix()
-            if not target.startswith((HERE, SHARED)):
+            if target != "product/checks/node-reporter.mjs" and not target.startswith((HERE, SHARED)):
                 raise ValueError("Unexpected runner dependency " + target)
             yield target
     if path.endswith(".py"):

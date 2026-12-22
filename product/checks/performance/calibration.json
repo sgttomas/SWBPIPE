@@ -1,0 +1,54 @@
+{
+  "mode": "calibrate",
+  "head": "9f3e853415b386deee89eed655f455aa7213e73e",
+  "sha256": "e67f4d0ad754d158ee51d7e54c59ceaf8501d76b0f86e6f3c6c23e76200bf36c",
+  "instrument": "product/checks/performance/perf.mjs",
+  "machine": {
+    "model": "MacBook Pro",
+    "identifier": "Mac17,6",
+    "chip": "Apple M5 Max",
+    "bytes": 137438953472,
+    "os": "27.2.1",
+    "osBuild": "26B131"
+  },
+  "rack": {
+    "sha256": "66e9273a21e3972ea9b78a7140690560eb6c49c9ef97ddf28af6f043abc8b07b"
+  },
+  "samples": [
+    {
+      "elapsedMs": 26963,
+      "peakBytes": 1244515424,
+      "peakWithServicesBytes": 1767691952
+    },
+    {
+      "elapsedMs": 26548,
+      "peakBytes": 1239338056,
+      "peakWithServicesBytes": 1762318216
+    },
+    {
+      "elapsedMs": 28540,
+      "peakBytes": 1237109856,
+      "peakWithServicesBytes": 1754486592
+    },
+    {
+      "elapsedMs": 32219,
+      "peakBytes": 1231834256,
+      "peakWithServicesBytes": 1768281992
+    },
+    {
+      "elapsedMs": 33040,
+      "peakBytes": 1231768672,
+      "peakWithServicesBytes": 1771001712
+    }
+  ],
+  "time": {
+    "median": 28540,
+    "spread": 6492,
+    "limit": 35032
+  },
+  "memory": {
+    "median": 1237109856,
+    "spread": 12746752,
+    "limit": 1249856608
+  }
+}
