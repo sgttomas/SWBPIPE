@@ -9,8 +9,15 @@ import type { ViewportResource } from "./viewportResource.js";
 import type { Overlays } from "./layers.js";
 import type { ContourValueLabel } from "./resultContour.js";
 import { shown, type VectorComponent } from "./arraySource.js";
+import { stationFraction, stationName } from "./resultColourOverlay.js";
+import type { LinkedReading } from "./resultView.js";
 
 export type ResultValueLabelAnchor = Readonly<{ label: ContourValueLabel; position: Readonly<Vec3> }>;
+
+function along(from:Vec3,to:Vec3,t:number):Vec3 {
+  const lerp=(a:number,b:number)=>a*(1-t)+b*t;
+  return {x:lerp(from.x,to.x),y:lerp(from.y,to.y),z:lerp(from.z,to.z)};
+}
 
 export function resultValueLabelAnchors(
   labels: readonly ContourValueLabel[],
@@ -20,8 +27,7 @@ export function resultValueLabelAnchors(
     const member = members.get(label.memberId);
     if (!member) return [];
     const { from, to } = member;
-    const t = label.fraction;
-    return [{ label, position: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t } }];
+    return [{ label, position: along(from,to,label.fraction) }];
   });
 }
 
@@ -29,8 +35,9 @@ function signedValues(axes: Iterable<VectorComponent>) {
   return [...axes].filter(a => a.signed && a.reading.si_value !== 0).map(a => a.key + " " + shown(a,false)).join("   ");
 }
 
-export function ResultValueLabels({resource,index,selected,hidden,overlays,onSelect}: {
+export function ResultValueLabels({resource,index,selected,hidden,overlays,onSelect,reading}: {
   resource:ViewportResource; index:GeometryIndex; selected?:SelectionKey;
+  reading?:LinkedReading;
   hidden:ReadonlySet<EntityKey>; overlays:Overlays; onSelect:(key:SelectionKey)=>void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
@@ -43,6 +50,17 @@ export function ResultValueLabels({resource,index,selected,hidden,overlays,onSel
     let position = item.anchor;
     let attachment="";
     const notes:string[] = [];
+    // Why: A member's peak colour can come from the opposite end with the opposite sign.
+    if (key===primaryKey && reading && "from" in item.record) {
+      notes.push(reading.value);
+      if (reading.station) attachment=" · "+stationName(reading.station);
+      const fraction=stationFraction(reading.station);
+      if (fraction!==null) {
+        const from=index.entities.get(entityKey({type:"node",id:item.record.from}))!.anchor;
+        const to=index.entities.get(entityKey({type:"node",id:item.record.to}))!.anchor;
+        position=along(from,to,fraction);
+      }
+    }
     const shape=overlays.deformation;
     if (shape && shape.state === "available" && type === "node") {
       position = shape.nodePositions.get(id)!;

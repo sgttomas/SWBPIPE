@@ -22,6 +22,12 @@ export function stationFraction(location: string | null | undefined): number | n
   return typeof location === "string" && Object.hasOwn(RESULT_STATION_FRACTIONS, location) ? RESULT_STATION_FRACTIONS[location] : null;
 }
 
+export function stationName(station:string) {
+  if (station==="end_i") return "End i";
+  if (station==="end_j") return "End j";
+  return station.replaceAll("_"," ");
+}
+
 /** The producer's statement that an end row is the node-on-element action at its end. */
 const I_END_FORCE_SIGN = "positive value follows the element-local DOF at the i-end force vector";
 const J_END_FORCE_SIGN = "positive value follows the element-local DOF at the j-end force vector";

@@ -14,7 +14,21 @@ export type Locate = Readonly<{
   basis?: ResultBasis;
   reading?: Readonly<{kind: string; quantity: string; value: string; station: string; component: string; frame: string}>;
 }>;
-type Choice = Readonly<{solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate}>;
+export type LinkedReading = NonNullable<Locate["reading"]>;
+
+export function linkedReading(view:ResultView, selected?:SelectionKey): LinkedReading|undefined {
+  const request=view.choice?.request;
+  if (!view.source || view.problem || !request?.basis || !selected ||
+    request.key.kind!==selected.kind || request.key.id!==selected.id ||
+    caseName(view.source.basis)!==caseName(request.basis)) return;
+  return view.choice?.reading;
+}
+
+type Choice = Readonly<{
+  solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate;
+  // Why: Retire the reading without repeating navigation or losing an earlier solve's local selection.
+  reading?:LinkedReading;
+}>;
 const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
   key: string;
@@ -182,11 +196,11 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
       const colour = kind ? (quantities.some(([id]) => id === kind) ? kind : "") : undefined;
       if (choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
-        choose({...choice,quantity:colour ?? choice.quantity,request:locate});
+        choose({...choice,quantity:colour ?? choice.quantity,request:locate,reading:locate.reading});
       }
-      else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate});
+      else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
     } else if (!locate && choice && result?.view?.current) {
-      choose({...choice,request:undefined,openedAt:revision});
+      choose({...choice,request:undefined,reading:undefined,openedAt:revision});
     } else if (locate || request) change();
   }
   const active=!!expected || !!preview;
@@ -195,8 +209,9 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     problem:mismatch || result?.problem || extra.problem || overlays.problem,
     source, view:result?.view, index, available:result?.available ?? [], overlays:overlays.layers,
     choice:active ? choice : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
-    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis}); },
-    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity}); },
+    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined}); },
+    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,
+      reading:quantity && quantity!==choice.reading?.kind ? undefined : choice.reading}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },
     setFactor, setPhase, shape,setShape,loads,setLoads,stations,setStations,setScale,
   };

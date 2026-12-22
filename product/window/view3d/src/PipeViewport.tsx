@@ -3,6 +3,7 @@ import type { SelectionKey } from "@swbpipe/app";
 import { entityKey, selectionKeys, type GeometryIndex } from "./geometry.js";
 import { Drawing, type ViewOptions } from "./display.js";
 import { ResultValueLabels } from "./ResultValueLabels.js";
+import type { LinkedReading } from "./resultView.js";
 import type { Overlays } from "./layers.js";
 import type { ViewportSizeWatch } from "./viewportSizeWatch.js";
 import { startPointerGesture, updatePointerGesture, pointerGestureMayAuthor, type PointerGesture } from "./viewportRouting.js";
@@ -23,11 +24,12 @@ export function drawingMenu(key:SelectionKey,returnFocus:HTMLElement,anchor:{x:n
 }
 
 /** The renderer receives positions, selection keys and presentation state for one revision. */
-export function PipeViewport({index, options, overlays, selected, labels, watch, drawing, onPoint, onSelect, menu, suspended}: {
+export function PipeViewport({index, options, overlays, selected, reading, labels, watch, drawing, onPoint, onSelect, menu, suspended}: {
   index: GeometryIndex;
   options: ViewOptions;
   overlays: Overlays;
   selected?: SelectionKey;
+  reading?: LinkedReading;
   suspended?: boolean;
   labels: boolean;
   watch: ViewportSizeWatch;
@@ -119,7 +121,7 @@ export function PipeViewport({index, options, overlays, selected, labels, watch,
         invoke(selected,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
       }} />
     {active && drawing.current && labels && <ResultValueLabels resource={drawing.current.resource}
-      index={index} selected={selected} overlays={overlays} hidden={options.hidden} onSelect={onSelect}/>}
+      index={index} selected={selected} reading={reading} overlays={overlays} hidden={options.hidden} onSelect={onSelect}/>}
     {!active && <div className="figure-note" role="status">{state === "ready" ? "Drawing…" : state}</div>}
     {active && !index.nodes.length && <div className="figure-note">Draw a run or enter a layout row</div>}
     <div className="drawing-revision">

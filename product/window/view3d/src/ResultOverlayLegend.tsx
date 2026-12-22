@@ -4,8 +4,8 @@ import { caseName, displacementKinds, reactionKind, shown, type Preview, type So
 import { DeflectedShapeControls, deflectionLabel } from "./DeflectedShapeControls.js";
 import { field, unitless, type Vec3 } from "./geometry.js";
 import { forceAxes, momentAxes, type ReactionOverlay } from "./reactionOverlay.js";
-import { quantities, type Colours, type ColourScale } from "./resultColourOverlay.js";
-import type { ResultView } from "./resultView.js";
+import { quantities, stationName, type Colours, type ColourScale } from "./resultColourOverlay.js";
+import type { LinkedReading, ResultView } from "./resultView.js";
 
 export function Readout({label,children}: {label:string; children:ReactNode}) {
   const id = useId();
@@ -184,9 +184,10 @@ function vectorNote(label:string,vector?:{displayLength:number}) {
   return label==="Force" ? "Single arrow for force" : "Double arrow for moment";
 }
 
-export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads,missing}: {
+export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected,fitLoads,missing,reading}: {
   view:ResultView;previews:readonly Preview[];ghost:boolean;onGhost:(on:boolean)=>void;missing?:boolean;
   select:(key:SelectionKey)=>void;selected?:SelectionKey;
+  reading?:LinkedReading;
   fitLoads?:FitLoads;
 }) {
   const {choice,source,overlays} = view;
@@ -194,17 +195,14 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
   const quantity=source?.arrays.get(choice.quantity);
   const member=quantity?.place==="member";
   const current=view.view?.current;
-  const request=choice.request;
-  const reading = !missing && source && request?.basis && selected
-    && request.key.kind === selected.kind && request.key.id === selected.id
-    && caseName(source.basis) === caseName(request.basis) ? request.reading : undefined;
   return <div className="view-legend" aria-label="Results on model" aria-busy={view.pending}>
     <Readout label="Drawing results">{view.pending ? "Loading" : view.problem || missing ? "Unavailable"
       : current ? "Current revision" : "Earlier revision"}</Readout>
     {reading && <div className="linked-reading"
       title={[selected?.id, reading.quantity, reading.component, reading.station, reading.frame].filter(Boolean).join(" · ")}>
       <Readout label="Table reading">{reading.value}</Readout>
-      <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}</strong>
+      <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}
+        {reading.station && reading.station!=="node" && " · " + stationName(reading.station)}</strong>
     </div>}
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>

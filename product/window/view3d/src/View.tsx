@@ -5,7 +5,7 @@ import { geometry, selectionKeys, type EntityKey } from "./geometry.js";
 import { DrawTools, useDrawingTools } from "./DrawTools.js";
 import { PipeViewport, type CanvasMenu, type Pointer } from "./PipeViewport.js";
 import { ResultOverlayLegend } from "./ResultOverlayLegend.js";
-import { useResultView, type Locate } from "./resultView.js";
+import { linkedReading, useResultView, type Locate } from "./resultView.js";
 import type { Drawing, ViewOptions } from "./display.js";
 import { ViewportSizeWatch } from "./viewportSizeWatch.js";
 import { ViewportOverflowBar, type ViewportBarGroup } from "./ViewportOverflowBar.js";
@@ -130,6 +130,7 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   }
   const located=useRef<Locate>(undefined);
   const missing=request && !suspended && !local && noSelection;
+  const reading=missing || local ? undefined : linkedReading(result,focus);
   useLayoutEffect(()=>{
     if (!locate) {located.current=undefined;return;}
     if (!request || located.current===request || suspended || missing || open.revision!==revision) return;
@@ -202,11 +203,11 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
         {result.pending ? "Reading solved geometry…" : "Solved drawing unavailable"}
       </div></div>}
       <PipeViewport index={index} suspended={suspended} options={options} selected={focus} labels={labels}
-        overlays={overlays} watch={watch} drawing={drawing} onPoint={click}
+        overlays={overlays} reading={reading} watch={watch} drawing={drawing} onPoint={click}
         onSelect={key=>drafting && key.kind==="node" ? tools.edit(tools.placing,key.id) : select(key)}
         menu={historical || suspended || tools.draft ? undefined : menu}/>
       {drafting && <DrawTools tools={tools} view={open}/>}
-      <ResultOverlayLegend view={result} previews={previews} selected={focus} missing={missing}
+      <ResultOverlayLegend view={result} previews={previews} selected={focus} missing={missing} reading={reading}
         fitLoads={(id,vectors)=>drawing.current?.fitLoads(id,vectors)}
         select={select} ghost={ghost} onGhost={setGhost}/>
     </div>

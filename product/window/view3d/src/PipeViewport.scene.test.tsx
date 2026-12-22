@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useState } from "react";
 import { Color, InstancedMesh, Vector3 } from "three";
 import { loadDisplay, WebGLRenderer } from "./sceneRenderer.test.js";
-import { cantilever, components, fixture, readings, record, testHost } from "./fixture.test.js";
+import { array, basis, cantilever, components, fixture, identity, reading, readings, record, testHost } from "./fixture.test.js";
 import { geometry } from "./geometry.js";
 import { createRenderTransform } from "./viewportSelection.js";
 import type { SelectionKey } from "@swbpipe/app";
@@ -914,6 +914,38 @@ test("an outside selection reveals its own attachment, preserves other hides and
   assert.deepEqual(selectedMarker(),{position:new Vector3(5,0,0),load:0});
   assert.equal(labels("valve v").getAttribute("aria-pressed"),"true");
   assert.deepEqual(calls.map(c=>c.name),["read_model"]);
+});
+
+test("the selected end keeps its own signed reading when the other end supplies the colour peak",async()=>{
+  document.documentElement.dataset.theme="light";
+  const kind="element_local_axial_force";
+  const key={kind:"pipe",id:"ab"};
+  const data=readings();
+  const arrays=new Map(data.arrays);
+  arrays.set(kind,array("member",["end_i","end_j"].map((location,i)=>
+    reading(location,kind,"ab",i ? 958 : -958,"N",{location,component:"axial_force",basis:"computed",
+      coordinate_system:"element_local",sign_convention:"end action"}))));
+  const {host}=testHost({...data,arrays});
+  function display(station:string,value:string) {
+    const reading={kind,quantity:"Axial force",value,station,component:"axial_force",frame:"element_local"};
+    return <Viewport host={host} revision={4} previews={[identity]} selected={key}
+      locate={{key,source:identity,basis,reading}} onSelect={()=>{}}/>;
+  }
+  const ui=render(display("end_j","958.000 N"));
+  await screen.findByText("Axial force · load_case:tip-load");
+  const label=()=>labels("pipe ab");
+  await waitFor(()=>assert.equal(label().style.visibility,"visible"));
+  assert.equal(screen.getByLabelText("Table reading").textContent,"958.000 N");
+  assert.equal(label().textContent,"pipe ab · End j958.000 N");
+  const atJ=label().style.transform;
+  assert.ok(screen.getByText("|-958 N|"));
+  ui.rerender(display("end_i","-958.000 N"));
+  assert.equal(label().textContent,"pipe ab · End i-958.000 N");
+  assert.notEqual(label().style.transform,atJ);
+  assert.ok(screen.getByText("|-958 N|"));
+  change("Colour by","global_nodal_displacement_y");
+  assert.equal(screen.queryByLabelText("Table reading"),null);
+  assert.equal(label().textContent,"pipe ab");
 });
 
 test("a result goes to the original case and support after a move or deletion, with the draft paused",async()=>{
