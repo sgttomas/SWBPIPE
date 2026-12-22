@@ -1,49 +1,54 @@
-import type { ReactNode } from "react";
-import type { EntityKey } from "../selectionState";
+import type { SelectionKey } from "@swbpipe/app";
 
-export type TableCell = Readonly<{ value: string; unit: string; readonly?: boolean; enumSource?: string; unavailable?: string; sortValue?: number; showUnit?: boolean; sortBasis?: string; convertible?: boolean; readout?: ReactNode }>;
-export type TableRow = Readonly<{ key: EntityKey; label: string; searchText?: string; cells: Readonly<Record<string, TableCell>> }>;
-export type TableColumn = Readonly<{ key: string; label: string; unit: string; kind?: "text" | "quantity"; options?: readonly string[]; projectedSort?: boolean; minWidth?: number; validate?: (text: string) => string | undefined; equivalent?: (before: string, after: string) => boolean; compare?: (a: string, b: string) => number }>;
-export type CellAddress = Readonly<{ rowKey: EntityKey; columnKey: string }>;
-export type CapturedCell = CellAddress & Readonly<{
-  token: number;
-  before: string;
-  unit: string;
-  generation: string;
-  row: TableRow;
+export type Source = Readonly<{
+  origin: {kind: string; file?: string; record?: string; field?: string; proposal?: string; version?: string};
+  author: string;
+  pending: boolean;
+  note?: string;
+  confirmation?: {by: string; change: string};
 }>;
-export type TableEdit = Readonly<{ captured: CapturedCell; initialSelection: "all" | "end"; text: string; pending: boolean; error?: string }>;
-export type TableSort = Readonly<{ columnKey: string; direction: "ascending" | "descending" }> | null;
+export type Quantity = Readonly<{value: number; unit: string}>;
+export type Datum = Quantity | string | boolean | readonly string[];
+export type Cell = Readonly<{entered?: {source: Source; value: Datum}; offered?: Datum}>;
+export type Attribute = Readonly<{
+  id: string; kind: string; key: string; bytes: readonly number[]; file: string; source_record: string;
+}>;
+export type TableRow = SelectionKey & Readonly<{
+  source: Source;
+  fields: Readonly<Record<string, Cell>>;
+  kept?: readonly Attribute[];
+}>;
 
-export function sameCell(a: CellAddress | null, b: CellAddress | null): boolean {
-  return Boolean(a && b && a.rowKey === b.rowKey && a.columnKey === b.columnKey);
+export function sameRecord(a: SelectionKey, b?: SelectionKey) {
+  return a.kind === b?.kind && a.id === b.id;
 }
 
-export function coordinateError(text: string): string | undefined {
-  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text.trim()) && Number.isFinite(Number(text))
-    ? undefined : "Enter a finite number in the entered unit.";
+export function label(key: string) {
+  const words = key.replaceAll("_", " ").replace(/\b[xyz]\b/g, letter => letter.toUpperCase());
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function capturedCellIsCurrent(captured: CapturedCell, rows: readonly TableRow[], generation: string): boolean {
-  const cell = rows.find((row) => row.key === captured.rowKey)?.cells[captured.columnKey];
-  return captured.generation === generation && cell?.value === captured.before && cell.unit === captured.unit;
+export function rowName(row: TableRow) {
+  const name = row.fields.name?.entered?.value;
+  const number = row.fields.number?.entered?.value;
+  const parts = [number, name].filter((part): part is string => typeof part === "string" && !!part.trim());
+  return [...new Set(parts)].join(" · ") || row.id;
 }
 
-/** Navigation is a projection; it never mutates the supplied file or view order. */
-export function adjacentCell(
-  address: CellAddress, rows: readonly TableRow[], columns: readonly TableColumn[],
-  key: string, backwards = false
-): CellAddress {
-  let row = rows.findIndex((item) => item.key === address.rowKey);
-  let column = columns.findIndex((item) => item.key === address.columnKey);
-  if (row < 0 || column < 0 || !rows.length || !columns.length) return address;
-  if (key === "Tab") {
-    const next = Math.max(0, Math.min(rows.length * columns.length - 1, row * columns.length + column + (backwards ? -1 : 1)));
-    row = Math.floor(next / columns.length); column = next % columns.length;
-  } else if (key === "Enter") row = Math.min(rows.length - 1, Math.max(0, row + (backwards ? -1 : 1)));
-  else if (key === "ArrowDown") row = Math.min(rows.length - 1, row + 1);
-  else if (key === "ArrowUp") row = Math.max(0, row - 1);
-  else if (key === "ArrowLeft") column = Math.max(0, column - 1);
-  else if (key === "ArrowRight") column = Math.min(columns.length - 1, column + 1);
-  return { rowKey: rows[row].key, columnKey: columns[column].key };
+export function sourceText(source: Source) {
+  const {origin, author, confirmation} = source;
+  const text = origin.kind === "entered_by_assistant" ? "Entered" : label(origin.kind);
+  return [text, author, origin.proposal, origin.file, origin.version, origin.record, origin.field,
+    confirmation && "Confirmed by " + confirmation.by, source.note].filter(Boolean).join(" · ");
 }
+
+export function isLoad(kind: string) {
+  return kind.endsWith("_load") || kind === "imposed_motion";
+}
+
+const plurals = new Map([
+  ["case", "Load cases"], ["joint_axes", "Joint axes"], ["operating_values", "Operating values"],
+  ["test_values", "Test values"], ["material_basis", "Material bases"], ["branch", "Branches"],
+  ["rule_pack_ref", "Rule pack references"], ["tee", "Tees"], ["pipe", "Straight pipes"],
+]);
+export const groupName = (kind: string) => plurals.get(kind) ?? label(kind) + "s";

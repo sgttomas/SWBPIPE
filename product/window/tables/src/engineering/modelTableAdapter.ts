@@ -1,187 +1,147 @@
-import { coordinateError, type TableColumn } from "./tableState";
-import { enteredPoissonRatio } from "../../pressure-authoring/exactMaterialEntry";
-import { DERIVED_SHEAR_COLUMN_TITLE, POISSON_COLUMN_TITLE, POISSON_RATIO_REFUSAL } from "../../../services/exactModelWords";
-import type { EditorOperationIntent, EditorOperationObjectType, EntityRef, PreviewModel } from "../../../types";
+import type { SelectionKey } from "@swbpipe/app";
+import type { Datum, TableRow } from "./tableState.js";
+import { isQuantity } from "./quantitySortProjection.js";
 
-export type GridColumn = {
-  key: string;
-  label: string;
-  fieldPath: string;
-  objectType: EditorOperationObjectType;
-  changeKind: EditorOperationIntent["change"]["change_kind"];
-  dimension: string;
-  sourceNote: string;
-  unit: (row: GridRow) => string;
-  value: (row: GridRow) => string;
-  unitEditable?: boolean;
-  quantity?: boolean;
-  readonly?: boolean;
-  options?: readonly string[];
-  /** The text an option shows, when it differs from its value (an empty value's label). */
-  optionLabel?: (option: string) => string;
-  /** why the column's default gives an empty cell no unit,
-   * either the absent project key or a notice; the grid's refusal names it. */
-  emptyUnit?: { missingKey: string | null; notice: string | null };
-  /** A column whose cell edits one member of a structured record: it forms the operation's before and after
-   * itself (unit none, dimensionless), as an exact-route material's Poisson's ratio does through the material's
-   * constitutive properties (cleanup C1). */
-  structured?: (row: GridRow, value: string) => { before: string; after: string };
-  /** The refusal of an entered value before anything is queued (the ruled sentence), or null where it may be queued. */
-  refuse?: (value: string) => string | null;
-};
+type Operation =
+  | {action: "modify"; records: Record<string, readonly string[]>}
+  | {action: "enter"; record: string; fields: readonly string[]}
+  | {action: "setting" | "display_unit" | "assign_section" | "confirm"};
 
-export type GridRow = {
-  id: string;
-  label: string;
-  type: EntityRef["type"];
-  searchText: string;
-  raw: unknown;
-};
+export type Route = {command: string; action: Operation["action"]};
+type Offers = ReadonlyMap<string, {operation?: object}>;
+const settings = ["up", "gravity", "near_node_distance", "short_element_length",
+  "shear_model", "pressure_treatment", "moment_reference"];
 
-export function buildGridOperationIntent({
-  column,
-  model,
-  row,
-  sequence,
-  value,
-  interaction = "review"
-}: {
-  column: GridColumn;
-  model: PreviewModel;
-  row: GridRow;
-  sequence: number;
-  value: string;
-  interaction?: "review" | "cell";
-}): EditorOperationIntent {
-  const operationToken = `${safeToken(row.id)}-${safeToken(column.fieldPath)}-${sequence.toString().padStart(2, "0")}`;
-  const unit = column.unit(row);
-  // Model document 0.9.0 §11: `assign_condition_set` carries `{"condition_set_ref": id}` or
-  // `not_present` on both sides (a one-string-member object, so its JSON text is canonical).
-  const conditionSet = column.changeKind === "assign_condition_set";
-  const current = column.value(row);
-  const after = conditionSet
-    ? (value.trim() ? JSON.stringify({ condition_set_ref: value.trim() }) : "not_present")
-    : column.dimension === "dimensionless"
-      ? value.trim() || "TBD"
-      : JSON.stringify({ value: parseQuantityPayloadValue(value), unit });
-  const formed = column.structured?.(row, value);
-  const before = formed ? formed.before : conditionSet ? (current ? JSON.stringify({ condition_set_ref: current }) : "not_present") : current;
-
-  return {
-    operation_id: `op:grid-intent-${operationToken}`,
-    operation_kind: "modify",
-    operation_status: "proposed",
-    author_type: "user",
-    source: {
-      source_ref: `grid:${model.project.id}:${row.id}`,
-      source_channel: "local_desktop_preview",
-      source_role: "gui_editor"
-    },
-    target: {
-      object_type: column.objectType,
-      ref: row.id
-    },
-    change: {
-      change_id: `change:grid:${operationToken}`,
-      change_kind: column.changeKind,
-      field_label: column.label,
-      field_path: column.fieldPath,
-      before,
-      after: formed ? formed.after : after,
-      unit: formed ? "none" : unit,
-      dimension: formed ? "dimensionless" : column.dimension,
-      source_note: `${interaction === "cell" ? "layout_table_cell" : "layout_grid_bulk_tabular"}; ${column.sourceNote}`
-    },
-    validation: {
-      schema_validation: "not_run",
-      constraint_validation: "not_run",
-      unit_validation:
-        column.dimension === "dimensionless" ? "not_required_dimensionless" : (column.objectType === "Material" || column.objectType === "Section") ? "not_run" : "model_metadata_unit_dimension_declared",
-      diff_preview_status: "not_generated",
-      application_status: "not_applied"
-    },
-    audit_boundary: {
-      mutation_route: "structured_operations_only",
-      direct_model_mutation_allowed: false,
-      requires_user_acceptance: true,
-      mutates_accepted_model_state: false
-    },
-    professional_boundary: {
-      human_review_required: true,
-      software_makes_compliance_claim: false,
-      software_makes_certification_claim: false,
-      software_makes_sealing_claim: false,
-      software_makes_approval_claim: false,
-      software_makes_authentication_claim: false
-    },
-    rationale: interaction === "cell" ? "layout_table_cell_apply" : "layout_grid_bulk_tabular_review_change"
-  };
+function fieldsFor(kind: string, operation: Operation) {
+  switch (operation.action) {
+    case "enter": return operation.record === kind ? operation.fields : [];
+    case "modify": return operation.records[kind] ?? [];
+    case "assign_section": return kind === "pipe" ? ["section"] : [];
+    case "display_unit": return kind === "project" ? [...display.keys()] : [];
+    case "setting": return kind === "project" ? settings : kind === "case" ? ["pressure_elongation"] : [];
+    default: return [];
+  }
 }
 
-function parseQuantityPayloadValue(raw: string): number | string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "TBD";
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : trimmed;
+export function routes(offered: Offers, kind: string) {
+  const fields = new Map<string, Route>();
+  let confirm: string | undefined;
+  for (const [command, info] of offered) {
+    const operation = info.operation as Operation | undefined;
+    if (!operation) continue;
+    if (operation.action === "confirm") confirm = command;
+    for (const field of fieldsFor(kind,operation)) {
+      if (field === "kept" || field === "source" || field === "id") continue;
+      // Why: A single-field edit can also match a narrower rename command.
+      const prior = fields.get(field);
+      if (!prior || operation.action === "modify") fields.set(field, {action:operation.action, command});
+    }
+  }
+  return {fields, confirm};
 }
 
-function safeToken(value: string): string {
-  return value.replace(/[^a-zA-Z0-9:_-]+/g, "-").replace(/^-+|-+$/g, "") || "entity";
+const length = ["mm","m","in","ft"];
+const pressure = ["Pa","kPa","MPa","GPa","bar","psi","ksi"];
+const temperature = ["C","K","degC","degF","degR"];
+const force = ["N","kN","lbf"];
+const moment = ["N*m","kN*m","lbf*in","lbf*ft"];
+const perLength = ["N/m","N/mm","kN/m","kN/mm","lbf/ft","lbf/in"];
+const angle = ["deg","rad"];
+export const display = new Map([
+  ["display_length",length], ["display_pressure",pressure], ["display_stress",pressure],
+  ["display_temperature",temperature], ["display_force",force], ["display_moment",moment], ["display_angle",angle],
+]);
+
+const quantities = new Map<string, string[]>();
+function register(units: string[], fields: string) {
+  for (const field of fields.split(" ")) quantities.set(field, units);
+}
+register(length, "near_node_distance short_element_length coating_thickness corrosion_allowance distance end gap header_size");
+register(length, "insulation_thickness lining_thickness movement_limit outlet_outside_diameter outlet_wall_thickness");
+register(length, "outside_diameter radius reference_extension rigid_body_length run_size start translation_scale travel wall_thickness");
+register(length, "end_a_size end_b_size x y z");
+register([...length,"1"], "mill_tolerance");
+register(["kg/m^3","lb/in^3"], "coating_density contents_density density insulation_density lining_density");
+register(pressure, "pressure uniform_pressure elastic_modulus shear_modulus");
+register(temperature, "datum_temperature installation_temperature installed_reference_temperature temperature interval");
+register(["1/K","1/degC","1/degF"], "expansion_coefficient");
+register(angle, "angle connection_angle rotation_scale");
+register(["m/s^2"], "gravity");
+register(force, "cold_load constant_load hot_load installed_load reference_load");
+register([...force,"kg","lb"], "component_weight");
+register(perLength, "added_weight linear_stiffness snubber_stiffness spring_stiffness stiffness");
+register([...perLength,"kg/m","lb/ft"], "entered_weight");
+register(["N*m/rad"], "rotational_stiffness");
+register(["in^2","m^2","mm^2"], "area effective_area reinforcement_area");
+register(["in^4","m^4","mm^4"], "second_moment_y second_moment_z torsion_constant");
+register(["in^3","m^3","mm^3"], "modulus_y modulus_z");
+register(["1"], "end_fraction flexibility_factor flexibility_in_plane flexibility_out_of_plane friction_coefficient");
+register(["1"], "in_plane out_of_plane poisson_ratio shape_factor start_fraction stiffness_scale xx xy xz yx yy yz zx zy zz");
+
+function quantityUnits(kind: string, field: string) {
+  if (kind === "distributed_load" && /^[xyz]$/.test(field)) return perLength;
+  if (/^(centre_of_gravity|eccentric_offset|eccentricity|end_[ij]_offset|movement|offset(_[ij])?|reference_translation)_[xyz]$/.test(field)) return length;
+  if (/^(reference_rotation|rotation)_[xyz]$/.test(field)) return angle;
+  if (/^(direction|local_y|g)_[xyz]$/.test(field)) return ["1"];
+  if (/^acceleration_[xyz]$/.test(field)) return ["m/s^2"];
+  if (/^force_[xyz]$/.test(field)) return force;
+  if (/^moment_[xyz]$|^work_[rt][xyz]_[rt][xyz]$/.test(field)) return moment;
+  return quantities.get(field);
 }
 
+const switches = new Set(["exposed_to_wind","hydrostatic","includes_pressure_dependent_tangent",
+  "use_added_weight","use_pipe_section","use_wind_exposure","pressure_elongation"]);
+const lists = new Set(["elements","parts","restraints","rods","spans","tags"]);
 
-/** Entered-coordinate grammar belongs to this adapter, not the interaction core. */
-export function nodeCoordinateColumns(unit: string): TableColumn[] {
-  return ["x", "y", "z"].map((key) => ({ key, kind: "quantity", label: key.toUpperCase(), unit: unit || "unit missing",
-    validate: (text) => unit.trim() ? coordinateError(text) : "The model has no declared length unit. Direct coordinate Apply is unavailable.",
-    equivalent: (before, after) => Number(before) === Number(after),
-    compare: (a, b) => Number(a) - Number(b)
-  }));
+export function fieldType(row: TableRow, field: string) {
+  const cell = row.fields[field];
+  const value = cell?.entered?.value ?? cell?.offered;
+  const units = quantityUnits(row.kind,field) ?? (isQuantity(value) ? [value.unit] : undefined);
+  if (units) return {type:"quantity", units} as const;
+  if (typeof value === "boolean" || switches.has(field)) return {type:"switch"} as const;
+  if (Array.isArray(value) || lists.has(field)) return {type:"list"} as const;
+  return {type:"text"} as const;
 }
 
-/** Text is dimensionless; only the replacement is normalized by the engine. */
-export function nodeTableColumns(unit: string, review = false): TableColumn[] {
-  const textColumn = (key: string, label: string): TableColumn => ({ key, label, unit: "", kind: "text",
-    validate: review ? undefined : (text) => text.trim() ? undefined : "Enter text or explicitly enter TBD.",
-    equivalent: review ? undefined : (before, after) => before === after.trim()
-  });
-  return [textColumn("label", "Label"), ...nodeCoordinateColumns(unit).map((column) => review
-    ? { ...column, validate: undefined, equivalent: undefined } : column), textColumn("provenance", "Provenance")];
+export function decimal(input: string) {
+  const match = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.exec(input.trim());
+  const value = Number(input);
+  if (!match || !Number.isFinite(value) || (value === 0 && /[1-9]/.test(match[2]))) {
+    throw Error("Enter a finite number in the selected unit.");
+  }
+  // Why: Send the original digits and signed zero through native validation.
+  const digits = match[2].replace(/^0+(?=\d)/,"").replace(/^\./,"0.").replace(/\.$/,"");
+  return (match[1] === "-" ? "-" : "") + digits + (match[3] ?? "");
 }
 
-/** Materials edit existing quantities in their actual sibling unit. On an exact-route document (`exact`) the
- * grid asks for E and Poisson's ratio and shows G as derived, read only (cleanup C1). */
-export function materialTableColumns(review = false, exact = false): TableColumn[] {
-  const text = (key: string, label: string): TableColumn => ({ key, label, unit: "", kind: "text",
-    validate: review ? undefined : (value) => value.trim() ? undefined : "Enter text or explicitly enter TBD.",
-    equivalent: review ? undefined : (before, after) => before === after.trim()
-  });
-  const quantity = (key: string): TableColumn => ({
-    key, label: key === "elastic" ? "Elastic" : key === "shear" ? "Shear" : "Thermal", unit: "per-row entered unit", kind: "quantity",
-    projectedSort: true, minWidth: 180,
-    validate: review ? undefined : (value) => coordinateError(value) ?? (key !== "thermal" && Number(value) <= 0 ? "Enter a finite number greater than zero in the entered unit." : undefined),
-    equivalent: review ? undefined : (before, after) => Number(before) === Number(after)
-  });
-  if (!exact) return [text("label", "Label"), ...["elastic", "shear", "thermal"].map(quantity), text("provenance", "Provenance")];
-  const poisson: TableColumn = { key: "poisson", label: POISSON_COLUMN_TITLE, unit: "1", kind: "text", minWidth: 120,
-    validate: review ? undefined : (value) => enteredPoissonRatio(value) === null ? POISSON_RATIO_REFUSAL : undefined,
-    equivalent: review ? undefined : (before, after) => Number(before) === Number(after)
-  };
-  const derived: TableColumn = { key: "shear-derived", label: DERIVED_SHEAR_COLUMN_TITLE, unit: "per-row entered unit", kind: "text", minWidth: 180 };
-  return [text("label", "Label"), quantity("elastic"), poisson, derived, quantity("thermal"), text("provenance", "Provenance")];
+function entered(row: TableRow, field: string, text: string, unit: string) {
+  const spec = fieldType(row,field);
+  switch (spec.type) {
+    case "quantity":
+      if (!spec.units.includes(unit)) throw Error("Choose a unit.");
+      return '{"value":' + decimal(text) + ',"unit":' + JSON.stringify(unit) + "}";
+    case "switch":
+      if (text !== "true" && text !== "false") throw Error("Choose Yes or No.");
+      return text;
+    case "list": return JSON.stringify(text ? text.split("\n") : []);
+    case "text": return JSON.stringify(text);
+  }
 }
 
-/** Section geometry stays engine-validated, including coupled OD/wall constraints. */
-export function sectionTableColumns(review = false): TableColumn[] {
-  const text = (key: string, label: string): TableColumn => ({ key, label, unit: "", kind: "text",
-    validate: review ? undefined : (value) => value.trim() ? undefined : "Enter text or explicitly enter TBD.",
-    equivalent: review ? undefined : (before, after) => before === after.trim()
-  });
-  return [text("name", "Name"), { ...text("type", "Type"), options: ["pipe"],
-    validate: (value) => value.trim() === "pipe" ? undefined : "Choose or enter pipe." },
-    ...["outside", "wall"].map((key): TableColumn => ({ key, label: key === "outside" ? "Outside dia." : "Wall",
-      unit: "per-row entered unit", kind: "quantity", projectedSort: true, minWidth: 180,
-      validate: review ? undefined : coordinateError,
-      equivalent: review ? undefined : (before, after) => Number(before) === Number(after)
-    })), text("provenance", "Provenance")];
+export function fieldEdit(row: TableRow, field: string, route: Route, text: string, unit: string) {
+  const target = row.id;
+  if (route.action === "assign_section") return JSON.stringify({target,section:text});
+  const record = route.action === "modify" ? row.kind : undefined;
+  const prefix = JSON.stringify({target,record}).slice(0,-1);
+  return prefix + ',"values":{' + JSON.stringify(field) + ":" + entered(row,field,text,unit) + "}}";
+}
+
+export function initialText(value?: Datum) {
+  if (value === undefined) return "";
+  if (isQuantity(value)) return Object.is(value.value,-0) ? "-0" : String(value.value);
+  return Array.isArray(value) ? value.join("\n") : String(value);
+}
+
+export function keyOf({kind,id}: SelectionKey) {
+  return {kind,id};
 }

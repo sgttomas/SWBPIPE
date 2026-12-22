@@ -1,229 +1,60 @@
-/* Model tree and property inspector: component-scoped presentation on the shared
-   tokens (tokens.css). Layout primitives, row geometry and the shell stay in styles.css. */
-
-/* A row's context follows its ID on the same single line; the global row style
-   truncates that line, so the ID stays readable and the context gives way. */
-.tree-row .tree-row-context {
-  color: var(--ui-muted);
+.model-browser .record-inspector {
+  overflow: auto;
+  flex: 1.7;
+  min-height: 140px;
+  border-top: 1px solid var(--border-strong);
+  padding-inline-end: var(--space-1);
 }
-
-.tree-group-row .tree-group-count {
-  margin-left: var(--space-3);
-  padding: 0 var(--space-3);
-  border: var(--border-width-hairline) solid var(--ui-divider);
-  border-radius: 9px;
-  color: var(--ui-muted);
-  font-size: var(--type-size-caption);
-  font-weight: var(--type-weight-regular);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--type-lineHeight-caption);
-}
-
-/* The keyboard's current row (the tree's active descendant), group or entity, while
-   the tree has keyboard focus. The inset outline keeps the fixed row geometry and is
-   distinct from the selection's fill and accent edge. */
-.model-tree [role="tree"]:focus-visible .tree-row.focused {
-  outline: var(--border-width-focusRing) solid var(--ui-focus);
-  outline-offset: calc(-1 * var(--border-width-focusRing));
-}
-
-/* Overview: the selected entity's identity, connections, size and material,
-   compact and aligned above the editing sections. */
-.inspector .inspector-overview {
+.model-browser .record-overview, .model-browser .record-attributes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
-  margin: 0 0 var(--space-6);
-  padding: var(--space-4) 0 var(--space-5);
-  border-bottom: var(--border-width-hairline) solid var(--ui-divider);
-  overflow: visible;
+  padding-block: var(--space-4);
 }
-
-.inspector .inspector-overview div {
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--space-4);
+.model-browser .record-attributes pre {
+  margin: var(--space-1) 0;
+  white-space: break-spaces;
+  background: var(--surface-sunken);
+  padding: var(--space-3);
+  font: inherit;
+  user-select: text;
+}
+.model-browser .record-field {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.model-browser .record-pair {
+  display: grid;
   align-items: baseline;
-}
-
-.inspector .inspector-overview dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A resolved reference or a known enum: its readable name, then the exact stored
-   value on its own caption line. */
-.inspector .property-reference-name,
-.inspector .property-enum-label {
-  color: var(--ui-text);
-}
-
-.inspector .property-reference-id,
-.inspector .property-enum-value {
-  display: block;
-  color: var(--ui-muted);
-  font-size: var(--type-size-caption);
-  line-height: var(--type-lineHeight-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.inspector .property-reference-missing {
-  color: var(--ui-warning-text);
-  font-size: var(--type-size-caption);
-  line-height: var(--type-lineHeight-caption);
-}
-
-/* A resolved reference that selects its entity: the name reads as a link and the exact
-   id stays beneath it. The shell's density rule keeps the control's minimum height and
-   its focus-visible outline stays in force. */
-.inspector .property-reference-link {
-  /* A column flex box takes its first line's baseline, so the row label aligns with the name. */
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  max-width: 100%;
-  padding: 0 var(--space-1);
-  margin-inline-start: calc(-1 * var(--space-1));
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font-size: inherit;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-content: center;
   text-align: start;
-  cursor: pointer;
-}
-
-.inspector .property-reference-link .property-reference-name {
-  color: var(--text-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.inspector .property-reference-link:hover {
-  background: var(--hover-wash);
-}
-
-.inspector .property-reference-link:hover .property-reference-name {
-  text-decoration-thickness: 2px;
-}
-
-/* The tree's note that a long list holds only the rows near the view. It wraps
-   across the controls' full width, under the count it qualifies. */
-.model-tree-controls .model-tree-window-note {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--ui-muted);
-  font-size: var(--type-size-caption);
-}
-
-/* A creation form a command opened (New section, material, support, component): its
-   name and a close control on one line, above the form. */
-.inspector .inspector-creation {
-  margin: 0 0 var(--space-5);
-  padding: 0 0 var(--space-4);
-  border-bottom: var(--border-width-hairline) solid var(--ui-divider);
-}
-
-.inspector .inspector-creation-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  padding: var(--space-2);
   gap: var(--space-3);
+  white-space: normal;
 }
-
-.inspector .inspector-creation-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--space-8);
-  min-height: var(--space-8);
-  padding: 0;
+.model-browser button.record-pair { border-color: transparent; }
+.model-browser button.record-pair:hover { border-color: var(--border-strong); }
+.model-browser .record-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: break-spaces;
 }
-
-/* The selected entity's actions: closed lines, then its Delete control at the foot. */
-.inspector .inspector-actions {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0 0 var(--space-4);
-}
-
-.inspector .inspector-actions[hidden] {
-  display: none;
-}
-
-.inspector .inspector-actions > details > summary,
-.inspector .inspector-details.inspector-line > summary {
-  overflow-wrap: anywhere;
-}
-
-/* A warning that applies to the selected entity stands on its closed line, in its own words. */
-.inspector .inspector-line-warning {
-  color: var(--ui-warning-text);
-  font-weight: var(--type-weight-regular);
-}
-
-p.inspector-line-warning {
+.model-browser button .record-value { color: var(--accent-text); }
+.model-browser .record-edit fieldset {
+  min-width: 0;
   margin: 0;
-}
-
-/* A closed line states its current value after its name. */
-.inspector .inspector-line-value {
-  color: var(--ui-muted);
-  font-weight: var(--type-weight-regular);
-}
-
-.inspector .inspector-delete {
+  border: 0;
   display: grid;
-  justify-items: start;
-  gap: var(--space-1);
-  margin-block-start: var(--space-3);
-  padding-block-start: var(--space-3);
-  border-top: var(--border-width-hairline) solid var(--ui-divider);
-}
-
-.inspector .inspector-delete > button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.inspector .inspector-delete-note {
-  margin: 0;
-  color: var(--ui-muted);
-  font-size: var(--type-size-caption);
-}
-
-/* A field's label and its control keep a gap (Shared section, and every labelled select). */
-.inspector .form-field > span + * {
-  margin-block-start: var(--space-1);
-}
-
-/* A setting's controls side by side keep a gap (Queue tolerance, Reset to default). */
-.inspector .inspector-line button + button {
-  margin-inline-start: var(--space-2);
-}
-
-/* The shear deformation choice: each option on its own line, the chosen one visibly chosen. */
-.inspector .model-settings-choices {
-  display: grid;
-  gap: var(--space-2);
-  margin-block: var(--space-2);
-}
-
-.inspector .model-settings-choices > label {
-  display: flex;
-  align-items: center;
   gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface-sunken);
 }
-
-.inspector .model-settings-choices > label:has(input:checked) > span {
-  font-weight: var(--type-weight-semibold);
-}
-
-/* The tree says when a filter hides the selected entity, with the one control to clear it. */
-.model-tree .model-tree-selection-filtered {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: var(--space-2) 0;
-  color: var(--ui-muted);
+.model-browser .record-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, auto);
+  gap: var(--space-2);
 }
