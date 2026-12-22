@@ -29,9 +29,7 @@ fn reads(source: &Source, row: &ResultItem) -> bool {
         && component.is_none_or(|c| row.metadata.as_ref().is_some_and(|m| m.component == c))
 }
 
-/// Applies `fault` to what `source` reads; `false` where it cannot apply (a
-/// reaction vector entry cannot repeat). A value fault on a fact with no row
-/// (an optional input) publishes one.
+// Why: A missing optional row can receive a value, but only an existing row can be repeated.
 pub(super) fn apply(
     source: &Source,
     fault: Fault,

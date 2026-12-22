@@ -1,7 +1,6 @@
-//! DEL-03-13 VER-013. Replay the damage separately from solving the intact
-//! documents. The library's unit tests select the historical dry route.
-//! This integration test also reaches the product route without changing
-//! a request to declare a pressure contract.
+//! Repeat the captured support-law faults on the original dry inputs.
+//! Unit tests select the historical dry route. This probe reaches the
+//! production route with the same inputs and no explicit pressure contract.
 use super::{
     faults, run_linear_static_preview_value_with_mode, support_law_probe as probe,
     PreviewSolverMode, ResultItem,
@@ -10,8 +9,7 @@ use faults::{Fault, FAULTS};
 use open_pipe_stress_result_export::support_law::{Fact, Law};
 use serde_json::{json, Value};
 
-// refusal_trials checks these copies against each archived input using the
-// archive's own encoding, including its spelling of floating-point values.
+// Why: The archive reader in refusal_trials checks input identity with the archive's float encoding.
 fn input(text: &str, case: Option<&str>) -> Value {
     let mut doc: Value = serde_json::from_str(text).unwrap();
     assert_eq!(doc["model"]["schema_version"], "0.8.0");
@@ -84,8 +82,7 @@ fn check_table(doc: &Value, support: &str, friction: bool) -> usize {
     let [call] = calls.as_slice() else {
         panic!("expected one case")
     };
-    // Why: The archived set must still be exercised if the gate stops
-    // reading a fact. Take only its location from the live gate.
+    // Why: Naming the facts independently detects a gate that stops reading one of them.
     let mut facts = vec![
         State,
         Displacement,
@@ -129,8 +126,7 @@ fn check_table(doc: &Value, support: &str, friction: bool) -> usize {
             count += 1;
         }
         for fault in FAULTS {
-            // Ground and row bound are optional. Only rows can be duplicated,
-            // and the bound is absent in both captures.
+            // Why: Ground and bound are optional. The bound is absent and the total is a vector entry, so neither repeats.
             if (fault == Fault::Absent && matches!(fact, Ground | RowBound))
                 || (fault == Fault::Twice && matches!(fact, RowBound | Total))
             {
