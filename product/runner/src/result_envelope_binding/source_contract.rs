@@ -6,6 +6,9 @@ pub(super) fn validate(
     invocation: &Value,
 ) -> Result<(), String> {
     export::semantic_contract::for_source(source)?;
+    if source["status"]["mechanics"] != "MECHANICS_SOLVED" {
+        return Err("SOURCE_NOT_SOLVED".into());
+    }
     if requested.is_empty() {
         return Err("REQUESTED_NUMERICAL_BASIS_UNAVAILABLE".into());
     }

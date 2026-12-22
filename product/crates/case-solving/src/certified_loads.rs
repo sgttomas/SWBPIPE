@@ -215,10 +215,7 @@ pub(super) fn attach_last(ledger: &mut LoadLedger, source: Summand) {
     attach(ledger, ledger.term_count() - 1, vec![source]);
 }
 
-/// The generator's mass operands of a section. W-16 slice c (DEL-05-01
-/// Design `exact-equivalent-static.md` §2): on the exact route the section's
-/// authored `Some(c_a)` (zero included) selects the D-5 basis the generator
-/// used (`self_weight::EXACT_MASS_METHOD`); the preview route keeps `None`.
+// Why: An absent allowance selects the mill-deducted wall for both metal and contents in the kernel.
 fn mass(section: &PipeSectionInput, exact: bool) -> MassPrimitive {
     MassPrimitive {
         outer_diameter: section.outside_diameter.value,

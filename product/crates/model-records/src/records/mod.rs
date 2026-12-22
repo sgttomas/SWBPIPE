@@ -447,6 +447,11 @@ pub struct ComponentModifierInput {
     pub sif_out_of_plane_user_value: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub flexibility_factor_user_value: Option<Quantity>,
+    /// A realized bend accepts either the single common factor above or both plane factors.
+    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
+    pub flexibility_in_plane: Option<Quantity>,
+    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
+    pub flexibility_out_of_plane: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub stiffness_scaling_user_value: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]

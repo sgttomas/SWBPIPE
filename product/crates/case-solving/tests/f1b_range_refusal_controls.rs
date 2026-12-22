@@ -144,6 +144,7 @@ fn spring_base_range_request() -> Value {
 /// moved spring base's formed load (no element load, no connector, bend,
 /// thermal, pressure or constant-effort support before it) is refused naming
 /// the non-nodal load term, and the whole document is blocked with no rows.
+#[cfg(swbpipe_replay)]
 #[test]
 fn range_refusal_names_a_non_nodal_load_term() {
     assert_family_refusal(&spring_base_range_request(), "case", "non_nodal_load_term");
@@ -263,6 +264,7 @@ fn range_failure_on_a_nonlinear_model_is_not_force_scaled() {
 /// before any force scaling, and the document is the blocked one with zero
 /// rows. The model is `skew_restraints_references.rs`'s (a line stop along
 /// (3, 4, 0) at the tip of a 4 m member) with its tip load of 1e-307 N.
+#[cfg(swbpipe_replay)]
 #[test]
 fn range_failure_on_a_skew_model_is_refused_without_force_scaling() {
     let qv = |value: f64, unit: &str| json!({"value": value, "unit": unit});

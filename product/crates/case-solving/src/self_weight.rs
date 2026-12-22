@@ -307,9 +307,11 @@ fn generate_operations(
     }
     let mut evidence = Vec::new();
     let mut loads = Vec::new();
-    // D-5 (DEL-05-03 Design §1): an exact-contract document's mass basis.
-    let exact = super::pressure_runtime::is_exact(model);
+    let exact_route = super::pressure_runtime::is_exact(model);
+    let dry = super::pressure_runtime::without_pressure(model);
     for pipe in &mut subset.pipe_segments {
+        // Why: An omitted allowance selects the mill section. Entered zero still selects nominal metal.
+        let exact = exact_route && (!dry || pipe.section.corrosion_allowance.is_some());
         let original = model
             .pipe_segments
             .iter()
@@ -859,15 +861,7 @@ fn component_primitive(
     (payload, e)
 }
 
-/// Same explicit density participation as legacy generation, with the named
-/// source-area successor. Only annulus_geometry owns the circular area algebra.
-///
-/// `exact` selects the D-5 basis of an exact-contract section (DEL-05-03
-/// Design §1; `EXACT_MASS_METHOD`): pipe metal on the nominal wall t and
-/// contents on the pressure bore D/2 - t_r, t_r = (t - c_m) - c_a in that
-/// binary64 order (`ExactSectionBases::reduced_wall`), the corrosion allowance
-/// c_a an explicit operand. Otherwise (`STABLE_MASS_METHOD`, the preview
-/// route, unchanged) both use the single wall t - c_m.
+// Why: The two-wall method requires an entered allowance. A single wall carries both metal and contents otherwise.
 pub(crate) fn stable_mass_per_length(pipe: &super::PreviewPipe, exact: bool, d: &mut Vec<Diagnostic>) -> Option<f64> {
     use crate::annulus_geometry::{
         source_bore_area_m2, source_insulation_area_m2, source_wall_area_m2, SourceAreaError,
@@ -977,13 +971,10 @@ pub(crate) fn stable_mass_per_length(pipe: &super::PreviewPipe, exact: bool, d: 
     }
 }
 
-/// W-16 slice c (DEL-05-01 Design `exact-equivalent-static.md` §2): the
-/// exact route's seismic generation mass, the same D-5 function exact
-/// self-weight uses (`EXACT_MASS_METHOD`). A refusal returns its first
-/// message; the generator reports it under its own equivalent-static code.
+// Why: Seismic loads use the member’s self-weight basis and report their own diagnostics.
 pub(crate) fn exact_generation_mass_per_length(pipe: &super::PreviewPipe) -> Result<f64, String> {
     let mut d = Vec::new();
-    stable_mass_per_length(pipe, true, &mut d)
+    stable_mass_per_length(pipe, pipe.section.corrosion_allowance.is_some(), &mut d)
         .ok_or_else(|| d.first().map_or_else(String::new, |finding| finding.message.clone()))
 }
 
@@ -1122,10 +1113,7 @@ fn retained_basis(
     let reference: Option<String> =
         serde_json::from_value(evidence.get("section_ref").cloned().ok_or_else(fail)?)
             .map_err(|_| fail())?;
-    // The generated record's mass basis: the preview method or, on an
-    // exact-contract section, D-5's (with the allowance as an input).
-    // (A generated record naming neither method fails below, where the
-    // preview method was always checked.)
+    // Why: Validate against the recorded method before comparing with the section currently entered.
     let exact = method == GENERATED_METHOD && evidence["mass_method"] == EXACT_MASS_METHOD;
     let inputs = evidence["mass_inputs"].as_object().ok_or_else(fail)?;
     if MASS_INPUT_KEYS.iter().any(|key| !inputs.contains_key(*key))
@@ -1563,9 +1551,13 @@ pub fn inspect_applied_self_weight(
                     }
                 }
                 let current_evidence = &generated.source_evidence[row];
-                // A document moved across the exact contract changes the mass
-                // method (D-5) even where the consumed quantities agree.
+                // Why: An imported mill-section load must reproduce the generated mass and primitive exactly.
+                let verify_mill_load = method == Some(GENERATED_METHOD)
+                    && current_evidence["mass_method"] == STABLE_MASS_METHOD
+                    && !crate::replaying();
                 status.state = if method == Some(LEGACY_METHOD)
+                    || (verify_mill_load && (current_evidence["mass_kg_per_m"] != evidence["mass_kg_per_m"]
+                        || current_evidence["generated_payload"] != old_payload))
                     || current_evidence["normalized_dependencies"] != old_dependencies
                     || current_evidence["mass_method"] != evidence["mass_method"]
                 {
@@ -1643,9 +1635,43 @@ fn old_dependencies_mass(evidence: &Value, case_id: &str) -> Option<f64> {
     };
     compute_pipe_mass_per_length(&pipe, case_id, &mut Vec::new())
 }
+
+pub(super) fn disclose_bore(
+    case: &str,
+    pipe: &super::PreviewPipe,
+    load: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if pipe.section.corrosion_allowance.is_some() || crate::replaying() {
+        return;
+    }
+    let section = pipe.section_ref.as_deref().unwrap_or(&pipe.id);
+    let mut refs = vec![case.into(), pipe.id.clone(), "corrosion_allowance".into()];
+    if let Some(reference) = &pipe.section_ref {
+        refs.push(reference.clone());
+    }
+    diagnostics.push(super::diag(
+        &format!("diagnostic:mass-bore:{load}:{}:{case}:{}", case.len(), pipe.id),
+        "MASS_MILL_SECTION",
+        "warning",
+        format!("Case {case}, member {}, section {section} has no corrosion allowance. The {load} load uses the supplied wall less any entered mill tolerance for both metal and contents bore. Corrosion-reduced stresses are unavailable. Entering an allowance, including zero, can change the mass and response.", pipe.id),
+        refs,
+    ));
+}
+
 pub fn validate_applied_self_weight(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
     for status in inspect_applied_self_weight(model, None) {
         diagnostics.extend(status.diagnostics);
+        if status.state != AppliedSelfWeightState::Fresh || crate::replaying() {
+            continue;
+        }
+        let Some(load) = model.load_cases.iter().find(|c| c.id == status.case_id)
+            .and_then(|case| case.primitive_loads.get(status.primitive_index)) else { continue };
+        if let super::LoadTargetInput::Element { pipe } = &load.target {
+            if let Some(member) = model.pipe_segments.iter().find(|p| &p.id == pipe) {
+                disclose_bore(&status.case_id, member, "self-weight", diagnostics);
+            }
+        }
     }
 }
 

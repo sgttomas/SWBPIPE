@@ -363,6 +363,7 @@ fn support_and_tip(r: &Value) -> bool {
 /// Every reference case on its route, in both modes. EX publishes the
 /// generation record; PF has no exact evidence. Prints the worst errors per
 /// route and the PF/EX seismic difference.
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_reference_case_matches_its_closed_form_on_its_route() {
     let (mut worst_pf, mut worst_ex) = (0.0f64, 0.0f64);
@@ -405,6 +406,7 @@ fn every_reference_case_matches_its_closed_form_on_its_route() {
 /// support force difference is -(mu_EX - mu_PF) k_g g L. Wind does not depend
 /// on mass, so the generated loads (hence the statically determinate support
 /// actions) are equal on PF and EX.
+#[cfg(swbpipe_replay)]
 #[test]
 fn route_specific_seismic_mass_and_equal_wind_loads() {
     let ex_wire = reference_request(&case_ref("W16C-SEISMIC-EX-EB")).1;
@@ -580,6 +582,7 @@ fn replaced_spans_are_skipped_by_seismic_and_refused_for_wind() {
 // ------------------------------------------------------------------ inputs
 /// Shared sections: two members A - M - B bound to one shared section
 /// generate per member; the support and tip match the one-pipe reference.
+#[cfg(swbpipe_replay)]
 #[test]
 fn shared_sections_generate_per_member() {
     for (route, id) in [(Route::Exact, "W16C-SEISMIC-EX-EB"), (Route::Preview, "W16C-SEISMIC-PF")] {
@@ -607,6 +610,7 @@ fn shared_sections_generate_per_member() {
 
 /// Non-SI inputs normalize before generation: the section in mm and in,
 /// densities in lb/in^3, the wind pressure in kPa.
+#[cfg(swbpipe_replay)]
 #[test]
 fn non_si_inputs_match_the_si_references() {
     const LB_PER_IN3: f64 = 0.45359237 / (0.0254 * 0.0254 * 0.0254);
@@ -641,6 +645,7 @@ fn non_si_inputs_match_the_si_references() {
 
 /// Authored and generated loads in one case superpose: an authored uniform
 /// load w along +Y adds -wL to the support force of the seismic reference.
+#[cfg(swbpipe_replay)]
 #[test]
 fn authored_and_generated_loads_mix() {
     let w = 125.0;
@@ -670,6 +675,7 @@ fn authored_and_generated_loads_mix() {
 /// authored (its re-formation is its authored intensity) and superposes; an
 /// exact collision between an authored and a generated id is refused on both
 /// routes.
+#[cfg(swbpipe_replay)]
 #[test]
 fn certified_source_controls() {
     // Nonzero allowance: the oracle case passes its integrity checks (above);
@@ -993,6 +999,7 @@ fn load_state_generated_identity_collisions_are_refused() {
 /// another case generates, is refused by
 /// EQUIVALENT_STATIC_GENERATED_ID_COLLISION before assembly, in both modes,
 /// naming both cases. Before this rule each of these documents solved.
+#[cfg(swbpipe_replay)]
 #[test]
 fn generated_identities_are_refused_document_wide() {
     const OTHER: &str = "case:other";

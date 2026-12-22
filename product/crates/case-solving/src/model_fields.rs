@@ -197,13 +197,15 @@ const GEOMETRY_QUANTITIES: [&str; 12] = [
     "effective_area",
     "movement_limit",
 ];
-const MODIFIER_QUANTITIES: [&str; 13] = [
+const MODIFIER_QUANTITIES: [&str; 15] = [
     "sif_user_value",
     "branch_header_sif_user_value",
     "branch_branch_sif_user_value",
     "sif_in_plane_user_value",
     "sif_out_of_plane_user_value",
     "flexibility_factor_user_value",
+    "flexibility_in_plane",
+    "flexibility_out_of_plane",
     "stiffness_scaling_user_value",
     "linear_stiffness_user_value",
     "rotational_stiffness_user_value",
@@ -690,8 +692,18 @@ mod tests {
     #[test]
     fn nested_records_match_the_committed_schema_key_lists() {
         let schema = schema();
+        let public: Value = serde_json::from_str(include_str!("../../model-records/schemas/records.json")).unwrap();
+        let mut modifiers = def(&schema, "ComponentModifiers");
+        let mut quantities = refs(&schema["$defs"]["ComponentModifiers"], "Quantity");
+        for name in ["flexibility_in_plane", "flexibility_out_of_plane"] {
+            assert_eq!(public["records"]["bend"]["fields"][name], "dimensionless");
+            assert!(modifiers.insert(name.to_string()));
+            assert!(quantities.insert(name.to_string()));
+        }
         let d = &schema["$defs"];
         let fields = record_fields();
+        assert_eq!(set(fields.modifiers), modifiers, "component modifiers");
+        assert_eq!(set(&MODIFIER_QUANTITIES), quantities, "component modifier quantities");
         for (record, declared, name) in [
             ("node", fields.node, "Node"),
             ("pipe segment", fields.pipe, "PipeSegment"),
@@ -703,7 +715,6 @@ mod tests {
             ("nonlinear support", fields.nonlinear, "NonlinearSupport"),
             ("component", fields.component, "Component"),
             ("component geometry", fields.geometry, "ComponentGeometry"),
-            ("component modifiers", fields.modifiers, "ComponentModifiers"),
             ("mechanics interface", fields.mechanics_interface, "ComponentMechanicsInterface"),
             ("material", fields.material, "Material"),
             ("temperature point", fields.temperature_point, "MaterialTemperaturePoint"),
@@ -739,7 +750,6 @@ mod tests {
             ("hanger", &HANGER_QUANTITIES[..], "SpringHanger"),
             ("nonlinear support", &NONLINEAR_QUANTITIES[..], "NonlinearSupport"),
             ("component geometry", &GEOMETRY_QUANTITIES[..], "ComponentGeometry"),
-            ("component modifiers", &MODIFIER_QUANTITIES[..], "ComponentModifiers"),
             ("material", &MATERIAL_QUANTITIES[..], "Material"),
             ("temperature point", &POINT_QUANTITIES[..], "MaterialTemperaturePoint"),
             ("condition set", &CONDITION_SET_QUANTITIES[..], "ConditionSet"),

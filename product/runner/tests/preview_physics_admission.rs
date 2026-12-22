@@ -6,7 +6,12 @@ use open_pipe_stress_headless_runner::{
     RunnerOperation, RunnerRequest, TbdDecisions,
 };
 use open_pipe_stress_product_physics::PreviewSolverMode;
-use open_pipe_stress_result_export::{derivative, semantic_contract};
+use open_pipe_stress_result_export::semantic_contract;
+#[cfg(swbpipe_replay)]
+use open_pipe_stress_result_export::derivative;
+#[cfg(not(swbpipe_replay))]
+#[path = "../src/native_tests.rs"]
+mod native_tests;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -60,6 +65,7 @@ fn read(path: &str) -> Value {
     )
     .unwrap()
 }
+#[cfg(swbpipe_replay)]
 fn bases(model: &Value) -> Vec<Value> {
     model["load_cases"]
         .as_array()
@@ -69,6 +75,27 @@ fn bases(model: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn dry_solve_is_readable_without_fabricating_a_reduced_section() {
+    let model = read("fixtures/model_operations/precision_connected_ui_model.json");
+    let payload = json!({"model":model,"materials":[]});
+    for mode in MODES {
+        let output =
+            run_preview_model_value_with_mode(request(&model), payload.clone(), mode).unwrap();
+        let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
+        assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PRESSURE_ID);
+        native_tests::check(&model, &raw);
+        assert!(!validate_result_with_optional_envelope_payload(&output.runner_result, None)
+            .has_blocking_diagnostics());
+        assert!(output.result_envelope_document.is_none());
+        assert!(output.qualified_preview_evidence.is_none());
+        assert!(output.canonical_export_unavailability.as_deref().unwrap()
+            .contains("SOURCE_PHYSICS_NUMBER_INVALID"));
+    }
+}
+
+#[cfg(swbpipe_replay)]
 #[test]
 fn fresh_non_exact_solve_is_preview_physics_admitted_and_exportable() {
     let model = read("fixtures/model_operations/precision_connected_ui_model.json");
@@ -119,9 +146,7 @@ fn fresh_non_exact_solve_is_preview_physics_admitted_and_exportable() {
     }
 }
 
-/// B4/D1 (b): the former preview-route source-block requests (alone, and beside an
-/// element-load companion case) publish preview-physics-2 with no source-block receipt;
-/// a stored source-blocks-1 statement is refused by name.
+// Why: An element-load companion excludes retained-source recovery for the whole document.
 #[test]
 fn former_source_block_requests_publish_preview_physics_without_a_receipt() {
     for stem in ["n05", "n06", "multicase"] {
@@ -140,9 +165,43 @@ fn former_source_block_requests_publish_preview_physics_without_a_receipt() {
                         .unwrap();
                 let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
                 let label = format!("{stem}/{companion}/{mode:?}");
-                assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PREVIEW_PHYSICS_ID, "{label}");
-                assert!(raw.get("source_block_recovery").is_none(), "{label}");
-                assert_eq!(semantic_contract::standing_reason(&raw), None, "{label}");
+                #[cfg(swbpipe_replay)]
+                {
+                    assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PREVIEW_PHYSICS_ID, "{label}");
+                    assert!(raw.get("source_block_recovery").is_none(), "{label}");
+                    assert_eq!(semantic_contract::standing_reason(&raw), None, "{label}");
+                }
+                #[cfg(not(swbpipe_replay))]
+                {
+                    assert!(output.result_envelope_document.is_none());
+                    assert!(output.qualified_preview_evidence.is_none());
+                    if !companion {
+                        assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PRESSURE_SOURCE_ID, "{label}");
+                        let body = &raw["source_block_recovery"]["body"];
+                        let invocation = json!({"request":input,"solver_mode":mode.as_str()});
+                        assert_eq!(body["invocation"]["value"],
+                            open_pipe_stress_result_export::source_blocks::domain_hash("source_blocks_invocation_v1", &invocation).unwrap());
+                        let cases = input["model"]["load_cases"].as_array().unwrap();
+                        let receipts = body["cases"].as_array().unwrap();
+                        assert_eq!(receipts.len(), cases.len(), "{label}");
+                        for (case, receipt) in cases.iter().zip(receipts) {
+                            assert_eq!(receipt["basis_ref"]["ref_id"], case["id"], "{label}");
+                            assert_eq!(receipt["selected_method"], "retained_source_blocks_exact_v1", "{label}");
+                        }
+                        native_tests::check(&input["model"], &raw);
+                    } else {
+                        assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PRESSURE_ID, "{label}");
+                        assert!(raw.get("source_block_recovery").is_none(), "{label}");
+                        if stem == "n06" {
+                            assert_eq!(raw["results"], json!([]), "{label}");
+                            assert!(raw["diagnostics"].as_array().unwrap().iter().any(|d|
+                                d["code"] == "NUMERICAL_INTEGRITY_ASSEMBLY_UNRESOLVED" && d["severity"] == "blocking"));
+                            assert_eq!(output.canonical_export_unavailability.as_deref(), Some("SOURCE_NOT_SOLVED"));
+                        } else {
+                            native_tests::check(&input["model"], &raw);
+                        }
+                    }
+                }
                 let mut stored = raw.clone();
                 stored["producer"]["semantic_contract_id"] = json!(semantic_contract::RETIRED_SOURCE_BLOCKS_ID);
                 assert!(semantic_contract::for_source(&stored)
@@ -197,8 +256,6 @@ fn no_headless_path_binds_solver_rows_to_rules() {
     }
 }
 
-/// T0R A1: the unchanged invented demo keeps its realized user-stiffness joint
-/// and is refused before solving, as a sanitized preview-physics-2 blocked envelope.
 #[test]
 fn realized_joint_is_refused_as_a_sanitized_blocked_envelope() {
     let mut model = read("fixtures/product_preview/invented_preview_model.json");
@@ -212,14 +269,22 @@ fn realized_joint_is_refused_as_a_sanitized_blocked_envelope() {
             run_preview_model_value_with_mode(request(&model), payload.clone(), mode).unwrap();
         let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
         assert_eq!(raw["status"]["mechanics"], "MODEL_INCOMPLETE");
-        assert_eq!(
-            raw["producer"]["semantic_contract_id"],
-            semantic_contract::PREVIEW_PHYSICS_ID
-        );
-        assert_eq!(
-            raw["contract_evidence"],
-            json!({"preview_cases":[],"combination_gates":[]})
-        );
+        #[cfg(swbpipe_replay)]
+        {
+            assert_eq!(
+                raw["producer"]["semantic_contract_id"],
+                semantic_contract::PREVIEW_PHYSICS_ID
+            );
+            assert_eq!(
+                raw["contract_evidence"],
+                json!({"preview_cases":[],"combination_gates":[]})
+            );
+        }
+        #[cfg(not(swbpipe_replay))]
+        {
+            assert_eq!(raw["producer"]["semantic_contract_id"], semantic_contract::PRESSURE_ID);
+            assert_eq!(raw["contract_evidence"], json!({"pressure":[],"connector":[],"exact_cases":[]}));
+        }
         assert!(raw["diagnostics"]
             .as_array()
             .unwrap()

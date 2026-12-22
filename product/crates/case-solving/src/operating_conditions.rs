@@ -56,8 +56,11 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
         };
     }
     let mut diagnostics = Vec::new();
-    let exact = model.pressure_contract.is_some();
+    let exact = !crate::replaying() || model.pressure_contract.is_some();
     // The PF resolution (§1.5), read-only; the exact route's is S4's.
+    #[cfg(not(any(test, swbpipe_replay)))]
+    let planned: Option<resolution::ResolutionPlan> = None;
+    #[cfg(any(test, swbpipe_replay))]
     let planned = if exact {
         None
     } else {

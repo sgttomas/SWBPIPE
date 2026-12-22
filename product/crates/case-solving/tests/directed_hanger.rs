@@ -157,6 +157,7 @@ fn the_reference_is_the_frozen_bytes() {
 }
 
 /// Cases (a) to (d) on the pressure-free route, both modes.
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_directed_case_agrees_with_the_reference_on_the_pressure_free_route() {
     let reference = directed();
@@ -197,6 +198,7 @@ fn refused_by(document: &Value, code: &str, what: &str) {
 /// An inclined hanger has the reach of every skewed restraint (DEL-04-03 skew-restraints
 /// §2.2): refused on a document with a pressure contract, in a model with a nonlinear
 /// support, and under force scaling, by the existing skew codes.
+#[cfg(swbpipe_replay)]
 #[test]
 fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
@@ -219,6 +221,7 @@ fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
 
 /// An inclined constant-effort hanger (DA-CE, along (3, 0, 4)/5) is a skewed record and is
 /// refused where every skewed restraint is, by the same codes as an inclined spring hanger.
+#[cfg(swbpipe_replay)]
 #[test]
 fn an_inclined_constant_effort_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
@@ -272,6 +275,7 @@ fn skewed_constant_effort(node: &str, family: &str) -> Value {
 /// The control: a skewed line_stop with no hanger, under force scaling, keeps its code and
 /// its rows (none) from before the gate moved to the record (the parent deada86023): it is
 /// in the basis, and the record gate holds for it as the basis gate did.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_skewed_line_stop_under_force_scaling_keeps_its_refusal() {
     let stop = json!({"id": "stop_B", "node": "B", "family": "line_stop", "restraints": ["UY"],
@@ -285,6 +289,7 @@ fn a_skewed_line_stop_under_force_scaling_keeps_its_refusal() {
 /// at an unknown node it was never in the basis and keeps the integrity code (a defect
 /// left for later: its unknown node is not refused); on the spring family it is a family
 /// conflict, before any solve.
+#[cfg(swbpipe_replay)]
 #[test]
 fn force_scaling_refuses_a_skewed_record_at_a_model_node_as_main_did() {
     refused_by(&tiny_model(skewed_constant_effort("B", "line_stop")), "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "line_stop, known node");
@@ -349,6 +354,7 @@ fn same_rows(unit: &Value, scaled: &Value, what: &str) {
 /// The load acts along the line the stiffness is built along: (a)'s along-direction row
 /// and N3's displacements, which follow both, are the reference's. (b) is also authored
 /// as {0, 0, -5e-324}, a subnormal axis-aligned direction, which is exactly -Z.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_direction_at_any_scale_solves_as_its_unit_direction() {
     let reference = directed();
@@ -379,6 +385,7 @@ fn a_direction_at_any_scale_solves_as_its_unit_direction() {
 /// (`SUPPORT_DIRECTION_RANGE_UNSUPPORTED`; only an inclined direction can have one, as an
 /// axis-aligned direction's canonical component is its axis). On each hanger of D-A, in
 /// an axis-aligned and an inclined form where the form exists.
+#[cfg(swbpipe_replay)]
 #[test]
 fn an_unusable_hanger_direction_is_refused_by_name() {
     let reference = directed();
@@ -423,6 +430,7 @@ fn a_directed_constant_effort_row_on_the_exact_route_states_its_direction() {
 /// pressure-free route (and the axis-aligned case on the exact route as well). Before the
 /// along-direction row of a skewed constant-effort hanger was published, DA-CE was refused
 /// here by `ALONG_DIRECTION_MISSING` although its rows matched the reference.
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_directed_result_is_accepted_by_the_model_bound_reader() {
     let reference = directed();

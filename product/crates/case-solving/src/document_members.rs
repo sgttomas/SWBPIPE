@@ -87,7 +87,7 @@ pub(crate) fn interim_support_refusals(model: &PreviewModel, diagnostics: &mut V
 fn skew_admission(model: &PreviewModel, support: &crate::PreviewSupport, authored: [f64; 3], diagnostics: &mut Vec<Diagnostic>) {
     let facts = SkewRecordFacts {
         authored,
-        pressure_contract: model.pressure_contract.is_some(),
+        pressure_contract: !crate::replaying() || model.pressure_contract.is_some(),
         nonlinear_model: model.supports.iter().any(|s| s.nonlinear.is_some()),
     };
     let Err(refusal) = restraint_basis::judge(&facts) else { return };
@@ -128,7 +128,7 @@ pub fn is_skew(direction: &DirectionInput) -> bool {
 
 /// §2.2: a declared operating comparison is refused by name on the exact route.
 pub(crate) fn interim_exact_combination_refusals(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
-    if model.pressure_contract.is_none() {
+    if crate::replaying() && model.pressure_contract.is_none() {
         return;
     }
     for combination in &model.combinations {

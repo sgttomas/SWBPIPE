@@ -318,6 +318,7 @@ fn resolve_case(
 /// §1.5 over every PF case that uses conditions, in `load_cases` order: the
 /// plan, or each case's refusals. The model is read, never changed. The caller
 /// has judged the document-level rules and is on the pressure-free route.
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) fn plan(model: &PreviewModel) -> Result<ResolutionPlan, Vec<Diagnostic>> {
     let sets: HashMap<&str, &ConditionSetInput> =
         model.condition_sets.iter().map(|set| (set.id.as_str(), set)).collect();

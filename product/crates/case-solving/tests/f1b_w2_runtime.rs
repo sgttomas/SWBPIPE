@@ -726,6 +726,7 @@ fn f1b_w2_lef_large_analogue_scales_by_exact_powers_of_two() {
 /// `f1b_range_refusal_controls.rs`. The legacy pressure-thrust check, reachable
 /// through a zero-valued legacy pressure primitive until U3 refused such
 /// primitives before any solve, was removed with the legacy computation.)
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_admission_refuses_each_reachable_family_by_name() {
     let evaluation = "Evaluation(Range(\"arithmetic outside normal range\"))";
@@ -853,6 +854,7 @@ fn f1b_w2_publication_refuses_a_value_outside_binary64() {
 /// The case is `CHECKS_PASSED`: the W2 attempt's own member bound
 /// replaces R-b''s fail-closed rule at
 /// b != 0, and the unified predicate passes its certified rows.
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
     let request = reach(
@@ -892,6 +894,7 @@ fn f1b_w2_evidence_line_renders_subnormal_values_and_records() {
 /// assembly, which M03 refuses as today, so the case keeps
 /// `append_integrity_failure`'s code and the unscaled error's text, under W2's
 /// template with K2a's trigger and without b (the orchestrator returns none).
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_non_range_failure_at_the_chosen_b_keeps_its_code() {
     let length = 1.8189894035458565e-12;
@@ -959,6 +962,7 @@ fn f1b_w2_subnormal_derived_section_value_is_refused_on_the_range_path() {
 /// basis leaves the range at formation (main blocks the whole invocation there)
 /// and W2 publishes it at b = 524. B4/D1 (b): the preview route selects no
 /// source blocks, so both entries publish both cases with no receipt.
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_mixed_captured_invocation_publishes_both_cases_without_a_receipt() {
     for mode in MODES {
@@ -991,6 +995,7 @@ fn f1b_w2_mixed_captured_invocation_publishes_both_cases_without_a_receipt() {
 /// case by name. (A2's wider claim, that exact-block never selects a
 /// range-triggered case, is refuted by RV17's CX-F and CX-G; B4/D1 (b)
 /// retired that selected side, see `f1b_w2_range_triggered_cx_f_is_refused_by_name_on_both_entries`.)
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_exact_block_does_not_select_the_searched_coexistence_candidates() {
     let cantilever = |load: f64| {
@@ -1175,6 +1180,7 @@ fn full_envelope_sha256(envelope: &MechanicsEnvelope) -> String {
 /// typed entry's path on both entries and both modes: W2 refuses it by name
 /// (`ScaledEvaluation`, no b under c2). W1's failed-ordinary extension retains it
 /// (`retained_precision_failed_ordinary_cxf.json`).
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_range_triggered_cx_f_is_refused_by_name_on_both_entries() {
     let request = coexistence_cx_f();
@@ -1200,6 +1206,7 @@ fn f1b_w2_range_triggered_cx_f_is_refused_by_name_on_both_entries() {
 /// result, and the full-envelope sha256 equal to Mac main's on both entries and
 /// in both modes. A deferral on this invocation would run the case loop first
 /// and add its diagnostics (RV17-M1).
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_nonlinear_formation_range_invocation_is_mains_blocked_envelope() {
     let request = nonlinear_formation_range_m1();
@@ -1266,6 +1273,7 @@ fn f1b_w2_nonlinear_formation_range_invocation_is_mains_blocked_envelope() {
 /// 3e-289 N/m, is published at b = 734 on both entries and in both modes. Each
 /// spring's published support component is within 1e-9 of -k*u from the
 /// published displacement of its own DOF (mm to m), and the two differ.
+#[cfg(swbpipe_replay)]
 #[test]
 fn f1b_w2_two_spring_publication_gives_each_spring_its_own_action() {
     let request = two_springs_m2a();

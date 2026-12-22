@@ -1055,14 +1055,6 @@ pub(crate) fn resolve_case(
         let Some(&node) = node_index.get(support.node.as_str()) else {
             continue;
         };
-        // R-4 §3.7 S6: each motion is routed by the action the record has on
-        // that DOF, with W-16 stage 2's classifier (`support_action::acting`,
-        // DEL-04-03 `pf-nonlinear-imposed-motion.md` §10.1): `boundary_motion`
-        // on a rigid restraint (a mixed nonlinear record's included, R-d) is a
-        // prescribed value, on a nonlinear support's own DOF it moves that
-        // support's ground (R-b); `base_motion` on a spring's stiffness axis
-        // moves its base (R-c). A constant-effort device has no base, and every
-        // other DOF keeps its refusal; nothing is silently dropped or moved.
         let device = is_constant_effort_support(support);
         let skewed = crate::document_members::is_skewed_record(support);
         for (field, motions) in [

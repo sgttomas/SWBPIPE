@@ -30,6 +30,7 @@ fn references_are_the_frozen_bytes() {
     assert!(refs()["crosscheck"].as_array().unwrap().iter().all(|c| c["agrees"] == true));
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15c_p_axial_step_and_concentric_control_euler_bernoulli_both_routes() {
     for id in ["W15C-P-S1-EB", "W15C-P-S1000-EB", "W15C-P0-S1-EB", "W15C-P0-S1000-EB"] {
@@ -39,6 +40,7 @@ fn w15c_p_axial_step_and_concentric_control_euler_bernoulli_both_routes() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15c_z_torsion_step_euler_bernoulli_both_routes() {
     for id in ["W15C-Z-S1-EB", "W15C-Z-S1000-EB"] {
@@ -55,6 +57,7 @@ fn w15c_p_and_z_timoshenko_exact_route() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15c_t_free_thermal_growth_both_routes() {
     for route in [Route::Preview, Route::Exact] {
@@ -62,6 +65,7 @@ fn w15c_t_free_thermal_growth_both_routes() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15c_tf_anchored_thermal_growth() {
     for id in ["W15C-TF-S1-EB", "W15C-TF-S1000-EB"] {

@@ -3,8 +3,8 @@
 //! Before B7b these pinned the `2.0.0/exact_straight_pressure_v2` route's
 //! composition, combination and negative-pressure refusals. B7b deleted that
 //! contract, so the checks that protected only its codes are gone; the live
-//! behaviours are kept on the current contract: the seam's emission order (now
-//! `EXACT_PRESSURE_FAMILY_NOT_ADMITTED`), the pressure-free connector refusal
+//! behaviours are kept on the current contract: marker admission alongside
+//! combinations and supports, the replay-only pressure-free connector refusal
 //! and the signed-zero pressure publication. Every input is a committed
 //! invented fixture patched inline: X0 =
 //! `fixtures/exact_pressure_connected_request.json` (without the
@@ -28,6 +28,7 @@ const MODES: [PreviewSolverMode; 2] = [
     PreviewSolverMode::SparseInteractive,
     PreviewSolverMode::DenseScrutiny,
 ];
+#[cfg(swbpipe_replay)]
 const SOURCE: &str = "core/product_physics/src/pressure_runtime.rs";
 const FAMILY: &str = "EXACT_PRESSURE_FAMILY_NOT_ADMITTED";
 const NEGATIVE: &str = "PRESSURE_REGION_PRESSURE_NEGATIVE";
@@ -108,8 +109,6 @@ fn declare_support_state(document: &mut Value, support: &str) {
     }
 }
 
-/// A still-refused component family (W-15 admits the valve and RT-A3 the tee,
-/// the earlier samples).
 fn other(base: Base) -> Value {
     json!({"id":"component:other","kind":"other","node":base.tip(),"provenance":PROVENANCE})
 }
@@ -121,6 +120,7 @@ fn gap(base: Base) -> Value {
         "provenance":PROVENANCE})
 }
 
+#[cfg(swbpipe_replay)]
 fn connector(base: Base, version: &str) -> Value {
     json!({"id":"component:connector","kind":"expansion_joint","node":base.tip(),
         "objective_connector":{"version":version},"provenance":PROVENANCE})
@@ -197,6 +197,7 @@ fn assert_blocked(envelope: &Value, base: Base) {
 
 /// Index of the one diagnostic with `code` and exactly `refs`; checks its
 /// pressure-runtime id, severity and source.
+#[cfg(swbpipe_replay)]
 fn position(envelope: &Value, code: &str, refs: &[&str]) -> usize {
     let diagnostics = envelope["diagnostics"].as_array().unwrap();
     let matches = diagnostics
@@ -238,6 +239,7 @@ fn has_code(envelope: &Value, code: &str) -> bool {
 /// A1.9: on the pressure-free route (0.9.0, no pressure contract) the connector
 /// is refused as a contract-version mismatch, and no exact family code
 /// applies. The exact document's allowances leave with its contract.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a1_objective_connector_outside_the_exact_route_is_a_version_mismatch() {
     let mut document = Base::X0.document();
@@ -262,32 +264,34 @@ fn a1_objective_connector_outside_the_exact_route_is_a_version_mismatch() {
     assert!(!has_code(&envelope, FAMILY));
 }
 
-/// The seam's refusals keep the route's emission order (component, support,
-/// then the per-case codes: W-16 slice c admits generation at the seam and
-/// on a load/reference-state document, and since W-16 slice b a combination is
-/// admitted and never named), under the current contract's codes; with the load/reference-state group, the
-/// support's family code precedes the load-state code that `validate_document`
-/// adds for the undeclared support, in the same batch.
 #[test]
 fn a1_precedence_follows_emission_order() {
     for base in [Base::X0, Base::Y0] {
-        // A component is refused; W-16 slice b admits the combination beside it.
         let mut document = with_other(base);
         document["model"]["combinations"] = json!([combination(base)]);
         let envelope = run_all(&document);
-        assert_blocked(&envelope, base);
-        position(&envelope, FAMILY, &["component:other"]);
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{}", envelope["diagnostics"]);
+        assert_eq!(envelope["contract_evidence"]["exact_combinations"][0]["combination_id"], "combination:sum");
+        assert!(!has_code(&envelope, FAMILY));
         assert!(!envelope["diagnostics"].as_array().unwrap().iter()
             .any(|d| d["code"] == FAMILY && d["affected_refs"] == json!(["combination:sum"])));
 
-        // Component before support. RT-A3 increment 4 admits the nonlinear
-        // support on the plain document (X0) and S6 on the
-        // load/reference-state document (Y0), so only the component is named.
         let mut document = with_support(base, gap(base), true);
         push(&mut document, "components", other(base));
         let envelope = run_all(&document);
-        assert_blocked(&envelope, base);
-        position(&envelope, FAMILY, &["component:other"]);
+        match base {
+            Base::X0 => {
+                assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{}", envelope["diagnostics"]);
+                assert!(envelope["results"].as_array().unwrap().iter().any(|r| {
+                    r["kind"] == "nonlinear_support_active_set_state_code" && r["entity_ref"] == "support:gap"
+                }));
+            }
+            Base::Y0 => {
+                assert_blocked(&envelope, base);
+                assert!(has_code(&envelope, "SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT"));
+            }
+        }
+        assert!(!has_code(&envelope, FAMILY));
         assert!(!envelope["diagnostics"].as_array().unwrap().iter()
             .any(|d| d["code"] == FAMILY && d["affected_refs"] == json!(["support:gap"])));
 

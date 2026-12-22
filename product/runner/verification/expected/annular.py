@@ -66,6 +66,11 @@ def reconcile(before, after, transfer):
 def reactions(envelope, model, straight, mode):
     contract = "openpipestress.result_semantics/0.3.0/" + CONTRACTS[straight]
     require(envelope["producer"]["semantic_contract_id"] == contract, "wrong annular shear model")
+    return reaction_rows(envelope, model, mode)
+
+
+def reaction_rows(envelope, model, mode):
+    """Read both load cases after the caller checks its entry's semantic contract."""
     require(envelope["status"]["mechanics"] == "MECHANICS_SOLVED"
             and not any(d["severity"] == "blocking" for d in envelope["diagnostics"]), "annular solve blocked")
     cases = {case["id"] for case in model["load_cases"]}
@@ -94,7 +99,7 @@ def reactions(envelope, model, straight, mode):
     return found
 
 
-def compare(body, case, reference, observed):
+def comparison(body, case, reference, observed):
     """Use the agreement allowance per case without adding generated values to the carried set."""
     address = dict(reference=str(FOLDER), case=case, request=identity(body), states={}, solved=True)
     wanted, measured = [], []
@@ -108,7 +113,11 @@ def compare(body, case, reference, observed):
             attrs = dict(id=support + "/" + component, kind=kind, unit=unit)
             wanted.append(dict(**attrs, value=float(entries[component])))
             measured.append(dict(**attrs, value=observed[case, support, component]))
-    result = compare_expected(dict(**address, values=wanted), dict(**address, values=measured))
+    return compare_expected(dict(**address, values=wanted), dict(**address, values=measured))
+
+
+def compare(body, case, reference, observed):
+    result = comparison(body, case, reference, observed)
     require(result.passed and len(result.measurements) == 12, f"{case}: annular thin-frame calculation disagrees")
     return max(float(m.error / m.allowance) for m in result.measurements)
 

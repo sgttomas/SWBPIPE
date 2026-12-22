@@ -13,7 +13,7 @@ from functools import lru_cache
 
 from product.reference.archive import DATA, encode, identity, inventory, lines
 
-from . import binding, live
+from . import binding, components, live
 from .live import all_pairs, bins, roots
 
 BASE = DATA.parent / "validation/references"
@@ -146,7 +146,30 @@ def get(row, *path):
     return row
 
 
-def row_index(env, cid, combo):
+def preview_basis(env, cid, entity, model):
+    """W16C's original preview stresses use wall less mill tolerance, including the millimetre inputs."""
+    contract = env["producer"]["semantic_contract_id"]
+    if contract == "openpipestress.result_semantics/0.3.0/preview-physics-2":
+        return ""
+    require(contract in (
+        "openpipestress.result_semantics/0.3.0/pressure-3",
+        "openpipestress.result_semantics/0.3.0/pressure-source-1",
+    ), cid, "unknown section contract", contract)
+    (pipe,) = (p for p in model["pipe_segments"] if p["id"] == entity)
+    section = dict(pipe["section"])
+    for name in ("outside_diameter", "wall_thickness", "mill_tolerance"):
+        q = section[name]
+        require(q["unit"] in ("m", "mm"), cid, name, q)
+        if q["unit"] == "mm":
+            section[name] = dict(unit="m", value=q["value"] / 1000)
+    (case,) = (c for c in env["contract_evidence"]["exact_cases"] if c["load_case_id"] == cid)
+    (record,) = (s for s in case["pipe_sections"] if s["pipe_id"] == entity)
+    basis = components.single_section(dict(pipe, section=section), record)
+    require(basis == "mill_section", cid, entity, "expected a positive mill deduction")
+    return basis
+
+
+def row_index(env, cid, combo, model=None):
     require(env["status"]["mechanics"] == "MECHANICS_SOLVED", cid, "refused")
     index = defaultdict(list)
     for r in env["results"]:
@@ -161,18 +184,22 @@ def row_index(env, cid, combo):
     )
 
     def read(kind, entity, component, u, station=None, section=None, raw=False):
+        if section == "preview_section":
+            section = preview_basis(env, cid, entity, model)
 
         def match(r):
             m = r["metadata"]
             return (
                 (component is None or m["component"] == component)
                 and (station is None or m["location"] == station)
-                and (section in (None, "preview_section") or m["basis"].endswith("section_basis=" + section))
+                and (section is None or m["basis"].partition("section_basis=")[2] == section)
             )
 
         found = [r for r in index[kind, entity] if match(r)]
         require(len(found) == 1, cid, kind, entity, component, station, section, len(found))
         r = found[0]
+        if section == "mill_section":
+            require(r["id"].endswith(":mill-section"), cid, entity, "incorrect mill stress identity")
         require(r["unit"] == u, kind, r["unit"], u)
         return r if raw else binding.source(r)["value"]
 
@@ -354,7 +381,7 @@ def body(
         expected.append(quantity(tag(r), unit(r), e, **annotation))
     results = []
     for n, env in enumerate(envs):
-        read = row_index(env, cid, combo)
+        read = row_index(env, cid, combo, m)
         if difference:
             minus = row_index(difference[n], cid, combo)
         actual = []

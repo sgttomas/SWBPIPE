@@ -109,8 +109,10 @@ def reviewed_plan(path, entry, data, prior, source):
 
 
 # Why: Only the original test matrices and draft writers at their reviewed paths may name the earlier operations.
+RECORD_TRIAL = OPERATIONS + "tests/record_authoring.rs"
+WEIGHT_SOURCE = "product/crates/case-solving/src/self_weight.rs"
 REVIEWED_CALLERS = {
-    "product/crates/case-solving/src/self_weight.rs",
+    WEIGHT_SOURCE,
     "product/crates/case-solving/tests/exact_route_limitations.rs",
     "product/crates/case-solving/tests/rt_a3_reducer_2b_reference_system.rs",
     "product/crates/self-weight-plan/tests/applied_self_weight.rs",
@@ -120,6 +122,46 @@ REVIEWED_CALLERS = {
     "action_edits", "annotated_cantilever", "authoring_limits", "component_edits", "condition_edits",
     "direct_edits", "field_edits", "joint_edits", "record_authoring", "record_links", "run_changes",
     "split_run", "transform_run", "load_choices", "value_origins")}
+
+
+def pressure_trial_edit(data, original):
+    """Identify an isolated test body edit without exempting any of its contents."""
+    def split(source):
+        root = hygiene.parse_source(RECORD_TRIAL, source).root_node
+        tests = [node for name, node in functions(root)
+                 if name == "only_a_stated_empty_pressure_list_answers_the_case_question"]
+        if len(tests) != 1:
+            return None
+        block = tests[0].child_by_field_name("body")
+        return source[:block.start_byte], source[block.end_byte:], block.text
+
+    current, prior = split(data), split(original)
+    if current and prior and current[:2] == prior[:2]:
+        return current[2]
+    return None
+
+
+def weight_caller_inputs(data, original):
+    """Keep checking the rest of the file when only the calculation changes."""
+    def sites(source):
+        root = hygiene.parse_source(WEIGHT_SOURCE, source).root_node
+        writers = [node.text for name, node in functions(root) if name == "draft"]
+        calls = [node for name, function in functions(root) if name == "generate_operations"
+                 for node in hygiene._walk(function)
+                 if node.type in {"expression_statement", "let_declaration"}
+                 and node.text.startswith((b"loads.push(draft(", b"let mut changes = vec![draft("))]
+        return writers, calls
+
+    writers, calls = sites(data)
+    prior, reviewed = sites(original)
+    if len(prior) != 1 or writers != prior or len(reviewed) != 3:
+        return data
+    if [node.text for node in calls] != [node.text for node in reviewed]:
+        return data
+    # Why: Only these three intact statements passed review. An extra use anywhere still matters.
+    for node in sorted(calls, key=lambda item: item.start_byte, reverse=True):
+        data = data[:node.start_byte] + b" " + data[node.end_byte:]
+    return data
 
 
 def request_field(root, offset):
@@ -508,6 +550,14 @@ class Transfer(unittest.TestCase):
             unchanged = path in REVIEWED_CALLERS and self.present[path] == prior.get(path)
             unchanged |= reviewed_plan(path, self.present[path], data[key], prior[PLAN_SOURCE], original_plan)
             contents = catalogue_inputs(data[key], offered) if path == PROJECTION else data[key]
+            if path == RECORD_TRIAL and not unchanged and self.present[path][:2] == prior[path][:2]:
+                edited = pressure_trial_edit(contents, blob(self.root, EARLIER_ENTRY, path))
+                if edited is not None:
+                    other_declarations(path, edited, names)
+                    # Why: The rest matches the reviewed fixture, which predates later operation names.
+                    unchanged = True
+            if path == WEIGHT_SOURCE and not unchanged and self.present[path][:2] == prior[path][:2]:
+                contents = weight_caller_inputs(contents, blob(self.root, EARLIER_ENTRY, path))
             other_declarations(path, contents, names - earlier_names if unchanged else names)
         for path, source in declarations.items():
             name = json.loads(source)["name"]
@@ -652,6 +702,34 @@ class Transfer(unittest.TestCase):
                 extra = b'\nconst DISPATCH: &[(&str, fn())] = &[("' + min(names).encode() + b'", handler)];'
                 with self.subTest(changed_caller=path), self.assertRaisesRegex(ValueError, "second declaration"):
                     other_declarations(path, source + extra, names)
+
+    def test_pressure_trial_scans_the_changed_body_and_preserves_the_other_callers(self):
+        source = blob(self.root, EARLIER_ENTRY, RECORD_TRIAL)
+        block = pressure_trial_edit(source, source)
+        self.assertIsNotNone(block)
+        changed = source.replace(block, b"{ assert!(true); }")
+        self.assertEqual(pressure_trial_edit(changed, source), b"{ assert!(true); }")
+        extra = b'const OPERATIONS: &[&str] = &["trial_edit"];'
+        for other in (extra + changed, changed + extra, source.replace(block, b"{}") + source):
+            self.assertIsNone(pressure_trial_edit(other, source))
+        planted = source.replace(block, b"{" + extra + b"}")
+        with self.assertRaisesRegex(ValueError, "second declaration of trial_edit"):
+            other_declarations(RECORD_TRIAL, pressure_trial_edit(planted, source), {"trial_edit"})
+
+    def test_weight_calculation_edits_do_not_hide_a_second_operation_declaration(self):
+        source = blob(self.root, EARLIER_ENTRY, WEIGHT_SOURCE)
+        names, _ = original_kinds(self.root)
+        name = re.search(rb'loads\.push\(draft\(\s*request,\s*("[a-z_]+")', source)[1]
+
+        def check(data):
+            other_declarations(WEIGHT_SOURCE, weight_caller_inputs(data, source), names)
+
+        check(source + b"\n// Updated mass calculation\n")
+        planted = b"\nconst DISPATCH: &[&str] = &[" + name + b"];"
+        for bad in [source + planted, source.replace(b"loads.push(draft(", b"loads.push(register(", 1),
+                    source.replace(b"fn draft(", b"fn register(", 1)]:
+            with self.assertRaisesRegex(ValueError, "second declaration"):
+                check(bad)
 
     def test_only_the_exact_native_draft_writer_retains_its_reviewed_calls(self):
         original = blob(self.root, EARLIER_ENTRY, PLAN_SOURCE)

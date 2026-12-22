@@ -66,6 +66,7 @@ fn the_reference_is_the_frozen_bytes() {
     assert_eq!(&line[..64], digest);
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_preload_reference_agrees_on_both_routes_and_both_modes() {
     let reference = reference();

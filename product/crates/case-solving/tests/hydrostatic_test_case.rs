@@ -762,6 +762,7 @@ fn two_span_held() -> Value {
 
 /// The three refusal scenarios of the package, each by name with no result,
 /// and the remaining named refusals of REQ-011 and REQ-014.
+#[cfg(swbpipe_replay)]
 #[test]
 fn each_refusal_is_raised_by_name_with_no_result() {
     // REFUSE-TEST-ON-PRESSURE-FREE-ROUTE.

@@ -363,7 +363,7 @@ fn reader_control_for(mode: PreviewSolverMode, anchored: bool) -> Value {
         None,
         Some(case.exact),
         &mut diagnostics,
-        crate::held_status::CaseRole::Own(None),
+        crate::case_role::CaseRole::Own(None),
     )
     .unwrap();
     assert!(!has_blocking(&diagnostics), "{diagnostics:?}");
@@ -403,6 +403,7 @@ fn reader_control_for(mode: PreviewSolverMode, anchored: bool) -> Value {
             max_open_formula_stress: None,
             max_open_formula_stress_nominal_section: Some(solve.max_stress),
             max_open_formula_stress_reduced_section: Some(solve.max_stress_reduced),
+            max_open_formula_stress_mill_section: None,
         },
         results: solve.results,
         diagnostics,

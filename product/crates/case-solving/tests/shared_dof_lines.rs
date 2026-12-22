@@ -361,6 +361,7 @@ const PASSES: &[(&str, [u32; 4])] = &[
     ("shoes-on-rests-4 fy6000-same", [10, 10, 10, 10]),
 ];
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_ordinary_line_solves_from_the_ordinary_start_with_every_row_right() {
     let mut failures = Vec::new();

@@ -1,8 +1,7 @@
 //! Case identity shared by ordinary and held solves.
+#[cfg(any(test, swbpipe_replay))]
 use crate::held_status::HeldRequest;
 use std::sync::atomic::{AtomicU64, Ordering};
-/// A crate-private token, minted once per invocation context (a document solve or a sizing
-/// request). It is never published, so it moves no output byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct InvocationToken(u64);
 
@@ -13,18 +12,31 @@ impl InvocationToken {
     }
 }
 
-/// Whose support state a case solve forms (§7.4).
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) enum CaseRole<'r, 's> {
-    /// The case's own loop. With the invocation's token, the case lends its state when it is
-    /// a `minuend_final` combination's minuend; without one (callers outside a document solve),
-    /// it never does.
     Own(Option<InvocationToken>),
-    /// The case's loads solved with each nonlinear support held at the request's source.
     Held(&'r mut HeldRequest<'s>),
 }
 
+#[cfg(any(test, swbpipe_replay))]
 impl CaseRole<'_, '_> {
     pub(crate) fn held(&self) -> bool {
         matches!(self, Self::Held(_))
+    }
+}
+
+// Why: A production case cannot borrow a replay operand.
+#[cfg(not(any(test, swbpipe_replay)))]
+pub(crate) type CaseRole<'r, 's> = Ordinary;
+
+#[cfg(not(any(test, swbpipe_replay)))]
+pub(crate) enum Ordinary {
+    Own(Option<InvocationToken>),
+}
+
+#[cfg(not(any(test, swbpipe_replay)))]
+impl Ordinary {
+    pub(crate) fn held(&self) -> bool {
+        false
     }
 }

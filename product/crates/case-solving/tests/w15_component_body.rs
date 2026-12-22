@@ -153,6 +153,7 @@ fn record(s: f64) -> Value {
 /// every stress row, extremum and maximum of the body carries its record, and
 /// nothing else does; every coverage entry lists the body; both readers, with
 /// and without the model, admit the result.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_headline_stays_on_the_pipe_while_the_body_carries_its_record() {
     for route in ROUTES {
@@ -205,6 +206,7 @@ fn w15_headline_stays_on_the_pipe_while_the_body_carries_its_record() {
 
 /// A rule bound to a body row is refused with `COMPONENT_BODY_REFERENCE_SECTION`
 /// (`RULE_INPUTS_INCOMPLETE`); a rule bound to the pipe's row binds.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_a_rule_bound_to_a_body_row_reports_the_reference_section() {
     for route in ROUTES {
@@ -254,6 +256,7 @@ fn carriers(value: &Value, path: String, out: &mut Vec<(String, Value)>) {
 /// §5 Exports: the Rust derivative exporter copies the record verbatim onto the
 /// body's quantity rows and source annotations and validates it against the
 /// source row; a dropped, forged or altered copy is refused.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_the_derivative_export_preserves_and_validates_the_record() {
     for route in ROUTES {
@@ -312,6 +315,7 @@ fn row_mut<'a>(source: &'a mut Value, pick: impl Fn(&Value) -> bool) -> &'a mut 
 /// §5 Row record: missing, forged and inconsistent records, a basis twin's
 /// disagreement, a coverage disagreement, a headline on a body and a model
 /// mismatch are each refused.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_missing_forged_and_inconsistent_records_are_refused() {
     for route in ROUTES {
@@ -425,6 +429,7 @@ fn w15_missing_forged_and_inconsistent_records_are_refused() {
 
 /// §5 Maximum: a case whose every member is a body has a null headline, with
 /// every member's maximum and extremum still published and coverage complete.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_an_all_body_case_has_a_null_headline() {
     for route in ROUTES {
@@ -462,6 +467,7 @@ fn w15_an_all_body_case_has_a_null_headline() {
 /// the model-bound reader expects none, whatever the model declares: here the
 /// body's scaled moduli leave binary64's normal range and the producer refuses
 /// the member (`PIPE_SECTION_INPUT_INVALID`).
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_an_unsolved_result_carries_no_body_whatever_the_model_declares() {
     for route in ROUTES {
@@ -482,6 +488,7 @@ fn w15_an_unsolved_result_carries_no_body_whatever_the_model_declares() {
 /// a combination of the case publishes the body's combined stress rows with its
 /// record, the headline stays off the body, and the readers admit the result
 /// with its model.
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_combination_rows_of_a_body_carry_its_record() {
     for route in [Route::Preview] {

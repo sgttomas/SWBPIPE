@@ -43,42 +43,43 @@ fn source_operand(payload: &Value, path: String, expected: f64) -> Result<Value,
     }
     Ok(json!({"kind":"source","source_path":path,"bits":expected}))
 }
-/// O4 (DEL-04-08 Design `o4-source-extension.md` §3.2): a member's reduced
-/// stress section where it differs from its nominal (built) one in any of A,
-/// Z, J or r_o, the only operands a source stress row or the endpoint maximum
-/// reads; `None` where the two are bit-equal or the document has one basis.
-fn distinct_reduced_section(
+// Why: A mill-only frame forms stiffness on the thinner wall, so the separate recovery operands are nominal.
+fn distinct_recovery_section(
     input: &source_recovery::Input<'_>,
     member_id: &str,
-) -> Result<Option<DerivedSection>, ReceiptError> {
+) -> Result<Option<(pressure_exact::SectionBasis, &'static str, DerivedSection)>, ReceiptError> {
+    use pressure_exact::SectionBasis;
     let Some(bases) = input.built.exact_sections.get(member_id).copied() else {
         return Ok(None);
+    };
+    let (basis, name) = match bases.secondary() {
+        Some(SectionBasis::Reduced) => (SectionBasis::Reduced, "reduced_recovery_section"),
+        Some(SectionBasis::Mill) => (SectionBasis::Nominal, "nominal_recovery_section"),
+        Some(SectionBasis::Nominal) => return Err(bad("duplicate nominal recovery basis")),
+        None => return Ok(None),
     };
     let section = input
         .built
         .sections
         .get(member_id)
         .ok_or_else(|| bad("section source"))?;
-    let reduced = exact_basis_section(bases, pressure_exact::SectionBasis::Reduced);
-    Ok((!same_stress_section(&reduced, section)).then_some(reduced))
+    let extra = exact_basis_section(bases, basis);
+    Ok((!same_stress_section(&extra, section)).then_some((basis, name, extra)))
 }
-/// The payload operands a derived stress or maximum row reads: the nominal
-/// (built) section's, or, for a reduced row whose member's sections differ,
-/// the private `reduced_recovery_section`'s (O4 §3.2).
 fn stress_operands(
     input: &source_recovery::Input<'_>,
     row: &ResultItem,
     i: usize,
 ) -> Result<(DerivedSection, [String; 4]), ReceiptError> {
-    let reduced_row = row
-        .metadata
-        .as_ref()
-        .is_some_and(|m| m.basis.ends_with(pressure_exact::SectionBasis::Reduced.basis_suffix()));
-    if reduced_row {
-        if let Some(reduced) = distinct_reduced_section(input, &row.entity_ref)? {
-            let path = |key: &str| format!("/frames/{i}/reduced_recovery_section/{key}");
+    let metadata = row.metadata.as_ref().ok_or_else(|| bad("recipe metadata"))?;
+    let bases = input.built.exact_sections.get(&row.entity_ref).ok_or_else(|| bad("recipe section bases"))?;
+    let basis = bases.available().find(|b| metadata.basis.ends_with(b.basis_suffix()))
+        .ok_or_else(|| bad("recipe section basis"))?;
+    if let Some((extra_basis, name, extra)) = distinct_recovery_section(input, &row.entity_ref)? {
+        if extra_basis == basis {
+            let path = |key: &str| format!("/frames/{i}/{name}/{key}");
             return Ok((
-                reduced,
+                extra,
                 [path("area_bits"), path("section_modulus_bits"), path("torsion_radius_bits"), path("torsion_constant_bits")],
             ));
         }
@@ -371,16 +372,11 @@ pub(super) fn commitment(
             .get(&pipe.element_id)
             .ok_or_else(|| bad("section source"))?;
         let mut frame_payload = json!({"element_id":pipe.element_id,"node_i_id":input.model.nodes[frame.node_i.index].id,"node_j_id":input.model.nodes[frame.node_j.index].id,"scatter":map,"formation_inputs":{"coordinates_bits":[frame.node_i.coordinates.map(bits),frame.node_j.coordinates.map(bits)],"young_modulus_bits":bits(frame.section.elastic_modulus),"shear_modulus_bits":bits(frame.section.shear_modulus),"area_bits":bits(frame.section.area),"iy_bits":bits(frame.section.second_moment_y),"iz_bits":bits(frame.section.second_moment_z),"torsion_constant_bits":bits(frame.section.torsion_constant),"length_bits":bits(frame.length().map_err(|e|bad(e.to_string()))?)},"local_matrix_bits":matrix12(&local),"transform_bits":matrix12(&transform),"global_matrix_bits":matrix12(&global),"recovery_section":{"section_modulus_bits":bits(section.section_modulus),"torsion_radius_bits":bits(section.torsion_radius)}});
-        // O4 (§3.1, §3.2): the private payload names a Timoshenko frame's
-        // shear-area leaf, and a member's reduced stress section where it
-        // differs from the nominal one. Both are bound only through
-        // `normalized_source_sha256`; an Euler-Bernoulli frame with bit-equal
-        // sections keeps its bytes.
         if let Some(shear_area) = frame.section.shear_area() {
             frame_payload["formation_inputs"]["shear_area_bits"] = json!(bits(shear_area));
         }
-        if let Some(reduced) = distinct_reduced_section(input, &pipe.element_id)? {
-            frame_payload["reduced_recovery_section"] = json!({"area_bits":bits(reduced.area),"section_modulus_bits":bits(reduced.section_modulus),"torsion_constant_bits":bits(reduced.torsion_constant),"torsion_radius_bits":bits(reduced.torsion_radius)});
+        if let Some((_, name, extra)) = distinct_recovery_section(input, &pipe.element_id)? {
+            frame_payload[name] = json!({"area_bits":bits(extra.area),"section_modulus_bits":bits(extra.section_modulus),"torsion_constant_bits":bits(extra.torsion_constant),"torsion_radius_bits":bits(extra.torsion_radius)});
         }
         frames.push(frame_payload);
     }

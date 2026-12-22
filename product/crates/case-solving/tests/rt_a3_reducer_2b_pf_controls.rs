@@ -233,6 +233,7 @@ const BASELINE: &[(&str, &str, &str)] = &[
     ("not a reducer", "exact_outside_regions", "33d36abba97a5a421b2b66ade2b47c0627663f4b57bc78257746def35e349f26:33d36abba97a5a421b2b66ade2b47c0627663f4b57bc78257746def35e349f26"),
 ];
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_w15c_pf_control_keeps_its_pre_extraction_outcome() {
     let print = std::env::var("RT_A3_2B_PRINT_DIGESTS").is_ok();

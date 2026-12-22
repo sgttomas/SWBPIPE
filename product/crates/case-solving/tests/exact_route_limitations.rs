@@ -264,14 +264,14 @@ fn l_line_with_connector(version: &str) -> Value {
     tail["provenance"] = json!(PROVENANCE);
     add_pipe(model, tail);
     model["components"].as_array_mut().unwrap().push(connector("pipe:S3", "node:D", "node:E", json!([[0, -1, 0], [1, 0, 0], [0, 0, 1]])));
-    rename_support(model, "support:D", "support:E", "node:E");
+    relocate_fixture_support(model, "support:D", "support:E", "node:E");
     for case in model["load_cases"].as_array_mut().unwrap() {
         case["pressure_regions"] = json!([]);
     }
     document
 }
 
-fn rename_support(model: &mut Value, from: &str, to: &str, node: &str) {
+fn relocate_fixture_support(model: &mut Value, from: &str, to: &str, node: &str) {
     for support in model["supports"].as_array_mut().unwrap() {
         if support["id"] == from {
             support["id"] = json!(to);
@@ -591,7 +591,10 @@ fn certified_recovery_statements_enter_once() {
     // is route independent. The public base basis carries neither statement,
     // so the producer appends each exactly once.
     let envelope = run(json!({"model": parse(PRESSURE_FREE_MODEL), "materials": []}));
+    #[cfg(swbpipe_replay)]
     assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
+    #[cfg(not(swbpipe_replay))]
+    assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/pressure-3");
     assert_recovery_once(&limitations(&envelope), &pair, "pressure-free producer");
     let base = preview_formulation_basis().limitations;
     assert!(pair.iter().all(|statement| !base.contains(statement)));

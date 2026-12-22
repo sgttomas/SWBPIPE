@@ -715,9 +715,6 @@ fn zero_poisson_and_thermal_reversal_preserve_the_selected_equations() {
     }
 }
 
-/// The pressure-free form of a current exact test model: the contract, every
-/// case's `pressure_regions` and every section's corrosion allowance leave
-/// together (each is refused by name without the contract).
 fn pressure_free(input: &mut Value) {
     let model = &mut input["model"];
     assert_eq!(model["schema_version"], "0.9.0");
@@ -774,7 +771,16 @@ fn exact_material_and_region_contracts_are_required_without_inference() {
         .as_object_mut()
         .unwrap()
         .remove("pressure_regions");
+    #[cfg(swbpipe_replay)]
     rejected(input, "EXACT_PRESSURE_REGIONS_REQUIRED");
+    #[cfg(not(swbpipe_replay))]
+    {
+        rejected(input.clone(), "LOAD_INPUT_MISSING");
+        add_torque(&mut input);
+        for mode in MODES {
+            solved(&solve(input.clone(), mode));
+        }
+    }
     let mut input = model(false, true, 0.0);
     input["model"]["load_cases"][0]["pressure_regions"][0]["terminals"] = json!([]);
     rejected(input, "PRESSURE_TERMINALS_INVALID");
@@ -1105,7 +1111,16 @@ fn thermal_alpha_is_required_on_the_selected_basis_not_unused_base() {
 fn legacy_missing_g_remains_an_input_error() {
     let mut input = model(false, true, 0.0);
     pressure_free(&mut input);
+    #[cfg(swbpipe_replay)]
     rejected(input, "MATERIAL_INPUT_MISSING");
+    #[cfg(not(swbpipe_replay))]
+    {
+        rejected(input.clone(), "LOAD_INPUT_MISSING");
+        add_torque(&mut input);
+        for mode in MODES {
+            solved(&solve(input.clone(), mode));
+        }
+    }
 }
 
 #[test]

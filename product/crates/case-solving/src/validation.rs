@@ -21,6 +21,7 @@ pub(crate) fn validate_model_inputs(
     validate_units(model, materials, diagnostics);
     validate_spring_hangers(model, diagnostics);
     validate_components(model, diagnostics);
+    validate_bend_modifiers(model, diagnostics);
     validate_directional_sifs(model, diagnostics);
     validate_thermal_inputs(model, materials, diagnostics);
     validate_combinations(model, diagnostics);
@@ -1320,7 +1321,7 @@ fn validate_components(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) 
                     vec![component.id.clone()],
                 ));
             }
-            if let Some(message) = bend_geometry_only_on_preview(model, component) {
+            if let Some(message) = bend_geometry_only(model, component) {
                 diagnostics.push(diag(
                     &format!(
                         "diagnostic:component:{}:bend-geometry-only",
@@ -1455,7 +1456,7 @@ fn validate_components(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) 
     crate::rigid_component::append_mapping_conflicts(model, diagnostics);
     // T4-U3 (D-4): the annotation disclosure, pressure-free route only. The
     // legacy joint's refusal is the profile gate's; no joint row is produced.
-    crate::joint::disclose_annotation_joints(model, diagnostics);
+    crate::joint::disclose_pipe_annotations(model, diagnostics);
     // T4-U3: v3 objective connectors carry no joint temperature law.
     crate::joint::disclose_connector_temperature_law(model, diagnostics);
 }
@@ -1633,6 +1634,64 @@ fn bend_geometry_missing(component: &crate::PreviewComponent) -> bool {
             .unwrap_or(true)
 }
 
+// Why: The shared record can carry modifiers with no mechanical effect on a bend.
+fn validate_bend_modifiers(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
+    for component in &model.components {
+        let Some(modifiers) = &component.modifiers else { continue };
+        let realized = crate::is_curved_bend_macro_component(component);
+        if modifiers.flexibility_in_plane.is_some() || modifiers.flexibility_out_of_plane.is_some() {
+            let valid = |quantity: &Option<Quantity>| quantity.as_ref().is_some_and(|q| {
+                matches!(q.unit.as_str(), "1" | "none") && q.value.is_finite() && q.value > 0.0
+            });
+            if !realized || modifiers.flexibility_factor_user_value.is_some()
+                || !valid(&modifiers.flexibility_in_plane) || !valid(&modifiers.flexibility_out_of_plane)
+            {
+                diagnostics.push(diag(
+                    &format!("diagnostic:component:{}:bend-flexibility", stable_suffix(&component.id)),
+                    "BEND_FLEXIBILITY_INPUT_INVALID",
+                    "blocking",
+                    "flexibility_in_plane and flexibility_out_of_plane require a realized bend, two positive finite dimensionless values and no common flexibility_factor_user_value",
+                    vec![component.id.clone(), "modifiers.flexibility_in_plane".into(),
+                         "modifiers.flexibility_out_of_plane".into(), "modifiers.flexibility_factor_user_value".into()],
+                ));
+            }
+        }
+        if !is_bend_component(component) || crate::replaying() {
+            continue;
+        }
+        for (field, value) in [
+            ("branch_header_sif_user_value", &modifiers.branch_header_sif_user_value),
+            ("branch_branch_sif_user_value", &modifiers.branch_branch_sif_user_value),
+            ("stiffness_scaling_user_value", &modifiers.stiffness_scaling_user_value),
+            ("linear_stiffness_user_value", &modifiers.linear_stiffness_user_value),
+            ("rotational_stiffness_user_value", &modifiers.rotational_stiffness_user_value),
+            ("axial_stiffness_user_value", &modifiers.axial_stiffness_user_value),
+            ("lateral_stiffness_user_value", &modifiers.lateral_stiffness_user_value),
+            ("angular_stiffness_user_value", &modifiers.angular_stiffness_user_value),
+            ("torsional_stiffness_user_value", &modifiers.torsional_stiffness_user_value),
+        ] {
+            if value.is_some() {
+                diagnostics.push(diag(
+                    &format!("diagnostic:component:{}:{field}", stable_suffix(&component.id)),
+                    "BEND_MODIFIER_UNSUPPORTED",
+                    "blocking",
+                    format!("modifiers.{field} does not apply to a bend"),
+                    vec![component.id.clone(), format!("modifiers.{field}")],
+                ));
+            }
+        }
+        if realized && modifiers.sif_user_value.is_some() {
+            diagnostics.push(diag(
+                &format!("diagnostic:component:{}:scalar-sif", stable_suffix(&component.id)),
+                "COMPONENT_STRESS_INTENSIFICATION_NOT_APPLIED",
+                "warning",
+                "modifiers.sif_user_value is refused on a realized bend. Only the directional SIF pair applies.",
+                vec![component.id.clone()],
+            ));
+        }
+    }
+}
+
 /// A realized curved bend's modifiers (geometry-only markers take
 /// [`BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD`] instead).
 fn bend_modifier_missing(component: &crate::PreviewComponent) -> bool {
@@ -1644,7 +1703,7 @@ fn bend_modifier_missing(component: &crate::PreviewComponent) -> bool {
     // applied to a realized arc. A half pair is refused by
     // `validate_directional_sifs` and supplies none.
     !bend_directional_pair_present(modifiers)
-        || modifiers.flexibility_factor_user_value.is_none()
+        || crate::bend_flexibility(modifiers).is_none()
         || modifiers
             .source_reference
             .as_deref()
@@ -1652,27 +1711,37 @@ fn bend_modifier_missing(component: &crate::PreviewComponent) -> bool {
             .unwrap_or(true)
 }
 
-/// DEL-03-03: a geometry-only bend on preview-physics-2 is solved as a straight
-/// chord. Nothing applies its k (only a realized arc's stiffness does); its
-/// positive scalar SIF is applied as equal-factor intensification when it is a
-/// `mechanics_geometry_only` marker (`preview_physics::associations`). On the
-/// exact route the marker is refused by name (`EXACT_PRESSURE_FAMILY_NOT_ADMITTED`).
 pub(crate) const BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD: &str = "BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD";
-fn bend_geometry_only_on_preview(model: &PreviewModel, component: &crate::PreviewComponent) -> Option<&'static str> {
-    if crate::is_curved_bend_macro_component(component) || crate::pressure_runtime::is_exact(model) {
+fn bend_geometry_only(_model: &PreviewModel, component: &crate::PreviewComponent) -> Option<&'static str> {
+    if crate::is_curved_bend_macro_component(component) {
         return None;
     }
+    #[cfg(any(test, swbpipe_replay))]
+    if !crate::pressure_runtime::is_exact(_model) {
+        return Some(replay_bend_chord_message(component));
+    }
+    let scalar = component.modifiers.as_ref().and_then(|m| m.sif_user_value.as_ref());
+    if crate::component_associations::user_sif(scalar).is_some()
+        && crate::component_associations::solver_consumption(component) == "mechanics_geometry_only"
+    {
+        return Some("Geometry-only bend solved as a straight chord. Its modifiers.sif_user_value applies to bending stresses at connected straight member ends. The chord does not apply modifiers.flexibility_factor_user_value.");
+    }
+    Some("Geometry-only bend solved as a straight chord. The chord does not apply modifiers.flexibility_factor_user_value or modifiers.sif_user_value. Realize the bend to apply flexibility and directional SIFs.")
+}
+
+#[cfg(any(test, swbpipe_replay))]
+fn replay_bend_chord_message(component: &crate::PreviewComponent) -> &'static str {
     let scalar = component
         .modifiers
         .as_ref()
         .and_then(|modifiers| modifiers.sif_user_value.as_ref())
         .filter(|sif| sif.value.is_finite() && sif.value > 0.0);
     let marker = crate::component_solver_consumption(component, "mechanics_geometry_only") == "mechanics_geometry_only";
-    Some(match (scalar.is_some(), marker) {
+    match (scalar.is_some(), marker) {
         (true, true) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and its scalar SIF is applied as equal-factor intensification when the run solves; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
         (false, _) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and no positive scalar SIF was entered, so no intensified measure is published for it; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
         (true, false) => "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and its scalar SIF is not applied under its mechanics_interface.solver_consumption; realize the bend (mechanics_interface.solver_consumption curved_bend_macro_element) to apply k",
-    })
+    }
 }
 
 fn bend_directional_pair_present(modifiers: &crate::ComponentModifierInput) -> bool {

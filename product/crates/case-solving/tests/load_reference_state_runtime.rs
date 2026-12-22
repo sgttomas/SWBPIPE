@@ -2666,6 +2666,7 @@ fn negative_legacy_thermal_referenced_with_resolved_state_blocks() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn negative_legacy_version_documents_carrying_load_state_block() {
     let strip_cases = |request: &mut Value| {

@@ -403,6 +403,7 @@ fn solve_all(route: Route, model: Model, mode: PreviewSolverMode) -> Vec<(String
 /// fixed-ended model. The package's self-weight reference cases are not
 /// solved here, and its controls and limits are read as controls
 /// ([`the_product_disagrees_with_every_control`]).
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_seismic_reference_case_is_reproduced() {
     let mut worst = 0usize;
@@ -470,6 +471,7 @@ fn the_product_disagrees_with_every_control() {
 /// A zero g-factor keeps the replacement: entering k_x = 0 beside k_y gives
 /// exactly the SEISMIC-Y reference (BC carries no x load and C an x force of
 /// zero), not a member load.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_zero_g_factor_keeps_the_component_replacement() {
     for route in [Route::Pf, Route::Ex] {
@@ -540,6 +542,7 @@ fn a_mapping_conflict_is_refused_by_name() {
 /// on BC does not block the case while the valve replaces BC; with the
 /// valve's weight entered as zero, BC keeps its distributed load by
 /// fallback, and the same missing density blocks the case by name.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_replaced_member_s_mass_is_not_read_and_a_fallback_member_s_is() {
     for route in [Route::Pf, Route::Ex] {
@@ -1251,6 +1254,7 @@ fn entered_weight_loads_and_manual_overrides_are_named() {
 /// route a seismic case that takes added weight from its operating condition
 /// names it, once, with the member it acts on, and does not also name it as
 /// an entered weight load. The model checks raise the same finding.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_condition_s_added_weight_is_named_on_the_pressure_free_route() {
     let id = "SCW-CANT-PF-SEISMIC-XYZ";
@@ -1287,6 +1291,7 @@ fn a_condition_s_added_weight_is_named_on_the_pressure_free_route() {
 /// On both routes (the exact route admits no operating condition, so the copy
 /// is the only way such a load reaches it), both solver modes and the model
 /// checks.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_copied_condition_weight_is_an_entered_weight_load() {
     let pf = "SCW-CANT-PF-SEISMIC-XYZ";
@@ -1393,6 +1398,7 @@ fn an_override_supplies_no_gravity_for_the_comparison() {
 /// naming its own valve loads and 9.80665 m/s^2 only; carrying none, it has
 /// one naming the document's valve loads and 9.79 m/s^2. Both routes, both
 /// solver modes; the model checks raise the same finding, field for field.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_case_s_own_component_weights_take_precedence_over_the_document_s() {
     let valve_ids = |loads: &[Value]| loads.iter().filter(|l| is_component_weight(l)).map(|l| json!(l["id"])).collect::<Vec<_>>();
@@ -1757,6 +1763,7 @@ fn the_weight_finding_is_one_per_case_and_names_at_most_ten_loads() {
 /// for 12 only, and whose affected references are the case and each named
 /// load followed by its member. Both solver modes; the model checks raise the
 /// same finding, field for field.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_condition_finding_is_one_per_case_and_names_at_most_ten_loads() {
     let id = "SCW-CANT-PF-SEISMIC-XYZ";
@@ -2083,6 +2090,7 @@ fn load_state_seismic_warnings_follow_resolved_load_sources() {
 /// both pre-solve model checks and the solve refuse partial-span wind with
 /// `PF_TIMOSHENKO_PARTIAL_SPAN_UNSUPPORTED` before seismic warning collection,
 /// whereas whole-span wind is admitted and raises `WEIGHT_LOAD_ENTERED`.
+#[cfg(swbpipe_replay)]
 #[test]
 fn pf_timoshenko_partial_span_wind_refusal_suppresses_seismic_warnings() {
     let id = "SCW-CANT-PF-SEISMIC-XYZ";

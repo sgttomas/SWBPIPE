@@ -5,8 +5,6 @@ pub(crate) fn identity(parts: &[&str]) -> String {
     exact_source_identity(parts)
 }
 
-/// One intensified-measure association of a component with a pipe end
-/// (RT-A3: also the exact route's branch rows, `u4b_rows::append_branch_intensified`).
 pub(crate) struct Association<'a> {
     pub(crate) component: &'a PreviewComponent,
     pub(crate) role: &'static str,
@@ -36,7 +34,6 @@ fn source_reference(component: &PreviewComponent) -> &str {
         .unwrap_or("source_reference_missing")
 }
 
-/// The associations of a straight pipe end at `node`, per S1 §4.
 pub(crate) fn associations<'a>(model: &'a PreviewModel, node: &str, pipe_id: &str) -> Vec<Association<'a>> {
     let mut found = Vec::new();
     for component in model.components.iter().filter(|c| c.node == node) {

@@ -27,36 +27,55 @@
 //!
 //! The exact route refuses every support-targeted primitive by name; its form
 //! is `analysis_state.support_states[].boundary_motion`.
+use crate::{diag, exact_source_identity, has_blocking, Diagnostic, LoadTargetInput, PreviewLoadCase, PreviewModel, PreviewPrimitiveLoad};
+#[cfg(any(test, swbpipe_replay))]
 use crate::{
-    diag, dof_index, exact_source_identity, has_blocking, is_constant_effort_support,
-    normalize_quantity, parse_dof, parse_gap_direction, pressure_runtime,
-    Diagnostic, LoadTargetInput, PreviewLoadCase, PreviewModel, PreviewPrimitiveLoad, PreviewSupport,
+    dof_index, is_constant_effort_support,
+    normalize_quantity, parse_dof, parse_gap_direction,
+    PreviewSupport,
     DOF_PER_NODE,
 };
+#[cfg(any(test, swbpipe_replay))]
 use open_pipe_stress_nonlinear_integration::exact_gap_closing_position;
+#[cfg(any(test, swbpipe_replay))]
 use open_pipe_stress_nonlinear_supports::GapDirection;
+#[cfg(any(test, swbpipe_replay))]
 use open_pipe_stress_linear_supports::{FrameDof, SpringEntry};
+#[cfg(any(test, swbpipe_replay))]
 use open_pipe_stress_units::{unit_by_symbol, Dimension};
+#[cfg(any(test, swbpipe_replay))]
 use std::collections::{BTreeMap, HashMap};
 
+#[cfg(any(test, swbpipe_replay))]
 const CATEGORY: &str = "imposed_displacement";
 
 pub(crate) const EXACT_UNSUPPORTED: &str = "EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const SUPPORT_UNKNOWN: &str = "IMPOSED_DISPLACEMENT_SUPPORT_UNKNOWN";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const SUPPORT_NOT_RIGID: &str = "IMPOSED_DISPLACEMENT_SUPPORT_NOT_RIGID";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const DOF_UNRESTRAINED: &str = "IMPOSED_DISPLACEMENT_DOF_UNRESTRAINED";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const DOF_MISMATCH: &str = "IMPOSED_DISPLACEMENT_DOF_MISMATCH";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const DOF_DUPLICATE: &str = "IMPOSED_DISPLACEMENT_DOF_DUPLICATE";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const COINCIDENT_RESTRAINT: &str = "IMPOSED_DISPLACEMENT_COINCIDENT_RESTRAINT";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const DIMENSION_INVALID: &str = "IMPOSED_DISPLACEMENT_DIMENSION_INVALID";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const NONLINEAR_DOF_MISMATCH: &str = "IMPOSED_DISPLACEMENT_NONLINEAR_DOF_MISMATCH";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const GAP_CLOSURE_INEXACT: &str = "IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT";
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) const TARGET_INVALID: &str = "IMPOSED_DISPLACEMENT_TARGET_INVALID";
 
 pub(crate) fn is_support_target(load: &PreviewPrimitiveLoad) -> bool {
     matches!(load.target, LoadTargetInput::Support { .. })
 }
 
+#[cfg(any(test, swbpipe_replay))]
 use crate::support_action::*;
 
 /// The duplicate key's base (§10.2): a rigid target's base is its global node
@@ -64,6 +83,7 @@ use crate::support_action::*;
 /// belongs to its support. Rigid and nonlinear targets never share a node DOF
 /// (`SUPPORT_LINEAR_NONLINEAR_DOF_CONFLICT`), and two nonlinear supports on
 /// one node DOF are refused first (`IMPOSED_DISPLACEMENT_COINCIDENT_RESTRAINT`).
+#[cfg(any(test, swbpipe_replay))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Base {
     NodeDof,
@@ -73,6 +93,7 @@ enum Base {
 /// The action a support-targeted primitive addresses, for the case resolvers:
 /// `None` for a non-support target, an unknown support, an unparsed DOF or a
 /// constant-effort record.
+#[cfg(any(test, swbpipe_replay))]
 fn target_acting<'m>(model: &'m PreviewModel, load: &PreviewPrimitiveLoad) -> Option<(&'m PreviewSupport, FrameDof, Acting)> {
     let LoadTargetInput::Support { support, dof } = &load.target else { return None };
     let record = model.supports.iter().find(|record| &record.id == support)?;
@@ -85,6 +106,7 @@ fn target_acting<'m>(model: &'m PreviewModel, load: &PreviewPrimitiveLoad) -> Op
 /// a displacement); `None` when either cannot be normalized, which generic
 /// validation refuses. `Some(false)` when c + sigma*g_s is not finite and exact
 /// in binary64.
+#[cfg(any(test, swbpipe_replay))]
 fn gap_closure_exact(support: &PreviewSupport, load: &PreviewPrimitiveLoad) -> Option<bool> {
     let nonlinear = support.nonlinear.as_ref()?;
     if nonlinear.behavior != "gap" {
@@ -105,6 +127,7 @@ fn gap_closure_exact(support: &PreviewSupport, load: &PreviewPrimitiveLoad) -> O
     Some(exact_gap_closing_position(clearance.value, sigma, ground.value).is_some())
 }
 
+#[cfg(any(test, swbpipe_replay))]
 fn expected_dimension(dof: FrameDof) -> (&'static str, Dimension) {
     if dof.is_translational() {
         ("displacement", Dimension::Displacement)
@@ -141,7 +164,7 @@ fn refuse(
 /// whole document (`results: []`), as for any blocking input.
 pub(crate) fn validate(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) -> bool {
     let mut found = Vec::new();
-    if pressure_runtime::is_exact(model) {
+    if !crate::replaying() || crate::pressure_runtime::is_exact(model) {
         // Every authored primitive, before any effective-case selection: an
         // unlisted primitive of a load/reference-state case cannot escape.
         for case in &model.load_cases {
@@ -153,6 +176,7 @@ pub(crate) fn validate(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) 
             }
         }
     } else {
+        #[cfg(any(test, swbpipe_replay))]
         validate_pressure_free(model, &mut found);
     }
     let blocking = has_blocking(&found);
@@ -160,6 +184,7 @@ pub(crate) fn validate(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) 
     blocking
 }
 
+#[cfg(any(test, swbpipe_replay))]
 fn validate_pressure_free(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
     for case in &model.load_cases {
         let mut prescribed: HashMap<(Base, &str, usize), &str> = HashMap::new();
@@ -236,6 +261,7 @@ fn validate_pressure_free(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic
 /// R-c (§11.3): a spring's base, after the target and dimension checks. One
 /// value per spring base, keyed (support, DOF): parallel springs on one node
 /// DOF each keep their own base, so no coincident-restraint check applies.
+#[cfg(any(test, swbpipe_replay))]
 fn validate_spring_base<'m>(
     case: &PreviewLoadCase,
     load: &'m PreviewPrimitiveLoad,
@@ -256,6 +282,7 @@ fn validate_spring_base<'m>(
 /// dimension checks: exactly one rigid restraint holds the node DOF, counting
 /// the rigid restraints of mixed nonlinear records, and one prescribed value
 /// per global DOF.
+#[cfg(any(test, swbpipe_replay))]
 fn validate_rigid_base<'m>(
     model: &'m PreviewModel,
     case: &PreviewLoadCase,
@@ -289,6 +316,7 @@ fn validate_rigid_base<'m>(
 /// The named dimension check: a translation needs dimension displacement with
 /// a length unit, a rotation dimension rotation with an angle unit, and the
 /// magnitude must be finite. Refuses and returns false otherwise.
+#[cfg(any(test, swbpipe_replay))]
 fn dimension_valid(
     case: &PreviewLoadCase,
     load: &PreviewPrimitiveLoad,
@@ -315,6 +343,7 @@ fn dimension_valid(
 /// is refused; on its own DOF, a spring or constant-effort device on the
 /// record, the exact gap closing position, another nonlinear support on the
 /// same node DOF, and the duplicate.
+#[cfg(any(test, swbpipe_replay))]
 fn validate_ground_motion<'m>(
     model: &'m PreviewModel,
     case: &PreviewLoadCase,
@@ -374,6 +403,7 @@ fn validate_ground_motion<'m>(
 /// R-b: the case's ground offsets g_s (m or rad), by nonlinear support id, from
 /// its validated primitives on nonlinear supports' own DOFs; empty when there
 /// are none. Called after unit normalization.
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) fn case_ground_motion(model: &PreviewModel, case: &PreviewLoadCase) -> Vec<(String, f64)> {
     case.primitive_loads
         .iter()
@@ -389,6 +419,7 @@ pub(crate) fn case_ground_motion(model: &PreviewModel, case: &PreviewLoadCase) -
 /// keeps the existing path. Called after unit normalization. An insertion that
 /// would overwrite, or a value off the prepared rigid boundary, is a blocking
 /// finding (unreachable after `validate`); nothing is silently replaced.
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) fn case_prescribed(
     model: &PreviewModel,
     case: &PreviewLoadCase,
@@ -446,6 +477,7 @@ pub(crate) fn case_prescribed(
 /// normalization, from the validated primitives on spring axes. A spring
 /// target without exactly one prepared spring entry is a blocking finding
 /// (unreachable after `validate`); nothing is silently dropped.
+#[cfg(any(test, swbpipe_replay))]
 pub(crate) fn case_spring_ground(
     model: &PreviewModel,
     case: &PreviewLoadCase,
@@ -477,4 +509,5 @@ pub(crate) fn case_spring_ground(
     ground
 }
 
+#[cfg(any(test, swbpipe_replay))]
 use open_pipe_stress_frame_kernel::{open_pipe_stress_linear_supports, open_pipe_stress_nonlinear_supports, open_pipe_stress_nonlinear_integration};

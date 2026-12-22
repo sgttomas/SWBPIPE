@@ -316,7 +316,7 @@ pub(crate) fn authored_magnitude(model: &PreviewModel, case_id: &str, load: &cra
 /// each admitted test case. On the pressure-free route each test case is
 /// refused by name and nothing is resolved.
 pub(crate) fn judge(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) -> Vec<ContentsResolution> {
-    let exact = model.pressure_contract.is_some();
+    let exact = !crate::replaying() || model.pressure_contract.is_some();
     let mut resolved = Vec::new();
     if !model.load_cases.iter().any(|case| case.test_condition.is_some()) {
         return resolved;
@@ -687,7 +687,6 @@ pub(crate) fn solve_held_case(
     model: &PreviewModel,
     materials: &[crate::MaterialInput],
     resolved: Option<&crate::case_state::resolve::ResolvedCase>,
-    consumed_bases: &crate::pf_timoshenko::ConsumedBases,
     load_case: &PreviewLoadCase,
     solver_mode: crate::PreviewSolverMode,
     source_budget: &mut crate::SourceRecoveryBudget,
@@ -702,19 +701,19 @@ pub(crate) fn solve_held_case(
         return HeldOutcome::NotHeld;
     }
     let replaced = held_model(model, &held);
-    let (basis_materials, record, pf_shear) = if resolved.is_some() {
-        (materials.to_vec(), None, None)
+    let (basis_materials, record) = if resolved.is_some() {
+        (materials.to_vec(), None)
     } else {
         match crate::modulus_basis_key(load_case, diagnostics) {
             None if crate::has_blocking(diagnostics) => return HeldOutcome::Blocked,
-            None => (materials.to_vec(), None, consumed_bases.base.as_ref()),
-            Some(key) => match crate::materials_for_modulus_basis_observed(model, materials, load_case, diagnostics) {
-                Some((resolved_materials, record)) => (resolved_materials, Some(record), consumed_bases.selected(&key)),
+            None => (materials.to_vec(), None),
+            Some(_) => match crate::materials_for_modulus_basis_observed(model, materials, load_case, diagnostics) {
+                Some((materials, record)) => (materials, Some(record)),
                 None => return HeldOutcome::Blocked,
             },
         }
     };
-    let Some(built) = crate::build_model_for_basis(&replaced, &basis_materials, resolved.map(|state| &state.pairs), pf_shear, diagnostics)
+    let Some(built) = crate::build_model_for_basis(&replaced, &basis_materials, resolved.map(|state| &state.pairs), #[cfg(any(test, swbpipe_replay))] None, diagnostics)
         .filter(|_| !crate::has_blocking(diagnostics))
     else {
         return HeldOutcome::Blocked;

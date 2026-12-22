@@ -342,6 +342,7 @@ fn run(id: &str, route: Route) {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15b_cantilever_every_gravity_axis_and_sign_both_routes() {
     for g in ["-X", "+X", "-Y", "+Y", "-Z", "+Z"] {
@@ -351,6 +352,7 @@ fn w15b_cantilever_every_gravity_axis_and_sign_both_routes() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15b_cantilever_each_offset_axis_both_routes() {
     for offset in ["X", "Y", "Z"] {
@@ -367,6 +369,7 @@ fn w15b_cantilever_timoshenko_exact_route() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15b_cantilever_unscaled_body_still_carries_its_weight() {
     for route in [Route::Preview, Route::Exact] {

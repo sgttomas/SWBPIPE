@@ -373,6 +373,7 @@ fn tip_loads(reference: &Value) -> Vec<Value> {
 /// The frozen rigid-link scales: s = 1, 1/4 and every decade from 1e3 to 1e8.
 const R_SCALES: [&str; 8] = ["1", "1_4", "1000", "10000", "100000", "1000000", "10000000", "100000000"];
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_r_rigid_link_euler_bernoulli_both_routes() {
     for s in R_SCALES {
@@ -400,6 +401,7 @@ fn pf_materials(points: Option<Value>) -> Value {
     json!([material])
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() {
     for id in ["W15-T-PF-MAT-S1_4", "W15-T-PF-MAT-S4"] {
@@ -424,6 +426,7 @@ fn w15_t_series_element_thermal_load_on_material_named_and_interpolated_bases() 
     });
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w15_t_free_scaled_body_grows_freely() {
     run("W15-T-FREE-S1000000", Route::Preview, |_| Authoring { thermal_preview: Some(40.0), ..Default::default() });
