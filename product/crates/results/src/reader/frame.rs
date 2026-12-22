@@ -678,6 +678,32 @@ mod tests {
     }
 
     #[test]
+    fn listing_model_and_case_groups_never_needs_their_values() {
+        let registry = declarations();
+        let kind = "global_nodal_displacement_y";
+        let mut row = registry.get(kind).unwrap().example.clone();
+        let mut builder = Builder::new(2).unwrap();
+        builder.push(row.clone()).unwrap();
+        let case = row.basis_ref.take().unwrap();
+        row.id = "model-input".into();
+        builder.push(row).unwrap();
+        let bytes = builder.finish().unwrap();
+        for bad in 0..2 {
+            let mut damaged = bytes.clone();
+            let start = HEADER + bad * WIDTH;
+            damaged[start..start + 8].copy_from_slice(&f64::INFINITY.to_le_bytes());
+            let table = held(damaged, registry.clone());
+            let inventory = table.quantities().unwrap();
+            assert_eq!(inventory.len(), 2);
+            assert!(inventory.iter().all(|item| item.kind == kind && item.count == 1));
+            assert!(inventory[0].basis.is_none());
+            assert_eq!(inventory[1].basis.as_ref(), Some(&case));
+            assert_eq!(table.view_array(&case, kind).is_err(), bad == 0);
+            assert_eq!(table.model_view_array(kind).is_err(), bad == 1);
+        }
+    }
+
+    #[test]
     fn a_model_reading_uses_the_same_native_rounding_and_units_as_a_case_reading() {
         let registry = declarations();
         let kind = "global_nodal_displacement_y";
