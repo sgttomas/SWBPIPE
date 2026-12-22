@@ -127,6 +127,34 @@ def check_choice(step, action, fixtures, known, *, solved=None):
         known[key] = (name, receipt["sha256"])
 
 
+def check_delivery(solve, delayed, held):
+    if not held:
+        raise ValueError("Missing held solve")
+    native = solve["native"]
+    delivery = native["delivery"]
+    source = delivery["source"]
+    order = delivery["order"]
+    revision = native["revision"]
+    if (not engine_action.same(held, dict(job=native["id"], revision=revision, modelState=native["modelState"],
+                                          start=delayed["start"]))
+            or held["job"] != delivery["job"] or held["start"] != delivery["start"]
+            or not isinstance(order, list) or len(order) != 4 or any(type(n) is not int or n < 0 for n in order)
+            or order != sorted(set(order)) or delivery["target"] != delayed["target"]
+            or delivery["field"] != delayed["field"] or delivery["author"] != "person"
+            or delivery["kind"] != "point_load" or not engine_action.same(delivery["revision"], revision + 1)
+            or not engine_action.same(delivery["model"], revision + 1)
+            or not delivery["state"] or delivery["state"] == native["modelState"]
+            or source["solve"] != native["id"] or source["current"] is not False
+            or source["target"] != delayed["target"] or source["state"] != native["modelState"]
+            or not engine_action.same(source["revision"], revision)
+            or not engine_action.same(delivery["entered"], delivery["visible"])
+            or engine_action.same(delivery["entered"], source["value"]) or solve["preview"] != "Earlier revision"):
+        raise ValueError("Wrong order, identity or display for the delayed solve")
+    for quantity in (delivery["entered"], source["value"]):
+        if type(quantity["value"]) not in (int, float) or not isinstance(quantity["unit"], str) or not quantity["unit"]:
+            raise ValueError("Missing load quantity at late delivery")
+
+
 def check_actions(launch, expected, setup, fixtures, known):
     opened = launch.get("opened")
     if setup and (type(opened) is not int or opened < 2):
@@ -135,7 +163,7 @@ def check_actions(launch, expected, setup, fixtures, known):
     last, sequence = None, 0
     solves = {}
     jobs = set()
-    latest = None
+    latest = held = None
     for action in launch["actions"]:
         step = expected.get((launch["file"], action["id"]))
         if step is None or ("call" in step) != ("tool" in action) or ("solve" in step) != ("solve" in action):
@@ -164,8 +192,23 @@ def check_actions(launch, expected, setup, fixtures, known):
                 changed = action["tool"]["after"]["revision"]
         elif "toolCheck" in step:
             raise ValueError("Unexpected Engine verification")
+        if ("holdOutcome" in step) != ("held" in action):
+            raise ValueError("Missing or unexpected held solve")
+        if "held" in action:
+            pending = action["held"]
+            if (held or step["holdOutcome"] is not True or step.get("click") != "Solve" or not latest
+                    or pending["job"] in jobs or not engine_action.same(pending["revision"], solves[latest][1])
+                    or pending["modelState"] != solves[latest][2]):
+                raise ValueError("Expected a distinct solve on the same revision")
+            held = dict(pending, start=step["id"])
         if "solve" in step:
             solve = action["solve"]
+            delayed = step["solve"].get("delayed")
+            if delayed:
+                check_delivery(solve, delayed, held)
+                held = None
+            elif held or "delivery" in solve["native"]:
+                raise ValueError("Unexpected solve delivery")
             last = solve["job"]
             native = solve["native"]
             revision = native["revision"]
@@ -191,7 +234,7 @@ def check_actions(launch, expected, setup, fixtures, known):
                 if revision < changed or native.get("laterPersonEdit") != revision:
                     raise ValueError("The solve lost the scripted edit")
             status = native["status"]
-            if (status["current"] is not True or type(status["revision"]) is not int or status["revision"] != revision
+            if (status["current"] is not (not delayed) or type(status["revision"]) is not int or status["revision"] != revision
                     or status["phase"] != "completed" or status["id"] != native["id"]):
                 raise ValueError("The job status disagrees with the outcome")
             messages = native["progress"]
@@ -203,6 +246,8 @@ def check_actions(launch, expected, setup, fixtures, known):
             # Why: An earlier preview retains its own state across edits, undo and later solves.
             latest = action["id"]
             solves[latest] = solve["job"], revision, native.get("modelState")
+    if held:
+        raise ValueError("Unreleased solve outcome")
 
 
 def verify(result, built, steps: Path) -> int:
