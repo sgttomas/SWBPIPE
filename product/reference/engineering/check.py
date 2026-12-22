@@ -29,6 +29,119 @@ def coverage(declarations):
         raise ValueError("incomplete DEL-02-03 subject inventory")
 
 
+def fields(row, keys, path):
+    difference = row.keys() ^ set(keys)
+    if difference:
+        raise ValueError(f"{path} missing or unexpected {sorted(difference)}")
+
+
+def identify_beams(name, data):
+    """Require complete published quantities even if a generator is edited too."""
+    if name == "cancellation":
+        fields(data["cases"], ("tip.+1", "tip.-1", "joint.+1", "joint.-1"), name)
+        for key, case in data["cases"].items():
+            kind, sign = key.split(".")
+            path = f"{name}.{key}"
+            answer = case["expected"]
+            required = {"A.Ry_N", "A.Rz_Nm", "B.rz_rad"}
+            if kind == "tip":
+                required.update(("B.Fy_N", "B.uy_m"))
+            else:
+                required.update(("B.Mz_Nm", "B.Ry_N", "C.Ry_N", "C.Rz_Nm"))
+                required.update(f"{m}.{end}.{q}" for m in ("AB", "BC")
+                                for end in ("i", "j") for q in ("Fy_N", "Mz_Nm"))
+                if case["equivalent_joint_loads"] != {"AB.j.Mz_Nm": -1e80, "BC.i.Mz_Nm": 1e80}:
+                    raise ValueError(f"{path} opposing moments")
+            fields(answer, required, path)
+            if (case["model"] != kind or data["models"][kind]["pipe"]["axis"] != "+X"
+                    or case["cancelling_first"] != [1e80, -1e80, int(sign)]):
+                raise ValueError(f"{path} input order, model or direction")
+    elif name == "span":
+        for theory, case in data["cases"].items():
+            required = {"A.uy_m", "A.rz_rad", "B.uy_m", "B.rz_rad", "A.Ry_N",
+                        "A.Rz_Nm", "applied.Fy_N", "applied.Mz_about_A_Nm"}
+            required.update(f"AB.{station}.{q}" for station in ("A+", "B-", "load-", "load+")
+                            for q in ("Fy_N", "Mz_Nm"))
+            fields(case["expected"], required, theory)
+            if (case["model"] != theory or data["models"][theory]["bending"] != theory
+                    or case["member"] != "AB" or case["source"] != "point"
+                    or case["x_from_A_m"] * case["Fy_N"] != case["expected"]["applied.Mz_about_A_Nm"]):
+                raise ValueError(f"{theory} point source or placement")
+    elif name == "balance":
+        nodes = data["models"]["elbow"]["nodes_m"]
+        for key, case in data["cases"].items():
+            fields(case["applied"], ("F_N", "M_P_Nm"), key)
+            fields(case["support_A"], ("F_N", "couple_Nm", "M_P_Nm"), key)
+            for source, row in case["sources"].items():
+                fields(row, ("node", "XYZ_m", "F_N", "couple_Nm", "M_P_Nm"), f"{key}.{source}")
+                if row["XYZ_m"] != nodes[row["node"]]:
+                    raise ValueError(f"{key}.{source} application point")
+            for field in ("F_N", "M_P_Nm"):
+                total = list(map(sum, zip(*(r[field] for r in case["sources"].values()), strict=True)))
+                if total != case["applied"][field] or total != [-x for x in case["support_A"][field]]:
+                    raise ValueError(f"{key} source sum {field}")
+
+
+def identify_snubbers(data):
+    model = data["model"]
+    devices = model["snubbers"]
+    fields(devices, ("B", "C"), "snubber model")
+    fields(model["contact"], ("D", "E", "F"), "contact model")
+    for key, case in data["cases"].items():
+        marked = key != "unmarked"
+        expected = {"D": "open", "E": "lifted", "F": "out of contact"}
+        expected.update({node: "acted" if marked else "did not act" for node in devices})
+        fields(case["states"], expected, key)
+        fields(case["movement_m"], expected, key)
+        fields(case["supports"], set(expected) | {"A"}, key)
+        for node, state in expected.items():
+            if case["marked"] != marked or case["states"][node] != state:
+                raise ValueError(f"{key}.{node} expected {state}")
+        for node, row in case["supports"].items():
+            required = {"F_N", "couple_Nm", "M_P_Nm"}
+            if node in devices:
+                required.update(("local_F_N", "local_couple_Nm", "magnitude_N"))
+                if marked:
+                    required.add("start_m")
+            fields(row, required, f"{key}.{node}")
+        for source, row in case["sources"].items():
+            fields(row, ("point_m", "F_N", "couple_Nm", "M_P_Nm", "resisted"), f"{key}.{source}")
+            if row["resisted"] != (marked and source.startswith("occasional.")):
+                raise ValueError(f"{key}.{source} occasional load identity")
+
+
+def check_combinations(data):
+    """Re-form each column from the published operands at their printed precision."""
+    beam = data["beam"]
+    groups = [(beam, beam["operations"])]
+    for group in data["supplied"].values():
+        groups.append((group, {method: (method, group["factors"])
+                               for method in ("algebraic", "absolute", "rss")}))
+    for group, sums in groups:
+        rows = group["rows"]
+        for name, (method, factors) in sums.items():
+            for place, vector in rows[name].items():
+                operands = [[k*v for v in rows[source][place]] for source, k in factors.items()]
+                columns = list(zip(*operands, strict=True))
+                if method == "algebraic":
+                    result = [math.fsum(v) for v in columns[:3]]
+                    result.append(math.hypot(*result))
+                elif method == "absolute":
+                    result = [math.fsum(map(abs, v)) for v in columns]
+                elif method == "rss":
+                    result = [math.hypot(*v) for v in columns]
+                else:
+                    raise ValueError(f"{name} method {method}")
+                # CON-02 uses the expected combination's scale for this kind.
+                unit = place.rsplit("_", 1)[1]
+                floor = {"N": 1e-4, "Nm": 1e-4, "m": 1e-12, "rad": 1e-12}[unit]
+                scale = max(abs(v) for key, values in rows[name].items()
+                            if key.endswith("_" + unit) for v in values)
+                for i, (actual, derived) in enumerate(zip(vector, result, strict=True)):
+                    if abs(actual-derived) > floor + max(1e-6 * abs(actual), 1e-8 * scale):
+                        raise ValueError(f"{name}.{place}[{i}] differs from published operands")
+
+
 def shared_rows(records):
     """Check independently generated operands after both reproductions."""
     data = records["combinations"]
@@ -176,9 +289,16 @@ def check(name):
     committed = (folder / "expected.json").read_bytes()
     compare(generated, committed, name)
     data = json.loads(committed)
+    if name in ("cancellation", "span", "balance"):
+        identify_beams(name, data)
+    elif name == "snubber":
+        identify_snubbers(data)
+    elif name == "combinations":
+        check_combinations(data)
     # Disturb one actual numerical leaf in memory, retaining its full identity.
     numbers = [(key, x) for key, x in leaves(data, name) if type(x) in (int, float)]
     key = next((k for k, _ in reversed(numbers) if ".cases." in k), numbers[-1][0])
+
     def disturb(value, place):
         if place == key:
             return 0 if value else 1
