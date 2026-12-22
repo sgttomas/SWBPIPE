@@ -702,12 +702,29 @@ mod tests {
         }
         let d = &schema["$defs"];
         let fields = record_fields();
+        // Why: Only the transient projection adds the mechanical basis to the earlier section vocabulary.
+        let mut section = def(&schema, "PipeSection");
+        assert!(section.insert("mechanical_wall".into()));
+        assert_eq!(set(fields.pipe_section), section, "pipe section");
+        let stored = &public["groups"]["section_properties"];
+        assert_eq!(stored["mill_tolerance"], "mill_tolerance");
+        assert!(stored.get("mechanical_wall").is_none());
+        let mut input = serde_json::json!({
+            "outside_diameter":{"value":0.2,"unit":"m"}, "wall_thickness":{"value":0.01,"unit":"m"}
+        });
+        let read = |value: &Value| serde_json::from_value::<PipeSectionInput>(value.clone());
+        assert!(!read(&input).unwrap().specifies_nominal_wall());
+        input["mechanical_wall"] = serde_json::json!("nominal");
+        assert!(read(&input).unwrap().specifies_nominal_wall());
+        for invalid in [Value::Null, Value::Bool(true), serde_json::json!("historical"), serde_json::json!("mill")] {
+            input["mechanical_wall"] = invalid;
+            assert!(read(&input).is_err());
+        }
         assert_eq!(set(fields.modifiers), modifiers, "component modifiers");
         assert_eq!(set(&MODIFIER_QUANTITIES), quantities, "component modifier quantities");
         for (record, declared, name) in [
             ("node", fields.node, "Node"),
             ("pipe segment", fields.pipe, "PipeSegment"),
-            ("pipe section", fields.pipe_section, "PipeSection"),
             ("section", fields.section, "Section"),
             ("support", fields.support, "Support"),
             ("support stiffness", fields.stiffness, "SupportStiffness"),
