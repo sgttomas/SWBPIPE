@@ -1,4 +1,4 @@
-// Runs in the disposable WebView. The parent holds the expected identities and readings.
+// Why: Only the parent knows the expected identities. The WebView receives coordinates for pixel sampling.
 export async function observeNavigation(step, outcome, target, {call, until, pause, drawn, readingTarget}) {
   const list = selector => [...document.querySelectorAll(selector)];
   const request = name => call(name,new TextEncoder().encode(JSON.stringify({id:"inspect",request:"window",arguments:{}})));
