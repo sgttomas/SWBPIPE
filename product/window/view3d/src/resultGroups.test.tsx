@@ -163,16 +163,20 @@ test("a new place in an earlier solve releases the linked row without replacing 
     if (name==="read_solved_view") return view;
     return {...source.arrays.get(JSON.parse(request).kind),current:false};
   }};
-  const key={kind:"node",id:"b"};
-  const reading={ordinal:1,kind:"global_nodal_displacement_y",quantity:"Displacement Y",value:"0.4 mm",
+  const key={kind:"node",id:"a"};
+  const reading={ordinal:0,kind:"global_nodal_displacement_y",quantity:"Displacement Y",value:"0 mm",
     frame:"global",component:"nodal_displacement_y",station:"node"};
-  render(<Viewport host={host} revision={5} previews={[view]} selected={{kind:"node",id:"a"}}
+  render(<Viewport host={host} revision={5} previews={[view]} selected={{kind:"node",id:"b"}}
     onSelect={()=>assert.fail("changed the live model selection")} locate={{key,basis,source:view,reading}}/>);
   await screen.findByLabelText("Table reading");
   assert.equal(field("Drawing results"),"Earlier revision");
+  assert.equal(field("Drawing entity"),"a");
+  assert.equal(field("Colour peak at"),"b");
   enter("Drawing support","fixed");
   assert.ok(screen.getByText(/No reading at fixed/));
   assert.ok(!screen.queryByLabelText("Table reading"));
+  assert.equal(field("Drawing entity"),"b");
+  assert.equal(field("Drawing value"),"0.4 mm");
   enter("Drawing node","a");
   assert.equal(field("Drawing entity"),"a");
   assert.equal(field("Drawing value"),"0 mm");

@@ -1,5 +1,6 @@
 import { act, assert, client, example, fireEvent, identity, page, ready, render, row, screen, waitFor, within } from "./test/window.js";
 import { ResultsPanel } from "./ResultsPanel.js";
+import { locateResult } from "./locateResult.js";
 import { service } from "../../test/session.js";
 import { useModelSelection, type Location } from "../workspace/modelSelection.js";
 
@@ -55,6 +56,25 @@ example("a model-only flexibility reading selects its bend without inventing a c
   assert.equal(links[0]?.basis,undefined);
   assert.equal(links[0]?.reading?.ordinal,67);
   assert.equal(links[0]?.reading?.value,"5.00000 unitless");
+});
+
+example("a solver component cannot lead to another member at the same published station",async()=>{
+  const kind="component_equal_factor_intensified_bending_stress_v1";
+  const entity="component:5:elbow";
+  const detail={...row(17),cells:["Stress",entity,"load_case:A","end_j","local","bending","11.0000",
+    "MPa","11 MPa",kind,"end-reading"]};
+  const names=(member:string)=>({[entity]:{kind:"bend",member}});
+  const table={...page({rows:[detail]}),names:names("elbow")};
+  const {session}=await client();
+  const locate=(member:string)=>locateResult({...session,send:async()=>({
+    identity,current:true,place:"member",quantity:"Stress",names:names(member),
+    entries:[{ordinal:17,row:{id:"end-reading",kind,entity_ref:entity,
+      basis_ref:{ref_type:"load_case",ref_id:"A"},metadata:{location:"end_j"}}}],
+  })},table,detail,identity.revision);
+  const linked=await locate("elbow");
+  assert.deepEqual(linked?.key,{kind:"bend",id:"elbow"});
+  assert.equal(linked?.reading?.station,"end_j");
+  await assert.rejects(locate("other"),/no matching record/);
 });
 
 for (const mixed of [false,true]) {
