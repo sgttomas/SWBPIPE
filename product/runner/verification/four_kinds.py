@@ -128,14 +128,15 @@ def checked_reversals(controls, lifted, trials):
             continue
         key, mode = control["request"], MODES[control["mode"]]
         cases = control["exact_cases"]
+        direct = control.get("direct_check")
+        require(direct and (direct["input"], direct["request"], direct["mode"]) == (control["input"], key, mode)
+                and control["entry"] == "value", key + " missing independent measurement of original input")
+        measured = [c["case"] for c in direct["cases"] if c["reference"] and c["values"]]
+        require(cases and sorted(measured) == sorted(cases), key + " missing independent case at original entry")
         if control["assignment"] == "intact input of injected law failure":
             trial = trials[key]
             require(control["original_faults"] and mode in trial["modes"], key + " missing support-law control")
-            direct = control.get("intact_check")
-            require(direct and (direct["input"], direct["request"], direct["mode"]) == (control["input"], key, mode)
-                    and control["entry"] == "value", key + " missing independent support-law measurement")
-            measured = [c["case"] for c in direct["cases"] if c["reference"] == NL and c["values"]]
-            require(sorted(measured) == sorted(cases), key + " missing independent support-law case")
+            require(all(c["reference"] == NL for c in direct["cases"]), key + " wrong independent reference")
             verified = [c["case"] for c in trial["comparisons"] if c["reference"] == NL and
                         c["current_passed"] and c["current_count"] and not c["combination"]]
         else:
@@ -143,7 +144,7 @@ def checked_reversals(controls, lifted, trials):
             remaining.remove((key, mode))
             result = lifted[key][mode]
             verified = [c["case"] for c in result.get("operands", [result]) if c["values"] and c["reference"]]
-        require(cases and sorted(cases) == sorted(verified), f"{key} {mode} missing independent case")
+        require(sorted(cases) == sorted(verified), f"{key} {mode} missing independent case")
         checked += 1
     require(not remaining, f"unmatched independent controls {remaining}")
     return checked

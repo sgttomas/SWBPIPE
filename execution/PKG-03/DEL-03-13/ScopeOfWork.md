@@ -171,7 +171,9 @@ Claims:
   caller and fault on each. Require the original refusal for an invalid,
   incomplete or conflicting input. Where an earlier blanket refusal
   masked a specific defect, require the actual remaining blocker and
-  its location. A warning cannot replace a required refusal.
+  its location. A warning cannot replace a required refusal. For every
+  reversal compare the actual reply at the original entry and mode
+  independently, as well as checking its translated reference input.
 
   * Twelve trials lose restrictions on imposed motion, condition use,
     inclined linear restraints or a declared difference under REQ-010,

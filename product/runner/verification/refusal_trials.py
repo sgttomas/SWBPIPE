@@ -205,7 +205,7 @@ def error_code(error):
     return error if error.startswith("request:") else error.split(":")[0]
 
 
-def observe(tool, request, mode, entry="value", *, law_request=None):
+def observe(tool, request, mode, entry="value", *, control_request=None):
     if entry == "typed":
         # Why: Only the original typed calls may supply nonfinite bit patterns.
         tag = marker(request)
@@ -223,9 +223,9 @@ def observe(tool, request, mode, entry="value", *, law_request=None):
                        codes=[code for code, _, _ in stops],
                        warnings=[r["code"] for r in env["diagnostics"] if r["severity"] == "warning"])
     if observation["solved"]:
-        if law_request is not None:
-            require(entry == "value", "unexpected support-law entry")
-            observation["intact_check"] = restored_controls.intact_law(law_request, request, mode, env)
+        if control_request is not None:
+            require(entry == "value", "unexpected reversal entry")
+            observation["direct_check"] = restored_controls.direct_check(control_request, request, mode, env)
         observation.update(contract=env.get("producer", {}).get("semantic_contract_id"),
                            exact_cases=[c["load_case_id"] for c in env.get("contract_evidence", {}).get("exact_cases", [])],
                            published_cases=sorted({r["basis_ref"]["ref_id"] for r in env["results"]
@@ -439,8 +439,8 @@ def run_controls(tool, base):
         outcome = call["outcome"]
         expected = sorted({code for code, _ in outcome.get("blocking", [])} or {error_code(outcome["error"])})
         if key not in entries:
-            law = call["request"] if "NONLINEAR_SUPPORT_LAW_UNMET" in expected else None
-            result = observe(tool, call["input"], MODES[mode], entry, law_request=law)
+            reference = call["request"] if selected and not base else None
+            result = observe(tool, call["input"], MODES[mode], entry, control_request=reference)
             enforce(key[0], expected, result, base=base)
             assignment = check_control(call, result, f"{key[0]} {entry} {mode}", base=base)
             entries[key] = dict(input=key[0], entry=entry, mode=mode, kinds=selected,

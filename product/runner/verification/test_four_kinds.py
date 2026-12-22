@@ -21,13 +21,17 @@ def envelope():
 
 class FourKinds(unittest.TestCase):
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
-        solved = dict(solved=True, request="test", mode="DenseScrutiny", exact_cases=["A"], assignment="lifted")
         one = dict(case="A", reference="loads", values=1)
+        observed = dict(mode="dense_scrutiny", input="raw", request="test", cases=[one])
+        solved = dict(solved=True, request="test", mode="DenseScrutiny", exact_cases=["A"], assignment="lifted",
+                      entry="value", input="raw", direct_check=observed)
         results = dict(test=dict(dense_scrutiny=one))
         check = four_kinds.checked_reversals
         self.assertEqual(check([solved], results, {}), 1)
         for changed in (dict(solved, mode="SparseInteractive"), dict(solved, exact_cases=["A", "B"]),
-                        dict(solved, solved=False), dict(solved, request="other")):
+                        dict(solved, solved=False), dict(solved, request="other"),
+                        dict(solved, input="wrong"), dict(solved, direct_check=None),
+                        dict(solved, direct_check=dict(observed, cases=[]))):
             with self.assertRaisesRegex(ValueError, "independent"):
                 check([changed], results, {})
         intact = dict(solved, assignment="intact input of injected law failure", original_faults=["damaged"],
@@ -38,14 +42,14 @@ class FourKinds(unittest.TestCase):
             check([intact], {}, replay)
         direct = dict(mode="dense_scrutiny", input="raw", request="test",
                       cases=[dict(case="A", reference=four_kinds.NL, values=18)])
-        intact["intact_check"] = direct
+        intact["direct_check"] = direct
         self.assertEqual(check([intact], {}, replay), 1)
         for change in (dict(mode="sparse_interactive"), dict(input="another input"),
                        dict(request="other"), dict(cases=[]),
                        dict(cases=[dict(case="A", reference=four_kinds.NL, values=0)]),
                        dict(cases=[dict(case="B", reference=four_kinds.NL, values=18)])):
             with self.assertRaisesRegex(ValueError, "independent"):
-                check([dict(intact, intact_check=dict(direct, **change))], {}, replay)
+                check([dict(intact, direct_check=dict(direct, **change))], {}, replay)
         row["current_passed"] = False
         with self.assertRaisesRegex(ValueError, "independent case"):
             check([intact], {}, replay)

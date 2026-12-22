@@ -155,6 +155,18 @@ def trial(item, env, name):
     return response(item, case["id"], name, rows)
 
 
+def direct_check(request, original, mode, env):
+    """Judge the actual caller's reply before the normalized inventory is run separately."""
+    key = identity(request)
+    name = LIFTED.get(key[:12])
+    if name is None:
+        return intact_law(request, original, mode, env)
+    if name == "W16C-SEISMIC-EX-EB":
+        loads.initialize()
+    measured = trial({"id": key, "request": request}, env, name)
+    return dict(input=identity(original), request=key, mode=mode, cases=measured.get("operands", [measured]))
+
+
 def verify(tool):
     loads.initialize()
     results = {}
