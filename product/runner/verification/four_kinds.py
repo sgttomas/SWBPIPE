@@ -121,6 +121,11 @@ def weak_boundaries(tools, trials, before, after):
 
 def checked_reversals(controls, lifted, trials):
     """Require an independent reading for each valid case behind a former refusal."""
+    def physical(record):
+        # Why: An exact prescribed value can be copied correctly even when every reaction is wrong.
+        count = record.get("measurements")
+        return record["reference"] and type(count) is int and 0 < count <= record["values"]
+
     remaining = {(key, mode) for key, modes in lifted.items() for mode in modes}
     checked = 0
     for control in controls:
@@ -131,7 +136,7 @@ def checked_reversals(controls, lifted, trials):
         direct = control.get("direct_check")
         require(direct and (direct["input"], direct["request"], direct["mode"]) == (control["input"], key, mode)
                 and control["entry"] == "value", key + " missing independent measurement of original input")
-        measured = [c["case"] for c in direct["cases"] if c["reference"] and c["values"]]
+        measured = [c["case"] for c in direct["cases"] if physical(c)]
         require(cases and sorted(measured) == sorted(cases), key + " missing independent case at original entry")
         if control["assignment"] == "intact input of injected law failure":
             trial = trials[key]
@@ -143,7 +148,7 @@ def checked_reversals(controls, lifted, trials):
             require((key, mode) in remaining, f"{key} {mode} missing independent control")
             remaining.remove((key, mode))
             result = lifted[key][mode]
-            verified = [c["case"] for c in result.get("operands", [result]) if c["values"] and c["reference"]]
+            verified = [c["case"] for c in result.get("operands", [result]) if physical(c)]
         require(sorted(cases) == sorted(verified), f"{key} {mode} missing independent case")
         checked += 1
     require(not remaining, f"unmatched independent controls {remaining}")
