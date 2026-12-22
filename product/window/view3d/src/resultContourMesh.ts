@@ -1,12 +1,3 @@
-// The contour tube drawn over a member (survey item A4):
-// a sleeve slightly wider than the member's own tube, from its first stated station to its last,
-// with a ring of vertices at each of `contourRings` and a vertex colour per ring for each theme.
-// The GPU blends colour linearly between two rings; the rings are close enough on the scale that
-// the blend follows it. Fittings also carry these colours on their visible symbol faces.
-// One merged mesh, built when the overlay, threshold,
-// geometry or visibility changes and never per frame. Display only: it is not picked, not haloed
-// and not registered for selection; the member's own tube stays underneath, unchanged.
-
 import * as THREE from "three";
 import { fittingPath, fittingSurfaces, straightRuns, visibleRadius } from "./componentContour.js";
 import type { GeometryIndex, Member, Fitting, Vec3 } from "./geometry.js";
@@ -159,7 +150,7 @@ export function buildResultContourMesh(members: readonly ContourMeshMember[], th
   positions.set(surfaces.positions, vertex * 3);
   normals.set(surfaces.normals, vertex * 3);
   for (const index of surfaces.indices) indices.push(vertex + index);
-  // Adjacent symbol faces repeat the same scale positions many times.
+  // Why: Adjacent symbol faces repeat the same scale positions many times.
   const painted = new Map<number | string, number>();
   for (const ring of surfaces.colours) {
     const key = ring.kind === "value" ? ring.position : ring.kind;
@@ -182,7 +173,7 @@ export function buildResultContourMesh(members: readonly ContourMeshMember[], th
   geometry.computeBoundingSphere();
   const material = createFigureMaterial();
   material.vertexColors = true;
-  // Keep the overlay in front of coincident symbol faces while retaining depth testing.
+  // Why: The overlay needs to clear coincident faces while retaining depth testing.
   if (surfaces.indices.length) {
     material.polygonOffset = true;
     material.polygonOffsetFactor = -1;

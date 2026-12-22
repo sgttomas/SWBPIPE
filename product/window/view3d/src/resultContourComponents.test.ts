@@ -20,7 +20,7 @@ function example(kind: string, length: number, values: (number | null)[], locati
     ...(joint ? [{ kind: "pipe", id: "replaced", nodes: ends }] : []),
     { kind, id: "pipe:span", nodes: ends },
   ], joint ? [record(kind, "pipe:span", { replaces_span: "replaced" })] : []);
-  // With +Z up the bend lies in the XZ plane, even though its endpoints lie along X.
+  // Why: With +Z up the bend lies in the XZ plane even with both endpoints on X.
   const model = geometry({ ...view, document: { ...view.document, project: record("project", "project", { up: "+Z" }) } });
   const rows = locations.map((location, i) => reading("r" + i,
     joint ? "connector_endpoint_force_v1" : "element_local_axial_force", "pipe:span", values[i], "N", {
@@ -32,10 +32,9 @@ function example(kind: string, length: number, values: (number | null)[], locati
   return { model, colours, draw };
 }
 
-// Inspect the first outward-facing triangle along a line of sight, including the actual
-// symbol and node meshes. The display mesh itself deliberately refuses picking.
+// Why: Inspect a copy because the display mesh is excluded from picking.
 function surface(mesh: THREE.Mesh, model: THREE.Object3D[], x: number, z = 0) {
-  // Stay off the shared seam between adjacent facets.
+  // Why: The slight offset avoids the seam between adjacent facets.
   const ray = new THREE.Raycaster(new THREE.Vector3(x, -1, z + .0001), new THREE.Vector3(0, 1, 0));
   const [hit] = ray.intersectObject(new THREE.Mesh(mesh.geometry, mesh.material));
   assert.ok(hit?.face, "no station surface at " + x);
@@ -78,9 +77,9 @@ test("a short bend follows the symbol arc from i to j with no tube through the c
   const base = drawModel(model, origin, new Map());
   try {
     for (const [fraction, hex] of [
-      [.125, resultNoValueHex("light")], // opposite signs
+      [.125, resultNoValueHex("light")],
       [.25, resultScaleHex("light", .4)],
-      [.375, resultNoValueHex("light")], // next to a missing value
+      [.375, resultNoValueHex("light")],
       [.5, resultNoValueHex("light")],
       [.75, resultScaleHex("light", .8)]
     ] as const) {
@@ -89,7 +88,7 @@ test("a short bend follows the symbol arc from i to j with no tube through the c
       const z = .17 * Math.cos(angle) - .09 * Math.SQRT2;
       assert.deepEqual(surface(mesh, base, x, z), [hex, hex, hex]);
     }
-    // At the crown even the inner wall of the symbol clears this point below the chord.
+    // Why: At the crown the inner wall clears this point below the chord.
     const ray = new THREE.Raycaster(new THREE.Vector3(.17 / Math.SQRT2, -1, -.045), new THREE.Vector3(0, 1, 0));
     assert.deepEqual(ray.intersectObject(new THREE.Mesh(mesh.geometry, mesh.material)), []);
   } finally { disposeObjectChildren(new THREE.Group().add(mesh, ...base)); }

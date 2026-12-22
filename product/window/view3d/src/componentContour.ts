@@ -16,15 +16,13 @@ export function fittingPath(kind: string, from: Vec3, to: Vec3, up: Vec3, chord:
   return { kind, matrix, stub, length, chord };
 }
 
-// At short ends even a full station band can lie inside the node marker.
-// Follow its cross section until the underlying tube clears it.
+/** Follow the node surface where a short station band would otherwise be hidden. */
 export function visibleRadius(radius: number, distanceToEnd: number) {
   if (distanceToEnd >= NODE_RADIUS) return radius;
   return Math.max(radius, Math.sqrt(NODE_RADIUS ** 2 - distanceToEnd ** 2));
 }
 
-// Between consecutive distinct rings the colour is continuous. Two rings at the
-// same fraction are kept separate, including where a cut meets a hard edge.
+// Why: Rings at the same fraction bound a hard colour change.
 function at(a: ContourRing, b: ContourRing, fraction: number): ContourRing {
   if (fraction === a.fraction) return a;
   if (fraction === b.fraction) return b;
@@ -45,7 +43,7 @@ export function straightRuns(member: ContourMeshMember): ContourMeshMember[] {
       const a = rings[i - 1], b = rings[i];
       const lo = Math.max(start, a.fraction), hi = Math.min(end, b.fraction);
       if (lo >= hi) continue;
-      // End the widening at the node even for a long constant-colour interval.
+      // Why: A long constant-colour interval should widen only where it meets a node.
       const cuts = [lo];
       for (const d of [NODE_RADIUS, length - NODE_RADIUS]) {
         const f = d / length;
@@ -71,8 +69,7 @@ export function straightRuns(member: ContourMeshMember): ContourMeshMember[] {
 
 type Vertex = { point: THREE.Vector3; normal: THREE.Vector3; fraction: number };
 
-// Clip the symbol's own triangles at band boundaries. Merely colouring their
-// original vertices loses stations inside a long face (e.g. a flange neck).
+/** Clip symbol triangles at band boundaries to retain stations within a long face such as a flange neck. */
 function clip(face: Vertex[], boundary: number, above: boolean) {
   const result: Vertex[] = [];
   let a = face[face.length - 1];
@@ -98,8 +95,7 @@ export function fittingSurfaces(members: readonly ContourMeshMember[], factor: n
     const points = shape.getAttribute("position"), normalsIn = shape.getAttribute("normal"), uv = shape.getAttribute("uv");
     function vertex(i: number): Vertex {
       const point = new THREE.Vector3().fromBufferAttribute(points, i);
-      // A torus's U runs from the +X tip to the +Y tip. After the symbol
-      // rotation this goes from j to i, opposite the stated station order.
+      // Why: After rotating the bend symbol, the torus U coordinate increases from j to i.
       const fraction = kind === "bend" ? (stub + arc * (1 - uv.getX(i))) / length : .5 + point.x / length;
       const normal = new THREE.Vector3().fromBufferAttribute(normalsIn, i);
       if (kind === "bend") {
