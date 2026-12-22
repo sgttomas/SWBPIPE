@@ -35,11 +35,14 @@
 }
 .sheet-scroll {
   --heading-height: 30px;
+  --element-width: min(16ch, 18vw);
   flex: 1;
   overflow: auto;
   min-height: 90px;
   min-width: 0;
   scroll-padding-block-start: var(--heading-height);
+  /* Keyboard navigation must not put a link underneath the pinned element column. */
+  scroll-padding-inline-start: calc(var(--element-width) + 2 * var(--space-4) + 1px);
 }
 .sheet-empty { color: var(--text-secondary); text-align: center; margin: var(--space-8); }
 .run-grid { width: 100%; border-spacing: 0; white-space: nowrap; }
@@ -72,7 +75,7 @@
 .run-grid tbody tr[aria-selected=true] th { background: var(--selection-band); }
 .run-grid th .record-link {
   display: block;
-  max-width: min(16ch, 18vw);
+  max-width: var(--element-width);
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;

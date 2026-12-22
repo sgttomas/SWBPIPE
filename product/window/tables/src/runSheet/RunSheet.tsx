@@ -143,22 +143,27 @@ function Rows({sheet,selected,onSelect,onFit,menu,rows,editOffset}:RunSheetProps
     const row = activeRow.current;
     const viewport = row?.closest(".sheet-scroll");
     if (!row || !viewport) return;
-    const bounds = row.getBoundingClientRect();
-    const clip = viewport.getBoundingClientRect();
-    const top = viewport.querySelector("thead th")?.getBoundingClientRect().bottom ?? clip.top;
-    const bottom = clip.top + viewport.clientHeight;
-    if (bounds.top < top) viewport.scrollTop -= top - bounds.top;
-    else if (bounds.bottom > bottom) viewport.scrollTop += bounds.bottom - bottom;
-    const target = row.querySelector("td .record-link[aria-pressed=true]");
-    if (!target) {
-      viewport.scrollLeft = 0;
-      return;
-    }
-    const {left, right} = target.getBoundingClientRect();
-    const start = row.cells[0].getBoundingClientRect().right;
-    const end = clip.left + viewport.clientWidth;
-    if (left < start) viewport.scrollLeft -= start - left;
-    else if (right > end) viewport.scrollLeft += right - end;
+    const reveal = () => {
+      const bounds = row.getBoundingClientRect();
+      const clip = viewport.getBoundingClientRect();
+      const top = viewport.querySelector("thead th")?.getBoundingClientRect().bottom ?? clip.top;
+      const bottom = clip.top + viewport.clientHeight;
+      if (bounds.top < top) viewport.scrollTop -= Math.ceil(top - bounds.top);
+      else if (bounds.bottom > bottom) viewport.scrollTop += Math.ceil(bounds.bottom - bottom);
+      const target = row.querySelector("td .record-link[aria-pressed=true]");
+      if (!target) return;
+      const {left, right} = target.getBoundingClientRect();
+      const start = row.cells[0].getBoundingClientRect().right;
+      const end = clip.left + viewport.clientWidth;
+      if (left < start) viewport.scrollLeft -= Math.ceil(start - left);
+      else if (right > end) viewport.scrollLeft += Math.ceil(right - end);
+    };
+    reveal();
+    // Why: Opening Results can shrink this table while the same load stays selected.
+    if (!window.ResizeObserver) return;
+    const observer = new window.ResizeObserver(reveal);
+    observer.observe(viewport);
+    return () => observer.disconnect();
   }, [location, selected]);
   return <div className="layout-browser">
     <div className="sheet-scroll">
