@@ -229,6 +229,16 @@ class OwnershipTests(unittest.TestCase):
                 return source.replace(b"disclose_pipe_annotations", b"missing") if path.endswith("/" + leaf) else source
             with self.subTest(removed=leaf), self.assertRaisesRegex(ValueError, "annotation disclosure"):
                 record_move.readers(prior, actual, removed)
+        motion = record_move.SOLVER + "src/imposed_motion.rs"
+        marker = motion, "item:validate_primitives"
+        missing = replace(row, shared=row.shared - {marker})
+        with self.assertRaisesRegex(ValueError, "motion validation"):
+            record_move.readers(prior, {**actual, key: missing}, read)
+        for site in (b"fn validate_primitives(", b"validate_primitives(model, &mut found)"):
+            def broken(path):
+                return read(path).replace(site, site.replace(b"validate_primitives", b"removed")) if path == motion else read(path)
+            with self.subTest(site=site), self.assertRaisesRegex(ValueError, "motion validation"):
+                record_move.readers(prior, actual, broken)
         settings = {item for item in row.shared if item[0].endswith("/records/model_settings.rs")}
         self.assertEqual(len(settings), 11)
         for item in settings:
