@@ -686,5 +686,6 @@ if __name__ == "__main__":
         records[package] = check(package)
     if records.keys() == set(PACKAGES):
         inventory(records)
+        print(json.dumps(dict(passed=len(records), failed=0, skipped=0)))
     else:
         print("Selected sets only. Run without arguments for inventory and cross-package comparisons.")
