@@ -20,6 +20,7 @@
 //! it is today's pipeline applied to the lowered model.
 pub use open_pipe_stress_canonical_json::records::operating_conditions::*;
 use crate::{Diagnostic, PreviewModel, PreviewPrimitiveLoad};
+mod codes;
 pub mod resolution;
 
 /// A test case on the pressure-free route (DEL-05-01 REQ-014), refused by name.

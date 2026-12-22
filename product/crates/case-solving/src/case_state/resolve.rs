@@ -9,7 +9,7 @@ use super::thermal::{
     ThermalPoint,
 };
 use super::{LOAD_REFERENCE_STATE_CONTRACT, LOAD_STATE_PROFILE_ID};
-use crate::imposed_motion::{acting, nonlinear_dof, Acting};
+use crate::support_action::{acting, nonlinear_dof, Acting};
 use crate::pressure_exact::IsotropicENu;
 use crate::{
     diag, dof_index, is_constant_effort_support, parse_dof,
@@ -1056,7 +1056,7 @@ pub(crate) fn resolve_case(
             continue;
         };
         // R-4 §3.7 S6: each motion is routed by the action the record has on
-        // that DOF, with W-16 stage 2's classifier (`imposed_motion::acting`,
+        // that DOF, with W-16 stage 2's classifier (`support_action::acting`,
         // DEL-04-03 `pf-nonlinear-imposed-motion.md` §10.1): `boundary_motion`
         // on a rigid restraint (a mixed nonlinear record's included, R-d) is a
         // prescribed value, on a nonlinear support's own DOF it moves that
@@ -1112,7 +1112,7 @@ pub(crate) fn resolve_case(
                         // W-16 §3.2: a gap's closing position c + sigma*g_s
                         // must be finite and exact in binary64, and a moving
                         // ground belongs to exactly one nonlinear support.
-                        if crate::imposed_motion::normalized_gap_closure_exact(support, value) == Some(false) {
+                        if crate::support_action::normalized_gap_closure_exact(support, value) == Some(false) {
                             block(diagnostics, "LOAD_STATE_BOUNDARY_MOTION_GAP_CLOSURE_INEXACT", &[id, &support.id, &motion.dof],
                                 "the gap's closing position c + sigma*g_s, formed from the normalized clearance and ground motion, is not finite and exact in binary64; a rounded closing position is never used");
                             continue;

@@ -243,7 +243,7 @@ pub(crate) fn withhold_interim_combinations(model: &mut PreviewModel, diagnostic
             &format!("diagnostic:combination:{}:{}", crate::stable_suffix(&combination.id), LOAD_COMBINATION_OPERAND_WITHHELD.to_ascii_lowercase()),
             LOAD_COMBINATION_OPERAND_WITHHELD,
             "warning",
-            crate::preview_physics::operand_withheld_message(&pairs),
+            crate::combination_messages::operand_withheld_message(&pairs),
             refs,
         ));
         withheld.insert(index, LOAD_COMBINATION_OPERAND_WITHHELD);

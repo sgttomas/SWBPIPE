@@ -692,7 +692,7 @@ pub(crate) fn solve_held_case(
     solver_mode: crate::PreviewSolverMode,
     source_budget: &mut crate::SourceRecoveryBudget,
     diagnostics: &mut Vec<Diagnostic>,
-    invocation: crate::held_status::InvocationToken,
+    invocation: crate::case_role::InvocationToken,
 ) -> HeldOutcome {
     if !holds_supports(load_case) {
         return HeldOutcome::NotHeld;
@@ -741,7 +741,7 @@ pub(crate) fn solve_held_case(
     match crate::solve_load_case_observed(
         &replaced, &built, &basis_materials, &stiffness, &boundary.restrained_dofs, &boundary.springs, load_case,
         record.as_deref(), solver_mode, None, source_budget, resolved, diagnostics,
-        crate::held_status::CaseRole::Own(Some(invocation)),
+        crate::case_role::CaseRole::Own(Some(invocation)),
     ) {
         Ok(solve) => HeldOutcome::Solved(Box::new(solve)),
         Err(error) => HeldOutcome::Failed(error),

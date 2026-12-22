@@ -183,6 +183,10 @@ mod u4b_rows;
 mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
 mod pressure_runtime;
+mod component_associations;
+mod combination_messages;
+mod case_role;
+mod support_action;
 mod preview_physics;
 // DEL-04-03 REQ-014, DEL-04-11 REQ-014: the variable spring hanger preload law.
 mod spring_preload;
@@ -2089,7 +2093,7 @@ fn run_linear_static_preview_observed_inner(
         Option<String>,
     )> = vec![(None, materials.clone(), built, stiffness, None)];
     // RT-A5 (operating-case §7.4): this document solve's invocation context.
-    let invocation = held_status::InvocationToken::mint(); let test_held = if model.load_cases.iter().any(hydrostatic::holds_supports) { hydrostatic::held_set(&model, "").0 } else { Vec::new() }; // DEL-05-01 REQ-014: the supports a test case holds, for its mark.
+    let invocation = case_role::InvocationToken::mint(); let test_held = if model.load_cases.iter().any(hydrostatic::holds_supports) { hydrostatic::held_set(&model, "").0 } else { Vec::new() }; // DEL-05-01 REQ-014: the supports a test case holds, for its mark.
     let mut load_case_solves = Vec::new();
     for (case_index, load_case) in model.load_cases.iter().enumerate() { match hydrostatic::solve_held_case(&model, &materials, resolved_cases.as_ref().map(|cases| &cases[case_index]), &consumed_bases, load_case, solver_mode, source_budget, &mut diagnostics, invocation) { hydrostatic::HeldOutcome::NotHeld => {} hydrostatic::HeldOutcome::Solved(solve) => { load_case_solves.push(*solve); if has_blocking(&diagnostics) { return blocked_envelope(model, diagnostics); } continue; } hydrostatic::HeldOutcome::Blocked => return blocked_envelope(model, diagnostics), hydrostatic::HeldOutcome::Failed(error) => return solver_blocked(model, diagnostics, error) } // DEL-04-07 REQ-011: a held test case on its replaced system.
         if let Some(resolved_cases) = &resolved_cases {
@@ -2140,7 +2144,7 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 Some(resolved),
                 &mut diagnostics,
-                held_status::CaseRole::Own(Some(invocation)),
+                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2170,7 +2174,7 @@ fn run_linear_static_preview_observed_inner(
                 source_budget,
                 None,
                 &mut diagnostics,
-                held_status::CaseRole::Own(Some(invocation)),
+                case_role::CaseRole::Own(Some(invocation)),
             ) {
                 Ok(solve) => load_case_solves.push(solve),
                 Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2228,7 +2232,7 @@ fn run_linear_static_preview_observed_inner(
             source_budget,
             None,
             &mut diagnostics,
-            held_status::CaseRole::Own(Some(invocation)),
+            case_role::CaseRole::Own(Some(invocation)),
         ) {
             Ok(solve) => load_case_solves.push(solve),
             Err(error) => return solver_blocked(model, diagnostics, error),
@@ -2278,7 +2282,7 @@ fn run_linear_static_preview_observed_inner(
                     &mut SourceRecoveryBudget::default(),
                     resolved,
                     &mut local,
-                    held_status::CaseRole::Held(request),
+                    case_role::CaseRole::Held(request),
                 );
                 // A blocked held solve (by its own diagnostics, or its render's) records why.
                 let mut solve = solve.ok().filter(|_| !has_blocking(&local));
@@ -3706,7 +3710,7 @@ fn solve_load_case(
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     solve_load_case_observed(model, built, materials, stiffness, restrained_dofs, spring_entries,
         load_case, modulus_basis_record, solver_mode, capture, source_budget, load_state, diagnostics,
-        held_status::CaseRole::Own(None))
+        case_role::CaseRole::Own(None))
 }
 
 fn solve_load_case_observed(
@@ -3723,7 +3727,7 @@ fn solve_load_case_observed(
     source_budget: &mut SourceRecoveryBudget,
     load_state: Option<&case_state::resolve::ResolvedCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    role: held_status::CaseRole<'_, '_>,
+    role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     // A resolved case supplies the complete ordinary-source ledger: only its
     // declared, factored primitives are applied, exactly once.
@@ -3759,7 +3763,7 @@ fn solve_prepared_load_case(
     load_state: Option<&case_state::resolve::ResolvedCase>,
     exact_pressure: Option<pressure_runtime::ExactPressureCase>,
     diagnostics: &mut Vec<Diagnostic>,
-    mut role: held_status::CaseRole<'_, '_>,
+    mut role: case_role::CaseRole<'_, '_>,
 ) -> Result<LoadCaseSolve, FrameKernelError> {
     let before_build = diagnostics.len();
     let loads = build_load_case_primitive_loads(model, load_case, diagnostics);
@@ -4548,7 +4552,7 @@ fn solve_prepared_load_case(
         release_confirmed_rows(&mut results, staged);
     }
     if confirmed_state.is_some() && confirmed.is_none() {
-        if let held_status::CaseRole::Held(request) = &mut role {
+        if let case_role::CaseRole::Held(request) = &mut role {
             let reason = match &correction_failure {
                 Some(failure) => displacement_correction_failed(model, failure),
                 None => "the case's integrity verdict after the publication guards is not NUMERICAL_INTEGRITY_CHECKS_PASSED".to_string(),
@@ -4562,7 +4566,7 @@ fn solve_prepared_load_case(
         .or(nonlinear_sentence);
     // A held-status solve's report: the supports it names as held against their own solution.
     let (held_named, held_states): (Vec<String>, Vec<(String, open_pipe_stress_result_export::support_law::State)>) = match &role {
-        held_status::CaseRole::Held(request) => match &request.outcome {
+        case_role::CaseRole::Held(request) => match &request.outcome {
             Some(Ok(run)) => (
                 run.evidence.released.iter().map(|r| r.support_id.clone()).collect(),
                 run.evidence
@@ -4582,7 +4586,7 @@ fn solve_prepared_load_case(
             ),
             _ => (Vec::new(), Vec::new()),
         },
-        held_status::CaseRole::Own(_) => (Vec::new(), Vec::new()),
+        case_role::CaseRole::Own(_) => (Vec::new(), Vec::new()),
     };
     let nonlinear_state = capture_nonlinear_state_evidence(
         &load_case.id,
@@ -4595,7 +4599,7 @@ fn solve_prepared_load_case(
     );
     // RT-A5 (operating-case §7.4): a `minuend_final` combination's minuend lends its state.
     let held_status_source = match role {
-        held_status::CaseRole::Own(Some(invocation)) if held_status::wanted(model, &load_case.id) => {
+        case_role::CaseRole::Own(Some(invocation)) if held_status::wanted(model, &load_case.id) => {
             nonlinear_frame_input(built, restrained_dofs, base_motion, &ground_motion, &force).ok().and_then(|input| {
                 held_status::capture_held_status_source(
                     invocation,
@@ -6152,12 +6156,12 @@ fn append_nonlinear_support_loop_results(
     spring_entries: &[SpringEntry],
     confirm: bool,
     // RT-A5 (operating-case §7.3): a held solve takes the held step in place of the loop.
-    role: &mut held_status::CaseRole<'_, '_>,
+    role: &mut case_role::CaseRole<'_, '_>,
 ) -> Option<NonlinearCaseSolve> {
     if built.nonlinear_supports.is_empty() {
         return None;
     }
-    if let held_status::CaseRole::Held(request) = role {
+    if let case_role::CaseRole::Held(request) = role {
         return held_status::held_solve(request, model, built, restrained_dofs, base_motion, ground_motion, force, solver_mode, spring_entries, confirm);
     }
 

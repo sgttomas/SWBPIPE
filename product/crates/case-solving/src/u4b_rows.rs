@@ -703,7 +703,7 @@ pub(crate) fn preview_shear_factor(elastic_modulus: f64, shear_modulus: f64, out
 /// RT-A3 increment 1 (DEL-04-07 Design `pressure-contract.md`, "Tees and
 /// pressure junctions"): the intensified rows of the branch connections
 /// associated with one straight exact-route member's ends, by the
-/// pressure-free route's association rule (`preview_physics::associations`:
+/// pressure-free route's association rule (`component_associations::associations`:
 /// the component at the end node names this member as its header or branch
 /// pipe and carries a positive user SIF for that side). Each row is formed
 /// from the same end's and basis's published bending rows, nominal then
@@ -720,7 +720,7 @@ pub(crate) fn append_branch_intensified(
     let mut records = Vec::new();
     let Some(pipe) = model.pipe_segments.iter().find(|p| p.id == pipe_id) else { return records };
     for (location, node) in [("end_i", &pipe.from), ("end_j", &pipe.to)] {
-        for association in super::preview_physics::associations(model, node, pipe_id) {
+        for association in super::component_associations::associations(model, node, pipe_id) {
             if !association.role.starts_with("branch_") {
                 continue;
             }
@@ -756,7 +756,7 @@ pub(crate) fn append_branch_intensified(
 /// named side without a positive user SIF, and a straight pipe ending at the
 /// branch that is neither its header nor its branch reference.
 pub(crate) fn branch_model_diagnostics(model: &PreviewModel, arc_pipes: &HashSet<&str>, diagnostics: &mut Vec<Diagnostic>) {
-    use super::preview_physics::{identity, solver_consumption, user_sif};
+    use super::component_associations::{identity, solver_consumption, user_sif};
     for component in model.components.iter().filter(|c| is_branch_component(c) && solver_consumption(c) == "mechanics_geometry_only") {
         let geometry = component.geometry.as_ref();
         let modifiers = component.modifiers.as_ref();

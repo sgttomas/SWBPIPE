@@ -32,7 +32,7 @@ use open_pipe_stress_nonlinear_supports::{
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+pub(crate) use crate::case_role::InvocationToken;
 
 /// The minuend has no converged nonlinear support state to lend.
 pub(crate) const SOURCE_UNAVAILABLE: &str = "HELD_STATUS_SOURCE_UNAVAILABLE";
@@ -68,18 +68,6 @@ const GAP_STANDING: &str = "Gap supports keep their recovery-basis branch (R1); 
 
 fn not_established(reason: &str) -> String {
     format!("Not established: {reason}. The held status is kept by this case's classifier; rows are inspection evidence.")
-}
-
-/// A crate-private token, minted once per invocation context (a document solve or a sizing
-/// request). It is never published, so it moves no output byte.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct InvocationToken(u64);
-
-impl InvocationToken {
-    pub(crate) fn mint() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, Ordering::Relaxed))
-    }
 }
 
 /// §7.4: what a completed source case lends a held solve. Formed only by
@@ -522,22 +510,6 @@ pub(crate) fn released_message(combination_id: &str, released: &[ReleasedSupport
         .collect::<Vec<_>>()
         .join("; ");
     format!("Combination {combination_id} holds the minuend's support status in the subtrahend case, and that case's classifier releases: {items}. The rows are the held system's, published with this standing; the held status is not an admissible state of the subtrahend case.")
-}
-
-/// Whose support state a case solve forms (§7.4).
-pub(crate) enum CaseRole<'r, 's> {
-    /// The case's own loop. With the invocation's token, the case lends its state when it is
-    /// a `minuend_final` combination's minuend; without one (callers outside a document solve),
-    /// it never does.
-    Own(Option<InvocationToken>),
-    /// The case's loads solved with each nonlinear support held at the request's source.
-    Held(&'r mut HeldRequest<'s>),
-}
-
-impl CaseRole<'_, '_> {
-    pub(crate) fn held(&self) -> bool {
-        matches!(self, Self::Held(_))
-    }
 }
 
 /// One held solve's request: the minuend's record and evidence, and, once run, its outcome.
