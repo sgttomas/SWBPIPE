@@ -867,3 +867,129 @@ fn a_moving_anchor_keeps_the_other_cases_retained_source_recovery() {
         assert_eq!(moved["unit"], "mm");
     }
 }
+
+#[cfg(not(swbpipe_replay))]
+mod moving_contact {
+    use super::*;
+
+    const A1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/a1.json");
+    const B1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/b1.json");
+    const D1: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1.json");
+    const TRANSLATED: &str = include_str!("../../../reference/validation/references/w16_nonlinear_motion/requests/d1_translated.json");
+
+    fn request(source: &str, case: &str, factor: f64) -> Value {
+        let mut wire: Value = serde_json::from_str(source).unwrap();
+        let m = &mut wire["model"];
+        m["schema_version"] = json!(open_pipe_stress_product_physics::MODEL_SCHEMA_VERSION);
+        let cases = m["load_cases"].as_array_mut().unwrap();
+        cases.retain(|c| c["id"] == case);
+        assert_eq!(cases.len(), 1);
+        let motion = &mut cases[0]["primitive_loads"][1];
+        assert_eq!(motion["category"], "imposed_displacement");
+        motion["magnitude"]["value"] = json!(factor * motion["magnitude"]["value"].as_f64().unwrap());
+        wire
+    }
+
+    fn value(out: &Value, kind: &str, entity: &str, unit: &str) -> f64 {
+        let mut matching = rows(out).iter().filter(|r| r["kind"] == kind && r["entity_ref"] == entity);
+        let row = matching.next().unwrap_or_else(|| panic!("missing {entity} {kind}"));
+        assert!(matching.next().is_none());
+        assert_eq!(row["unit"], unit);
+        row["value"].as_f64().unwrap()
+    }
+
+    fn settled(out: &Value, support: &str, active: bool) {
+        assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", blocking(out));
+        assert_eq!(value(out, "nonlinear_support_active_set_converged_flag", "nonlinear_supports", "boolean"), 1.0);
+        assert_eq!(value(out, "nonlinear_support_active_set_final_residual_count", "nonlinear_supports", "count"), 0.0);
+        assert_eq!(value(out, "nonlinear_support_active_set_state_code", support, "state_code"), if active { 1.0 } else { 0.0 });
+        assert!(!codes(out).iter().any(|code| code == "NONLINEAR_SUPPORT_LAW_UNMET"));
+    }
+
+    #[test]
+    fn a1_checks_the_settled_cantilever_and_both_sides_of_lift_off() {
+        for id in ["load:BOUNDARY", "load:ROT-BOUNDARY"] {
+            for factor in [1.0 - 1e-7, 1.0, 1.0 + 1e-7] {
+                let wire = request(A1, id, factor);
+                let loads = &wire["model"]["load_cases"][0]["primitive_loads"];
+                let load = -loads[0]["magnitude"]["value"].as_f64().unwrap();
+                let motion = loads[1]["magnitude"]["value"].as_f64().unwrap();
+                let (rise, rotation) = if id == "load:BOUNDARY" { (motion, 0.0) } else { (0.0, motion) };
+                for mode in MODES {
+                    let out = run(&wire, mode);
+                    if factor == 1.0 && id == "load:BOUNDARY" && mode == PreviewSolverMode::SparseInteractive
+                        && out["status"]["mechanics"] == "MODEL_INCOMPLETE" {
+                        assert!(rows(&out).is_empty());
+                        assert!(codes(&out).contains(&"NONLINEAR_SUPPORT_NONCONVERGENCE".to_owned()));
+                        assert!(codes(&out).contains(&"SOLVER_SYSTEM_BLOCKED".to_owned()));
+                        continue;
+                    }
+                    let active = factor < 1.0;
+                    settled(&out, "support:PROP", active);
+                    let reaction = (5.0 * load / 16.0) * (1.0 - factor).max(0.0);
+                    let prop = value(&out, "nonlinear_support_final_reaction", "support:PROP", "N");
+                    assert!((prop - reaction).abs() < 1e-8);
+                    assert_eq!(value(&out, "global_nodal_displacement_z", "node:A", "mm"), rise * 1000.0);
+                    assert_eq!(value(&out, "global_nodal_rotation_y", "node:A", "rad"), rotation);
+                    let action = |component: &str, unit: &str| observed(&out, ("load_case", id),
+                        &json!({"quantity":"support_reaction", "entity":"support:ANCHOR", "component":component, "unit":unit}));
+                    assert!((action("Fz", "N") - (load - reaction)).abs() < 1e-8);
+                    assert!((action("My", "N*m") - (4.0 * reaction - 2.0 * load)).abs() < 1e-8);
+                    // Why: At first lift the midspan point load deflects the free tip by exactly the original anchor rise.
+                    let tip = value(&out, "global_nodal_displacement_z", "node:T", "mm") / 1000.0;
+                    let free = rise - 4.0 * rotation - 1.0 / 1024.0;
+                    assert!((tip - free.max(0.0)).abs() < 1e-12);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn b1_and_d1_settle_on_both_sides_of_the_moving_contact_boundary() {
+        for (source, support, unit) in [(B1, "support:LIFT", "N"), (D1, "support:TIP", "N*m"), (TRANSLATED, "support:TIP", "N*m")] {
+            for factor in [1.0 - 1e-7, 1.0_f64.next_down(), 1.0, 1.0_f64.next_up(), 1.0 + 1e-7] {
+                let wire = request(source, "load:BOUNDARY", factor);
+                let load = -wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"].as_f64().unwrap();
+                for mode in MODES {
+                    let out = run(&wire, mode);
+                    if factor == 1.0_f64.next_down() {
+                        // Why: A one-increment shift can leave contact unresolved within the formation error bound.
+                        let state = value(&out, "nonlinear_support_active_set_state_code", support, "state_code");
+                        if state == 1.0 {
+                            assert!(codes(&out).contains(&"NUMERICAL_INTEGRITY_SENSITIVE".to_string()));
+                        }
+                        settled(&out, support, state == 1.0);
+                    } else {
+                        settled(&out, support, factor < 1.0);
+                    }
+                    let at_zero_motion = if unit == "N" { load } else { load * 4.0 / 8.0 };
+                    let expected = at_zero_motion * (1.0 - factor).max(0.0);
+                    let reaction = value(&out, "nonlinear_support_final_reaction", support, unit);
+                    assert!((reaction - expected).abs() < 1e-8, "{support} {factor} {mode:?} {reaction}");
+                    let lift = (factor - 1.0).max(0.0) / 1024.0;
+                    if unit == "N" {
+                        let relative = value(&out, "nonlinear_support_final_relative_displacement", support, "mm");
+                        assert!((relative / 1000.0 - lift).abs() < 1e-12);
+                    } else {
+                        let angle = value(&out, "nonlinear_support_final_displacement", support, "rad");
+                        assert!((angle - 3.0 * lift / 8.0).abs() < 1e-12);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_persisting_contact_cycle_still_blocks_the_whole_solve() {
+        let mut wire = request(D1, "load:BOUNDARY", 1.0);
+        let force = &mut wire["model"]["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"];
+        *force = json!(force.as_f64().unwrap().next_down().next_down());
+        let out = run(&wire, PreviewSolverMode::DenseScrutiny);
+        assert_eq!(out["status"]["mechanics"], "MODEL_INCOMPLETE");
+        assert!(rows(&out).is_empty());
+        let failures = out["diagnostics"].as_array().unwrap().iter()
+            .filter(|d| d["severity"] == "blocking")
+            .map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>();
+        assert_eq!(failures, ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]);
+    }
+}

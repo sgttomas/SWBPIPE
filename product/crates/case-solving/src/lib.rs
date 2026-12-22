@@ -6312,12 +6312,15 @@ fn append_nonlinear_support_loop_results(
     #[cfg(test)]
     op1a_seed_tests::observe_seed(&load_case.id, &input.initial_states);
     let springs = loop_springs(spring_entries);
-    match solve_active_set_frame_with_mode_and_springs_assembled(
-        &input,
-        force,
-        solver_mode.nonlinear_mode(),
-        &springs,
-    ) {
+    let result = if solver_mode == PreviewSolverMode::DenseScrutiny
+        && pressure_runtime::is_exact(model)
+        && load_case.primitive_loads.iter().any(imposed_motion::is_support_target)
+    {
+        open_pipe_stress_nonlinear_integration::solve_dense_moving_contact_assembled(&input, force, &springs)
+    } else {
+        solve_active_set_frame_with_mode_and_springs_assembled(&input, force, solver_mode.nonlinear_mode(), &springs)
+    };
+    match result {
         Ok(solve) => {
             let mut confirmation = None;
             let mut qualification = None;
