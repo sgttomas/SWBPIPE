@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decimal, exactInteger, display } from "./modelTableAdapter.js";
+import { decimal, exactInteger, display, fieldEdit } from "./modelTableAdapter.js";
 
 test("integer controls compare original decimal digits and engineering controls preserve them", () => {
   const safe = (input:string) => exactInteger(input, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
@@ -19,4 +19,14 @@ test("integer controls compare original decimal digits and engineering controls 
     assert.equal(decimal(token), token);
   }
   assert.deepEqual(display.get("display_temperature"), ["K","degC","degF","degR"]);
+});
+
+test("a missing modulus basis temperature takes a quantity with an explicit unit", () => {
+  const row = {id:"run",kind:"case",source:{author:"person",origin:{kind:"entered"},pending:false},fields:{}};
+  const route = {command:"change",action:"modify"} as const;
+  const edit = (unit:string) => fieldEdit(row,"modulus_basis_temperature",route,"212.5",unit);
+  assert.throws(() => edit(""), /unit/);
+  assert.deepEqual(JSON.parse(edit("degF")),{
+    target:"run",record:"case",values:{modulus_basis_temperature:{value:212.5,unit:"degF"}},
+  });
 });

@@ -604,6 +604,21 @@ def entry_actions(plans, declarations):
     require("remove-gate", "Delete valve gate", "model-tree/removalIntents.ts",
             ("declarations/delete_component.json", "gate"))
 
+    plan, form = "records-basis", "Material temperature"
+    require("basis-create", "Create material basis", "model-tree/PropertyInspector.tsx",
+            ("declarations/create_material_basis.json", "Hot"), previous="declarations/update_load.json")
+    require("point-create", "Add temperature point", "material-temperature/MaterialTemperatureForm.tsx",
+            ("declarations/create_material_point.json", "P"), choice=("Point basis", "Hot"),
+            previous="declarations/set_field.json")
+    require("point-remove", "Remove temperature point", "material-temperature/MaterialTemperatureForm.tsx",
+            ("declarations/delete_material_point.json", "P"), previous="declarations/set_field.json")
+    require("basis-remove", "Delete material basis Hot", "model-tree/PropertyInspector.tsx",
+            ("declarations/delete_material_basis.json", "Hot"), previous="declarations/update_load.json")
+    plan, form = "records-basis", "Model browser"
+    for action, button in [("reference", "Apply"), ("clear-reference", "Clear"), ("temp", "Apply")]:
+        require(action, button, "model-tree/ModelTree.tsx model-tree/PropertyInspector.tsx",
+                ("declarations/set_field.json", "run"), previous="declarations/update_load.json")
+
     plan, form = "records-conditions", "Model browser"
     require("edit-0", "Assign condition set", "workspace/table/modelTableAdapter.ts model-tree/ModelTree.tsx",
             ("declarations/assign_condition_set.json", "hot-span"))

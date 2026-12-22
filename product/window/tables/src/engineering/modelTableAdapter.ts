@@ -70,7 +70,7 @@ register(length, "end_a_size end_b_size x y z");
 register([...length,"1"], "mill_tolerance");
 register(["kg/m^3","lb/in^3"], "coating_density contents_density density insulation_density lining_density");
 register(pressure, "pressure uniform_pressure elastic_modulus shear_modulus");
-register(temperature, "datum_temperature installation_temperature installed_reference_temperature temperature interval");
+register(temperature, "modulus_basis_temperature datum_temperature installation_temperature installed_reference_temperature temperature interval");
 register(["1/K","1/degC","1/degF"], "expansion_coefficient");
 register(angle, "angle connection_angle rotation_scale");
 register(["m/s^2"], "gravity");
