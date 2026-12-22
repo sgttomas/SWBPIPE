@@ -555,3 +555,20 @@ class TransferControls(unittest.TestCase):
         self.assertIn(f"{renamed} matches {gate.name}", str(error.exception))
         self.assertIn(renamed, report.getvalue())
         self.assertIn("product/app/index.ts", report.getvalue())
+
+    def test_renaming_every_export_does_not_turn_the_approval_panel_into_a_preview(self):
+        from product.checks.shell_history import sources
+        panel = split_paths(self.rows)[0][0]
+        text = {path: changeset.git(self.root, "show", f"{BASELINE}:{path}").decode() for path in self.excluded}
+        moved = FORMS + "entry/ReviewList.tsx"
+        renamed = text[panel]
+        for i, name in enumerate(exports(text[panel])):
+            renamed = re.sub(r"\b" + name + r"\b", f"Replacement{i}", renamed)
+        self.assertTrue(set(exports(renamed)).isdisjoint(exports(text[panel])))
+        candidate = self.commit(self.head, self.head, {panel: None, moved: renamed.encode()})
+        trace = sources(self.root, candidate, moved)
+        self.assertIn(panel, trace)
+        with redirect_stdout(StringIO()), self.assertRaises(ValueError) as error:
+            exclusions(self.root, candidate, text, panel, self.excluded, self.earlier,
+                       tree(self.root, candidate), [(moved, trace)])
+        self.assertIn(f"{moved} carries {panel}", str(error.exception))
