@@ -69,6 +69,8 @@ assert distinguish(offset["applied"]["F_N"], edited["applied"]["F_N"])
 assert distinguish(offset["applied"]["M_P_Nm"], edited["applied"]["M_P_Nm"])
 assert distinguish(offset["sources"]["tip"]["M_P_Nm"], moved["sources"]["central"]["M_P_Nm"])
 assert distinguish(offset["sources"]["couple"]["couple_Nm"], moved["sources"]["adjusted"]["couple_Nm"])
+basis = dict(rule="PRD CON-02", axes="model XYZ", section="nominal",
+             sign="forces on pipe, right-handed moments and rotations")
 with open("expected.json", "w", encoding="utf-8") as stream:
-    json.dump(dict(models={"elbow": MODEL}, point_P_m=P, cases=answers), stream, indent=2)
+    json.dump(dict(basis=basis, models={"elbow": MODEL}, point_P_m=P, cases=answers), stream, indent=2)
     stream.write("\n")

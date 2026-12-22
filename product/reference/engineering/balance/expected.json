@@ -1,4 +1,10 @@
 {
+  "basis": {
+    "rule": "PRD CON-02",
+    "axes": "model XYZ",
+    "section": "nominal",
+    "sign": "forces on pipe, right-handed moments and rotations"
+  },
   "models": {
     "elbow": {
       "nodes_m": {

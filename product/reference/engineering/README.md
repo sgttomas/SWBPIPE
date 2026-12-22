@@ -8,12 +8,26 @@ site packages and no inherited Python search path. It also checks that an
 injected product import and a changed numerical leaf would fail. Source
 review still has to follow every derivation and check the inputs.
 
-The checker audits file access as well as imports so an absolute path
-cannot supply a hidden input. It alters one numeric leaf in memory and
-requires the diagnostic to identify the leaf. It checks the population of
-support subjects against DEL-02-03 REQ-006, including both packages that
-cover (i), and checks the signed and unsigned vector calculations at each
-combination's own scale for each kind of result.
+The checker preloads the permitted standard library modules, then audits
+imports, file access and process creation while the generator runs. It
+permits opening only the new expected file for writing. A control tries to
+copy an existing answer from outside the temporary directory. The checker
+also alters one numeric leaf in memory and requires the diagnostic to
+identify the leaf. These checks complement source review.
+
+Each run independently checks the selected records' identification, state
+labels and criteria. Run without arguments to check the full subject and
+case inventory, compare shared rows and challenge the checks with damaged
+records. Signed and unsigned vector sums use each combination's own scale
+for each kind of result.
+
+State labels follow each package's model. A rest that lifts is `lifted`
+or `lifted off`. Friction without contact is `out_of_contact` or
+`out of contact`. Disabled friction with contact retained is
+`disabled in contact` in contact and the pair of contact and friction
+flags in conditions. An active spring is `acting` in conditions and
+`as designed` in springs. A deliberately omitted support is `left out`
+and has no load reading.
 
 The JSON records are independent inputs and responses for constructing
 comparisons. Keep the original actions, units, axes, case identities and

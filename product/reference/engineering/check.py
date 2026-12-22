@@ -14,17 +14,18 @@ SUPPORTS = {
     "contact": "abgh", "snubber": "ci", "lifted": "d", "springs": "ef",
     "restraints": "i", "sizing": "j",
 }
-PACKAGES = ("cancellation", "span", "balance", *SUPPORTS,
-            "conditions", "wind", "weight", "stress", "combinations", "omissions")
+LOADS = {"cancellation": "j", "span": "ig", "balance": "g", "snubber": "g",
+         "conditions": "che", "wind": "ag", "weight": "bg", "stress": "def",
+         "combinations": "ef", "omissions": "ef"}
+PACKAGES = tuple(dict.fromkeys((*LOADS, *SUPPORTS)))
 MODULES = {"fractions", "itertools", "json", "math", "pathlib"}
 
 
 def coverage(declarations):
-    for name, subjects in SUPPORTS.items():
-        for subject in subjects:
-            if subject not in declarations.get(name, ()):
-                raise ValueError(f"DEL-02-03 ({subject}) missing from {name}")
-    if set().union(*declarations.values()) != set("abcdefghij"):
+    fields(declarations, PACKAGES, "reference packages")
+    if set().union(*LOADS.values()) != set("abcdefghij"):
+        raise ValueError("incomplete DEL-02-04 subject inventory")
+    if set().union(*(declarations[k] for k in SUPPORTS)) != set("abcdefghij"):
         raise ValueError("incomplete DEL-02-03 subject inventory")
 
 
@@ -34,9 +35,18 @@ def fields(row, keys, path):
         raise ValueError(f"{path} missing or unexpected {sorted(difference)}")
 
 
+def expect(row, path, **values):
+    for key, value in values.items():
+        if key not in row or type(row[key]) is not type(value) or row[key] != value:
+            raise ValueError(f"{path}.{key} expected {value!r}")
+
+
 def identify_beams(name, data):
     """Require complete published quantities even if a generator is edited too."""
+    expect(data["basis"], name, rule="PRD CON-02", axes="model XYZ", section="nominal",
+           sign="forces on pipe, right-handed moments and rotations")
     if name == "cancellation":
+        expect(data["basis"], name, member_sign="i and j are actions on the member at its first and last ends")
         fields(data["cases"], ("tip.+1", "tip.-1", "joint.+1", "joint.-1"), name)
         for key, case in data["cases"].items():
             kind, sign = key.split(".")
@@ -56,6 +66,8 @@ def identify_beams(name, data):
                     or case["cancelling_first"] != [1e80, -1e80, int(sign)]):
                 raise ValueError(f"{path} input order, model or direction")
     elif name == "span":
+        expect(data["basis"], name, member_sign="right acts on left, minus and plus denote limits from smaller and larger x")
+        fields(data["cases"], ("Euler-Bernoulli", "Timoshenko"), name)
         for theory, case in data["cases"].items():
             required = {"A.uy_m", "A.rz_rad", "B.uy_m", "B.rz_rad", "A.Ry_N",
                         "A.Rz_Nm", "applied.Fy_N", "applied.Mz_about_A_Nm"}
@@ -67,8 +79,12 @@ def identify_beams(name, data):
                     or case["x_from_A_m"] * case["Fy_N"] != case["expected"]["applied.Mz_about_A_Nm"]):
                 raise ValueError(f"{theory} point source or placement")
     elif name == "balance":
+        fields(data["cases"], ("offset", "transported", "edited"), name)
         nodes = data["models"]["elbow"]["nodes_m"]
         for key, case in data["cases"].items():
+            expect(case, key, model="elbow")
+            sources = ("central", "other", "adjusted") if key == "transported" else ("tip", "point", "couple")
+            fields(case["sources"], sources, key)
             fields(case["applied"], ("F_N", "M_P_Nm"), key)
             fields(case["support_A"], ("F_N", "couple_Nm", "M_P_Nm"), key)
             for source, row in case["sources"].items():
@@ -82,6 +98,8 @@ def identify_beams(name, data):
 
 
 def identify_snubbers(data):
+    expect(data, "snubber", basis="PRD CON-02, XYZ, support on pipe, right-handed moments")
+    fields(data["cases"], ("marked", "reverse", "unmarked"), "snubber")
     model = data["model"]
     devices = model["snubbers"]
     fields(devices, ("B", "C"), "snubber model")
@@ -111,13 +129,40 @@ def identify_snubbers(data):
 
 def check_combinations(data):
     """Re-form each column from the published operands at their printed precision."""
+    expect(data, "combinations", criterion="PRD CON-02", columns=["x", "y", "z", "magnitude"],
+           basis="nominal, support on pipe, right-hand moments",
+           member_sign="AB.i and AB.j are actions on the A portion by the B portion",
+           large_place="anchor A, model X, force on pipe in N")
+    fields(data["large"], ("adjacent", "cancelling"), "large")
+    for name, row in data["large"].items():
+        values = zip(row["operands_Fx_N"], row["factors"], strict=True)
+        result = math.fsum(f*k for f, k in values)
+        if not result or result != row["algebraic_Fx_N"] or max(row["factors"]) != 2**53:
+            raise ValueError(f"large.{name} lost residual or factor")
+    fields(data["supplied"], ("contact", "snubber"), "supplied")
     beam = data["beam"]
+    fields(beam["operations"], ("difference", "signed", "absolute", "rss"), "beam sums")
+    fields(beam["envelopes"], ("pair", "named", "with_sums"), "beam envelopes")
     groups = [(beam, beam["operations"])]
-    for group in data["supplied"].values():
+    for model, group in data["supplied"].items():
+        ids = "NT" if model == "contact" else "BC"
+        keys = {f"{key}.{frame}.F_N" for key in ids for frame in ("XYZ", "local")}
+        fields(group["envelope"], keys, model)
+        for source, values in group["rows"].items():
+            fields(values, keys, source)
         groups.append((group, {method: (method, group["factors"])
                                for method in ("algebraic", "absolute", "rss")}))
     for group, sums in groups:
         rows = group["rows"]
+        base = group["inputs_F_N_M_Nm"] if group is beam else group["factors"]
+        fields(rows, set(base) | set(sums), "combination rows")
+        quantities = rows[next(iter(base))]
+        if group is beam:
+            keys = {f"{place}.{axes}.{kind}" for place in ("AB.i", "AB.j", "anchor.A")
+                    for axes in ("XYZ", "local") for kind in ("F_N", "M_Nm")}
+            fields(quantities, keys | {"B.u_m", "B.rotation_rad"}, "beam quantities")
+        for source, values in rows.items():
+            fields(values, quantities, source)
         for name, (method, factors) in sums.items():
             for place, vector in rows[name].items():
                 operands = [[k*v for v in rows[source][place]] for source, k in factors.items()]
@@ -166,8 +211,11 @@ def check_omissions(records):
         raise ValueError(f"incomplete omitted support identities {exclusions}")
     if originals["lifted"]["A"]["target_source"] != records["lifted"]["cases"]["target"]["source"]:
         raise ValueError("lifted.target.A lost source case")
-    if data["columns"] != ["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"] or data["rule"] != "PRD CON-02":
-        raise ValueError("omissions component identification or criterion")
+
+
+def identify_omissions(data):
+    expect(data, "omissions", rule="PRD CON-02", S_local_axes=["+Y", "+X", "-Z"],
+           columns=["Fy_N", "Mz_Nm", "F1_N", "M3_Nm"])
     seat = data["S"]
     rows = {**seat["cases"], **seat["results"]}
     # Why: Named and automatic results can share a label, so a dictionary merge could hide one.
@@ -184,11 +232,8 @@ def check_omissions(records):
 def shared_rows(records):
     """Check independently generated operands after both reproductions."""
     data = records["combinations"]
-    for label, state in data["exclusions"].items():
-        package, case, support = label.split(".")
-        row = records[package]["cases"][case][support]
-        if row["state"] != state or "support_Fy_N" in row:
-            raise ValueError(f"{label} must be explicitly left out")
+    if set(data["exclusions"].values()) != {"left out"}:
+        raise ValueError("invalid spring exclusion")
     for model in ("contact", "snubber"):
         group = data["supplied"][model]
         for name in group["factors"]:
@@ -206,12 +251,189 @@ def shared_rows(records):
                     raise ValueError(f"{model}.{name}.{key} supplied load differs")
 
 
+def identify_contact(data):
+    expect(data, "contact", criterion="PRD CON-02", model_axes="X,Y,Z", local_axes="e1,e2,e3",
+           signs="support on pipe, positive along axis, right-handed moments")
+    frames = "skew skew-down parallel antiparallel up-X directed-anchor".split()
+    cases = {key: ["tip"] for key in frames}
+    cases.update(gap=["clear", "close"], inclined=["slide", "hold", "lift"],
+                 confined=["on", "off", "override", "lift"])
+    fields(data["models"], cases, "contact models")
+    fields(data["cases"], cases, "contact cases")
+    states = {"gap": ("open", "closed"), "rest": ("resting", "lifted off"),
+              "friction": ("holding", "sliding", "out of contact", "disabled in contact")}
+    for model, names in cases.items():
+        kinds = data["models"][model]["supports"]
+        changing = {k: v.split()[0] for k, v in kinds.items() if v.split()[0] in states}
+        fields(data["cases"][model], names, model)
+        for name, case in data["cases"][model].items():
+            path = f"{model}.{name}"
+            fields(case["states"], changing, path)
+            fields(case["supports"], kinds, path)
+            for key, kind in changing.items():
+                if case["states"][key] not in states[kind]:
+                    raise ValueError(f"{path}.{key} invalid {kind} state")
+            for key, row in case["supports"].items():
+                fields(row, ("force_N", "couple_Nm", "about_P_Nm"), f"{path}.{key}")
+                for vector in row.values():
+                    fields(vector, ("model", "local", "magnitude"), f"{path}.{key}")
+
+
+def identify_restraints(data):
+    expect(data, "restraints", case="static", rule="CON-02", axes="XYZ, local e1 e2 e3", action="support on pipe")
+    fields(data["mixed"], "anchor guide stop linear variable constant gap rest friction pair imposed prescribed unmarked".split(), "mixed")
+    fields(data["range"], ("range_subnormal_component", "range_scaled_underflow",
+                           "range_max_finite", "range_tiny_third"), "range")
+    fields(data["overflow"], ("B", "C", "O_reaction_N", "O_moment_Nm"), "overflow")
+    fields(data["arms"], "CDE", "nonlinear arms")
+    for key, kind, state in (("C", "rest", "lifted"), ("D", "gap", "open"), ("E", "friction", "out_of_contact")):
+        expect(data["arms"][key], key, kind=kind, state=state)
+    for name, row in data["mixed"].items():
+        fields(row["supports"], ("B1", "B2") if name in ("pair", "prescribed") else ("B1",), name)
+        tip = row["supports"]["B1"]
+        if name == "unmarked":
+            expect(tip, name, acted=False)
+        elif name in ("gap", "rest", "friction"):
+            expect(tip, name, state={"gap": "closed", "rest": "resting", "friction": "holding"}[name])
+
+
+def identify_supports(name, data):
+    expect(data, name, rule="PRD/CON-02")
+    if name == "sizing":
+        if "on pipe along H" not in data["sign"]:
+            raise ValueError("sizing sign")
+        fields(data["schedules"], ("inclined", "vertical", "large", "own", "dependent"), name)
+        for key in ("dependent", "own"):
+            schedule = data["schedules"][key]
+            omit = key == "dependent"
+            expect(schedule, key, W_source="O" if omit else None, W_omitted_rests=["R"] if omit else [])
+            if omit:
+                expect(schedule["source_O"]["R"], key, state="lifted off")
+            for stage in ("constant_load", "installed"):
+                expect(schedule[stage]["O"]["R"], stage, state="lifted off")
+            for row in (schedule["rigid_W"], schedule["constant_load"]["W"], schedule["installed"]["W"]):
+                fields(row["R"], ("state", "y_m") if omit else ("state", "y_m", "Fy_N"), key)
+                expect(row["R"], key, state="left out" if omit else "resting")
+        return
+    expect(data, name, sign="Model +Y up. Applied and support forces act on pipe.")
+    if name == "springs":
+        supports = data["arms"]
+        fields(supports, "L1 L2 V1 V2 C1 C2".split(), name)
+        fields(data["cases"], ("service", "maintenance", "reversed"), name)
+        for key, arm in supports.items():
+            expect(arm, key, kind={"L": "linear spring", "V": "variable spring", "C": "constant-effort hanger"}[key[0]])
+    else:
+        supports = data["contacts"]
+        fields(supports, "ABC", name)
+        fields(data["cases"], ("source", "target", "own"), name)
+        expect(data["cases"]["target"], "target", source="source", omitted_rests=["A"])
+    for key, case in data["cases"].items():
+        tips = case if name == "springs" else case["tips"]
+        fields(tips, supports, key)
+        for node, row in tips.items():
+            if name == "springs":
+                state = data["settings"][key][node]
+                if state not in ("as designed", "locked", "left out"):
+                    raise ValueError(f"{key}.{node} invalid spring setting")
+            elif node in case["omitted_rests"]:
+                state = "left out"
+            else:
+                choices = ("open", "closed") if node == "C" else ("lifted off", "resting")
+                state = choices[row["support_Fy_N"] > 0]
+            expect(row, f"{key}.{node}", state=state)
+            fields(row, {"state", "tip_y_m"} | (set() if state == "left out" else {"support_Fy_N"}), f"{key}.{node}")
+
+
+def identify_conditions(data):
+    populations = {
+        "line": "warm cool test reuse_all reuse_temperature_K reuse_pressure_Pa reuse_contents_kg_per_m3",
+        "standalone": "test no_thermal", "wide": "high lower"}
+    fields(data["models"], populations, "conditions")
+    quantities = "B_dx_m B_dy_m B_rz_rad A_Fy_N A_Mz_Nm S_Fy_N F_Fz_N F_Fx_N F_Fy_N".split()
+    for model, names in populations.items():
+        cases = data["models"][model]["cases"]
+        fields(cases, names.split(), model)
+        for key, case in cases.items():
+            state = "acting" if key in ("warm", "cool", "high", "lower") else "locked"
+            expect(case, key, S=state, friction=False)
+            expect(case["final_states"], key, S=state, F={"in_contact": True, "friction": False})
+            fields(case["response"], quantities, key)
+    difference = data["models"]["line"]["test_minus_warm"]
+    expect(difference, "test_minus_warm", method="algebraic", factors={"test": 1, "warm": -1})
+    fields(difference["response"], quantities, "test_minus_warm")
+
+
+def identify_stress(data):
+    parts = ("hoop_inside radial_inside longitudinal_pressure axial bending torsional shear "
+             "total_longitudinal intensified").split()
+    expect(data, "stress", value_rule="CON-02", peak_band_m=.008, stress_columns_Pa=parts,
+           cut_columns_local="pressure_Pa N_N Vy_N Vz_N T_Nm My_Nm Mz_Nm".split(),
+           sign="Normal tension positive. Torque and torsion positive right-handed about local x.",
+           actions="Material toward j on material toward i, member axes. N excludes pressure.")
+    expect(data["line"], "line", x=[.6, .8, 0], z=[0, 0, 1])
+    expect(data["quarter_bend"], "quarter_bend", plane="XY", case="bend")
+    fields(data["line"]["cases"], ("A", "B", "dry"), "stress inputs")
+    fields(data["line"]["combinations"], ("difference", "nested", "absolute", "rss"), "stress combinations")
+    fields(data["line"]["envelopes"], ("pair", "all"), "stress envelopes")
+    fields(data["envelope_pairs_Pa_source_place"], data["line"]["envelopes"], "stress envelope sources")
+    fields(data["tables"], "A B dry bend difference nested absolute rss".split(), "stress tables")
+    for name, table in data["tables"].items():
+        places = ("i", "turn", "j") if name == "bend" else ("i", "before", "after", "j", "first", "second")
+        fields(table["places_m"], places, name)
+        signed = name not in ("absolute", "rss")
+        if signed:
+            fields(table["signed_cuts"], places, name)
+        for basis in ("nominal", "reduced"):
+            row = table[basis]
+            fields(row["Pa"], places, f"{name}.{basis}")
+            fields(row["greatest"], parts, f"{name}.{basis}")
+            for part, peak in row["greatest"].items():
+                if peak != "any" and peak not in places:
+                    raise ValueError(f"{name}.{basis}.{part} missing winning station")
+            for place, values in row["Pa"].items():
+                if len(values) != len(parts) + signed:
+                    raise ValueError(f"{name}.{basis}.{place} stress count")
+
+
+def validate(name, data):
+    if name in SUPPORTS:
+        expect(data, name, subjects=list(SUPPORTS[name]))
+    if name in ("conditions", "wind", "weight"):
+        if not all(token in data["basis"] for token in ("nominal", "model", "on pipe", "right-hand", "PRD/CON-02")):
+            raise ValueError(f"{name} missing basis or criterion")
+    if name in ("cancellation", "span", "balance"):
+        identify_beams(name, data)
+    elif name in ("lifted", "springs", "sizing"):
+        identify_supports(name, data)
+    elif name == "wind":
+        fields(data["cases"], ("+Y", "-Y"), name)
+        for key, case in data["cases"].items():
+            expect(case, key, up=[0, 1 if key == "+Y" else -1, 0])
+            fields(case["applied"], "AB/wind CD/wind AB/gravity BC/gravity CD/gravity".split(), key)
+            for side in ("support_sum", "applied_sum"):
+                fields(case[side], ("F_N", "M_about_Q_Nm"), f"{key}.{side}")
+            fields(case["A_on_pipe"], ("F_N", "couple_Nm"), key)
+    elif name == "weight":
+        for group in ("mass_and_force", "section"):
+            fields(data[group], ("empty", "light", "heavy", "test"), group)
+            for key, form in data[group].items():
+                fields(form, ("plan_N", "weight_N", "CG_m", "cases"), f"{group}.{key}")
+                fields(form["cases"], ("gravity", "seismic", "both"), f"{group}.{key}")
+                for mode, case in form["cases"].items():
+                    fields(case, ("applied_YZ_N", "AB_q_YZ_N_per_m", "sum_F_N", "sum_M_about_Q_Nm",
+                                  "A_on_pipe_F_N", "A_on_pipe_couple_Nm", "support_M_about_Q_Nm"), mode)
+    else:
+        {"omissions": identify_omissions, "snubber": identify_snubbers,
+         "contact": identify_contact, "restraints": identify_restraints,
+         "conditions": identify_conditions, "stress": identify_stress, "combinations": check_combinations}[name](data)
+
+
 def inventory(records):
     shared_rows(records)
     check_omissions(records)
     declarations = {name: row.get("subjects", []) for name, row in records.items()}
     coverage(declarations)
-    for name in SUPPORTS:
+    for name in PACKAGES:
         try:
             coverage({k: v for k, v in declarations.items() if k != name})
         except ValueError as error:
@@ -219,44 +441,67 @@ def inventory(records):
                 raise
         else:
             raise ValueError(f"removing {name} did not fail")
-    required = {
-        ("contact", "models"): "gap inclined confined skew skew-down parallel antiparallel",
-        ("restraints", "mixed"): "anchor guide stop linear variable constant gap rest friction "
-                                "pair imposed prescribed unmarked",
-        ("restraints", "overflow"): "B C",
-        ("snubber", "cases"): "marked reverse unmarked",
-        ("sizing", "schedules"): "inclined vertical large own dependent",
-        ("lifted", "cases"): "source target own",
-        ("springs", "cases"): "service maintenance reversed",
-    }
-    for (name, group), keys in required.items():
-        for key in keys.split():
-            if key not in records[name][group]:
-                raise ValueError(f"missing {name}.{group}.{key}")
-    for kind in ("linear spring", "variable spring", "constant-effort hanger"):
-        if sum(row["kind"] == kind for row in records["springs"]["arms"].values()) != 2:
-            raise ValueError(f"missing pair of {kind} supports")
+    for name, path, fault in (
+        ("snubber", "cases.marked.states.B", "unknown"),
+        ("contact", "cases.inclined.slide.states.T", "unknown"),
+        ("lifted", "cases.target.tips.A.support_Fy_N", 0),
+        ("conditions", "models.line.cases.warm.final_states.F", "unknown"),
+        ("stress", "peak_band_m", None), ("span", "basis.axes", None),
+        ("combinations", "large", {}), ("restraints", "range", {}),
+    ):
+        sample = json.loads(json.dumps(records[name]))
+        row = sample
+        *keys, field = path.split(".")
+        for key in keys:
+            row = row[key]
+        row[field] = fault
+        try:
+            validate(name, sample)
+        except ValueError:
+            continue
+        raise ValueError(f"accepted corrupt {name}.{path}")
 
 
-# Why: An absolute path could supply an undeclared input even in an empty working directory.
+# Why: Resolve standard library dependencies before forbidding all subsequent input and process creation.
 RUN = """
-import os, sys, sysconfig
-library = os.path.realpath(sysconfig.get_path("stdlib")) + os.sep
+import sys
+for module in sys.argv[1:]:
+    __import__(module)
 with open("generate.py", "rb") as f:
     script = compile(f.read(), "generate.py", "exec")
+
 def audit(event, args):
-    if event != "open":
+    if event == "open" and args[:2] == ("expected.json", "w"):
         return
-    path, mode, flags = args
-    if path == "expected.json" and mode == "w":
+    if event == "exec" and args[0] is script:
         return
-    if isinstance(path, str) and os.path.realpath(path).startswith(library):
-        if mode in ("r", "rb") and path.endswith((".py", ".pyc")):
-            return
-    raise ValueError(f"unexpected file access {args}")
+    if event in ("open", "import", "exec", "compile") or event.startswith(
+        ("os.", "subprocess.", "socket.", "ctypes.", "shutil.", "pty.")):
+        raise PermissionError("unexpected generator event " + event)
+
 sys.addaudithook(audit)
 exec(script, {"__name__": "__main__", "__file__": "generate.py"})
 """
+
+
+def generate(work, source):
+    (work / "generate.py").write_text(source)
+    return subprocess.run([sys.executable, "-I", "-S", "-B", "-c", RUN, *sorted(MODULES)],
+                          cwd=work, env={}, capture_output=True, text=True, timeout=30)
+
+
+def isolation_control():
+    with tempfile.TemporaryDirectory() as directory:
+        parent = Path(directory)
+        work = parent / "empty"
+        work.mkdir()
+        (parent / "expected.json").write_text('{"example": 1}')
+        probes = {"open": 'with open("../expected.json") as f, open("expected.json", "w") as g: g.write(f.read())',
+                  "import": "import subprocess", "subprocess.Popen": 'import sys; sys.audit("subprocess.Popen")'}
+        for event, source in probes.items():
+            result = generate(work, source)
+            if not result.returncode or "unexpected generator event " + event not in result.stderr:
+                raise ValueError(f"isolation control failed for {event}")
 
 
 def inspect_source(source):
@@ -270,7 +515,7 @@ def inspect_source(source):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             names = [node.module if not node.level else None]
-        elif isinstance(node, ast.Name) and node.id in {"__import__", "eval", "exec", "compile"}:
+        elif isinstance(node, ast.Name) and node.id in {"__builtins__", "__import__", "eval", "exec", "compile"}:
             raise ValueError(f"dynamic execution {node.id}")
         else:
             continue
@@ -321,19 +566,17 @@ def check(name):
         work = Path(directory).resolve()
         if ROOT.parents[2] in work.parents:
             raise ValueError("use a temporary directory outside the repository")
-        (work / "generate.py").write_text(source)
-        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", RUN], cwd=work,
-                       env={}, check=True, timeout=30)
+        result = generate(work, source)
+        if result.returncode:
+            raise ValueError(f"{name} generator failed\n{result.stderr}")
         generated = (work / "expected.json").read_bytes()
     committed = (folder / "expected.json").read_bytes()
     compare(generated, committed, name)
     data = json.loads(committed)
-    if name in ("cancellation", "span", "balance"):
-        identify_beams(name, data)
-    elif name == "snubber":
-        identify_snubbers(data)
-    elif name == "combinations":
-        check_combinations(data)
+    try:
+        validate(name, data)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"{name} invalid record: {error}") from error
     numbers = [(key, x) for key, x in leaves(data, name) if type(x) in (int, float)]
     key = next((k for k, _ in reversed(numbers) if ".cases." in k), numbers[-1][0])
 
@@ -358,10 +601,13 @@ def check(name):
 
 
 if __name__ == "__main__":
+    isolation_control()
     records = {}
     for package in sys.argv[1:] or PACKAGES:
         if package not in PACKAGES:
             raise SystemExit(f"unknown package {package}")
         records[package] = check(package)
-    if len(sys.argv) == 1:
+    if records.keys() == set(PACKAGES):
         inventory(records)
+    else:
+        print("Selected sets only. Run without arguments for inventory and cross-package comparisons.")

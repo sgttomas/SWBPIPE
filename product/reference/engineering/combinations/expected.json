@@ -2,6 +2,8 @@
   "criterion": "PRD CON-02",
   "basis": "nominal, support on pipe, right-hand moments",
   "columns": ["x", "y", "z", "magnitude"],
+  "member_sign": "AB.i and AB.j are actions on the A portion by the B portion",
+  "large_place": "anchor A, model X, force on pipe in N",
   "beam": {
     "inputs_F_N_M_Nm": {
       "east": [[0, -20, -40], [5, 3, -20]],

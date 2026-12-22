@@ -66,12 +66,15 @@ chain. Ties use the first listed source here. The named envelope has a
 governing zero at A in X and north controls only the upper Z force
 component there. The outside case is excluded. A further envelope takes
 this one and the combinations. No unsigned or mixed row implies a single
-simultaneous load.
+simultaneous load. In the supplied local normal and snubber rows, two
+components tie at zero across every operand. Naming the first source for
+those zeros can flag a mix even when the axial winner also attains each
+zero. These flags describe the source choices in the table.
 
 The six [spring](../springs/README.md) identities in `exclusions` are
 deliberate omissions. Their cases have solutions and explicitly marked
-states. Contrast them with east's actual zero, a missing east force row
-and a failed east solve. Neither a missing result nor a failed operand
-provides an envelope or sum. The [omission comparisons](../omissions/README.md)
-use these same support identities for arithmetic, envelopes and automatic
-summaries, alongside a rest left out because of another case.
+states. Contrast them with east's actual zero. The
+[omission comparisons](../omissions/README.md) use these same support
+identities and a rest left out because of another case. Their supplied
+seat inventories include separate missing readings, failed solves,
+unformed combinations and absent supports.

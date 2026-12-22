@@ -1,5 +1,7 @@
 # Operating conditions and hydrostatic test
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 DEL-02-04 (c), (h) and the test operand of (e), for DEL-03-03 and
 DEL-04-01. Copy only `generate.py` into an empty directory. Run
 `python3 -I -B generate.py` there to write `expected.json`. It uses only
@@ -41,7 +43,10 @@ stresses have the forms `s − c/r²` and `s + c/r²` from radial equilibrium,
 with radial stress −p on the inside and zero outside. Their sum is 2s.
 Hooke's law gives free axial strain `(1 − 2ν) s/E` plus `α ΔT`, with ΔT
 relative to installation when the thermal load acts. Multiply by L for
-the axial displacement. No support opposes this extension.
+the axial displacement. No support opposes this extension. To check the
+published displacement, subtract the thermal strain from displacement
+divided by length. Multiplying the remaining strain by E Aₛ/(1−2ν)
+must recover the pressure thrust p b.
 
 Bare wall and the selected fill give the downward intensity
 `w = g (ρ_wall Aₛ + ρ_fill b)`. Integrating the Euler–Bernoulli curvature

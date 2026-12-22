@@ -97,6 +97,9 @@ for row in cases.values():
     assert all(key.endswith((".Fy_N", ".Mz_Nm", ".Ry_N", ".Rz_Nm", ".uy_m", ".rz_rad"))
                for key in row["expected"])
 assert len(cases) == 4 and all(c["expected"]["B.rz_rad"] for c in cases.values())
+basis = dict(rule="PRD CON-02", axes="model XYZ", section="nominal",
+             sign="forces on pipe, right-handed moments and rotations",
+             member_sign="i and j are actions on the member at its first and last ends")
 with open("expected.json", "w", encoding="utf-8") as stream:
-    json.dump({"models": MODELS, "cases": cases}, stream, indent=2, allow_nan=False)
+    json.dump(dict(basis=basis, models=MODELS, cases=cases), stream, indent=2, allow_nan=False)
     stream.write("\n")

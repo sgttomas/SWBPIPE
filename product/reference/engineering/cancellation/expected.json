@@ -1,4 +1,11 @@
 {
+  "basis": {
+    "rule": "PRD CON-02",
+    "axes": "model XYZ",
+    "section": "nominal",
+    "sign": "forces on pipe, right-handed moments and rotations",
+    "member_sign": "i and j are actions on the member at its first and last ends"
+  },
   "models": {
     "tip": {
       "pipe": {

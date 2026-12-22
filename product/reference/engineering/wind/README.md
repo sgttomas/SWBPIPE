@@ -1,5 +1,7 @@
 # Wind on two exposed runs
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 DEL-02-04 (a) and the generated wind balance of (g), for DEL-03-07.
 Copy only `generate.py` into an empty directory and run
 `python3 -I -B generate.py` there. It needs just the standard library,

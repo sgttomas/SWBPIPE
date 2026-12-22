@@ -1,5 +1,7 @@
 # One weight basis for gravity, inertia and audit
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 DEL-02-04 (b) and the weight, centre of gravity and generated balances
 of (g), for DEL-03-07 and DEL-05-05. Copy only `generate.py` into an empty
 directory. Run `python3 -I -B generate.py` there to write `expected.json`.

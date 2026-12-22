@@ -142,6 +142,14 @@ def validate(result):
     for token in ("nominal", "model axes", "on pipe", "right-hand", "PRD/CON-02"):
         assert token in result["basis"], token
     models = result["models"]
+    for model in models.values():
+        for key, case in model["cases"].items():
+            inputs = case["resolved"]
+            thermal = model["alpha_per_K"] * (inputs.get("temperature_K", INSTALLED) - INSTALLED)
+            strain = case["response"]["B_dx_m"]/L - thermal
+            thrust = inputs["pressure_Pa"] * pi * ID**2/4
+            restored = E * strain * pi * (OD**2-ID**2)/4 / (1-2*NU)
+            assert isclose(restored, thrust), key
     line = models["line"]
     assert set(line["cases"]) == {"warm", "cool", "test", "reuse_all",
                                   *("reuse_" + field for field in FIELDS)}

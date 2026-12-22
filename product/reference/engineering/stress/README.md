@@ -1,5 +1,7 @@
 # Stress parts, common stations and envelopes
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 DEL-02-04 (d), and the stress quantities of (e) and (f). Two invented
 single-member cantilevers give statically determinate cuts. The line has
 two pressure cases, a pressure-free companion and an interior force.

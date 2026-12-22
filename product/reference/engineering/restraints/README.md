@@ -1,5 +1,7 @@
 # Inclined restraints in mixed models
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 This package supplies DEL-02-03 (i) and DEL-03-04 VER-003, VER-015 and
 VER-017. The acting snubber is a separate comparison. Every row here uses
 PRD CON-02 in full. Each model has one case, `static`, on the exact route.
@@ -44,7 +46,10 @@ For the arm pointing along X, a tip resultant Q gives displacement
 accordingly. Bending rotation is `3(a × u)/(2L)` by integration of the
 linear bending diagram. A transmitted torque adds `TL/(GJ)` about a,
 with `J = 2I` and `G = E/[2(1+ν)]`. The B anchor alone receives an
-applied torque. The anchor restrains all six movements, so its direction
+applied torque. The generator checks both transverse rotations separately
+by integrating the triangular moment diagram from the reaction at O.
+Its area divided by EI gives −L/(2EI) times each root reaction moment.
+The anchor restrains all six movements, so its direction
 sets its reporting axes. Equilibrium gives the hub reaction from the
 negative sum of the resultant arm loads and their moments about O.
 
@@ -84,6 +89,10 @@ direction in floating point. The inputs superpose a normal load and a
 compatible load, axial in the first three examples and transverse in
 the last. The generator checks that their sum and the reaction are
 exactly representable and that the compatible load alone reaches O.
+These checks precede formatting. The original directions and applied
+forces keep binary64 precision. Ordinary-sized reactions print to 13
+significant digits, so the exact X reaction in `range_max_finite` rounds
+from 1023.9999999999999 N to 1024 N in the file.
 
 The separate `overflow` model has arms B and C on +X and −X. Enter both
 axial point forces at each tip individually. Each is of magnitude 2¹⁰²³ N.

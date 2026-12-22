@@ -228,6 +228,8 @@ def render(value, indent=""):
 
 data = dict(criterion="PRD CON-02", basis="nominal, support on pipe, right-hand moments",
             columns=["x", "y", "z", "magnitude"],
+            member_sign="AB.i and AB.j are actions on the A portion by the B portion",
+            large_place="anchor A, model X, force on pipe in N",
             beam=clean(beam_results()), supplied=clean(supplied()), large=large(),
             exclusions={f"springs.{case}.{kind}{index}": "left out"
                         for case, index in (("maintenance", 2), ("reversed", 1))

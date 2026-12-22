@@ -295,6 +295,9 @@ def validate(data):
             require(TIPS[name][0]["kind"] == ("snubber" if name == "unmarked" else name), name)
         for key in ("u_m", "rotation_rad", "O_reaction_N", "O_moment_Nm"):
             vector(row.get(key, ()), name + key)
+        root = row["O_moment_Nm"]
+        slope = mul(-L/(2*E*(math.pi*(OD**4-ID**4)/64)), root[1:])
+        require(math.dist(row["rotation_rad"][1:], slope) < 1e-12, name + " bending rotation")
         labels = {"B1", "B2"} if name in ("pair", "prescribed") else {"B1"}
         require(set(row.get("supports", {})) == labels, name + " " + str(sorted(labels)))
         for i, r in enumerate(TIPS[name]):

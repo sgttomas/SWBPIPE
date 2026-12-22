@@ -1,4 +1,11 @@
 {
+  "basis": {
+    "rule": "PRD CON-02",
+    "axes": "model XYZ",
+    "section": "nominal",
+    "sign": "forces on pipe, right-handed moments and rotations",
+    "member_sign": "right acts on left, minus and plus denote limits from smaller and larger x"
+  },
   "models": {
     "Euler-Bernoulli": {
       "axis": "+X",

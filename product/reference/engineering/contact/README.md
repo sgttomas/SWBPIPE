@@ -1,5 +1,7 @@
 # Contact, case choices and support axes
 
+[Data provenance](../README.md#provenance) applies to every record.
+
 This package covers DEL-02-03 (a), (b), (g) and (h). To reproduce it, copy
 only [generate.py](generate.py) to an empty directory and run
 `python3 -I -B generate.py` there. The generator uses the Python standard

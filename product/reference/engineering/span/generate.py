@@ -53,6 +53,9 @@ for theory, shear in (("Euler-Bernoulli", 0), ("Timoshenko", compliance)):
                          Fy_N=P, free_couple_Nm=[0, 0, 0], expected=answer)
 
 assert set(cases) == {"Euler-Bernoulli", "Timoshenko"}
+basis = dict(rule="PRD CON-02", axes="model XYZ", section="nominal",
+             sign="forces on pipe, right-handed moments and rotations",
+             member_sign="right acts on left, minus and plus denote limits from smaller and larger x")
 with open("expected.json", "w", encoding="utf-8") as stream:
-    json.dump(dict(models=models, cases=cases), stream, indent=2, allow_nan=False)
+    json.dump(dict(basis=basis, models=models, cases=cases), stream, indent=2, allow_nan=False)
     stream.write("\n")
