@@ -207,7 +207,8 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
         onSelect={key=>drafting && key.kind==="node" ? tools.edit(tools.placing,key.id) : select(key)}
         menu={historical || suspended || tools.draft ? undefined : menu}/>
       {drafting && <DrawTools tools={tools} view={open}/>}
-      <ResultOverlayLegend view={result} previews={previews} selected={focus} missing={missing} reading={reading}
+      <ResultOverlayLegend view={result} previews={previews} selected={noSelection ? undefined : focus}
+        missing={missing} reading={reading}
         fitLoads={(id,vectors)=>drawing.current?.fitLoads(id,vectors)}
         select={select} ghost={ghost} onGhost={setGhost}/>
     </div>
