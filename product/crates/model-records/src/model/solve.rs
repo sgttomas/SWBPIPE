@@ -145,14 +145,34 @@ fn member(row: &Record, model: &Model, projection: Projection) -> Result<Value, 
         fields.extend(insulation);
     }
     if matches!(projection, Projection::Static) && from_section {
-        fields.extend(["bare_basis", "conversion_basis", "conversion_gravity"]);
-        if row.text("conversion_basis") != Some("mass_per_length")
+        fields.extend([
+            "bare_basis",
+            "conversion_basis",
+            "conversion_gravity",
+            "section_weight",
+            "imported_weight",
+            "entered_weight",
+        ]);
+        // Why: The declared dimension follows the chosen source, never an unselected alternative.
+        let basis = match row.quantity("section_weight") {
+            Some(q) if q.value < 0.0 => {
+                return Err(format!(
+                    "{}[{}].section_weight cannot be negative",
+                    row.kind, row.id
+                ));
+            }
+            Some(q) if unit_by_symbol(&q.unit, Dimension::ForcePerLength).is_ok() => {
+                "force_per_length"
+            }
+            _ => "mass_per_length",
+        };
+        if row.text("conversion_basis") != Some(basis)
             || !row
                 .quantity("conversion_gravity")
                 .is_some_and(|q| q.value > 0.)
         {
             return Err(format!(
-                "{}[{}] needs mass_per_length and positive conversion_gravity for section mass",
+                "{}[{}] needs {basis} and positive conversion_gravity for section weight",
                 row.kind, row.id
             ));
         }
