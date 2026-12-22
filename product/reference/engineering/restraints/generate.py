@@ -1,4 +1,4 @@
-"""DEL-02-03(i). Tip flexibility and rigid-body equilibrium, in SI."""
+"""Tip flexibility and rigid-body equilibrium, in SI."""
 
 import json
 import math
@@ -143,14 +143,13 @@ def tip(records, torque=0):
     net = add(LOAD, *reactions)
     u = movement(net)
     twist = 0 if records and records[0]["kind"] == "anchor" else torque
-    # J = 2 I and G = E / (2(1+nu)), nu = 0.25.
     rotation = add(mul(1.5/L, cross(X, u)), mul(3.75*twist/(KB*L**2), X))
     rows = {}
     for i, (r, force) in enumerate(zip(records, reactions, strict=True)):
         kind = r["kind"]
         n = unit(r["direction"])
         moment = mul(twist - torque, X)
-        # Respect exact free directions rather than publishing roundoff as a load.
+        # Why: Projection roundoff in a free direction must never become a restraint load.
         f1, f2, f3 = local(n, force)
         if kind == "guide":
             f1 = 0
@@ -175,7 +174,6 @@ def tip(records, torque=0):
 
 
 def distinguish(name, ref, changed):
-    # All compared translations of this case, including the other three arms.
     peak = max(abs(x) for row in (ref, *auxiliary().values()) for x in row["u_m"])
     require(any(abs(v-w) >= 100*(1e-12 + max(1e-6*abs(v), 1e-8*peak))
                 for v, w in zip(ref["u_m"], changed["u_m"], strict=True)), name)
@@ -215,7 +213,6 @@ def mixed():
 
 
 def direction_cases():
-    # The four authored directions in skew_restraints direction_policy.
     largest = float.fromhex("0x1.fffffffffffffp+1023")
     cases = {
         "range_subnormal_component": ((1, 2.**-1023, 0), 1024, (0, 0, 450)),
@@ -225,8 +222,6 @@ def direction_cases():
     }
     result = {}
     for name, (d, scale, tangential) in cases.items():
-        # A transverse pair perpendicular to d or axial force orthogonal to d.
-        # Assemble original applied force exactly, then solve for support force.
         axis = tuple(map(Fraction, d))
         p = tuple(t - Fraction(scale)*a for t, a in zip(tangential, axis, strict=True))
         flex = tuple(Fraction(1, 1)/k for k in map(Fraction, (KB, KB, KA)))
@@ -247,8 +242,6 @@ def direction_cases():
 
 
 def overflow():
-    # Two opposing arms. Each tip has two bilateral stops and two axial loads.
-    # Summing the axial loads at either tip in binary64 would produce infinity.
     p = 2.**1023
     require(math.isfinite(p) and math.isinf(p + p), "formation should overflow")
     result = {}
@@ -336,7 +329,7 @@ def rounded(x):
                 for k, v in x.items()}
     if isinstance(x, (tuple, list)):
         return [rounded(v) for v in x]
-    # Preserve the exact binary64 range inputs, including the largest finite value.
+    # Why: Decimal rounding can change a subnormal direction or overflow the largest finite input.
     if isinstance(x, float) and 1e-100 < abs(x) < 1e10:
         return float(f"{x:.13g}")
     return x

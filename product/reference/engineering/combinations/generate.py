@@ -7,7 +7,6 @@ from math import fsum, hypot, pi
 ZERO = (0, 0, 0)
 FRAME = ((.6, .8, 0), (-.8, .6, 0), (0, 0, 1))
 L, E, NU, OD, ID = 2, 2e11, .25, .2, .16
-# Tip forces and free couples. Same cantilever in all cases.
 INPUTS = {
     "east": ((0, -20, -40), (5, 3, -20)),
     "west": ((-25, 10, -60), (-3, 21, 12)),
@@ -169,8 +168,6 @@ def large():
 
 
 def supplied():
-    # Independently resolve the same original inputs as the contact and
-    # snubber packages. No answers are loaded from another package.
     frame = (scale(1/7, (2, 3, 6)), scale(1/(7*40**.5), (-6, 40, -18)),
              scale(1/40**.5, (-6, 0, 2)))
     stiffness = 2*E*pi*(.1**2-.08**2)/(4*L) + 48*E*pi*(.1**4-.08**4)/(64*L**3)

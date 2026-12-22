@@ -20,6 +20,11 @@ the imported `mass` and `force` models from `mass_and_force`, and the
 alternative chosen from the wall dimensions and density from `section`.
 The imported values conflict with the wall in all three models.
 
+In the generator, WALL gives inner radius and outer radius in m followed
+by density in kg/m³. Each layer gives thickness in m and density in kg/m³.
+The component at B is a mass in kg. Up is −Y and the seismic acceleration
+is along +Z.
+
 All positions and loads use model XYZ. Each entry in `applied_YZ_N`
 gives a force on the pipe with zero X component at the corresponding
 `point_X_m` on the X axis and zero free couple. AB's summed line

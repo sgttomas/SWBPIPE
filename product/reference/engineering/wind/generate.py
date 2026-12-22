@@ -64,7 +64,6 @@ def case(up, constant=None, gravity_up=None):
 
 
 def distinguish(reference, other):
-    # CON-02 physical-effect measure on a solved support component.
     for quantity, total in (("F_N", "F_N"), ("couple_Nm", "M_about_Q_Nm")):
         groups = [reference["A_on_pipe"][quantity], reference["support_sum"][total]]
         groups.extend(row[total] for row in reference["applied"].values())

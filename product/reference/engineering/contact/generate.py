@@ -134,7 +134,7 @@ def contact(force, direction, gap, split=False):
 
 
 def inclined(gap):
-    # The applied vectors are fixed in model axes even in the control runs.
+    # Why: Rotating the applied load with the support would mask the effect of inclination.
     components = ({"close": (-14000, 1000, 800), "clear": (-1000, 500, -300)}
                   if gap else {"slide": (-14000, 6000, -8000),
                                "hold": (-10500, -500, 600), "lift": (6000, 2000, 3000)})
@@ -240,7 +240,6 @@ def frame_model(up, direction, anchor=False):
         def flexibility(v):
             return v[0] / AXIAL, v[1] / FLEXURAL, v[2] / FLEXURAL
 
-        # Tip couple creates L²/(2EI) times (M × X) in transverse translation.
         free = add(flexibility(load), times(L**2/(2 * E * INERTIA), cross(torque, X)))
         stop = times(-dot(n, free) / dot(n, flexibility(n)), n)
         require(abs(dot(n, add(free, flexibility(stop)))) < 1e-14, "stop movement")
@@ -309,7 +308,7 @@ def rounded(value):
     if isinstance(value, tuple):
         return tuple(map(rounded, value))
     if isinstance(value, float):
-        # Only roundoff at theoretical projection zeros falls below this floor.
+        # Why: Only projection roundoff at theoretical zeros falls below this floor in these models.
         return 0 if abs(value) < 1e-10 else float(format(value, ".13g"))
     return value
 

@@ -5,14 +5,13 @@ from math import isclose, pi
 
 L = 5
 G = 9.6
-UP = -1  # signed Y
-SEISMIC = 2.4  # equivalent load per kg along +Z
-WALL = (0.12, 0.15, 7200)  # inner radius, outer radius, density
+UP = -1
+SEISMIC = 2.4
+WALL = (0.12, 0.15, 7200)
 LAYERS = {"lining": (0.006, 2460), "coating": (0.003, 1740),
-          "insulation": (0.04, 120)}  # thickness, density
-COMPONENT = 41  # kg at B
+          "insulation": (0.04, 120)}
+COMPONENT = 41
 FILLS = {"empty": 0, "light": 310, "heavy": 860, "test": 1120}
-# Each input has both the wall and one imported value. Record the choice.
 BASES = {
     "mass": {"import_kg_per_m": 84, "choice": "import"},
     "force": {"import_N_per_m": 806.4, "choice": "import"},
@@ -61,7 +60,6 @@ def balance(parts, acceleration, about=Q):
     x, y, z = about
     fy, fz = mass*ay, mass*az
     moment = (z*fy - y*fz, -(x1 - x*mass)*az, (x1 - x*mass)*ay)
-    # Sum moments at the anchor directly, then transfer its reaction to Q.
     my, mz = x1 * az, -x1 * ay
     support = (y*fz - z*fy, my - x*fz, mz + x*fy)
     assert all(isclose(a, -b, abs_tol=1e-9) for a, b in zip(moment, support))
@@ -76,7 +74,7 @@ def balance(parts, acceleration, about=Q):
 
 
 def require_change(values, other, factor, label):
-    # Same CON-02 allowance for force and moment, with separate SI scales.
+    # Why: Force and moment share an absolute allowance but use separate case scales.
     scale = max(map(abs, values))
     if not any(abs(v - w) >= factor * (1e-4 + max(1e-6*abs(v), 1e-8*scale))
                for v, w in zip(values, other, strict=True)):

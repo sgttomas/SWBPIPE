@@ -1,4 +1,4 @@
-"""DEL-02-04 (e, f). Support participation in arithmetic and extrema."""
+"""Support participation in arithmetic and extrema."""
 import json
 from math import fsum, hypot, pi
 
@@ -78,8 +78,6 @@ def evaluate(cases, sums, envelopes):
 
 
 def original_supports():
-    # Same specified downward tip forces as the six-arm model. Each lock
-    # holds the tip at zero, so its transverse reaction balances that force.
     loads = {"L1": -1800, "L2": -2100, "V1": -1700, "V2": -2000, "C1": -1650, "C2": -2200}
     springs = {}
     factors = {"reversed": 1, "maintenance": -1}
@@ -95,10 +93,8 @@ def original_supports():
         assert results["pair"]["bounds"] == [[[-force, locked], [-force, locked]]], support
         springs[support] = dict(example, tip_Fy_N=force)
 
-    # The source's upward load opens rest A. The target excludes A by
-    # identity. Independently solve the same target load with A present.
     k = 720000
-    stiffness = 3 * 24e9 * pi * (.1**4-.08**4) / 64  # L = 1 m
+    stiffness = 3 * 24e9 * pi * (.1**4-.08**4) / 64
     source, target = 850, -1450
     assert source/stiffness > 0 and target/stiffness < 0
     r = float(format(-target*k/(k+stiffness), ".14g"))
@@ -114,10 +110,8 @@ def original_supports():
 
 
 def supplied():
-    # Equivalent loads at S for arithmetic only. For the included rows a
-    # rigid seat balances a force P at signed offset x, with no free couple.
     inputs = {"A": (-8000, -.5), "C": (6000, -.5), "Z": (0, -.5)}
-    # Local axes at S are +Y, +X, -Z. Project before any unsigned operation.
+    # Why: Taking magnitudes before projection would lose the local moment sign.
     cases = {key: operand("locked", -p, -x*p, -p, x*p) for key, (p, x) in inputs.items()}
     cases.update(B=operand(OUT), D=operand(OUT))
     sums = {
@@ -151,7 +145,7 @@ def supplied():
     for key, source in (("positive", "A"), ("negative", "C"), ("nested_positive", "A")):
         for pair, value in zip(results[key]["bounds"], cases[source]["values"], strict=True):
             assert pair == [[value, source], [value, source]], key
-            assert abs(value) > 1e-4 + 1e-6*abs(value)  # manufactured zero would govern
+            assert abs(value) > 1e-4 + 1e-6*abs(value)
     for key in ("empty", "nested_empty"):
         assert set(results[key]) == {"state", "gaps"} and results[key]["state"] == "empty"
     for key, source in (("real_zero", "Z"), ("formed_zero", "zero")):
@@ -167,7 +161,6 @@ def supplied():
 
 
 def unavailable(seat):
-    # Each list describes a separate available inventory for the same S.
     invalid = {key: operand(key) for key in INVALID}
     rows = {**seat["cases"], **seat["results"], **invalid}
     failures = {}
@@ -176,7 +169,6 @@ def unavailable(seat):
         assert rejected == {"state": "unformed operand", "reason": key, "operand": key}
         for method in METHODS:
             assert combine(rows, method, {"A": 1, "B": 1, key: -1}) == rejected
-        # A failure does not disappear inside another operation.
         nested = {**rows, "broken": rejected}
         assert bounds(nested, ["A", "broken"])["reason"] == "unformed operand"
         assert combine(nested, "algebraic", {"A": 1, "broken": -1})["reason"] == "unformed operand"

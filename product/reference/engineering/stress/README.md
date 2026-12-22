@@ -106,7 +106,9 @@ Both bending measures are constant multiples of that magnitude. A positive
 weighted sum of the magnitudes, or a sum of their weighted squares, also has
 a unique stationary maximum per piece here. Bracket each derivative zero
 between the ends and bisect. `first` and `second` give both candidates.
-For example the difference has `Vy = 1880 − 2000 (4 − x)` after the point,
+For bisection the generator uses the negative derivative of the absolute
+moment, or of half the squared RSS for that method. For example the
+difference has `Vy = 1880 − 2000 (4 − x)` after the point,
 so its second candidate is at 3.06 m. Both shear norms and their unsigned
 combinations are convex on each piece, so the end and jump limits suffice
 for shear. A governs on the j side of the jump and B on the i side.

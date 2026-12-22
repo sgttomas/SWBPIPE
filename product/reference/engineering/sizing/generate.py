@@ -1,4 +1,4 @@
-"""Independent rigid, loaded and installed hanger calculations, DEL-02-03 (j)."""
+"""Independent rigid, loaded and installed hanger calculations."""
 import json
 from math import isclose, isfinite, pi
 from pathlib import Path
@@ -18,7 +18,6 @@ CRITERIA = {
 
 
 def model(axis, scale=1, rest=False):
-    # Columns give the applied point force at midspan and at H respectively.
     forces = ({"W": (-2000, [0, -1500, 0]), "O": (1000, [0, 100, 0])} if rest
               else {"W": (0, [0, -2000, 0]), "O": (0, [0, -1100, 600])})
     return {
@@ -39,7 +38,7 @@ def beam(inputs):
     inertia = pi * (section["OD_m"]**4 - section["ID_m"]**4) / 64
     length = inputs["H"]["tip_xyz_m"][0]
     c = length**3 / (3 * section["E_Pa"] * inertia)
-    return c/8, 5*c/16, c  # midspan, mutual and tip flexibilities
+    return c/8, 5*c/16, c
 
 
 def applied(inputs, case):
@@ -56,7 +55,6 @@ def solve(inputs, case, *, omit=False, rigid=False, cold=0, rate=0):
     candidates = [0, rest["rate_N_per_m"]] if rest and not omit else [0]
     solutions = []
     for k in candidates:
-        # Eliminate the rest in this branch, leaving unit tip flexibility C.
         B = b/(1 + a*k)
         C = c - b*k*B
         held = -tip - B*mid/C
@@ -76,7 +74,6 @@ def solve(inputs, case, *, omit=False, rigid=False, cold=0, rate=0):
             else:
                 row["R"] = {"state": "resting" if k else "lifted off",
                             "y_m": u, "Fy_N": -k*u if k else 0}
-            # Check the uncondensed equations including the rest reaction.
             assert isclose(y, b*(mid-k*u) + c*(tip+load), abs_tol=1e-16), case
         solutions.append(row)
     assert len(solutions) == 1, (case, solutions)
@@ -87,7 +84,7 @@ def schedule(inputs, dependent=False):
     source = None
     omitted = []
     if dependent:
-        # Source uses the stated initial H as designed, before sizing.
+        # Why: The operating case determines which rests lift before the new hanger is selected.
         source = solve(inputs, "O", cold=inputs["initial_H_N"])
         if source["R"]["state"] == "lifted off":
             omitted.append("R")
@@ -114,7 +111,6 @@ def schedule(inputs, dependent=False):
 
 
 def force_effect(expected, wrong, multiple):
-    # Include the largest expected force from this W solve, including R.
     held = expected["rigid_W"]
     h = held["H_force_N"]
     maximum = max(abs(h), abs(held.get("R", {}).get("Fy_N", 0)))
@@ -159,8 +155,6 @@ def check(inputs, name, result):
         low, high = hardware["load_band_N"]
         assert low < row["H_force_N"] < high, where
         if not inputs["R"]:
-            # Isotropic transverse compliance lets us project the two
-            # independently deflected transverse components after loading.
             _, _, c = beam(inputs)
             applied_xyz = inputs["loads"][case]["tip_xyz_N"]
             projected = sum(n*c*(f + n*row["H_force_N"]) for n, f in zip(axis, applied_xyz))
@@ -174,7 +168,6 @@ def check(inputs, name, result):
                 assert rest["state"] == ("resting" if case == "W" else "lifted off"), where
                 assert (rest["Fy_N"] > 0) == (case == "W"), where
             assert isfinite(rest["y_m"]), where
-    # The installed solution must be distinguishable from constant-load travel.
     y = result["installed"]["O"]["H_position_m"]
     assert abs(y-result["constant_load"]["O"]["H_position_m"]) > 100*(1e-12+1e-6*abs(y)), name
 

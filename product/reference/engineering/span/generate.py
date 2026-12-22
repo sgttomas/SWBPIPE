@@ -5,8 +5,7 @@ from math import pi
 L, a, P = 2, .75, -1200
 R, b, E = .10, .08, 200e9
 I = pi * (R**4 - b**4) / 4
-G = E / 2  # nu = 0
-# Integral of the squared unit-shear stress over the annulus, nu = 0.
+G = E / 2
 inverse_area = pi / (8*I**2) * (
     -(R**6 - b**6)/6 + 3*(R**2 + b**2)*(R**4 - b**4)/4
     + 3*R**2*b**2*(R**2 - b**2)/2)
@@ -44,7 +43,6 @@ for theory, shear in (("Euler-Bernoulli", 0), ("Timoshenko", compliance)):
     assert answer["A.Rz_Nm"] + answer["AB.A+.Mz_Nm"] == 0
     assert answer["A.Ry_N"] + answer["applied.Fy_N"] == 0
     assert all(key.endswith(("_N", "_Nm", "_rad", "_m")) for key in answer)
-    # Only movement and the root moment are needed on endpoint variants.
     for p, x in ((0, a), (P, 0), (P, L)):
         alt = response(p, x, shear)
         control(answer, alt, "B.uy_m", 1e-12)

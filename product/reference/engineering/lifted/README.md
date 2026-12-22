@@ -16,6 +16,8 @@ point forces and contacts. Model +Y is up. The forces P and R are the
 external and contact forces **on the pipe** along +Y. The opposite of R
 acts on the support. A and B are rests under the pipe. C is a stop with
 initial clearance g below it. Each contact has its own finite stiffness k.
+The input tuples list kind, XYZ tip coordinates in m, initial clearance
+in m and active rate in N/m.
 
 For each tip, the arm's transverse stiffness K = 3EI/L³ follows from
 integrating the moment of the tip load twice with zero root movement and

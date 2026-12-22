@@ -1,4 +1,4 @@
-"""Free-body cuts of two invented cantilevers, DEL-02-04(d,e,f)."""
+"""Free-body cuts of two invented cantilevers."""
 import json
 from math import atan2, cos, hypot, isclose, isfinite, pi, sin
 
@@ -8,15 +8,13 @@ BASES = ("nominal", "reduced")
 PARTS = ("hoop_inside", "radial_inside", "longitudinal_pressure", "axial",
          "bending", "torsional", "shear", "total_longitudinal", "intensified")
 L, JUMP, R = 4.0, 1.55, 2.0
-BAND = 0.008  # m along centreline
-# Tip axial force, tip transverse force, distributed intensity, interior force,
-# tip torque, tip bending couple and pressure, in the axes described below.
+BAND = 0.008
 LOADS = {
     "A": [-31000, 750, -1000, 3150, 240, 8000, 2e6],
     "B": [9500, -1130, 1000, -2780, 240, -7500, 8e5],
 }
 LOADS["dry"] = LOADS["A"][:-1] + [0]
-TIP = [-4000, 3000, 2000]  # global couple on quarter bend, N m
+TIP = [-4000, 3000, 2000]
 SUMS = {
     "difference": ("algebraic", {"A": 1, "B": -1}),
     "nested": ("algebraic", {"difference": 1.25, "B": 0.6}),
@@ -87,7 +85,6 @@ def turns(name):
         total = 0
         for k, f in factors.items():
             v, m = values[k][2], values[k][6]
-            # Minus derivative of |M|, or of half the squared RSS.
             total += f*f*m*v if method == "rss" else abs(f)*v*(1 if m > 0 else -1)
         return total
 
@@ -96,7 +93,6 @@ def turns(name):
         left = b == JUMP
         for k in factors:
             (v0, m0), (v1, m1) = [(r[2], r[6]) for r in (cuts(a, left)[k], cuts(b, left)[k])]
-            # dV/dx = -d²M/dx². Prove sign and strict concavity even for M².
             curvature = (v1-v0)/(b-a)
             assert min(m0*curvature, m1*curvature) > max(v0*v0, v1*v1), k
         assert slope(a, left) < 0 < slope(b, left), name
@@ -116,7 +112,7 @@ def table(name, places, signed):
     rows = {place: signed(x, place == "before") for place, x in places.items()}
     if name in rows["i"]:
         if name != "bend":
-            # The stationary quadratic moment has exactly zero shear.
+            # Why: At a stationary point of the quadratic moment the exact shear is zero.
             for label in ("first", "second"):
                 rows[label][name][2:4] = [0, 0]
         output["signed_cuts"] = {key: values[name] for key, values in rows.items()}
@@ -198,8 +194,6 @@ def check(tables, env):
                 for other, row in values.items():
                     if other != key:
                         separated(peak, row[i], scale)
-                # Outside the band, include its boundaries, all stationary
-                # competitors, both jump limits and the five reporting stations.
                 for pos in (x-BAND, x+BAND, *(stations["j"]*j/4 for j in range(5))):
                     assert abs(x-pos) >= BAND-1e-14, (name, pos)
                     rows = elbow(pos, False) if name == "bend" else cuts(pos)
@@ -218,7 +212,6 @@ def check(tables, env):
             if name == "bend":
                 assert peaks["torsional"] == "j" and abs(values["i"][5]) > values["j"][5]
                 continue
-            # The two operands need opposite one-sided values to govern shear.
             assert peaks["shear"] in ("before", "after")
             if name in ("A", "B"):
                 side, wrong = ("after", "before") if name == "A" else ("before", "after")
@@ -272,7 +265,6 @@ def clean(obj):
 
 
 def render(value, indent=""):
-    # Group the components of a station on a single line.
     if not isinstance(value, dict):
         return json.dumps(value, allow_nan=False)
     child = indent + "  "

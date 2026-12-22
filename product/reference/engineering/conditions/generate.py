@@ -23,7 +23,7 @@ FIELDS = ("temperature_K", "pressure_Pa", "contents_kg_per_m3")
 COOL = dict(zip(FIELDS, (280, 1e6, 350)))
 WARM = dict(zip(FIELDS, (380, 2e6, 600)))
 TEST = dict(zip(FIELDS, (320, 7e6, 1100)))
-OFF = dict(zip(FIELDS, (INSTALLED, 0, 0)))  # effects suppressed, not missing inputs
+OFF = dict(zip(FIELDS, (INSTALLED, 0, 0)))
 
 
 def response(alpha, values, spring):
@@ -43,7 +43,7 @@ def response(alpha, values, spring):
         support_y = free_drop / (flexibility + 1/SPRING)
         dy = -support_y / SPRING
     assert isclose(dy, -free_drop + support_y * flexibility, abs_tol=1e-15)
-    assert TIP_Z < 0  # contact compressive and friction explicitly off
+    assert TIP_Z < 0
     return {
         "B_dx_m": dx, "B_dy_m": dy,
         "B_rz_rad": (support_y*L**2/2 - weight*L**3/6) / (E*inertia),
@@ -53,7 +53,6 @@ def response(alpha, values, spring):
 
 
 def require_change(expected, alternative, label):
-    # PRD/CON-02, all compared signed responses in this case.
     for key, value in expected.items():
         kind = key.split("_")[-1]
         base = {"m": 1e-12, "rad": 1e-12, "N": 1e-4, "Nm": 1e-4}[kind]
@@ -72,7 +71,6 @@ def make_model(alpha, operating, tests):
         for key, source in data.items():
             resolved[key] = operating[source][key] if isinstance(source, str) else source
         thermal = "temperature_K" in resolved
-        # An explicitly non-thermal case has no temperature load.
         values = resolved if thermal else dict(resolved, temperature_K=INSTALLED)
         expected = response(alpha, values, spring)
         cases[name] = {
@@ -84,7 +82,7 @@ def make_model(alpha, operating, tests):
         }
         opposite = "acting" if is_test else "locked"
         require_change(expected, response(alpha, values, opposite), name + " spring")
-        # One change at a time. Explicit reuse is itself a substitution case.
+        # Why: Each explicit reuse case already substitutes operating inputs.
         if name.startswith("reuse"):
             continue
         for field in resolved:

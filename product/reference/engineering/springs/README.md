@@ -12,7 +12,9 @@ solved value and the joint state for each case.
 
 Use six straight Euler–Bernoulli pipes from the same fixed root to the
 six tips in `arms`, with the stated common section. Each tip shares its
-support's name. All tips are free apart from the specified support.
+support's name. Each input tuple lists kind, XYZ tip coordinates in m,
+applied Y force in N, spring rate in N/m and cold force in N, in that
+order. All tips are free apart from the specified support.
 Use the exact route, no pressure, no gravity load or other loads beyond
 the listed tip forces and support laws. Model +Y is up. Each support
 acts along +Y. Positive forces act upward **on the pipe**, with the
@@ -32,9 +34,10 @@ common fixed root prevents one arm's motion from affecting the next.
 * Leaving out the support gives y = P/K. Its state is explicit and it has
   no load row. Keeping C would make y = (P + C)/K.
 
-The checks compare each locked and omitted movement to the designed one
-at the physical-effect margin. They separately detect a retained cold
-force where applicable. The last two cases exchange the two settings
-within every kind. Applying either to both changes a movement and loses
+For each arm the generator checks force balance Ky = P + R separately
+from the support law. The checks compare each locked and omitted movement
+to the designed one at the physical-effect margin. They separately
+detect a retained cold force where applicable. The last two cases
+exchange the two settings within every kind. Applying either to both changes a movement and loses
 or invents a nonzero reaction. See [omissions](../omissions/README.md) for
 the corresponding combinations and extrema.

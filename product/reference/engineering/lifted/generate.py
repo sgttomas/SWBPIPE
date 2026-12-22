@@ -6,7 +6,6 @@ from pathlib import Path
 
 SECTION = {"E_Pa": 24e9, "OD_m": 0.1, "ID_m": 0.08, "nu": 0.25}
 CONTACTS = {
-    #                tip XYZ in m        initial gap (m)   active rate (N/m)
     "A": ("rest", [1, 0, 0],            0,                720000),
     "B": ("rest", [-1, 0, 0],           0,                860000),
     "C": ("gap", [0, 0, 1],             0.002,            910000),

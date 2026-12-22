@@ -74,7 +74,6 @@ def case(marked, base_factor, pulse_factor):
             sources[kind + "." + node] = dict(point_m=add(A, OFFSETS[node]), F_N=force,
                 couple_Nm=ZERO, M_P_Nm=about(node, force), resisted=marked and kind == "occasional")
     for node in CONTACTS:
-        # Positive outward axial force, no closure even on the first step.
         u = times(1/axial, ordinary[node])
         assert dot(u, OFFSETS[node]) > 0
         movements[node] = u
@@ -102,8 +101,6 @@ def case(marked, base_factor, pulse_factor):
         if marked:
             supports[node]["start_m"] = start
 
-    # Transfer the NET force of each loaded arm to its clamp, independently
-    # of the list of applied actions and their reported points.
     net = {n: add(ordinary[n], pulse.get(n, ZERO), supports[n]["F_N"]) for n in OFFSETS}
     root = times(-1, add(*net.values()))
     couple = times(-1, add(*(cross(OFFSETS[n], f) for n, f in net.items())))

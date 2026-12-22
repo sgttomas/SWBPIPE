@@ -53,7 +53,10 @@ Eliminating u gives y = BP + C(T + F) with B = b/(1 + ak) and
 C = c − bkB. Thus holding the hanger at y = 0 requires H₀ = −T − BP/C.
 With cold force D and rate r the force becomes F = D − ry, giving
 y = C(D − H₀)/(1 + Cr). Use the H₀ of the current case and branch
-in this equation.
+in this equation. For the model with a rest, the generator checks the
+solution against the two original equations. Without a rest, the equal transverse
+flexibilities also allow a check by calculating the two deflections first
+and then projecting the resulting displacement onto n.
 
 1. Solve W with H held rigid. Its reaction sets D for sizing and placement.
 2. Apply D in W and O with r = 0. Travel is the range of the two signed
@@ -75,5 +78,6 @@ in this equation.
   with the initial hanger and omit the lifted R in W alone. R also lifts
   in O with the sizing load and with the selection installed. In the
   own-support W case R bears load. The two rigid loads must differ by the
-  physical-effect margin. For all schedules check the installed position
+  physical-effect margin. Include R when finding the largest compared
+  force in W. For all schedules check the installed position
   against the wrong constant-load position at that margin.

@@ -1,4 +1,4 @@
-"""Six cantilevers under identical case loads, DEL-02-03 (e, f)."""
+"""Six cantilevers under identical case loads."""
 import json
 from math import isclose, isfinite, pi
 from pathlib import Path
@@ -7,8 +7,6 @@ from pathlib import Path
 DESIGN, LOCK, OUT = "as designed", "locked", "left out"
 KINDS = ("linear spring", "variable spring", "constant-effort hanger")
 ARMS = {
-    # Support at the tip of a horizontal arm. Root fixed at the origin.
-    #               kind      tip XYZ (m)    Fy (N)    k (N/m)  cold Fy (N)
     "L1": (KINDS[0], [1, 0, 0],             -1800, 110000, 0),
     "L2": (KINDS[0], [-1, 0, 0],            -2100, 130000, 0),
     "V1": (KINDS[1], [0, 0, 1],             -1700,  80000, 640),
@@ -70,7 +68,6 @@ def check(data):
             assert set(row) == ({"tip_y_m", "state"} if setting == OUT
                                 else {"tip_y_m", "state", "support_Fy_N"}), (case, name)
             assert all(isfinite(x) for key, x in row.items() if key != "state"), (case, name)
-            # Force balance is independent of how the support law was solved.
             assert isclose(stiffness(tip)*row["tip_y_m"], load + row.get("support_Fy_N", 0)), (case, name)
             if setting == LOCK:
                 assert row["tip_y_m"] == 0, name
@@ -81,8 +78,6 @@ def check(data):
                 continue
             distinguish(rows, name, response(name, DESIGN), "tip_y_m", 100)
             if cold:
-                # An erroneous extra applied cold force changes the lock reaction
-                # or the omitted spring's node movement, respectively.
                 key = "support_Fy_N" if setting == LOCK else "tip_y_m"
                 distinguish(rows, name, response(name, setting, keep_load=True), key, 1)
         for kind in KINDS:
@@ -93,7 +88,6 @@ def check(data):
                 for s, other in (pair, pair[::-1]):
                     wrong = response(s, settings[other])
                     distinguish(rows, s, wrong, "tip_y_m", 1)
-                    # Applying either choice to both would also change load presence.
                     assert ("support_Fy_N" in rows[s]) != ("support_Fy_N" in wrong), s
                     if settings[s] == LOCK:
                         distinguish(rows, s, {"support_Fy_N": 0}, "support_Fy_N", 1)

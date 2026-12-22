@@ -7,7 +7,6 @@ NODES = {"A": (1, 1, 2), "B": (3, 1, 2), "C": (5, 1, 2), "D": (5, 2, 2)}
 PIPE = dict(OD_m=.2, wall_m=.02, E_Pa=200e9, nu=.25, pressure_Pa=0,
             bending="Euler-Bernoulli", members=["AB", "BC", "CD"])
 MODEL = dict(nodes_m=NODES, fixed="A", pipe=PIPE, up="+Y", route="exact")
-# Deliberately equal resultants with different application points and sources.
 CASES = {
     "offset": [("tip", "D", (60, -250, 130), O), ("point", "B", (-30, 40, 15), O),
                ("couple", "C", O, (12, 37, -53))],
@@ -45,7 +44,6 @@ def distinguish(value, wrong):
 
 def solve(actions):
     force, moment = resultant(actions, P)
-    # Cut at the clamp, independently take moments about A and transport R.
     reaction = scale(-1, force)
     couple = scale(-1, resultant(actions, NODES["A"])[1])
     support_moment = add(couple, arm("A", P, reaction))

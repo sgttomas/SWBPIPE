@@ -17,9 +17,9 @@ divided by EI from the clamp gives rotation Pa²/(2EI) and bending
 translation Pa³/(3EI) at a. The rotation is that of the cross-section.
 
 For the shear-deformable case add Pa/(G Aₛ) to translation. Here ν is zero
-by design. To derive the energy-equivalent area, take polar coordinates
-on the section with y = r sin θ. Under unit shear the two shear stresses
-are the cross-sectional gradient of
+by design, so G = E/[2(1+ν)] = E/2. To derive the energy-equivalent area,
+take polar coordinates on the section with y = r sin θ. Under unit shear
+the two shear stresses are the cross-sectional gradient of
 
     φ = (−r³ + 3(R²+b²)r + 3R²b²/r) sin θ / (8I).
 

@@ -10,7 +10,6 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parent
-# Independent population from DEL-02-03 REQ-006, including cross-set (i).
 SUPPORTS = {
     "contact": "abgh", "snubber": "ci", "lifted": "d", "springs": "ef",
     "restraints": "i", "sizing": "j",
@@ -132,7 +131,6 @@ def check_combinations(data):
                     result = [math.hypot(*v) for v in columns]
                 else:
                     raise ValueError(f"{name} method {method}")
-                # CON-02 uses the expected combination's scale for this kind.
                 unit = place.rsplit("_", 1)[1]
                 floor = {"N": 1e-4, "Nm": 1e-4, "m": 1e-12, "rad": 1e-12}[unit]
                 scale = max(abs(v) for key, values in rows[name].items()
@@ -172,7 +170,7 @@ def check_omissions(records):
         raise ValueError("omissions component identification or criterion")
     seat = data["S"]
     rows = {**seat["cases"], **seat["results"]}
-    # Named and automatic populations can share labels. Check both.
+    # Why: Named and automatic results can share a label, so a dictionary merge could hide one.
     summaries = data["controls"]["automatic"]
     for key, row in (*rows.items(), *summaries.items()):
         if row["state"] in ("left out", "empty") and ("values" in row or "bounds" in row):
@@ -240,8 +238,7 @@ def inventory(records):
             raise ValueError(f"missing pair of {kind} supports")
 
 
-# The temporary copy has no input files. Check direct file access as well
-# as imports, so an absolute path cannot silently supply another input.
+# Why: An absolute path could supply an undeclared input even in an empty working directory.
 RUN = """
 import os, sys, sysconfig
 library = os.path.realpath(sysconfig.get_path("stdlib")) + os.sep
@@ -337,7 +334,6 @@ def check(name):
         identify_snubbers(data)
     elif name == "combinations":
         check_combinations(data)
-    # Disturb one actual numerical leaf in memory, retaining its full identity.
     numbers = [(key, x) for key, x in leaves(data, name) if type(x) in (int, float)]
     key = next((k for k, _ in reversed(numbers) if ".cases." in k), numbers[-1][0])
 

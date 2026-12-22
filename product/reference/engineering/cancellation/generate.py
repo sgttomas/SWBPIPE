@@ -1,4 +1,4 @@
-"""DEL-02-04 (j). Exact load arithmetic followed by beam flexibility."""
+"""Exact load arithmetic followed by beam flexibility."""
 from fractions import Fraction as Q
 import json
 from math import pi
@@ -26,7 +26,6 @@ def tip(terms):
 
 
 def equivalent(q):
-    # Integrals of the two translation and two rotation shape functions.
     half = Q(q * L, 2)
     end = Q(q * L**2, 12)
     return half, end, half, -end
@@ -35,8 +34,7 @@ def equivalent(q):
 def joint(terms):
     moment = sum(terms)
     rotation = float(moment) * L / (8*EI)
-    # One half of M enters each equal member. Retain exact end actions
-    # through the equilibrium check before rounding them for transport.
+    # Why: Rounding either end action before checking equilibrium would lose the residual couple.
     results = {"B.Mz_Nm": float(moment), "B.rz_rad": rotation}
     ends = {}
     for span, near in (("AB", False), ("BC", True)):
@@ -59,7 +57,6 @@ UNIFORM = {member: [GROSS] * 3 for member in ("AB", "BC")}
 cases = {}
 for kind, solve in (("tip", tip), ("joint", joint)):
     if kind == "joint":
-        # Integrate each load independently. The joint is j on AB and i on BC.
         plus = sum(equivalent(q)[1] for q in UNIFORM["BC"])
         minus = sum(equivalent(q)[3] for q in UNIFORM["AB"])
         assert plus == GROSS and minus == -GROSS
@@ -70,13 +67,10 @@ for kind, solve in (("tip", tip), ("joint", joint)):
         reordered = [plus, minus, sign]
         answer = solve(original)
         assert solve(reordered) == answer == solve([Q(sign)])
-        # The only compared rotation in either case is B.rz.
         theta = answer["B.rz_rad"]
         error = 1e-12 + max(1e-6 * abs(theta), 1e-8 * abs(theta))
         assert abs(theta - solve([plus, minus])["B.rz_rad"]) > error
         if kind == "joint":
-            # Independent check by virtual work. Unit joint rotation makes
-            # each span's end curvature magnitude 4/L and work 4EI theta/L.
             assert abs(2 * 4 * EI * theta / L - sign) < 1e-14
             disturbed = solve([plus + GROSS // 10**15, sign, minus])
             assert abs(theta - disturbed["B.rz_rad"]) > error
@@ -91,7 +85,6 @@ for kind, solve in (("tip", tip), ("joint", joint)):
             equivalent_joint_loads=formation, order=list(map(float, original)),
             cancelling_first=list(map(float, reordered)), expected=answer)
 
-# Check the published input identities separately from their arithmetic.
 for row in cases.values():
     assert row["model"] in MODELS and MODELS[row["model"]]["pipe"]["length_m"] == 2
     if row["model"] == "tip":

@@ -8,6 +8,13 @@ site packages and no inherited Python search path. It also checks that an
 injected product import and a changed numerical leaf would fail. Source
 review still has to follow every derivation and check the inputs.
 
+The checker audits file access as well as imports so an absolute path
+cannot supply a hidden input. It alters one numeric leaf in memory and
+requires the diagnostic to identify the leaf. It checks the population of
+support subjects against DEL-02-03 REQ-006, including both packages that
+cover (i), and checks the signed and unsigned vector calculations at each
+combination's own scale for each kind of result.
+
 The JSON records are independent inputs and responses for constructing
 comparisons. Keep the original actions, units, axes, case identities and
 support states when building the corresponding models. Apply PRD CON-02

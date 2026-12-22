@@ -70,8 +70,9 @@ Each acting inclined restraint is removed and independently aligned to its
 unique closest signed axis. Both paired stops are challenged individually.
 Both imposed movements are separately zeroed. The generator requires a
 changed translation by the CON-02 physical-effect measure, using the
-original case scale. For the fixed anchor alignment changes local moment
-components while restraint stays fixed. These variants are checks only.
+original case scale including the translations of the three other arms.
+For the fixed anchor, alignment changes the local moment components
+while the restraint stays fixed. These variants are checks only.
 
 ## Exceptional input ranges
 

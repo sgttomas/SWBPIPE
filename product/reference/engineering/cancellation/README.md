@@ -28,12 +28,18 @@ nominal annulus with second moment π(D⁴ − (D − 2t)⁴)/64.
   resisting moments 4EIθ/L at B and 2EIθ/L at the fixed end on each span.
   The balancing shear pair is ±6EIθ/L². Hence θ = ML/(8EI). Subtract the
   equivalent loads from these stiffness actions to get end actions.
+  B is end j on AB and end i on BC. Each span carries half of the residual M.
+  A virtual unit rotation at B gives end curvature of magnitude 4/L
+  there, so the two spans together do internal work 2(4EIθ/L). The
+  generator checks this against the applied couple.
   As an independent equilibrium check the two exact member moments at B
   sum to M. Their rounded individual values cannot preserve that sum.
 
 The generator compares the ordered sum, opposite terms first and net alone
 in exact arithmetic. It drops M or P and separately perturbs one opposing
 moment by one part in 10¹⁵. Each wrong rotation must miss at its own
-original case scale. Forces and moments never enter the rotation scale.
+original case scale. The only compared rotation in either case is at B.
+Forces and moments never enter the rotation scale. The generator also
+checks the published load identities and order separately from the sums.
 The internal arithmetic checks and exact file reproduction set no product
 tolerance. See [provenance](../README.md).
