@@ -51,7 +51,7 @@ function observe(source) {
     if (step.id.includes("-peak-") && step.id.endsWith("-value")) {
       outcome.rowId=text(single(elements('table[aria-label="Solved results"] tbody [data-column="id"]'),"result identity"));
     }
-    if (!outcome.error && step.id==="end-location") {
+    if (!outcome.error && step.id==="end-moment") {
       outcome.key=text(single(elements(".drawing-key"),"chosen station"));
       outcome.scales=[...single(fields("Colour scale"),"scale").options].map(option=>option.label);
     }
@@ -205,7 +205,7 @@ async function run(work) {
 
 function checkSpatial(rows,ordinal) {
   const step=id=>rows.find(row=>row.id===id);
-  const end=step("end-location");
+  const end=step("end-moment");
   assert.match(end.key,/original geometry · End j/);
   assert.doesNotMatch(end.key,/peak at each place/);
   assert.deepEqual(end.scales,["Absolute values","Signed values"]);
@@ -222,7 +222,7 @@ function checkSpatial(rows,ordinal) {
 
 if (import.meta.main && process.argv[2]!=="--observe") test("the scene must contain the selected gap and the submitted component colours",()=>{
   const rows=[
-    {id:"end-location",key:"Absolute values on the original geometry · End j",scales:["Absolute values","Signed values"]},
+    {id:"end-moment",key:"Absolute values on the original geometry · End j",scales:["Absolute values","Signed values"]},
     {id:"show-all",key:"stations along each member",sequence:34,paint:{sequence:34,
       contours:[{members:[JSON.stringify(["component","elbow"])],shades:5}]}},
     {id:"pick-gap",mark:{ordinal:"72",label:"clearance · Open · 0.00000 state_code",symbol:"□"}},

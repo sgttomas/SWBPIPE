@@ -66,7 +66,11 @@ needs:
       The 3D view in the real window colouring the model by a quantity the
       person chooses, with a key naming the quantity, its unit and the case,
       and showing results drawn from what the native side sends (DEL-10-03:
-      AC-006, AC-010). The probe times at least 100 frames while the view of
+      AC-006, AC-010). Exercise the rack's available drawing choices against
+      the native quantity inventory and original row positions (DEL-10-03
+      VER-007). Keep the selected unit, axis, component, section and station
+      distinct. Check model inputs separately from the three cases. The
+      probe times at least 100 frames while the view of
       the rack, coloured by a result, is turned (this piece's REQ-001, AC-004,
       VER-001).
   - from: DEL-01-04

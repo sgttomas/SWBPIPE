@@ -14,6 +14,10 @@ code_paths:
   - product/checks/view_window.py
   - product/checks/shell_extensions.py
   - product/checks/real-window/steps/DEL-10-03/**
+checks:
+  - product/checks/real-window/coverage.json
+  - product/window/view3d/test/drawing-coverage.mjs
+  - product/window/view3d/test/drawing.mjs
 needs:
   - from: DEL-10-01
     condition: >-

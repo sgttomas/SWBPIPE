@@ -69,7 +69,7 @@ export function straightRuns(member: ContourMeshMember): ContourMeshMember[] {
 
 type Vertex = { point: THREE.Vector3; normal: THREE.Vector3; fraction: number };
 
-/** Clip symbol triangles at band boundaries to retain stations within a long face such as a flange neck. */
+// Why: Vertex colours alone lose stations inside a long face such as a flange neck.
 function clip(face: Vertex[], boundary: number, above: boolean) {
   const result: Vertex[] = [];
   let a = face[face.length - 1];
