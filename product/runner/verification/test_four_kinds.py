@@ -30,10 +30,22 @@ class FourKinds(unittest.TestCase):
                         dict(solved, solved=False), dict(solved, request="other")):
             with self.assertRaisesRegex(ValueError, "independent"):
                 check([changed], results, {})
-        intact = dict(solved, assignment="intact input of injected law failure", original_faults=["damaged"])
+        intact = dict(solved, assignment="intact input of injected law failure", original_faults=["damaged"],
+                      entry="value", input="raw")
         row = dict(case="A", reference=four_kinds.NL, combination=False, current_count=1, current_passed=True)
         replay = dict(test=dict(modes={"dense_scrutiny": {}}, comparisons=[row]))
+        with self.assertRaisesRegex(ValueError, "independent"):
+            check([intact], {}, replay)
+        direct = dict(mode="dense_scrutiny", input="raw", request="test",
+                      cases=[dict(case="A", reference=four_kinds.NL, values=18)])
+        intact["intact_check"] = direct
         self.assertEqual(check([intact], {}, replay), 1)
+        for change in (dict(mode="sparse_interactive"), dict(input="another input"),
+                       dict(request="other"), dict(cases=[]),
+                       dict(cases=[dict(case="A", reference=four_kinds.NL, values=0)]),
+                       dict(cases=[dict(case="B", reference=four_kinds.NL, values=18)])):
+            with self.assertRaisesRegex(ValueError, "independent"):
+                check([dict(intact, intact_check=dict(direct, **change))], {}, replay)
         row["current_passed"] = False
         with self.assertRaisesRegex(ValueError, "independent case"):
             check([intact], {}, replay)

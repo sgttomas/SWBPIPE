@@ -131,6 +131,11 @@ def checked_reversals(controls, lifted, trials):
         if control["assignment"] == "intact input of injected law failure":
             trial = trials[key]
             require(control["original_faults"] and mode in trial["modes"], key + " missing support-law control")
+            direct = control.get("intact_check")
+            require(direct and (direct["input"], direct["request"], direct["mode"]) == (control["input"], key, mode)
+                    and control["entry"] == "value", key + " missing independent support-law measurement")
+            measured = [c["case"] for c in direct["cases"] if c["reference"] == NL and c["values"]]
+            require(sorted(measured) == sorted(cases), key + " missing independent support-law case")
             verified = [c["case"] for c in trial["comparisons"] if c["reference"] == NL and
                         c["current_passed"] and c["current_count"] and not c["combination"]]
         else:

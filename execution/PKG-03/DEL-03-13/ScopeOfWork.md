@@ -179,7 +179,10 @@ Claims:
     also needs no pressure data under CON-01. Require the exact cases
     and independent checks of the corresponding signed responses.
   * Four trials share valid inputs with tests that damage a support law
-    after solving. Check those intact requests independently and require
+    after solving. Compare each intact input at its original entry and
+    in its original solver mode with the independent displacements,
+    rotations, signed support reactions and states of every case. A
+    comparison in a different mode cannot supply that evidence. Require
     every original injection to block with `NONLINEAR_SUPPORT_LAW_UNMET`.
   * Three A-1 trials now converge at first contact. Require convergence,
     no outstanding residual, the exact prescribed value, an admitted
