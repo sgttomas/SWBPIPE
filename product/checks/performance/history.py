@@ -44,7 +44,7 @@ def references(path, text):
             for module in modules:
                 if module.partition(".")[0] in sys.stdlib_module_names:
                     continue
-                if path == HERE + "build.py" and module == "product.checks":
+                if path in (HERE + "build.py", HERE + "selection_trials.py") and module == "product.checks":
                     continue
                 if not module.isidentifier():
                     raise ValueError("Unexpected Python dependency " + module)

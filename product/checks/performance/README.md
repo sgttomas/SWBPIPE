@@ -16,7 +16,14 @@ node "$runner" regress "$build" "$candidate" "$baseline/result.json"
 ```
 
 The controls use a stand-in, no screen and no saved product observations. They
-also check the runner's sources, history and repository scans. The build uses
+also check the runner's sources, history and repository scans. The stand-in
+selection exercises each file separately and challenges missing and duplicate
+registrations. To check the actual committed `rack-performance` registration,
+run `python3 -B -m product.checks.performance.selection_trials`. This fails if
+the registration is absent. It derives the parts from the product structure,
+the panel files from the shell and the rack inputs from its generator.
+
+The build uses
 the committed product and a private release target with the native test hook.
 Only the disposable shell copy observes submissions at the renderer's existing
 completion callback. A rehearsal is a single development launch for diagnosing

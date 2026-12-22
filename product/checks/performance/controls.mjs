@@ -19,4 +19,5 @@ try {
 } finally {
   rmSync(scratch, {recursive:true});
 }
+command("python3", ["-B","-m","product.checks.performance.selection_trials","--controls"]);
 command("python3", ["-B","-m","product.checks.performance.history"]);
