@@ -2,7 +2,7 @@ import {pullRequest} from "./regression.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {distribution} from "./measure.mjs";
-import {calibration,compact,report,submission,verify} from "./evidence.mjs";
+import {calibration,compact,failedReport,report,submission,verify} from "./evidence.mjs";
 
 const base="a".repeat(40), head="b".repeat(40), rack="c".repeat(64);
 const machine={model:"MacBook Pro",identifier:"Example",chip:"Test",bytes:1024,os:"27",osBuild:"Example"};
@@ -48,6 +48,17 @@ test("a measured regression fails even if the printed medians say it passed",()=
     assert.throws(()=>verify(forged,head,rack,saved),/Rack regression/);
     assert.doesNotThrow(()=>verify(text,head,rack,saved));
   }
+});
+
+test("busy launches are reported and can never excuse a regression",()=>{
+  const busy=samples.map(s=>({...s,elapsedMs:s.elapsedMs+6,hostBusyPercent:99}));
+  const delayed=reading("regress",busy);
+  assert.throws(()=>report(delayed,saved),/Regression|regression/);
+  const failure=failedReport({...delayed,failure:"time"},saved);
+  assert.equal(failure.split("99%").length,6);
+  assert.ok(failure.includes("209 ms"));
+  assert.throws(()=>verify(failure,head,rack,saved),/Expected one/);
+  assert.throws(()=>compact(reading("regress",samples.map(s=>({...s,hostBusyPercent:-1})))),/usage/);
 });
 
 test("hosted verification reads the live pull request only for the event head",async()=>{

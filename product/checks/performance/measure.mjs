@@ -1,3 +1,17 @@
+export function hostUsage(start, end) {
+  function totals(samples) {
+    return samples.reduce(([idle,total],{times})=>[
+      idle+times.idle, total+Object.values(times).reduce((sum,n)=>sum+n,0)
+    ],[0,0]);
+  }
+  if (start.length!==end.length) return null;
+  const [first,prior]=totals(start);
+  const [last,now]=totals(end);
+  const elapsed=now-prior;
+  if (elapsed<=0 || last<first || last-first>elapsed) return null;
+  return Math.round(100*(1-(last-first)/elapsed));
+}
+
 export async function revealResults(click, tableActive) {
   await click("Show results on model");
   // Why: A new job can reveal Solve activity in place of the previously open table.

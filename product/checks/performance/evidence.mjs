@@ -18,11 +18,18 @@ function validate(run) {
 }
 
 function readings(run) {
-  return run.samples.map(({elapsedMs,peakBytes,peakWithServicesBytes}) => {
+  return run.samples.map(({elapsedMs,peakBytes,peakWithServicesBytes,hostBusyPercent}) => {
     if (!Number.isSafeInteger(peakWithServicesBytes) || peakWithServicesBytes < peakBytes) {
       throw Error("Missing or inconsistent service-inclusive footprint");
     }
-    return {elapsedMs,peakBytes,peakWithServicesBytes};
+    const reading={elapsedMs,peakBytes,peakWithServicesBytes};
+    if (hostBusyPercent!==undefined) {
+      if (hostBusyPercent!==null && (!Number.isInteger(hostBusyPercent) || hostBusyPercent<0 || hostBusyPercent>100)) {
+        throw Error("Invalid host usage");
+      }
+      reading.hostBusyPercent=hostBusyPercent;
+    }
+    return reading;
   });
 }
 
@@ -63,6 +70,23 @@ export function report(run, saved) {
       " ms). Median sampled peak memory was "+entry.memory.median+" bytes (limit "+saved.memory.limit+" bytes).",
     "",
     "```swbpipe-rack", JSON.stringify(entry), "```",
+  ].join("\n");
+}
+
+export function failedReport(run, saved) {
+  const samples=readings(run);
+  const {current,failed}=regression(saved.samples,samples);
+  if (!failed.length || !run.failure) throw Error("Expected a failed comparison");
+  return [
+    "### Failed development measurement at `"+run.head+"`",
+    "",
+    "The measured median was "+current.time.median+" ms (limit "+saved.time.limit+" ms) and "+
+      current.memory.median+" bytes (limit "+saved.memory.limit+" bytes).",
+    "",
+    "| Launch | Elapsed time (ms) | Peak bytes | Host CPU use |",
+    "| --- | ---: | ---: | ---: |",
+    ...samples.map((s,i)=>"| "+(i+1)+" | "+s.elapsedMs+" | "+s.peakBytes+" | "+
+      (s.hostBusyPercent==null ? "unavailable" : s.hostBusyPercent+"%")+" |"),
   ].join("\n");
 }
 

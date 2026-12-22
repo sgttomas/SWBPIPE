@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { calibration, report, verify } from "./evidence.mjs";
+import { calibration, failedReport, report, verify } from "./evidence.mjs";
 import { rack, root } from "./rack.mjs";
 
 const here=import.meta.dirname;
@@ -45,8 +45,21 @@ function collect(head, saved, rackHash, folder) {
     const baseline=join(directory,"baseline.json");
     writeFileSync(baseline,JSON.stringify(calibration(saved)),{flag:"wx"});
     measure("build",build);
-    measure("regress",build,output,baseline);
-    const text=report(json(join(output,"result.json")),saved);
+    const result=join(output,"result.json");
+    try {
+      measure("regress",build,output,baseline);
+    } catch (error) {
+      if (existsSync(result)) {
+        const outcome=json(result);
+        if (outcome.comparison?.failed?.length) {
+          const failed=failedReport(outcome,saved);
+          console.error(failed);
+          if (folder) writeFileSync(join(directory,"failed.md"),failed+"\n",{flag:"wx"});
+        }
+      }
+      throw error;
+    }
+    const text=report(json(result),saved);
     verify(text,head,rackHash,saved);
     if (folder) {
       writeFileSync(join(directory,"measurement.md"),text+"\n",{flag:"wx"});

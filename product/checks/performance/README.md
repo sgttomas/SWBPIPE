@@ -14,7 +14,10 @@ node product/checks/performance/regression.mjs --record "$folder"
 The command checks the instrument and the actual selection, builds the
 committed sources and launches a fresh installation five times. Include
 the complete `measurement.md` from that folder in the pull request.
-Keep each attempt's observations for review, including any failure.
+Keep each attempt's observations for review. Include any `failed.md`
+with the history of the failed attempt. Host CPU use covers each launch,
+including unrelated processes. It helps explain competition for the
+development machine. Every launch counts regardless of load.
 A failed time or memory comparison blocks the change. A new commit
 needs a measurement of that commit.
 

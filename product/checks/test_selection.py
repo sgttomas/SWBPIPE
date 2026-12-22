@@ -325,6 +325,25 @@ for name, source in tuple(sys.modules.items()):
                                        cwd=ROOT, text=True).splitlines())
 
 
+def test_the_rack_reader_cannot_be_removed_or_replaced_while_the_instrument_is_present():
+    checks, tracked = selection.inventory(ROOT, None, None)
+    reader, = [c for c in checks if c.id == "rack-performance"]
+    others = [c for c in checks if c.id != reader.id]
+    for candidates in (others, [*others, replace(reader, argv=("node", "product/checks/performance/controls.mjs"))],
+                       [*others, replace(reader, output="product/example")]):
+        with pytest.raises(ValueError, match="rack-performance"):
+            selection.rack_reader(candidates, tracked)
+
+
+def test_rack_measurements_follow_the_window_build_and_the_checked_sources():
+    checks, tracked = selection.inventory(ROOT, None, None)
+    reader, = [c for c in checks if c.id == "rack-performance"]
+    for name in ["build", "selection_trials", "history"]:
+        inputs = imported_sources("product.checks.performance." + name)
+        assert inputs
+        assert not {path for path in inputs if not reader.matches(path)}
+
+
 def test_changes_to_the_window_builder_reach_each_trial_using_it():
     checks, tracked = selection.inventory(ROOT, None, None)
     trials = {c.id for c in checks if "product/checks/real-window/**" in c.inputs}

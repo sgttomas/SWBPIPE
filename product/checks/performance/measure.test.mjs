@@ -3,7 +3,17 @@ import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { challenge, measureSolve, revealResults, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
+import { challenge, hostUsage, measureSolve, revealResults, turnSeries, judgeFrames, distribution, regression } from "./measure.mjs";
+
+test("host utilisation is a difference across all cores with no inference from missing counters",()=>{
+  const sample=(idle,user,sys)=>({times:{idle,user,sys}});
+  const first=[sample(100,80,20),sample(80,70,50)];
+  const last=[sample(110,140,50),sample(120,110,70)];
+  assert.equal(hostUsage(first,last),75);
+  assert.equal(hostUsage(first,first),null);
+  assert.equal(hostUsage(last,first),null);
+  assert.equal(hostUsage(first,last.slice(1)),null);
+});
 
 test("the clock includes the stand-in worker and both displays", async () => {
   const run = (work, table, drawing) => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createThrowawayHome, refusedSmokeWindows } from "../real-window/launch-env.mjs";
@@ -8,7 +9,7 @@ import { newNonce } from "../real-window/launch-outcome.mjs";
 import { installProduct } from "../real-window/product.mjs";
 import { judgedLaunch } from "../real-window/judged-launch.mjs";
 import { buildCapture, startCapture } from "./capture.mjs";
-import { challenge, distribution, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
+import { challenge, distribution, hostUsage, judgeFrames, measureSolve, regression, revealResults, turnSeries } from "./measure.mjs";
 import { digest, rack, rackPath, root, verifyCase, verifyOpen, workload } from "./rack.mjs";
 import { auditCase, modelReadings } from "./audit.mjs";
 import { chooseDrawing, drawingGroups, inspectDrawing, verifyReading, verifyInventory, verifyWitnesses } from "./drawing.mjs";
@@ -202,7 +203,10 @@ async function main([mode, directory, out, baseline]) {
   try {
     const count = reference ? reference.samples.length : mode === "calibrate" ? 5 : 1;
     for (let i = 1; i <= count; i++) {
+      const before=cpus();
       const sample = await launch(build, output, i, request, mode);
+      // Why: The host can run unrelated builds. Its utilisation never filters a sample or changes a limit.
+      sample.hostBusyPercent=hostUsage(before,cpus());
       record.samples.push(sample);
       console.log(JSON.stringify(sample));
     }
