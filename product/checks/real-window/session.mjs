@@ -47,6 +47,7 @@ function adapter() {
         const session = events.slice(start);
         const snapshot = await command("read_model", payload({}));
         const changes = session.filter(e => e.event === "change" || e.event === "history").map(e => ({
+          ...(receipt.before.state === receipt.after.state && e.change ? {change:e.change} : {}),
           event: e.event, model: e.model, author: (e.change ?? e.movement).author,
           request: (e.change ?? e.movement).request, operation: e.change?.operation, redo: e.movement?.redo,
         }));
