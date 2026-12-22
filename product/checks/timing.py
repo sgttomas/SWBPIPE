@@ -33,8 +33,14 @@ def measure(run, jobs, comparison_log):
     verdict = by_name.pop("harness")
     if not by_name or any(j["status"] != "completed" for j in jobs):
         raise ValueError("incomplete job times")
-    duration = {j["name"]: seconds(j["started_at"], j["completed_at"]) for j in jobs}
-    active = duration[route["name"]] + max(duration[name] for name in by_name) + duration["harness"]
+    planner, cases = "Workspace selection", "Case solving and window tests"
+    duration = {j["name"]: 0 if j["name"] == cases and j["conclusion"] == "skipped" else
+                seconds(j["started_at"], j["completed_at"]) for j in jobs}
+    longest = max(duration[name] for name in by_name)
+    if planner in by_name or cases in by_name:
+        # Why: Only the second Mac waits for the plan. The primary builds alongside it.
+        longest = max(longest, duration[planner] + duration[cases])
+    active = duration[route["name"]] + longest + duration["harness"]
     elapsed = seconds(run["run_started_at"], verdict["completed_at"])
     if elapsed < active:
         raise ValueError("active path exceeds elapsed time")

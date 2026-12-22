@@ -134,8 +134,8 @@ Every pull request also needs [independent review](POLICY.md).
 ```
 
 Omit the event, base and head on the workspace and external reader
-commands to run their full suites. The workspace job builds everything and
-tests the affected units. A part's consumers include its indirect consumers.
+commands to run their full suites. The local workspace command builds
+everything and tests the affected units in order. A part's consumers include its indirect consumers.
 The application client and native crate are one part. Only a planned unit
 can report zero tests. Rust tests use the standard libtest output. Window
 tests use `node:test` and run the emitted JS.
@@ -317,12 +317,28 @@ The repository check does not run on a person's exports.
 ## Hosted checks and local drill
 
 The required `harness` checks the exact head. Both routes require the
-route decision, the safety job, both reader groups and the native build check. Only
-the workspace job is skipped on the document route. A cancelled, failed or missing job
-cannot count as a pass. The safety job checks path ownership, reports
+route decision, the safety job, both reader groups and the native build check.
+The document route skips all three workspace jobs. A cancelled, failed or
+missing required job cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, checks inherited exclusions against their sources on
 every head, and runs the repository scans. The [review report](POLICY.md) never grants an exception.
+
+For a product change the primary Mac starts alongside a Linux job that
+resolves the workspace plan. Each independently uses the same locked
+dependencies, change selector and feature sets. When the selection includes
+case solving and at least 20 other native test commands, a second Mac takes
+all case-solving profiles and all selected Node commands. The primary Mac runs
+the remaining native tests. Otherwise it runs the entire selection alone.
+Each participating Mac builds every unit and checks compiler inputs.
+Nightly and manual full runs use both Macs.
+
+The planner and workers must agree on the event, comparison base, target,
+head, run, attempt and complete assignment. Each Mac reports its part only
+after the normal verdict parser confirms every assigned command in order.
+The final job checks both parts against the plan, including the explicit
+decision to use a single Mac. Rerun the whole workflow when fresh evidence
+is needed. Results from different attempts cannot be combined.
 
 Safety, all readers and the native build fetch full history and file contents
 during checkout. Policy, hygiene and the native check run with `GIT_NO_LAZY_FETCH=1`
@@ -456,8 +472,10 @@ python3 -B -m product.checks.timing "$window"/*
 The report lists retries, failures, missing observations and exclusions.
 Job and attempt times use seconds. Each successful product attempt
 contributes to the median in minutes for its selection. The active path
-adds routing, the longest parallel job and the final verdict. Elapsed
-time includes scheduling. The difference estimates waiting, while the
+adds routing, the longest required chain and the final verdict. On the
+product route the second Mac waits for workspace selection, so those two
+durations add. Compare that sum with the primary Mac and the other parallel
+jobs. Elapsed time includes scheduling. The difference estimates waiting, while the
 sum of job durations measures runner use.
 Review the window at phase close and the individual attempt as soon as
 a budget is exceeded. Follow the escalation rule in [AGENTS.md](../../AGENTS.md).

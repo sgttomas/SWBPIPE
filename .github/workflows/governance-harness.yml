@@ -95,10 +95,12 @@ jobs:
     if: needs.changes.outputs.mode == 'product'
     runs-on: macos-26
     timeout-minutes: 150
+    outputs:
+      primary: ${{ steps.check.outputs.primary }}
     steps:
       # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
       - uses: actions/checkout@v4
-        with:
+        with: &workspace-checkout
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           filter: blob:none
@@ -110,8 +112,54 @@ jobs:
             !/*.md
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
-      # Warrant: CON-04: Apply the same locked workspace checks to all product builds.
+      # Warrant: CON-04: Build every unit and run all tests assigned to the primary Mac.
       - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: primary
+
+  workspace-plan:
+    name: Workspace selection
+    needs: changes
+    if: needs.changes.outputs.mode == 'product'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      primary: ${{ steps.check.outputs.primary }}
+      cases: ${{ steps.check.outputs.cases }}
+    steps:
+      # Warrant: CON-04: Resolve the complete workspace at the exact candidate with full history.
+      - uses: actions/checkout@v4
+        with: *workspace-checkout
+      # Warrant: CON-04: Independently resolve the expected commands for each workspace job.
+      - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: plan
+      # Warrant: CON-04: Distinguish a planned single Mac from an unexplained skip in the main run report.
+      - name: Confirm single Mac selection
+        if: steps.check.outputs.cases == 'none'
+        env:
+          PRIMARY: ${{ steps.check.outputs.primary }}
+        run: '[[ "$PRIMARY" == primary:single:* ]]'
+
+  workspace-cases:
+    name: Case solving and window tests
+    needs: [changes, workspace-plan]
+    if: needs.changes.outputs.mode == 'product' && needs.workspace-plan.outputs.cases != 'none'
+    runs-on: macos-26
+    timeout-minutes: 150
+    outputs:
+      cases: ${{ steps.check.outputs.cases }}
+    steps:
+      # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
+      - uses: actions/checkout@v4
+        with: *workspace-checkout
+      # Warrant: CON-04: Build every unit and run the selected case solving and window tests.
+      - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: cases
 
   readers:
     name: External readers, generators and check regressions
@@ -303,7 +351,7 @@ jobs:
 
   harness:
     name: harness
-    needs: [changes, safety, workspace, readers, declarations, native-build, numerical]
+    needs: [changes, safety, workspace, workspace-plan, workspace-cases, readers, declarations, native-build, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

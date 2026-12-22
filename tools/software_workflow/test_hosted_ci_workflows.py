@@ -1,10 +1,12 @@
 """Hosted build, safety routes, job results and issue permissions (DEL-01-01)."""
 from copy import deepcopy
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -13,6 +15,7 @@ import documentation_ci
 import nightly_report
 import numerical_outputs
 import reader_outputs
+import workspace_outputs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
@@ -21,7 +24,7 @@ NIGHTLY = "nightly-full-ci"
 WATCH = "main-watch"
 WORKSPACE = "./.github/actions/check-workspace"
 SAFETY = "./.github/actions/check-safety"
-PRODUCT_JOBS = {"workspace"}
+PRODUCT_JOBS = {"workspace", "workspace-plan", "workspace-cases"}
 ROUTING_FILES = "/tools/"
 RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
@@ -161,6 +164,8 @@ CHECK_NAMES = {
         "changes": "Route and document checks",
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
+        "workspace-plan": "Workspace selection",
+        "workspace-cases": "Case solving and window tests",
         "numerical": "Numerical change and independent references (${{ matrix.part }})",
         "readers": "External readers, generators and check regressions",
         "declarations": "Declared readers (${{ matrix.part }})",
@@ -170,6 +175,8 @@ CHECK_NAMES = {
     NIGHTLY: {
         "safety": "Safety scans and Python syntax",
         "workspace": "Product workspace",
+        "workspace-plan": "Workspace selection",
+        "workspace-cases": "Case solving and window tests",
         "numerical": "Numerical change and independent references (${{ matrix.part }})",
         "repository-regressions": "Repository regressions",
         "declarations": "Declared readers (${{ matrix.part }})",
@@ -324,16 +331,32 @@ def assert_apple_silicon(platform):
 
 def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon():
     for name in (HARNESS, NIGHTLY):
-        job = workflow(name)["jobs"]["workspace"]
-        assert job["runs-on"] == "macos-26"
-        options = checkout(job)
-        assert options["fetch-depth"] == "0"
-        assert options["filter"] == "blob:none"
-        assert options["sparse-checkout-cone-mode"] == "false"
-        assert options["sparse-checkout"].split() == list(documentation_ci.BUILD_SPARSE_CHECKOUT)
-        assert job["steps"][1:] == [{"uses": WORKSPACE}]
+        for key, role in (("workspace", "primary"), ("workspace-cases", "cases"), ("workspace-plan", "plan")):
+            job = workflow(name)["jobs"][key]
+            assert job["runs-on"] == ("ubuntu-latest" if role == "plan" else "macos-26")
+            assert job["timeout-minutes"] == ("10" if role == "plan" else "150")
+            options = checkout(job)
+            assert options["fetch-depth"] == "0"
+            assert options["filter"] == "blob:none"
+            assert options["sparse-checkout-cone-mode"] == "false"
+            assert options["sparse-checkout"].split() == list(documentation_ci.BUILD_SPARSE_CHECKOUT)
+            assert job["steps"][1] == {"uses": WORKSPACE, "id": "check", "with": {"role": role}}
+            fields = ("primary", "cases") if role == "plan" else (role,)
+            assert job["outputs"] == {k: "${{ steps.check.outputs." + k + " }}" for k in fields}
+            if name == HARNESS and role == "plan":
+                assert job["steps"][2:] == [{
+                    "name": "Confirm single Mac selection", "if": "steps.check.outputs.cases == 'none'",
+                    "env": {"PRIMARY": "${{ steps.check.outputs.primary }}"},
+                    "run": '[[ "$PRIMARY" == primary:single:* ]]',
+                }]
+            else:
+                assert len(job["steps"]) == 2
 
-    action = load(ROOT / WORKSPACE / "action.yml")["runs"]
+    manifest = load(ROOT / WORKSPACE / "action.yml")
+    assert manifest["inputs"]["role"]["required"] == "true"
+    assert {key: value["value"] for key, value in manifest["outputs"].items()} == {
+        key: "${{ steps.workspace.outputs." + key + " }}" for key in ("primary", "cases")}
+    action = manifest["runs"]
     require_inherited_revisions(action)
     assert action["using"] == "composite"
     platform, *tools, build = action["steps"]
@@ -343,10 +366,17 @@ def test_harness_and_nightly_build_and_test_the_same_workspace_on_apple_silicon(
     for step in action["steps"]:
         assert "if" not in step and "continue-on-error" not in step
         assert "${{" not in step.get("run", "")
-    assert_apple_silicon(platform)
-    assert build["shell"] == "bash" and "working-directory" not in build
-    assert build["env"] == {"NODE_OPTIONS": "--max-old-space-size=8192"}
-    assert build["run"] == ('python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" '
+    assert platform["env"] == {"ROLE": "${{ inputs.role }}"}
+    for role in ("primary", "cases", "plan"):
+        for system, arch in (("macOS", "ARM64"), ("Linux", "X64"), ("Linux", "ARM64"), ("macOS", "X64")):
+            env = dict(os.environ, RUNNER_OS=system, RUNNER_ARCH=arch, ROLE=role)
+            r = subprocess.run(["bash", "-e", "-c", platform["run"]], env=env, capture_output=True)
+            valid = system == "Linux" if role == "plan" else (system, arch) == ("macOS", "ARM64")
+            assert (r.returncode == 0) == valid
+    assert platform["shell"] == build["shell"] == "bash" and "working-directory" not in build
+    assert build["id"] == "workspace"
+    assert build["env"] == {"ROLE": "${{ inputs.role }}", "NODE_OPTIONS": "--max-old-space-size=8192"}
+    assert build["run"] == ('python3 tools/ci/crate_check.py --hosted "$ROLE" --event "$GITHUB_EVENT_NAME" '
                             '--base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"')
 
 
@@ -359,6 +389,28 @@ def aggregate_command(jobs, name):
     return step["run"]
 
 
+ATTEMPT = {"GITHUB_RUN_ID": "310", "GITHUB_RUN_ATTEMPT": "2"}
+
+
+def add_workspace(results, event, *, base="a" * 40, head="b" * 40, target=None, single=False):
+    """Build the expected wire format independently of the workspace publisher."""
+    target = target or base
+    mode = "single" if single else "split"
+    pair = f"{event}:{base}:{head}:{target}:310:2"
+    groups = {"primary": "2:" + "6" * 64, "cases": "1:" + "7" * 64}
+    if single:
+        groups["cases"] = "0:" + sha256(b"[]").hexdigest()
+    plan = sha256(json.dumps(groups, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    records = {key: f"{key}:{mode}:{pair}:{plan}:{value}" for key, value in groups.items()}
+    results["workspace"] = {"result": "success", "outputs": {"primary": records["primary"]}}
+    if single:
+        records["cases"] = "none"
+        results["workspace-cases"] = {"result": "skipped", "outputs": {}}
+    else:
+        results["workspace-cases"] = {"result": "success", "outputs": {"cases": records["cases"]}}
+    results["workspace-plan"] = {"result": "success", "outputs": records}
+
+
 @pytest.mark.parametrize("mode", ["documentation", "product"])
 def test_harness_requires_every_job_it_waits_on(mode):
     jobs = workflow(HARNESS)["jobs"]
@@ -367,11 +419,13 @@ def test_harness_requires_every_job_it_waits_on(mode):
     assert command == "python3 tools/software_workflow/documentation_ci.py aggregate"
     assert set(documentation_ci.PRODUCT_JOBS) == PRODUCT_JOBS
     for name in PRODUCT_JOBS:
-        assert jobs[name]["needs"] == "changes"
-        assert jobs[name]["if"] == "needs.changes.outputs.mode == 'product'"
+        cases = name == "workspace-cases"
+        assert jobs[name]["needs"] == (["changes", "workspace-plan"] if cases else "changes")
+        condition = "needs.changes.outputs.mode == 'product'"
+        assert jobs[name]["if"] == condition + (" && needs.workspace-plan.outputs.cases != 'none'" if cases else "")
 
     def green(results):
-        env = {**os.environ, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
+        env = {**os.environ, **ATTEMPT, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
                "GITHUB_EVENT_NAME": "pull_request"}
         return subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env).returncode == 0
 
@@ -380,6 +434,8 @@ def test_harness_requires_every_job_it_waits_on(mode):
     expected["changes"]["outputs"] = {"mode": mode}
     expected["numerical"]["outputs"] = fingerprints()
     add_reader_records(expected, "readers", reader_records())
+    if mode == "product":
+        add_workspace(expected, "pull_request")
     assert green(expected)
     dropped = deepcopy(jobs)
     dropped["harness"]["needs"].remove("safety")
@@ -402,7 +458,7 @@ def test_harness_requires_every_job_it_waits_on(mode):
 def test_nightly_requires_all_jobs_unconditionally():
     jobs = workflow(NIGHTLY)["jobs"]
     assert set(jobs) - {"verdict"} == nightly_report.FULL_RUN_JOBS
-    for name in ("safety", "workspace", "repository-regressions", "declarations", "native-build", "numerical"):
+    for name in ("safety", *PRODUCT_JOBS, "repository-regressions", "declarations", "native-build", "numerical"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     steps = jobs["repository-regressions"]["steps"]
     assert_toolchain(steps)
@@ -554,7 +610,8 @@ def test_reader_parts_must_cover_one_selection_on_the_same_pair(name, verdict, r
         add_reader_records(results, reader, records)
         if swap:
             results[reader], results["declarations"] = results["declarations"], results[reader]
-        env = {**os.environ, "GITHUB_EVENT_NAME": event, "BASE_SHA": target if name == HARNESS else "",
+        add_workspace(results, event, target=target)
+        env = {**os.environ, **ATTEMPT, "GITHUB_EVENT_NAME": event, "BASE_SHA": target if name == HARNESS else "",
                "HEAD_SHA": "b" * 40, "RESULTS": json.dumps(results)}
         run = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, env=env)
         assert b"Traceback" not in run.stderr
@@ -596,7 +653,8 @@ def test_only_matching_application_results_can_pass_the_hosted_verdict(workflow_
         unselected = outputs and all(v.endswith(":not-selected") for v in outputs.values())
         records = reader_records("not-selected" if unselected else "selected")
         add_reader_records(results, "readers" if workflow_name == HARNESS else "repository-regressions", records)
-        env = {**os.environ, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
+        add_workspace(results, event)
+        env = {**os.environ, **ATTEMPT, "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
                "RESULTS": json.dumps(results), "GITHUB_EVENT_NAME": event}
         full = workflow_name == NIGHTLY or event not in ("pull_request", "merge_group", "push")
         assert numerical_outputs.matched(results["numerical"], env["HEAD_SHA"], full=full) == (expected == 0)
@@ -778,7 +836,9 @@ def test_analysis_needs_base_blobs_without_fetching(tmp_path):
     for partial in (False, True):
         repo = tmp_path / ("partial" if partial else "complete")
         options = ["--filter=blob:none"] if partial else []
-        subprocess.run(["git", "clone", "-q", *options, origin.as_uri(), str(repo)], check=True)
+        # Why: Only setup reads missing checkout blobs, from the private file remote.
+        setup = dict(os.environ, GIT_ALLOW_PROTOCOL="file", GIT_NO_LAZY_FETCH="0")
+        subprocess.run(["git", "clone", "-q", *options, origin.as_uri(), str(repo)], env=setup, check=True)
         missing = subprocess.check_output(["git", "rev-list", "--objects", "--missing=print", base],
                                           cwd=repo, text=True).splitlines()
         assert (f"?{old}" in missing) == partial
@@ -793,3 +853,198 @@ def test_analysis_needs_base_blobs_without_fetching(tmp_path):
                 assert result.returncode == 0, result.stderr
                 report = json.loads(result.stdout)
                 assert (report["base"], report["head"]) == (base, head)
+
+
+def test_assignment_covers_only_selected_commands_with_both_app_surfaces(tmp_path):
+    from tools.ci import crate_check
+
+    product = tmp_path / "product"
+    native = {"app", "crates/case-solving", "crates/other", *(f"crates/part{i}" for i in range(9))}
+    window = {"app", "window/tables"}
+    for name in native:
+        path = product / name
+        path.mkdir(parents=True)
+        features = "" if name in ("app", "crates/other") else "[features]\nprobe = []\n"
+        (path / "Cargo.toml").write_text(f'[package]\nname = "{path.name}"\n{features}')
+
+    def commands(units):
+        return [crate_check.Command(unit, kind, tuple(argv), False)
+                for unit, kind, argv in crate_check.tests(product, native, window, units)]
+
+    all_units = native | window
+    full = commands(all_units)
+    plan = crate_check.assignments(full, all_units)
+    assert (len(plan["primary"]), len(plan["cases"])) == (20, 4)
+    assert plan["primary"] == [c for c in full if c.kind == "cargo" and c.path != "crates/case-solving"]
+    assert plan["cases"] == [c for c in full if c.kind == "node" or c.path == "crates/case-solving"]
+    assert sorted(c.identity() for group in plan.values() for c in group) == sorted(c.identity() for c in full)
+    for subset in (set(), {"app"}, {"crates/case-solving"}, {"window/tables"},
+                   all_units - {"crates/case-solving"}, all_units - {"crates/other"}, native - {"app"}):
+        work = commands(subset)
+        assert crate_check.assignments(work, subset) == {"primary": work, "cases": []}
+    for bad in (full + full[:1], [c for c in full if c.path != "crates/other"]):
+        with pytest.raises(ValueError, match="Missing or duplicate"):
+            crate_check.assignments(bad, all_units)
+
+
+def test_hosted_workspace_joins_real_cargo_and_node_only_after_they_pass(tmp_path, monkeypatch):
+    from product.checks import selection, workspace
+    from product.checks.test_export import seed
+    from product.checks.test_lineage import save
+    from tools.ci import crate_check
+
+    root = tmp_path / "trial"
+    root.mkdir()
+    base = seed(ROOT, root)
+    product = root / "product"
+    (product / "crates/case-solving/src/lib.rs").write_text("#[test] fn case() {}")
+    (product / "crates/results/src/lib.rs").write_text("#[test] fn result() {}")
+    (product / "app/src/lib.rs").write_text("#[test] fn app() {}")
+    head = save(root)
+    units = set(workspace.native_graph(product))
+    monkeypatch.setattr(crate_check, "ROOT", root)
+    monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan(units, (), False, ()))
+    monkeypatch.setattr(crate_check.order, "check", lambda *args: None)
+    monkeypatch.setattr(workspace, "check", lambda *args, **kwargs: None)
+    monkeypatch.setattr(crate_check, "builds", lambda window: [])
+    monkeypatch.setattr(workspace, "stage_window", lambda *args: None)
+    monkeypatch.setattr(workspace, "install_window", lambda *args: None)
+    monkeypatch.setattr(workspace, "window_graph", lambda stage: {"app": set()})
+    corpus_units = []
+    monkeypatch.setattr(crate_check.hash_corpus, "prepare", lambda root, head, paths, scratch: corpus_units.append(paths))
+    env = {**ATTEMPT, "GITHUB_EVENT_NAME": "push", "BASE_SHA": base, "HEAD_SHA": head}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    real_run = crate_check.verdict.run
+    seen = []
+
+    def observe(argv, cwd, kind, **kwargs):
+        if kind == "node":
+            folder = cwd / "app"
+            folder.mkdir(parents=True)
+            (cwd / "package.json").write_text('{"name":"probe","workspaces":["app"]}')
+            (folder / "package.json").write_text('{"name":"example","scripts":{"test":"node --test"}}')
+            (folder / "app.test.js").write_text('require("node:test")("window", () => {});')
+        assert "GITHUB_OUTPUT" not in os.environ
+        result = real_run(argv, cwd, kind, **kwargs)
+        seen.append((kind, argv[4] if kind == "cargo" else argv[-1], result.passed))
+        return result
+
+    monkeypatch.setattr(crate_check.verdict, "run", observe)
+    destination = tmp_path / "output"
+
+    def invoke(role):
+        destination.unlink(missing_ok=True)
+        monkeypatch.setenv("GITHUB_OUTPUT", str(destination))
+        monkeypatch.setattr(sys, "argv", ["crate_check.py", "--hosted", role, "--event", "push",
+                                         "--base", base, "--head", head])
+        assert crate_check.main() == 0
+        return dict(line.split("=", 1) for line in destination.read_text().splitlines())
+
+    with monkeypatch.context() as trial:
+        trial.delenv("GITHUB_OUTPUT", raising=False)
+        trial.setattr(sys, "argv", ["crate_check.py", "--hosted", "primary", "--event", "push",
+                                    "--base", base, "--head", head])
+        with pytest.raises(ValueError, match="GITHUB_OUTPUT"):
+            crate_check.main()
+    expected = invoke("plan")
+    assert not seen
+    first, second = invoke("primary"), invoke("cases")
+    assert len(seen) == 22
+    assert [item for item in seen if item[-1]] == [
+        ("cargo", "swbpipe-app", 1), ("cargo", "swbpipe-results", 1),
+        ("node", "app", 1), ("cargo", "swbpipe-case-solving", 1)]
+    assert corpus_units == [units - {"crates/case-solving"}, {"app", "crates/case-solving"}]
+    assert expected == {**first, **second}
+    jobs = {"workspace-plan": {"result": "success", "outputs": expected},
+            "workspace": {"result": "success", "outputs": first},
+            "workspace-cases": {"result": "success", "outputs": second},
+            "numerical": {"outputs": {"clean_base": f"base:{base}:{head}:not-selected"}}}
+    assert workspace_outputs.matched(jobs, env)
+    with monkeypatch.context() as trial:
+        trial.setattr(crate_check, "execute", lambda *args: [])
+        with pytest.raises(ValueError, match="Completed workspace commands"):
+            invoke("cases")
+        assert not destination.exists()
+    with monkeypatch.context() as trial:
+        trial.setattr(crate_check.verdict, "run", lambda *args, **kwargs: None)
+        with pytest.raises(ValueError, match="Missing terminal"):
+            invoke("primary")
+        assert not destination.exists()
+    (product / "crates/case-solving/src/lib.rs").write_text("#[test] fn case() { panic!() }")
+    with pytest.raises(ValueError, match="exit status"):
+        invoke("cases")
+    assert not destination.exists()
+    units.clear()
+    expected = invoke("plan")
+    assert expected["cases"] == "none" and invoke("primary") == {"primary": expected["primary"]}
+    with pytest.raises(ValueError, match="No second"):
+        invoke("cases")
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("suite,verdict,event", [(HARNESS, "harness", "pull_request"),
+                                                  (HARNESS, "harness", "merge_group"),
+                                                  (HARNESS, "harness", "push"),
+                                                  (HARNESS, "harness", "workflow_dispatch"),
+                                                  (NIGHTLY, "verdict", "schedule"),
+                                                  (NIGHTLY, "verdict", "workflow_dispatch")])
+def test_workspace_aggregate_requires_the_whole_same_attempt(suite, verdict, event):
+    jobs = workflow(suite)["jobs"]
+    command = shlex.split(aggregate_command(jobs, verdict))
+    results = {key: {"result": "success"} for key in jobs[verdict]["needs"]}
+    if suite == HARNESS:
+        results["changes"]["outputs"] = {"mode": "product"}
+    results["numerical"]["outputs"] = fingerprints()
+    add_reader_records(results, "readers" if suite == HARNESS else "repository-regressions", reader_records())
+    env = {**os.environ, **ATTEMPT, "HEAD_SHA": "b" * 40, "GITHUB_EVENT_NAME": event,
+           "BASE_SHA": "" if event in ("schedule", "workflow_dispatch") else "a" * 40}
+
+    def accepts(data, **changes):
+        result = subprocess.run(command, cwd=ROOT, capture_output=True,
+                                env={**env, "RESULTS": json.dumps(data), **changes})
+        assert b"Traceback" not in result.stderr
+        return result.returncode == 0
+
+    add_workspace(results, event)
+    assert accepts(results)
+    if event in ("schedule", "workflow_dispatch"):
+        with pytest.raises(ValueError, match="full workspace"):
+            workspace_outputs.expected(env, "a" * 40, "b" * 40, {"primary": [1], "cases": []})
+        if suite == HARNESS:
+            documents = deepcopy(results)
+            documents["changes"]["outputs"] = {"mode": "documentation"}
+            for name in PRODUCT_JOBS:
+                documents[name] = {"result": "skipped"}
+            assert not accepts(documents)
+    assert not accepts(results, GITHUB_RUN_ID="311")
+    assert not accepts(results, GITHUB_RUN_ATTEMPT="3")
+    for job, role in (("workspace", "primary"), ("workspace-cases", "cases")):
+        for key in ("workspace-plan", job):
+            for bad in (None, {}, {"unexpected": "success"}):
+                assert not workspace_outputs.matched({**results, key: {"result": "success", "outputs": bad}}, env)
+            without = deepcopy(results)
+            del without[key]["outputs"][role]
+            assert not accepts(without)
+        missing = deepcopy(results)
+        missing[job] = {"result": "skipped"}
+        assert not accepts(missing)
+        valid = results[job]["outputs"][role]
+        for index in range(len(valid.split(":"))):
+            fields = valid.split(":")
+            fields[index] = "e" * 64 if len(fields[index]) == 64 else "1"
+            bad = deepcopy(results)
+            value = ":".join(fields)
+            if value == valid:
+                value += "0"
+            bad[job]["outputs"][role] = value
+            assert not workspace_outputs.matched(bad, env)
+            bad["workspace-plan"]["outputs"][role] = value
+            assert not workspace_outputs.matched(bad, env)
+    assert not accepts({**results, "workspace-cases": results["workspace"]})
+    add_workspace(results, event, single=True)
+    assert accepts(results) == (event not in ("schedule", "workflow_dispatch"))
+    assert not accepts({**results, "workspace-cases": {"result": "success"}})
+    assert not accepts({**results, "workspace-cases": {"result": "skipped", "outputs": {"cases": "stale"}}})
+    del results["workspace-cases"]
+    assert not accepts(results)

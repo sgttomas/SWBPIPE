@@ -1,15 +1,32 @@
 name: Check workspace
-description: Build and test the product workspace on Apple silicon
+description: Resolve workspace commands or build and test them on Apple silicon
+inputs:
+  role:
+    description: plan, primary or cases
+    required: true
+outputs:
+  primary:
+    description: Expected or completed primary commands
+    value: ${{ steps.workspace.outputs.primary }}
+  cases:
+    description: Expected or completed case and window commands
+    value: ${{ steps.workspace.outputs.cases }}
 runs:
   using: composite
   steps:
     # Warrant: CON-08: Hold the native workspace build to macOS on Apple silicon.
     - name: Check runner platform
       shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
       run: |
         echo "Runner $RUNNER_OS $RUNNER_ARCH"
-        test "$RUNNER_OS" = macOS
-        test "$RUNNER_ARCH" = ARM64
+        if [ "$ROLE" = plan ]; then
+          test "$RUNNER_OS" = Linux
+        else
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ARCH" = ARM64
+        fi
     # Warrant: CON-04: Use the Python version required by the check and reader APIs.
     - uses: actions/setup-python@v6
       with:
@@ -30,8 +47,10 @@ runs:
     # Warrant: CON-04: Build the workspace and inspect compiler inputs with the pinned Rust toolchain.
     - uses: dtolnay/rust-toolchain@1.97.1
     # Warrant: CON-04: Build every unit and enforce dependency order and selected test results.
-    - name: Build and test workspace
+    - name: Resolve or execute the workspace assignment
+      id: workspace
       shell: bash
       env:
+        ROLE: ${{ inputs.role }}
         NODE_OPTIONS: --max-old-space-size=8192
-      run: python3 tools/ci/crate_check.py --run --event "$GITHUB_EVENT_NAME" --base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"
+      run: python3 tools/ci/crate_check.py --hosted "$ROLE" --event "$GITHUB_EVENT_NAME" --base "${BASE_SHA:-}" --head "${HEAD_SHA:-$GITHUB_SHA}"

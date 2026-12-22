@@ -33,10 +33,12 @@ jobs:
     name: Product workspace
     runs-on: macos-26
     timeout-minutes: 150
+    outputs:
+      primary: ${{ steps.check.outputs.primary }}
     steps:
       # Warrant: CON-04: Fetch history for departure retirement and the retained hash corpus.
       - uses: actions/checkout@v4
-        with:
+        with: &workspace-checkout
           ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
@@ -48,8 +50,44 @@ jobs:
             !/*.md
             /docs/THIRD_PARTY_NOTICES.md
           sparse-checkout-cone-mode: false
-      # Warrant: CON-04: Apply the same locked workspace checks to all product builds.
+      # Warrant: CON-04: Build every unit and run all tests assigned to the primary Mac.
       - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: primary
+
+  workspace-plan:
+    name: Workspace selection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      primary: ${{ steps.check.outputs.primary }}
+      cases: ${{ steps.check.outputs.cases }}
+    steps:
+      # Warrant: CON-04: Resolve the complete workspace and check the dependency order at the pinned revision.
+      - uses: actions/checkout@v4
+        with: *workspace-checkout
+      # Warrant: CON-04: Independently resolve the expected commands for each workspace job.
+      - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: plan
+
+  workspace-cases:
+    name: Case solving and window tests
+    runs-on: macos-26
+    timeout-minutes: 150
+    outputs:
+      cases: ${{ steps.check.outputs.cases }}
+    steps:
+      # Warrant: CON-04: Fetch the same build inputs and history for the second Mac.
+      - uses: actions/checkout@v4
+        with: *workspace-checkout
+      # Warrant: CON-04: Build every unit and run the selected case solving and window tests.
+      - uses: ./.github/actions/check-workspace
+        id: check
+        with:
+          role: cases
 
   repository-regressions:
     name: Repository regressions
@@ -245,7 +283,7 @@ jobs:
   verdict:
     # A timed-out job may be cancelled while the run itself is still active.
     name: Full run verdict
-    needs: [safety, workspace, repository-regressions, declarations, native-build, numerical]
+    needs: [safety, workspace, workspace-plan, workspace-cases, repository-regressions, declarations, native-build, numerical]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
