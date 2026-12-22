@@ -75,3 +75,18 @@ test("hosted verification reads the live pull request only for the event head",a
   response.head.sha=base;
   await assert.rejects(pullRequest(event,head,read),/moved/);
 });
+
+test("the queue uses the source PR for storage but requires the merge group's own measurements",async()=>{
+  const queued={repository:{full_name:"sgttomas/SWBPIPE"},
+    merge_group:{head_sha:head,head_ref:"refs/heads/gh-readonly-queue/main/pr-57-"+base}};
+  const read=async url=>{
+    assert.equal(url,"https://api.github.com/repos/sgttomas/SWBPIPE/pulls/57");
+    return {ok:true,json:async()=>({number:57,head:{sha:base},body:text})};
+  };
+  const body=await pullRequest(queued,head,read);
+  assert.equal(verify(body,head,rack,saved).head,head);
+  assert.throws(()=>verify(body.replaceAll(head,base),head,rack,saved));
+  await assert.rejects(pullRequest(queued,base,read),/checkout/);
+  queued.merge_group.head_ref="refs/heads/not-the-queue/pr-57-"+base;
+  await assert.rejects(pullRequest(queued,head,read),/checkout/);
+});

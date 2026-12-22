@@ -29,6 +29,9 @@ start a hosted job. If the required result was missing, rerun the failed
 job once the record is available. On main and nightly, the hosted Mac
 also opens and solves the rack in the installed application. Its
 observation cannot establish performance on the development machine.
+For a merge group, put the measurement for the temporary merge commit
+in the pull request named by the queue ref. Measurements of the
+individual branch do not cover the merged inputs.
 
 The inputs to the regression are in [calibration.json](calibration.json).
 They come from the unchanged build identified there. Keep the same

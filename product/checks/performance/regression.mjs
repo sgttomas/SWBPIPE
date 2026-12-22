@@ -23,15 +23,19 @@ function fresh(folder) {
 }
 
 export async function pullRequest(event,head,read=fetch) {
-  const number=event.number;
-  if (!Number.isSafeInteger(number) || number<1 || event.pull_request?.head?.sha!==head ||
+  const queue=event.merge_group;
+  const number=queue ?
+    Number(/^refs\/heads\/gh-readonly-queue\/.+\/pr-(\d+)-[a-f0-9]+$/.exec(queue.head_ref)?.[1]) : event.number;
+  const subject=queue ? queue.head_sha : event.pull_request?.head?.sha;
+  if (!Number.isSafeInteger(number) || number<1 || subject!==head ||
       event.repository?.full_name!=="sgttomas/SWBPIPE") throw Error("Wrong pull request or checkout");
   // Why: A rerun reuses the original event even after the developer has posted the measurements.
   const response=await read("https://api.github.com/repos/sgttomas/SWBPIPE/pulls/"+number,
     {redirect:"error",signal:AbortSignal.timeout(30000)});
   if (!response.ok) throw Error("Cannot read the current rack measurement: HTTP "+response.status);
   const pr=await response.json();
-  if (pr.number!==number || pr.head?.sha!==head || typeof pr.body!=="string") {
+  // Why: The queue measures its temporary merge commit. Its source PR has a different head.
+  if (pr.number!==number || (!queue && pr.head?.sha!==head) || typeof pr.body!=="string") {
     throw Error("The pull request has moved or lacks a measurement");
   }
   return pr.body;
@@ -97,7 +101,7 @@ async function check(args) {
   run("python3","-B","-m","product.checks.performance.selection_trials");
   if (process.env.GITHUB_ACTIONS!=="true") {
     collect(head,saved,current.sha256,args[1]);
-  } else if (process.env.GITHUB_EVENT_NAME==="pull_request") {
+  } else if (["pull_request","merge_group"].includes(process.env.GITHUB_EVENT_NAME)) {
     const pr=await pullRequest(json(process.env.GITHUB_EVENT_PATH),head);
     const result=verify(pr,head,current.sha256,saved);
     console.log("Checked development measurements at",head,result.time.median,"ms",result.memory.median,"bytes");
