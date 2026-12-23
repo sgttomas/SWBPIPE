@@ -4,9 +4,11 @@ mod frame;
 mod kinds;
 mod member;
 mod query;
+mod stored;
 mod table;
 
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -14,6 +16,7 @@ pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
+pub use stored::{Rows, Wanted};
 pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
@@ -64,9 +67,15 @@ pub struct Array<'a> {
 }
 
 #[derive(Debug)]
+enum Table {
+    Frame(Arc<Frame>),
+    Stored(Arc<dyn Rows>),
+}
+
+#[derive(Debug)]
 pub struct Held {
     identity: Identity,
-    frame: Arc<Frame>,
+    table: Table,
     kinds: Arc<Kinds>,
     member_fields: BTreeMap<usize, member::Stored>,
 }
@@ -77,12 +86,25 @@ impl Held {
         frame: impl Into<Arc<Frame>>,
         kinds: Arc<Kinds>,
     ) -> Result<Self, String> {
+        Self::with_table(identity, Table::Frame(frame.into()), kinds)
+    }
+
+    /// Read rows another part keeps. Queries and refusals are those of a held table.
+    pub fn stored(
+        identity: Identity,
+        rows: Arc<dyn Rows>,
+        kinds: Arc<Kinds>,
+    ) -> Result<Self, String> {
+        Self::with_table(identity, Table::Stored(rows), kinds)
+    }
+
+    fn with_table(identity: Identity, table: Table, kinds: Arc<Kinds>) -> Result<Self, String> {
         if identity.solve.trim().is_empty() || identity.state.trim().is_empty() {
             return Err("Name the solve and the state it solved".into());
         }
         Ok(Self {
             identity,
-            frame: frame.into(),
+            table,
             kinds,
             member_fields: BTreeMap::new(),
         })
@@ -93,15 +115,23 @@ impl Held {
     }
 
     pub fn len(&self) -> usize {
-        self.frame.count
+        match &self.table {
+            Table::Frame(frame) => frame.count,
+            Table::Stored(rows) => rows.count(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Memory held for the table. Stored rows are read again for each query.
     pub fn bytes(&self) -> usize {
-        self.frame.bytes().len()
+        let table = match &self.table {
+            Table::Frame(frame) => frame.bytes().len(),
+            Table::Stored(_) => 0,
+        };
+        table
             + self
                 .member_fields
                 .values()
@@ -114,18 +144,35 @@ impl Held {
     }
 
     /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.
-    pub fn record_refs(&self, ordinal: usize) -> Result<(&str, Option<&str>), String> {
+    pub fn record_refs(
+        &self,
+        ordinal: usize,
+    ) -> Result<(Cow<'_, str>, Option<Cow<'_, str>>), String> {
         if ordinal >= self.len() {
             return Err(format!("Unknown result ordinal {ordinal}"));
         }
-        Ok((
-            self.frame.text(ordinal, frame::Field::Entity)?,
-            self.frame.optional_text(ordinal, frame::Field::Set)?,
-        ))
+        Ok(match &self.table {
+            Table::Frame(frame) => (
+                frame.text(ordinal, frame::Field::Entity)?.into(),
+                frame
+                    .optional_text(ordinal, frame::Field::Set)?
+                    .map(Cow::from),
+            ),
+            Table::Stored(rows) => {
+                let row = rows.row(ordinal)?;
+                (
+                    row.entity_ref.into(),
+                    row.basis_ref.map(|basis| basis.ref_id.into()),
+                )
+            }
+        })
     }
 
     fn checked_row(&self, ordinal: usize) -> Result<(Row, &Declaration, &Unit), String> {
-        let row = self.frame.row(ordinal)?;
+        let row = match &self.table {
+            Table::Frame(frame) => frame.row(ordinal)?,
+            Table::Stored(rows) => rows.row(ordinal)?,
+        };
         let declaration = self.kinds.get(&row.kind)?;
         let unit = declaration.unit(&row.unit)?;
         Ok((row, declaration, unit))
@@ -143,7 +190,10 @@ impl Held {
         project: impl Fn(Published, &Unit) -> Result<T, String>,
     ) -> Result<(&Declaration, Vec<T>), String> {
         let definition = self.kinds.get(kind)?;
-        let ordinals = self.frame.group(basis, kind)?;
+        let ordinals = match &self.table {
+            Table::Frame(frame) => frame.group(basis, kind)?,
+            Table::Stored(rows) => rows.group(Some(basis), kind)?,
+        };
         let mut entries = Vec::with_capacity(ordinals.len());
         for ordinal in ordinals {
             let (row, _, unit) = self.checked_row(ordinal)?;

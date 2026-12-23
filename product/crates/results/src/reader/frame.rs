@@ -1,4 +1,4 @@
-use super::{Basis, ComponentBody, Metadata, Row};
+use super::{stored::Cells, Basis, ComponentBody, Metadata, Row};
 use std::collections::{BTreeMap, HashMap};
 
 const MAGIC: &[u8; 8] = b"SWBROW01";
@@ -468,6 +468,20 @@ impl Frame {
     }
 }
 
+impl<'a> Cells<'a> for (&'a Frame, usize) {
+    fn optional_text(self, field: Field) -> Result<Option<&'a str>, String> {
+        self.0.optional_text(self.1, field)
+    }
+
+    fn amount(self) -> Result<Option<f64>, String> {
+        self.0.amount(self.1)
+    }
+
+    fn sources(self) -> Result<Vec<&'a str>, String> {
+        self.0.sources(self.1)
+    }
+}
+
 fn sequence<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], String> {
     let length = read_word(data.split_off(..WORD).ok_or(INVALID)?, 0) as usize;
     let bytes = length.saturating_mul(WORD);
@@ -518,6 +532,13 @@ mod tests {
         .unwrap()
     }
 
+    fn held_frame(held: &Held) -> &Frame {
+        match &held.table {
+            crate::reader::Table::Frame(frame) => frame,
+            crate::reader::Table::Stored(_) => panic!("Expected a held frame"),
+        }
+    }
+
     fn request(offset: usize) -> Query {
         Query {
             offset,
@@ -543,10 +564,10 @@ mod tests {
         doubled.extend_from_slice(&bytes);
         let data = held(bytes, registry);
         let single = || {
-            assert_eq!(data.frame.data.as_ptr(), before);
+            assert_eq!(held_frame(&data).data.as_ptr(), before);
             for n in 0..3 {
                 let key = 0x3fef_763a_451b_74ea + n;
-                assert_eq!(copies(data.frame.bytes(), key), 1);
+                assert_eq!(copies(held_frame(&data).bytes(), key), 1);
                 assert_eq!(copies(&doubled, key), 2);
             }
         };

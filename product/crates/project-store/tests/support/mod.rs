@@ -1,4 +1,6 @@
 //! Exercise the file on invented values chosen from the model definition.
+pub mod below;
+pub mod history;
 use std::collections::BTreeMap;
 use swbpipe_model_records::model::definition::{Domain, Form, MODEL};
 use swbpipe_model_records::model::*;

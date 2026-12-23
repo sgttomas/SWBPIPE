@@ -33,6 +33,7 @@ pub enum Stage {
     Flush,
     Permissions,
     FileSync,
+    Reopen,
     Rename,
 }
 
@@ -197,6 +198,10 @@ pub(crate) trait AtomicSaveIo {
     fn write_all(&mut self, temp: &mut File, bytes: &[u8]) -> io::Result<()> {
         temp.write_all(bytes)
     }
+    /// Every byte has been written and nothing has been synced.
+    fn filled(&mut self, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
     fn flush(&mut self, temp: &mut File) -> io::Result<()> {
         temp.flush()
     }
@@ -294,12 +299,28 @@ fn create_temp(
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
+/// Put the whole new file at the destination, or leave there what was there before.
 pub(crate) fn write(
     destination: &Path,
     bytes: &[u8],
     operations: &mut impl AtomicSaveIo,
     log: &mut impl Write,
 ) -> Result<(bool, Durability), AtomicSaveError> {
+    let fill = |operations: &mut _, file: &mut File, _: &Path| {
+        AtomicSaveIo::write_all(operations, file, bytes)
+    };
+    place(destination, operations, fill, |_| Ok(()), log)
+        .map(|(replaced, durability, ())| (replaced, durability))
+}
+
+/// Fill a private file, sync it, and let the caller reopen it before it takes the place.
+pub(crate) fn place<I: AtomicSaveIo, T>(
+    destination: &Path,
+    operations: &mut I,
+    fill: impl FnOnce(&mut I, &mut File, &Path) -> io::Result<()>,
+    reopen: impl FnOnce(&Path) -> io::Result<T>,
+    log: &mut impl Write,
+) -> Result<(bool, Durability, T), AtomicSaveError> {
     let (parent, prior) = validate_destination(destination, operations)
         .map_err(|error| failure(Stage::Destination, error))?;
     let (path, mut file) = create_temp(parent, destination, operations)
@@ -311,8 +332,8 @@ pub(crate) fn write(
     let private = Ok(());
     let result = private
         .and_then(|_| {
-            operations
-                .write_all(&mut file, bytes)
+            fill(operations, &mut file, &path)
+                .and_then(|_| operations.filled(&path))
                 .map_err(|error| failure(Stage::Write, error))
         })
         .and_then(|_| {
@@ -331,15 +352,21 @@ pub(crate) fn write(
                 .map_err(|error| failure(Stage::FileSync, error))
         });
     drop(file);
-    let result = result.and_then(|_| {
-        operations
-            .rename(&path, destination)
-            .map_err(|error| failure(Stage::Rename, error))
-    });
-    if let Err(mut error) = result {
-        error.cleanup = operations.cleanup_temp(&path).err();
-        return Err(error);
-    }
+    let result = result
+        .and_then(|_| reopen(&path).map_err(|error| failure(Stage::Reopen, error)))
+        .and_then(|reopened| {
+            operations
+                .rename(&path, destination)
+                .map_err(|error| failure(Stage::Rename, error))?;
+            Ok(reopened)
+        });
+    let reopened = match result {
+        Ok(reopened) => reopened,
+        Err(mut error) => {
+            error.cleanup = operations.cleanup_temp(&path).err();
+            return Err(error);
+        }
+    };
     // Why: The rename already committed the new file. A folder sync cannot undo it.
     let durability = match operations.sync_parent(parent) {
         Ok(()) => Durability::Synced,
@@ -352,7 +379,7 @@ pub(crate) fn write(
             Durability::Uncertain
         }
     };
-    Ok((prior.is_some(), durability))
+    Ok((prior.is_some(), durability, reopened))
 }
 
 #[cfg(test)]

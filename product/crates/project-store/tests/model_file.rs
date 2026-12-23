@@ -1,5 +1,5 @@
 //! Compare every reopened record to the state held before the file was saved.
-mod support;
+pub mod support;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},

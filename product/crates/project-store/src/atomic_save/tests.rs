@@ -109,6 +109,7 @@ struct Trial {
     events: Vec<Point>,
     fail: Option<Point>,
     cleanup_failure: bool,
+    damage: Option<fn(&Path)>,
     folder_sync: Option<fn() -> io::Result<()>>,
 }
 
@@ -147,6 +148,12 @@ impl AtomicSaveIo for Trial {
         target.write_all(start)?;
         self.at(Point::Write)?;
         SystemAtomicSaveIo.write_all(target, end)
+    }
+    fn filled(&mut self, path: &Path) -> io::Result<()> {
+        if let Some(damage) = self.damage {
+            damage(path);
+        }
+        Ok(())
     }
     fn flush(&mut self, target: &mut File) -> io::Result<()> {
         self.at(Point::Flush)?;
@@ -623,6 +630,142 @@ fn every_model_refusal_precedes_path_inspection_and_matches_open() {
             assert_eq!(fs::read(&path).ok(), existing.then(|| b"before".to_vec()));
             let saved = save_bytes::<Model>(&path, &original, &mut trial, &mut Vec::new()).unwrap();
             assert_eq!(open(&path).unwrap().file, saved.file);
+        }
+    }
+}
+
+mod projects {
+    use super::*;
+    use crate::{Lease, Memory, Project, ProjectError};
+    use sha2::{Digest, Sha256};
+
+    #[derive(Debug)]
+    struct Free;
+    impl Lease for Free {
+        fn shrink_to(&mut self, _: u64) {}
+    }
+    impl Memory for Free {
+        fn reserve(&self, _: &str, _: u64) -> Result<Box<dyn Lease>, String> {
+            Ok(Box::new(Free))
+        }
+    }
+
+    type Fault = (Option<Point>, Option<fn(&Path)>);
+
+    fn cut(path: &Path) {
+        let file = OpenOptions::new().write(true).open(path).unwrap();
+        let bytes = file.metadata().unwrap().len();
+        file.set_len(bytes / 2).unwrap();
+    }
+
+    fn other_model(path: &Path) {
+        let link = rusqlite::Connection::open(path).unwrap();
+        link.execute_batch("DELETE FROM project;").unwrap();
+    }
+
+    fn states(project: &Project) -> Vec<(String, bool)> {
+        let history = project.history(&Free).unwrap();
+        history.into_iter().map(|s| (s.state, s.saved)).collect()
+    }
+
+    #[test]
+    fn a_failed_project_save_leaves_the_place_and_the_history_as_they_were() {
+        use Point::*;
+        let model = Model::open(MODEL).unwrap();
+        let faults: [Fault; 9] = [
+            (Some(Entropy), None),
+            (Some(Create), None),
+            (Some(Flush), None),
+            (Some(Permissions), None),
+            (Some(Sync), None),
+            (Some(Rename), None),
+            (None, Some(cut)),
+            (None, Some(other_model)),
+            (None, None),
+        ];
+        for replace in [false, true] {
+            for (fail, damage) in faults {
+                let dir = Folder::new();
+                let path = dir.path();
+                let prior = replace.then(|| {
+                    fs::write(&path, b"the earlier contents").unwrap();
+                    fs::metadata(&path).unwrap().ino()
+                });
+                let mut trial = Trial {
+                    fail,
+                    damage,
+                    ..Trial::default()
+                };
+                let project = Project::new().unwrap();
+                let mut log = Vec::new();
+                let answer = project.save_with(&path, &model, &Free, &mut trial, &mut log);
+                let synced = trial.events.iter().position(|p| *p == Sync);
+                let renamed = trial.events.iter().position(|p| *p == Rename);
+                if fail.is_none() && damage.is_none() {
+                    let saved = answer.unwrap();
+                    assert!(synced.unwrap() < renamed.unwrap());
+                    assert_eq!(
+                        (saved.replaced, saved.durability),
+                        (replace, Durability::Synced)
+                    );
+                    let bytes = fs::read(&path).unwrap();
+                    let hash = format!("{:x}", Sha256::digest(&bytes));
+                    assert_eq!(saved.file.sha256, Some(hash));
+                    assert_eq!(states(&project), [(model.state_id(), true)]);
+                    assert_eq!(dir.entries(), 1);
+                    continue;
+                }
+                let refusal = answer.unwrap_err();
+                assert!(!refusal.to_string().is_empty());
+                if damage.is_some() {
+                    assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+                    assert!(renamed.is_none());
+                }
+                match prior {
+                    Some(inode) => {
+                        assert_eq!(fs::read(&path).unwrap(), b"the earlier contents");
+                        assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+                    }
+                    None => assert!(!path.exists()),
+                }
+                assert_eq!(dir.entries(), usize::from(replace));
+                assert!(states(&project).is_empty());
+                // Why: The same project must still save once the fault has gone.
+                let again =
+                    project.save_with(&path, &model, &Free, &mut Trial::default(), &mut Vec::new());
+                again.unwrap();
+                assert_eq!(states(&project), [(model.state_id(), true)]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_project_save_reports_an_incomplete_folder_sync_as_uncertain_and_not_as_a_failure() {
+        let model = Model::open(MODEL).unwrap();
+        for (fail, folder_sync, uncertain) in [
+            (Some(Point::Directory), None, true),
+            (
+                None,
+                Some((|| Err(io::ErrorKind::TimedOut.into())) as fn() -> io::Result<()>),
+                true,
+            ),
+            (None, None, false),
+        ] {
+            let dir = Folder::new();
+            let mut log = Vec::new();
+            let mut io = Trial {
+                fail,
+                folder_sync,
+                ..Trial::default()
+            };
+            let project = Project::new().unwrap();
+            let saved = project
+                .save_with(&dir.path(), &model, &Free, &mut io, &mut log)
+                .unwrap();
+            assert_eq!(saved.durability == Durability::Uncertain, uncertain);
+            assert_eq!(log.is_empty(), !uncertain);
+            let opened = Project::open(&dir.path(), &Free).unwrap();
+            assert_eq!(opened.model.stored(), model.stored());
         }
     }
 }

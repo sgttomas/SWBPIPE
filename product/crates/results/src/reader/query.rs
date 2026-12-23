@@ -1,5 +1,7 @@
-use super::frame::{Field, Frame};
-use super::{Held, Identity, Published};
+use super::frame::Field;
+use super::stored::{Cells, Wanted};
+use super::table::{quantity, si_unit};
+use super::{Held, Identity, Kinds, Published, Table};
 use open_pipe_stress_canonical_json::ecma_number_to_string;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -107,62 +109,151 @@ pub(super) fn axes_label(axes: &str) -> &str {
     }
 }
 
-impl Frame {
-    fn case_key(&self, i: usize) -> Result<String, String> {
-        let Some(kind) = self.optional_text(i, Field::BasisType)? else {
-            return Ok("unstated".into());
+fn case_key<'a>(row: impl Cells<'a>) -> Result<String, String> {
+    let Some(kind) = row.optional_text(Field::BasisType)? else {
+        return Ok("unstated".into());
+    };
+    Ok(format!("{}:{}", kind, row.text(Field::Set)?))
+}
+
+fn axes<'a>(row: impl Cells<'a>) -> Result<&'a str, String> {
+    Ok(axes_label(row.text(Field::Axes)?))
+}
+
+fn matches_text<'a>(row: impl Cells<'a>, term: &str) -> Result<bool, String> {
+    let mut fields = Vec::new();
+    for field in [Field::Id, Field::Kind, Field::Entity, Field::Unit] {
+        fields.push(row.text(field)?);
+    }
+    let number = row.amount()?.map(ecma_number_to_string);
+    if let Some(text) = &number {
+        fields.push(text);
+    }
+    for field in [
+        Field::BasisType,
+        Field::Set,
+        Field::Component,
+        Field::Axes,
+        Field::Station,
+        Field::Method,
+        Field::Sign,
+    ] {
+        fields.push(row.text(field)?);
+    }
+    fields.extend(row.sources()?);
+    fields.retain(|part| !part.is_empty());
+    Ok(fields.join(" ").to_lowercase().contains(term))
+}
+
+fn family<'a>(kinds: &'a Kinds, row: impl Cells<'a>) -> Result<&'a str, String> {
+    let kind = kinds.get(row.text(Field::Kind)?)?;
+    Ok(&kind.unit(row.text(Field::Unit)?)?.family)
+}
+
+fn text_key<'a>(
+    kinds: &'a Kinds,
+    field: Column,
+    row: impl Cells<'a>,
+) -> Result<Cow<'a, str>, String> {
+    let key = match field {
+        Column::Case => return case_key(row).map(Cow::Owned),
+        Column::Frame => return axes(row).map(Cow::Borrowed),
+        Column::Family => return family(kinds, row).map(Cow::Borrowed),
+        Column::Id => Field::Id,
+        Column::Kind => Field::Kind,
+        Column::Unit => Field::Unit,
+        Column::Entity => Field::Entity,
+        Column::Set => Field::Set,
+        Column::Component => Field::Component,
+        Column::Station => Field::Station,
+        Column::Basis => Field::Method,
+        Column::Sign => Field::Sign,
+        Column::Quantity => return quantity(kinds, row).map(Cow::Borrowed),
+        Column::SiUnit => return si_unit(kinds, row).map(Cow::Borrowed),
+        Column::Value | Column::SourceValue => {
+            return Err("Use a numerical order for the value column".into())
+        }
+    };
+    row.text(key).map(Cow::Borrowed)
+}
+
+/// Order numbers by magnitude within each stored unit, in the order the units first appear.
+struct Magnitudes<'a> {
+    units: HashMap<Cow<'a, str>, usize>,
+    keys: Vec<(usize, f64, usize)>,
+}
+
+impl<'a> Magnitudes<'a> {
+    fn new() -> Self {
+        Self {
+            units: HashMap::new(),
+            keys: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, ordinal: usize, value: Option<f64>, unit: Cow<'a, str>) {
+        let (rank, magnitude) = match value {
+            Some(value) if !unit.is_empty() => {
+                let next = self.units.len();
+                let rank = match self.units.get(&unit) {
+                    Some(rank) => *rank,
+                    None => {
+                        self.units.insert(unit, next);
+                        next
+                    }
+                };
+                (rank, value.abs())
+            }
+            _ => (usize::MAX, 0.),
         };
-        Ok(format!("{}:{}", kind, self.text(i, Field::Set)?))
+        self.keys.push((rank, magnitude, ordinal));
     }
 
-    fn axes(&self, i: usize) -> Result<&str, String> {
-        Ok(axes_label(self.text(i, Field::Axes)?))
-    }
-
-    fn matches_text(&self, i: usize, term: &str) -> Result<bool, String> {
-        let mut fields = Vec::new();
-        for field in [Field::Id, Field::Kind, Field::Entity, Field::Unit] {
-            fields.push(self.text(i, field)?);
-        }
-        let number = self.amount(i)?.map(ecma_number_to_string);
-        if let Some(text) = &number {
-            fields.push(text);
-        }
-        for field in [
-            Field::BasisType,
-            Field::Set,
-            Field::Component,
-            Field::Axes,
-            Field::Station,
-            Field::Method,
-            Field::Sign,
-        ] {
-            fields.push(self.text(i, field)?);
-        }
-        fields.extend(self.sources(i)?);
-        fields.retain(|part| !part.is_empty());
-        Ok(fields.join(" ").to_lowercase().contains(term))
+    fn ordered(mut self, direction: Direction) -> Vec<usize> {
+        self.keys.sort_by(|a, b| {
+            if a.0 != b.0 || a.0 == usize::MAX {
+                return a.0.cmp(&b.0);
+            }
+            direction.apply(a.1.total_cmp(&b.1))
+        });
+        self.keys
+            .into_iter()
+            .map(|(_, _, ordinal)| ordinal)
+            .collect()
     }
 }
 
+fn by_text<K: Ord>(mut keyed: Vec<(K, usize)>, direction: Direction) -> Vec<usize> {
+    keyed.sort_by(|a, b| direction.apply(a.0.cmp(&b.0)));
+    keyed.into_iter().map(|(_, ordinal)| ordinal).collect()
+}
+
+fn numerical(sort: Sort) -> bool {
+    [Column::Value, Column::SourceValue].contains(&sort.column)
+}
+
 impl Filter {
-    fn admits(&self, held: &Held, i: usize, term: &str) -> Result<bool, String> {
-        let frame = &held.frame;
-        if let Some(family) = specific(&self.family) {
-            if family != held.family(i)? {
+    fn admits<'a>(
+        &self,
+        kinds: &'a Kinds,
+        row: impl Cells<'a>,
+        term: &str,
+    ) -> Result<bool, String> {
+        if let Some(wanted) = specific(&self.family) {
+            if wanted != family(kinds, row)? {
                 return Ok(false);
             }
         }
-        if !term.is_empty() && !frame.matches_text(i, term)? {
+        if !term.is_empty() && !matches_text(row, term)? {
             return Ok(false);
         }
-        if let Some(axes) = specific(&self.frame) {
-            if axes != frame.axes(i)? {
+        if let Some(wanted) = specific(&self.frame) {
+            if wanted != axes(row)? {
                 return Ok(false);
             }
         }
         if let Some(case) = specific(&self.case) {
-            if case != frame.case_key(i)? {
+            if case != case_key(row)? {
                 return Ok(false);
             }
         }
@@ -172,7 +263,7 @@ impl Filter {
             (&self.ids, Field::Id),
         ] {
             if !wanted.is_empty() {
-                let actual = frame.text(i, field)?;
+                let actual = row.text(field)?;
                 if !wanted.iter().any(|item| item == actual) {
                     return Ok(false);
                 }
@@ -180,7 +271,7 @@ impl Filter {
         }
         for (wanted, field) in [(&self.station, Field::Station), (&self.set, Field::Set)] {
             if let Some(value) = wanted {
-                if frame.optional_text(i, field)? != Some(value.as_str()) {
+                if row.optional_text(field)? != Some(value.as_str()) {
                     return Ok(false);
                 }
             }
@@ -231,62 +322,6 @@ impl Selection {
 }
 
 impl Held {
-    fn family(&self, i: usize) -> Result<&str, String> {
-        let kind = self.kinds.get(self.frame.text(i, Field::Kind)?)?;
-        Ok(&kind.unit(self.frame.text(i, Field::Unit)?)?.family)
-    }
-
-    fn text_key(&self, field: Column, i: usize) -> Result<Cow<'_, str>, String> {
-        let frame = &self.frame;
-        let key = match field {
-            Column::Case => return frame.case_key(i).map(Cow::Owned),
-            Column::Frame => return frame.axes(i).map(Cow::Borrowed),
-            Column::Family => return self.family(i).map(Cow::Borrowed),
-            Column::Id => Field::Id,
-            Column::Kind => Field::Kind,
-            Column::Unit => Field::Unit,
-            Column::Entity => Field::Entity,
-            Column::Set => Field::Set,
-            Column::Component => Field::Component,
-            Column::Station => Field::Station,
-            Column::Basis => Field::Method,
-            Column::Sign => Field::Sign,
-            Column::Quantity => return self.quantity(i).map(Cow::Borrowed),
-            Column::SiUnit => return self.si_unit(i).map(Cow::Borrowed),
-            Column::Value | Column::SourceValue => {
-                return Err("Use a numerical order for the value column".into())
-            }
-        };
-        frame.text(i, key).map(Cow::Borrowed)
-    }
-
-    fn by_value(&self, rows: &mut [usize], direction: Direction) -> Result<(), String> {
-        let frame = &self.frame;
-        let mut units = HashMap::new();
-        let mut ranks = HashMap::new();
-        for &ordinal in rows.iter() {
-            let rank = match (frame.amount(ordinal)?, frame.text(ordinal, Field::Unit)?) {
-                (None, _) | (_, "") => usize::MAX,
-                (Some(_), unit) => {
-                    let next = units.len();
-                    *units.entry(unit).or_insert(next)
-                }
-            };
-            ranks.insert(ordinal, rank);
-        }
-        rows.sort_by(|&i, &j| {
-            let a = ranks[&i];
-            let b = ranks[&j];
-            if a != b || a == usize::MAX {
-                return a.cmp(&b);
-            }
-            // Why: Only present finite values reached a unit rank in the immutable frame.
-            let magnitude = |n| frame.amount(n).unwrap().unwrap().abs();
-            direction.apply(magnitude(i).total_cmp(&magnitude(j)))
-        });
-        Ok(())
-    }
-
     pub(super) fn select(&self, filter: &Filter, sort: Option<Sort>) -> Result<Selection, String> {
         for items in [&filter.kinds, &filter.entities, &filter.ids] {
             if items.len() > MAX_KEYS {
@@ -297,26 +332,68 @@ impl Held {
         if sort.is_none() && filter.all(&term) {
             return Ok(Selection::Publication(self.len()));
         }
-        let mut rows = Vec::new();
-        for i in 0..self.len() {
-            if filter.admits(self, i, &term)? {
-                rows.push(i);
-            }
-        }
-        if let Some(sort) = sort {
-            if [Column::Value, Column::SourceValue].contains(&sort.column) {
-                self.by_value(&mut rows, sort.direction)?;
-            } else {
-                // Why: Treating an unreadable key as equal to every other key breaks the total order.
-                let mut keyed = Vec::with_capacity(rows.len());
-                for &ordinal in &rows {
-                    keyed.push((self.text_key(sort.column, ordinal)?, ordinal));
+        let rows = match &self.table {
+            Table::Frame(frame) => {
+                let mut rows = Vec::new();
+                for i in 0..self.len() {
+                    if filter.admits(&self.kinds, (&**frame, i), &term)? {
+                        rows.push(i);
+                    }
                 }
-                keyed.sort_by(|a, b| sort.direction.apply(a.0.cmp(&b.0)));
-                rows.clear();
-                rows.extend(keyed.into_iter().map(|(_, ordinal)| ordinal));
+                match sort {
+                    None => rows,
+                    Some(sort) if numerical(sort) => {
+                        let mut keys = Magnitudes::new();
+                        for i in rows {
+                            let unit = frame.text(i, Field::Unit)?;
+                            keys.add(i, frame.amount(i)?, Cow::Borrowed(unit));
+                        }
+                        keys.ordered(sort.direction)
+                    }
+                    Some(sort) => {
+                        // Why: An unreadable key treated as equal to every other key breaks the total order.
+                        let mut keyed = Vec::with_capacity(rows.len());
+                        for i in rows {
+                            keyed.push((text_key(&self.kinds, sort.column, (&**frame, i))?, i));
+                        }
+                        by_text(keyed, sort.direction)
+                    }
+                }
             }
-        }
+            Table::Stored(stored) => {
+                let mut plain = Vec::new();
+                let mut keyed = Vec::new();
+                let mut numbers = Magnitudes::new();
+                let wanted = Wanted {
+                    id: !term.is_empty()
+                        || !filter.ids.is_empty()
+                        || sort.is_some_and(|sort| sort.column == Column::Id),
+                    value: !term.is_empty() || sort.is_some_and(numerical),
+                    sources: !term.is_empty(),
+                };
+                stored.visit(wanted, &mut |i, row| {
+                    if !filter.admits(&self.kinds, row, &term)? {
+                        return Ok(());
+                    }
+                    match sort {
+                        None => plain.push(i),
+                        Some(sort) if numerical(sort) => {
+                            numbers.add(i, row.value, Cow::Owned(row.unit.clone()))
+                        }
+                        Some(sort) => {
+                            let key = text_key(&self.kinds, sort.column, row)?.into_owned();
+                            keyed.push((key, i));
+                        }
+                    }
+                    Ok(())
+                })?;
+                match sort {
+                    None => plain,
+                    Some(sort) if numerical(sort) => numbers.ordered(sort.direction),
+                    Some(sort) => by_text(keyed, sort.direction),
+                }
+            }
+        };
         Ok(Selection::Ordinals(rows))
     }
 
@@ -350,27 +427,16 @@ impl Held {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reader::{Builder, Kinds};
-    use std::sync::Arc;
 
     #[test]
     fn search_and_sort_respect_the_entered_column_domain() {
         assert!(!space('\u{0085}'));
-        let data = Held::new(
-            Identity {
-                solve: "solve".into(),
-                state: "state".into(),
-                revision: 1,
-            },
-            Frame::open(Builder::new(0).unwrap().finish().unwrap()).unwrap(),
-            Arc::new(
-                Kinds::discover(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds"))
-                    .unwrap(),
-            ),
-        )
-        .unwrap();
+        let kinds =
+            Kinds::discover(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("kinds"))
+                .unwrap();
+        let row = &kinds.declarations().next().unwrap().example;
         assert_eq!(
-            data.text_key(Column::Value, 0).unwrap_err(),
+            text_key(&kinds, Column::Value, row).unwrap_err(),
             "Use a numerical order for the value column"
         );
     }
