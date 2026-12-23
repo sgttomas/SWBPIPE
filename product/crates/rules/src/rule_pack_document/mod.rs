@@ -1394,6 +1394,9 @@ fn expression_finding_message(code: FindingCode) -> &'static str {
             "a table in the expression is structurally invalid; the check fails on every run"
         }
         FindingCode::NonFiniteInput => "a literal quantity is not finite",
+        FindingCode::ExpressionTooLarge => {
+            "the expression has too many parts or nests too deep; the check fails on every run"
+        }
         _ => "the expression fails this rule on every run",
     }
 }

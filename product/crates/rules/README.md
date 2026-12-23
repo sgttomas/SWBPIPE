@@ -69,7 +69,9 @@ A root keeps what stands under it. The square root of 2, squared, is 2.
 Where an answer is no fraction and no root of one, it is enclosed between
 two fractions. No value is given out unless they agree to 1 part in 10^18.
 That happens with a degree, which is pi/180 of a radian, with a sum of
-irrational roots, and with some powers. A comparison stands only when it holds for everything between those
+irrational roots, and with some powers. A nonzero angle entered in degrees and one in radians differ by more
+than 1 part in 10^40, so their order is always known. A comparison stands
+only when it holds for everything between those
 ends. Otherwise there is no value, and the finding is `OrderNotEstablished`.
 
 The same order serves every relation, the ends and keys of a table,
@@ -88,12 +90,18 @@ have no value:
   root of a negative number, or a negative number to a fractional power;
 - an argument outside its table, since nothing is extrapolated or clamped;
 - a result too large for binary64, or one that is not zero but falls below
-  2^-1022, the smallest number of full precision.
+  2^-1022, the smallest number of full precision;
+- an expression past the limits below.
 
 A condition reads both branches. A missing input or a wrong kind of value
 in either gives no result. A reason that depends on a value, such as a zero
 divisor, counts only in the branch taken. So a condition can guard a
 division. `and` and `or` evaluate both sides and need a value from each.
+
+One expression may have 10,000 parts and table rows together, and nest 64
+deep. The evaluator counts the work its numbers take and stops at a fixed
+amount, about a tenth of a second in an optimised build. The finding is
+`ExpressionTooLarge`. It never depends on the speed of the machine.
 
 `check_expression_types` finds what is wrong with an expression whatever
 its values are.

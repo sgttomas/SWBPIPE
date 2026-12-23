@@ -19,7 +19,7 @@ pub use open_pipe_stress_units::Dimension;
 
 mod exact;
 mod unit;
-use exact::{Real, Refusal};
+use exact::{begin_work, work_done, Real, Refusal};
 pub use unit::{Measure, Power, Unit, UnitRefusal};
 
 /// The version of the language this evaluator implements. Version 1.1.0 adds powers
@@ -29,6 +29,16 @@ pub const GRAMMAR_VERSION: &str = "1.1.0";
 
 /// The versions a pack may declare. Any other gives no value.
 pub const SUPPORTED_GRAMMAR_VERSIONS: &[&str] = &["1.0.0", "1.1.0"];
+
+/// The most parts and table rows, taken together, that one expression may have.
+pub const MOST_PARTS: usize = 10_000;
+
+/// How deep the parts of one expression may nest.
+pub const DEEPEST_PART: usize = 64;
+
+/// The most work one evaluation may take, in products of 32-bit pieces of its numbers.
+/// It is counted, so the same expression is refused on every machine.
+pub const MOST_WORK: u64 = 100_000_000;
 
 /// Returns true when `version` is a declared grammar version this evaluator
 /// supports (exact match against [`SUPPORTED_GRAMMAR_VERSIONS`]).
@@ -286,6 +296,8 @@ pub enum FindingCode {
     /// Two quantities, or one and zero, are too close to say which is larger. This can
     /// arise only where an answer is no fraction and no root of one, as with pi.
     OrderNotEstablished,
+    /// The expression has too many parts, nests too deep or takes too much work.
+    ExpressionTooLarge,
     /// The operation has no real answer: an even root of a negative number, a
     /// negative number to a fractional power, or zero to the power zero.
     OutsideDomain,
@@ -406,6 +418,11 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
     }
 
     let mut source_variable_ids = Vec::new();
+    if let Some(finding) = beyond_size(&input.expression) {
+        findings.push(finding);
+        return EvaluationResult { value: None, statuses, source_variable_ids, findings };
+    }
+    begin_work();
     let value = eval_part(
         "expression",
         &input.expression,
@@ -423,6 +440,50 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
         source_variable_ids,
         findings,
     }
+}
+
+// Why: The walk itself stops at the limits, so nothing deeper is ever visited.
+fn beyond_size(expression: &Expression) -> Option<EvaluationFinding> {
+    fn walk(expression: &Expression, depth: usize, parts: &mut usize) -> bool {
+        *parts += 1;
+        if depth > DEEPEST_PART || *parts > MOST_PARTS {
+            return false;
+        }
+        let mut each = |inner: &[&Expression]| inner.iter().all(|part| walk(part, depth + 1, parts));
+        match expression {
+            Expression::Literal(_)
+            | Expression::VariableRef(_)
+            | Expression::UnsupportedForm { .. }
+            | Expression::UnsafeHostAccess { .. } => true,
+            Expression::Unary { operand, .. } | Expression::Root { operand, .. } => each(&[operand]),
+            Expression::Power { base, exponent } => each(&[base, exponent]),
+            Expression::Binary { left, right, .. }
+            | Expression::Compare { left, right, .. }
+            | Expression::Logical { left, right, .. } => each(&[left, right]),
+            Expression::Select { condition, then_branch, else_branch } => {
+                each(&[condition, then_branch, else_branch])
+            }
+            Expression::Aggregate { operands, .. } => operands.iter().all(|operand| each(&[operand])),
+            Expression::Interpolate { table, argument } | Expression::Lookup { table, argument, .. } => {
+                each(&[argument]) && {
+                    *parts = parts.saturating_add(table.rows.len());
+                    *parts <= MOST_PARTS
+                }
+            }
+        }
+    }
+    let mut parts = 0;
+    if walk(expression, 1, &mut parts) {
+        return None;
+    }
+    let message = if parts > MOST_PARTS {
+        format!("an expression may have at most {MOST_PARTS} parts and table rows together")
+    } else {
+        format!("the parts of an expression may nest at most {DEEPEST_PART} deep")
+    };
+    let mut finding = EvaluationFinding::new(FindingCode::ExpressionTooLarge, "expression", message);
+    finding.path = "expression".to_string();
+    Some(finding)
 }
 
 fn build_binding_map<'a>(
@@ -646,7 +707,15 @@ fn eval_part(
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
     let first = findings.len();
-    let value = eval_expression(expression, bindings, source_variable_ids, findings);
+    let mut value = eval_expression(expression, bindings, source_variable_ids, findings);
+    if value.is_some() && work_done() > MOST_WORK {
+        findings.push(EvaluationFinding::new(
+            FindingCode::ExpressionTooLarge,
+            "expression",
+            "working the expression out exactly takes more steps than one evaluation may",
+        ));
+        value = None;
+    }
     for finding in &mut findings[first..] {
         finding.path.insert_str(0, place);
     }
@@ -1032,16 +1101,21 @@ fn eval_table_expression(
     let argument = table_argument(subject_id, argument, &argument_unit, findings)?;
 
     let key = |value| Measure::new(value, argument_unit.clone());
-    let mut orders = Vec::with_capacity(table.rows.len());
-    for row in &table.rows {
-        orders.push(established(argument.order(&key(row.argument)), subject_id, findings)?);
+    // Why: The rows ascend, so halving finds the last one not above the argument.
+    let (mut below, mut above, mut held) = (0, table.rows.len(), None);
+    while below < above && held.is_none() {
+        let middle = below + (above - below) / 2;
+        match established(argument.order(&key(table.rows[middle].argument)), subject_id, findings)? {
+            Ordering::Less => above = middle,
+            Ordering::Equal => held = Some(middle),
+            Ordering::Greater => below = middle + 1,
+        }
     }
-    if orders.first() == Some(&Ordering::Less) || orders.last() == Some(&Ordering::Greater) {
+    if held.is_none() && (below == 0 || below == table.rows.len()) {
         findings.push(table_out_of_range(table, &argument));
         return None;
     }
-    let held = orders.iter().position(|order| *order == Ordering::Equal);
-    let below = orders.iter().rposition(|order| *order != Ordering::Less)?;
+    let below = below.saturating_sub(1);
     let number = match (mode, held) {
         (_, Some(row)) => Real::written(table.rows[row].result),
         (Some(LookupMode::Step), None) => Real::written(table.rows[below].result),
@@ -1626,6 +1700,10 @@ impl TypeCheck {
 /// comment above).
 pub fn check_expression_types(expression: &Expression, env: &TypeEnv) -> TypeCheck {
     let mut findings = Vec::new();
+    if let Some(finding) = beyond_size(expression) {
+        push_static(&mut findings, vec![EvaluationFinding { path: String::new(), ..finding }], "expression", &[]);
+        return TypeCheck { value_type: StaticType::Unknown, findings };
+    }
     let value_type = static_type(expression, env, "expression", &mut findings);
     TypeCheck {
         value_type,

@@ -250,8 +250,13 @@ Settled here, since the sources leave them open:
   enclosed between fractions. No value is given out unless they agree to
   1 part in 10^18. An order stands only when it
   holds for everything between the ends. Otherwise the comparison gives no
-  value and says why. An angle in degrees and one in radians always differ by
-  1 part in 10^39 or more, so their order always stands.
+  value and says why. A nonzero angle entered in degrees and one entered in
+  radians always differ by more than 1 part in 10^40, so their order always
+  stands. After arithmetic on angles the ends decide.
+- The work of one evaluation is bounded. An expression may have 10,000 parts
+  and table rows together and nest 64 deep. Its numbers are kept exactly up
+  to 16,384 bits and enclosed beyond. Work is counted, never timed, so an
+  expression past the limit is refused alike on every machine.
 - That one order serves each relation, a condition, the ends and keys of a
   table, minimum, maximum and the outcome. Minimum and maximum give an
   operand unchanged and in its own unit, whatever the order of the operands.

@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use swbpipe_rules::expression_evaluator::{
     check_expression_types, evaluate, AggregateFunction, BinaryOperator, BindingSource,
     ComparisonOperator, Dimension, EvaluationInput, EvaluationResult, EvaluationValue, Expression,
-    FindingCode, LogicalOperator, LookupMode, Quantity, TypeEnv, UnaryOperator, VariableBinding,
-    GRAMMAR_VERSION,
+    FindingCode, LogicalOperator, LookupMode, Quantity, TableRow, TypeEnv, UnaryOperator,
+    VariableBinding, DEEPEST_PART, GRAMMAR_VERSION, MOST_PARTS,
 };
 use swbpipe_rules::rule_pack_document::{decode_expression, encode_expression};
 use ComparisonOperator::{Equal, GreaterThan, GreaterThanOrEqual, LessThan, LessThanOrEqual, NotEqual};
@@ -132,6 +132,9 @@ fn run_with(expression: &Expression, bindings: Vec<VariableBinding>) -> Evaluati
     };
     let result = evaluate(&input);
     assert_eq!(result.value.is_some(), result.findings.is_empty(), "{result:?}");
+    if result.findings.iter().any(|finding| finding.code == FindingCode::ExpressionTooLarge) {
+        return result;
+    }
     assert_eq!(decode_expression(&encode_expression(expression)).unwrap(), *expression);
     result
 }
@@ -495,6 +498,78 @@ fn an_expression_without_a_value_says_why_and_where() {
     }
     let absent = VariableBinding::missing("absent", BindingSource::UserSuppliedValue);
     refused(&add(mpa(1.0), var("absent")), vec![absent], MissingRequiredValue, "expression.right");
+}
+
+fn too_large(expression: &Expression) -> String {
+    let result = run_with(expression, Vec::new());
+    let [finding] = result.findings.as_slice() else { panic!("{result:?}") };
+    assert_eq!(finding.code, FindingCode::ExpressionTooLarge, "{result:?}");
+    assert!(finding.path.starts_with("expression"));
+    finding.message.clone()
+}
+
+fn balanced(join: fn(Expression, Expression) -> Expression, mut parts: Vec<Expression>) -> Expression {
+    while parts.len() > 1 {
+        let mut rest = parts.into_iter();
+        parts = Vec::new();
+        while let Some(first) = rest.next() {
+            parts.push(match rest.next() {
+                Some(second) => join(first, second),
+                None => first,
+            });
+        }
+    }
+    parts.remove(0)
+}
+
+fn numbers(count: u32) -> Vec<Expression> {
+    (0..count).map(|i| n(1.0 + f64::from(i) * 1.234_567_890_1e-7)).collect()
+}
+
+fn nested(count: usize, start: Expression, around: fn(Expression) -> Expression) -> Expression {
+    (0..count).fold(start, |inner, _| around(inner))
+}
+
+fn rows(count: u32) -> Expression {
+    let mut table = interpolate(q(5.0, "degC", Temperature));
+    if let Expression::Interpolate { table, .. } = &mut table {
+        let row = |i| TableRow { argument: f64::from(i), result: 1.0 };
+        table.rows = (0..count).map(row).collect();
+    }
+    table
+}
+
+#[test]
+fn an_expression_beyond_the_limits_is_refused_before_or_while_it_is_worked_out() {
+    // Why: 4,999 joins of 5,000 numbers are 9,999 parts, and one row of a table counts as one.
+    assert_eq!(number_and_unit(&balanced(add, vec![n(0.5); 5_000])).0, 2_500.0);
+    assert!(too_large(&balanced(add, vec![n(0.5); 5_001])).contains("10000 parts"));
+    assert_eq!(number_and_unit(&rows(MOST_PARTS as u32 - 2)).0, 1.0);
+    assert!(too_large(&rows(MOST_PARTS as u32 - 1)).contains("10000 parts"));
+    let negated = |part| unary(UnaryOperator::Negate, part);
+    assert_eq!(number_and_unit(&nested(DEEPEST_PART - 1, n(1.0), negated)).0, -1.0);
+    assert!(too_large(&nested(DEEPEST_PART, n(1.0), negated)).contains("64 deep"));
+    assert!(too_large(&nested(1_000, n(1.0), negated)).contains("64 deep"));
+
+    for (name, costly) in [
+        ("a long product", balanced(mul, numbers(5_000))),
+        ("a long sum of quotients", balanced(add, numbers(2_500).into_iter().map(|x| div(n(1.0), x)).collect())),
+        ("repeated squaring", nested(62, n(1.234_567_890_123_456_7), |part| pow(part, n(2.0)))),
+        ("squaring near one", nested(62, n(0.999_999_999_999_999_9), |part| pow(part, n(2.0)))),
+        ("many long powers", balanced(mul, numbers(2_000).into_iter().map(|x| pow(x, n(1.000_000_012_3))).collect())),
+    ] {
+        println!("{name}");
+        assert!(too_large(&costly).contains("steps"));
+    }
+    for large in [1_000.0, 2_147_483_648.0, 1.0e300] {
+        refused(&pow(n(900.5), n(large)), Vec::new(), FindingCode::NonFiniteInput, "expression");
+        refused(&pow(n(900.5), n(-large)), Vec::new(), FindingCode::ResultTooSmall, "expression");
+        assert_eq!(number_and_unit(&pow(n(1.0), n(large))).0, 1.0);
+    }
+    let check = check_expression_types(&nested(1_000, n(1.0), negated), &TypeEnv::new());
+    assert_eq!(check.findings[0].code, FindingCode::ExpressionTooLarge);
+    let text = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+    assert!(serde_json::from_str::<serde_json::Value>(&text).is_err(), "the reader itself stops at 128");
 }
 
 fn between(rows: [(f64, f64); 2], argument: Expression) -> Expression {

@@ -1,5 +1,6 @@
 //! Exact arithmetic on the numbers a person writes and the definitions of units.
 
+use std::cell::Cell;
 use std::cmp::Ordering;
 
 use open_pipe_stress_canonical_json::ecma_number_to_string;
@@ -7,11 +8,38 @@ use open_pipe_stress_canonical_json::ecma_number_to_string;
 // Why: Fractions stay exact up to this size. A longer one is enclosed, never cut off.
 const LONGEST: i64 = 1 << 14;
 
-// Why: Enclosing ends keep 256 bits, about 77 digits, far beyond what binary64 can tell apart.
-const KEPT: i64 = 256;
+// Why: Enclosing ends keep 192 bits, 57 digits. Angles in degrees and radians differ within 40.
+const KEPT: i64 = 192;
 
 // Why: Work grows with the degree of a root, so a higher one is enclosed at once.
 const HIGHEST_DEGREE: u32 = 64;
+
+// Why: Counted, not timed, so that an expression is refused alike on every machine.
+thread_local!(static WORK: Cell<u64> = const { Cell::new(0) });
+
+pub(super) fn begin_work() {
+    WORK.set(0);
+}
+
+pub(super) fn work_done() -> u64 {
+    WORK.get()
+}
+
+fn count_work(a: &Natural, b: &Natural) {
+    WORK.set(WORK.get().saturating_add((a.0.len() as u64 + 1) * (b.0.len() as u64 + 1)));
+}
+
+fn small_factors(degree: u32) -> impl Iterator<Item = u32> {
+    let mut left = degree;
+    std::iter::from_fn(move || {
+        if left == 1 {
+            return None;
+        }
+        let factor = (2..=8).rev().find(|small| left % small == 0).unwrap_or(left);
+        left /= factor;
+        Some(factor)
+    })
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Natural(Vec<u32>);
@@ -44,6 +72,7 @@ impl Natural {
     }
 
     fn times(&self, other: &Self) -> Self {
+        count_work(self, other);
         let mut limbs = vec![0_u32; self.0.len() + other.0.len()];
         for (i, a) in self.0.iter().enumerate() {
             let mut carry = 0_u64;
@@ -99,6 +128,7 @@ impl Natural {
         if self.order(other).is_lt() {
             return (Self(Vec::new()), self.clone());
         }
+        count_work(self, other);
         let shift = i64::from(other.0[other.0.len() - 1].leading_zeros());
         let (mut rest, divisor) = (self.shifted(shift).0, other.shifted(shift).0);
         rest.resize(rest.len().max(self.0.len()) + 1, 0);
@@ -381,24 +411,30 @@ impl Real {
     }
 
     fn root(under: Exact, degree: u32) -> Self {
-        let under = if under.bits() > LONGEST / 16 || degree > 1 { under.reduced() } else { under };
+        let under = if under.bits() > LONGEST / 16 { under.reduced() } else { under };
         if under.bits() > LONGEST {
-            let (low, high) = under.root_ends(degree);
-            return Self::Between(low, high);
-        }
-        if degree > 1 {
-            let whole = Exact {
-                negative: under.negative,
-                numerator: under.numerator.whole_root(degree),
-                denominator: under.denominator.whole_root(degree),
-            };
-            if whole.raised(degree).numerator == under.numerator
-                && whole.raised(degree).denominator == under.denominator
-            {
-                return Self::Root(whole, 1);
-            }
+            return Self::Between(under.clone(), under).enclosed_root(degree).tightened();
         }
         Self::Root(under, degree)
+    }
+
+    // Why: The root of 2500 is 50. Finding that out costs too much to do before it matters.
+    fn plain(&self) -> Self {
+        let Self::Root(under, degree @ 2..) = self else {
+            return self.clone();
+        };
+        let under = under.clone().reduced();
+        let whole = Exact {
+            negative: under.negative,
+            numerator: under.numerator.whole_root(*degree),
+            denominator: under.denominator.whole_root(*degree),
+        };
+        let again = whole.raised(*degree);
+        if again.numerator == under.numerator && again.denominator == under.denominator {
+            Self::Root(whole, 1)
+        } else {
+            Self::Root(under, *degree)
+        }
     }
 
     fn enclosed(low: Exact, high: Exact) -> Self {
@@ -411,7 +447,13 @@ impl Real {
     fn ends(&self) -> (Exact, Exact) {
         match self {
             Self::Root(value, 1) => (value.clone(), value.clone()),
-            Self::Root(under, degree) => under.root_ends(*degree),
+            Self::Root(under, degree) => {
+                let under = Self::Between(under.clone(), under.clone());
+                match under.enclosed_root(*degree) {
+                    Self::Root(value, _) => (value.clone(), value),
+                    Self::Between(low, high) => (low, high),
+                }
+            }
             Self::Between(low, high) => (low.clone(), high.clone()),
         }
     }
@@ -462,7 +504,7 @@ impl Real {
     }
 
     pub(super) fn plus(&self, other: &Self) -> Self {
-        if let (Self::Root(a, 1), Self::Root(b, 1)) = (self, other) {
+        if let (Self::Root(a, 1), Self::Root(b, 1)) = (&self.plain(), &other.plain()) {
             return Self::root(a.plus(b), 1);
         }
         if self.order(&other.clone().negated()) == Some(Ordering::Equal) {
@@ -477,6 +519,9 @@ impl Real {
             return Self::root(a.times(&b), degree);
         }
         let ((low, high), (its_low, its_high)) = (self.ends(), other.ends());
+        if [&low, &its_low].iter().all(|end| end.sign().is_gt()) {
+            return Self::enclosed(low.times(&its_low), high.times(&its_high));
+        }
         let mut products = [&low, &high].map(|a| [a.times(&its_low), a.times(&its_high)]).concat();
         products.sort_by(Exact::order);
         Self::enclosed(products[0].clone(), products[3].clone())
@@ -502,8 +547,14 @@ impl Real {
     }
 
     fn enclosed_root(&self, degree: u32) -> Self {
-        let (low, high) = self.ends();
-        Self::enclosed(low.root_ends(degree).0, high.root_ends(degree).1)
+        let (mut low, mut high) = self.ends();
+        // Why: An 8th root of an 8th root is a 64th root, on numbers an eighth as long.
+        for degree in small_factors(degree) {
+            let (first, after) = low.root_ends(degree);
+            let last = if low.order(&high).is_eq() { after } else { high.root_ends(degree).1 };
+            (low, high) = (first.outward(false), last.outward(true));
+        }
+        Self::enclosed(low, high)
     }
 
     pub(super) fn raised(&self, power: i32) -> Option<Self> {
@@ -530,7 +581,7 @@ impl Real {
     }
 
     pub(super) fn odd(&self) -> bool {
-        matches!(self, Self::Root(value, 1)
+        matches!(self.plain(), Self::Root(value, 1)
             if value.clone().reduced().numerator.0.first().is_some_and(|limb| limb % 2 == 1))
     }
 
@@ -544,7 +595,11 @@ impl Real {
             return Ok(self.clone());
         }
         let (low, high) = exponent.ends();
-        let (a, b) = (self.enclosed_power(&low)?, self.enclosed_power(&high)?);
+        let a = self.enclosed_power(&low)?;
+        if low.order(&high).is_eq() {
+            return Ok(a);
+        }
+        let b = self.enclosed_power(&high)?;
         Ok(a.either(&b, false).hull(&a.either(&b, true)))
     }
 
@@ -555,12 +610,11 @@ impl Real {
                 return Some(raised.rooted(bottom));
             }
         }
-        let (mut root, mut left) = (self.clone(), bottom);
-        while left > 1 {
-            let degree = (2..=HIGHEST_DEGREE).rev().find(|degree| left % degree == 0)?;
-            root = root.enclosed_root(degree);
-            left /= degree;
+        // Why: A bottom with a larger prime would need one long root. The binary way is shorter.
+        if small_factors(bottom).any(|degree| degree > HIGHEST_DEGREE) {
+            return None;
         }
+        let root = self.enclosed_root(bottom);
         root.tightened().raised(top)
     }
 
@@ -590,7 +644,8 @@ impl Real {
             })?;
         }
         let mut root = self.clone();
-        for place in (0..KEPT).rev() {
+        let last = if more { Some(0) } else { (0..KEPT).find(|place| digit(*place)) };
+        for place in (last.unwrap_or(KEPT)..KEPT).rev() {
             root = root.enclosed_root(2);
             if digit(place) {
                 power = power.times(&root).tightened();
@@ -604,7 +659,7 @@ impl Real {
 
     fn tightened(self) -> Self {
         let (low, high) = self.ends();
-        Self::enclosed(low, high)
+        Self::Between(low.outward(false), high.outward(true))
     }
 
     fn within_reach(&self) -> Result<(), Refusal> {
@@ -617,7 +672,7 @@ impl Real {
     }
 
     pub(super) fn nearest(&self) -> f64 {
-        self.ends().0.nearest()
+        self.plain().ends().0.nearest()
     }
 
     // Why: Ends this close give a value right to 1 part in 10^18. Wider ones give none.
@@ -652,7 +707,7 @@ impl Real {
     }
 
     pub(super) fn whole(&self) -> bool {
-        match self {
+        match &self.plain() {
             Self::Root(value, 1) => value.clone().reduced().denominator == Natural::new(1),
             _ => false,
         }
@@ -665,10 +720,10 @@ impl Real {
     }
 
     pub(super) fn small_fraction(&self, largest: i64) -> Option<(i64, i64)> {
-        let Self::Root(value, 1) = self else {
+        let Self::Root(value, 1) = self.plain() else {
             return None;
         };
-        let value = value.clone().reduced();
+        let value = value.reduced();
         let part = |of: &Natural| {
             let small = of.0.first().copied().map_or(0, i64::from);
             (of.0.len() <= 1 && small <= largest).then_some(small)
