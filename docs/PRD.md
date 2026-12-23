@@ -121,12 +121,12 @@ Three things set it apart:
 
 ## 2. Who it is for, and who is responsible
 
-**The users** are practising piping stress engineers and experienced piping
-designers, working alone or in small groups. Today the stress engineer would
-use a commercial pipe stress program. The designer develops the route and
-proposes where the line is supported, usually in plant design software. The
-first user is the owner, on their own work. Other engineers and designers
-follow soon after.
+**The users** are practising piping stress engineers and piping designers,
+working alone or in small groups. Today the stress engineer would use a
+commercial pipe stress program. The designer develops the route and proposes
+where the line is supported, usually in plant design software. The first
+user is the owner, on their own work. Other engineers and designers follow
+soon after.
 
 ### Between the designer and the stress engineer
 
