@@ -15,6 +15,7 @@ APP = "product/app/"
 WORKER = "product/crates/solve-process/"
 STORE = "product/crates/project-store/"
 TOOLS = "product/crates/assistant-tools/"
+RULES = "product/crates/rules/"
 WRITER = "src/atomic_report_package_save.rs"
 SHARED = "src/lib.rs"
 FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
@@ -155,11 +156,17 @@ class NativeHistory(unittest.TestCase):
         for source, (target, _) in moves.items():
             self.assertNotIn(source, before_edits)
             self.assertEqual(before_edits[target], self.prior[source], source)
-        self.assertEqual(remaining, self.keep - models - csv - tools)
+        selection = "src/rule_solver_selection.rs"
+        self.assertIn(RULES + selection, self.present)
+        self.assertNotIn(EARLIER + selection, self.present)
+        at_move = tree(self.root, moved(self.root, BASELINE, self.head, EARLIER + selection, RULES + selection,
+                                        self.prior[EARLIER + selection][2]))
+        self.assertEqual(at_move[RULES + selection], self.prior[EARLIER + selection])
+        self.assertEqual(remaining, self.keep - models - csv - tools - {selection})
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | {selection}), 138)
 
     def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
         earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}
