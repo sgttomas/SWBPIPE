@@ -12,7 +12,11 @@ fn read(context: Context<'_>, request: &Request) -> Answer {
         .as_u64()
         .ok_or("Name the solved revision")?;
     let mut view = (context.source)(job, revision, &mut |source, held| {
-        Ok(crate::views::model_view(source, held.revision))
+        let mut view = crate::views::model_view(source, held.revision);
+        view["quantities"] = held.with_reader(context.catalogue.kinds.clone(), |reader| {
+            Ok(crate::wire::value(reader.quantities()?))
+        })?;
+        Ok(view)
     })?;
     view["current"] = Value::Bool(revision == context.revision);
     view["solve"] = Value::String(job.into());

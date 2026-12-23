@@ -55,8 +55,8 @@ the directory. A row with no basis remains available through pages.
 
 Use `Held::stored` to read a solve whose rows are not in memory, such as one
 recorded in a project. The holder implements `Rows`. It reads one row by
-ordinal, lists the rows of a case and kind, and visits all rows in order
-with only the parts a query compares. The reader applies the same filters,
+ordinal, lists the rows of a case and kind, counts the rows of each such
+group, and visits all rows in order with only the parts a query compares. The reader applies the same filters,
 orders, units and refusals as for a frame, and never asks for the whole
 table. A page in publication order reads only its own rows. A search over
 the text of rows, or an order by value, also has to read the values it

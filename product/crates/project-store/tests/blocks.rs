@@ -109,6 +109,17 @@ fn same(project: &Project, solved: &Held, starts: &[(i64, i64)]) {
                 let array = |held: &Held| json!(held.view_array(&basis, DISPLACEMENT)).to_string();
                 assert_eq!(array(held), array(solved), "{name} {set}");
             }
+            let counted = |held: &Held| json!(held.quantities()).to_string();
+            assert_eq!(counted(held), counted(solved), "{name}");
+            for quantity in solved.quantities().unwrap() {
+                let view = |held: &Held| match &quantity.basis {
+                    Some(basis) => json!(held.view_array(basis, quantity.kind)),
+                    None => json!(held.model_view_array(quantity.kind)),
+                };
+                let entries = view(held)["Ok"]["entries"].as_array().unwrap().len();
+                assert_eq!(entries, quantity.count, "{name} {}", quantity.kind);
+                assert_eq!(view(held).to_string(), view(solved).to_string(), "{name}");
+            }
             Ok(())
         })
         .unwrap();

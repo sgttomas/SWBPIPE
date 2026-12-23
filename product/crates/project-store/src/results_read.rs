@@ -12,8 +12,8 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
-    Basis, ComponentBody, Held, Identity, Kinds, MAX_PAGE_ROWS, MemberSpan, Metadata, Row, Rows,
-    TextSize, Wanted,
+    Basis, ComponentBody, Counts, Held, Identity, Kinds, MAX_PAGE_ROWS, MemberSpan, Metadata, Row,
+    Rows, TextSize, Wanted,
 };
 
 const RECENT: usize = 4096;
@@ -573,9 +573,42 @@ impl Rows for Lent {
             .ordinals(basis, kind)
             .map_err(|error| error.to_string())
     }
+
+    fn counts(&self) -> Result<Counts, String> {
+        let table = &self.table;
+        table
+            .with(|store| store.counts(table.layout, table.count as i64))
+            .map_err(|error| error.to_string())
+    }
 }
 
 impl Store {
+    fn counts(&self, layout: i64, rows: i64) -> Result<Counts, ProjectError> {
+        let mut found: HashMap<(Option<i64>, i64), usize> = HashMap::new();
+        self.pieces(layout, rows, |piece| {
+            // Why: The index on these columns answers without reading a row.
+            let mut groups = self.link.prepare_cached(&format!(
+                "SELECT basis, shape, count(*) FROM {}.slot WHERE block = ?1 GROUP BY basis, shape",
+                self.holder("block", piece.block)
+            ))?;
+            let mut groups = groups.query([piece.block])?;
+            while let Some(group) = groups.next()? {
+                *found.entry((group.get(0)?, group.get(1)?)).or_default() +=
+                    group.get::<_, usize>(2)?;
+            }
+            Ok(())
+        })?;
+        let mut counts = Counts::new();
+        let mut row = blank();
+        for ((basis, shape), count) in found {
+            let basis = basis.map(|id| self.label(id)).transpose()?;
+            shaped(&mut row, &self.shape(shape)?, basis.as_deref())?;
+            let basis = row.basis_ref.take().map(|b| (b.ref_type, b.ref_id));
+            *counts.entry((basis, row.kind.clone())).or_default() += count;
+        }
+        Ok(counts)
+    }
+
     fn label_ids(&self, text: &str) -> Result<Vec<i64>, ProjectError> {
         let hash = number_of(&mark(text));
         let mut ids = Vec::new();

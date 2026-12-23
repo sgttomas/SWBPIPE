@@ -1,6 +1,6 @@
 //! Read a solve whose rows another part keeps. The reader never asks for the whole table at once.
 use super::{frame::Field, Basis, Row};
-use std::fmt::Debug;
+use std::{collections::BTreeMap, fmt::Debug};
 
 /// The parts of a row that a search or an order compares.
 ///
@@ -60,6 +60,9 @@ impl TextSize {
     }
 }
 
+/// How many rows have each kind, under the type and id of their case or combination.
+pub type Counts = BTreeMap<(Option<(String, String)>, String), usize>;
+
 /// Rows of one solve kept outside the reader, numbered in publication order.
 pub trait Rows: Debug + Send + Sync {
     fn count(&self) -> usize;
@@ -79,6 +82,9 @@ pub trait Rows: Debug + Send + Sync {
 
     /// List the rows of one kind for a case or combination, or those that name neither.
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String>;
+
+    /// Count the rows of each such group without reading a value.
+    fn counts(&self) -> Result<Counts, String>;
 }
 
 pub(super) trait Cells<'a>: Copy {

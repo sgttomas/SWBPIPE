@@ -1,6 +1,6 @@
 {
   "name": "read_view_array",
-  "description": "Read signed source values, SI values and display labels for one result kind. Copy row.kind and row.basis_ref from read_result_page into kind and basis for the same solve and revision.",
+  "description": "Read signed source values, SI values and display labels for one result kind. Copy row.kind and row.basis_ref from read_result_page into kind and basis for the same solve and revision. For a model reading without a row.basis_ref use {\"model\":true} as basis.",
   "handler": "session_read",
   "layers": [
     "window",

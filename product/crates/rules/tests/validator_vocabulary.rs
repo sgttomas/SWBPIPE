@@ -3,11 +3,11 @@ use serde_json::Value;
 
 #[test]
 fn rules_vocabulary_matches_the_record_validator() {
-    use open_pipe_stress_rule_pack_document::{compute_rule_pack_checksum, CHECKSUM_PAYLOAD_EXCLUDES};
+    use swbpipe_rules::rule_pack_document::{compute_rule_pack_checksum, CHECKSUM_PAYLOAD_EXCLUDES};
     assert_eq!(RULE_PACK_CHECKSUM_PAYLOAD_EXCLUDES.as_slice(), CHECKSUM_PAYLOAD_EXCLUDES);
 
     let pack: Value = serde_json::from_str(include_str!(
-        "../../../../../fixtures/product_preview/invented_demo_rule_pack.json"
+        "../../../../fixtures/product_preview/invented_demo_rule_pack.json"
     ))
     .unwrap();
     let project = |record: &Value| -> Value {
@@ -25,7 +25,7 @@ fn rules_vocabulary_matches_the_record_validator() {
     }
     for checksum in [stored, computed] {
         let mut d: Value = serde_json::from_str(include_str!(
-            "../../../../../fixtures/model_document/invented_every_slot_model.json"
+            "../../../../fixtures/model_document/invented_every_slot_model.json"
         )).unwrap();
         d["rule_pack_refs"][0]["rule_pack_id"] = pack["metadata"]["rule_pack_id"].clone();
         d["rule_pack_refs"][0]["rule_pack_version"] = pack["metadata"]["rule_pack_version"].clone();

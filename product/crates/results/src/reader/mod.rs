@@ -16,7 +16,7 @@ pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
-pub use stored::{Rows, TextSize, Wanted};
+pub use stored::{Counts, Rows, TextSize, Wanted};
 pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
@@ -64,6 +64,21 @@ pub struct Published {
 pub struct Array<'a> {
     pub identity: &'a Identity,
     pub entries: Vec<Published>,
+}
+
+/// One declared quantity present in the held solve. Model-level readings have no case.
+#[derive(Debug, Serialize)]
+pub struct ViewQuantity<'a> {
+    pub basis: Option<Basis>,
+    pub kind: &'a str,
+    pub quantity: &'a str,
+    pub units: &'a BTreeMap<String, Unit>,
+    pub place: Place,
+    pub axes: &'a str,
+    pub section: Section,
+    pub sign: &'a str,
+    pub combine: Combination,
+    pub count: usize,
 }
 
 #[derive(Debug)]
@@ -178,6 +193,52 @@ impl Held {
         &self.kinds
     }
 
+    /// List actual case and quantity choices without decoding or copying any result values.
+    pub fn quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        match &self.table {
+            Table::Frame(frame) => {
+                let counts = frame.counts()?.into_iter();
+                counts
+                    .map(|((basis, kind), count)| self.quantity(basis, kind, count))
+                    .collect()
+            }
+            Table::Stored(rows) => {
+                let counts = rows.counts()?;
+                counts
+                    .iter()
+                    .map(|((basis, kind), count)| {
+                        let basis = basis.as_ref().map(|(ty, id)| (ty.as_str(), id.as_str()));
+                        self.quantity(basis, kind, *count)
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn quantity(
+        &self,
+        basis: Option<(&str, &str)>,
+        kind: &str,
+        count: usize,
+    ) -> Result<ViewQuantity<'_>, String> {
+        let declaration = self.kinds.get(kind)?;
+        Ok(ViewQuantity {
+            basis: basis.map(|(ty, id)| Basis {
+                ref_type: ty.into(),
+                ref_id: id.into(),
+            }),
+            kind: &declaration.kind,
+            quantity: &declaration.label,
+            units: &declaration.units,
+            place: declaration.place,
+            axes: &declaration.axes,
+            section: declaration.section,
+            sign: &declaration.sign,
+            combine: declaration.combine,
+            count,
+        })
+    }
+
     /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.
     pub fn record_refs(
         &self,
@@ -220,14 +281,15 @@ impl Held {
 
     fn project_array<T>(
         &self,
-        basis: &Basis,
+        basis: Option<&Basis>,
         kind: &str,
         project: impl Fn(Published, &Unit) -> Result<T, String>,
     ) -> Result<(&Declaration, Vec<T>), String> {
         let definition = self.kinds.get(kind)?;
-        let ordinals = match &self.table {
-            Table::Frame(frame) => frame.group(basis, kind)?,
-            Table::Stored(rows) => rows.group(Some(basis), kind)?,
+        let ordinals = match (&self.table, basis) {
+            (Table::Frame(frame), Some(basis)) => frame.group(basis, kind)?,
+            (Table::Frame(frame), None) => frame.model_group(kind)?,
+            (Table::Stored(rows), basis) => rows.group(basis, kind)?,
         };
         let mut entries = Vec::with_capacity(ordinals.len());
         for ordinal in ordinals {
@@ -238,7 +300,7 @@ impl Held {
     }
 
     pub fn array(&self, basis: &Basis, kind: &str) -> Result<Array<'_>, String> {
-        let (_, entries) = self.project_array(basis, kind, |source, _| Ok(source))?;
+        let (_, entries) = self.project_array(Some(basis), kind, |source, _| Ok(source))?;
         Ok(Array {
             identity: &self.identity,
             entries,

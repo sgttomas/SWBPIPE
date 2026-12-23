@@ -210,6 +210,11 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
                 .map(|array| array.entries.len())
         })
     });
+    metered("the quantities of a solve", |pool| {
+        stored.read(kinds.clone(), 0, Need::Rows(1), pool, |held| {
+            held.quantities().map(|quantities| quantities.len())
+        })
+    });
     metered("the messages and the rows they name", |pool| {
         stored.read(kinds.clone(), 0, Need::Messages, pool, |held| {
             let messages = held.context()?.into_owned();
@@ -971,6 +976,14 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
             within("reading", &pool, held);
             let read: Vec<_> = answer.unwrap().into_iter().map(|row| row.row).collect();
             assert_eq!(format!("{read:?}"), format!("{rows:?}"), "{name}");
+            let solved = table(name, &state, rows, false);
+            stored
+                .read(kinds(), 3, Need::Rows(1), &free(), |held| {
+                    let counted = format!("{:?}", held.quantities());
+                    assert_eq!(counted, format!("{:?}", solved.quantities()), "{name}");
+                    Ok(())
+                })
+                .unwrap();
         }
     }
     println!("{} solves, {tightest} bytes to spare", given.len());
