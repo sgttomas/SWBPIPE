@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 
-from product.reference.archive import encode, identity
+from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
 from . import replay, restored_controls, route_bindings, route_inventory, route_replay
 from .expected import accounting
@@ -79,9 +79,28 @@ def verify_bytes(label, before, after):
     replay.same(before, after, label + " admission or solve bytes")
 
 
+def typed_refusals():
+    """The original typed solver's reasons, by input. Both recorded modes must agree."""
+    reasons = {}
+    for call in attempts():
+        codes = {code for code, _ in call["outcome"].get("blocking", [])}
+        if call["entry"] == "typed" and call["request"] and codes:
+            key = identity(call["request"])
+            require(reasons.setdefault(key, codes) == codes, key + " typed modes refuse for different reasons")
+    return reasons
+
+
+def check_typed_refusal(label, answer, reasons):
+    # Why: Lifting a family's blanket refusal must leave the specific defect behind it.
+    stopped = set(blocking(answer["diagnostics"]))
+    require(answer["status"]["mechanics"] == "MODEL_INCOMPLETE" and not answer["results"]
+            and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
+
+
 def typed_controls(wire, base, head, transition):
     """Score the typed solver even when the same input cannot enter through JSON."""
     refs = {v["name"]: v for v in skew.read(skew.NAME)["product"]["cases"]}
+    refusals = typed_refusals()
     trials = {}
     for row, request in wire:
         if row.get("reason") != "runner refusal" or "pressure_contract" in request["model"]:
@@ -102,7 +121,8 @@ def typed_controls(wire, base, head, transition):
             require(current["status"]["mechanics"] == row["typed"], label + " changed typed outcome")
             modes[mode] = dict(before=sha256(old).hexdigest(), after=sha256(new).hexdigest())
             if not solved:
-                require(not current["results"] and blocking(current["diagnostics"]), label + " missing refusal")
+                check_typed_refusal(label, current, refusals.get(key, set()))
+                modes[mode]["refused"] = sorted(refusals[key])
                 continue
             route_replay.exact(current, label)
             if skew.NAME in row["packages"]:

@@ -45,6 +45,23 @@ class FourKinds(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing typed"):
                 four_kinds.check_typed_sources({k: v for k, v in trials.items() if k != missing}, report)
 
+    def test_a_typed_input_that_still_refuses_must_give_its_original_reason(self):
+        reasons = four_entries.typed_refusals()
+        kept = {reason for key, codes in reasons.items() if key[:12] in {"48e4625be9a3", "d6ad861c1dad"} for reason in codes}
+        self.assertEqual(kept, {"NUMERICAL_INTEGRITY_UNRESOLVED", "IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"})
+        gap = {"IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"}
+
+        def answer(code, severity="blocking", status="MODEL_INCOMPLETE", results=()):
+            return dict(status=dict(mechanics=status), results=list(results), diagnostics=[dict(code=code, severity=severity)])
+
+        four_entries.check_typed_refusal("gap", answer(*gap), gap)
+        for wrong in (answer("EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED"), answer(*gap, severity="warning"),
+                      answer(*gap, status="MECHANICS_SOLVED"), answer(*gap, results=[{}])):
+            with self.assertRaisesRegex(ValueError, "expected refusal"):
+                four_entries.check_typed_refusal("gap", wrong, gap)
+        with self.assertRaisesRegex(ValueError, "expected refusal"):
+            four_entries.check_typed_refusal("unrecorded", answer(*gap), set())
+
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
         one = dict(case="A", reference="loads", values=1, measurements=1)
         observed = dict(mode="dense_scrutiny", input="raw", request="test", cases=[one])

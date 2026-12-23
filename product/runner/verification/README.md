@@ -49,7 +49,8 @@ The 26 undeclared inputs under `typed_controls` are separate. The
 value entry refused them before solving. At isolation the product
 typed entry already solved 21. Compare their complete replies between
 builds in each mode. The other five used replay in the earlier package
-check. At restoration, two still refuse and three large inclined
+check. At restoration, two still refuse, each for the reason the
+original typed solver gave, and three large inclined
 directions solve. Check all 16 readings on each of the three in each
 mode. Match the sparse package comparison to the actual typed product
 publications. Continue to check historical replies separately.
