@@ -273,6 +273,27 @@ fn a_pressure_is_read_only_as_the_model_holds_it() {
     }
 }
 
+// Why: The model does not say yet whether these are gauge or absolute, and a rule never assumes it.
+#[test]
+fn a_pressure_whose_basis_the_model_does_not_state_is_not_read() {
+    let kinds = ["operating_values", "test_values", "pressure_load", "wind_level"];
+    let mut records: Vec<_> = kinds.iter().map(|kind| record(kind, kind, &[("pressure", size(2.0, "MPa"))])).collect();
+    records.push(case("case", "A", "x"));
+    let model = model(records);
+    let rule = Rule { formula: read("p"), reads: vec!["p"], limit: Some(number(3.0, "MPa", "pressure")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    for kind in kinds {
+        for named in [None, Some("gauge"), Some("absolute")] {
+            let mut reference = json!({"record_ref": kind, "field": "pressure"});
+            if let Some(basis) = named {
+                reference["pressure_basis"] = json!(basis);
+            }
+            let pack = pack("Invented", vec![model_input("p", "pressure", reference)], &[rule.clone()]);
+            let run = run(&pack, &model, &held(&model, &[]));
+            assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")], "{kind}, {named:?}");
+        }
+    }
+}
+
 #[test]
 fn evaluating_a_pack_changes_neither_document_nor_the_results() {
     let section = |id, fields: &[(&str, Datum)]| record("section", id, fields);
