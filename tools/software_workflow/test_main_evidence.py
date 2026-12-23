@@ -1,11 +1,15 @@
 """A push to main skips the Mac jobs only for one complete passed run of the same content on the same base."""
 from copy import deepcopy
+import http.client
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
+import threading
 import urllib.error
 
 import pytest
@@ -47,14 +51,15 @@ class Main:
         self.runs = [{
             "id": RUN, "run_attempt": 1, "path": main_evidence.WORKFLOW, "event": "pull_request", "head_sha": self.tested,
             "status": "completed", "conclusion": "success", "run_started_at": "2026-12-23T09:00:00Z",
-            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}}]
+            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}, "pull_requests": []}]
         self.jobs = [self.job(name) for name in (*main_evidence.LINUX_JOBS.values(),
                                                  *(n for group in main_evidence.MAC_JOBS.values() for n in group))]
         self.named("harness")["steps"].append(
             {"name": f"Judge pull_request {PULL} at {self.tested} against {self.base}", "conclusion": "success"})
         self.named("Workspace selection")["steps"].append({"name": CONFIRM, "conclusion": "skipped"})
         self.named("Route and document checks")["steps"].append({"name": PARSE, "conclusion": "skipped"})
-        self.pull = {"number": PULL, "head": {"sha": self.tested},
+        self.pull = {"number": PULL, "merged": True, "merge_commit_sha": self.head,
+                     "head": {"sha": self.tested, "repo": {"full_name": REPO}},
                      "base": {"ref": "main", "repo": {"full_name": REPO}}}
         self.answers = {}
         self.asked = []
@@ -80,7 +85,7 @@ class Main:
 
     def pushed(self, head):
         """A different commit reached main in place of the recorded merge."""
-        self.head = head
+        self.head = self.pull["merge_commit_sha"] = head
 
     def amend(self, tree, *parents):
         self.pushed(git(self.root, "commit-tree", tree + "^{tree}", *(arg for p in parents for arg in ("-p", p)), "-m", "x"))
@@ -168,6 +173,14 @@ def wrong_tree(main):
     main.pushed(git(main.root, "rev-parse", "HEAD"))
 
 
+def replaced(main):
+    # Why: A local replacement would show the tested tree in place of the one that was pushed.
+    clean = main.head
+    wrong_tree(main)
+    git(main.root, "replace", main.head, clean)
+    assert git(main.root, "rev-parse", main.head + "^{tree}") == git(main.root, "rev-parse", main.tested + "^{tree}")
+
+
 def base_outside_the_head(main):
     # Why: As in run 50540699186, the head already held the change of a base it never merged, so the trees agree.
     git(main.root, "switch", "-q", "--detach", main.older)
@@ -236,7 +249,15 @@ REFUSED = {
     "pull request into another branch": (lambda m: m.pull["base"].update(ref="stack"), "not that pull request's head"),
     "pull request of another repository": (lambda m: m.pull["base"].update(repo={"full_name": "o/fork"}), "not that pull"),
     "another pull request": (lambda m: m.pull.update(number=32), "not that pull request's head"),
-    "abbreviated commit": (lambda m: m.env.update(HEAD_SHA="HEAD"), "no full identity"),
+    "abbreviated commit": (lambda m: m.pushed("HEAD"), "no full identity"),
+    "the run names another pull request": (
+        lambda m: m.runs[0].update(pull_requests=[{"number": 32, "head": {"sha": m.tested}}]), "names another pull request"),
+    "the run names another head": (
+        lambda m: m.runs[0].update(pull_requests=[{"number": PULL, "head": {"sha": m.older}}]), "names another pull request"),
+    "pull request from a fork": (lambda m: m.pull["head"].update(repo={"full_name": "o/fork"}), "not that pull request's head"),
+    "unmerged pull request": (lambda m: m.pull.update(merged=False), "not that pull request's merge"),
+    "pull request merged by another commit": (lambda m: m.pull.update(merge_commit_sha=m.tested), "not that pull request's merge"),
+    "replaced tree": (replaced, "tree differs"),
     "rerun of the push": (lambda m: m.env.update(GITHUB_RUN_ATTEMPT="2"), "its own evidence"),
     "manual run": (lambda m: m.env.update(GITHUB_EVENT_NAME="workflow_dispatch"), "not a push to main"),
     "another branch": (lambda m: m.env.update(GITHUB_REF="refs/heads/other"), "not a push to main"),
@@ -249,7 +270,7 @@ def test_every_gap_in_the_evidence_runs_every_job(main, name, monkeypatch, tmp_p
     change(main)
     with pytest.raises(main_evidence.Unproved, match=reason):
         main.find()
-    assert main.decide(monkeypatch, tmp_path / "output") == {}
+    assert main.decide(monkeypatch, tmp_path / "output") == {"evidence": ""}
     assert capsys.readouterr().out.startswith("Every job runs: ")
 
 
@@ -286,18 +307,50 @@ def test_each_required_job_must_be_present_and_passed(main, name):
 @pytest.mark.parametrize("answer", [
     None, [], {}, "unavailable", {"total_count": 1}, {"total_count": 1, "workflow_runs": [{}], "jobs": [{}]},
     {"total_count": 1, "workflow_runs": [None], "jobs": [None]}, {"message": "Not Found"}, OSError("unreachable"),
-    TimeoutError("slow"), urllib.error.HTTPError("u", 403, "Resource not accessible by integration", None, None),
+    TimeoutError("slow"), http.client.IncompleteRead(b"{", 74), RuntimeError("anything else"), urllib.error.HTTPError("u", 403, "Resource not accessible by integration", None, None),
     json.JSONDecodeError("not JSON", "", 0),
 ])
 def test_an_unreadable_answer_from_github_runs_every_job(main, kind, answer, monkeypatch, tmp_path, capsys):
     main.answers[kind] = answer
-    assert main.decide(monkeypatch, tmp_path / "output") == {}
+    assert main.decide(monkeypatch, tmp_path / "output") == {"evidence": ""}
     assert capsys.readouterr().out.startswith("Every job runs: ")
 
 
 def test_unreadable_history_runs_every_job(main, monkeypatch, tmp_path):
     main.pushed("d" * 40)
-    assert main.decide(monkeypatch, tmp_path / "output") == {} and not main.asked
+    assert main.decide(monkeypatch, tmp_path / "output") == {"evidence": ""} and not main.asked
+
+
+@pytest.mark.parametrize("cut", ["runs", "jobs", "pull"])
+def test_a_truncated_reply_over_http_runs_every_job(main, cut, monkeypatch, tmp_path, capsys):
+    class Reply(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps(main.read(self.path)).encode()
+            kind = "pull" if "/pulls/" in self.path else "jobs" if "/jobs" in self.path else "runs"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:16] if kind == cut else body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Reply)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        output = tmp_path / "output"
+        output.write_text("")
+        for key, value in {**main.environment(), "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
+                           "GH_TOKEN": "none", "GITHUB_OUTPUT": str(output)}.items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setattr(main_evidence, "ROOT", main.root)
+        assert main_evidence.main() == 0 and output.read_text() == "evidence=\n"
+        assert "IncompleteRead" in capsys.readouterr().out
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
 
 
 def relied(main, **changes):
@@ -310,8 +363,16 @@ def relied(main, **changes):
 
 
 def verdict(main, results, **env):
-    command = aggregate_command(workflow(HARNESS)["jobs"], "harness")
-    done = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, text=True,
+    """The final job's command in a checkout of the depth that job uses."""
+    jobs = workflow(HARNESS)["jobs"]
+    command = aggregate_command(jobs, "harness")
+    checkout = main.root.parent / "checkout"
+    if not checkout.exists():
+        depth = jobs["harness"]["steps"][0]["with"]["fetch-depth"]
+        git(main.root.parent, "clone", "-q", "--depth", depth, main.root.as_uri(), str(checkout))
+        shutil.copytree(ROOT / "tools/software_workflow", checkout / "tools/software_workflow",
+                        ignore=shutil.ignore_patterns("__pycache__", "fixtures", "test_*"))
+    done = subprocess.run(shlex.split(command), cwd=checkout, capture_output=True, text=True,
                           env={**os.environ, **main.environment(), "RESULTS": json.dumps(results), **env})
     assert "Traceback" not in done.stderr
     return done.returncode == 0, done.stdout
@@ -330,7 +391,9 @@ def test_the_verdict_names_the_run_and_claims_no_job_that_did_not_run(main):
                 *({"GITHUB_EVENT_NAME": event} for event in ("pull_request", "merge_group", "workflow_dispatch", "schedule"))):
         assert not verdict(main, results, **env)[0], env
     evidence = results["changes"]["outputs"]["evidence"]
-    for wrong in ("", " ", "yes", evidence + "\n", evidence.rsplit(":", 1)[0], evidence.replace(main.head, main.tested), 1, ["x"]):
+    fields = evidence.split(":")
+    substituted = [":".join([*fields[:i], "e" * 40, *fields[i + 1:]]) for i in range(3, 7)]
+    for wrong in (*substituted, "", " ", "yes", evidence + "\n", evidence.rsplit(":", 1)[0], evidence.replace(main.head, main.tested), 1, ["x"]):
         changed = {**results, "changes": {"result": "success", "outputs": {"mode": "product", "evidence": wrong}}}
         assert not verdict(main, changed)[0], wrong
     single_mac = {**results, "workspace-plan": {"result": "success", "outputs": {"primary": "p", "cases": "none"}}}
@@ -381,6 +444,7 @@ def test_the_workflow_skips_exactly_the_mac_jobs_and_the_nightly_never_skips():
         assert list(names) == ([listed[key].replace("()", f"({part})") for part in parts] if parts else [listed[key]])
     assert main_evidence.LINUX_JOBS.keys() | main_evidence.MAC_JOBS.keys() == config["jobs"].keys()
     assert nightly_report.MAC_JOB_NAMES == {CHECK_NAMES[HARNESS][key] for key in main_evidence.MAC_JOBS}
+    assert nightly_report.LINUX_JOB_NAMES == set(main_evidence.LINUX_JOBS.values())
     assert nightly_report.RELIED.fullmatch(RELY)
     nightly = (ROOT / ".github/workflows" / f"{NIGHTLY}.yml").read_text()
     assert "evidence" not in nightly and not re.search(r"^    if: (?!always\(\)$)", nightly, re.M)
@@ -418,10 +482,13 @@ def test_the_watch_reads_a_skip_neither_as_a_failure_nor_as_proof(monkeypatch):
     assert "Product workspace" not in body and not gate_decision([gate_issue(body)])
     failed, = report(monkeypatch, skipping_run(safety="failure"))
     assert nightly_report.REQUIRED not in failed and "No Mac job ran on this commit" in failed
-    # Why: Without the named run, or with a Mac job that did run, the skips stay unexplained and block as a failure.
+    # Why: Without the named run, or with a Mac job that ran, the skips stay unexplained and block as a failure.
     for jobs in (skipping_run(rely="Rely on pull request , run "), skipping_run(rely="Something else"),
-                 skipping_run(**{"Product workspace": "success"}), skipping_run(**{"Workspace selection": "skipped"})):
+                 skipping_run(**{"Product workspace": "success"}), skipping_run(**{"Product workspace": "failure"}),
+                 skipping_run(**{"Declared readers (native)": "failure"})):
         body, = report(monkeypatch, jobs)
-        assert nightly_report.REQUIRED not in body
+        assert nightly_report.REQUIRED not in body and "No Mac job ran" not in body
+    body, = report(monkeypatch, skipping_run(**{"Workspace selection": "skipped"}))
+    assert nightly_report.REQUIRED not in body
     body, = report(monkeypatch, skipping_run(), event="workflow_dispatch")
     assert nightly_report.EXTRA not in body and "No Mac job ran" not in body

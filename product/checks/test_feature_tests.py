@@ -1,4 +1,5 @@
-"""A suite run once in a pull request still runs every test that only its features hold or alter."""
+"""Two suites run once in a pull request while the places that mention their test features stay as reviewed."""
+import json
 import os
 from pathlib import Path
 import re
@@ -11,126 +12,167 @@ from product.checks import feature_tests, inherited, selection, verdict, workspa
 from tools.ci import crate_check
 
 ROOT = Path(__file__).resolve().parents[2]
-UNIT = "crates/case-solving"
-GATE = '#[cfg(any(test, feature = "law-probe"))]\n'
+UNIT, KERNEL = "crates/case-solving", "crates/solver-kernel"
 FILES = {
-    "Cargo.toml": '[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[features]\nlaw-probe = []\n[workspace]\n',
-    "src/lib.rs": GATE + "pub fn counted() -> u8 { 1 }\n"
-                  '#[cfg(feature = "law-probe")]\npub mod entry { pub fn alter() -> u8 { 2 } }\n'
-                  '#[cfg(feature = "law-probe")]\npub use entry::alter as law_probe;\n'
-                  'pub const LAW_PROBE: bool = cfg!(feature = "law-probe");\n'
-                  "/// ```\n/// assert!(true);\n/// ```\npub fn documented() {}\n"
-                  "#[test] fn unit() { assert_eq!(counted(), 1); }\n",
-    "tests/ordinary.rs": "#[test] fn ordinary() {}\n",
-    "tests/probe.rs": '#![cfg(feature = "law-probe")]\n#[test] fn altered() { assert_eq!(probe::law_probe(), 2); }\n',
-    "examples/show.rs": "fn main() {}\n",
+    f"{KERNEL}/Cargo.toml": '[package]\nname = "kernel"\nversion = "0.0.0"\nedition = "2021"\n[features]\ncount-work = []\n[workspace]\n',
+    f"{KERNEL}/src/lib.rs": '#[cfg(any(test, feature = "count-work"))]\npub fn counted() {}\n',
+    f"{UNIT}/Cargo.toml": '[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[features]\nlaw-probe = []\n[workspace]\n',
+    f"{UNIT}/src/lib.rs": "pub fn value() -> u8 {\n"
+                          '    if cfg!(any(test, feature = "law-probe")) { 1 } else { 1 }\n}\n'
+                          "#[test] fn unit() {}\n",
+    f"{UNIT}/tests/ordinary.rs": "mod shared;\n#[test] fn ordinary() {}\n",
+    f"{UNIT}/tests/shared/mod.rs": "",
+    f"{UNIT}/tests/support_law_gate.rs": '#[cfg(not(feature = "law-probe"))]\n#[test] fn off() {}\n',
+    f"{UNIT}/tests/support_law_probe.rs": '#![cfg(feature = "law-probe")]\n#[test] fn altered() {}\n',
+    f"{UNIT}/examples/show.rs": "fn main() {}\n",
+    "app/Cargo.toml": '[package]\nname = "consumer"\n',
 }
 
 
 @pytest.fixture
-def product(tmp_path):
+def root(tmp_path):
     for name, text in FILES.items():
         write(tmp_path, name, text)
+    record(tmp_path)
     return tmp_path
 
 
-def write(product, name, text, *, append=False):
-    path = product / UNIT / name
+def write(root, name, text, *, append=False):
+    path = root / "product" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text((path.read_text() if append else "") + text)
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "-A", "product"], cwd=root, check=True)
+
+
+def record(root):
+    path = root / feature_tests.REVIEWED
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(feature_tests.mentions(root)))
 
 
 def commands(product, unit=UNIT, *, once=False):
     return [command for _, _, command in crate_check.tests(product, {unit}, {}, {unit}, once=once)]
 
 
-def listed(product, runs):
-    """The harness and name of each test that Cargo itself lists for these commands."""
-    found = set()
-    for command in runs:
-        argv = [*command, "--target-dir", str(product / "target"), "--", "--list"]
-        argv.remove("--locked")
-        env = verdict.isolate_cargo(dict(os.environ, CARGO_TERM_COLOR="never", CARGO_NET_OFFLINE="true"), argv)
-        done = subprocess.run(argv, cwd=product / UNIT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        assert done.returncode == 0, done.stdout
-        harness = None
-        for line in done.stdout.splitlines():
-            if launch := re.match(r"\s*(?:Running (?:unittests )?(\S+) \(|(Doc-tests) )", line):
-                harness = launch[1] or launch[2]
-            elif line.endswith(": test"):
-                found.add((harness, line.removesuffix(": test")))
-    return found
+def cargo(root, command, *extra):
+    argv = [*(arg for arg in command if arg != "--locked"), "--target-dir", str(root / "target"), *extra]
+    env = verdict.isolate_cargo(dict(os.environ, CARGO_TERM_COLOR="never", CARGO_NET_OFFLINE="true"), argv)
+    return subprocess.run(argv, cwd=root / "product" / UNIT, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
 
 
-def test_the_short_run_holds_every_test_of_both_builds(product):
-    default, full = commands(product)
-    assert commands(product, once=True) == [default, [*default, "--all-features", "--test", "probe"]]
+def test_the_short_run_is_the_shipped_build_and_the_named_targets(root):
+    default, full = commands(root / "product")
     assert full == [*default, "--all-features", "--all-targets"]
-    every = listed(product, [default, full])
-    assert every == listed(product, commands(product, once=True))
-    assert {name for _, name in every - listed(product, [default])} == {"altered"}
-    assert ("Doc-tests", "src/lib.rs - documented (line 8)") in every
+    named = [*default, "--all-features", "--test", "support_law_gate", "--test", "support_law_probe"]
+    assert commands(root / "product", once=True) == [default, named]
+    assert commands(root / "product", KERNEL, once=True) == commands(root / "product", KERNEL)[:1]
+    listed = [set(re.findall(r"^(\w+): test$", cargo(root, command, "--", "--list").stdout, re.M))
+              for command in (default, full, named)]
+    assert listed == [{"unit", "ordinary", "off"}, {"unit", "ordinary", "altered"}, {"altered"}]
 
 
-@pytest.mark.parametrize("name,text,append", [
-    ("src/lib.rs", '#[cfg(feature = "law-probe")]\n#[test] fn hidden() {}\n', True),
-    ("src/lib.rs", '#[cfg(all(test, feature = "law-probe"))]\nmod hidden { #[test] fn hidden() {} }\n', True),
-    ("src/lib.rs", '#[cfg(feature = "law-probe")]\nmod late { #[test] fn hidden() {} }\n', True),
-    ("src/lib.rs", "#[cfg_attr(feature = \"law-probe\", test)]\n#[allow(dead_code)]\nfn hidden() {}\n", True),
-    ("examples/show.rs", "#[test] fn hidden() {}\n", True),
-    ("benches/pace.rs", "#[test] fn hidden() {}\n", False),
-    ("tests/second.rs", '#[cfg(feature = "law-probe")]\n#[test] fn hidden() {}\n', False),
-])
-def test_a_test_only_the_features_hold_is_never_lost(product, name, text, append):
-    write(product, name, text, append=append)
-    every = listed(product, commands(product))
-    assert any("hidden" in test for _, test in every - listed(product, commands(product)[:1]))
-    assert every == listed(product, commands(product, once=True))
+# Why: Each of these six once passed the short run and failed the full one.
+ESCAPES = {
+    "an ordinary test sees another value": (
+        "src/lib.rs", 'pub fn other() -> u8 { if cfg!(any(test, feature = "law-probe")) { 2 } else { 1 } }\n'),
+    "an example test": ("examples/show.rs", '#[cfg_attr(feature = "law-probe", test)]\n#[allow(dead_code)]\nfn hidden() { panic!() }\n'),
+    "an inline conditional test": ("src/lib.rs", 'mod inner { #[cfg_attr(feature = "law-probe", test)] fn hidden() { panic!() } }\n'),
+    "a nested module's test": ("tests/shared/mod.rs", '#[cfg(feature = "law-probe")]\n#[test] fn hidden() { panic!() }\n'),
+    "a macro's test": ("src/lib.rs", "macro_rules! gated { ($on:literal) => { #[cfg(feature = $on)] #[test] fn hidden() { panic!() } } }\n"),
+    "a library test that does not compile": ("src/lib.rs", '#[cfg(all(test, feature = "law-probe"))]\ncompile_error!("hidden");\n'),
+}
 
 
 @pytest.mark.parametrize("name,text", [
-    ("src/lib.rs", "#[test] fn reads() { assert!(!LAW_PROBE); }\n"),
-    ("src/lib.rs", '#[test] fn reads() { assert!(!cfg!(feature = "law-probe")); }\n'),
-    ("src/other.rs", '#[cfg(feature = "law-probe")]\nmod outside;\n'),
-    ("src/other.rs", '#![cfg(feature = "law-probe")]\n'),
-    ("src/other.rs", '#[cfg(not(feature = "law-probe"))]\npub fn ordinary_only() {}\n'),
-    ("tests/shared/mod.rs", 'pub fn on() -> bool { cfg!(feature = "law-probe") }\n'),
-    ("Cargo.toml", '[[test]]\nname = "ordinary"\n'),
-    ("Cargo.toml", '[[bin]]\nname = "tool"\npath = "src/tool.rs"\n'),
-])
-def test_a_use_the_reading_cannot_settle_repeats_the_whole_suite(product, name, text):
-    write(product, name, text, append=(product / UNIT / name).is_file())
-    assert commands(product, once=True) == commands(product)
+    *((f"{UNIT}/{name}", text) for name, text in ESCAPES.values()),
+    (f"{UNIT}/build.rs", 'fn main() { std::env::var("CARGO_FEATURE_LAW_PROBE").ok(); }\n'),
+    (f"{UNIT}/build.rs", 'fn main() { std::env::vars().filter(|(k, _)| k.starts_with("CARGO_FEATURE_")).count(); }\n'),
+    (f"{KERNEL}/Cargo.toml", '[dependencies]\nx = { path = "x", features = ["count_work"] }\n'),
+    ("app/Cargo.toml", '[dependencies]\nprobe = { path = "../crates/case-solving", features = ["law-probe"] }\n'),
+    ("app/src/lib.rs", "use kernel::count_work;\n"),
+], ids=[*ESCAPES, "a build script", "a build script that lists features", "a manifest", "a consumer's manifest", "a consumer's source"])
+def test_an_added_mention_repeats_both_suites(root, name, text):
+    assert feature_tests.reviewed(root, set())
+    write(root, name, text, append=(root / "product" / name).is_file())
+    assert not feature_tests.reviewed(root, set())
 
 
-def test_a_test_that_names_the_feature_in_any_spelling_runs_again(product):
-    write(product, "tests/reader.rs", "#[test] fn off() { assert!(!probe::LAW_PROBE); }\n")
-    assert commands(product, once=True)[1][-4:] == ["--test", "probe", "--test", "reader"]
+@pytest.mark.parametrize("name,old,new", [
+    (f"{UNIT}/src/lib.rs", '"law-probe"', '"law_probe"'),
+    (f"{KERNEL}/src/lib.rs", '#[cfg(any(test, feature = "count-work"))]\n', ""),
+    (f"{KERNEL}/src/lib.rs", "pub fn counted() {}", "pub fn other() {}\npub fn counted() {}"),
+], ids=["changed", "removed", "governs another item"])
+def test_a_changed_or_removed_mention_repeats_both_suites(root, name, old, new):
+    path = root / "product" / name
+    assert old in path.read_text()
+    path.write_text(path.read_text().replace(old, new, 1))
+    assert not feature_tests.reviewed(root, set())
 
 
-def test_only_the_two_suites_and_only_a_proposed_change_run_once(product):
-    assert feature_tests.RUN_ONCE == ("crates/case-solving", "crates/solver-kernel")
-    other = product / "crates/other"
-    (product / UNIT).rename(other)
-    [_, full] = commands(product, "crates/other", once=True)
-    assert full[-2:] == ["--all-features", "--all-targets"]
+def test_a_new_feature_and_an_updated_record_repeat_both_suites(root):
+    manifest = root / "product" / UNIT / "Cargo.toml"
+    manifest.write_text(manifest.read_text().replace("law-probe = []\n", "law-probe = []\nsecond = []\n"))
+    assert not feature_tests.reviewed(root, set())
+    record(root)
+    # Why: The change that updates the record is the one whose mentions nobody had reviewed yet.
+    assert feature_tests.reviewed(root, set()) and not feature_tests.reviewed(root, {feature_tests.REVIEWED})
 
 
-@pytest.mark.parametrize("unit,repeated", [("crates/case-solving", {"support_law_probe"}), ("crates/solver-kernel", set())])
-def test_the_two_suites_keep_every_gated_target(unit, repeated):
-    package = ROOT / "product" / unit
-    gated = {path.stem for path in package.glob("tests/*.rs") if "#![cfg(feature" in path.read_text()}
-    assert repeated <= gated
-    [default, *rest] = commands(ROOT / "product", unit, once=True)
-    assert "--all-features" not in default and "--test" not in default
-    whole = any("--all-targets" in command for command in rest)
-    assert whole or gated <= {value for command in rest for value in command}
+def test_a_fault_behind_a_reviewed_mention_is_left_to_the_nightly_run(root):
+    """The accepted limit: a test outside the named targets that fails only with the feature on, with no mention changed."""
+    write(root, f"{UNIT}/tests/ordinary.rs", '#[test] fn uses() { assert!(probe::helper()); }\n', append=True)
+    write(root, f"{UNIT}/src/lib.rs", 'pub fn helper() -> bool { !on() }\n#[cfg(feature = "law-probe")]\nfn on() -> bool {\n    false\n}\n'
+                                      '#[cfg(not(feature = "law-probe"))]\nfn on() -> bool {\n    false\n}\n', append=True)
+    record(root)
+    source = root / "product" / UNIT / "src/lib.rs"
+    source.write_text(source.read_text().replace("    false\n", "    true\n", 1))
+    assert feature_tests.reviewed(root, {f"product/{UNIT}/src/lib.rs"})
+    assert [cargo(root, command).returncode for command in commands(root / "product", once=True)] == [0, 0]
+    assert cargo(root, commands(root / "product")[-1]).returncode == 101
 
 
-def test_a_command_for_named_targets_owes_only_their_exclusions(tmp_path):
+def test_the_application_never_turns_a_test_feature_on(tmp_path):
+    feature_tests.require_unshipped(ROOT / "product")
+    product = tmp_path / "product"
+    for name, text in FILES.items():
+        write(tmp_path, name, text.replace("[workspace]\n", ""))
+    write(tmp_path, "Cargo.toml", '[workspace]\nmembers = ["app", "crates/*"]\nresolver = "2"\n')
+    write(tmp_path, "app/src/lib.rs", "")
+    consumer = ('[package]\nname = "swbpipe-app"\nversion = "0.0.0"\nedition = "2021"\n[features]\nsmoke = [{}]\n'
+                '[dependencies]\nprobe = {{ path = "../crates/case-solving" }}\nkernel = {{ path = "../crates/solver-kernel" }}\n{}')
+    for smoke, extra, message in (
+            ("", "", None), ("", '[dev-dependencies]\nprobe = { path = "../crates/case-solving", features = ["law-probe"] }\n', None),
+            ('"probe/law-probe"', "", "case-solving: the application enables the test feature law-probe"),
+            ('"kernel/count-work"', "", "solver-kernel: the application enables the test feature count-work")):
+        write(tmp_path, "app/Cargo.toml", consumer.format(smoke, extra))
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+        if message:
+            with pytest.raises(ValueError, match=message):
+                feature_tests.require_unshipped(product)
+        else:
+            feature_tests.require_unshipped(product)
+    write(tmp_path, "app/Cargo.toml", consumer.format("", "").replace('kernel = { path = "../crates/solver-kernel" }\n', ""))
+    subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
+    with pytest.raises(ValueError, match="solver-kernel: not found"):
+        feature_tests.require_unshipped(product)
+
+
+def test_only_the_two_suites_are_cut_and_their_targets_exist(root):
+    assert feature_tests.SUITES.keys() == {UNIT, KERNEL}
+    for unit, names in feature_tests.SUITES.items():
+        assert all((ROOT / "product" / unit / "tests" / f"{name}.rs").is_file() for name in names)
+    gated = {path.stem for path in (ROOT / "product" / UNIT).glob("tests/*.rs") if "#![cfg(feature" in path.read_text()}
+    assert gated <= set(feature_tests.SUITES[UNIT])
+    (root / "product" / UNIT).rename(root / "product/crates/other")
+    assert commands(root / "product", "crates/other", once=True)[-1][-2:] == ["--all-features", "--all-targets"]
+
+
+def test_a_command_for_named_targets_owes_only_their_exclusions():
     product = ROOT / "product"
-    package = "open_pipe_stress_product_physics"
-    argv = ["cargo", "test", "--locked", "-p", package]
+    argv = ["cargo", "test", "--locked", "-p", "open_pipe_stress_product_physics"]
     owed = inherited.admitted(argv, product)
     targets = {target for target, _ in owed}
     assert "src/lib.rs" in targets and "tests/rt_a3_nonlinear_k1_twins.rs" in targets
@@ -143,21 +185,23 @@ def test_a_command_for_named_targets_owes_only_their_exclusions(tmp_path):
 def hosted(monkeypatch, tmp_path):
     """The workspace command up to its first build, with what it chose to run."""
     chosen = {}
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    base = subprocess.check_output(["git", "rev-parse", "HEAD^1"], cwd=ROOT, text=True).strip()
+    head, base = subprocess.check_output(["git", "rev-parse", "HEAD", "HEAD^1"], cwd=ROOT, text=True).split()
     monkeypatch.setattr(crate_check.order, "detached", lambda root: frozenset())
     monkeypatch.setattr(crate_check.order, "check", lambda *args: None)
     monkeypatch.setattr(crate_check.rust_inputs, "sources", lambda *args, **options: None)
-    monkeypatch.setattr(workspace, "native_graph", lambda *args, **options: {"crates/case-solving": set()})
+    monkeypatch.setattr(workspace, "native_graph", lambda *args, **options: {UNIT: set()})
     monkeypatch.setattr(workspace, "stage_window", lambda *args: None)
     monkeypatch.setattr(workspace, "install_window", lambda *args: None)
     monkeypatch.setattr(workspace, "window_graph", lambda stage: {})
     monkeypatch.setattr(workspace, "check", lambda *args, **options: None)
-    monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan({"crates/case-solving"}, (), False, ()))
-    monkeypatch.setattr(crate_check.hash_corpus, "prepare", lambda *args: None)
+    monkeypatch.setattr(crate_check.change, "plan", lambda *args: selection.Plan({UNIT}, (), False, ()))
     monkeypatch.setattr(crate_check, "tests", lambda *args, once=False: chosen.update(once=once) or [])
-    monkeypatch.setattr(crate_check, "assignments", lambda *args: {"primary": [], "cases": [None]})
+    monkeypatch.setattr(crate_check, "assignments", lambda *args: {
+        "primary": [], "cases": [crate_check.Command("a", "cargo", (), True)]})
+    monkeypatch.setattr(crate_check.Command, "identity", lambda self: ())
     monkeypatch.setattr(crate_check.workspace_outputs, "expected", lambda *args: {"primary": "p", "cases": "c"})
+    monkeypatch.setattr(feature_tests, "reviewed", lambda root, changed: chosen["clean"])
+    monkeypatch.setattr(feature_tests, "require_unshipped", lambda product: chosen.update(proved=True))
 
     class Built(Exception):
         pass
@@ -168,29 +212,27 @@ def hosted(monkeypatch, tmp_path):
 
     monkeypatch.setattr(crate_check, "build_workspace", build)
 
-    def invoke(event, role):
+    def invoke(event, role, clean=True):
         chosen.clear()
+        chosen.update(clean=clean, proved=False)
         supplied = "" if event in ("schedule", "workflow_dispatch") else base
         for key, value in {"GITHUB_EVENT_NAME": event, "BASE_SHA": supplied, "GITHUB_OUTPUT": str(tmp_path / "out")}.items():
             monkeypatch.setenv(key, value)
         mode = ["--hosted", role] if role else ["--run"]
         monkeypatch.setattr(sys, "argv", ["crate_check.py", *mode, "--event", event, "--base", supplied, "--head", head])
-        monkeypatch.setattr(crate_check.Command, "identity", lambda self: ())
-        monkeypatch.setattr(crate_check, "assignments", lambda *args: {
-            "primary": [], "cases": [crate_check.Command("a", "cargo", (), True)]})
         with pytest.raises(Built):
             crate_check.main()
-        return chosen["once"], chosen["second"]
+        return chosen["once"], chosen["proved"], chosen["second"]
 
     return invoke
 
 
-def test_full_runs_repeat_both_suites_and_only_the_second_mac_leaves_the_build(hosted):
+def test_only_a_reviewed_pull_request_runs_once_and_only_the_second_mac_leaves_the_build(hosted):
     for event in ("pull_request", "merge_group", "push", "schedule", "workflow_dispatch"):
-        once = event in ("pull_request", "merge_group")
-        assert hosted(event, "primary") == (once, False)
-        assert hosted(event, "cases") == (once, True)
-        assert hosted(event, None) == (once, False)
+        short = event == "pull_request"
+        for role in ("primary", "cases", None):
+            assert hosted(event, role) == (short, short, role == "cases")
+            assert hosted(event, role, clean=False) == (False, short, role == "cases")
 
 
 @pytest.mark.parametrize("second", [False, True])
@@ -202,7 +244,3 @@ def test_the_second_mac_still_compiles_the_window(monkeypatch, tmp_path, second)
     (tmp_path / "build").mkdir()
     crate_check.build_workspace(tmp_path, {"app"}, {}, tmp_path, tmp_path, frozenset(), second=second)
     assert ran == (["node"] if second else ["cargo", "node"]) and len(inspected) == (not second)
-
-
-def test_the_reading_needs_no_named_list_of_tests():
-    assert not re.search(r"support_law|exact_operation", Path(feature_tests.__file__).read_text())

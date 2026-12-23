@@ -224,7 +224,7 @@ def main() -> int:
         changes_job = results.get("changes") if isinstance(results, dict) else None
         outputs = changes_job.get("outputs") if isinstance(changes_job, dict) else None
         if evidence := outputs.get("evidence") if isinstance(outputs, dict) else None:
-            if (not main_evidence.matched(evidence, os.environ)
+            if (not main_evidence.matched(ROOT, evidence, os.environ)
                     or not require_results(results, relied=tuple(main_evidence.MAC_JOBS))):
                 print("The earlier run does not stand in for this one. Rerun the whole workflow.", file=sys.stderr)
                 return 1

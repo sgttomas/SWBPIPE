@@ -54,16 +54,22 @@ def require(condition, reason):
         raise Unproved(reason)
 
 
-def merged(root: Path, head: str, before: str) -> tuple[str, str]:
-    """(pull request head, tree) of a merge that adds nothing to a head already containing the previous tip."""
+def added(root: Path, head: str, before: str) -> tuple[str, str]:
+    """(pull request head, tree) of a merge onto the previous tip that adds nothing to that head."""
     _, *parents = git(root, "rev-list", "--parents", "-n", "1", head).split()
     require(len(parents) == 2, "the pushed commit is not a two-parent merge")
     first, second = parents
     require(first == before, "the push did not add exactly one merge to the previous tip")
     tree, tested = (git(root, "rev-parse", "--verify", ref + "^{tree}").strip() for ref in (head, second))
     require(tree == tested, "the pushed tree differs from the tree of the pull request head")
+    return second, tree
+
+
+def merged(root: Path, head: str, before: str) -> tuple[str, str]:
+    """As `added`, for a head that already contains the previous tip."""
+    second, tree = added(root, head, before)
     # Why: Selection starts at the merge base. An equal tree on an older base selected a different change.
-    require(git(root, "merge-base", "--all", first, second).split() == [first],
+    require(git(root, "merge-base", "--all", before, second).split() == [before],
             "the pull request head does not contain the base it merged into")
     return second, tree
 
@@ -124,21 +130,31 @@ def find(root: Path, env, mode: str, read=lambda path: api("GET", path)) -> str:
     pull, tested, base = judged[0].groups()
     require(tested == second, "the run judged another head")
     require(base == before, "the run compared with a different base")
+    # Why: GitHub empties this list once a pull request closes. Where it names one, it must be the same.
+    require(all((p["number"], p["head"]["sha"]) == (int(pull), second) for p in run["pull_requests"]),
+            "the run names another pull request")
     request = read(f"/repos/{repository}/pulls/{pull}")
     require(request["number"] == int(pull) and request["head"]["sha"] == second and request["base"]["ref"] == "main"
-            and request["base"]["repo"]["full_name"] == repository, "the merged commit is not that pull request's head")
+            and request["base"]["repo"]["full_name"] == repository and request["head"]["repo"]["full_name"] == repository,
+            "the merged commit is not that pull request's head")
+    require(request["merged"] is True and request["merge_commit_sha"] == head, "the push is not that pull request's merge")
     evidence = f"{pull}:{number}:{attempt}:{before}:{second}:{head}:{tree}"
     require(EVIDENCE.fullmatch(evidence), "the run or the commits have no full identity")
     return evidence
 
 
-def matched(evidence, env):
-    """The parts of evidence recorded by this attempt for this push, or None."""
+def matched(root: Path, evidence, env) -> bool:
+    """Whether this attempt recorded the evidence for this push, and Git still shows the same commits and tree."""
     match = EVIDENCE.fullmatch(evidence) if isinstance(evidence, str) else None
-    if (not match or env.get("GITHUB_EVENT_NAME") != "push" or env.get("GITHUB_RUN_ATTEMPT") != "1"
-            or (match[4], match[6]) != (env.get("BASE_SHA"), env.get("HEAD_SHA"))):
-        return None
-    return match.groups()
+    if not match or env.get("GITHUB_EVENT_NAME") != "push" or env.get("GITHUB_RUN_ATTEMPT") != "1":
+        return False
+    base, tested, head, tree = match.groups()[3:]
+    if (base, head) != (env.get("BASE_SHA"), env.get("HEAD_SHA")):
+        return False
+    try:
+        return added(root, head, base) == (tested, tree)
+    except (Unproved, OSError, subprocess.CalledProcessError):
+        return False
 
 
 def statement(evidence, env):
@@ -149,7 +165,7 @@ def statement(evidence, env):
 
 
 def main() -> int:
-    values = {}
+    values = {"evidence": ""}
     try:
         evidence = find(ROOT, os.environ, os.environ["MODE"])
         pull, run, attempt = evidence.split(":")[:3]
@@ -157,9 +173,9 @@ def main() -> int:
         print(statement(evidence, os.environ))
     except Unproved as reason:
         print(f"Every job runs: {reason}.")
-    except (OSError, KeyError, TypeError, ValueError, AttributeError, subprocess.CalledProcessError) as error:
-        # Why: Unreadable evidence costs a full run. It must never fail or shorten this one.
-        print(f"Every job runs: the evidence could not be read ({type(error).__name__}: {str(error)[:200]}).")
+    except Exception as error:
+        # Why: Unreadable evidence costs a full run. No failure here may stop or shorten this one.
+        print(f"Every job runs: the evidence could not be read ({repr(error)[:200]}).")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
         stream.writelines(f"{key}={value}\n" for key, value in values.items())
     return 0

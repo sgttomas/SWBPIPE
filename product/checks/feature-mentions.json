@@ -1,0 +1,110 @@
+{
+  "product/crates/case-solving/Cargo.toml": [
+    "# The nonlinear support law gate's reviewer entry (`support_law_probe::with_alteration`): -> # a document solve with the gate's judged rows altered. No dev-dependency enables it; the",
+    "# guard test `support_law_probe_is_off_in_the_ordinary_test_build` asserts it is off there. -> support-law-probe = []",
+    "support-law-probe = [] -> [dev-dependencies]",
+    "open_pipe_stress_frame_kernel = { package = \"open_pipe_stress_nonlinear_integration\", path = \"../solver-kernel\", features = [\"exact-operation-count\"] } -> [lints.rust]"
+  ],
+  "product/crates/case-solving/src/lib.rs": [
+    "#[cfg(feature = \"support-law-probe\")] -> pub use support_law_gate::probe as support_law_probe;",
+    "pub use support_law_gate::probe as support_law_probe; -> /// Whether this build carries the support law gate's reviewer entry (`support-law-probe`).",
+    "/// Whether this build carries the support law gate's reviewer entry (`support-law-probe`). -> pub const SUPPORT_LAW_PROBE: bool = cfg!(feature = \"support-law-probe\");",
+    "pub const SUPPORT_LAW_PROBE: bool = cfg!(feature = \"support-law-probe\"); -> mod imposed_motion;"
+  ],
+  "product/crates/case-solving/src/o4_reference_tests.rs": [
+    "use open_pipe_stress_frame_kernel::structural::exact_boundary::exact_operation_count::RowPath; -> let mut gated = 0;"
+  ],
+  "product/crates/case-solving/src/source_recovery/j7_rf_census.rs": [
+    "/// counter (`exact-operation-count`, enabled by this crate's dev-dependency; -> /// thread-local, so everything runs on this thread): no `Work::mul` or",
+    "use open_pipe_stress_frame_kernel::structural::exact_boundary::exact_operation_count as count; -> count::reset();"
+  ],
+  "product/crates/case-solving/src/source_recovery/ra_gating_tests.rs": [
+    "//! (`Response::evaluate_functionals_long`). The row trace (`exact_operation_count:: -> //! take_row_paths`) records which rows took B1 and how many terms B2 skipped, so a",
+    "use open_pipe_stress_frame_kernel::structural::exact_boundary::exact_operation_count::{self as count, RowPath}; -> /// One gated evaluation."
+  ],
+  "product/crates/case-solving/src/support_law_gate.rs": [
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> pub(crate) type Alteration = Box<dyn Fn(&str, bool, &mut Vec<ResultItem>, &mut Vec<f64>)>;",
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> thread_local! {",
+    "/// docs of `support_law_probe`); never set in a product build. -> pub(crate) static ALTERATION: std::cell::RefCell<Option<Alteration>> = const { std::cell::RefCell::new(None) };",
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> #[derive(Debug, Clone, PartialEq)]",
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> thread_local! {",
+    "#[cfg_attr(not(any(test, feature = \"support-law-probe\")), allow(unused_mut))] -> let mut reactions: Cow<'_, [f64]> = Cow::Borrowed(formed.reactions);",
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> ALTERATION.with(|alteration| {",
+    "#[cfg(any(test, feature = \"support-law-probe\"))] -> RECORD.with(|r| {",
+    "/// A reviewer's entry to the gate on altered rows (feature `support-law-probe`; -> /// no dev-dependency enables it, and `support_law_probe_is_off_in_the_ordinary_test_build`",
+    "/// no dev-dependency enables it, and `support_law_probe_is_off_in_the_ordinary_test_build` -> /// asserts it is off there). [`with_alteration`] runs a document solve with",
+    "#[cfg(feature = \"support-law-probe\")] -> pub mod probe {"
+  ],
+  "product/crates/case-solving/tests/member_row_hints.rs": [
+    "exact_operation_count::{take_row_paths, RowPath}, -> functionals::{"
+  ],
+  "product/crates/case-solving/tests/support_law_gate.rs": [
+    "use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, PreviewSolverMode, MODEL_SCHEMA_VERSION, SUPPORT_LAW_PROBE}; -> use serde_json::{json, Value};",
+    "/// The reviewer entry `support_law_probe` is opt-in: no dev-dependency enables it, -> /// so the ordinary test build has no way to alter what the gate reads. A probe run",
+    "/// (`--features support-law-probe`) does not run this test. -> #[cfg(not(feature = \"support-law-probe\"))]",
+    "#[cfg(not(feature = \"support-law-probe\"))] -> #[test]",
+    "fn support_law_probe_is_off_in_the_ordinary_test_build() { -> assert!(!SUPPORT_LAW_PROBE, \"product_physics was compiled with the support law probe in an ordinary test build\");",
+    "assert!(!SUPPORT_LAW_PROBE, \"product_physics was compiled with the support law probe in an ordinary test build\"); -> }"
+  ],
+  "product/crates/case-solving/tests/support_law_probe.rs": [
+    "//! `--features support-law-probe` (no dev-dependency enables it): -> //!",
+    "//! cargo test --manifest-path core/product_physics/Cargo.toml --features support-law-probe --test support_law_probe -> //! ```",
+    "//! `support_law_probe::with_alteration(alter, || solve)` runs a document solve with -> //! `alter(case_id, held_solve, rows, reactions)` applied, in every case, to the",
+    "//! `support_law_probe::recorded(solve)` does the same unaltered. The published rows -> //! are the product's own; a case the gate refuses publishes nothing.",
+    "#![cfg(feature = \"support-law-probe\")] -> use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode};",
+    "use open_pipe_stress_product_physics::{run_linear_static_preview_value_with_mode, support_law_probe, PreviewSolverMode}; -> use serde_json::{json, Value};",
+    "use support_law_probe::ResultItem; -> /// Publishes `value` as the support's force in every row that states it: its final",
+    "let p = \"support_law_probe_example_invented\"; -> json!({\"model\": {\"schema_version\": \"0.9.0\", \"document_kind\": \"openpipestress.product_preview.model\",",
+    "let (altered, calls) = support_law_probe::with_alteration( -> |_case, _held, rows, reactions| {",
+    "assert_eq!(calls[0].laws[0], support_law_probe::Law::ReleasedCarriesForce, \"{calls:?}\"); -> assert!(!calls[0].laws.contains(&support_law_probe::Law::ForceRowsDisagree), \"{calls:?}\");",
+    "assert!(!calls[0].laws.contains(&support_law_probe::Law::ForceRowsDisagree), \"{calls:?}\"); -> }",
+    "let (altered, calls) = support_law_probe::with_alteration( -> |_case, _held, rows, _reactions| {",
+    "assert_eq!(calls[0].laws[0], support_law_probe::Law::ForceRowsDisagree, \"{calls:?}\"); -> }",
+    "let (right, calls) = support_law_probe::recorded(solve); -> assert_eq!(right[\"status\"][\"mechanics\"], \"MECHANICS_SOLVED\");",
+    "let (envelope, calls) = support_law_probe::with_alteration( -> |_case, _held, rows, reactions| {"
+  ],
+  "product/crates/solver-kernel/Cargo.toml": [
+    "exact-operation-count = [] -> [package.metadata.swbpipe]"
+  ],
+  "product/crates/solver-kernel/src/structural.rs": [
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_boundary::exact_operation_count::two_sum_step();",
+    "exact_boundary::exact_operation_count::two_sum_step(); -> if !sum.is_finite() || !z.is_finite() || !low.is_finite() {",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_boundary::exact_operation_count::two_product();",
+    "exact_boundary::exact_operation_count::two_product(); -> let lo = exact_radix(lo, ea + eb + exponent)?;",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_boundary::exact_operation_count::radix_iteration();",
+    "exact_boundary::exact_operation_count::radix_iteration(); -> let step = exponent.clamp(-512, 512);"
+  ],
+  "product/crates/solver-kernel/src/structural/exact_boundary.rs": [
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> pub mod exact_operation_count;",
+    "pub mod exact_operation_count; -> #[derive(Debug, Clone, Copy, PartialEq, Eq)]",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> let probe = exact_operation_count::Probe::start(self.used);",
+    "let probe = exact_operation_count::Probe::start(self.used); -> #[cfg(test)]",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> probe.finish_add(self.used);",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> let probe = exact_operation_count::Probe::start(self.used);",
+    "let probe = exact_operation_count::Probe::start(self.used); -> #[cfg(test)]",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> probe.finish_mul(self.used);",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> let pair = exact_operation_count::Probe::start(self.used);",
+    "let pair = exact_operation_count::Probe::start(self.used); -> self.charge(PAIR_CHARGE)?;",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> pair.finish_pair(self.used);"
+  ],
+  "product/crates/solver-kernel/src/structural/exact_boundary/exact_operation_count.rs": [
+    "//! `exact-operation-count` feature, which only test builds enable; the product -> //! build has none of it. The state is thread-local, so concurrently running"
+  ],
+  "product/crates/solver-kernel/src/structural/exact_boundary/functionals.rs": [
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_operation_count::begin_evaluation();",
+    "exact_operation_count::begin_evaluation(); -> let mut values = Vec::with_capacity(ds.len());",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_operation_count::row(exact_operation_count::RowPath::Negated);",
+    "exact_operation_count::row(exact_operation_count::RowPath::Negated); -> values.push(q);",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> exact_operation_count::row(exact_operation_count::RowPath::Long { b2_skipped: ra.skipped() });",
+    "exact_operation_count::row(exact_operation_count::RowPath::Long { b2_skipped: ra.skipped() }); -> values.push(q);",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> pub fn evaluate_functionals_long<'r, 'p>(",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> pub fn ratios(&self) -> &[Ratio] {",
+    "#[cfg(any(test, feature = \"exact-operation-count\"))] -> pub(super) fn skipped(&self) -> u32 {"
+  ],
+  "product/crates/solver-kernel/src/structural/exact_boundary/functionals/shortcut_tests.rs": [
+    "use super::super::exact_operation_count::{take_row_paths, RowPath}; -> use super::*;"
+  ],
+  "product/crates/solver-kernel/src/structural/exact_boundary/metered_tests.rs": [
+    "use super::exact_operation_count as count; -> use super::functionals::{"
+  ]
+}

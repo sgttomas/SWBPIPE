@@ -21,12 +21,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from product.checks import change, changeset, feature_tests, hash_corpus, order, rust_inputs, structure, verdict, workspace
+from product.checks import change, changeset, feature_tests, hash_corpus, order, rust_inputs, selection, structure, verdict, workspace
 from tools.software_workflow import workspace_outputs
-
-
-# Why: A push to main and the full runs repeat both feature sets. Only a proposed change runs the costly suites once.
-CANDIDATES = ("pull_request", "merge_group")
 
 
 def builds(window: list[str]) -> list[list[str]]:
@@ -40,7 +36,7 @@ def tests(product: Path, native, window, selected: set[str], *, once=False):
     for path in sorted(selected):
         if path in native:
             commands = workspace.cargo_tests(product, path, all_features=True)
-            for cargo in feature_tests.once(product, path, commands) if once else commands:
+            for cargo in feature_tests.once(path, commands) if once else commands:
                 yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
@@ -158,9 +154,14 @@ def main() -> int:
         parts, _ = structure.read(ROOT)
         planned = {part.path for part in parts.values() if part.planned}
 
+        # Why: A merge group, a push to main and the full runs repeat both feature sets.
+        once = args.event == "pull_request"
+        if once:
+            feature_tests.require_unshipped(product)
+            _, changed = selection.candidate(ROOT, args.event, args.base, args.head)
+            once = feature_tests.reviewed(ROOT, changed)
         commands = [Command(path, kind, tuple(cmd), path in planned)
-                    for path, kind, cmd in tests(product, native, window, selected.units,
-                                                 once=args.event in CANDIDATES)]
+                    for path, kind, cmd in tests(product, native, window, selected.units, once=once)]
         if args.hosted:
             groups = assignments(commands, selected.units)
             base, head = changeset.revisions(ROOT, args.event, args.base, args.head)

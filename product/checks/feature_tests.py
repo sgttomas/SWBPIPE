@@ -1,92 +1,77 @@
-"""Find the tests of a package that only a build with its test features can hold or alter."""
+"""Run two costly suites once in a pull request, and repeat named test targets with their test features on.
+
+A fault that shows only with a test feature on, in any other test, is found by the nightly run. Any change to
+where a feature is mentioned brings back the whole second pass. Print the current mentions for review with
+`python3 -B -m product.checks.feature_tests`.
+"""
+import json
 from pathlib import Path
 import re
+import subprocess
 import tomllib
 
-from . import hygiene
-
-# Why: These two suites cost far more than the rest to repeat, and their features only instrument the code for tests.
-RUN_ONCE = ("crates/case-solving", "crates/solver-kernel")
-
-_BOTH = re.compile(r'any\(test,feature="[^"]+"\)')
-_TEST = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]")
-
-
-def _plain(text: str) -> str:
-    return text.lower().replace("-", "_")
+# Why: These targets test the code the features add. The product never turns either feature on.
+SUITES = {
+    "crates/case-solving": ("support_law_gate", "support_law_probe"),
+    "crates/solver-kernel": (),
+}
+REVIEWED = "product/checks/feature-mentions.json"
 
 
-def _governed(attribute):
-    item = attribute.next_named_sibling
-    while item and item.type in {"attribute_item", "line_comment", "block_comment"}:
-        item = item.next_named_sibling
-    return item
+def _features(product: Path) -> set[str]:
+    manifests = (tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")) for unit in SUITES)
+    return {name for manifest in manifests for name in manifest.get("features", {}) if name != "default"}
 
 
-def _exports_only(sources: list[Path], names: set[str]) -> bool:
-    # Why: Unit tests compile what sits under any(test, feature) in both builds. Any other use must serve integration tests.
-    entries, used = [], []
-    for file in sources:
-        data = file.read_bytes()
-        if not any(name in _plain(data.decode("utf-8")) for name in names):
+def mentions(root: Path) -> dict[str, list[str]]:
+    """Each line of Rust or Cargo source that mentions a feature of the suites, with the line it governs."""
+    names = "|".join(re.escape(name).replace(r"\-", "[-_]") for name in sorted(_features(root / "product")))
+    anywhere, inside = re.compile(names, re.I), re.compile(rf"{names}|\bfeature\s*=|CARGO_FEATURE", re.I)
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/*.rs", "product/*.toml"], cwd=root)
+    found = {}
+    for path in sorted(tracked.decode().split("\0")[:-1]):
+        if not (root / path).is_file():
             continue
-        for node in hygiene._walk(hygiene.parse_source(str(file), data).root_node):
-            if node.type == "identifier" and _plain(node.text.decode()) in names:
-                used.append((file, node.start_byte))
-            if node.type not in {"attribute_item", "inner_attribute_item", "macro_invocation"}:
-                continue
-            condition = _BOTH.sub("", re.sub(r"\s", "", node.text.decode()))
-            if "feature=" not in condition:
-                continue
-            if node.type == "macro_invocation":
-                item = node.parent
-                named = item.child_by_field_name("name") if item and item.type == "const_item" else None
-                if not re.fullmatch(r'cfg!\(feature="[^"]+"\)', condition) or not named or _plain(named.text.decode()) not in names:
-                    return False
-            else:
-                item = _governed(node) if node.type == "attribute_item" else None
-                module = item is not None and item.type == "mod_item" and item.child_by_field_name("body")
-                if (not re.fullmatch(r'#\[cfg\(feature="[^"]+"\)\]', condition) or item is None
-                        or not (item.type == "use_declaration" or module) or _TEST.search(item.text.decode())):
-                    return False
-            entries.append((file, item.start_byte, item.end_byte))
-    return not entries or all(any(file == own and start <= at < end for own, start, end in entries) for file, at in used)
+        lines = [line.strip() for line in (root / path).read_text(encoding="utf-8").splitlines() if line.strip()]
+        pattern = inside if any(path.startswith(f"product/{unit}/") for unit in SUITES) else anywhere
+        if places := [" -> ".join(lines[i:i + 2]) for i, line in enumerate(lines) if pattern.search(line)]:
+            found[path] = places
+    return found
 
 
-def targets(package: Path, manifest: dict) -> list[str] | None:
-    """Integration tests to repeat with every feature on, or None if the whole suite must repeat.
-
-    A target that names a feature, in any spelling, is repeated. The other tests are the same source in both
-    builds. None covers a layout or a use of a feature that this reading cannot settle.
-    """
-    names = {_plain(name) for name in manifest.get("features", {}) if name != "default"}
-    if any(manifest.get(kind) for kind in ("bin", "example", "test", "bench")):
-        return None
-    files = [f for f in sorted(package.rglob("*.rs")) if "target" not in f.relative_to(package).parts[:1]]
-    repeated, sources = [], []
-    for file in files:
-        area, *rest = file.relative_to(package).parts
-        if area == "src":
-            sources.append(file)
-            continue
-        text = file.read_text(encoding="utf-8")
-        if area != "tests":
-            # Why: The ordinary run builds examples and benches without running any test they hold.
-            if _TEST.search(text):
-                return None
-        elif any(name in _plain(text) for name in names):
-            if len(rest) != 1:
-                return None
-            repeated.append(file.stem)
-    return repeated if _exports_only(sources, names) else None
+def reviewed(root: Path, changed: set[str]) -> bool:
+    """Whether every mention is as last reviewed, by a record this change leaves alone."""
+    if REVIEWED in changed or json.loads((root / REVIEWED).read_bytes()) != mentions(root):
+        print(f"The feature mentions or {REVIEWED} changed. Both suites repeat in full.", flush=True)
+        return False
+    return True
 
 
-def once(product: Path, unit: str, commands: list[list[str]]) -> list[list[str]]:
-    """The unit's commands, with a RUN_ONCE suite repeating only the tests its features can add or alter."""
+def require_unshipped(product: Path) -> None:
+    """The default build must be the one the application ships, whatever features of its own are on."""
+    tree = subprocess.check_output(["cargo", "tree", "--locked", "--target", "all", "-p", "swbpipe-app", "--all-features",
+                                    "-e", "normal,build", "--prefix", "none", "-f", "{lib}|{f}"], cwd=product, text=True)
+    enabled = {}
+    for line in tree.splitlines():
+        name, _, on = line.removesuffix(" (*)").partition("|")
+        enabled.setdefault(name, set()).update(on.split(","))
+    for unit in SUITES:
+        manifest = tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8"))
+        library = manifest.get("lib", {}).get("name", manifest["package"]["name"].replace("-", "_"))
+        if library not in enabled:
+            raise ValueError(f"{unit}: not found in the application's build")
+        if on := enabled[library] & _features(product):
+            raise ValueError(f"{unit}: the application enables the test feature {', '.join(sorted(on))}")
+
+
+def once(unit: str, commands: list[list[str]]) -> list[list[str]]:
+    """The unit's commands, with a suite's second pass cut to its named targets."""
     *others, last = commands
-    if unit not in RUN_ONCE or last[-2:] != ["--all-features", "--all-targets"]:
+    if unit not in SUITES or last[-2:] != ["--all-features", "--all-targets"]:
         return commands
-    repeated = targets(product / unit, tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")))
-    if repeated is None:
-        return commands
-    return [*others, *([[*last[:-1], *(arg for name in repeated for arg in ("--test", name))]] if repeated else [])]
+    named = [arg for name in SUITES[unit] for arg in ("--test", name)]
+    return [*others, *([[*last[:-1], *named]] if named else [])]
+
+
+if __name__ == "__main__":
+    print(json.dumps(mentions(Path(__file__).resolve().parents[2]), indent=2, ensure_ascii=False))

@@ -381,7 +381,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
-          fetch-depth: 1
+          # A push that relies on an earlier run is compared again with both parents of its merge.
+          fetch-depth: 2
           sparse-checkout: tools/software_workflow
       # Warrant: CON-04: Reject missing, failed or skipped jobs required by the selected route.
       - name: Require every job of the route to have run and passed

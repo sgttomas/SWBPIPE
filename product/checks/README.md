@@ -335,11 +335,25 @@ The primary Mac builds every unit and checks compiler inputs for both.
 The second compiles the window and runs its tests. Nightly and manual full
 runs use both Macs.
 
-A pull request or merge group runs the case-solving and solver-kernel suites
-once, in the default build. It then repeats, with their test features on, only
-the test targets that name a feature. `feature_tests.py` reads these from the
-source. A layout or a use of a feature that it cannot settle repeats the whole
-suite. Pushes to `main` and full runs repeat both suites in full.
+A pull request runs the whole case-solving and solver-kernel suites once, in
+the default build. It then repeats, with their test features on, only the
+targets named in `feature_tests.py`. The application ships the default build.
+The check asks Cargo and fails if the application turns a test feature on.
+
+This gives something up. A fault that shows only with a test feature on, in a
+test outside those targets, is found by the nightly run and not in the pull
+request. Merge groups, pushes to `main` and full runs repeat both suites.
+
+`feature-mentions.json` records every line that mentions a test feature in the
+two suites and their consumers, with the line after it. A pull request that
+adds, removes or changes one, or changes the record, repeats both suites in
+full. Until the record matches again, so does every later one. To update it,
+review each new mention. Add the target to `feature_tests.py` if it tests what
+the feature adds. Then write the record again.
+
+```sh
+python3 -B -m product.checks.feature_tests > product/checks/feature-mentions.json
+```
 
 The planner and workers must agree on the event, comparison base, target,
 head, run, attempt and complete assignment. Each Mac reports its part only
@@ -364,9 +378,12 @@ requires all of the following from `main_evidence.py`.
   check compares their start times.
 - The run judged that pull request, that head and that first parent. The
   checkout step of the `harness` job records all three in its name.
+- That pull request comes from this repository and was merged by the pushed
+  commit. Where the run itself names a pull request, it is the same one.
 
 Any doubt runs every job, and the route job's log gives the reason. The Linux
-jobs always run. `harness` prints a notice naming the run it relied on, and the
+jobs always run. `harness` compares the recorded commits and tree with Git
+again and prints a notice naming the run it relied on, and the
 Mac jobs show as skipped. A green `main` with that notice is no evidence that
 they ran on that commit. Rerun the whole workflow to run everything there. The
 nightly never skips.

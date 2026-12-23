@@ -68,6 +68,7 @@ MAC_JOB_NAMES = frozenset({
     "Product workspace", "Case solving and window tests", "External readers, generators and check regressions",
     "Declared readers (${{ matrix.part }})", "Native build and window assets",
     "Numerical change and independent references (${{ matrix.part }})"})
+LINUX_JOB_NAMES = frozenset({"Route and document checks", "Safety scans and Python syntax", "Workspace selection", "harness"})
 
 
 
@@ -357,7 +358,11 @@ def relied_on(attempt, jobs):
     """The step naming the earlier run in place of which this push skipped its Mac jobs, or None."""
     if attempt.get("name") != WATCHED["governance-harness.yml"] or attempt.get("event") != "push":
         return None
-    named = [step["name"] for job in jobs if isinstance(job, dict) and job.get("name") == "Route and document checks"
+    # Why: A Mac job that ran, whatever its result, contradicts the step.
+    others = [(job.get("name"), job.get("conclusion")) for job in jobs if job.get("name") not in LINUX_JOB_NAMES]
+    if sorted(others, key=str) != sorted(((name, "skipped") for name in MAC_JOB_NAMES), key=str):
+        return None
+    named = [step["name"] for job in jobs if job.get("name") == "Route and document checks"
              for step in job.get("steps") or [] if isinstance(step, dict) and step.get("conclusion") == "success"
              and isinstance(step.get("name"), str) and RELIED.fullmatch(step["name"])]
     return named[0] if len(named) == 1 else None
