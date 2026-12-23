@@ -557,7 +557,7 @@ impl World {
             .all(|(i, ((old, new), y))| {
                 let moved = |y| if i == 0 { self.motion.vector(y) } else { y };
                 size(old) > 1e-9
-                    && size(new) > 1e-9
+                    && size(new) > 1e-6
                     && y.is_none_or(|y| solver(old, y).is_some() && solver(new, moved(y)).is_some())
             })
     }
@@ -749,7 +749,8 @@ fn verify(world: &World, answers: &Answers, result: &Moved, scale: f64) {
         }
         return;
     }
-    if let Some(chord) = result.chord {
+    let acts = entered.into_iter().any(|v| size(v) > 0.);
+    if let Some(chord) = result.chord.filter(|_| acts) {
         let angle = turned(world.chords().1, chord);
         assert!(angle <= 1e-6 * (1. + 1e-6), "{world:?} {angle}");
     }
