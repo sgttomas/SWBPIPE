@@ -2,6 +2,7 @@ id: DEL-11-02
 name: Key, provider connection and harness limits
 code_paths:
   - product/crates/assistant-host/**
+  - product/crates/assistant-tools/**
   - product/app/**
   - product/checks/real-window/steps/DEL-11-02/**
 needs:
