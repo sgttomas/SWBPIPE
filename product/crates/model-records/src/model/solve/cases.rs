@@ -190,7 +190,7 @@ pub(super) fn unusable(row: &Record, projection: Projection) -> String {
     let reason = match (row.kind.as_str(), projection) {
         ("pressure_load", _) => {
             "Pressure is read from pressure regions, not from pressure loads. \
-             Make sure a pressure region holds this pressure before removing the load."
+             Make sure a pressure region holds this pressure before deleting the load."
         }
         (_, Projection::Static) => "The solver has no input for this kind of load.",
         (_, Projection::WeightPlan) => "The self-weight plan has no input for this kind of load.",

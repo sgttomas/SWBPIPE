@@ -12,7 +12,8 @@
         "temperature_load",
         "weight_load",
         "wind_load",
-        "seismic_load"
+        "seismic_load",
+        "pressure_load"
       ]
     }
   },

@@ -130,12 +130,14 @@ function PrimitiveEditor({row,...props}:EntryProps & {row:TableRow}) {
     })}>
       <Input name="magnitude" label="New magnitude" units={primitiveUnitField(row,field)} required/>
     </Commit>}
-    {row.kind!=="pressure_load" && <Commit label="Delete load" build={data=>({
+    <Commit label="Delete load" build={data=>({
       operation:"delete_primitive_load",arguments:{target:row.id,record:row.kind,...(cases.length ? {case:text(data,"case")} : {})}
     })}>
       {cases.length>0 && <Input name="case" label="From case" options={cases} required/>}
+      {row.kind==="pressure_load" && <p>Pressure is read from pressure regions, not from pressure loads.
+        Make sure a pressure region holds this pressure before deleting the load.</p>}
       <small>Remove {row.id}. A remaining reference prevents deletion.</small>
-    </Commit>}
+    </Commit>
   </>;
 }
 

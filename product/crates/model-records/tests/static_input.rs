@@ -262,7 +262,7 @@ fn unresolved_pressure_inputs_are_never_projected_as_a_dry_point_case() {
         input(direct).unwrap_err(),
         "This model cannot be solved while it holds pressure load pressure. \
          Pressure is read from pressure regions, not from pressure loads. \
-         Make sure a pressure region holds this pressure before removing the load."
+         Make sure a pressure region holds this pressure before deleting the load."
     );
     let mut assigned = draft.clone();
     assigned.records.push(row("condition", "operating"));
@@ -319,7 +319,7 @@ fn a_load_without_solver_input_is_named_the_same_wherever_it_is_stored() {
                 let ends = |solver: &str| {
                     if kind == "pressure_load" {
                         "Pressure is read from pressure regions, not from pressure loads. \
-                         Make sure a pressure region holds this pressure before removing the load."
+                         Make sure a pressure region holds this pressure before deleting the load."
                             .to_string()
                     } else {
                         format!("The {solver} has no input for this kind of load.")

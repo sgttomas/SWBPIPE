@@ -79,6 +79,28 @@ test("a refusal never turns the proposed magnitude into a stored reading",async(
   assert.deepEqual(sent[1].changes[0].arguments,{target:"L",case:"C",record:"point_load"});
 });
 
+test("a stored pressure load says where its pressure belongs before it can be deleted",async()=>{
+  const load=row("pressure_load","P",{pressure:cell({value:2,unit:"bar"})});
+  const {sent,publish}=trial([load,row("point_load","L"),row("case","C",{loads:cell(["P"])})]);
+  const note=/Make sure a pressure region holds this pressure before deleting the load\./;
+  enter("Load task","Edit load");
+  enter("Existing load","L");
+  assert.ok(!screen.queryByText(note));
+  enter("Existing load","P");
+  assert.match(screen.getByText(note).textContent!,/Pressure is read from pressure regions, not from pressure loads\./);
+  await submit("Delete load");
+  assert.equal(sent.length,0);
+  enter("From case","C");
+  await submit("Delete load");
+  assert.equal(sent[0].changes[0].operation,"delete_primitive_load");
+  assert.deepEqual(sent[0].changes[0].arguments,{target:"P",case:"C",record:"pressure_load"});
+  publish([load,row("case","C",{loads:cell([])})]);
+  enter("Load task","Edit load");
+  enter("Existing load","P");
+  await submit("Delete load");
+  assert.deepEqual(sent[1].changes[0].arguments,{target:"P",record:"pressure_load"});
+});
+
 test("a factor-free envelope names only the explicitly checked operands",async()=>{
   const {sent}=trial([row("case","A"),row("case","B"),row("case","C")]);
   enter("Load task","New envelope");

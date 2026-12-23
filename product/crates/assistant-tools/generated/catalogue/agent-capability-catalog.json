@@ -7073,6 +7073,7 @@
                   "imposed_motion",
                   "occasional_load",
                   "point_load",
+                  "pressure_load",
                   "seismic_load",
                   "temperature_load",
                   "weight_load",

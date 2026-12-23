@@ -205,7 +205,9 @@ example through both writers and both history callers.
 `record` selects the action kind. `update_load` and `delete_primitive_load`
 use the same names. For compatibility, omitting `record` on these three
 calls selects `point_load`, including when `update_load` contains a
-`remove` list. An explicit null is invalid. No kind selection supplies
+`remove` list. An explicit null is invalid. A file can also hold a
+`pressure_load`, which stops a solve. Only `delete_primitive_load`
+accepts it. Enter pressure with `create_pressure_region`. No kind selection supplies
 missing engineering values.
 
 - A point or occasional action names one node or one station on a member.
