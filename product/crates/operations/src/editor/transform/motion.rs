@@ -10,7 +10,7 @@ use serde_json::Value;
 
 type Point = [f64; 3];
 
-// Allow the same roundoff when recognizing a signed direction after a turn or reflection.
+// Why: A half-turn can leave a small transverse component on a reversed axis.
 const AXIS_ROUNDOFF: f64 = 64. * f64::EPSILON;
 
 fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f64, String> {
@@ -403,8 +403,7 @@ impl<'a> Motion<'a> {
         let [Some(x), Some(y), Some(z)] =
             ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
         else {
-            // Why: Changing up leaves entered loads untouched. Without local y, only
-            // a purely axial force on the same line has a known direction in both frames.
+            // Why: Up can change after entry. Only the chord fixes a direction without local y.
             if force[1] == 0. && force[2] == 0. {
                 if let Some(sign) = self.axial_sign(chord) {
                     return Ok([sign * force[0], 0., 0.]);

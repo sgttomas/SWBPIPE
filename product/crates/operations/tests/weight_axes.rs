@@ -247,8 +247,7 @@ fn transverse_weights_need_a_frame_even_when_a_turn_preserves_up() {
         let original = Model::from_records(data).unwrap();
         refused(&original, rotate([1, 0, 0]), id);
         refused(&original, mirror([0, 1, 1]), "local");
-        // Why: With the chord along X, local Z can point along model Z or model Y.
-        // Only the first of those forces would survive a turn about model Z unchanged.
+        // Why: On a pipe along X, local Z could point along model Y and turn with the pipe.
         refused(&original, rotate([0, 0, 1]), id);
         refused(&original, mirror([0, 1, 0]), id);
         for actor in AUTHORS {
