@@ -2,6 +2,9 @@
 
 `record` hashes a finished build into a file beside its target directory. Python announces every
 program start through one audit event, so the check below covers each caller without its help.
+
+It stops historical replay from answering in the product's place. Remove it together
+with that replay.
 """
 from functools import lru_cache
 import json
@@ -122,7 +125,7 @@ def _compiler(args, folder):
 
 
 def _start(program, args, folder):
-    """Check one start, or refuse a command that could start something this check never sees."""
+    # Why: Some commands could start another program where this check never sees it.
     args = [os.fsdecode(a) for a in ([args] if isinstance(args, (str, bytes, os.PathLike)) else args)]
     program, folder = os.fsdecode(program), Path(os.fsdecode(folder or "."))
     name = os.path.basename(program)

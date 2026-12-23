@@ -74,6 +74,12 @@ host starts the desktop program and the typed worker again for each
 solve, so `worker.Host` checks both before each request. The product
 runner starts nothing, and the application only starts itself.
 
+This check stops the historical solver from answering in the product's
+place. It is needed only while each build also carries historical replay.
+`DEL-03-02` OUT-005 removes that replay with departure D-4. Remove
+`programs.py`, its tests and its callers in the same change. The base and
+head builds compared after that already have separate folders and sources.
+
 The second covers the reply. Read every reply taken as the product's
 through `product_source.ProductBuild`. It requires the product's own
 release folder and checks the producer named on each solved or refused

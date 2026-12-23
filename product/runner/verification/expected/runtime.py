@@ -9,8 +9,6 @@ from pathlib import Path
 from product.reference.archive import encode
 from product.reference.carriage.manifests import BASE
 
-# Why: Importing it also makes each process that reads a build check the programs it starts.
-from .. import programs  # noqa: F401
 from .population import require
 
 HERE = Path(__file__).resolve().parent
