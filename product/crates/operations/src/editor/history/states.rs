@@ -3,7 +3,7 @@ use super::Document;
 use crate::editor::{Editor, Model, Record};
 use open_pipe_stress_canonical_json::model::{Datum, Draft, Field};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 // Why: One thirty-second of the 8 GiB that PRD/REQ-033 allows for the whole product.
@@ -17,14 +17,26 @@ pub(super) struct State<D> {
     project: Arc<Record>,
     records: Vec<Arc<Record>>,
     other: Arc<D>,
+}
+
+struct Kept<D> {
+    state: Arc<State<D>>,
     charge: usize,
-    copied: bool,
+}
+
+impl<D> Clone for Kept<D> {
+    fn clone(&self) -> Self {
+        Self {
+            state: Arc::clone(&self.state),
+            charge: self.charge,
+        }
+    }
 }
 
 #[derive(Clone)]
 pub(super) struct States<D> {
     opening: Arc<State<D>>,
-    after: BTreeMap<usize, Arc<State<D>>>,
+    after: BTreeMap<usize, Kept<D>>,
     ceiling: usize,
 }
 
@@ -36,8 +48,6 @@ impl<D: Document> States<D> {
             project: Arc::new(data.project.clone()),
             records: data.records.iter().cloned().map(Arc::new).collect(),
             other: Arc::new(editor.other.clone()),
-            charge: 0,
-            copied: false,
         };
         Self {
             opening: Arc::new(opening),
@@ -52,41 +62,46 @@ impl<D: Document> States<D> {
     }
 
     pub(super) fn before(&self, step: usize) -> Option<(usize, &State<D>)> {
-        let (step, state) = self.after.range(..step).next_back()?;
-        Some((*step, state))
+        let (step, kept) = self.after.range(..step).next_back()?;
+        Some((*step, &kept.state))
     }
 
     pub(super) fn add(&mut self, step: usize, editor: &Editor<'_, D>, copied: bool) {
         // Why: With nothing kept, the state before this step is unknown, and only the opening is left to share with.
         let copied = copied || self.after.is_empty();
-        let last = self.after.range(..step).next_back();
-        let last = last.map_or(&self.opening, |(_, state)| state);
+        let last = self.before(step).map_or(&*self.opening, |(_, state)| state);
         let state = last.next(&editor.model, &editor.other, copied);
-        self.after.insert(step, Arc::new(state));
+        let charge = state.charge(last);
+        let state = Arc::new(state);
+        self.after.insert(step, Kept { state, charge });
         while self.charge() > self.ceiling || self.copies() > COPIES {
             self.after.pop_first();
+            // Why: The next state still holds the records it shared with the one that went.
+            if let Some(mut first) = self.after.first_entry() {
+                let charge = first.get().state.charge(&self.opening);
+                first.get_mut().charge = charge;
+            }
         }
     }
 
     fn charge(&self) -> usize {
-        self.after.values().map(|state| state.charge).sum()
+        self.after.values().map(|kept| kept.charge).sum()
     }
 
+    // Why: States share a copy only with their neighbours, so each change of copy is one more in memory.
     fn copies(&self) -> usize {
-        self.after.values().filter(|state| state.copied).count()
+        let others = self.after.values().map(|kept| &kept.state.other);
+        let before = std::iter::once(&self.opening.other).chain(others.clone());
+        before.zip(others).filter(|(a, b)| !Arc::ptr_eq(a, b)).count()
     }
 }
 
 impl<D: Document> State<D> {
     fn next(&self, model: &Model, other: &D, copied: bool) -> Self {
         let data = model.records();
-        let mut charge = data.records.len() * size_of::<Arc<Record>>();
-        let mut share = |old: Option<&Arc<Record>>, row: &Record| match old {
+        let share = |old: Option<&Arc<Record>>, row: &Record| match old {
             Some(old) if same(old, row) => Arc::clone(old),
-            _ => {
-                charge += weight(row);
-                Arc::new(row.clone())
-            }
+            _ => Arc::new(row.clone()),
         };
         let places = OnceCell::new();
         let place = |id: &str| {
@@ -102,20 +117,31 @@ impl<D: Document> State<D> {
             let old = self.records.get(i).filter(|old| old.id == row.id);
             share(old.or_else(|| place(&row.id)), row)
         });
-        let records = records.collect();
         Self {
             schema: data.schema_version.clone(),
             project: share(Some(&self.project), &data.project),
-            records,
+            records: records.collect(),
             // Why: Only a step that wrote the second document can have changed it.
             other: if copied {
                 Arc::new(other.clone())
             } else {
                 Arc::clone(&self.other)
             },
-            charge,
-            copied,
         }
+    }
+
+    // Why: Sharing goes from one state to the next, so what the state before does not hold is held only from here on.
+    fn charge(&self, before: &Self) -> usize {
+        let held = |state: &Self| {
+            let rows = state.records.iter().chain([&state.project]);
+            rows.map(Arc::as_ptr).collect::<HashSet<_>>()
+        };
+        let held = held(before);
+        let rows = self.records.iter().chain([&self.project]);
+        let fresh = rows.filter(|row| !held.contains(&Arc::as_ptr(row)));
+        size_of::<Self>()
+            + size_of_val(self.records.as_slice())
+            + fresh.map(|row| weight(row)).sum::<usize>()
     }
 
     pub(super) fn restore<'a>(&self, editor: &Editor<'a, D>) -> Option<Editor<'a, D>> {
@@ -151,29 +177,24 @@ fn same(old: &Record, new: &Record) -> bool {
             .eq(new.fields.values().map(signs))
 }
 
-// Why: The fields sit in tree nodes of up to eleven, often half full. Text comes on top.
+// Why: The fields sit in tree nodes of up to eleven, often half full. The written form holds every text at least once.
 fn weight(row: &Record) -> usize {
     let nodes = row.fields.len() / 5 + 1;
-    let field = |(key, field): (&String, &Field)| {
-        let entered = field.entered.as_ref().map_or(0, |e| text(&e.value));
-        key.len() + entered + field.offered.as_ref().map_or(0, text)
+    let field = |field: &Field| {
+        let entered = field.entered.as_ref().map(|entry| &entry.value);
+        items(entered) + items(field.offered.as_ref())
     };
-    let kept = row
-        .kept
-        .iter()
-        .map(|k| size_of_val(k) + k.bytes.len() + k.key.len());
     size_of::<Record>()
         + nodes * 12 * size_of::<(String, Field)>()
-        + row.fields.iter().map(field).sum::<usize>()
-        + kept.sum::<usize>()
+        + row.fields.values().map(field).sum::<usize>()
+        + size_of_val(row.kept.as_slice())
+        + serde_json::to_vec(row).unwrap().len()
 }
 
-fn text(data: &Datum) -> usize {
+fn items(data: Option<&Datum>) -> usize {
     match data {
-        Datum::Text(text) => text.len(),
-        Datum::List(items) => items.iter().map(|i| size_of::<String>() + i.len()).sum(),
-        Datum::Quantity(q) => q.unit.len(),
-        Datum::Flag(_) => 0,
+        Some(Datum::List(items)) => size_of_val(items.as_slice()),
+        _ => 0,
     }
 }
 

@@ -3,7 +3,7 @@
 use super::super::{History, RequestScope, Travel};
 use super::*;
 use crate::editor::{Catalogue, Entry};
-use open_pipe_stress_canonical_json::model::Author;
+use open_pipe_stress_canonical_json::model::{AttributeKind, Author, KeptAttribute, Origin};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -11,6 +11,7 @@ use std::fs;
 mod beam;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const LOW: usize = 15_000;
 
 // Why: It stands in for the pack, whose edits depend on one another by name.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,11 +89,11 @@ fn stale(history: &History<'_, Limits>) -> Vec<usize> {
     bare.current = (*history.opening).clone();
     bare.steps.iter_mut().for_each(|step| step.applied = false);
     let mut wrong = Vec::new();
-    for (&step, state) in &history.states.after {
+    for (&step, kept) in &history.states.after {
         let live: Vec<_> = (0..now.len()).map(|i| now[i] && i <= step).collect();
         let (fresh, count) = bare.replay(&live, None).map_err(|(_, why)| why).unwrap();
         assert_eq!(count, live.iter().filter(|applied| **applied).count());
-        let held = state.restore(&history.opening).unwrap();
+        let held = kept.state.restore(&history.opening).unwrap();
         let same = held.model.stored() == fresh.model.stored() && held.other == fresh.other;
         if !same || !now[step] {
             wrong.push(step);
@@ -200,13 +201,15 @@ fn a_low_ceiling_drops_the_oldest_states_and_changes_no_result() {
         let [mut free, mut tight] = [Draw(start), Draw(start)];
         let mut whole = begin(&list);
         let mut few = begin(&list);
-        few.states.ceiling = 6_000;
+        few.states.ceiling = LOW;
         for number in 0..16 {
             let expected = wander(&mut whole, &mut free, number);
             assert_eq!(wander(&mut few, &mut tight, number), expected);
             assert_eq!(few.model().stored(), whole.model().stored());
             assert_eq!(few.other(), whole.other());
-            assert!(few.states.charge() <= 6_000);
+            assert!(few.states.charge() <= LOW);
+            assert!(held(&few).0 <= few.states.charge());
+            assert_eq!(held(&few).1, few.states.copies());
             let lost = whole.states.after.len() - few.states.after.len();
             let kept: Vec<_> = whole.states.after.keys().skip(lost).collect();
             assert!(few.states.after.keys().eq(kept));
@@ -219,6 +222,88 @@ fn a_low_ceiling_drops_the_oldest_states_and_changes_no_result() {
         act(&mut history, &limit("a", i));
     }
     assert!(history.states.after.keys().copied().eq(3..COPIES + 3));
+}
+
+// Why: Count each record and each copy that is really held, once, whatever the states say they cost.
+fn held(history: &History<'_, Limits>) -> (usize, usize) {
+    let opening = &history.states.opening;
+    let mut rows: HashMap<*const Record, usize> = HashMap::new();
+    let mut copies = HashSet::new();
+    for kept in history.states.after.values() {
+        for row in kept.state.records.iter().chain([&kept.state.project]) {
+            rows.insert(Arc::as_ptr(row), serde_json::to_vec(&**row).unwrap().len());
+        }
+        copies.insert(Arc::as_ptr(&kept.state.other));
+    }
+    for row in opening.records.iter().chain([&opening.project]) {
+        rows.remove(&Arc::as_ptr(row));
+    }
+    copies.remove(&Arc::as_ptr(&opening.other));
+    (rows.values().sum(), copies.len())
+}
+
+#[test]
+fn a_record_still_held_after_its_first_state_went_is_still_counted() {
+    let list = catalogue();
+    let name = |id: &str, length: usize| {
+        let values = json!({"name":"n".repeat(length)});
+        json!({"id":id,"operation":"rename_node","arguments":{"target":id,"values":values}})
+    };
+    let mut history = begin(&list);
+    act(&mut history, &name("root", 16_000));
+    act(&mut history, &name("tip", 12_000));
+    let whole = history.states.charge();
+    history.states.ceiling = whole - 1;
+    act(&mut history, &place("z", 1.));
+    let first = *history.states.after.keys().next().unwrap();
+    assert!(first > 0);
+    assert!(held(&history).0 > 28_000);
+    assert!(held(&history).0 <= history.states.charge());
+    assert!(history.states.charge() < whole);
+}
+
+#[test]
+fn every_text_on_a_record_counts_towards_the_ceiling() {
+    let model = Model::from_records(beam::loaded(1000.)).unwrap();
+    let mut row = model.get("tip").unwrap().clone();
+    let entry = row.fields.get_mut("x").unwrap().entered.as_mut();
+    entry.unwrap().source.note = None;
+    let plain = weight(&row);
+    let long = "n".repeat(5_000);
+    let mut noted = row.clone();
+    let entry = noted.fields.get_mut("x").unwrap().entered.as_mut();
+    entry.unwrap().source.note = Some(long.clone());
+    let mut brought = row.clone();
+    brought.source.origin = Origin::Imported {
+        file: long.clone(),
+        record: long.clone(),
+    };
+    let mut attributed = row.clone();
+    attributed.kept.push(KeptAttribute {
+        id: long.clone(),
+        kind: AttributeKind::FreeText,
+        file: long.clone(),
+        source_record: long.clone(),
+        key: long.clone(),
+        bytes: long.into_bytes(),
+    });
+    for (row, texts) in [(noted, 1), (brought, 2), (attributed, 5)] {
+        assert!(weight(&row) >= plain + texts * 5_000);
+    }
+}
+
+#[test]
+fn no_more_than_the_stated_copies_of_the_second_document_are_held() {
+    let list = catalogue();
+    let mut history = begin(&list);
+    act(&mut history, &limit("a", 1));
+    act(&mut history, &place("y", 1.));
+    for i in 0..COPIES {
+        act(&mut history, &limit("a", i + 2));
+        assert_eq!(held(&history).1, history.states.copies());
+        assert!(held(&history).1 <= COPIES);
+    }
+    assert_eq!(held(&history).1, COPIES);
 }
 
 #[test]
@@ -244,7 +329,7 @@ fn a_step_too_large_to_keep_does_not_lose_the_second_document() {
     let gone = |id: &String| json!({"id":id,"operation":"delete_node","arguments":{"target":id}});
     let fewer: Vec<_> = names.iter().map(gone).collect();
     let mut history = begin(&list);
-    history.states.ceiling = 6_000;
+    history.states.ceiling = LOW;
     act(&mut history, &json!(many));
     assert!(history.states.after.is_empty());
     act(&mut history, &json!(fewer));
