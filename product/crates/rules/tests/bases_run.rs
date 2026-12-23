@@ -492,6 +492,26 @@ fn results_that_do_not_say_how_the_solve_went_are_refused() {
 }
 
 #[test]
+fn a_rule_forms_one_stress_from_parts_at_the_same_place() {
+    let model = model(vec![case("case", "A", "x")]);
+    let part = |component, location, value| Found { component, location, ..stress("A", "pipe", value) };
+    let results = held(&model, &[
+        part("first", "end_i", 30.0), part("first", "end_j", 60.0),
+        part("second", "end_j", 80.0), part("second", "end_i", 40.0),
+    ]);
+    let every = |id: &str| result_input(id, json!({
+        "result_kind": "invented_stress", "record_kind": "pipe", "locations": ["end_i", "end_j"], "component": id
+    }));
+    let square = |id: &str| binary("multiply", read(id), read(id));
+    let formed = json!({"node": "root", "degree": 2, "operand": binary("add", square("first"), square("second"))});
+    let rule = Rule { formula: formed, reads: vec!["first", "second"], ..stress_rule("formed", 60.0, &[On::Case("A")]) };
+    let run = run(&pack("Invented", vec![every("first"), every("second")], &[rule]), &model, &results);
+    assert_eq!(standings(&run), [("formed, Case A, pipe at end_i".into(), Some(Within)), ("formed, Case A, pipe at end_j".into(), Some(Exceeding))]);
+    let values: Vec<f64> = run.evaluations.iter().map(|one| outcome(one).value.as_ref().unwrap().value).collect();
+    assert_eq!(values, [50.0, 100.0]);
+}
+
+#[test]
 fn an_evaluation_names_the_one_place_its_rule_reads() {
     let model = model(vec![case("case", "A", "x")]);
     let results = held(&model, &[stress("A", "pipe", 10.0), Found { location: "j", ..stress("A", "pipe", 30.0) }]);
