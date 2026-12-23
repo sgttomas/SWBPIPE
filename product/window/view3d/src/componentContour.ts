@@ -22,7 +22,7 @@ export function visibleRadius(radius: number, distanceToEnd: number) {
   return Math.max(radius, Math.sqrt(NODE_RADIUS ** 2 - distanceToEnd ** 2));
 }
 
-/** The nodes of a short bend can lie closer to its arc than to the arc's ends. */
+// Why: The nodes of a short bend can lie closer to its arc than to the arc's ends.
 function clearRadius(radius: number, centre: THREE.Vector3, normal: THREE.Vector3, nodes: readonly Vec3[]) {
   return nodes.reduce((clear, node) => {
     const offset = new THREE.Vector3().subVectors(node, centre);

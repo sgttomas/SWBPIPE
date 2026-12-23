@@ -146,7 +146,7 @@ function position(value: number, low: number, high: number) {
   return (value / 2 - low / 2) / (high / 2 - low / 2);
 }
 
-/** An action needs its end converted to one sense along the member. A stress is already tension or compression. */
+// Why: An action's end sets its sense along the member. A stress is already tension or compression.
 function stationsFor(rows: readonly ViewReading[], sense?: "section" | "value"): ResultColourStation[] {
   const signed = sense !== undefined;
   const groups = new Map<number, {list: ViewReading[]; signs: Set<number | null>}>();
