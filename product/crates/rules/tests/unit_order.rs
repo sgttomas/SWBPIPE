@@ -85,7 +85,7 @@ fn definition(symbol: &str) -> Option<Fraction> {
 }
 
 fn measure(value: f64, symbol: &str, dimension: Dimension) -> Measure {
-    Measure { value, unit: Unit::entered(symbol, dimension).unwrap() }
+    Measure::new(value, Unit::entered(symbol, dimension).unwrap())
 }
 
 fn quantity(value: f64, symbol: &str, dimension: Dimension) -> Expression {
@@ -106,7 +106,7 @@ fn value(expression: Expression) -> EvaluationValue {
 fn number(operator: BinaryOperator, left: &Expression, right: &Expression) -> f64 {
     let (left, right) = (Box::new(left.clone()), Box::new(right.clone()));
     match value(Expression::Binary { operator, left, right }) {
-        EvaluationValue::Quantity(measure) => measure.value,
+        EvaluationValue::Quantity(measure) => measure.value(),
         other => panic!("{other:?}"),
     }
 }
@@ -162,11 +162,11 @@ fn every_pair_of_catalogue_units_is_ordered_by_its_definitions() {
                 tried += 1;
                 let left = measure(x, a.symbol, a.dimension);
                 let right = |value| measure(value, b.symbol, b.dimension);
-                assert_eq!(left.stated_in(&right(1.0).unit), Ok(y), "{x} {} in {}", a.symbol, b.symbol);
+                assert_eq!(left.stated_in(right(1.0).unit()).unwrap().value(), y, "{x} {} in {}", a.symbol, b.symbol);
                 if k > 3 {
-                    assert_eq!(left.order(&right(y)), Ok(Ordering::Equal));
-                    assert_eq!(left.order(&right(y.next_up())), Ok(Ordering::Less));
-                    assert_eq!(left.order(&right(y.next_down())), Ok(Ordering::Greater));
+                    assert_eq!(left.order(&right(y)), Some(Ordering::Equal));
+                    assert_eq!(left.order(&right(y.next_up())), Some(Ordering::Less));
+                    assert_eq!(left.order(&right(y.next_down())), Some(Ordering::Greater));
                     continue;
                 }
                 let left = quantity(x, a.symbol, a.dimension);
@@ -203,19 +203,24 @@ fn of_two_shortest_decimals_the_even_one_is_the_number() {
     // Why: This number is ...088.25. The product writes ...088.2, and ...088.3 gives another result.
     let own = measure(1_138_009_281_083_088.2, "kg*m^2/rad^2", Dimension::RotationalGeneralizedMass);
     let unit = Unit::entered("lb*in^2/rad^2", Dimension::RotationalGeneralizedMass).unwrap();
-    assert_eq!(own.stated_in(&unit).map(f64::to_bits), Ok(0x43ca_fbd9_5f54_dbaf));
+    assert_eq!(own.stated_in(&unit).unwrap().value().to_bits(), 0x43ca_fbd9_5f54_dbaf);
 }
 
 #[test]
 fn a_computed_value_at_its_limit_reads_the_same_in_every_unit() {
     let stress = |value, unit| quantity(value, unit, Dimension::Stress);
-    // Why: In binary64 0.1 + 0.2 is 0.30000000000000004 and 0.25 + 0.05 is 0.3.
-    for (terms, order) in [([0.1, 0.2], Ordering::Greater), ([0.25, 0.05], Ordering::Equal)] {
+    // Why: In binary64 0.1 + 0.2 is 0.30000000000000004. The sum of the two decimals is 0.3.
+    let above = 0.200_000_000_000_000_04;
+    for (terms, order) in [([0.1, 0.2], Ordering::Equal), ([0.1, above], Ordering::Greater), ([0.1, 0.1], Ordering::Less)] {
         let [a, b] = terms.map(|term| Box::new(stress(term, "MPa")));
         let sum = Expression::Binary { operator: BinaryOperator::Add, left: a, right: b };
         for limit in [stress(0.3, "MPa"), stress(300.0, "kPa"), stress(3.0, "bar"), stress(0.0003, "GPa")] {
             agrees(&sum, &limit, order);
         }
+    }
+    // Why: A result of a solve is the number the product writes for it, in any unit.
+    for limit in [stress(0.3, "MPa"), stress(300.0, "kPa")] {
+        agrees(&stress(0.1 + 0.2, "MPa"), &limit, Ordering::Greater);
     }
 }
 
@@ -285,28 +290,35 @@ fn the_least_and_greatest_do_not_depend_on_the_order_of_operands() {
                 let EvaluationValue::Quantity(chosen) = value(Expression::Aggregate { function, operands }) else {
                     panic!("a length");
                 };
-                assert_eq!((chosen.value, chosen.unit.to_string().as_str()), expected);
+                assert_eq!((chosen.value(), chosen.unit().to_string().as_str()), expected);
             }
         }
     }
 }
 
 #[test]
-fn units_with_roots_are_ordered_by_a_whole_power() {
+fn units_with_roots_keep_one_order_for_every_reading() {
     let root = |value, unit| Expression::Root {
         degree: 2,
         operand: Box::new(quantity(value, unit, Dimension::Length)),
     };
-    // Why: 1 ft^(1/2) squared is 12 in, and 12 in^(1/2) squared is 12 ft.
-    let whole = |ft: f64, inch: f64| {
-        holds(ComparisonOperator::LessThan, &root(ft, "ft"), &root(inch, "in"))
-    };
-    assert!(whole(1.0, 12.1));
-    assert!(!whole(1.0, 11.9));
-    let three = value(root(9.0, "ft"));
-    let EvaluationValue::Quantity(three) = three else { panic!("a root") };
+    // Why: Each is the square root of a length, so the lengths under the roots decide.
+    for (own, other, order) in [
+        (root(2.0, "m"), root(2_000.0, "mm"), Ordering::Equal),
+        (root(2.0, "m"), root(2_000.000_000_000_000_5, "mm"), Ordering::Less),
+        (root(1.0, "ft"), root(12.0, "in"), Ordering::Equal),
+        (root(9.0, "ft"), root(107.9, "in"), Ordering::Greater),
+        (root(0.0, "ft"), root(0.0, "in"), Ordering::Equal),
+    ] {
+        if order.is_eq() {
+            assert!(holds(ComparisonOperator::Equal, &own, &other));
+        } else {
+            agrees(&own, &other, order);
+        }
+    }
     let EvaluationValue::Quantity(inches) = value(root(144.0, "in")) else { panic!("a root") };
-    assert_eq!(three.order(&inches), Ok(Ordering::Less));
-    let stated = inches.stated_in(&three.unit).unwrap();
-    assert!((stated - 12.0_f64.sqrt()).abs() < 1.0e-14, "{stated}");
+    let EvaluationValue::Quantity(feet) = value(root(9.0, "ft")) else { panic!("a root") };
+    // Why: 144 in is 12 ft, and the square root of 12 is 3.4641016151377545870...
+    assert_eq!(inches.stated_in(feet.unit()).unwrap().value(), 3.464_101_615_137_754_6);
+    assert!(inches.stated_in(&Unit::entered("MPa", Dimension::Stress).unwrap()).is_none());
 }

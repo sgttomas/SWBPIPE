@@ -18,6 +18,7 @@ use Dimension::{
     TemperatureInterval, Volume,
 };
 
+// Why: Only for pairs whose SI side is itself a rounded conversion of the US side.
 const AGREEMENT: f64 = 1.0e-14;
 
 fn q(value: f64, unit: &str, dimension: Dimension) -> Expression {
@@ -142,7 +143,7 @@ fn run(expression: &Expression) -> EvaluationResult {
 fn number_and_unit(expression: &Expression) -> (f64, String) {
     match run(expression) {
         EvaluationResult { value: Some(EvaluationValue::Quantity(measure)), .. } => {
-            (measure.value, measure.unit.to_string())
+            (measure.value(), measure.unit().to_string())
         }
         other => panic!("{other:?}"),
     }
@@ -241,19 +242,19 @@ const FUNCTIONS: [&str; 25] = [
 struct Case {
     name: &'static str,
     expression: Expression,
-    gives: (f64, &'static str, bool),
+    gives: (f64, &'static str),
 }
 
 fn case(name: &'static str, expression: Expression, value: f64, unit: &'static str) -> Case {
-    Case { name, expression, gives: (value, unit, true) }
-}
-
-fn rounded(name: &'static str, expression: Expression, value: f64, unit: &'static str) -> Case {
-    Case { name, expression, gives: (value, unit, false) }
+    Case { name, expression, gives: (value, unit) }
 }
 
 fn mpa(value: f64) -> Expression {
     q(value, "MPa", Stress)
+}
+
+fn length(value: f64, unit: &str) -> Expression {
+    q(value, unit, Length)
 }
 
 fn celsius(value: f64) -> Expression {
@@ -272,6 +273,11 @@ fn cases() -> Vec<Case> {
         case("lbf in / in^3", div(q(600.0, "lbf*in", Moment), q(4.0, "in^3", SectionModulus)), 150.0, "lbf/in^2"),
         case("2 x 2 x 2", pow(q(2.0, "in", Length), n(3.0)), 8.0, "in^3"),
         case("4 x 2", pow(n(4.0), n(1.5)), 8.0, "ratio"),
+        // Why: The next four are the fraction 77/200, a longer decimal, and two far from 1, to 60 digits.
+        case("1.25^0.385", pow(n(1.25), n(0.385)), 1.089_708_541_380_239_6, "ratio"),
+        case("900.5^2.333", pow(n(900.5), n(2.333)), 7_812_868.454_175_45, "ratio"),
+        case("(1 + 2e-16)^(1e15)", pow(n(1.000_000_000_000_000_2), n(1.0e15)), 1.221_402_758_160_169_9, "ratio"),
+        case("7^-0.123456789", pow(n(7.0), n(-0.123_456_789)), 0.786_442_381_389_512_7, "ratio"),
         case("1 / (0.5 x 0.5)", pow(q(0.5, "m", Length), unary(UnaryOperator::Negate, n(2.0))), 4.0, "1/m^2"),
         case("square root of 4", pow(mpa(4.0), n(0.5)), 2.0, "MPa^(1/2)"),
         case("-2 x -2 x -2", pow(mpa(-2.0), n(3.0)), -8.0, "MPa^3"),
@@ -292,7 +298,7 @@ fn cases() -> Vec<Case> {
         case("least last", least(vec![mpa(8.0), mpa(5.0), mpa(3.0)]), 3.0, "MPa"),
         case("greatest first", greatest(vec![mpa(8.0), mpa(5.0), mpa(3.0)]), 8.0, "MPa"),
         case("greatest last", greatest(vec![mpa(3.0), mpa(5.0), mpa(8.0)]), 8.0, "MPa"),
-        rounded("125 - 25 x 30/100", interpolate(celsius(80.0)), 117.5, "MPa"),
+        case("125 - 25 x 30/100", interpolate(celsius(80.0)), 117.5, "MPa"),
         case("140 - 15 x 15/30", interpolate(celsius(35.0)), 132.5, "MPa"),
         case("at a table point", interpolate(celsius(50.0)), 125.0, "MPa"),
         case("the point below 80", step(celsius(80.0)), 125.0, "MPa"),
@@ -310,9 +316,9 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn agree(name: &str, actual: f64, expected: f64, exactly: bool) {
+fn agree(name: &str, actual: f64, expected: f64) {
     let near = (actual - expected).abs() <= AGREEMENT * expected.abs();
-    assert!(if exactly { actual == expected } else { near }, "{name}: {actual} is not {expected}");
+    assert!(near, "{name}: {actual} is not {expected}");
 }
 
 #[test]
@@ -321,8 +327,7 @@ fn every_function_gives_the_value_and_unit_of_its_arithmetic() {
     for case in cases() {
         functions(&case.expression, &mut used);
         let (value, unit) = number_and_unit(&case.expression);
-        agree(case.name, value, case.gives.0, case.gives.2);
-        assert_eq!(unit, case.gives.1, "{}", case.name);
+        assert_eq!((value, unit.as_str()), case.gives, "{}", case.name);
     }
 
     let relations = [
@@ -370,7 +375,7 @@ fn every_function_gives_the_value_and_unit_of_its_arithmetic() {
     let Some(EvaluationValue::Quantity(sum)) = run_with(&read, vec![bound(41.0)]).value else {
         panic!("a value read gives a sum");
     };
-    assert_eq!(sum.value, 42.0);
+    assert_eq!(sum.value(), 42.0);
 
     for name in FUNCTIONS {
         assert!(used.contains(name), "no case for {name}");
@@ -380,6 +385,18 @@ fn every_function_gives_the_value_and_unit_of_its_arithmetic() {
 // Why: From 1 in = 25.4 mm, 1 lbf = 4.4482216152605 N and degF = degC x 9/5 + 32.
 #[test]
 fn units_of_either_system_give_the_same_quantity() {
+    let inch_limit = |value: f64, exact: Expression| compare(LessThanOrEqual, exact, q(value, "mm", Length));
+    let sums = [length(152.4, "mm"), length(6.0, "in")].map(|other| add(length(0.3, "mm"), other));
+    for sum in sums {
+        assert!(truth(&inch_limit(152.7, sum.clone())));
+        assert!(!truth(&inch_limit(152.6999, sum)));
+    }
+    for side in [length(76.2, "mm"), length(3.0, "in")] {
+        let cube = pow(side, n(3.0));
+        assert!(truth(&compare(LessThanOrEqual, cube.clone(), q(442_450.728, "mm^3", Volume))));
+        assert!(truth(&compare(Equal, root(3, cube), q(3.0, "in", Length))));
+    }
+
     let ksi = |value| q(value, "ksi", Stress);
     let inch = |value| q(value, "in", Length);
     let mm = |value| q(value, "mm", Length);
@@ -400,7 +417,14 @@ fn units_of_either_system_give_the_same_quantity() {
     ];
     for (name, si, us, unit, value) in pairs {
         for expression in [si, us] {
-            agree(name, number_and_unit(&div(expression, unit.clone())).0, value, false);
+            let (number, one) = number_and_unit(&div(expression.clone(), unit.clone()));
+            agree(name, number, value);
+            assert_eq!(one, "ratio", "{name}");
+            // Why: Holding the result itself to a limit fails on a wrong unit that cancels above.
+            for (limit, holds) in [(value * 1.001, true), (value * 0.999, false)] {
+                let limit = mul(n(limit), unit.clone());
+                assert_eq!(truth(&compare(LessThanOrEqual, expression.clone(), limit)), holds, "{name}");
+            }
         }
     }
 }
@@ -417,7 +441,7 @@ fn refused(expression: &Expression, bindings: Vec<VariableBinding>, code: Findin
 fn an_expression_without_a_value_says_why_and_where() {
     use FindingCode::{
         DimensionMismatch, DivisionByZero, MissingRequiredValue, MissingVariable, NonFiniteInput,
-        OutsideDomain, ResultTooSmall, TableKeyNotFound, TableOutOfRange, TypeMismatch,
+        OrderNotEstablished, OutsideDomain, ResultTooSmall, TableKeyNotFound, TableOutOfRange, TypeMismatch,
         UnitMismatch, UnsupportedExpressionForm,
     };
     let metre = || q(1.0, "m", Length);
@@ -436,9 +460,10 @@ fn an_expression_without_a_value_says_why_and_where() {
         ("a negative to a fraction", pow(n(-8.0), n(1.5)), OutsideDomain, "expression"),
         ("the square root of a negative", add(n(1.0), root(2, n(-1.0))), OutsideDomain, "expression.right"),
         ("an even root of a negative", root(4, mpa(-1.0)), OutsideDomain, "expression"),
+        ("a root of degree 65", root(65, n(2.0)), UnsupportedExpressionForm, "expression"),
         ("an exponent with a unit", pow(n(2.0), metre()), DimensionMismatch, "expression"),
         ("an exponent that is computed", pow(mpa(2.0), add(n(1.0), n(1.0))), UnsupportedExpressionForm, "expression"),
-        ("an exponent that is no exact fraction", pow(mpa(2.0), n(0.1)), UnsupportedExpressionForm, "expression"),
+        ("an exponent that is no small fraction", pow(mpa(2.0), n(0.3333)), UnsupportedExpressionForm, "expression"),
         ("a unit's power beyond 64", pow(mpa(2.0), n(65.0)), UnsupportedExpressionForm, "expression"),
         ("twice a temperature", mul(n(2.0), celsius(20.0)), UnsupportedExpressionForm, "expression"),
         ("two temperatures added", add(celsius(20.0), celsius(20.0)), UnsupportedExpressionForm, "expression"),
@@ -454,6 +479,8 @@ fn an_expression_without_a_value_says_why_and_where() {
         ("below the smallest", mul(n(tiny), n(0.5)), ResultTooSmall, "expression"),
         ("below it by a power", pow(n(1.0e-200), n(2.0)), ResultTooSmall, "expression"),
         ("below it by a quotient", div(n(5.0e-324), n(f64::MAX)), ResultTooSmall, "expression"),
+        ("below it by a difference", sub(q(5.0e-324, "m", Length), q(0.0, "mm", Length)), ResultTooSmall, "expression"),
+        ("a sum of roots less itself", sub(add(root(2, n(2.0)), n(1.0)), add(root(2, n(2.0)), n(1.0))), OrderNotEstablished, "expression"),
         ("a value never supplied", add(mpa(1.0), var("absent")), MissingVariable, "expression.right"),
     ];
     for (name, expression, code, path) in rows {
@@ -470,6 +497,46 @@ fn an_expression_without_a_value_says_why_and_where() {
     refused(&add(mpa(1.0), var("absent")), vec![absent], MissingRequiredValue, "expression.right");
 }
 
+fn between(rows: [(f64, f64); 2], argument: Expression) -> Expression {
+    decode_expression(&serde_json::json!({
+        "node": "interpolate",
+        "table": {
+            "table_id": "invented_ends",
+            "argument_dimension": "length", "argument_unit_ref": "m",
+            "result_dimension": "stress", "result_unit_ref": "MPa",
+            "rows": rows.map(|(argument, result)| serde_json::json!({"argument": argument, "result": result}))
+        },
+        "argument": encode_expression(&argument)
+    }))
+    .unwrap()
+}
+
+#[test]
+fn interpolation_keeps_arguments_that_binary64_cannot_place() {
+    // Why: 1000.0000000000001 mm is halfway between the two lengths, so 10 + 100/2.
+    let close = between([(1.0, 10.0), (1.000_000_000_000_000_2, 110.0)], length(1_000.000_000_000_000_1, "mm"));
+    assert_eq!(number_and_unit(&close), (60.0, "MPa".to_string()));
+    // Why: The share is 1e-400, beyond binary64, and the rise is 1e200.
+    let far = between([(0.0, 1.0e-300), (1.0e200, 1.0e200)], length(1.0e-200, "m"));
+    assert_eq!(number_and_unit(&far).0, 1.0e-200);
+}
+
+#[test]
+fn a_unit_whose_powers_outgrow_the_evaluator_is_refused() {
+    let names = ["m", "ft", "mm", "in", "Pa", "MPa", "GPa", "psi", "ksi", "N", "kN", "lbf"];
+    let degrees = [61, 59, 53, 47, 43, 41, 37, 31, 29, 23, 19, 17];
+    let product = names.into_iter().zip(degrees).map(|(unit, degree)| {
+        let dimension = match unit {
+            "m" | "ft" | "mm" | "in" => Length,
+            "N" | "kN" | "lbf" => Force,
+            _ => Stress,
+        };
+        root(degree, pow(q(1.0, unit, dimension), n(64.0)))
+    });
+    let product = add(n(1.0), product.reduce(mul).unwrap());
+    refused(&product, Vec::new(), FindingCode::UnsupportedExpressionForm, "expression.right");
+}
+
 #[test]
 fn the_ends_of_binary64_still_give_their_values() {
     for (expression, value) in [
@@ -480,7 +547,6 @@ fn the_ends_of_binary64_still_give_their_values() {
         (pow(n(f64::MAX), n(1.0)), f64::MAX),
         (root(2, n(f64::MIN_POSITIVE)), 2.0_f64.powi(-511)),
         (pow(n(2.0), n(1023.0)), 2.0_f64.powi(1023)),
-        (sub(q(5.0e-324, "m", Length), q(0.0, "m", Length)), 5.0e-324),
     ] {
         assert_eq!(number_and_unit(&expression).0, value, "{expression:?}");
     }
@@ -503,7 +569,7 @@ fn a_condition_guards_the_branch_not_taken() {
         let Some(EvaluationValue::Quantity(measure)) = run_with(&guarded, x(value)).value else {
             panic!("a guarded division has a value at {value}");
         };
-        assert_eq!(measure.value, gives);
+        assert_eq!(measure.value(), gives);
     }
     let unguarded = when(zero(), div(n(1.0), var("x")), n(0.0));
     refused(&unguarded, x(0.0), FindingCode::DivisionByZero, "expression.then");

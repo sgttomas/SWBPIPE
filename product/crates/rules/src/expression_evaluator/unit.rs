@@ -5,7 +5,7 @@ use std::fmt;
 
 use open_pipe_stress_units::{catalog_definitions, unit_by_symbol, Dimension, DimensionVector};
 
-use super::exact::Exact;
+use super::exact::{Real, Refusal};
 
 const NUMBER: [&str; 2] = ["ratio", "1"];
 
@@ -13,11 +13,19 @@ const LARGEST_POWER: i64 = 64;
 
 struct Named(&'static str, (u128, u128), [i8; 5]);
 
-// Why: The one definition that is no fraction. This convergent of pi over 180 is right to 1 part in 10^73.
 const DEGREE: &str = "deg";
 
-// Why: Pi's error grows to 1 part in 10^69 at the largest power, so an order this far apart is certain.
-const RESOLVED_DIGITS: i32 = 60;
+// Why: The one definition that is no fraction. Pi over 180 lies between these to 1 part in 10^73.
+const PI_OVER_180: [(u128, u128); 2] = [
+    (
+        4_642_189_327_421_933_268_624_646_655_681_284_501,
+        265_977_856_161_951_002_375_013_565_669_403_888_640,
+    ),
+    (
+        1_255_516_760_185_636_619_252_863_181_818_249_258,
+        71_935_811_466_575_687_926_784_039_934_860_506_605,
+    ),
+];
 
 const FORCE: [i8; 5] = [1, 1, -2, 0, 0];
 const STRESS: [i8; 5] = [-1, 1, -2, 0, 0];
@@ -35,14 +43,7 @@ const NAMED: &[Named] = &[
     Named("degF", (5, 9), [0, 0, 0, 1, 0]),
     Named("degR", (5, 9), [0, 0, 0, 1, 0]),
     Named("rad", (1, 1), [0, 0, 0, 0, 1]),
-    Named(
-        DEGREE,
-        (
-            1_255_516_760_185_636_619_252_863_181_818_249_258,
-            71_935_811_466_575_687_926_784_039_934_860_506_605,
-        ),
-        [0, 0, 0, 0, 1],
-    ),
+    Named(DEGREE, (0, 1), [0, 0, 0, 0, 1]),
     Named("N", (1, 1), FORCE),
     Named("kN", (1_000, 1), FORCE),
     Named("lbf", (44_482_216_152_605, 10_000_000_000_000), FORCE),
@@ -67,6 +68,7 @@ pub struct Power {
 }
 
 impl Power {
+    pub(super) const LARGEST: i64 = LARGEST_POWER;
     const ONE: Self = Self { numerator: 1, denominator: 1 };
     const ZERO: Self = Self { numerator: 0, denominator: 1 };
 
@@ -79,13 +81,6 @@ impl Power {
         let (numerator, denominator) = (numerator / divisor, denominator / divisor);
         (numerator.abs() <= LARGEST_POWER && denominator <= LARGEST_POWER)
             .then_some(Self { numerator: numerator as i32, denominator: denominator as i32 })
-    }
-
-    /// The fraction a binary64 number holds exactly, for halves down to sixty-fourths.
-    pub fn exact(value: f64) -> Option<Self> {
-        let scaled = value * 64.0;
-        (scaled.fract() == 0.0 && value.abs() <= LARGEST_POWER as f64)
-            .then(|| Self::new(scaled as i64, 64))?
     }
 
     fn plus(self, other: Self) -> Option<Self> {
@@ -167,7 +162,8 @@ impl Unit {
                 vector: [vector.length, vector.mass, vector.time, vector.temperature, vector.angle],
                 factor: None,
                 power: Power::ONE,
-            }]),
+            }])
+            .ok_or(UnitRefusal::Unresolved)?,
         };
         unit.absolute = dimension == Dimension::Temperature;
         Ok(unit)
@@ -187,7 +183,7 @@ impl Unit {
                     factor: Some(*factor),
                     power: Power::new(power.parse::<i64>().ok()? * sign, 1)?,
                 };
-                unit = unit.times(&Self::of(vec![part]), false)?;
+                unit = unit.times(&Self::of(vec![part])?, false)?;
             }
         }
         Some(unit)
@@ -224,10 +220,6 @@ impl Unit {
         self.same_dimension(other) && unknown(self) == unknown(other)
     }
 
-    pub(super) fn differs_from(&self, other: &Self) -> bool {
-        self.parts != other.parts
-    }
-
     /// Whether the catalogue holds every part.
     pub fn is_in_catalog(&self) -> bool {
         self.unknown_symbol().is_none()
@@ -247,7 +239,7 @@ impl Unit {
                 None => parts.push(Part { power, ..part.clone() }),
             }
         }
-        Some(Self::of(parts))
+        Self::of(parts)
     }
 
     pub(super) fn raised(&self, power: Power) -> Option<Self> {
@@ -256,25 +248,28 @@ impl Unit {
             .iter()
             .map(|part| Some(Part { power: part.power.times(power)?, ..part.clone() }))
             .collect::<Option<Vec<_>>>()?;
-        Some(Self::of(parts))
+        Self::of(parts)
     }
 
-    fn of(mut parts: Vec<Part>) -> Self {
+    // Why: `None` when the powers of its parts no longer add up in 64 bits.
+    fn of(mut parts: Vec<Part>) -> Option<Self> {
         parts.retain(|part| part.power != Power::ZERO);
         // Why: a force or mass comes before a length, as the catalogue writes lbf*in.
         parts.sort_by(|a, b| {
             let order = |part: &Part| Reverse(part.factor.map(|_| (part.vector[1], part.vector[0])));
             order(a).cmp(&order(b)).then_with(|| (&a.symbol, a.vector).cmp(&(&b.symbol, b.vector)))
         });
-        Self { parts, absolute: false }
+        let unit = Self { parts, absolute: false };
+        unit.dimension().is_some().then_some(unit)
     }
 
     fn dimension(&self) -> Option<[(i64, i64); 5]> {
-        let mut total = [(0, 1); 5];
+        let mut total = [(0_i64, 1_i64); 5];
         for part in &self.parts {
             for (sum, own) in total.iter_mut().zip(part.vector) {
                 let (a, b) = (i64::from(own) * i64::from(part.power.numerator), i64::from(part.power.denominator));
-                let (top, bottom) = (sum.0 * b + a * sum.1, sum.1.checked_mul(b)?);
+                let top = sum.0.checked_mul(b)?.checked_add(a.checked_mul(sum.1)?)?;
+                let bottom = sum.1.checked_mul(b)?;
                 let divisor = common(top.unsigned_abs(), bottom.unsigned_abs()) as i64;
                 *sum = (top / divisor, bottom / divisor);
             }
@@ -282,31 +277,32 @@ impl Unit {
         Some(total)
     }
 
-    fn degree(&self, other: &Self) -> Result<i32, RangeRefusal> {
-        let mut degree = 1_i64;
-        for part in self.parts.iter().chain(&other.parts) {
-            let own = i64::from(part.power.denominator);
-            degree = degree / common(degree.unsigned_abs(), own.unsigned_abs()) as i64 * own;
-            if degree > LARGEST_POWER {
-                return Err(RangeRefusal::Unresolved);
-            }
-        }
-        Ok(degree as i32)
-    }
-
-    fn definition(&self, degree: i32) -> Exact {
-        self.parts.iter().fold(Exact::fraction(1, 1), |total, part| {
-            let (top, bottom) = part.factor.unwrap_or((1, 1));
-            let power = part.power.numerator * (degree / part.power.denominator);
-            total.times(&Exact::fraction(top, bottom).raised(power))
+    fn factor(&self) -> Option<Real> {
+        self.parts.iter().try_fold(Real::fraction(1, 1), |total, part| {
+            let (top, bottom) = part.factor?;
+            let one = if part.symbol == DEGREE {
+                Real::between(PI_OVER_180[0], PI_OVER_180[1])
+            } else {
+                Real::fraction(top, bottom)
+            };
+            let power = one.raised(part.power.numerator)?.rooted(part.power.denominator as u32);
+            Some(total.times(&power))
         })
     }
 
-    fn zero(&self) -> Exact {
+    // Why: Taken over the quotient, so that a unit both hold cancels, pi and unknown units too.
+    fn factor_to(&self, other: &Self) -> Option<Real> {
+        match self.times(other, true) {
+            Some(between) => between.factor(),
+            None => Some(self.factor()?.times(&other.factor()?.reciprocal()?)),
+        }
+    }
+
+    fn zero(&self) -> Real {
         let scale = self.absolute.then(|| self.parts.first()).flatten().and_then(|part| {
             SCALE_ZERO.iter().find(|(symbol, _)| *symbol == part.symbol && part.factor.is_some())
         });
-        scale.map_or(Exact::fraction(0, 1), |(_, (top, bottom))| Exact::fraction(*top, *bottom))
+        scale.map_or(Real::fraction(0, 1), |(_, (top, bottom))| Real::fraction(*top, *bottom))
     }
 }
 
@@ -337,142 +333,78 @@ impl fmt::Display for Unit {
     }
 }
 
-/// Why arithmetic gives no value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RangeRefusal {
-    /// Larger than binary64 holds.
-    TooLarge,
-    /// Not zero, but below the smallest binary64 number of full precision.
-    TooSmall,
-    /// The order of the two quantities is not established.
-    Unresolved,
-}
-
-pub(super) fn in_range(value: f64, zero: bool) -> Result<f64, RangeRefusal> {
-    if !value.is_finite() {
-        Err(RangeRefusal::TooLarge)
-    } else if !zero && !value.is_normal() {
-        Err(RangeRefusal::TooSmall)
-    } else {
-        Ok(value)
-    }
-}
-
-fn nearest(exact: &Exact) -> Result<f64, RangeRefusal> {
-    in_range(exact.nearest(), exact.is_zero())
-}
-
-/// A computed value in the unit its arithmetic gives.
+/// A computed quantity in the unit its arithmetic gives.
 ///
-/// A value stands for the shortest decimal that gives it in binary64, and a unit
-/// for its definition. Arithmetic across units is exact on those and rounds once,
-/// so 39.99 ft is 479.88 in and nothing is equal that is not the same quantity.
+/// An entered value stands for the shortest decimal that gives it in binary64, and
+/// a unit for its definition. Arithmetic keeps the exact quantity, or encloses it
+/// where it is no fraction and no root of one. Only the value given out is rounded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measure {
-    pub value: f64,
-    pub unit: Unit,
+    number: Real,
+    unit: Unit,
 }
 
 impl Measure {
-    fn si(&self) -> Exact {
-        Exact::written(self.value).times(&self.unit.definition(1)).plus(&self.unit.zero())
+    /// A finite value as entered, in its unit.
+    pub fn new(value: f64, unit: Unit) -> Self {
+        Self { number: Real::written(value), unit }
     }
 
-    fn from_si(si: &Exact, unit: &Unit) -> Result<f64, RangeRefusal> {
-        nearest(&si.plus(&unit.zero().negated()).times(&unit.definition(1).reciprocal()))
+    pub(super) fn of(number: Real, unit: Unit) -> Self {
+        Self { number, unit }
     }
 
-    /// States the value in a unit it converts to.
-    pub fn stated_in(&self, unit: &Unit) -> Result<f64, RangeRefusal> {
-        if !self.unit.differs_from(unit) {
-            return Ok(self.value);
+    /// The value in the measure's own unit, rounded to the nearest binary64 number. A
+    /// plain number just above or below 1 is given as the binary64 number next to 1, so
+    /// that a ratio reads as 1 only when it is 1.
+    pub fn value(&self) -> f64 {
+        let near = self.number.nearest();
+        match self.number.order(&Real::fraction(1, 1)) {
+            Some(Ordering::Less) if near == 1.0 && self.unit.is_number() => near.next_down(),
+            Some(Ordering::Greater) if near == 1.0 && self.unit.is_number() => near.next_up(),
+            _ => near,
         }
-        let degree = self.unit.degree(unit)?;
-        if degree == 1 {
-            return Self::from_si(&self.si(), unit);
-        }
-        let between = self.unit.definition(degree).times(&unit.definition(degree).reciprocal());
-        let factor = super::real_root(nearest(&between)?, degree.unsigned_abs());
-        in_range(self.value * factor, self.value == 0.0)
     }
 
-    /// Orders two quantities that convert to each other. Units with roots are ordered
-    /// by a whole power of both quantities, which keeps the order of positive ones.
-    pub fn order(&self, other: &Self) -> Result<Ordering, RangeRefusal> {
-        let plain = self.value.partial_cmp(&other.value).unwrap_or(Ordering::Equal);
-        if !self.unit.differs_from(&other.unit) {
-            return Ok(plain);
-        }
-        let degree = self.unit.degree(&other.unit)?;
-        if degree == 1 {
-            return self.resolved(&self.si(), other, &other.si());
-        }
-        if self.value == 0.0 || other.value == 0.0 || (self.value < 0.0) != (other.value < 0.0) {
-            return Ok(plain);
-        }
-        let raised = |own: &Self| {
-            Exact::written(own.value.abs()).raised(degree).times(&own.unit.definition(degree))
-        };
-        let order = self.resolved(&raised(self), other, &raised(other))?;
-        Ok(if self.value < 0.0 { order.reverse() } else { order })
+    /// The unit the arithmetic gives.
+    pub fn unit(&self) -> &Unit {
+        &self.unit
     }
 
-    // Why: Pi makes such quantities unequal unless both are zero, so a near tie is refused.
-    fn resolved(&self, own: &Exact, other: &Self, its: &Exact) -> Result<Ordering, RangeRefusal> {
-        let order = own.order(its);
-        let degrees = |unit: &Unit| {
-            unit.parts.iter().find(|part| part.symbol == DEGREE && part.factor.is_some())
-                .map(|part| part.power)
-        };
-        if degrees(&self.unit) == degrees(&other.unit) || own.is_zero() && its.is_zero() {
-            return Ok(order);
-        }
-        let apart = own.plus(&its.clone().negated()).size().times(&Exact::fraction(10, 1).raised(RESOLVED_DIGITS));
-        if apart.order(&own.clone().size()).is_gt() { Ok(order) } else { Err(RangeRefusal::Unresolved) }
+    pub(super) fn number(&self) -> &Real {
+        &self.number
     }
 
-    pub(super) fn combined(
-        &self,
-        other: &Self,
-        subtract: bool,
-        unit: &Unit,
-    ) -> Result<f64, RangeRefusal> {
-        let sign = if subtract { -1.0 } else { 1.0 };
-        if !self.unit.differs_from(&other.unit) {
-            return in_range(self.value + sign * other.value, true);
+    /// The same quantity in another unit, or `None` when the units do not convert.
+    pub fn stated_in(&self, unit: &Unit) -> Option<Self> {
+        if !self.unit.converts_to(unit) {
+            return None;
         }
-        if subtract && self.unit.absolute == other.unit.absolute && self.order(other)?.is_eq() {
-            return Ok(0.0);
+        if self.unit == *unit {
+            return Some(self.clone());
         }
-        if self.unit.degree(&other.unit)? == 1 {
-            let second = if subtract { other.si().negated() } else { other.si() };
-            return Self::from_si(&self.si().plus(&second), unit);
-        }
-        in_range(self.stated_in(unit)? + sign * other.stated_in(unit)?, true)
-    }
-
-    pub(super) fn ratio(&self, other: &Self) -> Result<f64, RangeRefusal> {
-        let order = self.order(other)?;
-        let near = if order.is_eq() {
-            1.0
-        } else if self.unit.degree(&other.unit)? == 1 {
-            nearest(&self.si().times(&other.si().reciprocal()))?
+        let factor = self.unit.difference().factor_to(&unit.difference())?;
+        let number = if self.unit.absolute {
+            let kelvin = self.number.times(&self.unit.factor()?).plus(&self.unit.zero());
+            kelvin.plus(&unit.zero().negated()).times(&unit.factor()?.reciprocal()?)
         } else {
-            in_range(self.value / other.stated_in(&self.unit)?, self.value == 0.0)?
+            self.number.times(&factor)
         };
-        let above = order.is_gt() == (other.value > 0.0);
-        Ok(match (near == 1.0 && order.is_ne(), above) {
-            (true, true) => 1.0_f64.next_up(),
-            (true, false) => 1.0_f64.next_down(),
-            (false, _) => near,
-        })
+        Some(Self { number, unit: unit.clone() })
     }
 
-    pub(super) fn settled(self) -> Result<Self, RangeRefusal> {
-        let number = Unit::number();
-        if self.unit.is_number() || !self.unit.converts_to(&number) {
-            return Ok(self);
-        }
-        Ok(Self { value: self.stated_in(&number)?, unit: number })
+    /// Orders two quantities, or gives `None` when their units do not convert or
+    /// they are enclosed too near each other to tell.
+    pub fn order(&self, other: &Self) -> Option<Ordering> {
+        self.number.order(&other.stated_in(&self.unit)?.number)
+    }
+
+    // Why: A unit whose dimensions cancel, such as mm/in, leaves a plain number.
+    pub(super) fn settled(self) -> Self {
+        self.stated_in(&Unit::number()).unwrap_or(self)
+    }
+
+    pub(super) fn in_range(self) -> Result<Self, Refusal> {
+        Ok(Self { number: self.number.in_range()?, unit: self.unit })
     }
 }

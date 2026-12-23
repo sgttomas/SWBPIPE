@@ -19,8 +19,8 @@ pub use open_pipe_stress_units::Dimension;
 
 mod exact;
 mod unit;
-pub use unit::{Measure, Power, RangeRefusal, Unit, UnitRefusal};
-use unit::in_range;
+use exact::{Real, Refusal};
+pub use unit::{Measure, Power, Unit, UnitRefusal};
 
 /// The version of the language this evaluator implements. Version 1.1.0 adds powers
 /// and roots, keeps every unit arithmetic gives, and converts units. A pack's
@@ -283,8 +283,8 @@ pub enum FindingCode {
     /// A result that is not zero falls below the smallest binary64 number of full
     /// precision.
     ResultTooSmall,
-    /// Two quantities are too close to order: their units hold a degree, and so pi, to
-    /// different powers, or hold roots of too many degrees.
+    /// Two quantities, or one and zero, are too close to say which is larger. This can
+    /// arise only where an answer is no fraction and no root of one, as with pi.
     OrderNotEstablished,
     /// The operation has no real answer: an even root of a negative number, a
     /// negative number to a fractional power, or zero to the power zero.
@@ -687,7 +687,7 @@ fn entered(
         return None;
     }
     let unit = entered_unit(subject_id, quantity.dimension, &quantity.unit_ref, findings)?;
-    Some(Measure { value: quantity.value, unit })
+    Some(Measure::new(quantity.value, unit))
 }
 
 fn entered_unit(
@@ -766,11 +766,15 @@ fn eval_unary(
         }
         (UnaryOperator::Negate, EvaluationValue::Quantity(quantity)) => {
             scalable(subject_id, &quantity, findings)?;
-            Some(EvaluationValue::Quantity(Measure { value: -quantity.value, ..quantity }))
+            let number = quantity.number().clone().negated();
+            Some(EvaluationValue::Quantity(Measure::of(number, quantity.unit().clone())))
         }
         (UnaryOperator::Abs, EvaluationValue::Quantity(quantity)) => {
             scalable(subject_id, &quantity, findings)?;
-            Some(EvaluationValue::Quantity(Measure { value: quantity.value.abs(), ..quantity }))
+            let below = quantity.number().sign() == Some(Ordering::Less);
+            let number = quantity.number().clone();
+            let number = if below { number.negated() } else { number };
+            Some(EvaluationValue::Quantity(Measure::of(number, quantity.unit().clone())))
         }
         _ => {
             findings.push(EvaluationFinding::new(FindingCode::TypeMismatch, subject_id, needs));
@@ -785,7 +789,7 @@ fn scalable(
     quantity: &Measure,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<()> {
-    if !quantity.unit.is_absolute_temperature() {
+    if !quantity.unit().is_absolute_temperature() {
         return Some(());
     }
     findings.push(EvaluationFinding::new(
@@ -840,7 +844,7 @@ fn eval_select(
             }))
         }
         (EvaluationValue::Quantity(then_value), EvaluationValue::Quantity(else_value)) => {
-            convertible("select_branches", &then_value.unit, &else_value.unit, findings)?;
+            convertible("select_branches", then_value.unit(), else_value.unit(), findings)?;
             Some(EvaluationValue::Quantity(if condition {
                 then_value
             } else {
@@ -888,20 +892,25 @@ fn eval_aggregate(
         return None;
     };
     for quantity in &quantities[1..] {
-        convertible(subject_id, &first.unit, &quantity.unit, findings)?;
+        convertible(subject_id, first.unit(), quantity.unit(), findings)?;
     }
-    let mut chosen = first;
-    for quantity in quantities.into_iter().skip(1) {
-        let order = ranged(quantity.order(&chosen), subject_id, NON_FINITE_CONVERSION, findings)?;
-        let further = match function {
-            AggregateFunction::Min => order.is_lt(),
-            AggregateFunction::Max => order.is_gt(),
-        };
-        let form = |of: &Measure| (of.unit.to_string(), of.value.is_sign_positive());
-        if further || order.is_eq() && form(&quantity) < form(&chosen) {
-            chosen = quantity;
+    let greatest = matches!(function, AggregateFunction::Max);
+    let name = |of: &Measure| of.unit().to_string();
+    let chosen = quantities.into_iter().skip(1).fold(first, |chosen, quantity| {
+        match quantity.order(&chosen) {
+            Some(Ordering::Greater) if greatest => quantity,
+            Some(Ordering::Less) if !greatest => quantity,
+            Some(Ordering::Equal) if name(&quantity) < name(&chosen) => quantity,
+            Some(_) => chosen,
+            None => {
+                let (own, other) =
+                    if name(&quantity) < name(&chosen) { (quantity, chosen) } else { (chosen, quantity) };
+                let near = other.stated_in(own.unit()).unwrap_or(other);
+                let number = own.number().either(near.number(), greatest);
+                Measure::of(number, own.unit().clone())
+            }
         }
-    }
+    });
     Some(EvaluationValue::Quantity(chosen))
 }
 
@@ -1022,10 +1031,10 @@ fn eval_table_expression(
     let subject_id = table.table_id.trim();
     let argument = table_argument(subject_id, argument, &argument_unit, findings)?;
 
+    let key = |value| Measure::new(value, argument_unit.clone());
     let mut orders = Vec::with_capacity(table.rows.len());
     for row in &table.rows {
-        let key = Measure { value: row.argument, unit: argument_unit.clone() };
-        orders.push(ranged(argument.order(&key), subject_id, NON_FINITE_CONVERSION, findings)?);
+        orders.push(established(argument.order(&key(row.argument)), subject_id, findings)?);
     }
     if orders.first() == Some(&Ordering::Less) || orders.last() == Some(&Ordering::Greater) {
         findings.push(table_out_of_range(table, &argument));
@@ -1033,9 +1042,9 @@ fn eval_table_expression(
     }
     let held = orders.iter().position(|order| *order == Ordering::Equal);
     let below = orders.iter().rposition(|order| *order != Ordering::Less)?;
-    let value = match (mode, held) {
-        (_, Some(row)) => table.rows[row].result,
-        (Some(LookupMode::Step), None) => table.rows[below].result,
+    let number = match (mode, held) {
+        (_, Some(row)) => Real::written(table.rows[row].result),
+        (Some(LookupMode::Step), None) => Real::written(table.rows[below].result),
         (Some(LookupMode::Exact), None) => {
             findings.push(EvaluationFinding::new(
                 FindingCode::TableKeyNotFound,
@@ -1045,13 +1054,12 @@ fn eval_table_expression(
             return None;
         }
         (None, None) => {
-            let x = argument.stated_in(&argument_unit);
-            let x = ranged(x, subject_id, NON_FINITE_CONVERSION, findings)?;
-            let value = interpolate_point(table.rows[below], table.rows[below + 1], x);
-            ranged(value, subject_id, NON_FINITE_INTERPOLATION, findings)?
+            let argument = argument.stated_in(&argument_unit)?;
+            interpolate_point(table.rows[below], table.rows[below + 1], argument.number())?
         }
     };
-    Some(EvaluationValue::Quantity(Measure { value, unit: result_unit }))
+    let value = Measure::of(number, result_unit).in_range();
+    ranged(value, subject_id, NON_FINITE_INTERPOLATION, findings).map(EvaluationValue::Quantity)
 }
 
 fn table_units(
@@ -1089,18 +1097,16 @@ fn table_argument(
         ));
         return None;
     };
-    convertible(subject_id, &argument.unit, unit, findings)?;
+    convertible(subject_id, argument.unit(), unit, findings)?;
     Some(argument)
 }
 
-// Why: A step that overflows could still end in a finite but wrong value.
-fn interpolate_point(low: TableRow, high: TableRow, x: f64) -> Result<f64, RangeRefusal> {
-    let rise = in_range(high.result - low.result, true)?;
-    let offset = in_range(x - low.argument, true)?;
-    let run = in_range(high.argument - low.argument, true)?;
-    let fraction = in_range(offset / run, true)?;
-    let product = in_range(rise * fraction, rise == 0.0 || low.result != 0.0)?;
-    in_range(low.result + product, true)
+fn interpolate_point(low: TableRow, high: TableRow, x: &Real) -> Option<Real> {
+    let less = |a: &Real, b: f64| a.plus(&Real::written(b).negated());
+    let rise = less(&Real::written(high.result), low.result);
+    let run = less(&Real::written(high.argument), low.argument);
+    let share = less(x, low.argument).times(&run.reciprocal()?);
+    Some(Real::written(low.result).plus(&rise.times(&share)))
 }
 
 fn table_out_of_range(table: &UserTable, argument: &Measure) -> EvaluationFinding {
@@ -1111,8 +1117,8 @@ fn table_out_of_range(table: &UserTable, argument: &Measure) -> EvaluationFindin
         format!(
             "table argument {} {} is outside the table range [{first}, {last}] {}; \
              extrapolation and clamping are not permitted",
-            argument.value,
-            argument.unit,
+            argument.value(),
+            argument.unit(),
             table.argument_unit_ref.trim()
         ),
     )
@@ -1148,13 +1154,13 @@ fn add_or_subtract(
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
     let subject_id = "add_subtract";
-    let readings = (left.unit.is_absolute_temperature(), right.unit.is_absolute_temperature());
-    let left_plain = left.unit.difference();
-    convertible(subject_id, &left_plain, &right.unit.difference(), findings)?;
+    let readings = (left.unit().is_absolute_temperature(), right.unit().is_absolute_temperature());
+    let left_plain = left.unit().difference();
+    convertible(subject_id, &left_plain, &right.unit().difference(), findings)?;
     let unit = match (readings, subtract) {
         ((false, false), _) | ((true, true), true) => left_plain,
-        ((true, false), _) => left.unit.clone(),
-        ((false, true), false) => right.unit.clone(),
+        ((true, false), _) => left.unit().clone(),
+        ((false, true), false) => right.unit().clone(),
         ((true, true), false) | ((false, true), true) => {
             findings.push(EvaluationFinding::new(
                 FindingCode::UnsupportedExpressionForm,
@@ -1164,9 +1170,20 @@ fn add_or_subtract(
             return None;
         }
     };
-    let value = left.combined(&right, subtract, &unit);
-    let value = ranged(value, subject_id, NON_FINITE_SUM, findings)?;
-    Some(EvaluationValue::Quantity(Measure { value, unit }))
+    // Why: A shift takes only the size of a degree. Two readings meet on one scale.
+    let on = |of: &Measure| {
+        if !of.unit().is_absolute_temperature() {
+            of.stated_in(&unit.difference())
+        } else if unit.is_absolute_temperature() {
+            Some(of.clone())
+        } else {
+            of.stated_in(left.unit())
+        }
+    };
+    let (own, other) = (on(&left)?, on(&right)?);
+    let other = if subtract { other.number().clone().negated() } else { other.number().clone() };
+    let sum = Measure::of(own.number().plus(&other), unit).in_range();
+    ranged(sum, subject_id, NON_FINITE_SUM, findings).map(EvaluationValue::Quantity)
 }
 
 /// T3-SI1c (option D): the finding messages of the producers below. From
@@ -1179,25 +1196,31 @@ const NON_FINITE_POWER: &str = "power or root must be finite (it overflowed)";
 const NON_FINITE_INTERPOLATION: &str =
     "interpolated table value must be finite (a step of the interpolation overflowed)";
 
-const NON_FINITE_CONVERSION: &str = "the value must be finite in the unit it is converted to";
+fn established<T>(
+    value: Option<T>,
+    subject_id: &str,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<T> {
+    ranged(value.ok_or(Refusal::Unresolved), subject_id, "", findings)
+}
 
-// Why: No comparison, choice, divisor or table argument may see a value out of range.
+// Why: A value given out must be one that binary64 holds, wherever it arises.
 fn ranged<T>(
-    value: Result<T, RangeRefusal>,
+    value: Result<T, Refusal>,
     subject_id: &str,
     too_large: &str,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<T> {
     let (code, message) = match value {
         Ok(value) => return Some(value),
-        Err(RangeRefusal::TooLarge) => (FindingCode::NonFiniteInput, too_large),
-        Err(RangeRefusal::TooSmall) => (
+        Err(Refusal::TooLarge) => (FindingCode::NonFiniteInput, too_large),
+        Err(Refusal::TooSmall) => (
             FindingCode::ResultTooSmall,
             "the result is not zero but is too small for binary64 to hold at full precision",
         ),
-        Err(RangeRefusal::Unresolved) => (
+        Err(Refusal::Unresolved) => (
             FindingCode::OrderNotEstablished,
-            "the units leave too little between the two quantities to say which is larger",
+            "two quantities, or one and zero, are too close to say which is larger",
         ),
     };
     findings.push(EvaluationFinding::new(code, subject_id, message));
@@ -1205,7 +1228,7 @@ fn ranged<T>(
 }
 
 fn computed(
-    value: Result<f64, RangeRefusal>,
+    number: Result<Real, Refusal>,
     unit: Option<Unit>,
     subject_id: &str,
     too_large: &str,
@@ -1227,9 +1250,9 @@ fn computed(
         ));
         return None;
     }
-    let value = ranged(value, subject_id, too_large, findings)?;
-    let settled = Measure { value, unit }.settled();
-    ranged(settled, subject_id, NON_FINITE_CONVERSION, findings).map(EvaluationValue::Quantity)
+    let number = ranged(number, subject_id, too_large, findings)?;
+    let settled = Measure::of(number, unit).settled().in_range();
+    ranged(settled, subject_id, too_large, findings).map(EvaluationValue::Quantity)
 }
 
 fn multiply(
@@ -1239,9 +1262,8 @@ fn multiply(
 ) -> Option<EvaluationValue> {
     scalable("multiply", &left, findings)?;
     scalable("multiply", &right, findings)?;
-    let zero = left.value == 0.0 || right.value == 0.0;
-    let value = in_range(left.value * right.value, zero);
-    computed(value, left.unit.times(&right.unit, false), "multiply", NON_FINITE_PRODUCT, findings)
+    let unit = left.unit().times(right.unit(), false);
+    computed(Ok(left.number().times(right.number())), unit, "multiply", NON_FINITE_PRODUCT, findings)
 }
 
 fn divide(
@@ -1249,7 +1271,7 @@ fn divide(
     right: Measure,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
-    if right.value == 0.0 {
+    if right.number().sign() == Some(Ordering::Equal) {
         findings.push(EvaluationFinding::new(
             FindingCode::DivisionByZero,
             "divide",
@@ -1259,19 +1281,17 @@ fn divide(
     }
     scalable("divide", &left, findings)?;
     scalable("divide", &right, findings)?;
-    if left.unit.converts_to(&right.unit) && left.unit.differs_from(&right.unit) {
-        let value = ranged(left.ratio(&right), "divide", NON_FINITE_QUOTIENT, findings)?;
-        return Some(EvaluationValue::Quantity(Measure { value, unit: Unit::number() }));
-    }
-    let value = in_range(left.value / right.value, left.value == 0.0);
-    computed(value, left.unit.times(&right.unit, true), "divide", NON_FINITE_QUOTIENT, findings)
+    let share = right.number().clone().reciprocal().ok_or(Refusal::Unresolved);
+    let unit = left.unit().times(right.unit(), true);
+    let number = share.map(|share| left.number().times(&share));
+    computed(number, unit, "divide", NON_FINITE_QUOTIENT, findings)
 }
 
-fn written_number(expression: &Expression) -> Option<f64> {
+fn written_number(expression: &Expression) -> Option<Real> {
     match expression {
-        Expression::Literal(quantity) => Some(quantity.value),
+        Expression::Literal(quantity) => Some(Real::written(quantity.value)),
         Expression::Unary { operator: UnaryOperator::Negate, operand } => {
-            written_number(operand).map(|value| -value)
+            written_number(operand).map(Real::negated)
         }
         _ => None,
     }
@@ -1280,7 +1300,7 @@ fn written_number(expression: &Expression) -> Option<f64> {
 fn eval_power(
     base: EvaluationValue,
     exponent: EvaluationValue,
-    written: Option<f64>,
+    written: Option<Real>,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
     let mut refuse = |code, message: &str| -> Option<EvaluationValue> {
@@ -1291,37 +1311,50 @@ fn eval_power(
     else {
         return refuse(FindingCode::TypeMismatch, "a power requires numeric quantities");
     };
-    if !exponent.unit.is_number() {
+    if !exponent.unit().is_number() {
         return refuse(FindingCode::DimensionMismatch, "an exponent is a plain number without a unit");
     }
-    let power = if base.unit.is_number() {
+    let power = if base.unit().is_number() {
         Power::new(0, 1)
     } else {
-        written.and_then(Power::exact)
+        written.and_then(|number| number.small_fraction(Power::LARGEST)).and_then(|(a, b)| Power::new(a, b))
     };
     let Some(power) = power else {
         return refuse(
             FindingCode::UnsupportedExpressionForm,
-            "the exponent of a quantity with a unit is written as a number that is an exact \
-             fraction; write one third as a root of degree 3",
+            "the exponent of a quantity with a unit is a number written in the expression, and \
+             as a fraction it has no part above 64; write one third as a root of degree 3",
         );
     };
-    let (x, e) = (base.value, exponent.value);
-    if x == 0.0 && e < 0.0 {
-        return refuse(FindingCode::DivisionByZero, "zero to a negative power divides by zero");
-    }
-    if x == 0.0 && e == 0.0 {
-        return refuse(FindingCode::OutsideDomain, "zero to the power zero has no value");
-    }
-    if x < 0.0 && e.fract() != 0.0 {
-        return refuse(
-            FindingCode::OutsideDomain,
-            "a negative number to a fractional power has no real value",
-        );
+    let (x, e) = (base.number(), exponent.number());
+    let (Some(sign), Some(power_sign)) = (x.sign(), e.sign()) else {
+        return refuse(FindingCode::OrderNotEstablished, "the base or exponent is too close to zero");
+    };
+    match (sign, power_sign) {
+        (Ordering::Equal, Ordering::Less) => {
+            return refuse(FindingCode::DivisionByZero, "zero to a negative power divides by zero");
+        }
+        (Ordering::Equal, Ordering::Equal) => {
+            return refuse(FindingCode::OutsideDomain, "zero to the power zero has no value");
+        }
+        (Ordering::Less, _) if !e.whole() => {
+            return refuse(
+                FindingCode::OutsideDomain,
+                "a negative number to a fractional power has no real value",
+            );
+        }
+        _ => {}
     }
     scalable("power", &base, findings)?;
-    let value = in_range(x.powf(e), x == 0.0);
-    computed(value, base.unit.raised(power), "power", NON_FINITE_POWER, findings)
+    let number = match sign {
+        Ordering::Equal => Ok(x.clone()),
+        Ordering::Greater => x.to_power(e),
+        Ordering::Less => {
+            let size = x.clone().negated().to_power(e);
+            size.map(|size| if e.odd() { size.negated() } else { size })
+        }
+    };
+    computed(number, base.unit().raised(power), "power", NON_FINITE_POWER, findings)
 }
 
 fn eval_root(
@@ -1340,25 +1373,19 @@ fn eval_root(
     let Some(power) = power else {
         return refuse(
             FindingCode::UnsupportedExpressionForm,
-            "the degree of a root is a whole number, 2 or more",
+            "the degree of a root is a whole number from 2 to 64",
         );
     };
-    if operand.value < 0.0 && degree % 2 == 0 {
+    let sign = operand.number().sign();
+    if sign == Some(Ordering::Less) && degree % 2 == 0 {
         return refuse(FindingCode::OutsideDomain, "an even root of a negative number has no real value");
     }
-    scalable("root", &operand, findings)?;
-    let value = in_range(real_root(operand.value, degree), operand.value == 0.0);
-    computed(value, operand.unit.raised(power), "root", NON_FINITE_POWER, findings)
-}
-
-fn real_root(value: f64, degree: u32) -> f64 {
-    if degree == 2 || value == 0.0 {
-        return value.sqrt();
+    if sign.is_none() {
+        return refuse(FindingCode::OrderNotEstablished, "the number under the root is too close to zero");
     }
-    let (size, degree) = (value.abs(), f64::from(degree));
-    let near = size.powf(degree.recip());
-    // Why: one Newton step removes the rounding of the reciprocal of the degree.
-    (near + (size / near.powf(degree - 1.0) - near) / degree).copysign(value)
+    scalable("root", &operand, findings)?;
+    let number = Ok(operand.number().rooted(degree));
+    computed(number, operand.unit().raised(power), "root", NON_FINITE_POWER, findings)
 }
 
 fn eval_compare(
@@ -1375,8 +1402,8 @@ fn eval_compare(
         ));
         return None;
     };
-    convertible("comparison", &left.unit, &right.unit, findings)?;
-    let order = ranged(left.order(&right), "comparison", NON_FINITE_CONVERSION, findings)?;
+    convertible("comparison", left.unit(), right.unit(), findings)?;
+    let order = established(left.order(&right), "comparison", findings)?;
     Some(EvaluationValue::Boolean(match operator {
         ComparisonOperator::LessThan => order.is_lt(),
         ComparisonOperator::LessThanOrEqual => order.is_le(),
@@ -1609,7 +1636,7 @@ pub fn check_expression_types(expression: &Expression, env: &TypeEnv) -> TypeChe
 fn static_shadow(value_type: &StaticType) -> Option<EvaluationValue> {
     match value_type {
         StaticType::Quantity(unit) => {
-            Some(EvaluationValue::Quantity(Measure { value: 1.0, unit: unit.clone() }))
+            Some(EvaluationValue::Quantity(Measure::new(1.0, unit.clone())))
         }
         StaticType::Boolean => Some(EvaluationValue::Boolean(true)),
         StaticType::Unknown => None,
@@ -1618,7 +1645,7 @@ fn static_shadow(value_type: &StaticType) -> Option<EvaluationValue> {
 
 fn static_type_of_value(value: &EvaluationValue) -> StaticType {
     match value {
-        EvaluationValue::Quantity(quantity) => StaticType::Quantity(quantity.unit.clone()),
+        EvaluationValue::Quantity(quantity) => StaticType::Quantity(quantity.unit().clone()),
         EvaluationValue::Boolean(_) => StaticType::Boolean,
     }
 }
@@ -1843,7 +1870,7 @@ fn static_table(
     };
     static_rule(&[argument], path, findings, |mut shadows, produced| {
         table_argument(table.table_id.trim(), shadows.remove(0), &argument_unit, produced)?;
-        Some(EvaluationValue::Quantity(Measure { value: 1.0, unit: result_unit }))
+        Some(EvaluationValue::Quantity(Measure::new(1.0, result_unit)))
     })
 }
 
@@ -2200,7 +2227,7 @@ mod tests {
         let Some(EvaluationValue::Quantity(quantity)) = result.value else {
             panic!("{result:?}");
         };
-        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (20.0, "force_unit*length_unit"));
+        assert_eq!((quantity.value(), quantity.unit().to_string().as_str()), (20.0, "force_unit*length_unit"));
     }
 
     #[test]
@@ -2219,7 +2246,7 @@ mod tests {
         let Some(EvaluationValue::Quantity(product)) = left.value else {
             panic!("expected a derived quantity");
         };
-        assert_eq!(product.unit.to_string(), "force_unit*length_unit");
+        assert_eq!(product.unit().to_string(), "force_unit*length_unit");
     }
 
     #[test]
@@ -2239,7 +2266,7 @@ mod tests {
         let Some(EvaluationValue::Quantity(quantity)) = result.value else {
             panic!("{result:?}");
         };
-        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (12.0, "stress_unit^2"));
+        assert_eq!((quantity.value(), quantity.unit().to_string().as_str()), (12.0, "stress_unit^2"));
     }
 
     #[test]
@@ -2259,7 +2286,7 @@ mod tests {
         let Some(EvaluationValue::Quantity(quantity)) = result.value else {
             panic!("{result:?}");
         };
-        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (7.5, "moment_unit/length_unit"));
+        assert_eq!((quantity.value(), quantity.unit().to_string().as_str()), (7.5, "moment_unit/length_unit"));
     }
 
     #[test]
@@ -2279,7 +2306,7 @@ mod tests {
         let Some(EvaluationValue::Quantity(quantity)) = result.value else {
             panic!("{result:?}");
         };
-        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (4.0, "force_unit/area_unit"));
+        assert_eq!((quantity.value(), quantity.unit().to_string().as_str()), (4.0, "force_unit/area_unit"));
     }
 
     #[test]
@@ -2683,9 +2710,6 @@ mod tests {
         "divide",
         "quotient must be finite (it overflowed)",
     );
-    const OVERFLOWED_INTERPOLATION_MESSAGE: &str =
-        "interpolated table value must be finite (a step of the interpolation overflowed)";
-
     #[test]
     fn blocks_overflowing_same_dimension_quotient_instead_of_panicking() {
         let quotient = || {
@@ -2737,7 +2761,6 @@ mod tests {
 
     #[test]
     fn blocks_an_i73_differential_quotient_input() {
-        // I73's differential input gen_400_5: (z*y - 1e300) / y, y = 1e-300.
         let stress = |value: f64| {
             Expression::Literal(
                 Quantity::new(value, Dimension::Stress, "invented_stress_unit").unwrap(),
@@ -2770,9 +2793,7 @@ mod tests {
 
     #[test]
     fn same_dimension_quotients_of_finite_operands_are_unchanged() {
-        // SI1b's ratio block leaves these as they were on main.
         let quotient = |left: Expression| binary(BinaryOperator::Divide, left, variable("limit"));
-        // The largest finite ratio still evaluates.
         let largest = evaluate(&input(
             quotient(variable("actual")),
             vec![
@@ -2785,7 +2806,6 @@ mod tests {
             largest.value,
             Some(EvaluationValue::Quantity(ratio_measure(f64::MAX)))
         );
-        // A unit mismatch is still reported first, and alone.
         let mismatch = evaluate(&input(
             quotient(variable("actual")),
             vec![
@@ -2795,7 +2815,6 @@ mod tests {
         ));
         assert_eq!(mismatch.findings.len(), 1);
         assert_eq!(mismatch.findings[0].code, FindingCode::UnitMismatch);
-        // A zero divisor is still a division by zero.
         let by_zero = evaluate(&input(
             quotient(variable("actual")),
             vec![
@@ -2809,10 +2828,6 @@ mod tests {
 
     #[test]
     fn a_same_dimension_quotient_over_an_overflowing_divisor_blocks_at_the_multiply() {
-        // A finite numerator over an overflowing divisor used to be the ratio
-        // 0 (the infinity absorbed; SI1b kept it). Since T3-SI1c the divisor
-        // blocks at the multiply that overflows, and the quotient is never
-        // formed.
         let over_infinity = evaluate(&input(
             binary(
                 BinaryOperator::Divide,
@@ -2834,10 +2849,6 @@ mod tests {
 
     #[test]
     fn non_finite_quotients_outside_the_ratio_arm_block_at_divide() {
-        // SI1b blocked only the same-dimension (ratio) arm, and a dimensionless
-        // divisor or a derived quotient carried an overflow through. Since
-        // T3-SI1c both block at the divide, with the quotient message (the
-        // ratio arm keeps its own).
         let over_ratio = evaluate(&input(
             binary(
                 BinaryOperator::Divide,
@@ -2868,9 +2879,6 @@ mod tests {
 
     #[test]
     fn a_blocked_ratio_stops_the_enclosing_expression() {
-        // `a/b` overflows. The ratio block returns no value, so evaluation
-        // stops there: nothing after it runs or reports, neither the zero
-        // divisor in `c/d` nor the unbound `missing`.
         let overflowing = || binary(BinaryOperator::Divide, variable("a"), variable("b"));
         let bindings = || {
             vec![
@@ -2894,8 +2902,6 @@ mod tests {
         }
     }
 
-    /// A temperature argument for `invented_table`: `1e300 * 1e300` is +inf,
-    /// its negation -inf, and `inf - inf` NaN.
     fn temperature_argument(kind: &str) -> Box<Expression> {
         let temperature = Expression::Literal(
             Quantity::new(1.0e300, Dimension::TemperatureInterval, "invented_temperature_unit").unwrap(),
@@ -2933,9 +2939,6 @@ mod tests {
 
     #[test]
     fn nan_forming_interpolation_and_step_arguments_block_at_the_multiply() {
-        // SI1b: these used to panic, then blocked at the NaN argument.
-        // The NaN argument (inf - inf) is never formed: since T3-SI1c its
-        // first `1e300 * 1e300` blocks at the multiply.
         for mode in [None, Some(LookupMode::Step)] {
             let result = evaluate(&input(
                 table_expression(mode, temperature_argument("nan")),
@@ -2952,10 +2955,6 @@ mod tests {
 
     #[test]
     fn non_finite_table_arguments_block_at_the_overflowing_multiply() {
-        // SI1b left these as they were on main: an exact lookup of NaN missed
-        // every key, and an infinite argument was out of range. Since T3-SI1c
-        // the argument never becomes non-finite: in every mode it blocks at
-        // the multiply that overflows.
         for mode in [None, Some(LookupMode::Step), Some(LookupMode::Exact)] {
             for kind in ["nan", "+inf", "-inf"] {
                 let result = evaluate(&input(
@@ -2974,8 +2973,6 @@ mod tests {
 
     #[test]
     fn generated_nan_forming_table_arguments_block_at_their_producer() {
-        // Differential inputs t_259_1 and t_2856_3 (I79's table-rooted set):
-        // with z = 1e308, `z*z - (z+z) - z` and `|z|/|z| + ((z+z) - z*z)` are NaN.
         let table = UserTable {
             table_id: "diff_table".to_string(),
             argument_dimension: Dimension::Dimensionless,
@@ -3017,8 +3014,6 @@ mod tests {
                 ),
             )),
         };
-        // Since T3-SI1c each blocks at its first overflow: `z*z` in the
-        // first, `z+z` (evaluated before `z*z`) in the second.
         for (expression, expected) in [
             (interpolated, OVERFLOWED_PRODUCT),
             (stepped, OVERFLOWED_SUM),
@@ -3032,10 +3027,6 @@ mod tests {
         }
     }
 
-    // T3-SI1c (option D): every arithmetic and interpolation result must be
-    // finite. Each producer blocks where its result overflows, so no
-    // comparison, `not`/`and`/`or`, `select`, `min`/`max`, divisor, table
-    // argument or final value ever decides over an infinity or NaN.
 
     fn literal(value: f64, dimension: Dimension) -> Expression {
         Expression::Literal(
@@ -3065,7 +3056,6 @@ mod tests {
         }
     }
 
-    /// `1e300 * x`: +inf for the stress binding `x = 1e300` (I79's reproducer).
     fn overflowing_x() -> Expression {
         binary(
             BinaryOperator::Multiply,
@@ -3084,11 +3074,6 @@ mod tests {
             table: rows_table("si1c_table", rows),
             argument: Box::new(ratio_literal(x)),
         };
-        let interpolated = (
-            FindingCode::NonFiniteInput,
-            "si1c_table",
-            OVERFLOWED_INTERPOLATION_MESSAGE,
-        );
         let cases = [
             (
                 "sum",
@@ -3162,38 +3147,28 @@ mod tests {
                 ),
                 OVERFLOWED_QUOTIENT,
             ),
-            (
-                // RV104 probe 29's table: the rise 1e308 - (-1e308) overflows.
-                "interpolation rise",
-                interpolation(&[(0.0, -1.0e308), (1.0, 1.0e308)], 0.5),
-                interpolated,
-            ),
-            (
-                // The run MAX - (-MAX) overflows; the fraction would be
-                // MAX / inf = 0, and the result a finite but wrong 0 (not 5).
-                "interpolation run (absorbed before SI1c)",
-                interpolation(&[(-f64::MAX, 0.0), (f64::MAX, 10.0)], 0.0),
-                interpolated,
-            ),
-            (
-                // Both row results are finite, but the rise rounds up by one
-                // ulp, the fraction rounds to 1, and the sum ties past MAX.
-                "interpolation sum",
-                interpolation(&[(-1.0e20, 3.0 * 2f64.powi(970)), (1.0, f64::MAX)], 0.5),
-                interpolated,
-            ),
         ];
         for (name, expression, expected) in cases {
             let result = evaluate(&input(expression, vec![]));
             assert_eq!(finding_records(&result), vec![expected], "{name}");
             assert_eq!(result.value, None, "{name}");
         }
+        for (rows, x, expected) in [
+            ([(0.0, -1.0e308), (1.0, 1.0e308)], 0.5, 0.0),
+            ([(-f64::MAX, 0.0), (f64::MAX, 10.0)], 0.0, 5.0),
+            ([(-1.0e20, 3.0 * 2f64.powi(970)), (1.0, f64::MAX)], 0.5, f64::MAX),
+        ] {
+            let Some(EvaluationValue::Quantity(value)) =
+                evaluate(&input(interpolation(&rows, x), vec![])).value
+            else {
+                panic!("an interpolation between finite rows has a value");
+            };
+            assert_eq!(value.value(), expected);
+        }
     }
 
     #[test]
     fn the_carried_non_finite_reproducers_block_at_the_multiply() {
-        // I79's reproducers, each `true` with no finding before SI1c:
-        // not((inf - inf) > 100), (inf - inf) != 100 and inf >= 100.
         let not_a_number = || binary(BinaryOperator::Subtract, overflowing_x(), overflowing_x());
         let hundred = || literal(100.0, Dimension::Stress);
         let cases = [
@@ -3222,9 +3197,6 @@ mod tests {
 
     #[test]
     fn absorbing_forms_block_instead_of_deciding() {
-        // Before SI1c each gave a finite value from a non-finite intermediate:
-        // max drops a NaN, min keeps the finite operand, a finite value over
-        // an infinity is 0, and select drops (or takes) the infinite branch.
         let s = || literal(2.0, Dimension::Stress);
         let not_a_number = || binary(BinaryOperator::Subtract, overflowing_x(), overflowing_x());
         let select = |condition: bool, then_branch: Expression, else_branch: Expression| {
@@ -3296,9 +3268,6 @@ mod tests {
 
     #[test]
     fn the_comparison_truth_table_is_unreachable() {
-        // I87 §2.4: every row pairs a non-finite operand (or two) with a
-        // comparison. Each operand's producer now blocks first, so no row is
-        // decided; the finding is the first (left-hand) producer's.
         let positive = || {
             binary(
                 BinaryOperator::Add,
@@ -3417,14 +3386,13 @@ mod tests {
             let Some(EvaluationValue::Quantity(actual)) = &result.value else {
                 panic!("{name}: {result:?}");
             };
-            assert_eq!(actual.value.to_bits(), expected.value.to_bits(), "{name}");
-            assert_eq!(actual.unit, expected.unit, "{name}");
+            assert_eq!(actual.value().to_bits(), expected.value().to_bits(), "{name}");
+            assert_eq!(actual.unit(), expected.unit(), "{name}");
         }
     }
 
     #[test]
     fn a_producer_blocks_after_its_structural_checks_and_stops_the_expression() {
-        // Structural checks still come first, and alone.
         let structural = [
             (
                 binary(
@@ -3491,8 +3459,6 @@ mod tests {
             assert_eq!(result.value, None);
         }
 
-        // A block at the producer stops the enclosing expression: nothing
-        // after it runs or reports (no MissingVariable, no DivisionByZero).
         let stopped = [
             binary(BinaryOperator::Add, overflowing_x(), variable("missing")),
             binary(

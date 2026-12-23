@@ -639,10 +639,10 @@ impl ExpectedValue {
         match (self, actual) {
             (Self::Boolean(expected), EvaluationValue::Boolean(actual)) => expected == actual,
             (Self::Quantity(expected), EvaluationValue::Quantity(actual)) => {
-                expected.value == actual.value
-                    && expected.unit_ref == actual.unit.to_string()
+                expected.value == actual.value()
+                    && expected.unit_ref == actual.unit().to_string()
                     && Unit::entered(&expected.unit_ref, expected.dimension)
-                        .is_ok_and(|unit| unit.same_dimension(&actual.unit))
+                        .is_ok_and(|unit| unit.same_dimension(actual.unit()))
             }
             _ => false,
         }
@@ -829,7 +829,7 @@ fn conformance_corpus_pins_the_frozen_grammar() {
         if let Some(now) = since_1_1_0(context) {
             let actual = match (&result.value, result.findings.as_slice()) {
                 (Some(EvaluationValue::Quantity(quantity)), []) => {
-                    Ok((quantity.value, quantity.unit.to_string()))
+                    Ok((quantity.value(), quantity.unit().to_string()))
                 }
                 (None, [finding]) => Err(finding.code),
                 other => panic!("{context}: {other:?}"),

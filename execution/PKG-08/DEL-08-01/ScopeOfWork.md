@@ -233,26 +233,29 @@ Settled here, since the sources leave them open:
   subtract powers, so two such roots give a length again. The exponent of a
   quantity with a unit is a number written in the expression, so that the
   unit never depends on a result.
-- An expression case agrees when its value is within 1 part in 10^14 of the
-  value its arithmetic gives, and exactly where binary64 holds every step.
-- Quantities are ordered exactly and no tolerance is applied. A value stands
-  for the shortest decimal that gives it in binary64, as the product writes
-  every number, whether a person wrote it, a solve gave it or an expression
-  computed it. That is the number the person wrote, and it keeps the order
-  of any two binary64 values. A unit
-  stands for its definition. So 39.99 ft is 479.88 in, and
+- Arithmetic is exact and no tolerance is applied. A value read stands for the
+  shortest decimal that gives it in binary64, as the product writes every
+  number, whether a person wrote it or a solve gave it. That is the number
+  the person wrote, and it keeps the order of any two binary64 values. A unit
+  stands for its definition. What an expression computes from them is kept
+  exactly, so the order of quantities never depends on the units they are in
+  or on rounding. 39.99 ft is 479.88 in, 0.1 MPa and 0.2 MPa are 0.3 MPa, and
   1,000,000,000,000,001 N exceeds 1,000,000,000,000 kN.
-- A degree is pi/180 of a radian, the one definition in the catalogue that is
-  no fraction. Pi is replaced by a fraction right to 1 part in 10^73. The
-  order stands when the two quantities differ by more than 1 part in 10^60,
-  as any angle in degrees and any in radians do, by 1 part in 10^39 or more.
-  Otherwise the comparison gives no value and says why.
+- The value given out is the exact one rounded once to the nearest binary64
+  number, and an expression case agrees when it is that number. A plain
+  number that is not 1 but rounds to it is given as the binary64 number next
+  to 1. A ratio therefore reads as 1 only when it is 1.
+- Some answers are no fraction and no root of one: pi, since a degree is
+  pi/180 of a radian, a sum of irrational roots, and some powers. These are
+  enclosed between fractions. No value is given out unless they agree to
+  1 part in 10^18. An order stands only when it
+  holds for everything between the ends. Otherwise the comparison gives no
+  value and says why. An angle in degrees and one in radians always differ by
+  1 part in 10^39 or more, so their order always stands.
 - That one order serves each relation, a condition, the ends and keys of a
-  table, minimum, maximum and the outcome. The difference or ratio of two
-  quantities in different units comes from the same exact quantities and is
-  rounded once. It is 0 or 1 only when they are equal. Minimum and maximum
-  give an operand unchanged and in its own unit, whatever the order of the
-  operands. Of equal ones they give the unit whose name comes first.
+  table, minimum, maximum and the outcome. Minimum and maximum give an
+  operand unchanged and in its own unit, whatever the order of the operands.
+  Of equal ones they give the unit whose name comes first.
 - A condition needs both branches to be of one kind and every value they read
   to be present. A reason that depends on a value, such as a zero divisor,
   withholds the result only in the branch taken.

@@ -69,8 +69,8 @@ fn example_pack_expression_evaluates_the_invented_ratio() {
     );
     match result.value {
         Some(EvaluationValue::Quantity(quantity)) => {
-            assert_eq!(quantity.value, 0.5);
-            assert!(quantity.unit.is_number());
+            assert_eq!(quantity.value(), 0.5);
+            assert!(quantity.unit().is_number());
         }
         other => panic!("expected a dimensionless ratio quantity, got {other:?}"),
     }

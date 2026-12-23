@@ -20,7 +20,7 @@ names its kind in `node`.
 | `unary` | `operator` `negate`, `abs` or `not`; `operand` | |
 | `binary` | `operator` `add`, `subtract`, `multiply` or `divide`; `left`, `right` | |
 | `power` | `base`, `exponent` | the base to the exponent |
-| `root` | `degree`, a whole number from 2; `operand` | degree 2 is the square root |
+| `root` | `degree`, a whole number from 2 to 64; `operand` | degree 2 is the square root |
 | `compare` | `operator` `less_than`, `less_than_or_equal`, `greater_than`, `greater_than_or_equal`, `equal` or `not_equal`; `left`, `right` | true or false |
 | `logical` | `operator` `and` or `or`; `left`, `right` | true or false |
 | `select` | `condition`, `then`, `else` | the branch the condition chooses |
@@ -30,7 +30,8 @@ names its kind in `node`.
 
 A pack declares the version of the language it uses. This evaluator accepts
 1.0.0 and 1.1.0. Version 1.1.0 adds `power` and `root`, keeps every unit
-that arithmetic gives, and converts between units.
+that arithmetic gives, and converts between units. A pack that declares 1.0.0 is
+evaluated in the same way.
 
 ## Units
 
@@ -40,8 +41,8 @@ that arithmetic gives, and converts between units.
 - Quantities of one kind combine whatever catalogue units they are in. A sum
   or difference is stated in the unit of its first part.
 - The exponent of a quantity with a unit is a number written in the
-  expression, and an exact fraction such as 1.5. Write one third as a root
-  of degree 3. No unit goes beyond the power 64.
+  expression, such as 1.5 or 0.3. As a fraction it has no part above 64. Write
+  one third as a root of degree 3. No unit goes beyond the power 64.
 - A unit the catalogue does not hold combines only with itself.
 - A temperature is a reading on a scale. It can be compared, looked up in a
   table and shifted by a difference. Two of them subtract into a difference.
@@ -50,27 +51,30 @@ that arithmetic gives, and converts between units.
 - An angle keeps its unit. A length of arc is the radius times the angle
   divided by 1 rad.
 
-## Which of two quantities is larger
+## Exact arithmetic
 
-The comparison is exact and has no tolerance. A value stands for the
+Arithmetic is exact and has no tolerance. A value read stands for the
 shortest decimal that gives it in binary64, as the product writes every
-number. That is the number a person wrote, and a computed value or a result
-follows the same rule. A unit stands for its definition. 39.99 ft is therefore 479.88 in, and
-1,000,000,000,000,001 N exceeds 1,000,000,000,000 kN.
+number. That is the number a person wrote, and a result of a solve follows
+the same rule. A unit stands for its definition. So 39.99 ft is 479.88 in,
+0.1 MPa and 0.2 MPa make 0.3 MPa, and 1,000,000,000,000,001 N exceeds
+1,000,000,000,000 kN. The order of two quantities never depends on the units
+they are in.
+
+Only the value given out is rounded, once, to the nearest binary64 number.
+A plain number that is not 1 but rounds to it is given as the binary64
+number next to 1, so a ratio reads as 1 only when it is 1.
+
+A root keeps what stands under it. The square root of 2, squared, is 2.
+Where an answer is no fraction and no root of one, it is enclosed between
+two fractions. No value is given out unless they agree to 1 part in 10^18.
+That happens with a degree, which is pi/180 of a radian, with a sum of
+irrational roots, and with some powers. A comparison stands only when it holds for everything between those
+ends. Otherwise there is no value, and the finding is `OrderNotEstablished`.
 
 The same order serves every relation, the ends and keys of a table,
-minimum and maximum. A ratio across units is 1, and a difference 0, only
-for equal quantities. Minimum and maximum give one of their operands
+minimum and maximum. Minimum and maximum give one of their operands
 unchanged, whatever order they are in.
-
-Earlier arithmetic is ordinary binary64 and rounds. 0.1 MPa plus 0.2 MPa
-gives 0.30000000000000004 MPa, which is above 0.3 MPa and above 300 kPa
-alike.
-
-A degree is the one catalogue unit whose definition is not a fraction. An
-angle in degrees never equals one in radians unless both are zero. Where
-units formed from degrees leave two quantities too close to order, the
-comparison is refused.
 
 ## When there is no value
 
@@ -101,7 +105,8 @@ Run `cargo test -p swbpipe-rules` from `product/`.
 - `expression_cases` holds each function to arithmetic done by hand, in SI
   and US customary units, and each refusal to its reason and place.
 - `unit_order` orders every pair of catalogue units against whole-number
-  arithmetic on their definitions.
+  arithmetic on their definitions, and holds relation, ratio and difference
+  to one answer.
 - `conformance_corpus` runs the 69 earlier cases in
   `fixtures/rule_expressions/`. Six of them record limits that version
   1.0.0 had, and the test states what each gives now.
