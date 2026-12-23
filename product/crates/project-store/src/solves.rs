@@ -3,7 +3,7 @@ use crate::{
     Project, ProjectError, Store,
     memory::{self, Memory},
     results_write::Written,
-    states,
+    states::{self, check_save},
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -107,7 +107,7 @@ impl Store {
             .prepare_cached(&format!("SELECT hash FROM {database}.state WHERE id = ?1"))?
             .query_row([id], |row| row.get(0))
             .optional()?
-            .ok_or_else(|| ProjectError::Damaged("A solve names no known state.".into()))
+            .ok_or_else(|| ProjectError::Damaged("It names a model state it does not hold.".into()))
     }
 
     fn solve_known(&self, name: &str) -> Result<bool, ProjectError> {
@@ -216,18 +216,18 @@ impl Store {
         Ok(bytes)
     }
 
-    fn saves_of(&self, state: i64) -> Result<Vec<String>, ProjectError> {
+    fn saves_of(&self, state: i64, hash: &str) -> Result<Vec<String>, ProjectError> {
         let Some(base) = &self.base else {
             return Ok(Vec::new());
         };
-        Ok(self
-            .link
+        self.link
             .prepare_cached(&format!(
-                "SELECT recorded FROM {}.save WHERE state = ?1 ORDER BY id",
+                "SELECT id, recorded, digest FROM {}.save WHERE state = ?1 ORDER BY id",
                 base.database
             ))?
-            .query_map([state], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?)
+            .query_map([state], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .map(|save| check_save(hash, save?))
+            .collect()
     }
 
     fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
@@ -242,7 +242,7 @@ impl Store {
                 let hash: String = row.get(1)?;
                 states.push(StateHead {
                     solves: self.solves_of(row.get(0)?, &hash)?,
-                    saves: self.saves_of(row.get(0)?)?,
+                    saves: self.saves_of(row.get(0)?, &hash)?,
                     label: self.annotation(&format!("state:{hash}"))?,
                     state: hash,
                     recorded: row.get(2)?,
@@ -260,8 +260,8 @@ impl Store {
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
         let most = memory::text(memory::written(label)?).saturating_add(memory::FIXED);
-        // Why: The unsaved label stays in memory until the person saves.
-        self.keep(memory::take(memory, "a label", most)?);
+        let lease = memory::take(memory, "a label", most)?;
+        let before = self.added_bytes()?;
         self.link.execute(
             "INSERT OR REPLACE INTO main.annotation VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -271,7 +271,7 @@ impl Store {
                 label.notes
             ],
         )?;
-        Ok(())
+        self.keep(lease, before)
     }
 }
 

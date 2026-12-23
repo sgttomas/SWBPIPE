@@ -102,12 +102,16 @@ impl Store {
             &format!("INSERT OR REPLACE INTO {TARGET}.annotation SELECT * FROM main.annotation"),
             [],
         )?;
+        let id = self.link.query_row(
+            &format!("SELECT ifnull(max(id), 0) + 1 FROM {TARGET}.save"),
+            [],
+            |row| row.get(0),
+        )?;
+        let recorded = states::now()?;
+        let digest = states::save_digest(id, &self.state_hash(state)?, &recorded);
         self.link.execute(
-            &format!(
-                "INSERT INTO {TARGET}.save
-                 SELECT ifnull(max(id), 0) + 1, ?1, ?2 FROM {TARGET}.save"
-            ),
-            rusqlite::params![state, states::now()?],
+            &format!("INSERT INTO {TARGET}.save VALUES (?1, ?2, ?3, ?4)"),
+            rusqlite::params![id, state, recorded, digest],
         )?;
         if fresh {
             format::seal(&self.link, TARGET)?;
@@ -137,10 +141,11 @@ impl Store {
         Ok(())
     }
 
-    fn forget_state(&mut self, id: i64) -> Result<(), ProjectError> {
+    fn forget_state(&mut self, id: i64, held: usize) -> Result<(), ProjectError> {
         self.link
             .execute("DELETE FROM main.state WHERE id = ?1", [id])?;
-        self.held.pop();
+        self.link.execute_batch("PRAGMA main.incremental_vacuum")?;
+        self.held.truncate(held);
         Ok(())
     }
 
@@ -164,6 +169,7 @@ impl Store {
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let _held = memory::take(memory, "saving the project", 2 * memory::FIXED)?;
         let fresh = self.state_row(&model.state_id())?.is_none();
+        let held = self.held.len();
         let hash_of_state = self.record_state(model, memory)?;
         let state = self.state_known(&hash_of_state)?;
         let request = Request {
@@ -176,7 +182,7 @@ impl Store {
         let outcome = self.replace(&request, operations, log);
         if outcome.is_err() && fresh {
             // Why: A state only this save would have recorded was never saved.
-            self.forget_state(state)?;
+            self.forget_state(state, held)?;
         }
         outcome
     }

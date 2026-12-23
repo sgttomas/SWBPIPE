@@ -30,6 +30,8 @@ the digest made when it was recorded, together with the model of its state.
 It does so piece by piece and holds no more than it asked for. A solve that
 was damaged, altered, or put together from other sound parts is refused by
 name and gives no row. Later readings of that solve do not repeat the check.
+A save starts afresh, so the first reading of each solve after it checks
+again. On a line of 516,901 rows that took 0.3 s.
 `verify` makes the same comparison on request. A new solve shares names
 already in the file only after they have been checked in the same way.
 
@@ -53,7 +55,7 @@ An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
 `Need::Messages`, because they can be larger than its rows. Unsaved work
-keeps its memory until it is saved. SQLite's page cache has a fixed size.
+keeps the memory it added until it is saved. SQLite's page cache has a fixed size.
 
 ## Other programs
 
@@ -65,10 +67,10 @@ that file to the new project.
 
 If another program writes over the open file itself, nothing more is read or
 saved from it, wherever the file then moves. The size, the time of the last
-change and SQLite's own count of changes show it. Another project's records would
-agree with each other, so checking them could not tell. A file that another
-program replaces under the same name is a different file, and the open one
-stays whole.
+change and SQLite's own count of changes show it. Another project's records
+would agree with each other, so checking them could not tell. A file that
+another program replaces under the same name is a different file, and the
+open one stays whole. A file replaced while it is being opened is refused.
 
 The digests and the rules in the file catch SWBPIPE's own mistakes and
 accidental damage. They do not protect against a program that sets out to
@@ -82,7 +84,7 @@ header carries the application id `SWBP` and the format version.
 | Table | Holds |
 | --- | --- |
 | `state` | A model's canonical text, compressed, under its hash |
-| `save` | Each save, with the state that was open. The last one is the open model |
+| `save` | Each save, with the state that was open and a digest of both. The last one is the open model, and is refused if altered |
 | `solve` | A solve's name, state, outcome of each case, status and messages |
 | `layout`, `piece` | The blocks that name a solve's rows, in order. Solves whose rows are all named alike share one layout |
 | `block`, `slot`, `part`, `shape`, `label` | What each row of a block is called. Blocks are shared by every solve that names those rows alike |

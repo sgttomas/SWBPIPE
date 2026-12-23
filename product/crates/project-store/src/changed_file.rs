@@ -74,6 +74,10 @@ impl Origin {
         Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
     }
 
+    pub(crate) fn in_place(&self) -> io::Result<bool> {
+        Ok(Seen::at(&self.path)?.as_ref() == Some(&self.seen) && !self.rewritten()?)
+    }
+
     pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {
         let Some(chosen) = chosen else {
             return Ok(true);

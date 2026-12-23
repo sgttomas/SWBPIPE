@@ -481,6 +481,7 @@ impl Project {
             ],
             values,
         );
+        let before = store.added_bytes()?;
         let act = store.link.unchecked_transaction()?;
         store.link.execute(
             "INSERT INTO main.entry VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -515,8 +516,7 @@ impl Project {
                 ])?;
         }
         act.commit()?;
-        store.keep(lease);
-        Ok(())
+        store.keep(lease, before)
     }
 
     /// List exports, imports, comparisons and outcomes in the order they were recorded.

@@ -187,6 +187,12 @@ impl Store {
                     "The names of its rows from {next} are missing."
                 )));
             }
+            // Why: Memory was taken for the stated rows, so a damaged count stops the reading.
+            if piece.rows > rows - next {
+                return Err(ProjectError::Damaged(format!(
+                    "It has the names of more than its {rows} rows."
+                )));
+            }
             see(piece)?;
             next += piece.rows;
         }
@@ -672,6 +678,7 @@ pub(crate) struct Layout {
 pub(crate) struct Known<'a> {
     store: &'a Store,
     longest: usize,
+    most: usize,
     labels: RefCell<HashMap<i64, Mark>>,
     shapes: RefCell<HashMap<i64, Mark>>,
     blocks: i64,
@@ -681,6 +688,12 @@ impl Known<'_> {
     fn label(&self, id: i64) -> Result<Mark, ProjectError> {
         if let Some(mark) = self.labels.borrow().get(&id) {
             return Ok(*mark);
+        }
+        // Why: Memory was taken for this many names, whatever the damaged file goes on to list.
+        if self.labels.borrow().len() >= self.most {
+            return Err(ProjectError::Damaged(
+                "It has more names than it states.".into(),
+            ));
         }
         let mark = self.store.label_mark(id, self.longest)?;
         self.labels.borrow_mut().insert(id, mark);
@@ -704,7 +717,7 @@ impl Known<'_> {
         let mut place = 0;
         while let Some(slot) = slots.next()? {
             let slot = Slot::of(slot)?;
-            if slot.place != place {
+            if slot.place != place || place == rows {
                 return Err(broken(block));
             }
             place += 1;
@@ -798,11 +811,15 @@ impl Store {
     }
 
     // Why: A check meets only the names of its own solve, however many the history has.
-    pub(crate) fn known_price(&self, rows: u64, size: TextSize) -> Result<u64, ProjectError> {
-        let names = rows
+    fn names(&self, rows: u64, size: TextSize) -> Result<u64, ProjectError> {
+        Ok(rows
             .saturating_mul(4)
             .saturating_add((size.links as u64).saturating_mul(2))
-            .min(self.next("label")? as u64);
+            .min(self.next("label")? as u64))
+    }
+
+    pub(crate) fn known_price(&self, rows: u64, size: TextSize) -> Result<u64, ProjectError> {
+        let names = self.names(rows, size)?;
         let shapes = rows.min(self.next("shape")? as u64);
         Ok(names
             .saturating_add(shapes)
@@ -811,10 +828,11 @@ impl Store {
             .saturating_add(memory::FIXED))
     }
 
-    pub(crate) fn known(&self, longest: usize) -> Result<Known<'_>, ProjectError> {
+    pub(crate) fn known(&self, rows: u64, size: TextSize) -> Result<Known<'_>, ProjectError> {
         Ok(Known {
             store: self,
-            longest,
+            longest: size.longest,
+            most: self.names(rows, size)? as usize,
             labels: RefCell::default(),
             shapes: RefCell::default(),
             blocks: self.next("block")? - 1,
@@ -883,8 +901,10 @@ impl Store {
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )?;
         let state = self.check_model_text(state)?;
-        let longest = self.layout(layout)?.size.longest;
-        let kept = self.known(longest)?.layout(layout)?;
+        let stated = self.layout(layout)?;
+        let kept = self
+            .known(stated.rows as u64, stated.size)?
+            .layout(layout)?;
         let mut record = self.link.query_row(
             &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
             [id],

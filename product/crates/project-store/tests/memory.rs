@@ -1,5 +1,7 @@
 //! Each act takes the memory it needs before it loads anything, and holds no more than it took.
 pub mod support;
+use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     any::Any,
@@ -12,7 +14,9 @@ use std::{
 };
 use support::{
     below::{cells, forget_connections, pages_fetched, sqlite_bytes, watch},
-    history::{CONTEXT, Folder, Pool, cases, changed, every_row, free, kinds, record, rows, table},
+    history::{
+        CONTEXT, Folder, Pool, cases, changed, damage, every_row, free, kinds, record, rows, table,
+    },
 };
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
@@ -581,4 +585,127 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     metered("checking a solve with a long case name", |pool| {
         project.verify("ends", pool)
     });
+}
+
+#[test]
+fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let pool = free();
+    let project = Project::new().unwrap();
+    let state = project.record_state(&model, &pool).unwrap();
+    let label = |name: String| Annotation {
+        name,
+        tags: vec![],
+        notes: String::new(),
+    };
+    let act = |n: usize| {
+        let import = Entry::Import(Import {
+            format: "invented".into(),
+            file: format!("file {n}"),
+            sha256: "a".repeat(64),
+            unread: vec!["Something the reader could not read".into()],
+        });
+        project
+            .record_entry(
+                &format!("import {n}"),
+                &import,
+                Some(&state),
+                None,
+                &[],
+                &pool,
+            )
+            .unwrap();
+    };
+    act(0);
+    let (sqlite, _) = sqlite_bytes();
+    let held = pool.now();
+    (1..=2000).for_each(act);
+    let added = sqlite_bytes().0 - sqlite;
+    let kept = pool.now() - held;
+    println!("2000 records added {added} and keep {kept}");
+    assert!(kept >= added && kept < added * 2, "{kept} of {added}");
+    project
+        .label_state(&state, &label("name 0000".into()), &pool)
+        .unwrap();
+    let held = pool.now();
+    for n in 1..=500 {
+        let label = label(format!("name {n:04}"));
+        project.label_state(&state, &label, &pool).unwrap();
+    }
+    assert_eq!(pool.now(), held, "a new name for one state took more room");
+    let nowhere = folder.file("missing").join("line.swbpipe");
+    let edited = changed(&model, 44.0);
+    project.save(&nowhere, &edited, &pool).unwrap_err();
+    assert_eq!(pool.now(), held, "a failed save kept memory");
+    // Why: Pages left by the failed save would let this record in without asking.
+    let (sqlite, _) = sqlite_bytes();
+    project.record_state(&edited, &pool).unwrap();
+    let added = sqlite_bytes().0.saturating_sub(sqlite);
+    assert!(added > 0 && pool.now() >= held + added, "{added} unasked");
+    project
+        .save(&folder.file("line.swbpipe"), &edited, &pool)
+        .unwrap();
+    assert_eq!(pool.now(), 0);
+}
+
+// Why: What a check asks for comes from counts in the file, which can be damaged themselves.
+#[test]
+fn a_damaged_count_never_lets_a_check_hold_more_than_it_took() {
+    const EXTRA: i64 = 120_000;
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "run", &rows(1.0));
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    let mut link = Connection::open(&path).unwrap();
+    link.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA synchronous = OFF")
+        .unwrap();
+    let first: i64 = link
+        .query_row("SELECT max(id) + 1 FROM label", [], |row| row.get(0))
+        .unwrap();
+    let act = link.transaction().unwrap();
+    {
+        let mut add = act
+            .prepare("INSERT INTO label VALUES (?1, ?2, ?3)")
+            .unwrap();
+        for n in 0..EXTRA {
+            let text = format!("n{n}");
+            let mark = Sha256::digest(&text);
+            let hash = i64::from_be_bytes(mark[..8].try_into().unwrap());
+            add.execute((first + n, hash, text)).unwrap();
+        }
+    }
+    act.commit().unwrap();
+    drop(link);
+    let slots = format!(
+        "INSERT INTO slot SELECT 1, id - {first} + (SELECT rows FROM block WHERE id = 1),
+         id, id, id, NULL, 1, 0 FROM label WHERE id >= {first};"
+    );
+    let grown = format!("{slots} UPDATE block SET rows = rows + {EXTRA} WHERE id = 1;");
+    let links = format!(
+        "DELETE FROM part WHERE block = 1 AND place = 0;
+         INSERT INTO part SELECT 1, 0, id - {first} + 1, id, NULL, NULL FROM label WHERE id >= {first};
+         UPDATE slot SET parts = {EXTRA} WHERE block = 1 AND place = 0;"
+    );
+    for (name, sql) in [
+        ("rows", &grown),
+        ("rows of a block", &slots),
+        ("links", &links),
+    ] {
+        let damaged = folder.file("damaged.swbpipe");
+        std::fs::copy(&path, &damaged).unwrap();
+        damage(&damaged, sql);
+        let project = Project::open(&damaged, &free()).unwrap().project;
+        let pool = free();
+        let (answer, held) = peak(|| project.verify("run", &pool));
+        println!("{name} took {}, held {held}", pool.most());
+        let refusal = answer.unwrap_err();
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(refusal.to_string().contains("Solve run"), "{refusal}");
+        assert!(held <= pool.most(), "{name} held {held} of {}", pool.most());
+    }
 }

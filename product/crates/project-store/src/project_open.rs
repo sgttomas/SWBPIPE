@@ -217,8 +217,18 @@ impl Store {
         )))
     }
 
-    pub(crate) fn keep(&mut self, lease: Box<dyn Lease>) {
-        self.held.push(lease);
+    // Why: Unsaved work stays in memory until the person saves.
+    pub(crate) fn keep(
+        &mut self,
+        mut lease: Box<dyn Lease>,
+        before: u64,
+    ) -> Result<(), ProjectError> {
+        let added = self.added_bytes()?.saturating_sub(before);
+        lease.shrink_to(added);
+        if added > 0 {
+            self.held.push(lease);
+        }
+        Ok(())
     }
 
     pub(crate) fn databases(&self) -> impl Iterator<Item = &'static str> + use<> {
@@ -256,7 +266,9 @@ impl Store {
             self.link
                 .pragma_query_value(Some("main"), name, |row| row.get::<_, u64>(0))
         };
-        Ok(read("page_count")? * read("page_size")?)
+        // Why: SQLite and the allocator hold this much beside each page.
+        const BESIDE: u64 = 1024;
+        Ok(read("page_count")? * (read("page_size")? + BESIDE))
     }
 
     pub(crate) fn attached(
@@ -266,24 +278,28 @@ impl Store {
         let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
         plain(path)?;
+        let origin = Origin::open(path).map_err(ProjectError::Read)?;
+        let opened = Self::attached_to(origin, memory)?;
+        drop(fixed);
+        Ok(opened)
+    }
+
+    pub(crate) fn attached_to(
+        origin: Origin,
+        memory: &dyn Memory,
+    ) -> Result<(Self, Model, u64), ProjectError> {
+        let path = origin.path.clone();
         let mut store = Self::empty()?;
-        store.origin = Some(Origin::open(path).map_err(ProjectError::Read)?);
-        format::attach(&store.link, path, "saved", false)?;
+        format::attach(&store.link, &path, "saved", false)?;
+        // Why: SQLite opens the file by its name, so the name must still lead to the file we watch.
+        unmoved(&origin)?;
+        store.origin = Some(origin);
         let base = store.examine("saved")?;
         store.base = Some(base);
-        let state = store
-            .link
-            .query_row(
-                "SELECT state FROM saved.save ORDER BY id DESC LIMIT 1",
-                [],
-                |row| row.get::<_, i64>(0),
-            )
-            .optional()?
-            .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
+        let state = store.open_state()?;
         let model = store.model_row(state, memory)?;
-        let bytes = fs::metadata(path).map_err(ProjectError::Read)?.len();
+        let bytes = fs::metadata(&path).map_err(ProjectError::Read)?.len();
         store.trusted()?;
-        drop(fixed);
         Ok((store, model, bytes))
     }
 
@@ -364,6 +380,15 @@ fn plain(path: &Path) -> Result<(), ProjectError> {
     Ok(())
 }
 
+fn unmoved(origin: &Origin) -> Result<(), ProjectError> {
+    match origin.in_place().map_err(ProjectError::Read)? {
+        true => Ok(()),
+        false => Err(ProjectError::Refused(
+            "Another program changed this file while it was being opened. Open it again.".into(),
+        )),
+    }
+}
+
 fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
     let mut buffer = vec![0; 64 * 1024];
@@ -409,31 +434,32 @@ impl Project {
     pub fn open(path: &Path, memory: &dyn Memory) -> Result<OpenedProject, ProjectError> {
         if let Some(weight) = weigh(path)? {
             let _held = memory::take(memory, "opening the model", weight.price())?;
-            let origin = Origin::open(path).map_err(ProjectError::Read)?;
-            let opened = model_document_file::open(path).map_err(ProjectError::File)?;
-            if origin.rewritten().map_err(ProjectError::Read)? {
-                return Err(ProjectError::Changed);
-            }
-            let file = ProjectFile {
-                name: opened.file.name,
-                bytes: opened.file.bytes as u64,
-                sha256: Some(opened.file.sha256),
-                state: opened.file.state,
-                schema_version: opened.file.schema_version,
-            };
-            let mut store = Store::empty()?;
-            store.origin = Some(origin);
-            return Ok(OpenedProject {
-                project: Self::over(store),
-                model: opened.model,
-                file,
-            });
+            return Self::from_model_file(Origin::open(path).map_err(ProjectError::Read)?);
         }
         let (store, model, bytes) = Store::attached(path, memory)?;
         Ok(OpenedProject {
             file: ProjectFile::describe(path, bytes, None, &model),
             project: Self::over(store),
             model,
+        })
+    }
+
+    pub(crate) fn from_model_file(origin: Origin) -> Result<OpenedProject, ProjectError> {
+        let opened = model_document_file::open(&origin.path).map_err(ProjectError::File)?;
+        unmoved(&origin)?;
+        let file = ProjectFile {
+            name: opened.file.name,
+            bytes: opened.file.bytes as u64,
+            sha256: Some(opened.file.sha256),
+            state: opened.file.state,
+            schema_version: opened.file.schema_version,
+        };
+        let mut store = Store::empty()?;
+        store.origin = Some(origin);
+        Ok(OpenedProject {
+            project: Self::over(store),
+            model: opened.model,
+            file,
         })
     }
 

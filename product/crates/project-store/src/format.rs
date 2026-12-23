@@ -21,7 +21,8 @@ CREATE TABLE $.state(
   id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, recorded TEXT NOT NULL,
   bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL);
 CREATE TABLE $.save(
-  id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL);
+  id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL,
+  digest TEXT NOT NULL);
 CREATE INDEX $.save_state ON save(state);
 CREATE TABLE $.label(id INTEGER PRIMARY KEY, hash INTEGER NOT NULL, text TEXT NOT NULL);
 CREATE INDEX $.label_hash ON label(hash);
@@ -152,6 +153,8 @@ pub(crate) fn workspace() -> rusqlite::Result<Connection> {
         | OpenFlags::SQLITE_OPEN_URI
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_in_memory_with_flags(flags)?;
+    // Why: Without this a record taken back would leave its pages in memory.
+    connection.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
     // Why: A sort or an index that spilled to a file would leave results outside the project.
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     // Why: An addition names records in the attached file, which a key here cannot reach.

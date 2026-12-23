@@ -636,7 +636,7 @@ fn every_model_refusal_precedes_path_inspection_and_matches_open() {
 
 mod projects {
     use super::*;
-    use crate::{Lease, Memory, Project, ProjectError};
+    use crate::{Lease, Memory, Project, ProjectError, Store, changed_file::Origin};
     use sha2::{Digest, Sha256};
 
     #[derive(Debug)]
@@ -737,6 +737,38 @@ mod projects {
                 again.unwrap();
                 assert_eq!(states(&project), [(model.state_id(), true)]);
             }
+        }
+    }
+
+    // Why: SQLite opens the file by name after its identity was noted, so the name can move between.
+    #[test]
+    fn a_file_replaced_while_it_is_being_opened_is_refused() {
+        let model = Model::open(MODEL).unwrap();
+        let dir = Folder::new();
+        let path = dir.path();
+        let other = dir.0.join("other");
+        let as_project = |at: &Path| {
+            Project::new().unwrap().save(at, &model, &Free).unwrap();
+        };
+        let as_model = |at: &Path| {
+            crate::save(at, &model).unwrap();
+        };
+        let project = |origin| Store::attached_to(origin, &Free).map(drop);
+        let model_file = |origin| Project::from_model_file(origin).map(drop);
+        type Way<'a> = (
+            &'a dyn Fn(&Path),
+            &'a dyn Fn(Origin) -> Result<(), ProjectError>,
+        );
+        let ways: [Way<'_>; 2] = [(&as_project, &project), (&as_model, &model_file)];
+        for (write, open) in ways {
+            write(&path);
+            write(&other);
+            open(Origin::open(&path).unwrap()).unwrap();
+            let origin = Origin::open(&path).unwrap();
+            fs::rename(&other, &path).unwrap();
+            let refusal = open(origin).unwrap_err().to_string();
+            assert!(refusal.contains("while it was being opened"), "{refusal}");
+            fs::remove_file(&path).unwrap();
         }
     }
 

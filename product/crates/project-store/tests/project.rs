@@ -7,7 +7,7 @@ use std::{
 };
 use support::{
     exchange::{self, records, values},
-    history::{CONTEXT, Folder, cases, every_row, free, record, rows, table},
+    history::{CONTEXT, Folder, cases, damage, every_row, free, record, rows, table},
     inventory,
 };
 use swbpipe_model_records::{
@@ -338,7 +338,7 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
                  BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END"),
         (
             "state",
-            "PRAGMA foreign_keys = OFF; INSERT INTO save VALUES (99, 99, '')",
+            "PRAGMA foreign_keys = OFF; INSERT INTO save VALUES (99, 99, '', '')",
         ),
         (
             "model",
@@ -468,4 +468,43 @@ fn common_numeric_inputs_keep_their_bytes_and_hash_in_a_project() {
         states.insert(hash);
     }
     assert!(states.len() > 20);
+}
+
+#[test]
+fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    project.save(&path, &first, &free()).unwrap();
+    project.save(&path, &second, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let opened = |sql: &str| {
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, sql);
+        Project::open(&broken, &free())
+    };
+    let sound = opened("UPDATE save SET recorded = recorded").unwrap();
+    assert_eq!(sound.model.stored(), second.stored());
+    assert!(sound.project.history(&free()).is_ok());
+    for (sql, save) in [
+        (
+            "UPDATE save SET state = (SELECT state FROM save WHERE id = 1) WHERE id = 2",
+            "save 2",
+        ),
+        (
+            "UPDATE save SET recorded = '2001-01-01T00:00:00.000Z' WHERE id = 2",
+            "save 2",
+        ),
+        ("UPDATE save SET digest = '' WHERE id = 2", "save 2"),
+        ("UPDATE save SET id = 7 WHERE id = 1", "save 7"),
+    ] {
+        let refusal = opened(sql).map(drop).unwrap_err();
+        assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+        assert!(refusal.to_string().contains(save), "{sql} gave {refusal}");
+    }
+    // Why: An earlier save shows only in the history, so it is checked there.
+    let earlier =
+        opened("UPDATE save SET state = (SELECT state FROM save WHERE id = 2) WHERE id = 1");
+    let refusal = earlier.unwrap().project.history(&free()).unwrap_err();
+    assert!(refusal.to_string().contains("save 1"), "{refusal}");
 }

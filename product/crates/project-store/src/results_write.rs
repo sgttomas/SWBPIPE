@@ -337,7 +337,7 @@ fn insert(
     order.whole(size.keys as i64);
     order.whole(size.links as i64);
     let naming = order.finish();
-    let known = store.known(size.longest)?;
+    let known = store.known(table.len() as u64, size)?;
     let layout = store.row_of("layout", &naming)?;
     if let Some(layout) = layout {
         // Why: Names damaged in the file must not become the names of a new solve.
@@ -486,16 +486,14 @@ impl Store {
             .saturating_add(self.known_price(rows, size)?)
             .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
-        let mut lease = memory::take(memory, "recording the solve", most)?;
+        let lease = memory::take(memory, "recording the solve", most)?;
         let solve = solve()?;
         let before = self.added_bytes()?;
         let act = self.link.unchecked_transaction()?;
         insert(self, table, size, &solve)?;
         act.commit()?;
         self.link.flush_prepared_statement_cache();
-        lease.shrink_to(self.added_bytes()?.saturating_sub(before));
-        self.keep(lease);
-        Ok(())
+        self.keep(lease, before)
     }
 }
 

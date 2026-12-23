@@ -1,6 +1,7 @@
 //! A model state is the model's canonical bytes under their own hash, kept once.
 use crate::{
     ProjectError, Store,
+    digests::Stream,
     memory::{self, Memory, Weight},
 };
 use rusqlite::{OptionalExtension, params};
@@ -49,7 +50,41 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+pub(crate) fn save_digest(id: i64, state: &str, recorded: &str) -> String {
+    let mut stream = Stream::default();
+    stream.whole(id);
+    stream.text(state.as_bytes());
+    stream.text(recorded.as_bytes());
+    stream.finish()
+}
+
+pub(crate) fn check_save(
+    state: &str,
+    (id, recorded, digest): (i64, String, String),
+) -> Result<String, ProjectError> {
+    if save_digest(id, state, &recorded) == digest {
+        return Ok(recorded);
+    }
+    Err(ProjectError::Damaged(format!(
+        "The record of save {id} is not the one made, so it cannot tell which model was open."
+    )))
+}
+
 impl Store {
+    pub(crate) fn open_state(&self) -> Result<i64, ProjectError> {
+        let (id, state, recorded, digest) = self
+            .link
+            .query_row(
+                "SELECT id, state, recorded, digest FROM saved.save ORDER BY id DESC LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
+        check_save(&self.state_hash(state)?, (id, recorded, digest))?;
+        Ok(state)
+    }
+
     pub(crate) fn state_row(&self, hash: &str) -> Result<Option<i64>, ProjectError> {
         for database in self.databases() {
             let found = self
@@ -82,7 +117,7 @@ impl Store {
         let bytes = model.stored().len() as u64;
         // Why: The unsaved copy stays in memory until the person saves.
         let most = memory::text(bytes).saturating_add(memory::FIXED);
-        let mut lease = memory::take(memory, "a model state", most)?;
+        let lease = memory::take(memory, "a model state", most)?;
         let before = self.added_bytes()?;
         let packed = memory::pack(model.stored().as_bytes());
         let id = self.next("state")?;
@@ -97,8 +132,7 @@ impl Store {
                 packed
             ],
         )?;
-        lease.shrink_to(self.added_bytes()?.saturating_sub(before));
-        self.keep(lease);
+        self.keep(lease, before)?;
         Ok(hash)
     }
 
