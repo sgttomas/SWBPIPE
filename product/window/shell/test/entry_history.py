@@ -188,8 +188,7 @@ def callers(sources, queue):
 
 def removal(root, start, head, path):
     """Find the one commit after the move that removed a file, including a removal made by a merge."""
-    # Why: Default history drops the branch when the other parent never had the file. An unrelated branch may
-    # remove its own copy, so follow only the descendants of the move.
+    # Why: Default history can skip the branch that removed it. Full history alone admits unrelated copies.
     commits = changeset.git(root, "log", "--full-history", "--ancestry-path", "--no-renames",
                             "--diff-merges=combined", "--name-only", "--format=%x00%H", "--diff-filter=D",
                             f"{start}..{head}", "--", path).decode().split("\0")[1:]
