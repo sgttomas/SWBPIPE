@@ -16,6 +16,8 @@ use weights::*;
 
 const WORLDS: usize = 600;
 const FAR: f64 = 4194304.;
+// Why: The editor treats two directions closer than this fixed angle as one.
+const ANGLE: f64 = 64. * f64::EPSILON;
 
 fn plus(a: Point, b: Point, t: f64) -> Point {
     std::array::from_fn(|i| a[i] + t * b[i])
@@ -319,11 +321,7 @@ impl World {
         let (x, moved) = (unit(chord), unit(next));
         let mut leans = vec![0., -0.7, 1.9];
         for line in [moved, moved.map(|v| -v)] {
-            // Why: This is the fixed angle below which the editor treats two directions as one.
-            if plus(line, x, -1.)
-                .iter()
-                .any(|v| v.abs() > 64. * f64::EPSILON)
-            {
+            if plus(line, x, -1.).iter().any(|v| v.abs() > ANGLE) {
                 let swept = (size(cross(x, line)).atan2(inner(x, line)) / 2.).tan();
                 leans.extend([1. / swept, -1. / swept]);
             }
@@ -624,7 +622,7 @@ fn every_turn_matches_all_possible_records_wherever_the_model_sits() {
                             || answers
                                 .moments
                                 .iter()
-                                .any(|a| varies(a.0, moment) || size(a.1) > 1e-12),
+                                .any(|a| varies(a.0, moment) || size(a.1) > ANGLE / 2.),
                         "{number} {world:?}: {reason}"
                     );
                     continue;
