@@ -228,29 +228,36 @@ Settled here, since the sources leave them open:
   It says which value is missing, and the rule's other evaluations keep
   their outcomes.
 - A power or root keeps the unit its arithmetic gives, whole or fractional.
-  The square root of a length is in m^(1/2). It combines only with a
-  quantity whose unit has the same powers. The exponent of a quantity with a
-  unit is a number written in the expression, so that the unit never
-  depends on a result.
+  The square root of 9 m is 3 m^(1/2). Adding, comparing or choosing between
+  quantities needs the same powers in both. Multiplying and dividing add and
+  subtract powers, so two such roots give a length again. The exponent of a
+  quantity with a unit is a number written in the expression, so that the
+  unit never depends on a result.
 - An expression case agrees when its value is within 1 part in 10^14 of the
   value its arithmetic gives, and exactly where binary64 holds every step.
-- Two quantities in the same unit are compared exactly. Where a comparison
-  converts a unit, numerical equality after conversion applies. Conversion
-  rounds, so the two are the same quantity when they differ by no more than
-  8 units of binary64 rounding (8 times 2^-52, about 2 parts in 10^15, of the
-  larger; for an absolute temperature, of the larger with the offset of its
-  scale). Comparing two entered quantities in catalogue units takes at most
-  12 roundings of half a unit, which is 6 units. This is the rounding of the
-  conversion and no tolerance on a limit. The limit is the number the person
-  wrote.
-- That one definition serves each relation, a condition, the ends and keys of
-  a table, and the outcome. The ratio of two quantities that are equal by it
-  is exactly 1 and their difference exactly 0, so what a person reads beside
-  an outcome agrees with it. Such equality is not transitive. Minimum and
-  maximum therefore do not use it. They give the operand whose converted
-  value is least or greatest, unchanged and in its own unit. Between
-  identical converted values the unit's name decides, then the exact value,
-  so the order of the operands never matters.
+- Quantities are ordered exactly and no tolerance is applied. A value stands
+  for the shortest decimal that gives it in binary64, as the product writes
+  every number, whether a person wrote it, a solve gave it or an expression
+  computed it. That is the number the person wrote, and it keeps the order
+  of any two binary64 values. A unit
+  stands for its definition. So 39.99 ft is 479.88 in, and
+  1,000,000,000,000,001 N exceeds 1,000,000,000,000 kN.
+- A degree is pi/180 of a radian, the one definition in the catalogue that is
+  no fraction. Pi is replaced by a fraction right to 1 part in 10^73. The
+  order stands when the two quantities differ by more than 1 part in 10^60,
+  as any angle in degrees and any in radians do, by 1 part in 10^39 or more.
+  Otherwise the comparison gives no value and says why.
+- That one order serves each relation, a condition, the ends and keys of a
+  table, minimum, maximum and the outcome. The difference or ratio of two
+  quantities in different units comes from the same exact quantities and is
+  rounded once. It is 0 or 1 only when they are equal. Minimum and maximum
+  give an operand unchanged and in its own unit, whatever the order of the
+  operands. Of equal ones they give the unit whose name comes first.
+- A condition needs both branches to be of one kind and every value they read
+  to be present. A reason that depends on a value, such as a zero divisor,
+  withholds the result only in the branch taken.
+- A pressure read from the model is read as gauge or absolute, whichever the
+  rule names. Where the model holds the other, there is no value.
 
 ## Completion and Reliance Basis — Epistemology
 
