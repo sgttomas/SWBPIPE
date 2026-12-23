@@ -603,7 +603,7 @@ fn an_invalid_reference_or_unit_leaves_a_weight_without_a_known_direction() {
         ]
     };
     let mut cases = Vec::new();
-    for y in [None, Some([0., 0., 1.])] {
+    for y in [Some([0., 0., 1.]), None] {
         for force in [[0., -220., 0.], [-220., 0., 0.]] {
             let mut loads = known();
             loads.push(line("open", "DE", force));
