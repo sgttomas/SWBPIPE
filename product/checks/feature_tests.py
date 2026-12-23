@@ -20,8 +20,7 @@ def _governed(attribute):
 
 
 def _exports_only(sources: list[Path], names: set[str]) -> bool:
-    """Whether the unit tests are the same in both builds."""
-    # Why: Unit tests always compile what sits under any(test, feature). Any other use must serve integration tests.
+    # Why: Unit tests compile what sits under any(test, feature) in both builds. Any other use must serve integration tests.
     entries, used = [], []
     for file in sources:
         data = file.read_bytes()
