@@ -183,6 +183,15 @@ follows its nearest surviving predecessor. Independent additions and
 removals can share a case or line while retaining the relative order of
 the other members.
 
+History also keeps the state of both documents after each applied step.
+Undo and redo start from the nearest kept state before the first step that
+changes, so undoing the newest step runs nothing again and redoing it runs
+one. Records that a step left alone are shared with the state before it. The
+kept states stay within 256 MiB, one thirty-second of the memory that
+PRD/REQ-033 allows, and at most 32 of them hold their own copy of the second
+document. The oldest go first, and a replay then starts further back or at
+the opening. No kept state changes a result or a refusal.
+
 For the second document, the editor records which step last wrote each
 value before applying a batch. Undo and redo check those dependencies
 before replaying each retained step. By default one target identifies

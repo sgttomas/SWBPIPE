@@ -11,7 +11,7 @@ const CEILING: usize = 256 << 20;
 // Why: A second document does not say how large it is, so limit how many copies stay.
 const COPIES: usize = 32;
 
-/// One state of both documents. Records that a step left alone are shared with the state before it.
+// Why: A step changes few records, so a state shares every other one with the state before it.
 pub(super) struct State<D> {
     schema: String,
     project: Arc<Record>,
@@ -46,7 +46,7 @@ impl<D: Document> States<D> {
         }
     }
 
-    /// Forget every state that includes this step or a later one.
+    // Why: Every state from this step on includes it, and is wrong once the step comes or goes.
     pub(super) fn cut(&mut self, step: usize) {
         self.after.split_off(&step);
     }

@@ -180,7 +180,7 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
 }
 
 impl<'a, D: Document> History<'a, D> {
-    /// Return the state with exactly these steps applied, and how many steps ran again to reach it.
+    // Why: The second result counts the steps that ran again, so a test can bound the work without a clock.
     pub(super) fn replay(
         &self,
         live: &[bool],

@@ -196,6 +196,10 @@ Choices that define the product:
   them. The five category names and proposal factors of ±1 are offers.
   DEL-04-01 refuses to form a combination that lacks a factor. A category
   changes no calculation.
+- Validate a changed state when it is made, and write its canonical text when
+  that text is first read. An opened state has its text at once. An operation
+  or an undo reads the text before the new state replaces the present one, so
+  only the passing states inside one act can go without it.
 - References use identities. A reference to a missing record or to the
   wrong kind of record is malformed. The records can hold a cycle of
   references between cases or between combinations so that the person
