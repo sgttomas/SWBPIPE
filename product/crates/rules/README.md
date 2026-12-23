@@ -67,8 +67,9 @@ number next to 1, so a ratio reads as 1 only when it is 1.
 
 A root keeps what stands under it. The square root of 2, squared, is 2.
 Where an answer is no fraction and no root of one, it is enclosed between
-two fractions. No value is given out unless they agree to 1 part in 10^18.
-That happens with a degree, which is pi/180 of a radian, with a sum of
+two fractions. No value is given out unless they agree to 1 part in 10^18
+and round to the same number, nor a plain 1 unless its order against 1 is
+known. That happens with a degree, which is pi/180 of a radian, with a sum of
 irrational roots, with some powers, and with a fraction over 16,384 bits
 long. A comparison stands only when it holds for everything between those
 ends. Otherwise there is no value, and the finding is `OrderNotEstablished`.
@@ -77,7 +78,8 @@ least 6.3 parts in 10^40, so their order is always known.
 
 The same order serves every relation, the ends and keys of a table,
 minimum and maximum. Minimum and maximum give one of their operands
-unchanged, whatever order they are in.
+unchanged, whatever order they are in. They have no value when no operand is
+known to be the least or greatest of all.
 
 ## When there is no value
 

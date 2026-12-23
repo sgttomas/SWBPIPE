@@ -252,12 +252,13 @@ Settled here, since the sources leave them open:
   to 1. A ratio therefore reads as 1 only when it is 1.
 - Some answers are no fraction and no root of one: pi, since a degree is
   pi/180 of a radian, a sum of irrational roots, and some powers. These are
-  enclosed between fractions. No value is given out unless they agree to
-  1 part in 10^18. An order stands only when it
-  holds for everything between the ends. Otherwise the comparison gives no
-  value and says why. A nonzero angle entered in degrees and one entered in
-  radians always differ by at least 6.3 parts in 10^40, so their order always
-  stands. After arithmetic on angles the ends decide.
+  enclosed between fractions. No value is given out unless both ends agree to
+  1 part in 10^18 and round to the same binary64 number. A plain number that
+  would read as 1 is given only when its order against 1 is known. An order
+  stands only when it holds for everything between the ends. Otherwise there
+  is no value, and the reason is given. A nonzero angle entered in degrees and
+  one entered in radians always differ by at least 6.3 parts in 10^40, so
+  their order always stands. After arithmetic on angles the ends decide.
 - The work of one evaluation is bounded. An expression may have 10,000 parts
   and table rows together and nest 64 deep. Its numbers are kept exactly up
   to 16,384 bits and enclosed beyond. Work is counted, never timed, so an
@@ -265,7 +266,8 @@ Settled here, since the sources leave them open:
 - That one order serves each relation, a condition, the ends and keys of a
   table, minimum, maximum and the outcome. Minimum and maximum give an
   operand unchanged and in its own unit, whatever the order of the operands.
-  Of equal ones they give the unit whose name comes first.
+  Of equal ones they give the unit whose name comes first. They give no value
+  when no operand is known to be the least or greatest of all.
 - A condition needs both branches to be of one kind and every value they read
   to be present. A reason that depends on a value, such as a zero divisor,
   withholds the result only in the branch taken.
@@ -357,6 +359,7 @@ Settled here, since the sources leave them open:
   are moved and then changed as their rows say. After its move P-31c changes
   only where the language it encodes does: the codec reads and writes
   powers and roots, and the unit check follows the units REQ-002 combines.
+  Its schema stays as moved until DEL-08-02 adapts the file representation.
   Source: PRD/CON-07;
   PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
   P-31a, P-31b, P-31c, P-31d and P-37c.

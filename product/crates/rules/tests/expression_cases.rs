@@ -122,15 +122,18 @@ fn exact(argument: Expression) -> Expression {
     table("lookup", Some("exact"), argument)
 }
 
-fn run_with(expression: &Expression, bindings: Vec<VariableBinding>) -> EvaluationResult {
-    let input = EvaluationInput {
+fn input(expression: &Expression, bindings: Vec<VariableBinding>) -> EvaluationInput {
+    EvaluationInput {
         expression: expression.clone(),
         bindings,
         required_variable_ids: Vec::new(),
         statuses: Vec::new(),
         declared_grammar_version: GRAMMAR_VERSION.to_string(),
-    };
-    let result = evaluate(&input);
+    }
+}
+
+fn run_with(expression: &Expression, bindings: Vec<VariableBinding>) -> EvaluationResult {
+    let result = evaluate(&input(expression, bindings));
     assert_eq!(result.value.is_some(), result.findings.is_empty(), "{result:?}");
     if result.findings.iter().any(|finding| finding.code == FindingCode::ExpressionTooLarge) {
         return result;
@@ -604,6 +607,127 @@ fn a_number_too_long_to_keep_exactly_is_ordered_rightly_or_not_at_all() {
     assert!(!withheld.is_empty() && withheld.len() < 21, "both sides of the switch: {withheld:?}");
 }
 
+#[test]
+fn a_power_whose_ends_drift_apart_is_refused_at_once() {
+    // Why: 1 + 10^-60 is nearer to 1 than an enclosure can tell, so only one of its ends grows.
+    for exponent in [1.0e61, 1.0e63, 1.0e66, 1.0e80, 1.0e300] {
+        for start in [add(n(1.0), n(1.0e-60)), sub(n(1.0), n(1.0e-60))] {
+            for exponent in [exponent, -exponent] {
+                refused(&pow(start.clone(), n(exponent)), Vec::new(), FindingCode::OrderNotEstablished, "expression");
+            }
+        }
+    }
+}
+
+#[test]
+fn units_far_apart_in_power_still_add_and_compare() {
+    // Why: The one is (m/ft)^40 and the other (ft/m)^40, and m^80 is past the largest power.
+    let own = || q(1.0, "invented", Force);
+    let to_40 = |unit| pow(length(1.0, unit), n(40.0));
+    let left = div(mul(to_40("m"), own()), to_40("ft"));
+    let right = div(mul(to_40("ft"), mul(n(1.0e41), own())), to_40("m"));
+    // Why: 1 + 10^41 x 0.3048^80, worked out with exact fractions.
+    assert_eq!(number_and_unit(&add(left.clone(), right.clone())).0, 1.5262559430641396);
+    assert!(truth(&compare(GreaterThan, left, right)));
+}
+
+#[test]
+fn a_value_that_could_be_either_of_two_numbers_is_not_given() {
+    let near = || mul(n(1.0e-60), root(2, n(2.0)));
+    let sum = || add(root(2, n(2.0)), root(2, n(3.0)));
+    let half_step = || add(n(1.5), pow(n(2.0), n(-53.0)));
+    for open in [
+        div(add(sum(), n(1.0e-60)), sum()),
+        pow(n(2.0), n(1.0e-308)),
+        add(n(1.0), near()),
+        sub(n(1.0), near()),
+        // Why: This lies just above the middle of 1.5 and the number after it.
+        add(half_step(), near()),
+    ] {
+        refused(&open, Vec::new(), FindingCode::OrderNotEstablished, "expression");
+    }
+    // Why: What stands between is not given out, so a sum that uses it keeps its value.
+    assert_eq!(number_and_unit(&add(n(2.0), add(n(1.0), near()))).0, 3.0);
+    assert_eq!(number_and_unit(&add(half_step(), n(1.0e-60))).0, 1.5_f64.next_up());
+    assert_eq!(number_and_unit(&sub(half_step(), near())).0, 1.5);
+}
+
+#[test]
+fn the_least_and_greatest_are_operands_whose_order_is_known() {
+    // Why: Each of the three is the same length, but a sum of irrational roots shows that to no end.
+    let sum = |a: f64, b: f64, unit: &str| add(root(2, length(a, unit)), root(2, length(b, unit)));
+    let same = [sum(0.3048, 0.6096, "m"), sum(304.8, 609.6, "mm"), sum(1.0, 2.0, "ft")];
+    let small = root(2, length(1.0, "in"));
+    let large = root(2, length(40.0, "ft"));
+    for order in [[0, 1, 2], [1, 2, 0], [2, 1, 0]] {
+        let three = || order.map(|index| same[index].clone()).to_vec();
+        for either in [least(three()), greatest(three())] {
+            refused(&either, Vec::new(), FindingCode::OrderNotEstablished, "expression");
+        }
+        for place in 0..=3 {
+            let mut with = three();
+            with.insert(place, small.clone());
+            assert_eq!(number_and_unit(&least(with)), (1.0, "in^(1/2)".to_string()));
+            let mut with = three();
+            with.insert(place, large.clone());
+            assert_eq!(number_and_unit(&greatest(with)), (40.0_f64.sqrt(), "ft^(1/2)".to_string()));
+        }
+    }
+    assert_eq!(number_and_unit(&least(vec![same[2].clone()])).0, 1.0 + 2.0_f64.sqrt());
+}
+
+#[test]
+fn a_root_of_one_or_of_a_root_stays_exact() {
+    let second = |degree, value| root(degree, q(value, "s", Dimension::Time));
+    assert!(truth(&compare(Equal, mul(root(9, n(2.0)), root(8, n(1.0))), root(9, n(2.0)))));
+    assert!(truth(&compare(
+        Equal,
+        mul(root(9, length(1.0, "m")), second(8, 1.0)),
+        mul(root(9, length(1_000.0, "mm")), second(8, 1.0)),
+    )));
+    // Why: 2^(1/9) x 2^(1/8) is 2^(17/72), and the 64th root of a 64th root is the 4,096th.
+    let product = mul(root(9, n(2.0)), root(8, n(2.0)));
+    assert!(truth(&compare(Equal, product, root(8, root(9, pow(n(2.0), n(17.0)))))));
+    let deep = root(64, root(64, n(3.0)));
+    assert!(truth(&compare(Equal, pow(pow(deep, n(64.0)), n(64.0)), n(3.0))));
+    assert_eq!(number_and_unit(&root(6, n(64.0))).0, 2.0);
+    assert!(truth(&compare(Equal, root(6, n(8.0)), root(2, n(2.0)))));
+}
+
+#[test]
+fn the_deepest_expression_fits_a_small_stack() {
+    let join = |part: fn(Expression) -> Expression| nested(DEEPEST_PART - 1, n(1.0), part);
+    // Why: The condition in the innermost one takes a level more.
+    let choose = |part: fn(Expression) -> Expression| nested(DEEPEST_PART - 2, n(1.0), part);
+    let deepest = [
+        join(|part| add(n(1.0), part)),
+        choose(|part| when(compare(Equal, n(1.0), n(1.0)), part, n(1.0))),
+        choose(|part| when(compare(Equal, n(1.0), n(2.0)), part, div(n(1.0), n(1.0)))),
+        join(|part| pow(part, n(1.0))),
+        join(|part| least(vec![part, n(2.0)])),
+        join(|part| {
+            decode_expression(&serde_json::json!({
+                "node": "interpolate",
+                "table": {
+                    "table_id": "invented_line",
+                    "argument_dimension": "dimensionless", "argument_unit_ref": "1",
+                    "result_dimension": "dimensionless", "result_unit_ref": "1",
+                    "rows": [{"argument": 0.0, "result": 0.0}, {"argument": 2.0, "result": 2.0}]
+                },
+                "argument": encode_expression(&part)
+            }))
+            .unwrap()
+        }),
+    ];
+    // Why: A thread has 2 MB unless told otherwise. Half of that must do, in a debug build too.
+    for expression in deepest {
+        let input = input(&expression, Vec::new());
+        let small = std::thread::Builder::new().stack_size(1 << 20);
+        let result = small.spawn(move || evaluate(&input)).unwrap().join().unwrap();
+        assert!(result.value.is_some(), "{result:?}");
+    }
+}
+
 fn between(rows: [(f64, f64); 2], argument: Expression) -> Expression {
     decode_expression(&serde_json::json!({
         "node": "interpolate",
@@ -685,6 +809,28 @@ fn a_condition_guards_the_branch_not_taken() {
     refused(&behind(mpa(1.0)), x(0.0), FindingCode::DimensionMismatch, "expression.else");
     let kinds = when(zero(), n(0.0), div(mpa(1.0), var("x")));
     refused(&kinds, x(0.0), FindingCode::DimensionMismatch, "expression");
+
+    // Why: Which operand comes first must not change the reason or the values read.
+    let unset = || {
+        let mut bindings = x(0.0);
+        bindings.push(VariableBinding::missing("unset", BindingSource::UserSuppliedValue));
+        bindings
+    };
+    let ahead = when(zero(), n(0.0), add(var("unset"), div(n(1.0), var("x"))));
+    refused(&ahead, unset(), FindingCode::MissingRequiredValue, "expression.else.left");
+    refused(&behind(var("unset")), unset(), FindingCode::MissingRequiredValue, "expression.else.right");
+    let read = |other| {
+        let mut bindings = x(0.0);
+        bindings.push(VariableBinding { variable_id: "y".to_string(), ..x(2.0).remove(0) });
+        run_with(&when(compare(Equal, n(1.0), n(1.0)), n(1.0), other), bindings).source_variable_ids
+    };
+    assert_eq!(read(add(var("y"), div(n(1.0), var("x")))), ["x", "y"]);
+    assert_eq!(read(add(div(n(1.0), var("x")), var("y"))), ["x", "y"]);
+
+    let odd = |then_branch, else_branch| when(length(5.0, "m"), then_branch, else_branch);
+    for wrong in [odd(n(1.0), div(n(1.0), n(0.0))), odd(div(n(1.0), n(0.0)), n(1.0))] {
+        refused(&wrong, Vec::new(), FindingCode::TypeMismatch, "expression");
+    }
 }
 
 #[test]

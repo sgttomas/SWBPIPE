@@ -11,8 +11,9 @@ const LONGEST: i64 = 1 << 14;
 // Why: Ends keep 192 bits, 57 digits. An angle in degrees and one in radians differ by 6.3e-40 or more.
 const KEPT: i64 = 192;
 
-// Why: Work grows with the degree of a root, so a higher one is enclosed at once.
-const HIGHEST_DEGREE: u32 = 64;
+// Why: A root of a root of degree 64 still counts as one root. Work grows with the largest prime.
+const HIGHEST_DEGREE: u32 = 64 * 64;
+const LARGEST_ROOT: u32 = 64;
 
 // Why: Counted, not timed, so that an expression is refused alike on every machine.
 thread_local!(static WORK: Cell<u64> = const { Cell::new(0) });
@@ -287,6 +288,12 @@ impl Exact {
         }
     }
 
+    fn whole_root(&self, degree: u32) -> Option<Self> {
+        let root = |of: &Natural| Some(of.whole_root(degree)).filter(|root| root.raised(degree) == *of);
+        let (denominator, numerator) = (root(&self.denominator)?, root(&self.numerator)?);
+        Some(Self { negative: self.negative, numerator, denominator })
+    }
+
     fn negated(mut self) -> Self {
         self.negative = !self.negative;
         self
@@ -349,6 +356,9 @@ impl Exact {
     }
 
     fn root_ends(&self, degree: u32) -> (Self, Self) {
+        if self.is_zero() {
+            return (self.clone(), self.clone());
+        }
         let size = (self.numerator.bits() - self.denominator.bits()) / i64::from(degree);
         let power = (KEPT - size).max(0);
         let (whole, _) = self.scaled_whole(power * i64::from(degree));
@@ -413,6 +423,10 @@ impl Real {
     }
 
     fn root(under: Exact, degree: u32) -> Self {
+        // Why: Any root of 0 or 1 is that number itself, and must not lengthen what it meets.
+        if under.is_zero() || under.numerator == under.denominator {
+            return Self::Root(under, 1);
+        }
         let under = if under.bits() > LONGEST { under.reduced() } else { under };
         if under.bits() > LONGEST {
             let around = Self::Between(under.outward(false), under.outward(true));
@@ -426,18 +440,22 @@ impl Real {
         let Self::Root(under, degree @ 2..) = self else {
             return self.clone();
         };
-        let under = under.clone().reduced();
-        let whole = Exact {
-            negative: under.negative,
-            numerator: under.numerator.whole_root(*degree),
-            denominator: under.denominator.whole_root(*degree),
-        };
-        let again = whole.raised(*degree);
-        if again.numerator == under.numerator && again.denominator == under.denominator {
-            Self::Root(whole, 1)
-        } else {
-            Self::Root(under, *degree)
+        let (mut under, mut degree, mut left) = (under.clone().reduced(), *degree, *degree);
+        for prime in 2.. {
+            let mut whole = true;
+            while left % prime == 0 {
+                left /= prime;
+                let root = if whole { under.whole_root(prime) } else { None };
+                whole = root.is_some();
+                if let Some(root) = root {
+                    (under, degree) = (root, degree / prime);
+                }
+            }
+            if left == 1 {
+                break;
+            }
         }
+        Self::Root(under, degree)
     }
 
     fn enclosed(low: Exact, high: Exact) -> Self {
@@ -546,7 +564,7 @@ impl Real {
 
     pub(super) fn rooted(&self, degree: u32) -> Self {
         match self {
-            Self::Root(under, own) if own * degree <= HIGHEST_DEGREE => {
+            Self::Root(under, own) if own.checked_mul(degree).is_some_and(|all| all <= HIGHEST_DEGREE) => {
                 Self::root(under.clone(), own * degree)
             }
             _ => self.enclosed_root(degree),
@@ -612,14 +630,15 @@ impl Real {
 
     // Why: 0.385 is 77/200, and a 200th root is a 50th root of a 4th root.
     fn fraction_power(&self, top: i32, bottom: u32) -> Option<Self> {
-        if bottom <= HIGHEST_DEGREE {
+        // Why: A bottom with a larger prime would need one long root. The binary way is shorter.
+        if small_factors(bottom).any(|degree| degree > LARGEST_ROOT) {
+            return None;
+        }
+        // Why: Keeping x^77 for x^0.385 costs thirty times what enclosing it does.
+        if bottom <= LARGEST_ROOT {
             if let Some(raised) = self.raised(top) {
                 return Some(raised.rooted(bottom));
             }
-        }
-        // Why: A bottom with a larger prime would need one long root. The binary way is shorter.
-        if small_factors(bottom).any(|degree| degree > HIGHEST_DEGREE) {
-            return None;
         }
         let root = self.enclosed_root(bottom);
         root.tightened().raised(top)
@@ -670,16 +689,30 @@ impl Real {
     }
 
     fn within_reach(&self) -> Result<(), Refusal> {
-        let (low, _) = self.ends();
-        match low.numerator.bits() - low.denominator.bits() {
-            2_000.. => Err(Refusal::TooLarge),
-            ..=-2_000 => Err(Refusal::TooSmall),
+        let (low, high) = self.ends();
+        let size = |end: &Exact| end.numerator.bits() - end.denominator.bits();
+        match (size(&low), size(&high)) {
+            (2_000.., _) => Err(Refusal::TooLarge),
+            (_, ..=-2_000) => Err(Refusal::TooSmall),
+            // Why: Ends this far apart say nothing, and squaring them on would never stop growing.
+            (..=-2_000, _) | (_, 2_000..) => Err(Refusal::Unresolved),
             _ => Ok(()),
         }
     }
 
     pub(super) fn nearest(&self) -> f64 {
         self.plain().ends().0.nearest()
+    }
+
+    // Why: Both ends must give one number, and a plain one must not be 1 unless it is known to be.
+    pub(super) fn settles(&self, plain: bool) -> bool {
+        let own = self.plain();
+        if let Self::Root(_, 1) = own {
+            return true;
+        }
+        let (low, high) = own.ends();
+        let near = low.nearest();
+        near == high.nearest() && (!plain || near != 1.0 || own.order(&Self::fraction(1, 1)).is_some())
     }
 
     // Why: Ends this close give a value right to 1 part in 10^18. Wider ones give none.
@@ -720,7 +753,7 @@ impl Real {
         }
     }
 
-    pub(super) fn either(&self, other: &Self, greatest: bool) -> Self {
+    fn either(&self, other: &Self, greatest: bool) -> Self {
         let ((low, high), (its_low, its_high)) = (self.ends(), other.ends());
         let pick = |a: Exact, b: Exact| if a.order(&b).is_gt() == greatest { a } else { b };
         Self::Between(pick(low, its_low), pick(high, its_high))

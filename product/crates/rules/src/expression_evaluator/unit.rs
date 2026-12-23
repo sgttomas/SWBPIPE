@@ -278,24 +278,42 @@ impl Unit {
     }
 
     fn factor(&self) -> Option<Real> {
-        self.parts.iter().try_fold(Real::fraction(1, 1), |total, part| {
+        self.factor_to(&Self::number())
+    }
+
+    // Why: Taken over the quotient, so that a unit both hold cancels, pi and unknown units too.
+    fn factor_to(&self, other: &Self) -> Option<Real> {
+        // Why: Two units within the largest power can lie further apart than that.
+        let mut between: Vec<(&Part, i64, i64)> = Vec::new();
+        for (unit, sign) in [(self, 1), (other, -1)] {
+            for part in &unit.parts {
+                let (a, b) = (sign * i64::from(part.power.numerator), i64::from(part.power.denominator));
+                match between.iter_mut().find(|own| own.0.symbol == part.symbol && own.0.vector == part.vector) {
+                    Some(own) => (own.1, own.2) = (own.1 * b + a * own.2, own.2 * b),
+                    None => between.push((part, a, b)),
+                }
+            }
+        }
+        between.into_iter().filter(|own| own.1 != 0).try_fold(Real::fraction(1, 1), |total, (part, a, b)| {
             let (top, bottom) = part.factor?;
             let one = if part.symbol == DEGREE {
                 Real::between(PI_OVER_180[0], PI_OVER_180[1])
             } else {
                 Real::fraction(top, bottom)
             };
-            let power = one.raised(part.power.numerator)?.rooted(part.power.denominator as u32);
+            let shared = common(a.unsigned_abs(), b.unsigned_abs()) as i64;
+            let power = one.raised((a / shared) as i32)?.rooted((b / shared) as u32);
             Some(total.times(&power))
         })
     }
 
-    // Why: Taken over the quotient, so that a unit both hold cancels, pi and unknown units too.
-    fn factor_to(&self, other: &Self) -> Option<Real> {
-        match self.times(other, true) {
-            Some(between) => between.factor(),
-            None => Some(self.factor()?.times(&other.factor()?.reciprocal()?)),
-        }
+    // Why: Two quantities are ordered in one of their units, the same whichever comes first.
+    pub(super) fn comes_before(&self, other: &Self) -> bool {
+        let names = |unit: &Self| -> Vec<(String, i32, i32)> {
+            let name = |part: &Part| (part.symbol.clone(), part.power.numerator, part.power.denominator);
+            unit.parts.iter().map(name).collect()
+        };
+        self.parts != other.parts && names(self) < names(other)
     }
 
     fn zero(&self) -> Real {
@@ -375,8 +393,17 @@ impl Measure {
         &self.number
     }
 
-    /// The same quantity in another unit, or `None` when the units do not convert.
+    /// The same quantity in another unit, or `None` when the units do not convert or
+    /// its ends round to different numbers there.
     pub fn stated_in(&self, unit: &Unit) -> Option<Self> {
+        self.converted(unit).filter(Self::settles)
+    }
+
+    pub(super) fn settles(&self) -> bool {
+        self.number.settles(self.unit.is_number())
+    }
+
+    pub(super) fn converted(&self, unit: &Unit) -> Option<Self> {
         if !self.unit.converts_to(unit) {
             return None;
         }
@@ -396,12 +423,15 @@ impl Measure {
     /// Orders two quantities, or gives `None` when their units do not convert or
     /// they are enclosed too near each other to tell.
     pub fn order(&self, other: &Self) -> Option<Ordering> {
-        self.number.order(&other.stated_in(&self.unit)?.number)
+        if other.unit.comes_before(&self.unit) {
+            return other.order(self).map(Ordering::reverse);
+        }
+        self.number.order(&other.converted(&self.unit)?.number)
     }
 
     // Why: A unit whose dimensions cancel, such as mm/in, leaves a plain number.
     pub(super) fn settled(self) -> Self {
-        self.stated_in(&Unit::number()).unwrap_or(self)
+        self.converted(&Unit::number()).unwrap_or(self)
     }
 
     pub(super) fn in_range(self) -> Result<Self, Refusal> {

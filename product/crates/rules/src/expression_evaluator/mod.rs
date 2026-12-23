@@ -431,6 +431,15 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
         &mut findings,
     );
 
+    if value.as_ref().is_some_and(|value| matches!(value, EvaluationValue::Quantity(own) if !own.settles())) {
+        let mut finding = EvaluationFinding::new(
+            FindingCode::OrderNotEstablished,
+            "value",
+            "the result is too close to 1, or to the middle between two numbers, to say which it is",
+        );
+        finding.path = "expression".to_string();
+        findings.push(finding);
+    }
     source_variable_ids.sort();
     source_variable_ids.dedup();
 
@@ -442,6 +451,25 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
     }
 }
 
+fn inner_parts(expression: &Expression) -> Vec<&Expression> {
+    match expression {
+        Expression::Literal(_)
+        | Expression::VariableRef(_)
+        | Expression::UnsupportedForm { .. }
+        | Expression::UnsafeHostAccess { .. } => Vec::new(),
+        Expression::Unary { operand, .. } | Expression::Root { operand, .. } => vec![operand],
+        Expression::Power { base, exponent } => vec![base, exponent],
+        Expression::Binary { left, right, .. }
+        | Expression::Compare { left, right, .. }
+        | Expression::Logical { left, right, .. } => vec![left, right],
+        Expression::Select { condition, then_branch, else_branch } => {
+            vec![condition, then_branch, else_branch]
+        }
+        Expression::Aggregate { operands, .. } => operands.iter().collect(),
+        Expression::Interpolate { argument, .. } | Expression::Lookup { argument, .. } => vec![argument],
+    }
+}
+
 // Why: The walk itself stops at the limits, so nothing deeper is ever visited.
 fn beyond_size(expression: &Expression) -> Option<EvaluationFinding> {
     fn walk(expression: &Expression, depth: usize, parts: &mut usize) -> bool {
@@ -449,28 +477,10 @@ fn beyond_size(expression: &Expression) -> Option<EvaluationFinding> {
         if depth > DEEPEST_PART || *parts > MOST_PARTS {
             return false;
         }
-        let mut each = |inner: &[&Expression]| inner.iter().all(|part| walk(part, depth + 1, parts));
-        match expression {
-            Expression::Literal(_)
-            | Expression::VariableRef(_)
-            | Expression::UnsupportedForm { .. }
-            | Expression::UnsafeHostAccess { .. } => true,
-            Expression::Unary { operand, .. } | Expression::Root { operand, .. } => each(&[operand]),
-            Expression::Power { base, exponent } => each(&[base, exponent]),
-            Expression::Binary { left, right, .. }
-            | Expression::Compare { left, right, .. }
-            | Expression::Logical { left, right, .. } => each(&[left, right]),
-            Expression::Select { condition, then_branch, else_branch } => {
-                each(&[condition, then_branch, else_branch])
-            }
-            Expression::Aggregate { operands, .. } => operands.iter().all(|operand| each(&[operand])),
-            Expression::Interpolate { table, argument } | Expression::Lookup { table, argument, .. } => {
-                each(&[argument]) && {
-                    *parts = parts.saturating_add(table.rows.len());
-                    *parts <= MOST_PARTS
-                }
-            }
+        if let Expression::Interpolate { table, .. } | Expression::Lookup { table, .. } = expression {
+            *parts = parts.saturating_add(table.rows.len());
         }
+        *parts <= MOST_PARTS && inner_parts(expression).into_iter().all(|part| walk(part, depth + 1, parts))
     }
     let mut parts = 0;
     if walk(expression, 1, &mut parts) {
@@ -638,18 +648,9 @@ fn eval_expression(
             else_branch,
         } => {
             let condition = eval_part(".condition", condition, bindings, source_variable_ids, findings)?;
-            let taken = matches!(condition, EvaluationValue::Boolean(true));
-            let mut branch = |place, branch, needed| {
-                let first = findings.len();
-                let value = eval_part(place, branch, bindings, source_variable_ids, findings);
-                if needed || !findings[first..].iter().any(|finding| finding.code.depends_on_a_value()) {
-                    return value;
-                }
-                findings.truncate(first);
-                kind_of_part(place, branch, bindings, findings)
-            };
-            let then_value = branch(".then", then_branch, taken);
-            let else_value = branch(".else", else_branch, !taken);
+            let taken = truth(&condition, findings)?;
+            let then_value = eval_branch(".then", then_branch, taken, bindings, source_variable_ids, findings);
+            let else_value = eval_branch(".else", else_branch, !taken, bindings, source_variable_ids, findings);
             eval_select(condition, then_value?, else_value?, findings)
         }
         Expression::Aggregate { function, operands } => {
@@ -722,6 +723,37 @@ fn eval_part(
     value
 }
 
+fn eval_branch(
+    place: &str,
+    branch: &Expression,
+    needed: bool,
+    bindings: &HashMap<&str, &VariableBinding>,
+    source_variable_ids: &mut Vec<String>,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let first = findings.len();
+    let value = eval_part(place, branch, bindings, source_variable_ids, findings);
+    if needed || !findings[first..].iter().any(|finding| finding.code.depends_on_a_value()) {
+        return value;
+    }
+    findings.truncate(first);
+    let kind = kind_of_part(place, branch, bindings, findings);
+    // Why: Every value the branch reads is a source, wherever its evaluation stopped.
+    if kind.is_some() {
+        add_variables(branch, source_variable_ids);
+    }
+    kind
+}
+
+fn add_variables(expression: &Expression, source_variable_ids: &mut Vec<String>) {
+    if let Expression::VariableRef(variable_id) = expression {
+        source_variable_ids.push(variable_id.clone());
+    }
+    for part in inner_parts(expression) {
+        add_variables(part, source_variable_ids);
+    }
+}
+
 // Why: The branch not taken needs a kind, and must not hide a missing input or a wrong type.
 fn kind_of_part(
     place: &str,
@@ -737,11 +769,16 @@ fn kind_of_part(
     }
     let mut fixed = Vec::new();
     let kind = static_type(expression, &env, place, &mut fixed);
-    findings.extend(fixed.into_iter().map(|finding| EvaluationFinding {
-        code: finding.code,
-        subject_id: finding.subject_id,
-        message: finding.message,
-        path: finding.path,
+    findings.extend(fixed.into_iter().map(|finding| {
+        let bound = finding.code == FindingCode::MissingVariable
+            && bindings.contains_key(finding.subject_id.as_str());
+        let mut own = if bound {
+            without_value(&finding.subject_id)
+        } else {
+            EvaluationFinding::new(finding.code, &finding.subject_id, finding.message)
+        };
+        own.path = finding.path;
+        own
     }));
     static_shadow(&kind)
 }
@@ -806,15 +843,16 @@ fn eval_variable_ref(
         return None;
     };
     let Some(quantity) = &binding.quantity else {
-        findings.push(EvaluationFinding::new(
-            FindingCode::MissingRequiredValue,
-            variable_id,
-            "variable reference has no supplied value",
-        ));
+        findings.push(without_value(variable_id));
         return None;
     };
     source_variable_ids.push(variable_id.to_string());
     entered(variable_id, quantity, findings).map(EvaluationValue::Quantity)
+}
+
+fn without_value(variable_id: &str) -> EvaluationFinding {
+    let message = "variable reference has no supplied value";
+    EvaluationFinding::new(FindingCode::MissingRequiredValue, variable_id, message)
 }
 
 fn eval_unary(
@@ -890,20 +928,25 @@ fn eval_logical(
     Some(EvaluationValue::Boolean(result))
 }
 
+fn truth(condition: &EvaluationValue, findings: &mut Vec<EvaluationFinding>) -> Option<bool> {
+    if let EvaluationValue::Boolean(condition) = condition {
+        return Some(*condition);
+    }
+    findings.push(EvaluationFinding::new(
+        FindingCode::TypeMismatch,
+        "select_condition",
+        "select condition must be a boolean expression",
+    ));
+    None
+}
+
 fn eval_select(
     condition: EvaluationValue,
     then_value: EvaluationValue,
     else_value: EvaluationValue,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
-    let EvaluationValue::Boolean(condition) = condition else {
-        findings.push(EvaluationFinding::new(
-            FindingCode::TypeMismatch,
-            "select_condition",
-            "select condition must be a boolean expression",
-        ));
-        return None;
-    };
+    let condition = truth(&condition, findings)?;
     match (then_value, else_value) {
         (EvaluationValue::Boolean(then_value), EvaluationValue::Boolean(else_value)) => {
             Some(EvaluationValue::Boolean(if condition {
@@ -963,24 +1006,30 @@ fn eval_aggregate(
     for quantity in &quantities[1..] {
         convertible(subject_id, first.unit(), quantity.unit(), findings)?;
     }
-    let greatest = matches!(function, AggregateFunction::Max);
+    let sought = if matches!(function, AggregateFunction::Max) { Ordering::Greater } else { Ordering::Less };
     let name = |of: &Measure| of.unit().to_string();
-    let chosen = quantities.into_iter().skip(1).fold(first, |chosen, quantity| {
+    let leads = |one: &Measure| {
+        quantities.iter().all(|other| {
+            std::ptr::eq(one, other)
+                || one.order(other).is_some_and(|order| order == sought || order.is_eq())
+        })
+    };
+    let near = quantities[1..].iter().fold(&first, |chosen, quantity| {
         match quantity.order(&chosen) {
-            Some(Ordering::Greater) if greatest => quantity,
-            Some(Ordering::Less) if !greatest => quantity,
-            Some(Ordering::Equal) if name(&quantity) < name(&chosen) => quantity,
-            Some(_) => chosen,
-            None => {
-                let (own, other) =
-                    if name(&quantity) < name(&chosen) { (quantity, chosen) } else { (chosen, quantity) };
-                let near = other.stated_in(own.unit()).unwrap_or(other);
-                let number = own.number().either(near.number(), greatest);
-                Measure::of(number, own.unit().clone())
-            }
+            Some(order) if order == sought => quantity,
+            _ => chosen,
         }
     });
-    Some(EvaluationValue::Quantity(chosen))
+    // Why: The operand chosen must be ordered against each other one, whatever order they are in.
+    let mut leading: Vec<&Measure> = if leads(near) {
+        let equal = |other: &Measure| std::ptr::eq(near, other) || other.order(near) == Some(Ordering::Equal);
+        quantities.iter().filter(|other| equal(other)).collect()
+    } else {
+        quantities.iter().collect()
+    };
+    leading.sort_by_cached_key(|quantity| name(quantity));
+    let chosen = leading.into_iter().find(|quantity| leads(quantity));
+    established(chosen.cloned(), subject_id, findings).map(EvaluationValue::Quantity)
 }
 
 fn convertible(
@@ -1128,8 +1177,10 @@ fn eval_table_expression(
             return None;
         }
         (None, None) => {
-            let argument = argument.stated_in(&argument_unit)?;
-            interpolate_point(table.rows[below], table.rows[below + 1], argument.number())?
+            let number = argument.converted(&argument_unit).and_then(|argument| {
+                interpolate_point(table.rows[below], table.rows[below + 1], argument.number())
+            });
+            established(number, subject_id, findings)?
         }
     };
     let value = Measure::of(number, result_unit).in_range();
@@ -1247,14 +1298,14 @@ fn add_or_subtract(
     // Why: A shift takes only the size of a degree. Two readings meet on one scale.
     let on = |of: &Measure| {
         if !of.unit().is_absolute_temperature() {
-            of.stated_in(&unit.difference())
+            of.converted(&unit.difference())
         } else if unit.is_absolute_temperature() {
             Some(of.clone())
         } else {
-            of.stated_in(left.unit())
+            of.converted(left.unit())
         }
     };
-    let (own, other) = (on(&left)?, on(&right)?);
+    let (own, other) = established(on(&left).zip(on(&right)), subject_id, findings)?;
     let other = if subtract { other.number().clone().negated() } else { other.number().clone() };
     let sum = Measure::of(own.number().plus(&other), unit).in_range();
     ranged(sum, subject_id, NON_FINITE_SUM, findings).map(EvaluationValue::Quantity)
