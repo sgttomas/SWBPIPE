@@ -142,6 +142,19 @@ def load(repo, project, ref=None):
     return documents, errors
 
 
+def names(pattern, path):
+    """Match whole folders as Path.glob does. The path need not exist."""
+    # Why: What ends in ** names the files below it.
+    parts = [*pattern, '*'] if pattern[-1] == '**' else pattern
+    reached = {0}
+    for part in parts:
+        if part == '**':
+            reached = set(range(min(reached, default=len(path) + 1), len(path) + 1))
+        else:
+            reached = {end + 1 for end in reached if end < len(path) and fnmatchcase(path[end], part)}
+    return len(path) in reached
+
+
 def path_fact(project, value):
     pattern = safe_path(value)
     found = []
@@ -274,14 +287,20 @@ def main(argv=None):
             paths, selection = changed_paths(repo, args.diff_or_pr)
             project_rel = project.relative_to(repo).as_posix()
             prefix = '' if project_rel == '.' else project_rel + '/'
-            matched = {}
+            matched, by_check = {}, {}
             for identifier, doc in documents.items():
                 folder = str(PurePosixPath(doc['source']).parent) + '/'
                 hits = [path for path in paths if path.startswith(folder) or (path.startswith(prefix) and any(
                     fnmatchcase(path[len(prefix):], pattern) for pattern in doc.get('code_paths', [])))]
                 if hits:
                     matched[identifier] = hits
-            result.update(selection=selection, relevant=matched,
+                # Why: A check can name one test within its file.
+                checks = [safe_path(check).split('/') for check in doc.get('checks', [])]
+                named = [path for path in paths if path not in hits and path.startswith(prefix) and any(
+                    names(check, path[len(prefix):].split('/')) for check in checks)]
+                if named:
+                    by_check[identifier] = named
+            result.update(selection=selection, relevant=matched, relevant_by_check=by_check,
                           unmapped_paths=[path for path in paths if not any(path in hits for hits in matched.values())],
                           unknown_deliverables=sorted(identifier for identifier, doc in documents.items() if not doc.get('code_paths')),
                           meaning='relevance only; no exclusive ownership or fulfilment claim')
