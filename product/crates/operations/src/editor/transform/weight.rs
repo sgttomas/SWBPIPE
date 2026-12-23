@@ -797,8 +797,7 @@ fn aim(model: &Model, member: &Record) -> Aim {
     (nodes, ends(find, own).ok(), reference(member))
 }
 
-// Why: A move along the pipe turns nothing yet, but the next turn starts from it. A pipe can also be
-// connected later to a node that moved, so the nodes count as well.
+// Why: A move may turn nothing yet. The next turn starts from it, and a pipe can join the node later.
 pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
     let place = |row: &Record| ["x", "y", "z"].map(|key| row.quantity(key).cloned());
     let turned = after.records().records.iter().filter(|row| {
@@ -814,7 +813,6 @@ pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<Strin
     turned.map(|row| row.id.clone()).collect()
 }
 
-/// An edit of a weight that relies on the axes its pipe had at the time.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::editor) struct Reliance {
     pub weight: String,

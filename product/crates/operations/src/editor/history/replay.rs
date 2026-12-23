@@ -50,7 +50,6 @@ impl Input {
         &self,
         editor: &mut Editor<'_, D>,
         original: &Change,
-        settled: impl Fn(&str) -> bool,
     ) -> Result<(), String> {
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
@@ -87,15 +86,12 @@ impl Input {
             });
             entered.collect::<Vec<_>>()
         });
-        // Why: A note stays with its value when only a correction restated that value.
-        let kept = [original, &result].into_iter().all(noted) && settled(&original.target);
-        if !kept
-            && (!identical(&result.entries, &original.entries)
-                || new.len() != old.len()
-                || !new
-                    .into_iter()
-                    .zip(old)
-                    .all(|(new, old)| equivalent(old, new, &original.target)))
+        if !identical(&result.entries, &original.entries)
+            || new.len() != old.len()
+            || !new
+                .into_iter()
+                .zip(old)
+                .all(|(new, old)| equivalent(old, new, &original.target))
         {
             return Err(format!(
                 "The edit to {} depends on the selected work",
@@ -106,19 +102,34 @@ impl Input {
     }
 }
 
-fn noted(change: &Change) -> bool {
-    let bare = |row: &Record| {
-        let mut row = row.clone();
-        for entry in row.fields.values_mut().filter_map(|f| f.entered.as_mut()) {
-            entry.source.note = None;
-        }
-        row
+// Why: When only corrections restated a value, a note on it stays and says the same about the new one.
+fn restated(change: &Change, model: &Model) -> Option<Change> {
+    let [record] = change.records.as_slice() else {
+        return None;
     };
-    !change.records.is_empty()
-        && change.records.iter().all(|r| {
-            let rows = r.before.as_ref().zip(r.after.as_ref());
-            rows.is_some_and(|(a, b)| bare(&a.record) == bare(&b.record))
-        })
+    let (old, new) = record.before.as_ref().zip(record.after.as_ref())?;
+    let [field] = change.entries.keys().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let entry = |row: &Record| row.fields.get(field)?.entered.clone();
+    let note = entry(&new.record)?.source.note;
+    let noted = |row: &Record| {
+        let mut row = row.clone();
+        let entry = row.fields.get_mut(field)?.entered.as_mut()?;
+        entry.source.note = note.clone();
+        Some(row)
+    };
+    if old.record == new.record || noted(&old.record)? != new.record {
+        return None;
+    }
+    let now = model.get(&change.target)?;
+    let mut change = change.clone();
+    let after = noted(now)?;
+    change.entries.insert(field.clone(), entry(&after)?);
+    let record = &mut change.records[0];
+    record.before.as_mut()?.record = now.clone();
+    record.after.as_mut()?.record = after;
+    Some(change)
 }
 
 fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
@@ -191,7 +202,10 @@ impl<'a, D: Document> History<'a, D> {
                     .all(|j| !self.steps[j].transaction.edits(id))
             };
             for (input, change) in tx.inputs.iter().zip(&tx.changes) {
-                input.apply(&mut result, change, settled).map_err(|e| {
+                let noted = restated(change, result.model());
+                let expected = noted.filter(|_| settled(&change.target));
+                let expected = expected.as_ref().unwrap_or(change);
+                input.apply(&mut result, expected).map_err(|e| {
                     let reason = format!("Step {} cannot be preserved: {e}", super::number(i));
                     (i, reason)
                 })?;

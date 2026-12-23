@@ -105,8 +105,7 @@ impl<D: Document> History<'_, D> {
         }
     }
 
-    // Why: Steps can also rely on each other's values, in either document. Whatever a move would
-    // break goes back before it, so the named steps work as written.
+    // Why: Steps can also rely on each other's values. What a move would break goes back before it.
     fn way(&self, moves: Vec<Move>, selected: &[usize], redo: bool) -> Option<Vec<Move>> {
         let mut live = self.applied();
         let mut ahead: VecDeque<_> = moves.into_iter().map(|step| vec![step]).collect();
