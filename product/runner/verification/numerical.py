@@ -248,13 +248,12 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
     independent = None
     if any((tool.root / engineering.REFERENCE).is_dir() for tool in tools):
         independent = engineering.verify(tools, folder)
-    weak = ()
     if extra:
         restoration = four_kinds.finish(extra, old, new, before, after, recorded, four_report, engineering=independent)
-        weak = restoration["weak_boundaries"]
-    counts = assess(before, after, census, transfer=transfer, weak_boundaries=weak)
-    if extra:
+        counts = assess(before, after, census, transfer=transfer, weak_boundaries=restoration["weak_boundaries"])
         counts["four_kinds"] = restoration
+    else:
+        counts = assess(before, after, census, transfer=transfer)
     if independent is not None:
         counts["engineering"] = independent
     if transfer:
