@@ -59,7 +59,6 @@ fn round(axis: Point, angle: f64) -> Point {
     plus(y.map(|v| v * angle.cos()), z, angle.sin())
 }
 
-/// A deterministic sequence. The same worlds run every time.
 struct Draw(u64);
 impl Draw {
     fn below(&mut self, limit: usize) -> usize {
@@ -236,7 +235,6 @@ impl World {
         }
     }
 
-    /// Local y may lean along the pipe. Include the rolls that put the couple across the evidence.
     fn possible_references(&self, gravity: Option<Point>) -> Vec<Point> {
         let member = usize::from(self.place == Place::Neighbour);
         if self.place == Place::Node {

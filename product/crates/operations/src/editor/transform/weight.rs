@@ -1,4 +1,9 @@
 //! Keep entered weights fixed in model axes while the frame that locates them turns.
+//! A couple M = r x F gives its arm r only across the gravity axis g. When a turn Q moves r,
+//! the new moment is unique only if Q g = s g, and it is then s times M turned as an axial
+//! vector. With g unknown, one sign s must hold for every axis perpendicular to M.
+//! Without local y the member frame can have any roll about its chord. A force across the chord
+//! has one answer if the chord keeps its line and the two axes across it make a proper turn.
 use super::motion::{map_vector, measured, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
 use crate::editor::{creation, write_fields};
@@ -50,10 +55,10 @@ impl Turn {
         std::array::from_fn(|i| (0..3).map(|j| self.before[j][i] * v[j]).sum())
     }
 
-    /// Carry an offset fixed to the member. A right-handed frame hides the reflection in its third axis.
     fn arm(&self, v: Point) -> Point {
         let mut local = self.before.map(|axis| dot(axis, v));
         if self.reflected {
+            // Why: The third axis of a right-handed frame turns against the reflected offset.
             local[2] = -local[2];
         }
         std::array::from_fn(|i| (0..3).map(|j| self.after[j][i] * local[j]).sum())
@@ -83,7 +88,6 @@ enum Gravity {
     Unknown,
 }
 
-/// The axes of one action and their path through the edit.
 struct Setting<'a> {
     member: &'a str,
     chord: Point,
@@ -117,13 +121,10 @@ impl Setting<'_> {
         sense(next, self.chord, self.slack)
     }
 
-    /// Express a force fixed in model axes in the new frame, if every possible frame agrees.
     fn force(&self, v: Point) -> Option<Point> {
         if let Some(reference) = self.reference {
             return Some(self.turn(reference)?.force(v));
         }
-        // Why: Without local y the frame can have any roll. The answer is the same for every roll
-        // only if the chord keeps its line and the axes across it make a proper turn.
         let sign = self.chord_sense()?;
         let agreed = match self.path {
             Path::Run(motion) => motion.reflected() == (sign < 0.),
@@ -139,8 +140,6 @@ impl Setting<'_> {
         Some(if agreed { [v[0], y, z] } else { v })
     }
 
-    /// Three rolls stand for all of them because each condition is linear in the gravity axis.
-    /// A known axis across the couple leaves at most two rolls.
     fn rolls(&self, couple: Point, gravity: Gravity) -> Vec<Point> {
         if let Some(reference) = self.reference {
             return vec![reference];
@@ -152,6 +151,7 @@ impl Setting<'_> {
             let b = couple[1] * gz - couple[2] * gy;
             let size = a.hypot(b);
             let cosine = -couple[0] * dot(axis, self.chord) / size;
+            // Why: Only the rolls that put the couple across a known axis agree with the record.
             if size > self.slack && cosine.abs() <= 1. + self.slack {
                 let offset = cosine.clamp(-1., 1.).acos();
                 return [offset, -offset]
@@ -162,12 +162,10 @@ impl Setting<'_> {
                     .to_vec();
             }
         }
+        // Why: Three rolls span all gravity axes, and one sign on their span covers every roll.
         vec![y, add(y, z), z]
     }
 
-    /// For M = r x F the arm r is known only across gravity. The moved moment is unique when the
-    /// turn maps every possible gravity axis onto itself with one sign. That sign multiplies the
-    /// couple turned as an axial vector.
     fn couple_sign(&self, couple: Point, gravity: Gravity) -> Option<f64> {
         if let (None, Path::Chord(_)) = (self.reference, &self.path) {
             self.chord_sense()?;
@@ -334,8 +332,8 @@ fn force_axis(model: &Model, row: &Record, force: Point) -> Result<(Point, f64),
     Ok((axis, slack))
 }
 
-/// The gravity axis when a separate couple was entered. The project up can change afterwards.
 fn shared_axis(model: &Model, row: &Record) -> Result<(Point, f64), String> {
+    // Why: Project up can change after entry. The forces keep the axis that applied to the couple.
     let mut common: Option<(&str, Point, f64)> = None;
     let cases = model.records().records.iter().filter(|r| r.kind == "case");
     for loads in cases.filter_map(|case| case.list("loads")) {
@@ -370,7 +368,6 @@ fn shared_axis(model: &Model, row: &Record) -> Result<(Point, f64), String> {
         .ok_or_else(|| "no weight force in its load case shows the gravity axis".into())
 }
 
-/// Move an attached weight with the selected run.
 pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<Values, String> {
     let mut changes = Values::new();
     if motion.still() {
@@ -421,7 +418,6 @@ fn loaded(row: &Record, couples: bool) -> Result<bool, String> {
         || (couples && row.kind == "point_load" && acts("moment", Dimension::Moment)?))
 }
 
-/// Correct local weights on members outside the run whose shared node has moved.
 pub(super) fn neighbours(
     model: &Model,
     data: &mut Draft,

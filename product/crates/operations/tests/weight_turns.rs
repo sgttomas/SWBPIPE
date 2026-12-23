@@ -38,7 +38,6 @@ fn moved(before: &Model, actor: Author, steps: &Value) -> Model {
     editor.model().clone()
 }
 
-/// Exercise each client directly and as the last step of a batch.
 fn everywhere(before: &Model, motion: &Value, copy: bool, check: impl Fn(&Model)) {
     for actor in AUTHORS {
         for steps in [
