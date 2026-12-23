@@ -334,7 +334,7 @@ code land in none.
 | DEL-05-01 | MOD-02 changes, defines IF-02 (with the records' validator, moved from the operation engine); MOD-07 changes (the records move out) |
 | DEL-05-02 | MOD-09 adds, defines IF-08 |
 | DEL-05-03 | MOD-09 changes, defines IF-09; MOD-19 adds (through IF-29) |
-| DEL-05-04 | MOD-09 changes (an operation can expand into existing ones), adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
+| DEL-05-04 | MOD-09 changes (the transform takes every kind of component, an operation can expand into existing ones, and the history names such a step), adds (through IF-08); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-05-05 | MOD-10 adds, defines IF-10; MOD-07 changes (its model checks that only warn or inform move out); MOD-09 adds (through IF-08); MOD-19 adds (through IF-29); MOD-24 changes (a missing value reported in place in the layout table); MOD-25 adds (through IF-28), changes (a missing value reported in place in the forms) |
 | DEL-06-01 | MOD-14 changes; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the model file's panels, which DEL-06-04 moves) |
 | DEL-06-02 | MOD-14 changes; MOD-19 adds (through IF-29), changes (every act that writes over a file keeps a backup through MOD-14 first); MOD-25 adds (through IF-28) |

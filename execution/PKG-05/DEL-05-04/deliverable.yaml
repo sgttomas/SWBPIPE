@@ -6,7 +6,13 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-05-04/**
   - product/checks/real-window/coverage.json
+  - product/app/tests/fixtures/block-edits.json
 needs:
+  - from: DEL-10-09
+    condition: >-
+      The browser build of MOD-09 is removed, so that this piece's change
+      comes next in MOD-09's order (DEL-05-02 > DEL-05-03 > DEL-10-09 >
+      DEL-05-04 > DEL-06-03; DL-76).
   - from: DEL-05-02
     condition: >-
       IF-08, the one list of operations, as an extension point: an operation
@@ -19,8 +25,8 @@ needs:
       modes of the one transform already declared there and share its
       example. Each other edit has its own declaration and example (OUT-001,
       REQ-007, AC-005, AC-006, VER-005, VER-006). A declaration there is
-      only data, so this piece first adds the one entry point through which
-      an operation can expand into existing ones (CLM-001; DL-76).
+      only data, so this piece adds the expansion of an operation into
+      existing ones (CLM-001; DL-76).
   - from: DEL-05-02
     condition: >-
       The operations' refusal of a change to a kept attribute: every
@@ -29,7 +35,7 @@ needs:
       assistant or inside a batch, leaving the model exactly as it was
       (DEL-05-02: REQ-013, AC-013), and a batch with any part refused is
       applied whole or not at all (IF-08; DEL-05-02: AC-004). This piece's
-      check shows a find-and-change that would change a kept attribute
+      check shows a find-and-change that names a kept attribute
       refused whole and reported as refused, with the model unchanged, and
       every kept attribute left unchanged by its block edits and by a change
       chosen by a kept attribute (REQ-009, AC-008, VER-008).
