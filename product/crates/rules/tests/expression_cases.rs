@@ -554,13 +554,16 @@ fn an_expression_beyond_the_limits_is_refused_before_or_while_it_is_worked_out()
     for (name, costly) in [
         ("a long product", balanced(mul, numbers(5_000))),
         ("a long sum of quotients", balanced(add, numbers(2_500).into_iter().map(|x| div(n(1.0), x)).collect())),
-        ("repeated squaring", nested(62, n(1.234_567_890_123_456_7), |part| pow(part, n(2.0)))),
-        ("squaring near one", nested(62, n(0.999_999_999_999_999_9), |part| pow(part, n(2.0)))),
+        ("many roots", balanced(add, numbers(3_000).into_iter().map(|x| root(64, x)).collect())),
         ("many long powers", balanced(mul, numbers(2_000).into_iter().map(|x| pow(x, n(1.000_000_012_3))).collect())),
     ] {
         println!("{name}");
         assert!(too_large(&costly).contains("steps"));
     }
+    // Why: 2 to the 62nd is about 4.6e18, so this is e to the -461.17, worked out apart in 80 digits.
+    let squared = |start| nested(62, n(start), |part| pow(part, n(2.0)));
+    assert_eq!(number_and_unit(&squared(0.999_999_999_999_999_9)).0, 5.2121990490476245e-201);
+    assert_eq!(run(&squared(1.234_567_890_123_456_7)).findings[0].code, FindingCode::NonFiniteInput);
     for large in [1_000.0, 2_147_483_648.0, 1.0e300] {
         refused(&pow(n(900.5), n(large)), Vec::new(), FindingCode::NonFiniteInput, "expression");
         refused(&pow(n(900.5), n(-large)), Vec::new(), FindingCode::ResultTooSmall, "expression");
@@ -570,6 +573,35 @@ fn an_expression_beyond_the_limits_is_refused_before_or_while_it_is_worked_out()
     assert_eq!(check.findings[0].code, FindingCode::ExpressionTooLarge);
     let text = format!("{}1{}", "[".repeat(200), "]".repeat(200));
     assert!(serde_json::from_str::<serde_json::Value>(&text).is_err(), "the reader itself stops at 128");
+}
+
+#[test]
+fn a_number_too_long_to_keep_exactly_is_ordered_rightly_or_not_at_all() {
+    // Why: 1.2345678901234567 has 54 bits over 10^16, so its powers pass 16,384 bits near the 306th.
+    let x = 1.234_567_890_123_456_7;
+    let long = |power: f64| {
+        let part = |power| pow(n(x), n(power));
+        mul(part(power - 200.0), mul(part(100.0), part(100.0)))
+    };
+    let mut withheld = Vec::new();
+    for power in 296..=316 {
+        let power = f64::from(power);
+        let back = div(long(power), long(power - 1.0));
+        for (limit, order) in [(x, Equal), (x.next_up(), LessThan), (x.next_down(), GreaterThan)] {
+            let result = run(&compare(order, back.clone(), n(limit)));
+            match result.value {
+                Some(value) => assert_eq!(value, EvaluationValue::Boolean(true), "{power} {order:?}"),
+                None => {
+                    assert_eq!(order, Equal, "only equal values may stay open at {power}");
+                    assert_eq!(result.findings[0].code, FindingCode::OrderNotEstablished);
+                    withheld.push(power);
+                }
+            }
+        }
+        // Why: The value given out is right on both sides of the switch.
+        assert_eq!(number_and_unit(&back).0, x);
+    }
+    assert!(!withheld.is_empty() && withheld.len() < 21, "both sides of the switch: {withheld:?}");
 }
 
 fn between(rows: [(f64, f64); 2], argument: Expression) -> Expression {

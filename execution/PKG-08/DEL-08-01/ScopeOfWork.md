@@ -227,6 +227,11 @@ Settled here, since the sources leave them open:
   place. Where a needed value is missing, that evaluation gives no outcome.
   It says which value is missing, and the rule's other evaluations keep
   their outcomes.
+- An evaluation without an outcome, whatever the reason, never counts as
+  within. A total, a list or a governing ratio over several evaluations
+  states how many gave no outcome and names them, so that none drops out
+  unnoticed. The evaluation of a pack shows this first, then the capability,
+  the table and the report wherever they summarise.
 - A power or root keeps the unit its arithmetic gives, whole or fractional.
   The square root of 9 m is 3 m^(1/2). Adding, comparing or choosing between
   quantities needs the same powers in both. Multiplying and dividing add and
@@ -251,7 +256,7 @@ Settled here, since the sources leave them open:
   1 part in 10^18. An order stands only when it
   holds for everything between the ends. Otherwise the comparison gives no
   value and says why. A nonzero angle entered in degrees and one entered in
-  radians always differ by more than 1 part in 10^40, so their order always
+  radians always differ by at least 6.3 parts in 10^40, so their order always
   stands. After arithmetic on angles the ends decide.
 - The work of one evaluation is bounded. An expression may have 10,000 parts
   and table rows together and nest 64 deep. Its numbers are kept exactly up

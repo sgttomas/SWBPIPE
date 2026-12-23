@@ -8,7 +8,7 @@ use open_pipe_stress_canonical_json::ecma_number_to_string;
 // Why: Fractions stay exact up to this size. A longer one is enclosed, never cut off.
 const LONGEST: i64 = 1 << 14;
 
-// Why: Enclosing ends keep 192 bits, 57 digits. Angles in degrees and radians differ within 40.
+// Why: Ends keep 192 bits, 57 digits. An angle in degrees and one in radians differ by 6.3e-40 or more.
 const KEPT: i64 = 192;
 
 // Why: Work grows with the degree of a root, so a higher one is enclosed at once.
@@ -25,8 +25,10 @@ pub(super) fn work_done() -> u64 {
     WORK.get()
 }
 
-fn count_work(a: &Natural, b: &Natural) {
-    WORK.set(WORK.get().saturating_add((a.0.len() as u64 + 1) * (b.0.len() as u64 + 1)));
+// Why: Making and copying the numbers costs about as much as 16 products, and 4 a piece.
+fn count_work(rows: usize, columns: usize, pieces: usize) {
+    let work = 16 + (rows * columns + 4 * pieces) as u64;
+    WORK.set(WORK.get().saturating_add(work));
 }
 
 fn small_factors(degree: u32) -> impl Iterator<Item = u32> {
@@ -72,7 +74,7 @@ impl Natural {
     }
 
     fn times(&self, other: &Self) -> Self {
-        count_work(self, other);
+        count_work(self.0.len(), other.0.len(), self.0.len() + other.0.len());
         let mut limbs = vec![0_u32; self.0.len() + other.0.len()];
         for (i, a) in self.0.iter().enumerate() {
             let mut carry = 0_u64;
@@ -128,7 +130,7 @@ impl Natural {
         if self.order(other).is_lt() {
             return (Self(Vec::new()), self.clone());
         }
-        count_work(self, other);
+        count_work(self.0.len() - other.0.len() + 1, other.0.len(), 2 * self.0.len());
         let shift = i64::from(other.0[other.0.len() - 1].leading_zeros());
         let (mut rest, divisor) = (self.shifted(shift).0, other.shifted(shift).0);
         rest.resize(rest.len().max(self.0.len()) + 1, 0);
@@ -411,9 +413,10 @@ impl Real {
     }
 
     fn root(under: Exact, degree: u32) -> Self {
-        let under = if under.bits() > LONGEST / 16 { under.reduced() } else { under };
+        let under = if under.bits() > LONGEST { under.reduced() } else { under };
         if under.bits() > LONGEST {
-            return Self::Between(under.clone(), under).enclosed_root(degree).tightened();
+            let around = Self::Between(under.outward(false), under.outward(true));
+            return around.enclosed_root(degree).tightened();
         }
         Self::Root(under, degree)
     }
@@ -439,7 +442,11 @@ impl Real {
 
     fn enclosed(low: Exact, high: Exact) -> Self {
         if low.order(&high).is_eq() {
-            return Self::root(low, 1);
+            let low = if low.bits() > LONGEST { low.reduced() } else { low };
+            if low.bits() <= LONGEST {
+                return Self::Root(low, 1);
+            }
+            return Self::Between(low.outward(false), low.outward(true));
         }
         Self::Between(low.outward(false), high.outward(true))
     }
