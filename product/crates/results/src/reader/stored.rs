@@ -47,9 +47,13 @@ impl TextSize {
             key = key.max(text);
         }
         let case = row.text(Field::BasisType)?.len() + row.text(Field::Set)?.len();
-        let sources = row.sources()?;
-        self.links += sources.len() + usize::from(body > 0);
-        let sources: usize = sources.iter().map(|source| source.len() + LINK).sum();
+        // Why: A row can have any number of links, so they are counted without being listed.
+        let mut sources = 0;
+        row.each_source(&mut |source| {
+            sources += source.len() + LINK;
+            self.links += 1;
+        })?;
+        self.links += usize::from(body > 0);
         self.longest = self.longest.max(whole + case + sources);
         self.keys += key.max(case + 1);
         Ok(())
@@ -80,7 +84,13 @@ pub trait Rows: Debug + Send + Sync {
 pub(super) trait Cells<'a>: Copy {
     fn optional_text(self, field: Field) -> Result<Option<&'a str>, String>;
     fn amount(self) -> Result<Option<f64>, String>;
-    fn sources(self) -> Result<Vec<&'a str>, String>;
+    fn each_source(self, see: &mut dyn FnMut(&'a str)) -> Result<(), String>;
+
+    fn sources(self) -> Result<Vec<&'a str>, String> {
+        let mut all = Vec::new();
+        self.each_source(&mut |source| all.push(source))?;
+        Ok(all)
+    }
 
     fn text(self, field: Field) -> Result<&'a str, String> {
         self.optional_text(field).map(Option::unwrap_or_default)
@@ -111,7 +121,8 @@ impl<'a> Cells<'a> for &'a Row {
         Ok(self.value)
     }
 
-    fn sources(self) -> Result<Vec<&'a str>, String> {
-        Ok(self.source_result_refs.iter().map(String::as_str).collect())
+    fn each_source(self, see: &mut dyn FnMut(&'a str)) -> Result<(), String> {
+        self.source_result_refs.iter().for_each(|source| see(source));
+        Ok(())
     }
 }

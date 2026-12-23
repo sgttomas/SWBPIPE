@@ -611,7 +611,8 @@ fn a_solve_altered_between_two_openings_gives_no_page_and_names_itself() {
             asked = true;
             Ok(())
         });
-        assert!(refusal.unwrap_err().to_string().contains("Solve run"));
+        let refusal = refusal.unwrap_err().to_string();
+        assert_eq!(refusal.matches("Solve run").count(), 1, "{refusal}");
         assert!(!asked, "an altered solve was lent");
     }
     assert!(stored.spans(0, &free()).is_err());

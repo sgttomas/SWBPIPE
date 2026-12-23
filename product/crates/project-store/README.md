@@ -64,7 +64,8 @@ program's `-journal` or `-wal` file beside it, because SQLite would apply
 that file to the new project.
 
 If another program writes over the open file itself, nothing more is read or
-saved from it, wherever the file then moves. Another project's records would
+saved from it, wherever the file then moves. The size, the time of the last
+change and SQLite's own count of changes show it. Another project's records would
 agree with each other, so checking them could not tell. A file that another
 program replaces under the same name is a different file, and the open one
 stays whole.

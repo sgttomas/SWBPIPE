@@ -2,6 +2,7 @@
 use std::{
     fs::{self, File},
     io,
+    os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
 
@@ -38,21 +39,39 @@ pub(crate) struct Origin {
     pub(crate) path: PathBuf,
     file: File,
     seen: Seen,
+    head: Head,
+}
+
+// Why: SQLite counts its changes to a file here, whatever time the file is given afterwards.
+type Head = [u8; 100];
+
+fn head(file: &File) -> io::Result<Head> {
+    let mut head = [0; 100];
+    let mut read = 0;
+    while read < head.len() {
+        match file.read_at(&mut head[read..], read as u64)? {
+            0 => break,
+            count => read += count,
+        }
+    }
+    Ok(head)
 }
 
 impl Origin {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let file = File::open(path)?;
         let seen = Seen::of(&file.metadata()?);
+        let head = head(&file)?;
         Ok(Self {
             path: path.to_owned(),
             file,
             seen,
+            head,
         })
     }
 
     pub(crate) fn rewritten(&self) -> io::Result<bool> {
-        Ok(Seen::of(&self.file.metadata()?) != self.seen)
+        Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
     }
 
     pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {
@@ -61,7 +80,8 @@ impl Origin {
         };
         // Why: Two spellings of one name, or two names of one file, lead to the same file.
         let there = Seen::at(&self.path)?.is_some_and(|there| there.file == chosen.file);
-        Ok(!(there || chosen.file == self.seen.file) || *chosen == self.seen)
+        let ours = there || chosen.file == self.seen.file;
+        Ok(!ours || (*chosen == self.seen && !self.rewritten()?))
     }
 }
 

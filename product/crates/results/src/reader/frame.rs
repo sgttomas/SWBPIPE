@@ -375,17 +375,20 @@ impl Frame {
         finite(f64::from_bits(bits)).map(Some)
     }
 
-    pub(super) fn sources(&self, ordinal: usize) -> Result<Vec<&str>, String> {
+    fn each_source<'a>(
+        &'a self,
+        ordinal: usize,
+        see: &mut dyn FnMut(&'a str),
+    ) -> Result<(), String> {
         let offset = self.symbol(ordinal, Sources);
         if offset == 0 {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let at = self.pointer(offset)?;
-        let words = sequence(&mut &self.data[at..self.index])?;
-        words
-            .chunks_exact(WORD)
-            .map(|word| self.string(read_word(word, 0)))
-            .collect()
+        for word in sequence(&mut &self.data[at..self.index])?.chunks_exact(WORD) {
+            see(self.string(read_word(word, 0))?);
+        }
+        Ok(())
     }
 
     pub(super) fn body(&self, ordinal: usize) -> Result<Option<(&str, &str, f64)>, String> {
@@ -426,6 +429,8 @@ impl Frame {
         } else {
             None
         };
+        let mut source_result_refs = Vec::new();
+        self.each_source(ordinal, &mut |source| source_result_refs.push(source.to_owned()))?;
         let component_body = self.body(ordinal)?.map(|(component, role, scale)| ComponentBody {
             component_ref: component.into(),
             section_role: role.into(),
@@ -440,11 +445,7 @@ impl Frame {
             basis_ref,
             metadata,
             component_body,
-            source_result_refs: self
-                .sources(ordinal)?
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            source_result_refs,
         })
     }
 
@@ -484,8 +485,8 @@ impl<'a> Cells<'a> for (&'a Frame, usize) {
         self.0.amount(self.1)
     }
 
-    fn sources(self) -> Result<Vec<&'a str>, String> {
-        self.0.sources(self.1)
+    fn each_source(self, see: &mut dyn FnMut(&'a str)) -> Result<(), String> {
+        self.0.each_source(self.1, see)
     }
 }
 

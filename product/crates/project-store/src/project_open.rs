@@ -108,7 +108,9 @@ impl std::error::Error for ProjectError {}
 impl ProjectError {
     pub(crate) fn of_solve(self, name: &str) -> Self {
         match self {
-            Self::Damaged(reason) => Self::Damaged(format!("Solve {name}: {reason}")),
+            Self::Damaged(reason) if !reason.starts_with(&format!("Solve {name}: ")) => {
+                Self::Damaged(format!("Solve {name}: {reason}"))
+            }
             other => other,
         }
     }

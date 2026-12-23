@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use support::history::{Folder, changed, every_row, free, kinds, record, rows};
+use support::history::{Folder, changed, damage, every_row, free, kinds, record, rows};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
     Lease, Memory, Need, OpenedProject, Project, ProjectError, SolveTable,
@@ -399,4 +399,28 @@ fn a_full_disk_refuses_the_save_and_keeps_the_earlier_file() {
     opened.project.save(&path, &edited, &free()).unwrap();
     assert_eq!(solves(&path), ["one", "two"]);
     assert_eq!(solves(&home), ["one"]);
+}
+
+// Why: A copying program can give the file its old time back.
+#[test]
+fn a_file_written_over_and_given_its_old_time_is_still_noticed() {
+    let folder = Folder::new();
+    let (path, opened) = saved(&folder, "line.swbpipe");
+    let table = opened.project.table("one").unwrap();
+    assert!(!every_row(&table).is_empty());
+    let before = fs::metadata(&path).unwrap();
+    damage(&path, "UPDATE result SET value = 999.0 WHERE ordinal = 30");
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(before.modified().unwrap()).unwrap();
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after.modified().unwrap(), before.modified().unwrap());
+    let edited = changed(&opened.model, 5.0);
+    for answer in [
+        opened.project.history(&free()).map(drop),
+        table.read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(())),
+        opened.project.save(&path, &edited, &free()).map(drop),
+    ] {
+        assert!(matches!(answer, Err(ProjectError::Rewritten)), "{answer:?}");
+    }
 }

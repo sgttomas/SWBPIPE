@@ -283,6 +283,9 @@ impl Project {
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
         let mut store = self.ready()?;
+        // Why: Even looking a name up copies it.
+        let naming = memory::text((solve.table.identity().solve.len() + solve.state.len()) as u64);
+        let naming = memory::take(memory, "recording the solve", naming + memory::FIXED)?;
         let state = store.state_known(solve.state)?;
         let identity = solve.table.identity();
         for solved in [solve.model.state_id(), identity.state.clone()] {
@@ -304,7 +307,9 @@ impl Project {
             build: solve.build.into(),
             cases: solve.cases,
         };
+        drop(naming);
         let text = memory::written(&head)? + solve.context.len() as u64;
+        let text = text + identity.solve.len() as u64;
         let written = || {
             Ok(Written {
                 name: &identity.solve,

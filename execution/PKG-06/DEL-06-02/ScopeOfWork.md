@@ -188,6 +188,12 @@ Not settled by the sources, and stated here as such:
   before overwriting a file. That it does not then overwrite the file is
   settled (REQ-005).
 - What the window shows of backups.
+- Idea, not a requirement: macOS can exchange two files in one step
+  (`renamex_np` with `RENAME_SWAP`). A save that exchanged the new file with
+  the one at the chosen place would still have the replaced file. It could
+  check that file after the exchange and put it back if it was not the one
+  expected. That would close the gap DEL-06-01's CLM-011 states, and the
+  replaced file could serve as the backup.
 
 ## Completion and Reliance Basis — Epistemology
 

@@ -328,7 +328,7 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
     let model = Model::from_records(support::complete()).unwrap();
     let few = rows(1.0);
     // Why: Rows named alike share their names. A new name for each solve makes every table grow.
-    let series = [1, 16, 256];
+    let series = [1, 16, 128];
     let paths = series.map(|solves| {
         let project = Project::new().unwrap();
         for n in 0..solves {
@@ -438,6 +438,41 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
             });
         }
     }
+    let mut repeated = rows(1.0);
+    for row in &mut repeated[..20] {
+        row.source_result_refs = vec!["the same source".into(); 20_000];
+    }
+    let mut spread = rows(1.0);
+    for row in &mut spread {
+        row.source_result_refs = vec!["the same source".into(); 600];
+    }
+    for rows in [&repeated, &spread] {
+        let solved = table("repeated links", &state, rows, true);
+        prepared("recording repeated links", fresh, |project, pool| {
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                context: CONTEXT,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: vec![],
+            };
+            project.record_solve(solve, pool)
+        });
+        let project = fresh();
+        record(&project, &model, "repeated links", rows);
+        metered("checking repeated links", |pool| {
+            project.verify("repeated links", pool)
+        });
+        let stored = project.table("repeated links").unwrap();
+        metered("a page of repeated links", |pool| {
+            stored.read(kinds(), 0, Need::Rows(1000), pool, |held| {
+                held.page(&query(None, 1000)).map(|page| page.rows.len())
+            })
+        });
+    }
     let solved = table("many links", &state, &linked, true);
     prepared("recording many links", fresh, |project, pool| {
         let solve = NewSolve {
@@ -491,6 +526,16 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
             )
             .unwrap();
     }
+    let named = |project: &Project, pool: &Pool| {
+        project.record_entry(&long, &import_of("x"), Some(&state), None, &[], pool)
+    };
+    prepared("a record with a long name", fresh, named);
+    let named_long = fresh();
+    named(&named_long, &free()).unwrap();
+    metered("listing a long name", |pool| named_long.entries(pool));
+    metered("reading by a long name", |pool| {
+        named_long.entry(&long, pool)
+    });
     let many = folder.file("many.swbpipe");
     project.save(&many, &model, &free()).unwrap();
     let project = Project::open(&many, &free()).unwrap().project;

@@ -314,7 +314,9 @@ impl Store {
 
     fn entry_price(&self, database: &str, id: i64) -> Result<u64, ProjectError> {
         let body: u64 = self.link.query_row(
-            &format!("SELECT octet_length(body) FROM {database}.entry WHERE id = ?1"),
+            &format!(
+                "SELECT octet_length(body) + octet_length(name) FROM {database}.entry WHERE id = ?1"
+            ),
             [id],
             |row| row.get(0),
         )?;
@@ -337,17 +339,19 @@ impl Store {
     fn entries_price(&self) -> Result<u64, ProjectError> {
         let mut bytes = memory::FIXED;
         for database in self.databases() {
-            let (rows, largest): (u64, u64) = self.link.query_row(
+            let (rows, largest, names): (u64, u64, u64) = self.link.query_row(
                 &format!(
-                    "SELECT count(*), ifnull(max(octet_length(body)), 0) FROM {database}.entry"
+                    "SELECT count(*), ifnull(max(octet_length(body)), 0),
+                     ifnull(sum(octet_length(name)), 0) FROM {database}.entry"
                 ),
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;
             self.complete(database, "entry", rows)?;
             bytes = bytes
                 .saturating_add(rows.saturating_mul(2048))
-                .saturating_add(largest.saturating_mul(24));
+                .saturating_add(largest.saturating_mul(24))
+                .saturating_add(memory::text(names));
         }
         Ok(bytes)
     }
@@ -416,23 +420,7 @@ impl Project {
                 "An imported value must be a finite number.".into(),
             ));
         }
-        if store.entry_row(name)?.is_some() {
-            return Err(ProjectError::Fixed(name.to_owned()));
-        }
-        store.check_references(entry, state, solve)?;
-        let state_id = state.map(|hash| store.state_known(hash)).transpose()?;
-        let solve_id = match solve {
-            None => None,
-            Some(solve) => {
-                let (id, solved) = store.solve_row(solve)?;
-                if state_id != Some(solved) {
-                    return Err(ProjectError::Refused(format!(
-                        "Solve {solve} did not solve the state the entry names."
-                    )));
-                }
-                Some(id)
-            }
-        };
+        // Why: Even looking a name up copies it.
         let written = memory::written(entry)?;
         let text: usize = values
             .iter()
@@ -452,9 +440,27 @@ impl Project {
             "recording an entry",
             written
                 .saturating_mul(24)
+                .saturating_add(memory::text(name.len() as u64))
                 .saturating_add(memory::text(text as u64))
                 .saturating_add(memory::FIXED),
         )?;
+        if store.entry_row(name)?.is_some() {
+            return Err(ProjectError::Fixed(name.to_owned()));
+        }
+        store.check_references(entry, state, solve)?;
+        let state_id = state.map(|hash| store.state_known(hash)).transpose()?;
+        let solve_id = match solve {
+            None => None,
+            Some(solve) => {
+                let (id, solved) = store.solve_row(solve)?;
+                if state_id != Some(solved) {
+                    return Err(ProjectError::Refused(format!(
+                        "Solve {solve} did not solve the state the entry names."
+                    )));
+                }
+                Some(id)
+            }
+        };
         let body = serde_json::to_string(entry).expect("it was just measured");
         // Why: JSON has no form for a number that is not finite. It would be kept as nothing.
         if Entry::read(entry.kind(), &body).as_ref() != Some(entry) {
@@ -553,6 +559,8 @@ impl Project {
         memory: &dyn Memory,
     ) -> Result<(Entry, Vec<ImportedValue>), ProjectError> {
         let store = self.ready()?;
+        let naming = memory::text(name.len() as u64).saturating_add(memory::FIXED);
+        let naming = memory::take(memory, "an exchange record", naming)?;
         let (database, id, kind) = store
             .entry_row(name)?
             .ok_or_else(|| ProjectError::Refused(format!("The project has no record {name}.")))?;
@@ -565,6 +573,7 @@ impl Project {
         if !Entry::KINDS.contains(&kind.as_str()) {
             return Err(unread());
         }
+        drop(naming);
         let _held = memory::measured(memory, "an exchange record", || {
             store.entry_price(database, id)
         })?;
