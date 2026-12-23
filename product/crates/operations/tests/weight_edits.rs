@@ -264,7 +264,7 @@ fn a_weight_without_a_known_direction_refuses_by_action_and_pipe() {
     refuses(
         &offset,
         &place("A", [0., 0., 4.]),
-        &["valve", "AB", "local y"],
+        &["valve", "AB", "local y", "offset"],
     );
     becomes(
         &offset,

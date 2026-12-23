@@ -261,6 +261,13 @@ impl<'a> Setting<'a> {
     }
 
     fn need(&self, row: &Record) -> String {
+        if self.in_model {
+            return format!(
+                "Weight {} needs a valid local y reference on {} so that its offset or couple can \
+                 turn with the pipe. Enter local y first",
+                row.id, self.member
+            );
+        }
         format!(
             "Weight {} needs a valid local y reference on {} to keep its force fixed in model \
              axes. Correct local y or enter the force in model axes",
