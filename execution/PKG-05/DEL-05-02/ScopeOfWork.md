@@ -282,8 +282,8 @@ Choices that define the product:
   and operations added through IF-08. Refuse by action and pipe when a
   direction it needs is unknown before or after the edit, or when a couple
   tilts ambiguously. The first valid local Y gives earlier local components
-  their direction and leaves them as entered. Undo and redo refuse to turn a
-  weight that a kept step entered. Ordinary loads keep their components.
+  their direction and leaves them as entered. Ordinary loads keep their
+  components. DEL-05-03 governs undo and redo of these corrections.
 - This piece of work changes permissions. It removes the earlier engine's
   bar on the assistant writing k, SIFs and other component modifiers, and the
   acceptance marker and acceptance record, as REQ-004 states them. Under `AGENTS.md` ("Verification"), its author adds VER-008 as

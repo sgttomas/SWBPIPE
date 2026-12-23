@@ -322,7 +322,7 @@ fn undo_and_redo_never_turn_a_weight_that_a_kept_step_entered() {
         }
         let force = |z| {
             json!({"id":"force","operation":"update_load","arguments":{"target":"weight",
-            "record":"distributed_load","values":{"y":{"value":z,"unit":"N/m"}}}})
+            "record":"distributed_load","values":{"z":{"value":z,"unit":"N/m"}}}})
         };
         let added = create(
             "create_primitive_load",
@@ -345,7 +345,9 @@ fn undo_and_redo_never_turn_a_weight_that_a_kept_step_entered() {
                 let reason = history
                     .travel(actor, "back", Travel::UndoStep(1))
                     .unwrap_err();
-                assert!(reason.contains("depends"), "{reason}");
+                for word in ["Weight", " on AB", "Undo step"] {
+                    assert!(reason.contains(word), "{reason}");
+                }
                 assert_eq!(history.model().stored(), held);
                 // Why: Entered before the turn is redone, the same components would name another direction.
                 let mut history = start();
@@ -356,9 +358,112 @@ fn undo_and_redo_never_turn_a_weight_that_a_kept_step_entered() {
                 let reason = history
                     .travel(actor, "again", Travel::RedoStep(1))
                     .unwrap_err();
-                assert!(reason.contains("depends"), "{reason}");
+                for word in ["Weight", " on AB", "Undo step"] {
+                    assert!(reason.contains(word), "{reason}");
+                }
                 assert_eq!(history.model().stored(), held);
             }
         }
+    }
+}
+
+fn load(id: &str, y: f64) -> Value {
+    json!({"id":format!("force {id} {y}"),"operation":"update_load","arguments":{"target":id,
+        "record":"distributed_load","values":{"y":{"value":y,"unit":"N/m"}}}})
+}
+
+fn added(id: &str, pipe: &str) -> Value {
+    let mut step = create(
+        "create_primitive_load",
+        id,
+        0,
+        json!({"element":pipe,"axes":"local","is_weight":true,"z":{"value":-5,"unit":"N/m"}}),
+    );
+    step["arguments"]["record"] = json!("distributed_load");
+    step["arguments"]["case"] = json!("case");
+    step
+}
+
+fn along(mut step: Value) -> Value {
+    let values = &mut step["arguments"]["values"];
+    values["x"] = json!({"value":4,"unit":"N/m"});
+    for key in ["y", "z"] {
+        values[key] = json!({"value":0,"unit":"N/m"});
+    }
+    step
+}
+
+fn deleted(id: &str) -> Value {
+    let mut step = call("delete_primitive_load", id);
+    step["id"] = json!(format!("delete {id}"));
+    step["arguments"]["record"] = json!("distributed_load");
+    step["arguments"]["case"] = json!("case");
+    step
+}
+
+// Why: The expected model is built without the undone step, so it never depends on how history works.
+fn undoes(before: &Model, steps: &[Value], undone: usize) {
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut history = History::new(Editor::new(&list, before.clone(), ()).unwrap());
+        let mut without = Editor::new(&list, before.clone(), ()).unwrap();
+        for (i, step) in steps.iter().enumerate() {
+            history.apply(actor, "one", &step.to_string()).unwrap();
+            if i + 1 != undone {
+                without.apply(actor, "one", &step.to_string()).unwrap();
+            }
+        }
+        let applied = history.model().stored().to_owned();
+        let step = undone as u64;
+        history
+            .travel(actor, "back", Travel::UndoStep(step))
+            .unwrap_or_else(|reason| panic!("{reason} {steps:?}"));
+        assert_eq!(history.model().stored(), without.model().stored());
+        history
+            .travel(actor, "again", Travel::RedoStep(step))
+            .unwrap();
+        assert_eq!(history.model().stored(), applied);
+        while history.travel(actor, "back", Travel::Undo).is_ok() {}
+        assert!(history.steps().all(|s| !s.applied));
+        assert_eq!(history.model().stored(), before.stored());
+        while history.travel(actor, "again", Travel::Redo).is_ok() {}
+        assert_eq!(history.model().stored(), applied);
+    }
+}
+
+#[test]
+fn an_undo_keeps_going_when_no_later_entry_depends_on_the_turn() {
+    let before = model(study(
+        Y,
+        vec![
+            line("weight", "AB", [0., 0., -23.]),
+            line("beside", "BC", [0., 0., -9.]),
+        ],
+    ));
+    let mut neighbour = step(shift([0., 0., 1.]), false);
+    neighbour["arguments"]["target"] = json!("BC");
+    neighbour["arguments"]["run"]["pipes"] = json!(["BC"]);
+    let lift = place("A", [0., 0., 4.]);
+    for steps in [
+        // Why: Each later turn corrects the same weight again. Nobody entered it in between.
+        vec![lift.clone(), place("B", [3., 1., 0.])],
+        vec![lift.clone(), aim("AB", [0., 1., 1.])],
+        vec![aim("AB", [0., 0., 1.]), lift.clone()],
+        vec![lift.clone(), neighbour],
+        // Why: The first step enters the weight, and the later turn only corrected it.
+        vec![load("weight", -7.), lift.clone()],
+        vec![added("added", "AB"), lift.clone()],
+        // Why: These weights are entered on a pipe that the undone step never turned.
+        vec![lift.clone(), load("beside", -7.)],
+        vec![lift.clone(), added("added", "BC")],
+        // Why: The weight entered after the turn has gone again, or no longer counts as a weight.
+        vec![lift.clone(), added("added", "AB"), deleted("added")],
+        // Why: A force along the pipe does not depend on local y.
+        vec![aim("AB", [0., 0., 1.]), along(added("added", "AB"))],
+        vec![aim("AB", [0., 0., 1.]), along(load("weight", 0.))],
+        // Why: Lifting A leaves the second axis of AB where it was.
+        vec![lift.clone(), load("weight", -7.)],
+    ] {
+        undoes(&before, &steps, 1);
     }
 }

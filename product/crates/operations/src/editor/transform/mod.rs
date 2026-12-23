@@ -4,7 +4,7 @@ mod motion;
 mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 pub(super) use motion::Motion;
-pub(super) use weight::{bearing, same_bearing, settle};
+pub(super) use weight::{bearing, coupled, settle, Bearing};
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
     Author, Datum, Draft, Entry, Model, Origin, Quantity, Record,
@@ -92,7 +92,7 @@ impl Run {
         author: Author,
         related: &mut Vec<String>,
         movement: Motion<'_>,
-    ) -> Result<BTreeMap<String, Entry>, String> {
+    ) -> Result<(BTreeMap<String, Entry>, Vec<String>), String> {
         let mut selected = self.selection(model)?;
         let mut copies = self.identities.clone().unwrap_or_default();
         let mut used = data.identities();
@@ -188,16 +188,18 @@ impl Run {
             }
         }
         data.records.extend(added);
-        if !copying {
-            weight::neighbours(&movement, model, data, &selected, author)?;
-        }
+        let corrected = if copying {
+            Vec::new()
+        } else {
+            weight::neighbours(&movement, model, data, &selected, author)?
+        };
         self.stations(model, data, author)?;
         for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {
                 related.push(row.id.clone());
             }
         }
-        Ok(entries)
+        Ok((entries, corrected))
     }
 
     fn stations(&self, before: &Model, data: &mut Draft, author: Author) -> Result<(), String> {

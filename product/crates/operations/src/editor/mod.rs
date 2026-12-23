@@ -108,6 +108,9 @@ pub struct Change {
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
     pub affected_loads: Vec<String>,
+    // Why: A correction follows from the turn that made it, so replay works it out again.
+    #[serde(skip)]
+    pub(crate) corrected: Vec<String>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -235,6 +238,7 @@ impl<'a, D: Document> Editor<'a, D> {
             entries: BTreeMap::new(),
             records: Vec::new(),
             affected_loads: Vec::new(),
+            corrected: Vec::new(),
         };
         let mut captured = None;
         match (definition.resolve(&call.arguments)?, imported) {
@@ -350,8 +354,18 @@ impl<'a, D: Document> Editor<'a, D> {
         let next = match edit {
             // Why: A transform has already placed its weights. A split divides a pipe without turning it.
             ModelEdit::Transform(..) | ModelEdit::Split(_) => next,
-            _ => transform::settle(&self.model, next, change.author, &mut changes.related)?,
+            _ => {
+                let next = transform::settle(
+                    &self.model,
+                    next,
+                    change.author,
+                    &mut changes.corrected,
+                )?;
+                changes.related.extend(changes.corrected.iter().cloned());
+                next
+            }
         };
+        change.corrected = changes.corrected;
         for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
             change.records.push(RecordChange {
                 before: snapshot(&self.model, id),

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub(super) struct Effect {
     pub entries: BTreeMap<String, Entry>,
     pub related: Vec<String>,
+    pub corrected: Vec<String>,
 }
 
 pub(super) fn extend_lists(
@@ -99,6 +100,7 @@ pub(super) fn edit(
     id: &str,
 ) -> Result<Effect, String> {
     let mut related = Vec::new();
+    let mut corrected = Vec::new();
     let entries = match edit {
         ModelEdit::Create(kind, position, values, case, carried) => {
             if position > data.records.len() {
@@ -188,7 +190,9 @@ pub(super) fn edit(
         }
         ModelEdit::Split(plan) => plan.insert(original, data, target, author, &mut related)?,
         ModelEdit::Transform(run, motion) => {
-            run.apply(original, data, target, author, &mut related, motion)?
+            let written = run.apply(original, data, target, author, &mut related, motion)?;
+            corrected = written.1;
+            written.0
         }
         ModelEdit::Section(section, copy) => {
             super::fields::section(data, target, section, copy, author, &mut related)?
@@ -272,5 +276,9 @@ pub(super) fn edit(
             BTreeMap::from([(field.into(), entry.clone())])
         }
     };
-    Ok(Effect { entries, related })
+    Ok(Effect {
+        entries,
+        related,
+        corrected,
+    })
 }

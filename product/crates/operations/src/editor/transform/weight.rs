@@ -686,7 +686,7 @@ pub(super) fn neighbours(
     data: &mut Draft,
     selected: &Ids,
     author: Author,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let updated: BTreeMap<_, _> = data.records.iter().map(|r| (r.id.as_str(), r)).collect();
     let edit = Edit {
         model,
@@ -696,20 +696,25 @@ pub(super) fn neighbours(
     let mut corrections = Vec::new();
     for (index, row) in data.records.iter().enumerate() {
         if !selected.contains(&row.id) {
-            corrections.push((index, edit.settle(row)?));
+            let changes = edit.settle(row)?;
+            if !changes.is_empty() {
+                corrections.push((index, changes));
+            }
         }
     }
+    let mut corrected = Vec::new();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
+        corrected.push(data.records[index].id.clone());
     }
-    Ok(())
+    Ok(corrected)
 }
 
 pub(in crate::editor) fn settle(
     before: &Model,
     next: Model,
     author: Author,
-    related: &mut Vec<String>,
+    corrected: &mut Vec<String>,
 ) -> Result<Model, String> {
     let edit = Edit {
         model: before,
@@ -732,42 +737,76 @@ pub(in crate::editor) fn settle(
     let mut data = next.records().clone();
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);
-        related.push(data.records[index].id.clone());
+        corrected.push(data.records[index].id.clone());
     }
     before
         .changed(data)
         .map_err(|issues| issues[0].message.clone())
 }
 
-pub(in crate::editor) fn bearing(model: &Model, row: &Record) -> Option<Vec<Point>> {
+// Why: Two entries mean the same weight when their directions in model axes agree.
+#[derive(Default)]
+pub(in crate::editor) struct Bearing {
+    axes: Vec<Point>,
+    fixed: Vec<Point>,
+}
+
+impl Bearing {
+    pub(in crate::editor) fn agrees(&self, now: &Self) -> bool {
+        alike(&self.fixed, &now.fixed)
+    }
+
+    pub(in crate::editor) fn same_axes(&self, now: &Self) -> bool {
+        alike(&self.axes, &now.axes)
+    }
+}
+
+fn alike(a: &[Point], b: &[Point]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(*a, *b))
+}
+
+pub(in crate::editor) fn bearing(model: &Model, row: &Record) -> Option<Bearing> {
     let local = row.text("axes") == Some("local");
-    let turns = [
-        ("moment", Dimension::Moment),
-        ("eccentricity", Dimension::Length),
-    ];
-    let offset = turns
-        .iter()
-        .any(|(name, dimension)| acts(row, name, *dimension).unwrap_or(true));
     let member = row.text("element").and_then(|id| model.get(id))?;
-    if !explicit_weight(row) || !(local || offset) {
+    if !explicit_weight(row) {
+        return None;
+    }
+    let (name, dimension) = force_group(row);
+    let direction = |name, dimension| {
+        let entered = measured(row, name, dimension).ok().flatten();
+        entered.and_then(|m| unit(m.vector))
+    };
+    let arms = [
+        direction("moment", Dimension::Moment),
+        direction("eccentricity", Dimension::Length),
+    ];
+    let carried = arms.iter().any(Option::is_some);
+    let force = direction(name, dimension).filter(|_| local);
+    if !carried && force.is_none() {
         return None;
     }
     let find = |id: &str| model.get(id);
-    let chord = unit(
-        ends(find, located(find, member))
-            .and_then(|e| span(&e))
-            .ok()?,
-    )?;
+    let ends = ends(find, located(find, member)).ok()?;
+    let chord = unit(span(&ends).ok()?)?;
     let axes = reference(member)
         .filter(|_| local)
         .and_then(|y| frame(chord, y));
-    Some(axes.map_or_else(|| vec![chord], |axes| axes.to_vec()))
+    // Why: An arm turns with the chord. A force along the pipe needs the chord alone.
+    let mut fixed = if carried || axes.is_none() {
+        vec![chord]
+    } else {
+        Vec::new()
+    };
+    if let Some(axes) = axes {
+        let vectors = [force].into_iter().chain(arms).flatten();
+        fixed.extend(vectors.map(|v| global(axes, v)));
+    }
+    Some(Bearing {
+        axes: axes.map_or_else(|| vec![chord], |axes| axes.to_vec()),
+        fixed,
+    })
 }
 
-pub(in crate::editor) fn same_bearing(a: &Option<Vec<Point>>, b: &Option<Vec<Point>>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(*a, *b)),
-        (None, None) => true,
-        _ => false,
-    }
+pub(in crate::editor) fn coupled(row: &Record) -> bool {
+    row.kind == "point_load" && acts(row, "moment", Dimension::Moment).unwrap_or(true)
 }
