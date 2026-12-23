@@ -802,31 +802,17 @@ pub(in crate::editor) fn settle(
         .map_err(|issues| issues[0].message.clone())
 }
 
-fn axes(model: &Model, member: &Record) -> Option<Vec<Point>> {
-    let find = |id: &str| model.get(id);
-    let chord = solved(&ends(find, located(find, member)).ok()?).ok()?;
-    let mut axes = vec![unit(chord)?];
-    axes.extend(
-        reference(member)
-            .and_then(|y| frame(chord, y))
-            .into_iter()
-            .flatten(),
-    );
-    Some(axes)
-}
-
+// Why: A move along the pipe turns nothing yet, but the next turn starts from it.
 pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
+    let aimed = |model: &Model, member: &Record| {
+        let find = |id: &str| model.get(id);
+        (ends(find, located(find, member)).ok(), reference(member))
+    };
     let rows = after.records().records.iter();
     let members = rows.filter(|r| r.kind == "pipe" || is_component(&r.kind));
     let turned = members.filter(|row| {
-        before
-            .get(&row.id)
-            .is_some_and(|old| match (axes(before, old), axes(after, row)) {
-                (Some(a), Some(b)) => {
-                    a.len() != b.len() || a.iter().zip(&b).any(|(a, b)| !near(*a, *b))
-                }
-                (a, b) => a.is_some() != b.is_some(),
-            })
+        let old = before.get(&row.id);
+        old.is_some_and(|old| aimed(before, old) != aimed(after, row))
     });
     turned.map(|row| row.id.clone()).collect()
 }

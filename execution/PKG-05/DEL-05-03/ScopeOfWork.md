@@ -105,20 +105,17 @@ Choices that define the product:
   earlier version's code at P-25c's location is read, not moved (section 11).
 - An edit that turns a pipe also corrects the explicit weights on it
   (DEL-05-02 REQ-017). Undo works those corrections out again, so a
-  correction alone never makes one step depend on another. A kept step that
-  entered or changed a weight depends on where its pipe pointed at the time.
-  Only the latest such entry of a weight counts.
-  Refuse to undo or redo another step alone when that would leave the weight
-  on a pipe with other axes and give it another direction. Name the weight,
-  its pipe and its step, and say how to go on. Undoing that step or removing
-  the weight releases the conflict. The same holds for undoing a request.
-  Undo and redo in order need no such refusal, with one exception. When the
-  weight has since been deleted or replaced and a turn was undone or redone by
-  itself, the next undo could bring the old entry back on other axes. Refuse
-  it and name the steps to redo or undo first, in an order that works. Undo
-  then goes on to the start. Refuse a move by itself that would leave no such
-  way back. Some undo or redo is always available until the history is
-  exhausted.
+  correction alone never makes one step depend on another.
+- Two steps depend on each other when one sets the end positions or local Y
+  of a pipe and the other enters, changes, replaces or deletes an explicit
+  weight on it that relies on the pipe's axes. This holds whatever the model
+  holds now. A bare force in model axes relies on none.
+  Refuse to undo a step while a later step that depends on it is applied.
+  Refuse to redo a step in that case too, or while an earlier step it depends
+  on is not as it was when the step was made. A request undone whole follows
+  the same rule against the steps outside it. Name the weight, the pipe and
+  the steps to undo or redo first, in an order that works. Undo in order from
+  the newest step is never refused, so the opening can always be reached.
 - MOD-09 is a part of high consequence (section 13). Under `AGENTS.md`, Verification, the
   author adds VER-001 as the targeted regression check, and the reviewer runs
   VER-005 and VER-009, the decisive comparisons, at the reviewed head.
@@ -130,7 +127,7 @@ Choices that define the product:
 - **VER-005** — Executable check, run by the independent reviewer at the reviewed head (observes, for every operation kind on the one list, the affected document's records, the origin of each value and the assistant's marks before a change against those after its undo, and after the change against those after its redo, with the author and request of each redone change): the reviewer runs the decisive comparison and reports any difference. Include deleted records and confirmed and pending values of VER-001.
 - **VER-007** — Judgment by the independent reviewer (reads the pull request's diff against CLM-003 and names any act that belongs to another piece of work).
 - **VER-008** — Executable check (observes the capability list's declarations of undo and redo, and the model after each call the scripted client makes from the list as the assistant, against the model before the change, after it, and before the request's first change): the scripted client makes changes for two requests, undoes its last change, redoes it, then undoes the later request's changes together. Exercise native dispatch through both layers at landing. Repeat with the scripted client at DEL-11-01 using its tool path under UB-03. Do not count that part before the repeat.
-- **VER-009** — Executable check of IF-09 through IF-22 with a second document standing in for the pack. The assistant changes a load, the person edits an unrelated value, and the assistant changes a rule for the same request. Include a later independent edit. Simulate Stop after acknowledgement, reconstruct the acknowledged native history in memory and compare single undo, redo and whole-request undo with independently constructed states including untouched edits, authors, marks, confirmations, origins and request identities. Check that each document's revision advances only on change and no stale revision is reused. Repeat with a stale affected revision and with an intervening edit dependent on the load. Check atomic refusal, resolve the dependency and retry. Do the same for an explicit weight entered after its pipe turned, singly and for a whole request. Compare random histories with models built without the undone steps, and check that undo in order always reaches the start, following a refusal where one is given. Repeat on the actual draft at DEL-08-01, including a limit changed from 100 to 80 for a result of 90. With DEL-06-02 and DEL-11-04, Stop, kill after acknowledgement, recover the history and both documents, then undo the request. Repeat recovery with only the pack still dirty. Undo grants no file access and does not save the pack. The stand-in establishes neither real recovery nor Stop.
+- **VER-009** — Executable check of IF-09 through IF-22 with a second document standing in for the pack. The assistant changes a load, the person edits an unrelated value, and the assistant changes a rule for the same request. Include a later independent edit. Simulate Stop after acknowledgement, reconstruct the acknowledged native history in memory and compare single undo, redo and whole-request undo with independently constructed states including untouched edits, authors, marks, confirmations, origins and request identities. Check that each document's revision advances only on change and no stale revision is reused. Repeat with a stale affected revision and with an intervening edit dependent on the load. Check atomic refusal, resolve the dependency and retry. Do the same for an explicit weight and a turn of its pipe, in either order, singly and for a whole request. Compare random histories with models built without the undone steps. Check that every weight keeps the direction it was entered in and that undo in order always reaches the opening. Repeat on the actual draft at DEL-08-01, including a limit changed from 100 to 80 for a result of 90. With DEL-06-02 and DEL-11-04, Stop, kill after acknowledgement, recover the history and both documents, then undo the request. Repeat recovery with only the pack still dirty. Undo grants no file access and does not save the pack. The stand-in establishes neither real recovery nor Stop.
 
 ## Governing Values and Decisions — Axiology
 

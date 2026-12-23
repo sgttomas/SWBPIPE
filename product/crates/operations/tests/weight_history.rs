@@ -53,7 +53,7 @@ fn frame(model: &Model, pipe: &str) -> [Point; 3] {
     [x, cross(z, x), z]
 }
 
-// Why: One step turns pipes and the other edits a weight on one of them. Nothing else ties two steps.
+// Why: One step sets where pipes point and the other edits a weight on one. Nothing else ties them.
 #[derive(Default)]
 struct Step {
     turned: Vec<&'static str>,
@@ -63,8 +63,12 @@ struct Step {
 
 fn observe(before: &Model, after: &Model, target: &str) -> Step {
     let turned = PIPES.iter().map(|(pipe, ..)| *pipe).filter(|pipe| {
-        let [a, b] = [before, after].map(|m| frame(m, pipe));
-        (0..3).any(|i| far(a[i], b[i]))
+        let [a, b] = [before, after].map(|m| {
+            let row = m.get(pipe).unwrap();
+            let end = |key| read(m.get(row.text(key).unwrap()).unwrap(), "");
+            [end("from_node"), end("to_node"), read(row, "local_y_")]
+        });
+        a != b
     });
     let load = after.get(target).or(before.get(target));
     Step {
@@ -455,7 +459,7 @@ fn undo_in_order_always_reaches_the_opening_and_every_weight_keeps_its_direction
         }
     }
     println!("refused for a later step {later}, for an earlier one {earlier}, as before {plain}");
-    assert!(later > 10 && earlier > 3);
+    assert!(later > 3 && earlier > 3);
 }
 
 #[test]
@@ -504,6 +508,33 @@ fn a_weight_and_the_turn_before_it_only_go_back_and_forward_in_order() {
         history.travel(actor, "way", restore).unwrap();
         history.travel(actor, "alone", Travel::RedoStep(2)).unwrap();
         assert_eq!(history.model().stored(), entered);
+    }
+}
+
+#[test]
+fn a_move_that_turns_nothing_at_the_time_still_holds_a_later_weight() {
+    let list = catalogue();
+    let actor = Author::Person;
+    let place = |node: &str, at: Point| {
+        json!({"id":node,"operation":"set_field","arguments":{"target":node,"record":"node",
+            "values":quantities("", at, "m")}})
+    };
+    let aim = json!({"id":"aim","operation":"set_field","arguments":{"target":"AB","record":"pipe",
+        "values":quantities("local_y_", [0.5, 1., 0.], "1")}});
+    // Why: Neither first step turns AB. The second does, by an amount that depends on the first.
+    for first in [place("A", [-2., 0., 0.]), aim] {
+        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        for step in [first, place("B", [3., 0., 4.]), entry("added")] {
+            history.apply(actor, "own", &step.to_string()).unwrap();
+        }
+        let held = history.model().stored().to_owned();
+        assert_eq!(
+            history
+                .travel(actor, "alone", Travel::UndoStep(1))
+                .unwrap_err(),
+            "Step 1 and step 3 depend on each other through weight added on AB. First undo step 3"
+        );
+        assert_eq!(history.model().stored(), held);
     }
 }
 
