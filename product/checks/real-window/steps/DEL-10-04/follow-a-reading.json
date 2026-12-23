@@ -63,7 +63,7 @@
     {"id": "reaction-at", "scroll": "Drawing entity", "read": "Drawing entity", "expect": "clamp", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}]},
     {"id": "reaction-value", "scroll": "Drawing value", "read": "Drawing value", "expect": "530.000 N", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}]},
     {"id": "clear-reaction-colour", "select": {"label": "Colour by", "text": "No colouring"}, "read": "Colour by", "expect": "No colouring", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}]},
-    {"id": "current-support", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}], "read": "Drawing results", "expect": "Current revision"},
+    {"id": "current-support", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}], "scroll": "Drawing results", "read": "Drawing results", "expect": "Current revision"},
     {"id": "support-at", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}], "read": "Drawing support", "expect": "clamp", "scroll": "Drawing support"},
     {"id": "support-location", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}], "read": "Reaction node", "expect": "n0", "scroll": "Reaction node"},
     {"id": "support-component", "requirements": ["REQ-041"], "items": [{"item": "SOW-110", "part": "support"}], "read": "3D Fy", "expect": "530.000 N", "scroll": "3D Fy"},
