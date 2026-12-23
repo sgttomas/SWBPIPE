@@ -1,17 +1,16 @@
 //! Keep entered units while moving points, polar vectors and axial vectors.
 use super::Values;
 use crate::editor::creation;
-use crate::geometry_operations::{convert, scale, sub, Transform};
+use crate::geometry_operations::{convert, scale, Transform};
 use crate::load_state_authoring::explicit_weight;
 use open_pipe_stress_canonical_json::model::{Datum, Model, Quantity, Record};
-use open_pipe_stress_frame_kernel::FrameOrientation;
 use open_pipe_stress_units::Dimension;
 use serde_json::Value;
 
-type Point = [f64; 3];
+pub(super) type Point = [f64; 3];
 
 // Why: A half-turn can leave a small transverse component on a reversed axis.
-const AXIS_ROUNDOFF: f64 = 64. * f64::EPSILON;
+pub(super) const AXIS_ROUNDOFF: f64 = 64. * f64::EPSILON;
 
 fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f64, String> {
     let measured = convert(value, from, to, dimension).map_err(|e| e.message)?;
@@ -31,6 +30,69 @@ fn put(values: &mut Values, key: &str, number: f64, unit: &str) {
             unit: unit.into(),
         }),
     );
+}
+
+pub(super) struct Measured<'r> {
+    keys: [String; 3],
+    quantities: [Option<&'r Quantity>; 3],
+    common: &'r str,
+    pub vector: Point,
+}
+
+pub(super) fn measured<'r>(
+    row: &'r Record,
+    name: &str,
+    dimension: Dimension,
+) -> Result<Option<Measured<'r>>, String> {
+    let keys = ["x", "y", "z"].map(|a| {
+        if name.is_empty() {
+            a.to_string()
+        } else {
+            format!("{name}_{a}")
+        }
+    });
+    let quantities = keys.each_ref().map(|key| row.quantity(key));
+    let Some(first) = quantities.iter().flatten().next() else {
+        return Ok(None);
+    };
+    let common = &first.unit;
+    let mut vector = [0.; 3];
+    for (i, component) in quantities.iter().enumerate() {
+        if let Some(q) = component {
+            vector[i] = in_units(q.value, &q.unit, common, dimension)?;
+        }
+    }
+    Ok(Some(Measured {
+        keys,
+        quantities,
+        common,
+        vector,
+    }))
+}
+
+pub(super) fn map_vector(
+    row: &Record,
+    values: &mut Values,
+    name: &str,
+    dimension: Dimension,
+    map: impl FnOnce(Point) -> Result<Point, String>,
+) -> Result<(), String> {
+    let Some(before) = measured(row, name, dimension)? else {
+        return Ok(());
+    };
+    let after = map(before.vector)?;
+    for i in 0..3 {
+        if after[i] != before.vector[i] {
+            let unit = before.quantities[i].map_or(before.common, |q| &q.unit);
+            put(
+                values,
+                &before.keys[i],
+                in_units(after[i], before.common, unit, dimension)?,
+                unit,
+            );
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +136,7 @@ impl<'a> Motion<'a> {
         }
     }
 
-    fn reflected(&self) -> bool {
+    pub(super) fn reflected(&self) -> bool {
         if let Transform::Mirror { .. } = self.movement {
             true
         } else {
@@ -91,6 +153,10 @@ impl<'a> Motion<'a> {
                 angle == 0. || axis.iter().enumerate().all(|(j, v)| j == i || *v == 0.)
             }
         }
+    }
+
+    pub(super) fn still(&self) -> bool {
+        (0..3).all(|i| self.fixed(i))
     }
 
     fn position(&self, row: &Record, values: &mut Values) -> Result<(), String> {
@@ -133,7 +199,7 @@ impl<'a> Motion<'a> {
         Ok(())
     }
 
-    fn direction(&self, v: Point, local: bool, axial: bool) -> Point {
+    pub(super) fn direction(&self, v: Point, local: bool, axial: bool) -> Point {
         if local {
             // Why: Rebuilding a right-handed local frame after reflection reverses its third axis.
             if self.reflected() {
@@ -170,49 +236,9 @@ impl<'a> Motion<'a> {
         local: bool,
         axial: bool,
     ) -> Result<(), String> {
-        Self::map_vector(row, values, name, dimension, |v| {
+        map_vector(row, values, name, dimension, |v| {
             Ok(self.direction(v, local, axial))
         })
-    }
-
-    fn map_vector(
-        row: &Record,
-        values: &mut Values,
-        name: &str,
-        dimension: Dimension,
-        map: impl FnOnce(Point) -> Result<Point, String>,
-    ) -> Result<(), String> {
-        let keys = ["x", "y", "z"].map(|a| {
-            if name.is_empty() {
-                a.to_string()
-            } else {
-                format!("{name}_{a}")
-            }
-        });
-        let quantities = keys.each_ref().map(|key| row.quantity(key));
-        let Some(first) = quantities.iter().flatten().next() else {
-            return Ok(());
-        };
-        let common = &first.unit;
-        let mut before = [0.; 3];
-        for (i, component) in quantities.iter().enumerate() {
-            if let Some(q) = component {
-                before[i] = in_units(q.value, &q.unit, common, dimension)?;
-            }
-        }
-        let after = map(before)?;
-        for i in 0..3 {
-            if after[i] != before[i] {
-                let unit = quantities[i].map_or(common, |q| &q.unit);
-                put(
-                    values,
-                    &keys[i],
-                    in_units(after[i], common, unit, dimension)?,
-                    unit,
-                );
-            }
-        }
-        Ok(())
     }
 
     fn named_axis(&self, label: &str) -> Result<(String, bool), String> {
@@ -365,127 +391,6 @@ impl<'a> Motion<'a> {
         }
     }
 
-    // Why: A reversal still keeps gravity parallel to its original axis, so the lost arm component has no effect.
-    fn gravity_sign(&self, model: &Model) -> Option<f64> {
-        let up = model.records().project.text("up")?;
-        let (moved, reversed) = self.named_axis(up).ok()?;
-        (moved[1..] == up[1..]).then_some(if reversed { -1. } else { 1. })
-    }
-
-    fn axial_sign(&self, chord: Point) -> Option<f64> {
-        let length = chord[0].hypot(chord[1]).hypot(chord[2]);
-        if !length.is_finite() || length == 0. {
-            return None;
-        }
-        let axis = chord.map(|distance| distance / length);
-        let moved = self.direction(axis, false, false);
-        [1., -1.]
-            .into_iter()
-            .find(|sign| (0..3).all(|i| (moved[i] - sign * axis[i]).abs() <= AXIS_ROUNDOFF))
-    }
-
-    fn local_weight(&self, model: &Model, row: &Record, force: Point) -> Result<Point, String> {
-        if force == [0.; 3] {
-            return Ok(force);
-        }
-        let member = row
-            .text("element")
-            .and_then(|id| model.get(id))
-            .ok_or_else(|| format!("Local weight {} needs a member", row.id))?;
-        let endpoint = |key| {
-            let node = member
-                .text(key)
-                .and_then(|id| model.get(id))
-                .ok_or_else(|| format!("Weight {} needs {}.{}", row.id, member.id, key))?;
-            creation::position(node)
-        };
-        let chord = sub(endpoint("to_node")?, endpoint("from_node")?);
-        let [Some(x), Some(y), Some(z)] =
-            ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
-        else {
-            // Why: Up can change after entry. Only the chord fixes a direction without local y.
-            if force[1] == 0. && force[2] == 0. {
-                if let Some(sign) = self.axial_sign(chord) {
-                    return Ok([sign * force[0], 0., 0.]);
-                }
-            }
-            return Err(format!(
-                "Weight {} needs the local y reference on {} to keep its force fixed in model axes",
-                row.id, member.id
-            ));
-        };
-        let axes =
-            FrameOrientation::from_x_axis_and_y_reference(chord, [x.value, y.value, z.value])
-                .map_err(|e| {
-                    format!(
-                        "Weight {} needs a valid local frame on {}: {e:?}",
-                        row.id, member.id
-                    )
-                })?
-                .local_axes;
-        // Why: The entered force stays fixed while the member's right-handed basis moves.
-        let global: Point = std::array::from_fn(|i| (0..3).map(|j| axes[j][i] * force[j]).sum());
-        Ok(std::array::from_fn(|i| {
-            let moved = self.direction(axes[i], false, i == 2);
-            if moved == axes[i] {
-                force[i]
-            } else {
-                (0..3).map(|j| moved[j] * global[j]).sum()
-            }
-        }))
-    }
-
-    fn weight(&self, model: &Model, row: &Record) -> Result<Values, String> {
-        let mut changes = Values::new();
-        if (0..3).all(|i| self.fixed(i)) {
-            return Ok(changes);
-        }
-        let local = match row.text("axes") {
-            Some("model") => false,
-            Some("local") => true,
-            _ => return Err(format!("Weight {} needs model or local axes", row.id)),
-        };
-        if row.kind == "point_load" {
-            Self::map_vector(row, &mut changes, "moment", Dimension::Moment, |couple| {
-                if couple == [0.; 3] {
-                    return Ok(couple);
-                }
-                // Why: A stored couple loses the component of its source arm parallel to gravity.
-                let sign = self.gravity_sign(model).ok_or_else(|| {
-                    let reason = if model.records().project.text("up").is_none() {
-                        "the project up direction is missing"
-                    } else {
-                        "the transform tilts its unknown moment arm relative to gravity"
-                    };
-                    format!(
-                        "Cannot transform weight couple {} because {reason}. Enter the force at a known offset",
-                        row.id
-                    )
-                })?;
-                Ok(scale(self.direction(couple, local, true), sign))
-            })?;
-            self.vector(
-                row,
-                &mut changes,
-                "eccentricity",
-                Dimension::Length,
-                local,
-                false,
-            )?;
-        }
-        if local {
-            let (key, dimension) = if row.kind == "point_load" {
-                ("force", Dimension::Force)
-            } else {
-                ("", Dimension::ForcePerLength)
-            };
-            Self::map_vector(row, &mut changes, key, dimension, |v| {
-                self.local_weight(model, row, v)
-            })?;
-        }
-        Ok(changes)
-    }
-
     pub(super) fn values(&self, model: &Model, row: &Record) -> Result<Values, String> {
         let mut changes = Values::new();
         if row.kind == "node"
@@ -497,7 +402,7 @@ impl<'a> Motion<'a> {
             return Ok(changes);
         }
         if explicit_weight(row) {
-            return self.weight(model, row);
+            return super::weight::attached(self, model, row);
         }
         use Dimension::{
             Acceleration, Angle, Dimensionless, Force, ForcePerLength, Length, Moment,

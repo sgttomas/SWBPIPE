@@ -190,17 +190,26 @@ fn a_stored_weight_couple_requires_its_source_arm_for_a_tilt() {
         for copy in [false, true] {
             // Why: Rebuild each moment from the moved arm of a seven newton weight instead of rotating the couple.
             for (axis, motion, arm, gravity) in [
-                ("-Z", rotate([0, 0, 1]), [-2., 0., 5.], [0., 0., 7.]),
-                ("-Z", mirror([0, 0, 1]), [0., 2., -5.], [0., 0., 7.]),
-                ("-Z", half_turn.clone(), [0., -2., -5.], [0., 0., 7.]),
-                ("-Y", mirror([0, 0, 1]), [0., 5., 2.], [0., 7., 0.]),
-                ("+Y", translate(), [0., 5., 2.], [0., -7., 0.]),
+                ("z", rotate([0, 0, 1]), [-2., 0., 5.], [0., 0., 7.]),
+                ("z", mirror([0, 0, 1]), [0., 2., -5.], [0., 0., 7.]),
+                ("z", half_turn.clone(), [0., -2., -5.], [0., 0., 7.]),
+                ("y", mirror([0, 0, 1]), [0., 5., 2.], [0., 7., 0.]),
+                ("y", translate(), [0., 5., 2.], [0., -7., 0.]),
             ] {
-                let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
+                // Why: The separate forces in the case record gravity. The later up points elsewhere.
+                let mut entered = data.clone();
+                for (id, prefix, unit) in [("point", "force_", "kN"), ("line", "", "N/m")] {
+                    let force = get(&mut entered, id);
+                    let value = component(force, &format!("{prefix}z"));
+                    force.fields.remove(&format!("{prefix}z"));
+                    q(force, &format!("{prefix}{axis}"), value, unit);
+                }
+                let entered = Model::from_records(entered).unwrap();
+                let mut editor = Editor::new(&list, entered, ()).unwrap();
                 apply(
                     &mut editor,
                     actor,
-                    &json!([up("cantilever", axis), run(motion, copy)]),
+                    &json!([up("cantilever", "+X"), run(motion, copy)]),
                 );
                 let id = if copy {
                     "second:tip-action"
@@ -228,11 +237,9 @@ fn a_stored_weight_couple_requires_its_source_arm_for_a_tilt() {
     data.project.fields.remove("up");
     let missing = Model::from_records(data).unwrap();
     let mut editor = Editor::new(&list, missing, ()).unwrap();
-    let message = reject(&mut editor, AUTHORS[0], &run(rotate([0, 0, 1]), false));
-    assert!(
-        message.contains("tip-action") && message.contains("up"),
-        "{message}"
-    );
+    apply(&mut editor, AUTHORS[0], &run(rotate([0, 0, 1]), false));
+    let turned = editor.model().get("tip-action").unwrap();
+    assert_eq!(component(turned, "moment_y"), 14.);
 }
 
 #[test]
@@ -245,7 +252,6 @@ fn transverse_weights_need_a_frame_even_when_a_turn_preserves_up() {
             .fields
             .retain(|k, _| !k.starts_with("local_y_"));
         let original = Model::from_records(data).unwrap();
-        refused(&original, rotate([1, 0, 0]), id);
         refused(&original, mirror([0, 1, 1]), "local");
         // Why: On a pipe along X, local Z could point along model Y and turn with the pipe.
         refused(&original, rotate([0, 0, 1]), id);
@@ -254,6 +260,16 @@ fn transverse_weights_need_a_frame_even_when_a_turn_preserves_up() {
             let mut editor = Editor::new(&list, original.clone(), ()).unwrap();
             apply(&mut editor, actor, &run(translate(), false));
             assert_eq!(editor.model().get(id), original.get(id));
+            // Why: Every local Z turns by the same angle when the pipe rolls about its own line.
+            apply(&mut editor, actor, &run(rotate([1, 0, 0]), false));
+            let (y, z) = if id == "point" {
+                ("force_y", "force_z")
+            } else {
+                ("y", "z")
+            };
+            let load = editor.model().get(id).unwrap();
+            assert_eq!(component(load, y), component(original.get(id).unwrap(), z));
+            assert!(component(load, z).abs() <= 64. * f64::EPSILON);
         }
     }
 }

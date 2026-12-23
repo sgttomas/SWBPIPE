@@ -264,6 +264,9 @@ Choices that define the product:
   with the run. A quantified weight force stays fixed in model axes.
   Resolve its components in the new local frame when applicable. For a
   stored couple, account for reflection and reversal of the gravity axis.
+  Take that axis from the action's own force or, if it has none, from the
+  common axis of the explicit weight forces in its load case, never from
+  the current up.
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.

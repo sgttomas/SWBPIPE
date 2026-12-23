@@ -1,6 +1,7 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
 mod motion;
+mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
@@ -186,6 +187,9 @@ impl Run {
             }
         }
         data.records.extend(added);
+        if !copying {
+            weight::neighbours(model, data, &selected, author)?;
+        }
         self.stations(model, data, author)?;
         for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {

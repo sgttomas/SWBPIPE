@@ -529,12 +529,27 @@ An explicit weight force keeps its direction in model axes. Its application
 point and eccentricity move with the run. Changing up lists the affected
 weights and leaves their entered components alone. For a local weight,
 the editor uses the pipe's local y reference to express the fixed force
-in the new frame. Without that reference, a translation still works.
-A purely axial force can also stay on the same line, reversing its local
-sign when the chord reverses. For other turns and reflections, supply
-the local y reference or enter the force in model axes. A separate
-weight couple needs the original offset to resolve a tilt relative
-to gravity.
+in the new frame. This includes a pipe outside the selection when moving
+a shared node in place turns it. That pipe keeps its entered local y and
+its other local actions keep their local components.
+
+Without a local y reference, the editor accepts a turn that gives the same
+components for every possible reference. An axial force can stay on the
+same line or reverse with it. A force across the pipe can also turn about
+the pipe or reflect in a plane normal to it. For other turns, supply
+the local y reference or enter the force in model axes.
+
+A separate weight couple gives the part of its original offset across
+gravity. The gravity axis comes from the force entered on the same action.
+Otherwise it is the common axis of the explicit weight forces in the same
+load case. The current up can differ from the one in use at entry and has
+no effect. The transform must keep this axis on its original line,
+because the offset along gravity is unknown. If the forces are missing,
+disagree or are not perpendicular to the couple, the editor accepts only
+a transform with the same answer for every possible gravity axis. For
+example, a half turn about the couple reverses it. The refusal names
+the action and, for a local weight, its pipe. Enter the force at a known
+offset in place of the couple to make any other transform.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
