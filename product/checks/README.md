@@ -236,8 +236,9 @@ jobs. Each has a 75-minute limit. The original regression job keeps its
 name and runs the selected repository, register and gate tests. Four new
 jobs run the declared checks. The reference job takes declarations
 under `product/reference/`. The panels job exercises panel additions,
-commands and surfaces. The window job takes the other window declarations,
-the real-window runner and the presentation comparison. The native job
+commands and surfaces, and traces the history of the moved window files.
+The window job takes the other window declarations, the real-window
+runner and the presentation comparison. The native job
 takes every remaining declaration, including any new one. Each job runs
 its declarations in order. No job repeats another job's commands.
 
