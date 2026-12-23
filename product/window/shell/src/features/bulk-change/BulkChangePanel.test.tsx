@@ -59,3 +59,11 @@ it("identifies a realized bend and blocks a partial radius edit on the other ben
     target,record:"bend",values:{radius:{value:304.8,unit:"mm"}},
   })));
 });
+
+it("calls the pressure of a condition set gauge",() => {
+  trial(BulkChangePanel);
+  enter("Change","condition-set");
+  assert.ok(screen.getByLabelText("Gauge pressure"));
+  assert.ok(screen.getByLabelText("Gauge pressure unit"));
+  assert.equal(screen.queryByLabelText("Pressure"),null);
+});

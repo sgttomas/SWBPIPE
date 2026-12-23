@@ -71,7 +71,7 @@ function ElementStates({records,list,onChange}: {records:readonly TableRow[];lis
           onChange(replaceAt(list,i,next));
         }}/>
         <Quantity label={k+" temperature"} dimension="temperature" value={row.temperature} onChange={v=>set("temperature",v)}/>
-        <Quantity label={k+" pressure"} dimension="pressure" value={row.pressure} onChange={v=>set("pressure",v)}/>
+        <Quantity label={k+" gauge pressure"} dimension="pressure" value={row.pressure} onChange={v=>set("pressure",v)}/>
         <Text label={k+" contents"} value={row.contents_name} onChange={v=>set("contents_name",v)}/>
         <Quantity label={k+" contents density"} dimension="density" value={row.contents_density} onChange={v=>set("contents_density",v)}/>
         {choices.length > 0 && links.map(key=><Text key={key} label={k+" "+key.replace("_"," ")}
@@ -96,7 +96,7 @@ function StoredInput({row}: {row:TableRow}) {
       operation:"set_field",arguments:{target:row.id,record:row.kind,
         values:{[field]:field==="contents_name" ? text(data,"replacement") : quantity(data,"replacement")}}
     })}>
-      <Input name="replacement" label="New test value" required units={field==="contents_name" ? undefined : units}/>
+      <Input name="replacement" label={field==="pressure" ? "New gauge pressure" : "New test value"} required units={field==="contents_name" ? undefined : units}/>
     </Commit>}
     <Commit label="Remove test input" build={()=>({operation:"assign_test_values",arguments:{target:row.id}})}/>
   </>;

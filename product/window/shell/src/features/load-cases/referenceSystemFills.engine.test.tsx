@@ -7,8 +7,8 @@ test("fill the remaining pipes from one test input, keeping an explicit identity
   click("Add test input");
   enter("Test input 1 ID","trial-p");
   enter("Test input 1 pipe","P");
-  enter("Test input 1 pressure value","20");
-  enter("Test input 1 pressure unit","bar");
+  enter("Test input 1 gauge pressure value","20");
+  enter("Test input 1 gauge pressure unit","bar");
   enter("Test input template","0");
   enter("Test input fill targets","missing");
   click("Fill test inputs");

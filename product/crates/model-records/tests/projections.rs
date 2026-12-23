@@ -139,6 +139,7 @@ fn both_projections_include_exactly_the_declared_records_fields_and_choices() {
                     .iter()
                     .all(|v| domain.accepts_unit(v.as_str().unwrap())));
                 assert_eq!(item["x-dimensions"], json!(domain.of));
+                assert_eq!(item.get("x-pressure-basis"), domain.basis.map(|b| json!(b)).as_ref());
                 assert!(line.contains("readonly value: number"));
             }
             Form::Choice => assert_eq!(item["enum"], json!(domain.of)),
