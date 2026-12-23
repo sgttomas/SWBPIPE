@@ -32,6 +32,12 @@ checks:
   - product/runner/verification/test_programs.py
   - product/runner/verification/expected/combination/check.py
   - product/runner/verification/expected/combination/difference.py
+  - product/runner/verification/test_route_replay.py
+  - product/crates/solver-kernel/src/restraint_basis_tests.rs
+  - product/crates/solver-kernel/src/nonlinear_integration/confirmation_tests.rs
+  - product/crates/case-solving/tests/w16_imposed_motion.rs
+  - product/crates/case-solving/tests/skew_restraints_references.rs
+  - product/crates/case-solving/tests/directed_hanger.rs
   - product/crates/case-solving/src/support_law_gate_tests.rs
   - product/crates/case-solving/tests/model_document_0_9_0_s2.rs
   - product/crates/case-solving/tests/seismic_component_weight.rs
