@@ -20,11 +20,8 @@ def _governed(attribute):
 
 
 def _exports_only(sources: list[Path], names: set[str]) -> bool:
-    """Whether the unit tests are the same in both builds.
-
-    A unit test build already compiles everything under `any(test, feature = "…")`. Anything else that names
-    a feature may only export an entry for the integration tests, and no unit test may use that entry.
-    """
+    """Whether the unit tests are the same in both builds."""
+    # Why: Unit tests always compile what sits under any(test, feature). Any other use must serve integration tests.
     entries, used = [], []
     for file in sources:
         data = file.read_bytes()

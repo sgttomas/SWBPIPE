@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find the pull request run that already tested the exact content of a push to main (DEL-01-02).
+"""Find the pull request run that already tested the exact content of a push to main.
 
 A pull request run checks out the pull request's head and compares it with the base in its event. A merge
 that adds nothing to that head, onto that same base, repeats the comparison. `find` proves this from Git and
@@ -33,7 +33,7 @@ ROUTE = "Route and document checks"
 PLAN = "Workspace selection"
 CASES = "Case solving and window tests"
 VERDICT = "harness"
-# Each Mac job by its workflow key, with the names it lists when it runs.
+# Why: The verdict sees workflow keys, but GitHub's job list shows only these names.
 MAC_JOBS = {
     "workspace": ("Product workspace",),
     "workspace-cases": (CASES,),

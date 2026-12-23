@@ -25,7 +25,7 @@ from product.checks import change, changeset, hash_corpus, order, rust_inputs, s
 from tools.software_workflow import workspace_outputs
 
 
-# Events that carry a proposed change. A push to main and the full runs repeat both feature sets.
+# Why: A push to main and the full runs repeat both feature sets. Only a proposed change runs the costly suites once.
 CANDIDATES = ("pull_request", "merge_group")
 
 

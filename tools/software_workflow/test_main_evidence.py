@@ -1,4 +1,4 @@
-"""A push to main skips the Mac jobs only for one complete passed run of the same content on the same base (DEL-01-02)."""
+"""A push to main skips the Mac jobs only for one complete passed run of the same content on the same base."""
 from copy import deepcopy
 import json
 import os
@@ -169,7 +169,7 @@ def wrong_tree(main):
 
 
 def base_outside_the_head(main):
-    # Seen in run 50540699186: the head already held the change of a base it never merged, so the trees agree.
+    # Why: As in run 50540699186, the head already held the change of a base it never merged, so the trees agree.
     git(main.root, "switch", "-q", "--detach", main.older)
     main.base = main.commit("shared", "1", "the same change by another commit")
     main.amend(main.tested, main.base, main.tested)
@@ -185,7 +185,7 @@ def second_pull_request(main):
 
 
 def carried_over(main):
-    # Seen in run 51233938934 attempt 2: GitHub relabels jobs it did not rerun with the new attempt number.
+    # Why: As in run 51233938934 attempt 2, GitHub relabels jobs it did not rerun with the new attempt number.
     rerun(main)
     main.named("Product workspace")["started_at"] = "2026-12-23T09:05:00Z"
 
@@ -404,7 +404,7 @@ def test_the_watch_reads_a_skip_neither_as_a_failure_nor_as_proof(monkeypatch):
     assert "Product workspace" not in body and not gate_decision([gate_issue(body)])
     failed, = report(monkeypatch, skipping_run(safety="failure"))
     assert nightly_report.REQUIRED not in failed and "No Mac job ran on this commit" in failed
-    # Without the named run, or with a Mac job that did run, the skips stay unexplained and block as a failure.
+    # Why: Without the named run, or with a Mac job that did run, the skips stay unexplained and block as a failure.
     for jobs in (skipping_run(rely="Rely on pull request , run "), skipping_run(rely="Something else"),
                  skipping_run(**{"Product workspace": "success"}), skipping_run(**{"Workspace selection": "skipped"})):
         body, = report(monkeypatch, jobs)

@@ -61,9 +61,9 @@ COMMIT_MARKER = re.compile(r"<!-- nightly-full-run ([0-9a-f]{40}|[0-9a-f]{64}) -
 REPORTER = "github-actions[bot]"
 EXTRA = "<!-- incomplete-full-run -->"
 REQUIRED = "<!-- incomplete-required-run -->"
-# The route job of a push to main runs this step only when the Mac jobs are skipped for an earlier run.
+# Why: The route job runs this step only when a push to main skips its Mac jobs for an earlier run.
 RELIED = re.compile(r"Rely on pull request [1-9][0-9]*, run [1-9][0-9]* attempt [1-9][0-9]*")
-# GitHub lists a skipped matrix once, under its unexpanded name.
+# Why: GitHub lists a skipped matrix once, under its unexpanded name.
 MAC_JOB_NAMES = frozenset({
     "Product workspace", "Case solving and window tests", "External readers, generators and check regressions",
     "Declared readers (${{ matrix.part }})", "Native build and window assets",

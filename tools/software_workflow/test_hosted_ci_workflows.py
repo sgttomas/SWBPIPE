@@ -30,7 +30,7 @@ RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
 PYTHON = {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
-# The only condition a Mac job may carry: a push to main that rests on an earlier run. The nightly has none.
+# Why: No other condition may skip a Mac job, and the nightly has none.
 UNPROVED = "needs.changes.outputs.evidence == ''"
 MAC_CONDITION = {HARNESS: UNPROVED, NIGHTLY: None}
 PATH_CHECK = 'python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"'
