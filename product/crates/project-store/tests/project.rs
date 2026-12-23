@@ -511,3 +511,32 @@ fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
     let refusal = earlier.unwrap().project.history(&free()).unwrap_err();
     assert!(refusal.to_string().contains("save 1"), "{refusal}");
 }
+
+#[test]
+fn a_record_gone_from_the_middle_is_noticed_by_every_list_it_belongs_to() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let (project, first, second) = filled();
+    for model in [&first, &second, &first] {
+        project.save(&path, model, &free()).unwrap();
+    }
+    let broken = folder.file("broken.swbpipe");
+    for (table, records) in [
+        ("save", false),
+        ("solve", false),
+        ("state", false),
+        ("entry", true),
+    ] {
+        for which in ["1", "2"] {
+            fs::copy(&path, &broken).unwrap();
+            damage(&broken, &format!("DELETE FROM {table} WHERE id = {which}"));
+            let list = Project::open(&broken, &free()).and_then(|opened| match records {
+                true => opened.project.entries(&free()).map(drop),
+                false => opened.project.history(&free()).map(drop),
+            });
+            let refusal = list.expect_err(table);
+            assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
+            println!("{table} {which}: {refusal}");
+        }
+    }
+}

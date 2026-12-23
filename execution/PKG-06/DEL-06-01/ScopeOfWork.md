@@ -124,7 +124,8 @@ Not settled by the sources, and stated here as such:
   the largest array, 19,980 rows, took 0.6 to 1.0 s of processor time. The
   same array of a table held in memory took under 0.03 s, and one of 1,000
   rows read from the file took 0.03 to 0.05 s. The store reads each row by
-  itself.
+  itself. Condition: nothing shows a recorded solve's arrays in the 3D view
+  until this reading meets the 0.1 s.
 
 ## Completion and Reliance Basis — Epistemology
 
