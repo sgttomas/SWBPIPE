@@ -119,8 +119,9 @@ Choices that define the product:
   finding that order would take much longer than the undo itself, name one
   pair and say to undo from the newest step back instead. Undo in order from
   the newest step is never refused, so the opening can always be reached.
-- An undo or a redo starts from the nearest kept state before the first step
-  that changes, or from the opening if none is kept, and runs the applied
+- An undo or a redo starts from the present state if no applied step follows
+  the first one that changes. Otherwise it starts from the nearest kept state
+  before that step, or from the opening if none is kept. It runs the applied
   steps from there. The history keeps the state of both documents after an
   applied step while the kept states together stay within 256 MiB and hold no
   more than 32 copies of the second document besides the opening one. The
