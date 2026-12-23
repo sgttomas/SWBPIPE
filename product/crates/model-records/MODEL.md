@@ -44,11 +44,12 @@ are gauge. A pressure region states gauge or absolute in its own
 level and a wind load are neither. `schemas/records.json` states this
 for every pressure field, and the definition is refused if one is
 silent. The answer never depends on whether a pressure is entered.
-Today only a pressure region's pressure acts in a solve, and the solve
-refuses a region that is not gauge. An operating pressure is stored and
-has no effect on a result. A solve refuses a model that holds test
-values or a pressure load. This holds until DEL-03-03 connects the
-operating and test pressures.
+Today only a pressure region's pressure acts in a solve, and a solve
+refuses a case that uses a region that is not gauge. An operating
+pressure is stored and has no effect on a result, and a solve refuses a
+case that selects one. It also refuses a model that holds test values
+or a pressure load. This holds until DEL-03-03 connects the operating
+and test pressures.
 
 A case can select either a named material basis or an interpolation
 temperature, independently of the temperature load. Each point in a

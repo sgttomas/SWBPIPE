@@ -15,19 +15,18 @@ test("record numbers remain distinct from identities and origins from confirmati
 });
 
 test("a pressure is called gauge exactly where the model's definition says so",()=>{
-  const catalogue = new URL("../../../../../crates/model-records/schemas/records.json",import.meta.url);
-  const {types,groups,records} = JSON.parse(readFileSync(catalogue,"utf8")) as {
-    types:Record<string,{basis?:string}>; groups:Record<string,Record<string,string>>;
-    records:Record<string,{groups:string[];fields:Record<string,string>}>;
-  };
+  // Why: The generated types reach the staged window workspace. The Rust catalogue does not.
+  const types = readFileSync(new URL("../../../../../app/generated/model/model.d.ts",import.meta.url),"utf8");
   const gauge: string[] = [];
-  for (const [kind,record] of Object.entries(records)) {
-    const fields = Object.assign({},...record.groups.map(name=>groups[name]),record.fields) as Record<string,string>;
-    for (const [field,type] of Object.entries(fields)) {
-      const stated = types[type].basis==="gauge";
+  let checked = 0;
+  for (const [,kind,declaration] of types.matchAll(/^export type Record_(\w+) = (.*)$/gm)) {
+    for (const [,field,type] of declaration.matchAll(/readonly (\w+)\?: Field_(\w+)/g)) {
+      const stated = type==="gauge_pressure";
       assert.equal(fieldLabel(kind,field),stated ? "Gauge pressure" : label(field),kind+"."+field);
-      if (stated) gauge.push(kind);
+      if (stated) gauge.push(kind+"."+field);
+      checked++;
     }
   }
-  assert.deepEqual(gauge.sort(),["operating_values","pressure_load","test_values"]);
+  assert.ok(checked>1000);
+  assert.deepEqual(gauge.sort(),["operating_values.pressure","pressure_load.pressure","test_values.pressure"]);
 });
