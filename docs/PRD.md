@@ -123,36 +123,37 @@ Three things set it apart:
 
 **The users** are practising piping stress engineers and experienced piping
 designers, working alone or in small groups. Today the stress engineer would
-use a commercial pipe stress program. The designer chooses the route and
-where the line is supported, usually in plant design software. The first
-user is the owner, on their own work. Other engineers and designers follow
-soon after.
+use a commercial pipe stress program. The designer develops the route and
+proposes where the line is supported, usually in plant design software. The
+first user is the owner, on their own work. Other engineers and designers
+follow soon after.
 
 ### Between the designer and the stress engineer
 
 SWBPIPE sits between these two users in the design and engineering cycle,
-where a line can go back and forth before both are satisfied with it. It is
-useful to either of them alone, or to both.
+where a line can go back and forth before both are satisfied with it. It can
+be useful to either of them alone, or to both.
 
 Suppose a line loads a pump nozzle more than the stress engineer will accept.
 
-- **The designer** tries a longer leg or moves a support, and sees how the
-  movements and loads change before passing the line on.
-- **The stress engineer** sets up the cases, examines what the model
+- **The designer** tries a longer leg or moves a support, solves again and
+  reads the new movements and loads before passing the line on.
+- **The stress engineer** checks the cases, examines what the model
   represents and decides what is acceptable.
-- **Both** can work on the same model, one after the other. A project passes
-  between them as a file. A rule pack can carry the engineer's limits to the
-  designer.
+- **Both** can work on the same model, one after the other. Either can give
+  the other the project file. A rule pack is a separate file and can carry
+  the engineer's limits to the designer.
 
-SWBPIPE gives both the same capabilities and has no accounts (section 5).
-The plant layout stays in the plant design software. A layout can come in
-from there (REQ-066). In the first release the designer takes any change
-back by hand, because SWBPIPE exports no PCF file.
+In the first release both have the same capabilities, and there are no
+accounts (section 5). A layout can come in from plant design software
+(REQ-066). The designer takes any change back there by hand, because the
+first release exports no PCF file.
 
-Later sections often say "the engineer" for the person doing the work. A
-designer can do the same work in SWBPIPE. Where the text concerns
-responsibility for a result, deciding what is acceptable or issuing a
-report, it means the engineer who takes that responsibility.
+This document often says "the engineer" for the person doing the work. A
+designer can do the same work, including writing a rule pack and producing a
+report. Where a passage concerns who answers for a result, decides what is
+acceptable for it or issues the report, it means the engineer who takes that
+responsibility.
 
 ### Who is responsible
 
@@ -163,10 +164,12 @@ it does. The engineer is equally responsible for what they do with anything
 the assistant produced.
 
 A designer can solve a model and use what it shows to develop the
-arrangement. They answer for what they enter and for how they use the
-results in their design. A completed solve is no evidence that an engineer
-has examined the model. An outcome within a rule pack's limits is not
-approval by the engineer who wrote the pack.
+arrangement. They answer for how they use the results in their design.
+Until an engineer takes responsibility for a result, it is the designer's
+working information. An engineer who takes responsibility for a result takes
+it for the whole model, whoever entered it. A completed solve is no evidence
+that an engineer has examined the model. An outcome within a rule pack's
+limits is not approval by the engineer who wrote the pack.
 
 The engineer judges whether the model represents the circumstances that
 matter. A second calculation can reproduce a result while sharing the
