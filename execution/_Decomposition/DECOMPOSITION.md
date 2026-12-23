@@ -2523,7 +2523,8 @@ runner. A missing decisive test or an untested acceptance criterion blocks
 the pull request that bears on it.
 
 Before merge and on each push to main, verify the complete change with
-the same selection rules. Preserve the affected consumer tests, generated
+the same selection rules. A push to main may rely on one complete passed
+run of the same content on the same base (DL-78). Preserve the affected consumer tests, generated
 outputs, safety, dependencies, permissions, numerical comparisons under
 §15 and adverse controls. Use the installed application where the change
 bears on its behaviour. Run the full suite nightly and on dispatch.
@@ -2650,6 +2651,7 @@ block every merge except a repair or revert until recovery.
 | DL-72 | Separate shared service dispatch from independent additions. Allocate concrete IF-04 binding in MOD-19 to DEL-07-01. Make worker publication explicit in IF-23, mark MOD-18 high consequence and include any interim sum adapter and worker removal in DEL-04-01. This grants no authority to introduce that path. Distinguish development order from demonstration order in phases 2 and 3. | Agent 0 under the engineering delegation, subject to independent review and passing checks | Shared dispatch edits can affect both callers. A worker change can alter result identity, memory and numerical publication. Carry the comparison through the transfer to IF-07. Preserve all stewards, module dependencies, numerical limits and acceptance obligations. |
 | DL-73 | Apply §19’s rule for a support deliberately left out of a solved case. Its load contributes zero in arithmetic and cannot govern an extreme. | HELP_HUMAN under the owner’s explicit delegation of the choice left open in DL-52 | A difference must show the loss of a reaction. A support excluded from a case has no reading to set a limit (REQ-016, REQ-017, REQ-018, REQ-023, REQ-045). |
 | DL-74 | Bring forward only the full-span uniform-load correction in DL-70 as a repair of main before DEL-03-13. Keep its pre-correction observations and the repeated comparisons in DEL-03-02. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | The alternate typed entry changed an already unmet rotation at route isolation. Historical replay concealed the change. A rotated force on an oblique span can itself leave a false torque. Correct the equivalent forces and moments together. Resolve the error under DL-66, preserve the original replay and compare the product at its actual entry. No certifying machinery is removed. No other change moves forward and no result is released. |
+| DL-78 | Stop repeating hosted Mac work that has already passed. A push to main may skip the Mac jobs when one complete run has passed the same content on the same base. A pull request runs the case-solving and frame-kernel suites once and repeats only the tests their test features can add or alter. Drop the second full workspace build and the optimised build of `assistant-host`, which has no tests. | Owner approved these three savings on 2026-12-23, including the second cost repair of the same control within 30 days | The account runs five Mac jobs at once, and finished work waited hours for them. Any doubt about the earlier run means a full run. The nightly run skips nothing and keeps both full passes. DL-71 otherwise stands. |
 
 ## 22. Files of this decomposition
 
