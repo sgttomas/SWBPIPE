@@ -30,6 +30,9 @@ RESULTS = {"RESULTS": "${{ toJSON(needs) }}"}
 EVENT = {"EVENT": "${{ github.event_name }}"}
 ANALYSIS = {**EVENT, "GIT_NO_LAZY_FETCH": "1"}
 PYTHON = {"uses": "actions/setup-python@v6", "with": {"python-version": "3.13"}}
+# The only condition a Mac job may carry: a push to main that rests on an earlier run. The nightly has none.
+UNPROVED = "needs.changes.outputs.evidence == ''"
+MAC_CONDITION = {HARNESS: UNPROVED, NIGHTLY: None}
 PATH_CHECK = 'python3 tools/validation/validate_run_record_leaks.py --paths-only --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"'
 
 
@@ -422,7 +425,9 @@ def test_harness_requires_every_job_it_waits_on(mode):
         cases = name == "workspace-cases"
         assert jobs[name]["needs"] == (["changes", "workspace-plan"] if cases else "changes")
         condition = "needs.changes.outputs.mode == 'product'"
-        assert jobs[name]["if"] == condition + (" && needs.workspace-plan.outputs.cases != 'none'" if cases else "")
+        if cases:
+            condition += " && needs.workspace-plan.outputs.cases != 'none'"
+        assert jobs[name]["if"] == condition + ("" if name == "workspace-plan" else " && " + UNPROVED)
 
     def green(results):
         env = {**os.environ, **ATTEMPT, "RESULTS": json.dumps(results), "HEAD_SHA": "b" * 40, "BASE_SHA": "a" * 40,
@@ -469,7 +474,7 @@ def test_nightly_requires_all_jobs_unconditionally():
 def test_readers_run_on_both_routes_at_the_candidate_head():
     jobs = workflow(HARNESS)["jobs"]
     for job in (jobs["readers"], jobs["declarations"]):
-        assert "if" not in job and job["needs"] == "changes"
+        assert job["if"] == UNPROVED and job["needs"] == "changes"
         assert_toolchain(job["steps"])
         assert all("if" not in step for step in job["steps"])
     verify_reader_jobs(jobs, HARNESS)
@@ -718,7 +723,8 @@ def verify_reader_jobs(jobs, workflow):
     assert original["steps"][:-1] == declarations["steps"][:-1]
     revisions = '--head "$GITHUB_SHA"' if workflow == NIGHTLY else '--base "$BASE_SHA" --head "$HEAD_SHA"'
     for job, parts, label in ((original, ["checks"], "checks"), (declarations, READER_PARTS[1:], "${{ matrix.part }}")):
-        assert job["runs-on"] == "macos-26" and job["timeout-minutes"] == "75" and "if" not in job
+        assert job["runs-on"] == "macos-26" and job["timeout-minutes"] == "75"
+        assert job.get("if") == MAC_CONDITION[workflow]
         assert job.get("needs") == ("changes" if workflow == HARNESS else None)
         assert job["outputs"] == {part: "${{ steps.verify.outputs." + part + " }}" for part in parts}
         final = job["steps"][-1]
@@ -728,7 +734,7 @@ def verify_reader_jobs(jobs, workflow):
 
 
 def verify_numerical_job(job, workflow):
-    assert job["runs-on"] == "macos-26" and "if" not in job
+    assert job["runs-on"] == "macos-26" and job.get("if") == MAC_CONDITION[workflow]
     assert job["timeout-minutes"] == "75"
     assert job["strategy"] == {"fail-fast": "false", "matrix": {"part": ["comparison", "base", "head"]}}
     assert job["outputs"] == {name: "${{ steps.verify.outputs." + name + " }}" for name in fingerprints()}
@@ -791,7 +797,7 @@ def require_protections(config, action, name, reader, route):
     assert steps[-3].get("run") == "python3 -m pip install pytest pyyaml==6.0.3 jsonschema==4.26.0"
     assert steps[-2].get("run") == PARSERS
     assets = jobs["native-build"]
-    assert assets["runs-on"] == "macos-26" and "if" not in assets
+    assert assets["runs-on"] == "macos-26" and assets.get("if") == MAC_CONDITION[name]
     assert assets.get("needs") == ("changes" if name == HARNESS else None)
     checks = assets["steps"]
     assert_toolchain(checks)

@@ -61,6 +61,13 @@ COMMIT_MARKER = re.compile(r"<!-- nightly-full-run ([0-9a-f]{40}|[0-9a-f]{64}) -
 REPORTER = "github-actions[bot]"
 EXTRA = "<!-- incomplete-full-run -->"
 REQUIRED = "<!-- incomplete-required-run -->"
+# The route job of a push to main runs this step only when the Mac jobs are skipped for an earlier run.
+RELIED = re.compile(r"Rely on pull request [1-9][0-9]*, run [1-9][0-9]* attempt [1-9][0-9]*")
+# GitHub lists a skipped matrix once, under its unexpanded name.
+MAC_JOB_NAMES = frozenset({
+    "Product workspace", "Case solving and window tests", "External readers, generators and check regressions",
+    "Declared readers (${{ matrix.part }})", "Native build and window assets",
+    "Numerical change and independent references (${{ matrix.part }})"})
 
 
 
@@ -346,6 +353,16 @@ def recorded(writing: dict) -> tuple[str, int, int] | None:
     return (commit.group(1), int(run.group(1)), int(run.group(2))) if commit and run else None
 
 
+def relied_on(attempt, jobs):
+    """The step naming the earlier run in place of which this push skipped its Mac jobs, or None."""
+    if attempt.get("name") != WATCHED["governance-harness.yml"] or attempt.get("event") != "push":
+        return None
+    named = [step["name"] for job in jobs if isinstance(job, dict) and job.get("name") == "Route and document checks"
+             for step in job.get("steps") or [] if isinstance(step, dict) and step.get("conclusion") == "success"
+             and isinstance(step.get("name"), str) and RELIED.fullmatch(step["name"])]
+    return named[0] if len(named) == 1 else None
+
+
 def interruption(attempt, jobs, investigate):
     """Classify only a known interruption. A failed test anywhere takes precedence."""
     if investigate or attempt["name"] == WATCHED[OBSERVER]:
@@ -399,6 +416,8 @@ def interruption(attempt, jobs, investigate):
                 expected.update(("Workspace selection", "Case solving and window tests"))
         elif single or (plan_stopped and skipped):
             expected.add("Case solving and window tests")
+        if relied_on(attempt, jobs):
+            expected |= MAC_JOB_NAMES
         if set(skipped) != expected or len(skipped) != len(expected):
             return None
     if not incomplete:
@@ -459,6 +478,9 @@ def report_attempt(repository: str, attempt: dict, server: str) -> tuple[str, st
                                   f"?per_page={ANNOTATION_LIMIT}"),
             f"{server}/{repository}/")
         kind = interruption(attempt, jobs, investigate)
+        if relied := relied_on(attempt, jobs):
+            notes.append(f"No Mac job ran on this commit. The route job says: {text(relied)}. "
+                         "Rerun the whole workflow for fresh evidence.")
         if not any(isinstance(job, dict) and job.get("status") == "completed" and job.get("conclusion") != "skipped"
                    for job in jobs):
             notes.append("No job ran: the run ended before any job started.")

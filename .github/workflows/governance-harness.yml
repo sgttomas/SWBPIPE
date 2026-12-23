@@ -30,6 +30,7 @@ jobs:
       pull-requests: read
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
+      evidence: ${{ steps.evidence.outputs.evidence }}
     steps:
       # Warrant: CON-04: Check out the exact candidate and its history for the complete diff.
       - uses: actions/checkout@v4
@@ -62,6 +63,20 @@ jobs:
       - name: Verify the route and parse changed specifications
         if: steps.classify.outputs.mode == 'documentation'
         run: python3 tools/software_workflow/documentation_ci.py verify --plan documentation-ci-plan.json
+      # Warrant: CON-04: Skip the Mac jobs on main only where one complete run already passed this content on this base.
+      - name: Look for a passed run of the same content
+        id: evidence
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.classify.outputs.mode }}
+        run: python3 tools/software_workflow/main_evidence.py
+      # Warrant: CON-04: Name the run relied on, so that a skipped job never reads as one that ran or failed here.
+      - name: Rely on pull request ${{ steps.evidence.outputs.pull }}, run ${{ steps.evidence.outputs.run }}
+        if: steps.evidence.outputs.evidence != ''
+        env:
+          EVIDENCE: ${{ steps.evidence.outputs.evidence }}
+        run: echo "$EVIDENCE"
       # Both routes, pull requests only: GitHub is asked live, so re-running this job reads the current labels.
       # Warrant: CON-04: Block unrelated pull requests while a failure of main is open.
       - name: A failing main comes first
@@ -92,7 +107,7 @@ jobs:
   workspace:
     name: Product workspace
     needs: changes
-    if: needs.changes.outputs.mode == 'product'
+    if: needs.changes.outputs.mode == 'product' && needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 150
     outputs:
@@ -146,7 +161,7 @@ jobs:
   workspace-cases:
     name: Case solving and window tests
     needs: [changes, workspace-plan]
-    if: needs.changes.outputs.mode == 'product' && needs.workspace-plan.outputs.cases != 'none'
+    if: needs.changes.outputs.mode == 'product' && needs.workspace-plan.outputs.cases != 'none' && needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 150
     outputs:
@@ -155,7 +170,7 @@ jobs:
       # Warrant: CON-04: Build the exact candidate with history to enforce departure retirement.
       - uses: actions/checkout@v4
         with: *workspace-checkout
-      # Warrant: CON-04: Build every unit and run the selected case solving and window tests.
+      # Warrant: CON-04: Compile the window and run the selected case solving and window tests.
       - uses: ./.github/actions/check-workspace
         id: check
         with:
@@ -164,6 +179,7 @@ jobs:
   readers:
     name: External readers, generators and check regressions
     needs: changes
+    if: needs.changes.outputs.evidence == ''
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
     timeout-minutes: 75
@@ -210,6 +226,7 @@ jobs:
   declarations:
     name: Declared readers (${{ matrix.part }})
     needs: changes
+    if: needs.changes.outputs.evidence == ''
     # Reproduce the original T4-I9 near-pi search and T4-I6 binary64 diagnostics.
     runs-on: macos-26
     timeout-minutes: 75
@@ -263,6 +280,7 @@ jobs:
   native-build:
     name: Native build and window assets
     needs: changes
+    if: needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -298,6 +316,7 @@ jobs:
   numerical:
     name: Numerical change and independent references (${{ matrix.part }})
     needs: changes
+    if: needs.changes.outputs.evidence == ''
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
@@ -356,8 +375,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The step name records the pull request, head and base of this run. A later push to main reads it (main_evidence.py).
       # Warrant: CON-04: Evaluate the required verdict with the exact candidate’s aggregation code.
-      - uses: actions/checkout@v4
+      - name: Judge ${{ github.event_name }} ${{ github.event.pull_request.number || github.run_id }} at ${{ env.HEAD_SHA }} against ${{ env.BASE_SHA }}
+        uses: actions/checkout@v4
         with:
           ref: ${{ env.HEAD_SHA }}
           fetch-depth: 1

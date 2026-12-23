@@ -158,8 +158,9 @@ def document_checks(root: Path, paths: list[str], *, guard: bool, revision=None)
 PRODUCT_JOBS = ("workspace", "workspace-plan", "workspace-cases")
 
 
-def require_results(results: dict) -> bool:
-    """Require the route and every result in GitHub's complete needs object."""
+def require_results(results: dict, *, relied: tuple = ()) -> bool:
+    """Require the route and every result in GitHub's complete needs object. The `relied` jobs, whose result rests
+    on an earlier run, must all have been skipped."""
     required = (*PRODUCT_JOBS, "readers", "declarations", "native-build", "safety", "numerical")
     if not isinstance(results, dict) or not all(name in results for name in required):
         return False
@@ -174,7 +175,7 @@ def require_results(results: dict) -> bool:
     expected = plan.get("outputs") if isinstance(plan, dict) else None
     single = isinstance(expected, dict) and expected.get("cases") == "none"
     for name, job in results.items():
-        skip = (documents and name in PRODUCT_JOBS) or (single and name == "workspace-cases")
+        skip = name in relied or (documents and name in PRODUCT_JOBS) or (single and name == "workspace-cases")
         if not isinstance(job, dict) or job.get("result") != ("skipped" if skip else "success"):
             return False
     return True
@@ -210,6 +211,7 @@ def main() -> int:
     documents.add_argument("--base", required=True)
     args = parser.parse_args()
     if args.command == "aggregate":
+        import main_evidence
         import reader_outputs
         import workspace_outputs
         from numerical_outputs import consistent
@@ -219,6 +221,15 @@ def main() -> int:
         except (KeyError, ValueError, RecursionError):
             print("Missing or malformed job results.", file=sys.stderr)
             return 1
+        changes_job = results.get("changes") if isinstance(results, dict) else None
+        outputs = changes_job.get("outputs") if isinstance(changes_job, dict) else None
+        if evidence := outputs.get("evidence") if isinstance(outputs, dict) else None:
+            if (not main_evidence.matched(evidence, os.environ)
+                    or not require_results(results, relied=tuple(main_evidence.MAC_JOBS))):
+                print("The earlier run does not stand in for this one. Rerun the whole workflow.", file=sys.stderr)
+                return 1
+            print("::notice title=Relies on an earlier run::" + main_evidence.statement(evidence, os.environ))
+            return 0
         if (not require_results(results) or
                 (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
                  and results["changes"]["outputs"]["mode"] != "product")):

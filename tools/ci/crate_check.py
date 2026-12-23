@@ -3,7 +3,8 @@
 
 --run with no candidate runs the whole workspace. Add --audit to check
 the strict seed locations and empty units. --hosted resolves the same
-selection on the planner and each worker. With neither option, print
+selection on the planner and each worker. The primary worker builds the
+native workspace for both. With neither option, print
 all commands without installing dependencies or building.
 """
 from __future__ import annotations
@@ -24,6 +25,10 @@ from product.checks import change, changeset, hash_corpus, order, rust_inputs, s
 from tools.software_workflow import workspace_outputs
 
 
+# Events that carry a proposed change. A push to main and the full runs repeat both feature sets.
+CANDIDATES = ("pull_request", "merge_group")
+
+
 def builds(window: list[str]) -> list[list[str]]:
     return [
         ["cargo", "build", "--locked", "--workspace", "--all-targets", "--config", "profile.dev.debug=false"],
@@ -31,10 +36,10 @@ def builds(window: list[str]) -> list[list[str]]:
     ]
 
 
-def tests(product: Path, native, window, selected: set[str]):
+def tests(product: Path, native, window, selected: set[str], *, once=False):
     for path in sorted(selected):
         if path in native:
-            for cargo in workspace.cargo_tests(product, path, all_features=True):
+            for cargo in workspace.cargo_tests(product, path, all_features=True, once=once):
                 yield path, "cargo", cargo
         if path in window:
             yield path, "node", [workspace.npm(), "test", "--workspace", path]
@@ -98,9 +103,13 @@ def execute(tests, product, stage, target, detached, corpus):
     return completed
 
 
-def build_workspace(product, window, native, stage, scratch, detached):
+def build_workspace(product, window, native, stage, scratch, detached, *, second=False):
     for command in builds(sorted(window)):
         cargo = command[0] == "cargo"
+        if cargo and second:
+            # Why: The primary Mac makes this build from the same commit in every run, and the verdict requires it.
+            print("The primary Mac builds the native workspace and checks its compiler inputs", flush=True)
+            continue
         print("==", *command, flush=True)
         if cargo:
             # Why: The whole-workspace build is a separate profile; dropping it keeps one target on the runner's disk.
@@ -149,7 +158,8 @@ def main() -> int:
         planned = {part.path for part in parts.values() if part.planned}
 
         commands = [Command(path, kind, tuple(cmd), path in planned)
-                    for path, kind, cmd in tests(product, native, window, selected.units)]
+                    for path, kind, cmd in tests(product, native, window, selected.units,
+                                                      once=args.event in CANDIDATES)]
         if args.hosted:
             groups = assignments(commands, selected.units)
             base, head = changeset.revisions(ROOT, args.event, args.base, args.head)
@@ -165,7 +175,7 @@ def main() -> int:
                 raise ValueError("No second workspace job selected")
             commands = groups[args.hosted]
 
-        build_workspace(product, window, native, stage, scratch, detached)
+        build_workspace(product, window, native, stage, scratch, detached, second=args.hosted == "cases")
         corpus = hash_corpus.prepare(ROOT, args.head, {test.path for test in commands}, Path(scratch))
         completed = execute(commands, product, stage, target, detached, corpus)
         if args.hosted:

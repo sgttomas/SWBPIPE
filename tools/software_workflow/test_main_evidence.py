@@ -1,0 +1,413 @@
+"""A push to main skips the Mac jobs only for one complete passed run of the same content on the same base (DEL-01-02)."""
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import urllib.error
+
+import pytest
+
+import main_evidence
+import nightly_report
+from test_hosted_ci_workflows import CHECK_NAMES, HARNESS, NIGHTLY, UNPROVED, aggregate_command, workflow
+from test_nightly_report import CANCELLED, History, gate_decision, gate_issue, reconcile
+from test_nightly_report import run as attempt_of
+
+ROOT = Path(__file__).resolve().parents[2]
+REPO = "o/r"
+PULL, RUN = 31, 7001
+CONFIRM = "Confirm single Mac selection"
+PARSE = "Verify the route and parse changed specifications"
+RELY = "Rely on pull request 31, run 7001 attempt 1"
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                           "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Main:
+    """A repository whose main takes a pull request by a merge that adds nothing, and GitHub's record of its run."""
+
+    def __init__(self, root):
+        self.root = root
+        root.mkdir()
+        git(root, "init", "-q", "-b", "main")
+        self.older = self.commit("start", "0")
+        self.base = self.commit("shared", "1")
+        git(root, "switch", "-q", "-c", "work")
+        self.tested = self.commit("work", "2")
+        git(root, "switch", "-q", "main")
+        git(root, "merge", "-q", "--no-ff", "-m", "merge", "work")
+        self.head = git(root, "rev-parse", "HEAD")
+        self.mode, self.env = "product", {}
+        self.runs = [{
+            "id": RUN, "run_attempt": 1, "path": main_evidence.WORKFLOW, "event": "pull_request", "head_sha": self.tested,
+            "status": "completed", "conclusion": "success", "run_started_at": "2026-12-23T09:00:00Z",
+            "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}}]
+        self.jobs = [self.job(name) for name in (*main_evidence.LINUX_JOBS.values(),
+                                                 *(n for group in main_evidence.MAC_JOBS.values() for n in group))]
+        self.named("harness")["steps"].append(
+            {"name": f"Judge pull_request {PULL} at {self.tested} against {self.base}", "conclusion": "success"})
+        self.named("Workspace selection")["steps"].append({"name": CONFIRM, "conclusion": "skipped"})
+        self.named("Route and document checks")["steps"].append({"name": PARSE, "conclusion": "skipped"})
+        self.pull = {"number": PULL, "head": {"sha": self.tested},
+                     "base": {"ref": "main", "repo": {"full_name": REPO}}}
+        self.answers = {}
+        self.asked = []
+
+    def commit(self, name, text, message=None):
+        (self.root / name).write_text(text)
+        git(self.root, "add", name)
+        git(self.root, "commit", "-qm", message or name)
+        return git(self.root, "rev-parse", "HEAD")
+
+    def job(self, name):
+        return {"name": name, "run_id": RUN, "run_attempt": 1, "head_sha": self.tested, "status": "completed",
+                "conclusion": "success", "started_at": "2026-12-23T09:05:00Z",
+                "steps": [{"name": "Set up job", "conclusion": "success"}]}
+
+    def named(self, name):
+        job, = [job for job in self.jobs if job["name"] == name]
+        return job
+
+    def step(self, job, name):
+        step, = [step for step in self.named(job)["steps"] if step["name"].startswith(name)]
+        return step
+
+    def pushed(self, head):
+        """A different commit reached main in place of the recorded merge."""
+        self.head = head
+
+    def amend(self, tree, *parents):
+        self.pushed(git(self.root, "commit-tree", tree + "^{tree}", *(arg for p in parents for arg in ("-p", p)), "-m", "x"))
+
+    def read(self, path):
+        self.asked.append(path)
+        kind = "pull" if "/pulls/" in path else "jobs" if "/jobs" in path else "runs"
+        if kind in self.answers:
+            answer = self.answers[kind]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        if kind == "runs":
+            assert path == (f"/repos/{REPO}/actions/workflows/governance-harness.yml/runs"
+                            f"?head_sha={self.tested}&per_page=100")
+            return {"total_count": len(self.runs), "workflow_runs": self.runs}
+        if kind == "jobs":
+            attempt = self.runs[0]["run_attempt"]
+            assert path == f"/repos/{REPO}/actions/runs/{RUN}/attempts/{attempt}/jobs?per_page=100"
+            return {"total_count": len(self.jobs), "jobs": self.jobs}
+        assert path == f"/repos/{REPO}/pulls/{PULL}"
+        return self.pull
+
+    def environment(self):
+        return {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_REPOSITORY": REPO, "HEAD_SHA": self.head, "BASE_SHA": self.base, "MODE": self.mode, **self.env}
+
+    def find(self):
+        return main_evidence.find(self.root, self.environment(), self.mode, self.read)
+
+    def decide(self, monkeypatch, output):
+        """The step as the workflow runs it. It must pass, whatever it finds."""
+        for key, value in self.environment().items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+        monkeypatch.setattr(main_evidence, "ROOT", self.root)
+        monkeypatch.setattr(main_evidence, "find", lambda root, env, mode, find=main_evidence.find: find(root, env, mode, self.read))
+        output.write_text("")
+        assert main_evidence.main() == 0
+        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+
+@pytest.fixture
+def main(tmp_path):
+    return Main(tmp_path / "repo")
+
+
+def documents(main):
+    main.mode = "documentation"
+    main.step("Route and document checks", PARSE)["conclusion"] = "success"
+    for name in ("Product workspace", "Workspace selection", "Case solving and window tests"):
+        main.named(name)["conclusion"] = "skipped"
+        main.named(name)["steps"] = []
+
+
+def single(main):
+    main.step("Workspace selection", CONFIRM)["conclusion"] = "success"
+    main.named("Case solving and window tests")["conclusion"] = "skipped"
+
+
+def rerun(main):
+    """Every job ran again in the second attempt."""
+    main.runs[0].update(run_attempt=2, run_started_at="2026-12-23T12:00:00Z")
+    for job in main.jobs:
+        job.update(run_attempt=2, started_at="2026-12-23T12:03:00Z")
+
+
+@pytest.mark.parametrize("route", [lambda main: None, single, documents, rerun])
+def test_one_complete_passed_run_of_the_same_content_stands_in_for_the_mac_jobs(main, route, monkeypatch, tmp_path, capsys):
+    route(main)
+    attempt = main.runs[0]["run_attempt"]
+    tree = git(main.root, "rev-parse", main.head + "^{tree}")
+    expected = f"{PULL}:{RUN}:{attempt}:{main.base}:{main.tested}:{main.head}:{tree}"
+    assert main.find() == expected
+    assert main.decide(monkeypatch, tmp_path / "output") == {
+        "evidence": expected, "pull": str(PULL), "run": f"{RUN} attempt {attempt}"}
+    said = capsys.readouterr().out
+    assert "No Mac job ran" in said and f"/{REPO}/actions/runs/{RUN}/attempts/{attempt}" in said
+
+
+def wrong_tree(main):
+    (main.root / "extra").write_text("resolved by hand")
+    git(main.root, "add", "extra")
+    git(main.root, "commit", "-q", "--amend", "--no-edit")
+    main.pushed(git(main.root, "rev-parse", "HEAD"))
+
+
+def base_outside_the_head(main):
+    # Seen in run 50540699186: the head already held the change of a base it never merged, so the trees agree.
+    git(main.root, "switch", "-q", "--detach", main.older)
+    main.base = main.commit("shared", "1", "the same change by another commit")
+    main.amend(main.tested, main.base, main.tested)
+    main.step("harness", "Judge")["name"] = f"Judge pull_request {PULL} at {main.tested} against {main.base}"
+
+
+def two_merges(main):
+    main.env["BASE_SHA"] = main.older
+
+
+def second_pull_request(main):
+    main.runs.append({**deepcopy(main.runs[0]), "id": RUN + 1})
+
+
+def carried_over(main):
+    # Seen in run 51233938934 attempt 2: GitHub relabels jobs it did not rerun with the new attempt number.
+    rerun(main)
+    main.named("Product workspace")["started_at"] = "2026-12-23T09:05:00Z"
+
+
+def judged(main, **change):
+    values = {"pull": PULL, "at": main.tested, "against": main.base, **change}
+    main.step("harness", "Judge")["name"] = "Judge pull_request {pull} at {at} against {against}".format(**values)
+
+
+REFUSED = {
+    "wrong tree": (wrong_tree, "tree differs"),
+    "squash": (lambda m: m.amend(m.tested, m.base), "not a two-parent merge"),
+    "direct push": (lambda m: m.pushed(m.commit("direct", "3")), "not a two-parent merge"),
+    "three parents": (lambda m: m.amend(m.tested, m.base, m.tested, m.older), "not a two-parent merge"),
+    "two merges in one push": (two_merges, "exactly one merge"),
+    "stale base in Git": (base_outside_the_head, "does not contain the base"),
+    "stale base in the run": (lambda m: judged(m, against=m.older), "different base"),
+    "no run": (lambda m: m.runs.clear(), "exactly one run"),
+    "second pull request with the same head": (second_pull_request, "exactly one run"),
+    "hidden second run": (lambda m: m.answers.update(runs={"total_count": 2, "workflow_runs": m.runs}), "exactly one run"),
+    "another workflow": (lambda m: m.runs[0].update(path=".github/workflows/nightly-full-ci.yml"), "another workflow"),
+    "another event": (lambda m: m.runs[0].update(event="workflow_dispatch"), "another workflow, event"),
+    "another commit": (lambda m: m.runs[0].update(head_sha=m.base), "another workflow, event, commit"),
+    "another repository": (lambda m: m.runs[0].update(repository={"full_name": "o/fork"}), "repository"),
+    "a fork's head": (lambda m: m.runs[0].update(head_repository={"full_name": "o/fork"}), "repository"),
+    "failed run": (lambda m: m.runs[0].update(conclusion="failure"), "did not complete and pass"),
+    "cancelled run": (lambda m: m.runs[0].update(conclusion="cancelled"), "did not complete and pass"),
+    "running again": (lambda m: m.runs[0].update(status="in_progress"), "did not complete and pass"),
+    "evidence split over two attempts": (carried_over, "more than one attempt"),
+    "job of another run": (lambda m: m.named("Product workspace").update(run_id=RUN + 1), "mixes"),
+    "job of another attempt": (lambda m: m.named("Product workspace").update(run_attempt=2), "mixes"),
+    "job of another head": (lambda m: m.named("Product workspace").update(head_sha=m.base), "mixes"),
+    "unfinished job": (lambda m: m.named("Product workspace").update(status="in_progress"), "mixes"),
+    "repeated job": (lambda m: m.jobs.append(m.job("Product workspace")), "repeats"),
+    "unknown job": (lambda m: m.jobs.append(m.job("Added check")), "exactly the required jobs"),
+    "truncated job list": (lambda m: m.answers.update(jobs={"total_count": len(m.jobs) + 1, "jobs": m.jobs}), "incomplete"),
+    "document run for a product push": (lambda m: (documents(m), setattr(m, "mode", "product")), "routes differ"),
+    "product run for a document push": (lambda m: setattr(m, "mode", "documentation"), "routes differ"),
+    "unknown route": (lambda m: setattr(m, "mode", ""), "routes differ"),
+    "unexplained single Mac": (lambda m: m.named("Case solving and window tests").update(conclusion="skipped"), "did not pass"),
+    "single Mac with a second Mac": (lambda m: (single(m), m.named("Case solving and window tests").update(conclusion="success")),
+                                     "did not pass"),
+    "no judged base": (lambda m: m.named("harness")["steps"].pop(), "does not name"),
+    "two judged bases": (lambda m: m.named("harness")["steps"].append(dict(m.step("harness", "Judge"))), "does not name"),
+    "unfinished judgment": (lambda m: m.step("harness", "Judge").update(conclusion="failure"), "does not name"),
+    "judged another head": (lambda m: judged(m, at=m.older), "another head"),
+    "pull request moved on": (lambda m: m.pull["head"].update(sha=m.older), "not that pull request's head"),
+    "pull request into another branch": (lambda m: m.pull["base"].update(ref="stack"), "not that pull request's head"),
+    "pull request of another repository": (lambda m: m.pull["base"].update(repo={"full_name": "o/fork"}), "not that pull"),
+    "another pull request": (lambda m: m.pull.update(number=32), "not that pull request's head"),
+    "abbreviated commit": (lambda m: m.env.update(HEAD_SHA="HEAD"), "no full identity"),
+    "rerun of the push": (lambda m: m.env.update(GITHUB_RUN_ATTEMPT="2"), "its own evidence"),
+    "manual run": (lambda m: m.env.update(GITHUB_EVENT_NAME="workflow_dispatch"), "not a push to main"),
+    "another branch": (lambda m: m.env.update(GITHUB_REF="refs/heads/other"), "not a push to main"),
+}
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_every_gap_in_the_evidence_runs_every_job(main, name, monkeypatch, tmp_path, capsys):
+    change, reason = REFUSED[name]
+    change(main)
+    with pytest.raises(main_evidence.Unproved, match=reason):
+        main.find()
+    assert main.decide(monkeypatch, tmp_path / "output") == {}
+    assert capsys.readouterr().out.startswith("Every job runs: ")
+
+
+JOB_NAMES = [*main_evidence.LINUX_JOBS.values(), *(n for group in main_evidence.MAC_JOBS.values() for n in group)]
+
+
+@pytest.mark.parametrize("name", JOB_NAMES)
+def test_each_required_job_must_be_present_and_passed(main, name):
+    job = main.named(name)
+    for conclusion in ("failure", "cancelled", "skipped", "timed_out", "neutral", None):
+        job["conclusion"] = conclusion
+        with pytest.raises(main_evidence.Unproved, match="did not pass"):
+            main.find()
+    main.jobs.remove(job)
+    with pytest.raises(main_evidence.Unproved, match="required job is missing|exactly the required jobs"):
+        main.find()
+
+
+@pytest.mark.parametrize("kind", ["runs", "jobs", "pull"])
+@pytest.mark.parametrize("answer", [
+    None, [], {}, "unavailable", {"total_count": 1}, {"total_count": 1, "workflow_runs": [{}], "jobs": [{}]},
+    {"total_count": 1, "workflow_runs": [None], "jobs": [None]}, {"message": "Not Found"}, OSError("unreachable"),
+    TimeoutError("slow"), urllib.error.HTTPError("u", 403, "Resource not accessible by integration", None, None),
+    json.JSONDecodeError("not JSON", "", 0),
+])
+def test_an_unreadable_answer_from_github_runs_every_job(main, kind, answer, monkeypatch, tmp_path, capsys):
+    main.answers[kind] = answer
+    assert main.decide(monkeypatch, tmp_path / "output") == {}
+    assert capsys.readouterr().out.startswith("Every job runs: ")
+
+
+def test_unreadable_history_runs_every_job(main, monkeypatch, tmp_path):
+    main.pushed("d" * 40)
+    assert main.decide(monkeypatch, tmp_path / "output") == {} and not main.asked
+
+
+def relied(main, **changes):
+    results = {name: {"result": "success", "outputs": {}} for name in workflow(HARNESS)["jobs"]["harness"]["needs"]}
+    for name in main_evidence.MAC_JOBS:
+        results[name] = {"result": "skipped", "outputs": {}}
+    results["changes"]["outputs"] = {"mode": "product", "evidence": main.find()}
+    results["workspace-plan"]["outputs"] = {"primary": "p", "cases": "c"}
+    return {**results, **changes}
+
+
+def verdict(main, results, **env):
+    command = aggregate_command(workflow(HARNESS)["jobs"], "harness")
+    done = subprocess.run(shlex.split(command), cwd=ROOT, capture_output=True, text=True,
+                          env={**os.environ, **main.environment(), "RESULTS": json.dumps(results), **env})
+    assert "Traceback" not in done.stderr
+    return done.returncode == 0, done.stdout
+
+
+def test_the_verdict_names_the_run_and_claims_no_job_that_did_not_run(main):
+    results = relied(main)
+    passed, said = verdict(main, results)
+    assert passed and f"/actions/runs/{RUN}/attempts/1" in said and "No Mac job ran" in said and f"pull request {PULL}" in said
+    for name in results:
+        for result in ("failure", "cancelled", "skipped", "success"):
+            if result != results[name]["result"]:
+                assert not verdict(main, {**results, name: {**results[name], "result": result}})[0], (name, result)
+        assert not verdict(main, {key: value for key, value in results.items() if key != name})[0], name
+    for env in ({"HEAD_SHA": main.tested}, {"BASE_SHA": main.older}, {"GITHUB_RUN_ATTEMPT": "2"},
+                *({"GITHUB_EVENT_NAME": event} for event in ("pull_request", "merge_group", "workflow_dispatch", "schedule"))):
+        assert not verdict(main, results, **env)[0], env
+    evidence = results["changes"]["outputs"]["evidence"]
+    for wrong in ("", " ", "yes", evidence + "\n", evidence.rsplit(":", 1)[0], evidence.replace(main.head, main.tested), 1, ["x"]):
+        changed = {**results, "changes": {"result": "success", "outputs": {"mode": "product", "evidence": wrong}}}
+        assert not verdict(main, changed)[0], wrong
+    single_mac = {**results, "workspace-plan": {"result": "success", "outputs": {"primary": "p", "cases": "none"}}}
+    assert verdict(main, single_mac)[0]
+    route = {"result": "success", "outputs": {"mode": "documentation", "evidence": evidence}}
+    assert not verdict(main, {**results, "changes": route})[0]
+    assert verdict(main, {**results, "changes": route, "workspace-plan": {"result": "skipped", "outputs": {}}})[0]
+
+
+def require_skips(config):
+    """Exactly the Mac jobs wait on the evidence, and only a push to main can supply it."""
+    jobs = config["jobs"]
+    macs = {name for name, job in jobs.items() if job["runs-on"].startswith("macos")}
+    assert macs == main_evidence.MAC_JOBS.keys()
+    for name, job in jobs.items():
+        assert job.get("if", "").endswith(UNPROVED) == (name in macs)
+        assert ("evidence" in job.get("if", "")) == (name in macs)
+    assert jobs["changes"]["outputs"] == {"mode": "${{ steps.classify.outputs.mode }}",
+                                          "evidence": "${{ steps.evidence.outputs.evidence }}"}
+    steps = jobs["changes"]["steps"]
+    [index] = [i for i, step in enumerate(steps) if step.get("id") == "evidence"]
+    assert steps[index:index + 2] == [
+        {"name": "Look for a passed run of the same content", "id": "evidence", "if": "github.event_name == 'push'",
+         "env": {"GH_TOKEN": "${{ github.token }}", "MODE": "${{ steps.classify.outputs.mode }}"},
+         "run": "python3 tools/software_workflow/main_evidence.py"},
+        {"name": "Rely on pull request ${{ steps.evidence.outputs.pull }}, run ${{ steps.evidence.outputs.run }}",
+         "if": "steps.evidence.outputs.evidence != ''",
+         "env": {"EVIDENCE": "${{ steps.evidence.outputs.evidence }}"}, "run": 'echo "$EVIDENCE"'}]
+    assert jobs["harness"]["steps"][0]["name"] == (
+        "Judge ${{ github.event_name }} ${{ github.event.pull_request.number || github.run_id }}"
+        " at ${{ env.HEAD_SHA }} against ${{ env.BASE_SHA }}")
+
+
+def test_the_workflow_skips_exactly_the_mac_jobs_and_the_nightly_never_skips():
+    config = workflow(HARNESS)
+    require_skips(config)
+    for name in config["jobs"]:
+        changed = deepcopy(config)
+        if name in main_evidence.MAC_JOBS:
+            del changed["jobs"][name]["if"]
+        else:
+            changed["jobs"][name]["if"] = UNPROVED
+        with pytest.raises(AssertionError):
+            require_skips(changed)
+    listed = {key: name.replace("${{ matrix.part }}", "") for key, name in CHECK_NAMES[HARNESS].items()}
+    for key, names in {**{k: (v,) for k, v in main_evidence.LINUX_JOBS.items()}, **main_evidence.MAC_JOBS}.items():
+        parts = config["jobs"][key].get("strategy", {}).get("matrix", {}).get("part")
+        assert list(names) == ([listed[key].replace("()", f"({part})") for part in parts] if parts else [listed[key]])
+    assert main_evidence.LINUX_JOBS.keys() | main_evidence.MAC_JOBS.keys() == config["jobs"].keys()
+    assert nightly_report.MAC_JOB_NAMES == {CHECK_NAMES[HARNESS][key] for key in main_evidence.MAC_JOBS}
+    assert nightly_report.RELIED.fullmatch(RELY)
+    nightly = (ROOT / ".github/workflows" / f"{NIGHTLY}.yml").read_text()
+    assert "evidence" not in nightly and not re.search(r"^    if: (?!always\(\)$)", nightly, re.M)
+
+
+def skipping_run(rely=RELY, safety="cancelled", **changes):
+    def entry(name, conclusion, steps=()):
+        return {"id": 1, "name": name, "status": "completed", "conclusion": conclusion, "html_url": "",
+                "started_at": "2026-11-10T09:00:00Z", "completed_at": "2026-11-10T09:01:00Z",
+                "steps": [{"name": step, "conclusion": result} for step, result in steps]}
+
+    jobs = {name: entry(name, "skipped") for name in nightly_report.MAC_JOB_NAMES}
+    jobs["Route and document checks"] = entry("Route and document checks", "success", [(rely, "success")])
+    jobs["Workspace selection"] = entry("Workspace selection", "success", [(CONFIRM, "skipped")])
+    jobs["Safety scans and Python syntax"] = entry("Safety scans and Python syntax", safety)
+    jobs["harness"] = entry("harness", "failure", [("Require every job of the route to have run and passed", "failure")])
+    return list({**jobs, **{name: entry(name, result) for name, result in changes.items()}}.values())
+
+
+class Stopped(History):
+    def __call__(self, method, path, payload=None):
+        return CANCELLED if "/annotations?" in path else super().__call__(method, path, payload)
+
+
+def report(monkeypatch, jobs, **run):
+    history = Stopped(runs=[attempt_of(1, **run)], jobs={(1, 1): jobs})
+    reconcile(monkeypatch, history)
+    return [issue["body"] for issue in history.issues]
+
+
+def test_the_watch_reads_a_skip_neither_as_a_failure_nor_as_proof(monkeypatch):
+    assert report(monkeypatch, skipping_run(safety="success"), conclusion="success") == []
+    body, = report(monkeypatch, skipping_run())
+    assert nightly_report.REQUIRED in body and "No Mac job ran on this commit" in body and RELY in body
+    assert "Product workspace" not in body and not gate_decision([gate_issue(body)])
+    failed, = report(monkeypatch, skipping_run(safety="failure"))
+    assert nightly_report.REQUIRED not in failed and "No Mac job ran on this commit" in failed
+    # Without the named run, or with a Mac job that did run, the skips stay unexplained and block as a failure.
+    for jobs in (skipping_run(rely="Rely on pull request , run "), skipping_run(rely="Something else"),
+                 skipping_run(**{"Product workspace": "success"}), skipping_run(**{"Workspace selection": "skipped"})):
+        body, = report(monkeypatch, jobs)
+        assert nightly_report.REQUIRED not in body
+    body, = report(monkeypatch, skipping_run(), event="workflow_dispatch")
+    assert nightly_report.EXTRA not in body and "No Mac job ran" not in body

@@ -318,7 +318,8 @@ The repository check does not run on a person's exports.
 
 The required `harness` checks the exact head. Both routes require the
 route decision, the safety job, both reader groups and the native build check.
-The document route skips all three workspace jobs. A cancelled, failed or
+The document route skips all three workspace jobs. A push to `main` can also
+[rest on an earlier run](#a-push-to-main-that-repeats-a-passed-run). A cancelled, failed or
 missing required job cannot count as a pass. The safety job checks path ownership, reports
 each review trigger with its path and reason, checks step warrants and
 source hygiene, checks inherited exclusions against their sources on
@@ -330,8 +331,15 @@ dependencies, change selector and feature sets. When the selection includes
 case solving and at least 20 other native test commands, a second Mac takes
 all case-solving profiles and all selected Node commands. The primary Mac runs
 the remaining native tests. Otherwise it runs the entire selection alone.
-Each participating Mac builds every unit and checks compiler inputs.
-Nightly and manual full runs use both Macs.
+The primary Mac builds every unit and checks compiler inputs for both.
+The second compiles the window and runs its tests. Nightly and manual full
+runs use both Macs.
+
+A pull request or merge group runs the case-solving and solver-kernel suites
+once, in the default build. It then repeats, with their test features on, only
+the test targets that name a feature. `feature_tests.py` reads these from the
+source. A layout or a use of a feature that it cannot settle repeats the whole
+suite. Pushes to `main` and full runs repeat both suites in full.
 
 The planner and workers must agree on the event, comparison base, target,
 head, run, attempt and complete assignment. Each Mac reports its part only
@@ -339,6 +347,29 @@ after the normal verdict parser confirms every assigned command in order.
 The final job checks both parts against the plan, including the explicit
 decision to use a single Mac. Rerun the whole workflow when fresh evidence
 is needed. Results from different attempts cannot be combined.
+
+### A push to main that repeats a passed run
+
+A pull request run tests the pull request's head, not a merge of it. When
+`main` takes that head by a merge that adds nothing, on the same base, the push
+would repeat the run exactly. The route job then skips the Mac jobs. It
+requires all of the following from `main_evidence.py`.
+
+- The push adds one two-parent merge to the previous tip. Its tree equals the
+  tree of its second parent, which contains the first.
+- That second parent has exactly one run of `governance-harness.yml`, for a
+  pull request into `main` in this repository. The run completed and passed.
+- One attempt ran every job of the route. Rerunning only failed jobs does not
+  qualify. GitHub gives the carried-over jobs the new attempt number, so the
+  check compares their start times.
+- The run judged that pull request, that head and that first parent. The
+  checkout step of the `harness` job records all three in its name.
+
+Any doubt runs every job, and the route job's log gives the reason. The Linux
+jobs always run. `harness` prints a notice naming the run it relied on, and the
+Mac jobs show as skipped. A green `main` with that notice is no evidence that
+they ran on that commit. Rerun the whole workflow to run everything there. The
+nightly never skips.
 
 Safety, all readers and the native build fetch full history and file contents
 during checkout. Policy, hygiene and the native check run with `GIT_NO_LAZY_FETCH=1`
