@@ -615,6 +615,12 @@ fn an_invalid_reference_or_unit_leaves_a_weight_without_a_known_direction() {
             }
         }
     }
+    let mut loads = known();
+    loads.push(line("open", "DE", [0., -220., 0.]));
+    let mut data = pair(ALONG, [Y, Y], loads);
+    data.records.extend(apart([0., 0., 2.], Some([0., 1., 0.])));
+    q(get(&mut data, "D"), "x", 5e-324, "mm");
+    cases.push((data, vec!["couple", "open", "D.x"]));
     let mut lost = point("lost", "D", [0.; 3], [0.; 3]);
     q(&mut lost, "force_x", 0., "kN");
     q(&mut lost, "force_z", -5e-324, "N");

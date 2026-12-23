@@ -381,7 +381,9 @@ fn model_axis(model: &Model, row: &Record, force: Point) -> Result<Point, String
         _ => None,
     }
     .ok_or_else(|| format!("weight {} needs model or local axes", row.id))?;
-    let chord = ends(|id| model.get(id), member).and_then(|e| span(&e))?;
+    let chord = ends(|id| model.get(id), member)
+        .and_then(|e| span(&e))
+        .map_err(|reason| format!("weight {} has no usable frame: {reason}", row.id))?;
     let axes = match (reference(member), unit(chord)) {
         (None, Some(chord)) if axial(force) => return Ok(chord),
         (Some(y), Some(chord)) => frame(chord, y),
