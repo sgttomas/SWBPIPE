@@ -22,6 +22,16 @@ export function visibleRadius(radius: number, distanceToEnd: number) {
   return Math.max(radius, Math.sqrt(NODE_RADIUS ** 2 - distanceToEnd ** 2));
 }
 
+/** The nodes of a short bend can lie closer to its arc than to the arc's ends. */
+function clearRadius(radius: number, centre: THREE.Vector3, normal: THREE.Vector3, nodes: readonly Vec3[]) {
+  return nodes.reduce((clear, node) => {
+    const offset = new THREE.Vector3().subVectors(node, centre);
+    const along = offset.dot(normal);
+    const inside = NODE_RADIUS ** 2 - offset.lengthSq() + along ** 2;
+    return inside > 0 ? Math.max(clear, along + Math.sqrt(inside)) : clear;
+  }, radius);
+}
+
 // Why: Rings at the same fraction bound a hard colour change.
 function at(a: ContourRing, b: ContourRing, fraction: number): ContourRing {
   if (fraction === a.fraction) return a;
@@ -87,7 +97,7 @@ function clip(face: Vertex[], boundary: number, above: boolean) {
 export function fittingSurfaces(members: readonly ContourMeshMember[], factor: number) {
   const shapes = new Map<string, THREE.BufferGeometry>();
   const positions: number[] = [], normals: number[] = [], colours: ContourRing[] = [], indices: number[] = [];
-  for (const { fitting, rings } of members) {
+  for (const { fitting, rings, from, to } of members) {
     if (!fitting) continue;
     const { kind, matrix, length, stub } = fitting;
     const shape = shapes.get(kind) ?? symbolGeometry(fittingSymbols[kind]);
@@ -97,12 +107,13 @@ export function fittingSurfaces(members: readonly ContourMeshMember[], factor: n
       const point = new THREE.Vector3().fromBufferAttribute(points, i);
       // Why: After rotating the bend symbol, the torus U coordinate increases from j to i.
       const fraction = kind === "bend" ? (stub + arc * (1 - uv.getX(i))) / length : .5 + point.x / length;
-      const normal = new THREE.Vector3().fromBufferAttribute(normalsIn, i);
+      const normal = new THREE.Vector3().fromBufferAttribute(normalsIn, i).transformDirection(matrix);
+      point.applyMatrix4(matrix);
       if (kind === "bend") {
-        const distance = length * Math.min(fraction, 1 - fraction);
-        point.addScaledVector(normal, visibleRadius(BEND_TUBE_RADIUS, distance) * factor - BEND_TUBE_RADIUS);
+        const centre = point.clone().addScaledVector(normal, -BEND_TUBE_RADIUS);
+        point.copy(centre).addScaledVector(normal, clearRadius(BEND_TUBE_RADIUS, centre, normal, [from, to]) * factor);
       }
-      return { point: point.applyMatrix4(matrix), fraction, normal: normal.transformDirection(matrix) };
+      return { point, fraction, normal };
     }
     for (let i = 0; i < points.count; i += 3) {
       const face = [vertex(i), vertex(i + 1), vertex(i + 2)];

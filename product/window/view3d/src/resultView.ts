@@ -29,6 +29,8 @@ type Choice = Readonly<{
   solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate;
   // Why: Retire the reading without repeating navigation or losing an earlier solve's local selection.
   reading?:LinkedReading; refinement?:Refinement;
+  // Why: A released row still fixes the unit, component, section and station while its array is being read.
+  origin?:number;
 }>;
 const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
@@ -178,6 +180,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
   const source = extra.source;
   const reading=choice?.reading;
   const refinement=choice?.refinement;
+  const origin=choice?.origin;
   const array=quantity ? source?.arrays.get(quantity) : undefined;
   const requestedPlace=choice?.request?.key.id;
   const projection=useMemo(()=>{
@@ -194,13 +197,14 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
         if (matches.length!==1) throw Error("The chosen table reading is missing or ambiguous. Select its exact row.");
         ordinal=matches[0].ordinal;
       }
-      const group=refine(array,item,refinement,ordinal);
+      const wanted=refinement ?? (origin===undefined ? undefined : refine(array,item,{},origin).selected);
+      const group=refine(array,item,wanted,ordinal);
       if (group.target && drawingPlace(group.target,array.names)!==requestedPlace) {
         throw Error("The chosen table row refers to another drawing location.");
       }
       return {group};
     } catch (error) {return {problem:message(error)};}
-  },[menu,item,array,refinement,reading,requestedPlace]);
+  },[menu,item,array,refinement,origin,reading,requestedPlace]);
   const group=projection.group;
   const overlays = useMemo(():{layers:Overlays; problem?:string}=>{
     if (!index) return {layers:{}};
@@ -227,27 +231,31 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     remember(locate);
     if (locate?.source) {
       const {solve}=locate.source;
-      const basis=locate.basis && caseName(locate.basis);
+      // Why: A model input belongs to no case, so following it leaves the chosen case alone.
+      const basis=locate.basis ? caseName(locate.basis) : choice?.solve===solve ? choice.basis : undefined;
       const colour=locate.reading && quantityKey(locate.reading.kind,!locate.basis);
       if (choice?.solve===solve && basis===choice.basis) {
         if (!result?.view) retry(attempt+1);
-        choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,request:locate,reading:locate.reading});
+        choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,origin:undefined,
+          request:locate,reading:locate.reading});
       }
       else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
     } else if (choice && result?.view?.current) {
-      // Why: Selecting a record elsewhere in the window keeps the quantity being read on the current model.
-      choose({...choice,request:undefined,reading:undefined,openedAt:revision});
+      // Why: Selecting a record elsewhere in the window keeps the exact quantity being read on the current model.
+      choose({...choice,request:undefined,reading:undefined,openedAt:revision,
+        refinement:choice.refinement ?? group?.selected,origin:choice.reading?.ordinal ?? choice.origin});
     } else if (locate || request) change();
   }
   const active=!!expected || !!preview;
   return {
     active, pending:(!!solve && !result) || extra.pending,
     problem:mismatch || result?.problem || extra.problem || projection.problem || overlays.problem,
-    menu,group,refine:refinement=>{if (choice) choose({...choice,refinement,reading:undefined});},
+    menu,group,refine:refinement=>{if (choice) choose({...choice,refinement,origin:undefined,reading:undefined});},
     source, view:result?.view, index, available:result?.available ?? [], overlays:overlays.layers,
     choice:active && choice ? {...choice,quantity:quantity ?? ""} : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
-    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined}); },
-    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,refinement:undefined,
+    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined,
+      refinement:choice.refinement ?? group?.selected,origin:undefined}); },
+    colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,refinement:undefined,origin:undefined,
       reading:quantity===choice.quantity ? choice.reading : undefined}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },
     setFactor, setPhase, shape,setShape,loads,setLoads,stations,setStations,setScale,

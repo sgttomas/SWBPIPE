@@ -183,6 +183,71 @@ test("a new place in an earlier solve releases the linked row without replacing 
   assert.equal(field("Drawing results"),"Earlier revision");
 });
 
+test("reselecting the member of a linked row keeps its sign and station, even while the row is being read",async()=>{
+  const data=array("member",[sample("start",-958,"end_i","axial","nominal_section"),
+    sample("later",958,"quarter_3","axial","nominal_section"),sample("end",958,"end_j","axial","nominal_section")]);
+  const source=readings();
+  const arrays=new Map([...source.arrays,[stress,data]] as [string,ViewArray][]);
+  const view={...source.view,quantities:[...arrays].map(([kind,a])=>published(kind,a))};
+  const {host:base}=testHost({...source,view,arrays});
+  for (const early of [false,true]) for (const outside of [false,true]) {
+    let release=()=>{};
+    const ready=new Promise<void>(done=>{release=done;});
+    const host:ViewHost={...base,async send(name,request,revision){
+      if (early && name==="read_view_array" && JSON.parse(request).kind===stress) await ready;
+      return base.send(name,request,revision);
+    }};
+    const key={kind:"pipe",id:"ab"};
+    const link={key,basis,source:view,reading:{ordinal:1,kind:stress,quantity:"Section stress",value:"958 MPa",
+      station:"quarter_3",frame:"pipe_section",component:"axial"}};
+    const display=(locate?:object)=><Viewport host={host} revision={4} previews={[view]} selected={key}
+      onSelect={()=>{}} locate={locate as typeof link}/>;
+    const ui=render(display(link));
+    await screen.findByLabelText("Drawing case");
+    if (!early) await screen.findByLabelText("Table reading");
+    ui.rerender(display(outside ? {key} : undefined));
+    release();
+    await current();
+    assert.equal((await screen.findByLabelText("Drawing value")).textContent,"958 MPa");
+    assert.equal(field("Drawing location"),"quarter_3");
+    ui.unmount();
+  }
+});
+
+test("following a model input leaves the chosen load case in place",async()=>{
+  const view=cantilever([record("case","second")]);
+  const source=readings(view);
+  const other={...basis,ref_id:"second"};
+  const kind="curved_bend_macro_element_review";
+  const raw=reading("input",kind,"ab",5,"unitless",{component:"flexibility",coordinate_system:"local",location:"ab",
+    basis:"entered",sign_convention:"Entered factor"});
+  const {basis_ref,...row}=raw.row;
+  const input=array("member",[{...raw,row}],"Flexibility");
+  const cases=[basis,other].flatMap(b=>[...source.arrays].map(([k,a])=>({...published(k,a),basis:b})));
+  const fresh={...view,quantities:[{...published(kind,input),basis:null},...cases]};
+  const host:ViewHost={...testHost().host,async send(name,request){
+    if (name==="read_model" || name==="read_solved_view") return fresh;
+    const {basis:b,kind:k}=JSON.parse(request);
+    if (b.model) return input;
+    const a=source.arrays.get(k)!;
+    return {...a,entries:a.entries.map(e=>({...e,row:{...e.row,basis_ref:b}}))};
+  }};
+  const key={kind:"pipe",id:"ab"};
+  const link=()=>({key,source:fresh,reading:{ordinal:0,kind,quantity:"Flexibility",value:"5 unitless",station:"ab",
+    frame:"local",component:"flexibility"}});
+  const display=(locate:ReturnType<typeof link>)=><Viewport host={host} revision={4} previews={[fresh]} selected={key}
+    onSelect={()=>{}} locate={locate}/>;
+  const ui=render(display(link()));
+  await current();
+  assert.equal((screen.getByLabelText("Drawing case") as HTMLSelectElement).value,"load_case:second");
+  enter("Drawing case","load_case:tip-load");
+  await current();
+  ui.rerender(display(link()));
+  await current();
+  assert.equal((screen.getByLabelText("Drawing case") as HTMLSelectElement).value,"load_case:tip-load");
+  assert.equal(field("Table reading"),"5 unitless");
+});
+
 test("model inputs cannot shadow case data of the same kind or supply displacement vectors",async()=>{
   const source=readings();
   const kind="global_nodal_displacement_y";

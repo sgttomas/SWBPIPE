@@ -94,6 +94,25 @@ test("a short bend follows the symbol arc from i to j with no tube through the c
   } finally { disposeObjectChildren(new THREE.Group().add(mesh, ...base)); }
 });
 
+test("the station colours of a bend shorter than its symbol stay in front of both nodes", () => {
+  const half = .10 / Math.SQRT2;
+  const { draw, model } = example("bend", 2 * half, [1, 2, 3, 4, 5]);
+  const base = drawModel(model, origin, new Map());
+  const [mesh] = draw();
+  assert.ok(mesh instanceof THREE.Mesh);
+  try {
+    for (const theme of ["light", "dark"] as const) {
+      paintResultContourTheme(mesh, theme);
+      for (const [i, fraction] of [[1, .25], [2, .5], [3, .75]] as const) {
+        const angle = (fraction - .5) * Math.PI / 2;
+        const hex = resultScaleHex(theme, (i + 1) / 5);
+        const at = surface(mesh, base, half + .17 * Math.sin(angle), .17 * Math.cos(angle) - .09 * Math.SQRT2);
+        assert.deepEqual(at, [hex, hex, hex]);
+      }
+    }
+  } finally { disposeObjectChildren(new THREE.Group().add(mesh, ...base)); }
+});
+
 test("a joint paints its own ends and leaves an unknown sign interval unblended", () => {
   const { model, draw } = example("expansion_joint", .38, [1, 2], ["end_i", "end_j"]);
   const [mesh] = draw();

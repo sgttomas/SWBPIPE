@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { withCleanup } from "./dom.test.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { Color, InstancedMesh, Vector3 } from "three";
 import { loadDisplay, WebGLRenderer } from "./sceneRenderer.test.js";
 import { array, basis, cantilever, components, fixture, identity, reading, readings, record, testHost } from "./fixture.test.js";
-import { geometry } from "./geometry.js";
+import { entityKey, geometry, type EntityRef } from "./geometry.js";
+import { resultScaleHex, viewportTokenColour } from "./viewportPalette.js";
 import { createRenderTransform } from "./viewportSelection.js";
-import type { SelectionKey } from "@swbpipe/app";
+import type { SelectionKey, ViewArray, ViewQuantity } from "@swbpipe/app";
 import type { CanvasMenu } from "./PipeViewport.js";
-import type { ViewHost } from "./arraySource.js";
+import { reactionKind, type ViewHost } from "./arraySource.js";
 import type { Locate } from "./resultView.js";
 
 await loadDisplay();
@@ -189,7 +190,6 @@ test("camera controls and visibility commands update the submitted scene without
   visibilityCommand("Fit selection");
   assert.ok(gpu.camera!.position.distanceTo(original)>.1);
   const {ViewportResource}=await import("./viewportResource.js");
-  const {entityKey}=await import("./geometry.js");
   const {vi}=await import("./renderer.test.js");
   const visibility=vi.spyOn(ViewportResource.prototype,"setVisibilityPresentation");
   try {
@@ -538,7 +538,6 @@ test("only a submitted revision can hover or accept one uninterrupted primary ge
   const {Drawing}=await import("./display.js");
   const {PipeViewport}=await import("./PipeViewport.js");
   const {ViewportSizeWatch}=await import("./viewportSizeWatch.js");
-  const {entityKey}=await import("./geometry.js");
   const original=Drawing.open;
   const drawing:{current:ReturnType<typeof Drawing.open>|null}={current:null};
   const watch=new ViewportSizeWatch();
@@ -657,7 +656,6 @@ test("a failed frame releases the editor's drawing reference before the componen
 
 test("an outside diameter is used only for its own model and a late conversion cannot repaint a newer one",async()=>{
   const {Drawing}=await import("./display.js");
-  const {entityKey}=await import("./geometry.js");
   const pipe=entityKey({type:"pipe",id:"ab"});
   const calls:{revision:number;value:number;finish:(value:unknown)=>void}[]=[];
   const data=(revision:number)=>{
@@ -942,6 +940,7 @@ test("a record chosen elsewhere keeps the quantity on the current model and leav
     document.documentElement.dataset.theme="light";
     const ui=render(display(node,{key:node,basis,source:view,reading}));
     assert.equal((await screen.findByLabelText("Table reading")).textContent,"-0.1 mm");
+    await waitFor(()=>assert.equal(revision(),"4"));
     const {camera,domElement}=WebGLRenderer.last;
     fireEvent.wheel(domElement,{deltaY:-2000,clientX:450,clientY:300});
     const near=camera!.position.clone();
@@ -1161,5 +1160,66 @@ test("a missing key or inconsistent solve, revision, state or case never highlig
     await waitFor(()=>assert.equal(revision(),"4"));
     assert.ok(labels("support fixed"));
     ui.unmount();
+  }
+});
+
+type Declaration=Omit<ViewQuantity,"basis"|"quantity"|"count"> & {label:string};
+const folder="../../crates/results/kinds/";
+const declarations=readdirSync(folder).filter(name=>name.endsWith(".json"))
+  .map(name=>JSON.parse(readFileSync(folder+name,"utf8")) as Declaration);
+const places:Record<string,string>={node:"b",support:"fixed",member:"elbow",connector:"joint",case:"solver"};
+
+test("every declared result can be chosen in the drawing and each one with a place is coloured there",async()=>{
+  const view=fixture(new Map([["a",{x:0,y:0,z:0}],["b",{x:2,y:0,z:0}],["c",{x:4,y:2,z:0}]]),[
+    {kind:"expansion_joint",id:"joint",nodes:{from_node:"a",to_node:"b"}},
+    {kind:"bend",id:"elbow",nodes:{from_node:"b",to_node:"c"}},
+    {kind:"support",id:"fixed",nodes:{node:"a"}},
+  ],[record("support","fixed",{family:"anchor",node:"a"})]);
+  const arrays=new Map<string,ViewArray>();
+  const quantities=declarations.map((d):ViewQuantity=>{
+    const {kind,label,units,place,combine,sign,axes,section}=d;
+    assert.ok(Object.hasOwn(places,place),"No drawing place for "+kind+" at a "+place);
+    const [unit]=Object.keys(units);
+    const entry=reading("row-"+kind,kind,places[place],1,unit,{component:kind===reactionKind ? "Fy" : "value",coordinate_system:axes,
+      location:kind==="curved_bend_macro_element_review" ? places.member : "midspan",basis:"solved",sign_convention:sign});
+    arrays.set(kind,{...array(place,[entry],label),combine,sign});
+    return {basis,kind,quantity:label,units,place,axes,section,sign,combine,count:1};
+  });
+  const {host}=testHost({view:{...view,quantities},basis,arrays});
+  const {gpu}=await mounted(host);
+  click("Show results on model");
+  await waitFor(()=>assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision"));
+  const offered=Array.from((screen.getByLabelText("Colour by") as HTMLSelectElement).options,o=>o.value).filter(Boolean);
+  assert.deepEqual(offered.sort(),declarations.map(d=>d.kind).sort());
+  function drawn(place:string) {
+    const type=(place==="node" || place==="support" ? place : "component") as EntityRef["type"];
+    const key=entityKey({type,id:places[place]});
+    const shades:number[]=[];
+    gpu.scene!.traverse(mesh=>{
+      if (!(mesh instanceof InstancedMesh) || mesh.name.startsWith("viewport-")) return;
+      const slot=mesh.userData.instanceEntityKeys?.indexOf(key) ?? -1;
+      if (slot<0) return;
+      const shade=new Color();
+      mesh.getColorAt(slot,shade);
+      shades.push(shade.getHex());
+    });
+    return [...new Set(shades)];
+  }
+  for (const {kind,place,combine} of declarations) {
+    change("Colour by",kind);
+    await waitFor(()=>{
+      assert.equal(screen.queryByRole("alert")?.textContent,undefined,kind);
+      assert.equal(document.querySelector(".drawing-key")?.getAttribute("data-id"),"row-"+kind,kind);
+    });
+    assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision",kind);
+    assert.equal(screen.getByLabelText("Drawing entity").textContent,places[place],kind);
+    if (place==="case") {
+      assert.ok(!document.querySelector(".drawing-key .colour-scale"),kind);
+      continue;
+    }
+    const expected=combine==="state" ? viewportTokenColour("light","cat.2").hex : resultScaleHex("light",1);
+    await waitFor(()=>assert.deepEqual(drawn(place),[expected],kind));
+    change("Colour by","");
+    await waitFor(()=>assert.ok(!drawn(place).includes(expected),kind+" keeps its colour"));
   }
 });
