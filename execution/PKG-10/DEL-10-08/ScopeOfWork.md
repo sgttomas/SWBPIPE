@@ -84,7 +84,7 @@ Outputs:
 - **OUT-001** — The completed adapters for the engineering table in MOD-24 (`product/window/tables/`) and tree, inspector and forms in MOD-25 (`product/window/shell/`). All read the current view and commit directly. Show attribution and explicit choices, and edit source notes and labels. Serves SOW-012, SOW-014, SOW-022, SOW-027, SOW-147 and SOW-209.
 - **OUT-002** — The window as a whole working from the native side, with no model of its own: the change of the window files that read a window copy of the model, in MOD-24 and MOD-25, and the change to MOD-19, the application core (planned location `product/app/`), that it needs, within what IF-22 and IF-29 must hold. Serves SOW-022 and SOW-209.
 - **OUT-003** — The queue (X-09), the window's operation routing (P-25a) and the standing, integrity and pressure-free result screens (P-37d) left: none of them in the new structure, and no caller of the queue in it. The preview before a reconnect or a bend insertion becomes each form's own preview-then-commit step (X-10). Serves SOW-209.
-- **OUT-004** — Real-window steps in `product/checks/real-window/steps/DEL-10-08/` for all six assigned items. The history and search checks were made at the moves and are not kept as recurring tests (owner's decision, 23 December 2026).
+- **OUT-004** — Real-window steps in `product/checks/real-window/steps/DEL-10-08/` for all six assigned items. The history and search checks were made at the moves and are not kept as recurring tests (owner's decision, 23 December 2026). The undo and redo check in `entry_actions.py` is kept.
 
 Claims:
 
