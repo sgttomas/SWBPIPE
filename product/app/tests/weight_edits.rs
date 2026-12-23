@@ -162,6 +162,11 @@ fn a_refused_turn_names_the_weight_and_pipe_and_changes_nothing_for_either_clien
             .insert(key.into(), serde_json::from_value(field(value)).unwrap());
     }
     data.records.push(couple);
+    // Why: The other weights in its case show which way gravity acts on the couple.
+    let case = data.records.iter_mut().find(|r| r.id == "case").unwrap();
+    let loads = field(json!(["hung", "thrust", "bonnet", "couple"]));
+    case.fields
+        .insert("loads".into(), serde_json::from_value(loads).unwrap());
     let before = Model::from_records(data).unwrap();
     let list = catalogue();
     let lift = set("A", "node", json!({"z":q(4.,"m")}));
