@@ -55,13 +55,23 @@ directions solve. Check all 16 readings on each of the three in each
 mode. Match the sparse package comparison to the actual typed product
 publications. Continue to check historical replies separately.
 
-Historical replay often gives the same values and refusals. Read every
-reply taken as the product's through `product_source.ProductBuild`. It
-checks the producer named on each solved or refused reply against the one
-the input calls for. The producer cannot tell the builds apart in two
-groups. An input that declares a current pressure contract takes the
-exact route in both, and an invalid schema or contract names the earlier
-producer in both. Of the refused captured trials those are 71 and 12.
+Historical replay often gives the same values and refusals. Two checks
+keep it from answering for the product. The first covers the program.
+`programs.record` hashes every program and library when a build finishes
+and requires the replay programs to differ. Python announces each start
+to `programs.py`, which compares the program, or each library a probe
+links, with that record. This covers suites, compiled probes and direct
+starts, whichever module makes them. `worker.Host` checks the two
+programs that its Rust host starts.
+
+The second covers the reply. Read every reply taken as the product's
+through `product_source.ProductBuild`. It requires the product's own
+release folder and checks the producer named on each solved or refused
+reply. The producer alone cannot tell the builds apart in two groups. An
+input that declares a current pressure contract takes the exact route in
+both, and an invalid schema or contract names the earlier producer in
+both. Of the refused captured trials those are 71 and 12. The program
+check covers them.
 
 Two archived requests use the same V-2 propped cantilever. Request
 `e5fd1709c1ab` declares the operating-minus-sustained differences.

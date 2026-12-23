@@ -161,6 +161,7 @@ class RouteTests(unittest.TestCase):
                 list(replay.population(Path(".")))
 
         current = Mock()
+        self.enterContext(patch("product.runner.verification.programs.product"))
         def reply(producer, **changes):
             return encode(dict(dict(status=dict(mechanics="MODEL_INCOMPLETE"), diagnostics=[dict(severity="blocking")],
                                     results=[], producer=dict(component_name="solver", component_version="1",

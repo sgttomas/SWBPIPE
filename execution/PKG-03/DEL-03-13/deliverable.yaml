@@ -28,6 +28,8 @@ checks:
   - product/runner/verification/test_refusal_trials.py
   - product/runner/verification/product_source.py
   - product/runner/verification/test_product_source.py
+  - product/runner/verification/programs.py
+  - product/runner/verification/test_programs.py
   - product/runner/verification/expected/combination/check.py
   - product/runner/verification/expected/combination/difference.py
   - product/crates/case-solving/src/support_law_gate_tests.rs

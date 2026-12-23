@@ -2,6 +2,7 @@
 import json
 import re
 
+from . import programs
 from .expected.population import require
 
 EARLIER = "openpipestress.result_semantics/0.3.0/preview-physics-2"
@@ -42,6 +43,8 @@ class ProductBuild:
 
     def __init__(self, build):
         self.build = build.build if isinstance(build, ProductBuild) else build
+        # Why: The reply cannot show its source on inputs where both builds name the same producer.
+        programs.product(self.build.root, getattr(self.build, "bin", None) or self.build.profile)
 
     def __getattr__(self, name):
         if name == "build":

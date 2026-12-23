@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from product.reference.archive import encode
-from . import four_entries, four_kinds, route_bindings
+from . import four_entries, four_kinds, product_source, route_bindings
 from .product_source import EARLIER, EXACT, ProductBuild
 
 PRESSURE = "openpipestress.result_semantics/0.3.0/pressure-3"
@@ -21,6 +21,10 @@ def envelope(producer, solved):
 
 
 class ProductSource(unittest.TestCase):
+    def setUp(self):
+        # Why: These replies come from mocks. test_programs covers which files may answer.
+        self.enterContext(patch.object(product_source.programs, "product"))
+
     def replies(self, body, env):
         """The same envelope through every way a comparison reads the solver."""
         data = encode(body)
@@ -93,7 +97,7 @@ class ProductSource(unittest.TestCase):
 
         taken = []
         with patch.object(four_entries.route_replay, "prepare", side_effect=lambda *b: taken.extend(b) or 1 / 0), \
-                patch.object(four_entries.replay, "Build", side_effect=lambda root, bin, original: (root, bin)), \
+                patch.object(four_entries.replay, "Build", side_effect=lambda root, bin, original: Mock(root=root, bin=bin)), \
                 self.assertRaises(ZeroDivisionError):
             tools = [Mock(root=name, bin=Path(name) / "release") for name in ("old", "new")]
             four_entries.compare(tools, dict(outside_con01={}), False)
