@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use weights::*;
 
 const Y: Option<Point> = Some([0., 1., 0.]);
-/// AB runs 3 m along X. BC carries on, and D stands 3 m above A.
+// Why: AB runs 3 m along X, so moving one end 4 m turns it by a 3-4-5 triangle.
 const POINTS: [Point; 3] = [[0., 0., 0.], [3., 0., 0.], [9., 0., 0.]];
 
 fn close(actual: Point, expected: Point) {
@@ -47,7 +47,7 @@ fn place(node: &str, at: Point) -> Value {
         "arguments":{"target":node,"record":"node","values":values}})
 }
 
-/// An arc of 2 m radius over the 3 m chord of AB, which can be used without local y.
+// Why: Only a component can lose its local y. This arc of 2 m radius spans the 3 m chord of AB.
 fn arc(data: &mut Draft) {
     let bend = get(data, "AB");
     bend.kind = "bend".into();

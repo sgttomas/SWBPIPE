@@ -698,7 +698,6 @@ pub(super) fn neighbours(
     Ok(())
 }
 
-/// Correct the weights on each pipe that one checked edit has turned.
 pub(in crate::editor) fn settle(
     before: &Model,
     next: Model,
@@ -733,7 +732,6 @@ pub(in crate::editor) fn settle(
         .map_err(|issues| issues[0].message.clone())
 }
 
-/// The axes in which a weight was stated, so far as its member gives them.
 pub(in crate::editor) fn bearing(model: &Model, row: &Record) -> Option<Vec<Point>> {
     let local = row.text("axes") == Some("local");
     let turns = [

@@ -214,7 +214,7 @@ fn world(draw: &mut Draw) -> World {
     }
 }
 
-/// Where the arm goes: the pipe swings to its new chord with the local y it had.
+// Why: The pipe swings to its new chord with the local y it had, and its arm swings with it.
 fn swing(old: Pipe, new: Pipe, y: Point) -> Option<impl Fn(Point) -> Point> {
     let turned = Pipe { y: Some(y), ..new };
     turned.valid()?;
@@ -261,7 +261,7 @@ fn couples(world: &World, seen: Weight, turn: &dyn Fn(Point) -> Point) -> Vec<(P
         .collect()
 }
 
-/// Every weight the record allows after one edit. None means that the edit has no single answer.
+// Why: None means that the record allows several different weights after the edit.
 fn answer(world: &World, old: Pipe, new: Pipe, entered: Weight, draw: &mut Draw) -> Option<Weight> {
     let straight = far(unit(old.chord()), unit(new.chord())) < 1e-12;
     let rolls = match old.valid() {
@@ -363,7 +363,6 @@ impl World {
         Model::from_records(data).unwrap()
     }
 
-    /// The calls to send, with the pipe and the node names after each one.
     fn script(&self) -> Option<Vec<(Value, Pipe)>> {
         let mut at = BTreeMap::from([
             ("A", self.pipe.ends[0]),
