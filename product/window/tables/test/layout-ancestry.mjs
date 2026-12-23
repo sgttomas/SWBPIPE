@@ -4,7 +4,8 @@ import {test} from "node:test";
 
 const baseline="a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1";
 const earlier="apps/desktop/src/features/model-tree/runSheet";
-const current="product/window/tables/src/runSheet";
+const tables="product/window/tables/src";
+const current=tables+"/runSheet";
 
 function requireMoves(population,history) {
   for (const original of population) {
@@ -21,10 +22,12 @@ export function ancestry(root,head) {
   const move=changes[0];
   assert.equal(git("rev-parse",move+":"+current),git("rev-parse",baseline+":"+earlier),"Changed bytes in the move");
   assert.equal(git("ls-tree",head,"--",earlier),"","Old location still present");
-  const history=new Set();
-  for (const path of git("ls-tree","-r","--name-only",head,"--",current).split("\n")) {
+  for (const path of git("ls-tree","-r","--name-only",head,"--",tables).split("\n")) {
     const source=git("show",head+":"+path);
     assert.doesNotMatch(source,/BatchReviewPanel|operationBatchService|registerBatch|[Qq]ueuedBatch|apps\/desktop\//,path);
+  }
+  const history=new Set();
+  for (const path of git("ls-tree","-r","--name-only",head,"--",current).split("\n")) {
     const trail=git("log","--follow","--format=","--name-only",head,"--",path);
     for (const file of trail.split("\n")) {
       if (file.startsWith(earlier+"/")) history.add(file.slice(earlier.length+1));
