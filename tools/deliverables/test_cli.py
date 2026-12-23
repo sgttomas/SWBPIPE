@@ -373,7 +373,9 @@ def test_ordinary_kernel_corrections_precede_the_number_gate_change():
         parts = {row['PartID']: row['DoneBy'].split('; ') for row in csv.DictReader(source)}
     for part in ('P-01a', 'P-02a', 'P-03', 'P-04c'):
         owners = parts[part]
-        assert owners[:2] == ['DEL-03-01', gate], part
+        # Why: The nonlinear loop also takes the dense contact correction before the removals.
+        first = ['DEL-03-01', 'DEL-03-13', gate] if part == 'P-04c' else ['DEL-03-01', gate]
+        assert owners[:len(first)] == first, part
         assert owners == sorted(owners, key=kernel.index), part
     assert 'DEL-03-12' in parts['P-03']
     with (REGISTERS / 'ScopeLedger.csv').open(newline='') as source:
