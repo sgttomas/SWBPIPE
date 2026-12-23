@@ -5,6 +5,7 @@ use crate::document_validator::{self, DocumentDiagnostic};
 pub use crate::records::model_fields::ClosedQuantity as Quantity;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 pub mod definition;
 pub mod projection;
@@ -217,7 +218,7 @@ pub struct Draft {
 pub struct Model {
     data: Draft,
     index: BTreeMap<String, usize>,
-    saved: Canonical,
+    saved: OnceLock<Canonical>,
 }
 
 fn canonical(text: &str) -> Result<Canonical, Vec<DocumentDiagnostic>> {
@@ -264,7 +265,7 @@ impl Model {
             document_validator::invalid_document(received.text(), error.to_string())
         })?;
         let model = Self::from_records(data)?;
-        if !matches_saved(&received, &model.saved) {
+        if !matches_saved(&received, model.saved()) {
             return Err(document_validator::invalid_document(
                 received.text(),
                 "Write named fields as JSON objects".into(),
@@ -273,9 +274,9 @@ impl Model {
         Ok(model)
     }
 
-    /// Validate a complete proposed state before it can replace the present state.
+    /// Validate a complete proposed state. Read its stored text before it replaces the present state.
     pub fn changed(&self, data: Draft) -> Result<Self, Vec<DocumentDiagnostic>> {
-        let next = Self::from_records(data)?;
+        let next = Self::unwritten(data)?;
         document_validator::preserved(self, &next)?;
         Ok(next)
     }
@@ -288,16 +289,31 @@ impl Model {
     }
 
     pub fn from_records(data: Draft) -> Result<Self, Vec<DocumentDiagnostic>> {
+        let model = Self::unwritten(data)?;
+        model.saved();
+        Ok(model)
+    }
+
+    // Why: Writing the text takes most of an edit, and nothing reads it between the steps of one act.
+    fn unwritten(data: Draft) -> Result<Self, Vec<DocumentDiagnostic>> {
         document_validator::validate_records(&data)?;
-        // Why: Only finite quantities and typed original bytes can reach serialization.
-        let saved = canonical(&serde_json::to_string(&data).unwrap()).unwrap();
         let index = data
             .records
             .iter()
             .enumerate()
             .map(|(i, item)| (item.id.clone(), i))
             .collect();
-        Ok(Self { data, index, saved })
+        Ok(Self {
+            data,
+            index,
+            saved: OnceLock::new(),
+        })
+    }
+
+    fn saved(&self) -> &Canonical {
+        // Why: Only finite quantities and typed original bytes can reach serialization.
+        self.saved
+            .get_or_init(|| canonical(&serde_json::to_string(&self.data).unwrap()).unwrap())
     }
 
     pub fn records(&self) -> &Draft {
@@ -311,11 +327,16 @@ impl Model {
         self.index.get(id).map(|i| &self.data.records[*i])
     }
 
+    /// Whether the stored text exists yet. Reading it makes it.
+    pub fn is_written(&self) -> bool {
+        self.saved.get().is_some()
+    }
+
     pub fn stored(&self) -> &str {
-        self.saved.text()
+        self.saved().text()
     }
 
     pub fn state_id(&self) -> String {
-        self.saved.sha256()
+        self.saved().sha256()
     }
 }

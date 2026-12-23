@@ -48,6 +48,9 @@ with length and angle scales recorded separately.
 
 `Model::stored` gives the canonical model text. `Model::state_id` is the
 SHA-256 of those UTF-8 bytes. Both use `binary64::engineering::Canonical`.
+`open` and `from_records` write that text at once. A state from `changed` or
+`changed_after_pipe_split` writes it when it is first read, so read it before
+that state replaces the present one. `is_written` says whether it exists.
 The model preserves signed zero and accepts finite binary64 quantities
 and factors beyond the safe integer range. It checks original attribute
 bytes as integers from 0 through 255 before rounding. A caller that parses
