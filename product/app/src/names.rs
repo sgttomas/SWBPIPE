@@ -88,9 +88,9 @@ impl<'a> Names<'a> {
         let mut names = Self::default();
         for row in &page.rows {
             let (entity, basis) = table.record_refs(row.ordinal)?;
-            names.include(model, entity);
+            names.include(model, &entity);
             if let Some(id) = basis {
-                names.include(model, id);
+                names.include(model, &id);
             }
         }
         Ok(names)
