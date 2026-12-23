@@ -5,6 +5,11 @@ code_paths:
   - product/crates/assistant-tools/**
   - product/app/**
   - product/checks/real-window/steps/DEL-11-02/**
+  - product/checks/host_boundary.py
+  - product/checks/inherited.py
+  - product/checks/inherited-ignored.json
+  - product/checks/native_history.py
+  - product/checks/test_inherited.py
 needs:
   - from: DEL-11-01
     condition: >-
@@ -99,6 +104,13 @@ needs:
       IF-29 startup with host bindings and person-only layer declarations,
       IF-22 shared native session and revisions for AC-016. Bind through
       MOD-21.
+  - from: DEL-10-01
+    condition: >-
+      The application's memory pool, carried with account row P-47
+      (DEL-10-01: REQ-007). What P-59 and P-60 reserve before they open a
+      listener, a settings store or a connection counts on that pool, with
+      solves, and is refused when memory is short (this piece's CLM-002 and
+      AC-012).
   - from: DEL-11-01
     condition: >-
       IF-25 on the shared session and the compiled startup path into MOD-19

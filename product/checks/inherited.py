@@ -13,7 +13,6 @@ from .lineage import BASELINE
 
 REGISTRY = "checks/inherited-ignored.json"
 FIELDS = {"package", "target", "test", "file", "from", "reason"}
-OPTIONAL = {"without"}
 _ATTRIBUTE = re.compile(r'#\[ignore\s*=\s*"([^"\\]+)"\]')
 
 
@@ -30,7 +29,7 @@ def parse(text: str) -> list[dict[str, str]]:
         raise ValueError("inherited ignored tests must be a list")
     seen = set()
     for entry in data:
-        if (not isinstance(entry, dict) or set(entry) - OPTIONAL != FIELDS
+        if (not isinstance(entry, dict) or set(entry) != FIELDS
                 or any(type(value) is not str or not value or value != value.strip() for value in entry.values())):
             raise ValueError(f"malformed inherited ignored test: {entry!r}"[:200])
         key = entry["package"], entry["target"], entry["test"]
@@ -50,17 +49,10 @@ def admitted(argv: list[str], product: Path) -> dict[tuple[str, str], str]:
     """The exclusions a Cargo command over this product tree owes, keyed by harness source and libtest name.
 
     Only a moved declaration present in the tree counts; one still awaiting its move admits nothing.
-    `without` names the feature that compiles the test out, so a command enabling it owes no report of it.
     """
     name = package(argv)
     return {(entry["target"], entry["test"]): entry["reason"] for entry in entries(product)
-            if entry["package"] == name and (product.parent / entry["file"]).is_file()
-            and not ("without" in entry and enables(argv, entry["without"]))}
-
-
-def enables(argv: list[str], feature: str) -> bool:
-    named = [value for flag, value in zip(argv, argv[1:]) if flag in {"--features", "-F"}]
-    return "--all-features" in argv or feature in re.split(r"[,\s]+", ",".join(named))
+            if entry["package"] == name and (product.parent / entry["file"]).is_file()}
 
 
 def package(argv: list[str]) -> str | None:
