@@ -1165,7 +1165,17 @@ fn eval_table_expression(
 ) -> Option<EvaluationValue> {
     let units = table_units(table, mode, findings);
     let argument = eval_part(".argument", argument, bindings, source_variable_ids, findings)?;
-    let (argument_unit, result_unit) = units?;
+    read_table(table, mode, argument, units?, findings)
+}
+
+// Why: Apart from the walk above, so that a deep expression keeps none of this on its stack.
+fn read_table(
+    table: &UserTable,
+    mode: Option<LookupMode>,
+    argument: EvaluationValue,
+    (argument_unit, result_unit): (Unit, Unit),
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
     let subject_id = table.table_id.trim();
     let argument = table_argument(subject_id, argument, &argument_unit, findings)?;
 
@@ -1434,7 +1444,7 @@ fn divide(
 
 fn written_number(expression: &Expression) -> Option<Real> {
     match expression {
-        Expression::Literal(quantity) => Some(Real::written(quantity.value)),
+        Expression::Literal(quantity) => quantity.value.is_finite().then(|| Real::written(quantity.value)),
         Expression::Unary { operator: UnaryOperator::Negate, operand } => {
             written_number(operand).map(Real::negated)
         }

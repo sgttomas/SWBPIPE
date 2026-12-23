@@ -565,6 +565,9 @@ fn an_expression_beyond_the_limits_is_refused_before_or_while_it_is_worked_out()
     let last = || add(n(20_000.0), root(2, n(2.0)));
     let search = |count| (1..count).map(|i| n(f64::from(i))).chain([last(), last()]).collect::<Vec<_>>();
     refused(&greatest(search(2_000)), Vec::new(), FindingCode::OrderNotEstablished, "expression");
+    let mut most = vec![n(1.0e-300); 9_980];
+    most.extend([last(), last()]);
+    refused(&greatest(most), Vec::new(), FindingCode::OrderNotEstablished, "expression");
     // Why: 42 long comparisons leave enough steps to order the root, but not to round it as well.
     let long = || root(61, root(59, pow(n(1.234_567_890_123_456_7), n(300.0))));
     let guard = || compare(LessThan, long(), add(root(2, n(2.0)), root(2, n(3.0))));
@@ -700,6 +703,27 @@ fn a_root_of_one_or_of_a_root_stays_exact() {
 }
 
 #[test]
+fn an_exponent_that_is_no_number_is_refused() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut quantity = Quantity::new(1.0, Dimensionless, "1").unwrap();
+        quantity.value = value;
+        let odd = || Expression::Literal(quantity.clone());
+        for (exponent, place) in [(odd(), ""), (unary(UnaryOperator::Negate, odd()), ".operand")] {
+            for base in [n(2.0), length(2.0, "m")] {
+                // Why: JSON holds no such number, so this skips the trip through the codec.
+                let power = pow(base, exponent.clone());
+                let result = evaluate(&input(&power, Vec::new()));
+                let path = format!("expression.exponent{place}");
+                assert_eq!(result.value, None);
+                assert_eq!((result.findings[0].code, &result.findings[0].path), (FindingCode::NonFiniteInput, &path));
+                let check = check_expression_types(&power, &TypeEnv::new());
+                assert_eq!((check.findings[0].code, &check.findings[0].path), (FindingCode::NonFiniteInput, &path));
+            }
+        }
+    }
+}
+
+#[test]
 fn the_deepest_expression_fits_a_small_stack() {
     let join = |part: fn(Expression) -> Expression| nested(DEEPEST_PART - 1, n(1.0), part);
     // Why: The condition in the innermost one takes a level more.
@@ -710,14 +734,14 @@ fn the_deepest_expression_fits_a_small_stack() {
         choose(|part| when(compare(Equal, n(1.0), n(2.0)), part, div(n(1.0), n(1.0)))),
         join(|part| pow(part, n(1.0))),
         join(|part| least(vec![part, n(2.0)])),
-        join(|part| {
+        nested(DEEPEST_PART - 1, q(68.0, "degF", Temperature), |part| {
             decode_expression(&serde_json::json!({
                 "node": "interpolate",
                 "table": {
                     "table_id": "invented_line",
-                    "argument_dimension": "dimensionless", "argument_unit_ref": "1",
-                    "result_dimension": "dimensionless", "result_unit_ref": "1",
-                    "rows": [{"argument": 0.0, "result": 0.0}, {"argument": 2.0, "result": 2.0}]
+                    "argument_dimension": "temperature", "argument_unit_ref": "degC",
+                    "result_dimension": "temperature", "result_unit_ref": "degF",
+                    "rows": [{"argument": 0.0, "result": 32.0}, {"argument": 100.0, "result": 212.0}]
                 },
                 "argument": encode_expression(&part)
             }))
@@ -728,8 +752,9 @@ fn the_deepest_expression_fits_a_small_stack() {
     for expression in deepest {
         let input = input(&expression, Vec::new());
         let small = std::thread::Builder::new().stack_size(1 << 20);
-        let result = small.spawn(move || evaluate(&input)).unwrap().join().unwrap();
-        assert!(result.value.is_some(), "{result:?}");
+        let both = move || (evaluate(&input), check_expression_types(&input.expression, &TypeEnv::new()));
+        let (result, check) = small.spawn(both).unwrap().join().unwrap();
+        assert!(result.value.is_some() && check.findings.is_empty(), "{result:?} {check:?}");
     }
 }
 

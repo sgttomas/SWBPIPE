@@ -342,4 +342,21 @@ fn a_result_is_stated_only_where_binary64_holds_it() {
     assert_eq!(result(small).stated_in(cubed.unit()), None);
     let held = result(stress(1.0e298, "GPa")).stated_in(&unit("Pa")).unwrap();
     assert_eq!(held.value(), 1.0e307);
+
+    // Why: 274.15 K is known to 1 part in 10^18. Less 273.15 it is 1 degC, and no longer is.
+    let number = |size| quantity(size, "1", Dimension::Dimensionless);
+    let add = |left, right| {
+        Expression::Binary { operator: BinaryOperator::Add, left: Box::new(left), right: Box::new(right) }
+    };
+    let near_one = Expression::Power {
+        base: Box::new(add(number(1.0), number(1.0e-60))),
+        exponent: Box::new(number(2.0_f64.powi(130))),
+    };
+    let kelvin = add(
+        quantity(1.0, "K", Dimension::Temperature),
+        times(near_one, quantity(273.15, "K", Dimension::TemperatureInterval)),
+    );
+    let kelvin = result(kelvin);
+    assert_eq!(kelvin.value(), 274.15);
+    assert_eq!(kelvin.stated_in(&Unit::entered("degC", Dimension::Temperature).unwrap()), None);
 }
