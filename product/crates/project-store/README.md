@@ -9,7 +9,8 @@ before projects still opens, as a project with no history.
 ## Open, record and save
 
 `Project::open` checks the kind and version of the file, its tables and
-rules, and the model that was open when it was saved. It reads no result.
+rules, that no numbered record is missing, and the model that was open when
+it was saved. It reads no result.
 `Project::new` starts a project with no file.
 
 - `record_state` adds the model under its IF-02 hash. The same model is
@@ -22,8 +23,10 @@ rules, and the model that was open when it was saved. It reads no result.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
 - `history`, `entries`, `entry` and `model` read it back.
-- `table` finds a recorded solve. `SolveTable::read` lends it to the
-  result reader, which answers the same queries as for a table in memory.
+- `table` finds a recorded solve and checks that none of its row names is
+  missing. `SolveTable::read` lends it to the result reader, which answers
+  the same queries as for a table in memory. A break found while reading is
+  refused with the name of the solve, never shown as fewer rows.
 
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
@@ -53,7 +56,8 @@ or saved it. It also refuses a name with another program's `-journal` or
 `-wal` file beside it, because SQLite would apply that file to the new
 project. If the open file itself was rewritten, its results are no longer
 read. A save under another name first compares every record with the digest
-made when it was recorded.
+made when it was recorded. A name or number altered in place, with nothing
+missing, is found by that comparison and not when a page is read.
 
 The digests and the rules in the file catch SWBPIPE's own mistakes and
 accidental damage. They do not protect against a program that sets out to
@@ -69,11 +73,16 @@ header carries the application id `SWBP` and the format version.
 | `state` | A model's canonical text, compressed, under its hash |
 | `save` | Each save, with the state that was open. The last one is the open model |
 | `solve` | A solve's name, state, outcome of each case, status and messages |
-| `layout`, `slot`, `part`, `shape`, `label` | What each row of a solve is called, shared by solves whose rows have the same names |
+| `layout`, `piece` | The blocks that name a solve's rows, in order. Solves whose rows are all named alike share one layout |
+| `block`, `slot`, `part`, `shape`, `label` | What each row of a block is called. Blocks are shared by every solve that names those rows alike |
 | `result` | The number of each row |
 | `span` | The controls of a member field between its ends |
 | `entry`, `imported` | A record of exchange or a rule outcome, and an import's numbers |
 | `annotation` | The name, tags and notes of a state or solve |
+
+Rows are cut into blocks where a model record begins, at about one record in
+eight and at least every 4,096 rows. The cut depends only on the record, so a
+change to the model stores again only the blocks around it.
 
 The columns that hold results have no declared type and refuse anything but
 a floating-point number. SQLite would store −0.0 as 0.0 in a `REAL` column.

@@ -5,10 +5,12 @@ use crate::{
     format,
     memory::{self, Lease, Memory, Weight},
     model_document_file,
+    results_read::Piece,
 };
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::{
+    cell::Cell,
     collections::{BTreeMap, HashMap},
     fmt, fs,
     io::{self, Read},
@@ -95,6 +97,15 @@ impl fmt::Display for ProjectError {
 }
 impl std::error::Error for ProjectError {}
 
+impl ProjectError {
+    pub(crate) fn of_solve(self, name: &str) -> Self {
+        match self {
+            Self::Damaged(reason) => Self::Damaged(format!("Solve {name}: {reason}")),
+            other => other,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for ProjectError {
     fn from(error: rusqlite::Error) -> Self {
         use rusqlite::ErrorCode::{DatabaseCorrupt, DiskFull, NotADatabase};
@@ -110,6 +121,10 @@ impl From<rusqlite::Error> for ProjectError {
             }
             rusqlite::Error::SqliteFailure(_, Some(message)) if message == format::FIXED => {
                 Self::Fixed("This record".into())
+            }
+            // Why: Every lookup that may find nothing says so. The rest follow a stored reference.
+            rusqlite::Error::QueryReturnedNoRows => {
+                Self::Damaged("It names a record it does not hold.".into())
             }
             _ => Self::Database(error),
         }
@@ -150,8 +165,8 @@ pub(crate) struct Base {
     pub(crate) last: BTreeMap<&'static str, i64>,
 }
 
-pub(crate) const NUMBERED: [&str; 7] = [
-    "state", "save", "label", "shape", "layout", "solve", "entry",
+pub(crate) const NUMBERED: [&str; 8] = [
+    "state", "save", "label", "shape", "layout", "block", "solve", "entry",
 ];
 
 // Why: Additions stay in memory. A temporary file would leave results outside the project.
@@ -160,6 +175,7 @@ pub(crate) struct Store {
     pub(crate) link: Connection,
     pub(crate) base: Option<Base>,
     pub(crate) held: Vec<Box<dyn Lease>>,
+    pub(crate) near: Cell<Option<Piece>>,
 }
 
 impl Store {
@@ -168,6 +184,7 @@ impl Store {
             link: format::workspace()?,
             base: None,
             held: Vec::new(),
+            near: Cell::new(None),
         })
     }
 
@@ -268,12 +285,18 @@ impl Store {
         }
         let mut last = BTreeMap::new();
         for table in NUMBERED {
-            let top: Option<i64> = self.link.query_row(
-                &format!("SELECT max(id) FROM {database}.{table}"),
+            let (count, top): (i64, i64) = self.link.query_row(
+                &format!("SELECT count(*), ifnull(max(id), 0) FROM {database}.{table}"),
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
-            last.insert(table, top.unwrap_or(0));
+            // Why: The store numbers records from 1 without a gap, so a lost one shows here.
+            if count != top {
+                return Err(ProjectError::Damaged(format!(
+                    "It has {count} of its {top} {table} records."
+                )));
+            }
+            last.insert(table, top);
         }
         Ok(Base {
             database,

@@ -216,7 +216,8 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
     record(&project, &model, "a", &rows(1.0));
     project.save(&path, &model, &free()).unwrap();
     let tables = [
-        "state", "save", "label", "shape", "layout", "slot", "part", "solve", "result", "span",
+        "state", "save", "label", "shape", "layout", "block", "piece", "slot", "part", "solve",
+        "result", "span",
     ];
     let before = tables.map(|table| raw(&path, table));
     assert!(before.iter().all(|rows| !rows.is_empty()));

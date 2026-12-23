@@ -10,9 +10,9 @@ pub const FORMAT_VERSION: i32 = 1;
 pub(crate) const CACHE_BYTES: u64 = 2 * 1024 * 1024;
 
 // Why: A record must be copied after the ones it names.
-pub(crate) const TABLES: [&str; 11] = [
-    "state", "label", "shape", "layout", "slot", "part", "solve", "result", "span", "entry",
-    "imported",
+pub(crate) const TABLES: [&str; 13] = [
+    "state", "label", "shape", "layout", "block", "piece", "slot", "part", "solve", "result",
+    "span", "entry", "imported",
 ];
 
 // Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
@@ -32,18 +32,23 @@ CREATE INDEX $.shape_kind ON shape(kind);
 CREATE TABLE $.layout(
   id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, rows INTEGER NOT NULL,
   longest INTEGER NOT NULL);
+CREATE TABLE $.block(
+  id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, rows INTEGER NOT NULL);
+CREATE TABLE $.piece(
+  layout INTEGER NOT NULL REFERENCES layout(id), first INTEGER NOT NULL,
+  block INTEGER NOT NULL REFERENCES block(id), PRIMARY KEY(layout, first)) WITHOUT ROWID;
 CREATE TABLE $.slot(
-  layout INTEGER NOT NULL REFERENCES layout(id), ordinal INTEGER NOT NULL,
+  block INTEGER NOT NULL REFERENCES block(id), place INTEGER NOT NULL,
   head INTEGER NOT NULL REFERENCES label(id), tail INTEGER NOT NULL REFERENCES label(id),
   entity INTEGER NOT NULL REFERENCES label(id), basis INTEGER REFERENCES label(id),
   shape INTEGER NOT NULL REFERENCES shape(id), parts INTEGER NOT NULL,
-  PRIMARY KEY(layout, ordinal)) WITHOUT ROWID;
-CREATE INDEX $.slot_basis ON slot(layout, basis, shape);
+  PRIMARY KEY(block, place)) WITHOUT ROWID;
+CREATE INDEX $.slot_basis ON slot(block, basis, shape);
 CREATE TABLE $.part(
-  layout INTEGER NOT NULL REFERENCES layout(id), ordinal INTEGER NOT NULL, place INTEGER NOT NULL,
+  block INTEGER NOT NULL REFERENCES block(id), place INTEGER NOT NULL, number INTEGER NOT NULL,
   text INTEGER NOT NULL REFERENCES label(id), role INTEGER REFERENCES label(id),
   scale CHECK(scale IS NULL OR typeof(scale) = 'real'),
-  PRIMARY KEY(layout, ordinal, place)) WITHOUT ROWID;
+  PRIMARY KEY(block, place, number)) WITHOUT ROWID;
 CREATE TABLE $.solve(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, state INTEGER NOT NULL REFERENCES state(id),
   layout INTEGER NOT NULL REFERENCES layout(id), digest TEXT NOT NULL, head TEXT NOT NULL,
@@ -76,14 +81,16 @@ CREATE TABLE $.annotation(
 
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
 
-const HISTORY: [(&str, &[&str]); 12] = [
+const HISTORY: [(&str, &[&str]); 14] = [
     ("state", &["id", "hash"]),
     ("save", &["id"]),
     ("label", &["id"]),
     ("shape", &["id"]),
     ("layout", &["id", "digest"]),
-    ("slot", &["layout, ordinal"]),
-    ("part", &["layout, ordinal, place"]),
+    ("block", &["id", "digest"]),
+    ("piece", &["layout, first"]),
+    ("slot", &["block, place"]),
+    ("part", &["block, place, number"]),
     ("solve", &["id", "name"]),
     ("result", &["solve, ordinal"]),
     ("span", &["solve, ordinal, place"]),

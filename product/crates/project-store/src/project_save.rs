@@ -113,7 +113,7 @@ impl Store {
             format::seal(&self.link, TARGET)?;
         }
         act.commit()?;
-        for table in ["save", "solve", "entry"] {
+        for table in ["save", "solve", "piece", "entry"] {
             let mut check = self
                 .link
                 .prepare(&format!("PRAGMA {TARGET}.foreign_key_check({table})"))?;

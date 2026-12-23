@@ -2,7 +2,7 @@
 use crate::{
     Project, ProjectError, Store,
     memory::{self, Memory},
-    results_write::{Naming, Record, text_bytes},
+    results_write::{Naming, Order, Record, text_bytes},
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
@@ -49,6 +49,20 @@ pub struct SolveTable {
 
 type Shape = [Option<String>; 8];
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Piece {
+    layout: i64,
+    first: i64,
+    block: i64,
+    rows: i64,
+}
+
+fn broken(block: i64) -> ProjectError {
+    ProjectError::Damaged(format!(
+        "Block {block} of its row names is missing or incomplete."
+    ))
+}
+
 impl Store {
     fn shape(&self, id: i64) -> Result<Shape, ProjectError> {
         let database = self.holder("shape", id);
@@ -82,13 +96,14 @@ impl Store {
         ))?)
     }
 
-    fn part(&self, layout: i64, ordinal: i64, row: &mut Row) -> Result<(), ProjectError> {
-        let database = self.holder("layout", layout);
+    fn part(&self, block: i64, slot: &Slot, row: &mut Row) -> Result<(), ProjectError> {
+        let database = self.holder("block", block);
         let mut found = self.link.prepare_cached(&format!(
-            "SELECT place, text, role, scale FROM {database}.part
-             WHERE layout = ?1 AND ordinal = ?2 ORDER BY place"
+            "SELECT number, text, role, scale FROM {database}.part
+             WHERE block = ?1 AND place = ?2 ORDER BY number"
         ))?;
-        let mut parts = found.query(params![layout, ordinal])?;
+        let mut parts = found.query(params![block, slot.place])?;
+        let mut seen = 0;
         while let Some(part) = parts.next()? {
             let text = self.label(part.get(1)?)?;
             if part.get::<_, i64>(0)? == 0 {
@@ -100,57 +115,167 @@ impl Store {
             } else {
                 row.source_result_refs.push(text);
             }
+            seen += 1;
+        }
+        if seen != slot.parts {
+            return Err(broken(block));
         }
         Ok(())
     }
 }
 
 impl Store {
+    fn slots(&self, block: i64) -> Result<rusqlite::CachedStatement<'_>, ProjectError> {
+        Ok(self.link.prepare_cached(&format!(
+            "SELECT {} FROM {}.slot WHERE block = ?1 ORDER BY place",
+            Slot::COLUMNS,
+            self.holder("block", block)
+        ))?)
+    }
+
+    fn block_rows(&self, block: i64) -> Result<i64, ProjectError> {
+        self.link
+            .prepare_cached(&format!(
+                "SELECT rows FROM {}.block WHERE id = ?1",
+                self.holder("block", block)
+            ))?
+            .query_row([block], |row| row.get(0))
+            .optional()?
+            .ok_or_else(|| broken(block))
+    }
+
+    fn pieces(
+        &self,
+        layout: i64,
+        rows: i64,
+        mut see: impl FnMut(Piece) -> Result<(), ProjectError>,
+    ) -> Result<(), ProjectError> {
+        let mut found = self.link.prepare_cached(&format!(
+            "SELECT first, block FROM {}.piece WHERE layout = ?1 ORDER BY first",
+            self.holder("layout", layout)
+        ))?;
+        let mut found = found.query([layout])?;
+        let mut next = 0;
+        while let Some(piece) = found.next()? {
+            let (first, block) = (piece.get(0)?, piece.get(1)?);
+            let piece = Piece {
+                layout,
+                first,
+                block,
+                rows: self.block_rows(block)?,
+            };
+            if first != next {
+                return Err(ProjectError::Damaged(format!(
+                    "The names of its rows from {next} are missing."
+                )));
+            }
+            see(piece)?;
+            next += piece.rows;
+        }
+        if next != rows {
+            return Err(ProjectError::Damaged(format!(
+                "It has the names of {next} of its {rows} rows."
+            )));
+        }
+        Ok(())
+    }
+
+    // Why: A query by index would show a lost row as a shorter answer.
+    fn whole(&self, layout: i64, rows: i64) -> Result<(), ProjectError> {
+        self.pieces(layout, rows, |piece| {
+            let (held, last): (i64, Option<i64>) = self
+                .link
+                .prepare_cached(&format!(
+                    "SELECT count(*), max(place) FROM {}.slot WHERE block = ?1",
+                    self.holder("block", piece.block)
+                ))?
+                .query_row([piece.block], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            if held != piece.rows || last != Some(piece.rows - 1) {
+                return Err(broken(piece.block));
+            }
+            Ok(())
+        })
+    }
+
+    fn piece(&self, layout: i64, ordinal: i64) -> Result<Piece, ProjectError> {
+        let holds = |piece: &Piece| {
+            piece.layout == layout && (0..piece.rows).contains(&(ordinal - piece.first))
+        };
+        // Why: Rows read one after another mostly lie in one block.
+        if let Some(piece) = self.near.get().filter(holds) {
+            return Ok(piece);
+        }
+        let missing =
+            || ProjectError::Damaged(format!("The name of its row {ordinal} is missing."));
+        let (first, block) = self
+            .link
+            .prepare_cached(&format!(
+                "SELECT first, block FROM {}.piece WHERE layout = ?1 AND first <= ?2
+                 ORDER BY first DESC LIMIT 1",
+                self.holder("layout", layout)
+            ))?
+            .query_row(params![layout, ordinal], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()?
+            .ok_or_else(missing)?;
+        let piece = Piece {
+            layout,
+            first,
+            block,
+            rows: self.block_rows(block)?,
+        };
+        if !holds(&piece) {
+            return Err(missing());
+        }
+        self.near.set(Some(piece));
+        Ok(piece)
+    }
+
     fn scan(
         &self,
         solve: i64,
-        layout: i64,
+        (layout, rows): (i64, i64),
         wanted: Wanted,
         see: &mut dyn FnMut(usize, &Row) -> Result<(), String>,
     ) -> Result<(), ProjectError> {
-        {
-            let store = self;
-            let database = store.holder("layout", layout);
-            let mut slots = store.link.prepare(&format!(
-                "SELECT {} FROM {database}.slot WHERE layout = ?1 ORDER BY ordinal",
-                Slot::COLUMNS
-            ))?;
-            let mut slots = slots.query([layout])?;
-            let mut values = wanted.value.then(|| store.values(solve)).transpose()?;
-            let mut values = values
-                .as_mut()
-                .map(|statement| statement.query([solve]))
-                .transpose()?;
-            let mut labels: HashMap<i64, String> = HashMap::new();
-            let mut row = blank();
-            let mut worn = (0, None);
+        let mut values = wanted.value.then(|| self.values(solve)).transpose()?;
+        let mut values = values
+            .as_mut()
+            .map(|statement| statement.query([solve]))
+            .transpose()?;
+        let mut labels: HashMap<i64, String> = HashMap::new();
+        let mut row = blank();
+        let mut worn = (0, None);
+        self.pieces(layout, rows, |piece| {
+            let mut slots = self.slots(piece.block)?;
+            let mut slots = slots.query([piece.block])?;
+            let mut place = 0;
             while let Some(slot) = slots.next()? {
                 let slot = Slot::of(slot)?;
+                if slot.place != place || place == piece.rows {
+                    return Err(broken(piece.block));
+                }
                 for id in [Some(slot.entity), slot.basis].into_iter().flatten() {
                     if !labels.contains_key(&id) {
                         if labels.len() >= RECENT {
                             labels.clear();
                         }
-                        labels.insert(id, store.label(id)?);
+                        labels.insert(id, self.label(id)?);
                     }
                 }
                 let label = |id: i64| match labels.get(&id) {
                     Some(text) => Ok(text.clone()),
-                    None => store.label(id),
+                    None => self.label(id),
                 };
                 if worn != (slot.shape, slot.basis) {
                     let basis = slot.basis.map(label).transpose()?;
-                    shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
+                    shaped(&mut row, &self.shape(slot.shape)?, basis.as_deref())?;
                     worn = (slot.shape, slot.basis);
                 }
                 row.entity_ref = label(slot.entity)?;
                 if wanted.id {
-                    row.id = store.label(slot.head)? + &store.label(slot.tail)?;
+                    row.id = self.label(slot.head)? + &self.label(slot.tail)?;
                 }
                 if let Some(values) = &mut values {
                     let value = values
@@ -162,19 +287,23 @@ impl Store {
                     row.source_result_refs.clear();
                     row.component_body = None;
                     if slot.parts > 0 {
-                        store.part(layout, slot.ordinal, &mut row)?;
+                        self.part(piece.block, &slot, &mut row)?;
                     }
                 }
-                see(slot.ordinal as usize, &row).map_err(ProjectError::Refused)?;
+                see((piece.first + place) as usize, &row).map_err(ProjectError::Refused)?;
+                place += 1;
+            }
+            if place != piece.rows {
+                return Err(broken(piece.block));
             }
             Ok(())
-        }
+        })
     }
 }
 
 #[derive(Default)]
 struct Slot {
-    ordinal: i64,
+    place: i64,
     head: i64,
     tail: i64,
     entity: i64,
@@ -184,11 +313,11 @@ struct Slot {
 }
 
 impl Slot {
-    const COLUMNS: &str = "ordinal, head, tail, entity, basis, shape, parts";
+    const COLUMNS: &str = "place, head, tail, entity, basis, shape, parts";
 
     fn of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
-            ordinal: row.get(0)?,
+            place: row.get(0)?,
             head: row.get(1)?,
             tail: row.get(2)?,
             entity: row.get(3)?,
@@ -239,7 +368,7 @@ impl SolveTable {
     ) -> Result<T, ProjectError> {
         let store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
         store.trusted()?;
-        read(&store)
+        read(&store).map_err(|error| error.of_solve(&self.name))
     }
 
     pub fn len(&self) -> usize {
@@ -287,25 +416,29 @@ impl SolveTable {
 
     fn read_row(&self, ordinal: usize) -> Result<Row, ProjectError> {
         self.with(|store| {
-            let database = store.holder("layout", self.layout);
+            if ordinal >= self.len() {
+                let unknown = format!("Unknown result ordinal {ordinal}");
+                return Err(ProjectError::Refused(unknown));
+            }
+            let ordinal = ordinal as i64;
+            let Piece { first, block, .. } = store.piece(self.layout, ordinal)?;
             let slot = store
                 .link
                 .prepare_cached(&format!(
-                    "SELECT {} FROM {database}.slot WHERE layout = ?1 AND ordinal = ?2",
-                    Slot::COLUMNS
+                    "SELECT {} FROM {}.slot WHERE block = ?1 AND place = ?2",
+                    Slot::COLUMNS,
+                    store.holder("block", block)
                 ))?
-                .query_row(params![self.layout, ordinal as i64], Slot::of)
+                .query_row(params![block, ordinal - first], Slot::of)
                 .optional()?
-                .ok_or_else(|| {
-                    ProjectError::Refused(format!("Unknown result ordinal {ordinal}"))
-                })?;
+                .ok_or_else(|| broken(block))?;
             let mut row = blank();
             row.id = store.label(slot.head)? + &store.label(slot.tail)?;
             row.entity_ref = store.label(slot.entity)?;
             let basis = slot.basis.map(|id| store.label(id)).transpose()?;
             shaped(&mut row, &store.shape(slot.shape)?, basis.as_deref())?;
             if slot.parts > 0 {
-                store.part(self.layout, slot.ordinal, &mut row)?;
+                store.part(block, &slot, &mut row)?;
             }
             let database = store.holder("solve", self.solve);
             row.value = store
@@ -313,7 +446,7 @@ impl SolveTable {
                 .prepare_cached(&format!(
                     "SELECT value FROM {database}.result WHERE solve = ?1 AND ordinal = ?2"
                 ))?
-                .query_row(params![self.solve, slot.ordinal], |row| row.get(0))
+                .query_row(params![self.solve, ordinal], |row| row.get(0))
                 .optional()?
                 .ok_or_else(|| ProjectError::Damaged("A result has no value.".into()))?;
             Ok(row)
@@ -331,7 +464,7 @@ impl SolveTable {
 
     fn ordinals(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, ProjectError> {
         let mut found = Vec::new();
-        self.group_query("s.ordinal", basis, kind, |row| {
+        self.group_query("p.first + s.place", basis, kind, |row| {
             found.push(row.get::<_, u64>(0)? as usize);
             Ok(())
         })?;
@@ -355,11 +488,16 @@ impl SolveTable {
                     ids.into_iter().map(Some).collect()
                 }
             };
+            let places = store
+                .databases()
+                .flat_map(|shapes| store.databases().map(move |blocks| (shapes, blocks)));
+            let places: Vec<_> = places.collect();
             for label in labels {
-                for shapes in store.databases() {
+                for (shapes, blocks) in &places {
                     let mut statement = store.link.prepare_cached(&format!(
-                        "SELECT {column} FROM {shapes}.shape k CROSS JOIN {database}.slot s
-                         ON s.layout = ?1 AND s.basis IS ?2 AND s.shape = k.id
+                        "SELECT {column} FROM {shapes}.shape k CROSS JOIN {database}.piece p
+                         ON p.layout = ?1 CROSS JOIN {blocks}.slot s
+                         ON s.block = p.block AND s.basis IS ?2 AND s.shape = k.id
                          WHERE k.kind = ?3 AND k.basis IS ?4"
                     ))?;
                     let ty = basis.map(|b| b.ref_type.as_str());
@@ -393,7 +531,8 @@ impl Rows for SolveTable {
         wanted: Wanted,
         see: &mut dyn FnMut(usize, &Row) -> Result<(), String>,
     ) -> Result<(), String> {
-        self.with(|store| store.scan(self.solve, self.layout, wanted, see))
+        let layout = (self.layout, self.count as i64);
+        self.with(|store| store.scan(self.solve, layout, wanted, see))
             .map_err(|error| error.to_string())
     }
 
@@ -448,7 +587,7 @@ impl Store {
 }
 
 impl Project {
-    /// Find a recorded solve by its name.
+    /// Find a recorded solve by its name, and check that no row's name is missing.
     pub fn table(&self, name: &str) -> Result<SolveTable, ProjectError> {
         let store = self.lock();
         for database in store.databases() {
@@ -464,7 +603,7 @@ impl Project {
             let Some((solve, layout, state)) = found else {
                 continue;
             };
-            let (count, longest) = store.link.query_row(
+            let (count, longest): (u64, u64) = store.link.query_row(
                 &format!(
                     "SELECT rows, longest FROM {}.layout WHERE id = ?1",
                     store.holder("layout", layout)
@@ -473,6 +612,9 @@ impl Project {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
             let state = store.state_hash(state)?;
+            store
+                .whole(layout, count as i64)
+                .map_err(|error| error.of_solve(name))?;
             return Ok(SolveTable {
                 store: Arc::clone(&self.store),
                 solve,
@@ -537,23 +679,40 @@ impl Store {
             Record::new(&name, &self.state_hash(state)?, &named, &head, &context)
         };
         let mut naming = Naming::default();
-        let mut seen = 0;
+        let mut order = Order::default();
+        let mut whole = true;
+        let mut left = 0;
         let mut found = 0;
         let everything = Wanted {
             id: true,
             value: true,
             sources: true,
         };
-        self.scan(id, layout, everything, &mut |ordinal, row| {
-            if ordinal != seen {
-                return Err("A result is missing.".into());
-            }
-            seen += 1;
-            found = found.max(text_bytes(row) as u64);
-            naming.add(row);
-            record.value(row.value);
-            Ok(())
-        })?;
+        self.scan(
+            id,
+            (layout, count as i64),
+            everything,
+            &mut |ordinal, row| {
+                let piece = self
+                    .piece(layout, ordinal as i64)
+                    .map_err(|error| error.to_string())?;
+                if left == 0 {
+                    left = piece.rows;
+                }
+                left -= 1;
+                found = found.max(text_bytes(row) as u64);
+                naming.add(row);
+                record.value(row.value);
+                if left == 0 {
+                    let digest = std::mem::take(&mut naming).finish();
+                    order.add(piece.rows, &digest);
+                    whole &= self
+                        .row_of("block", &digest)
+                        .is_ok_and(|b| b == Some(piece.block));
+                }
+                Ok(())
+            },
+        )?;
         let mut spans = self.link.prepare(&format!(
             "SELECT ordinal, end_m, first, middle, last FROM {database}.span
              WHERE solve = ?1 ORDER BY ordinal, place"
@@ -565,11 +724,7 @@ impl Store {
                 [span.get(1)?, span.get(2)?, span.get(3)?, span.get(4)?],
             );
         }
-        if seen as u64 != count
-            || found != longest
-            || naming.finish() != named
-            || record.finish() != digest
-        {
+        if !whole || found != longest || order.finish() != named || record.finish() != digest {
             return Err(ProjectError::Damaged(format!(
                 "The results of solve {name} are not the ones recorded."
             )));

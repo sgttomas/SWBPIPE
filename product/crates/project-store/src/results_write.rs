@@ -1,4 +1,4 @@
-//! Record a solve's rows as numbers. Rows named alike in two solves share one layout.
+//! Record a solve's rows as numbers. Solves share the blocks of rows they name alike.
 use crate::{
     ProjectError, Store,
     memory::{self, Memory},
@@ -6,9 +6,11 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use swbpipe_results::reader::{Filter, Held, MAX_PAGE_ROWS, Published, Query, Row};
+use swbpipe_results::reader::{Basis, Filter, Held, MAX_PAGE_ROWS, Published, Query, Row};
 
 const RECENT: usize = 4096;
+const RECORDS_IN_A_BLOCK: i64 = 8;
+const ROWS_IN_A_BLOCK: i64 = 4096;
 
 // Why: Neighbouring rows share all but the last two parts of their names.
 pub(crate) fn split(name: &str) -> (&str, &str) {
@@ -80,6 +82,66 @@ impl Naming {
 
     pub(crate) fn finish(self) -> String {
         format!("{:x}", self.0.finalize())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Order(Sha256);
+
+impl Order {
+    pub(crate) fn add(&mut self, rows: i64, digest: &str) {
+        self.0.update(rows.to_le_bytes());
+        absorb(&mut self.0, Some(digest));
+    }
+
+    pub(crate) fn finish(self) -> String {
+        format!("{:x}", self.0.finalize())
+    }
+}
+
+struct Cut {
+    rows: i64,
+    digest: String,
+}
+
+#[derive(Default)]
+struct Cuts {
+    record: Option<(String, Option<Basis>)>,
+    naming: Naming,
+    rows: i64,
+    made: Vec<Cut>,
+}
+
+impl Cuts {
+    fn add(&mut self, row: &Row) {
+        let same = self
+            .record
+            .as_ref()
+            .is_some_and(|(entity, basis)| *entity == row.entity_ref && *basis == row.basis_ref);
+        // Why: A cut that depends only on the record stays put when rows elsewhere come or go.
+        let cut = !same && fingerprint(&row.entity_ref) % RECORDS_IN_A_BLOCK == 0;
+        if cut || self.rows == ROWS_IN_A_BLOCK {
+            self.close();
+        }
+        if !same {
+            self.record = Some((row.entity_ref.clone(), row.basis_ref.clone()));
+        }
+        self.naming.add(row);
+        self.rows += 1;
+    }
+
+    fn close(&mut self) {
+        if self.rows > 0 {
+            self.made.push(Cut {
+                rows: std::mem::take(&mut self.rows),
+                digest: std::mem::take(&mut self.naming).finish(),
+            });
+        }
+    }
+
+    fn finish(mut self) -> Vec<Cut> {
+        self.close();
+        self.made
     }
 }
 
@@ -258,7 +320,7 @@ impl<'a> Names<'a> {
         Ok(id)
     }
 
-    fn slot(&mut self, layout: i64, ordinal: i64, row: &Row) -> Result<(), ProjectError> {
+    fn slot(&mut self, block: i64, place: i64, row: &Row) -> Result<(), ProjectError> {
         let (head, tail) = split(&row.id);
         let head = self.label(head)?;
         let tail = self.label(tail)?;
@@ -274,21 +336,14 @@ impl<'a> Names<'a> {
         if let Some(body) = &row.component_body {
             let text = self.label(&body.component_ref)?;
             let role = self.label(&body.section_role)?;
-            self.part(params![
-                layout,
-                ordinal,
-                0,
-                text,
-                role,
-                body.stiffness_scale
-            ])?;
+            self.part(params![block, place, 0, text, role, body.stiffness_scale])?;
             parts += 1;
         }
         for (i, source) in row.source_result_refs.iter().enumerate() {
             let text = self.label(source)?;
             self.part(params![
-                layout,
-                ordinal,
+                block,
+                place,
                 i as i64 + 1,
                 text,
                 None::<i64>,
@@ -300,7 +355,7 @@ impl<'a> Names<'a> {
             .link
             .prepare_cached("INSERT INTO main.slot VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")?
             .execute(params![
-                layout, ordinal, head, tail, entity, basis, shape, parts
+                block, place, head, tail, entity, basis, shape, parts
             ])?;
         Ok(())
     }
@@ -310,6 +365,67 @@ impl<'a> Names<'a> {
             .link
             .prepare_cached("INSERT INTO main.part VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?
             .execute(values)?;
+        Ok(())
+    }
+}
+
+struct Blocks<'a> {
+    names: Names<'a>,
+    layout: i64,
+    cuts: std::vec::IntoIter<Cut>,
+    first: i64,
+    rows: i64,
+    place: i64,
+    fresh: Option<i64>,
+}
+
+impl<'a> Blocks<'a> {
+    fn new(store: &'a Store, layout: i64, cuts: Vec<Cut>) -> Self {
+        Self {
+            names: Names::new(store),
+            layout,
+            cuts: cuts.into_iter(),
+            first: 0,
+            rows: 0,
+            place: 0,
+            fresh: None,
+        }
+    }
+
+    fn add(&mut self, row: &Row) -> Result<(), ProjectError> {
+        if self.place == self.rows {
+            self.open()?;
+        }
+        if let Some(block) = self.fresh {
+            self.names.slot(block, self.place, row)?;
+        }
+        self.place += 1;
+        Ok(())
+    }
+
+    fn open(&mut self) -> Result<(), ProjectError> {
+        let store = self.names.store;
+        let Cut { rows, digest } = self.cuts.next().expect("the same rows are cut and written");
+        self.first += self.rows;
+        self.rows = rows;
+        self.place = 0;
+        let known = store.row_of("block", &digest)?;
+        let block = match known {
+            Some(block) => block,
+            None => {
+                let block = store.next("block")?;
+                store
+                    .link
+                    .prepare_cached("INSERT INTO main.block VALUES (?1, ?2, ?3)")?
+                    .execute(params![block, digest, rows])?;
+                block
+            }
+        };
+        self.fresh = known.is_none().then_some(block);
+        store
+            .link
+            .prepare_cached("INSERT INTO main.piece VALUES (?1, ?2, ?3)")?
+            .execute(params![self.layout, self.first, block])?;
         Ok(())
     }
 }
@@ -324,26 +440,20 @@ pub(crate) struct Written {
 
 fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectError> {
     let link = &store.link;
-    let mut naming = Naming::default();
+    let mut cuts = Cuts::default();
     let mut longest = 0;
     pages(table, |published| {
-        naming.add(&published.row);
+        cuts.add(&published.row);
         longest = longest.max(text_bytes(&published.row));
         Ok(())
     })?;
-    let naming = naming.finish();
-    let mut layout = None;
-    for database in store.databases() {
-        layout = link
-            .prepare_cached(&format!(
-                "SELECT id FROM {database}.layout WHERE digest = ?1"
-            ))?
-            .query_row([&naming], |row| row.get::<_, i64>(0))
-            .optional()?;
-        if layout.is_some() {
-            break;
-        }
+    let cuts = cuts.finish();
+    let mut order = Order::default();
+    for cut in &cuts {
+        order.add(cut.rows, &cut.digest);
     }
+    let naming = order.finish();
+    let layout = store.row_of("layout", &naming)?;
     let fresh = layout.is_none();
     let layout = match layout {
         Some(id) => id,
@@ -364,15 +474,15 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
         &solve.head,
         &solve.context,
     );
-    let mut names = Names::new(store);
+    let mut blocks = fresh.then(|| Blocks::new(store, layout, cuts));
     let mut value = link.prepare_cached("INSERT INTO main.result VALUES (?1, ?2, ?3)")?;
     pages(table, |published| {
         let ordinal = published.ordinal as i64;
-        if fresh {
-            names.slot(layout, ordinal, &published.row)?;
-        }
         value.execute(params![id, ordinal, published.row.value])?;
         record.value(published.row.value);
+        if let Some(blocks) = &mut blocks {
+            blocks.add(&published.row)?;
+        }
         Ok(())
     })?;
     insert_spans(link, table, id, &mut record)?;
@@ -420,6 +530,22 @@ fn insert_spans(
 }
 
 impl Store {
+    pub(crate) fn row_of(&self, table: &str, digest: &str) -> Result<Option<i64>, ProjectError> {
+        for database in self.databases() {
+            let found = self
+                .link
+                .prepare_cached(&format!(
+                    "SELECT id FROM {database}.{table} WHERE digest = ?1"
+                ))?
+                .query_row([digest], |row| row.get(0))
+                .optional()?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) fn write_solve(
         &mut self,
         table: &Held,
@@ -431,7 +557,7 @@ impl Store {
         // Why: Names not seen before are at most the text the solved table already holds.
         let most = (table.bytes() as u64)
             .saturating_mul(2)
-            .saturating_add(rows.saturating_mul(96))
+            .saturating_add(rows.saturating_mul(128))
             .saturating_add(memory::text(solve.context.len() as u64))
             .saturating_add(memory::FIXED);
         let mut lease = memory::take(memory, "recording the solve", most)?;
