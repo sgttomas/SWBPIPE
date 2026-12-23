@@ -600,8 +600,8 @@ fn f1a_reason_tokens_are_the_enum_variants() {
     }
 }
 
-/// Main's `append_integrity_report` (`5ae22926e`, `PP:1063-1090`), copied
-/// verbatim as the byte-identity oracle for ROOT's condition (c).
+/// Main's `append_integrity_report` (`5ae22926e`, `PP:1063-1090`) as the
+/// byte-identity oracle for ROOT's condition (c), with the present message.
 fn main_append_integrity_report(
     diagnostics: &mut Vec<Diagnostic>,
     case_id: &str,
@@ -618,8 +618,7 @@ fn main_append_integrity_report(
         "NUMERICAL_INTEGRITY_CHECKS_PASSED"
     };
     diagnostics.push(diag(&integrity_diagnostic_id(case_id), code, if report.quality == SolveQuality::Sensitive { "warning" } else { "info" },
-        format!("{} represented original-equation structural evidence for load case {}: {:?}; global_dof_map={:?}. {} No certified inertia, guaranteed forward accuracy, or pressure/component/stress engineering qualification is claimed.", report.policy, case_id, report, integrity_dof_map(model),
-            equilibrium.map(|e|format!("{} final same-state evaluated equilibrium and derived residual-work evidence: {:?}; residual units are N for global DOF%6<3 and N*m otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; general-energy historical alias is residual work, not total energy balance; separate zero count/cap/contact/sliding checks passed",e.policy,e)).unwrap_or_else(||"The contribution audit distinguishes intended assembly from stored equations; physical formulation limitations remain applicable.".into())),
+        integrity_message::checked(model, case_id, report, equilibrium),
         vec![case_id.to_string()]));
     if let (Some(finding), Some(record)) = (formation, diagnostics.last_mut()) {
         formation_guard::demote(record, finding);

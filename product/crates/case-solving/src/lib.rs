@@ -184,6 +184,7 @@ mod combination_plan;
 #[cfg(any(test, swbpipe_replay))]
 mod difference_basis;
 mod bend_pressure;
+mod integrity_message;
 mod u4b_rows;
 mod joint;
 use exact_admission::PRESSURE_SEMANTIC_CONTRACT_ID;
@@ -677,8 +678,7 @@ fn append_integrity_report(
         "NUMERICAL_INTEGRITY_CHECKS_PASSED"
     };
     diagnostics.push(diag(&integrity_diagnostic_id(case_id), code, if report.quality == SolveQuality::Sensitive { "warning" } else { "info" },
-        format!("{} represented original-equation structural evidence for load case {}: {:?}; global_dof_map={:?}. {} No certified inertia, guaranteed forward accuracy, or pressure/component/stress engineering qualification is claimed.", report.policy, case_id, report, integrity_dof_map(model),
-            equilibrium.map(|e|format!("{} final same-state evaluated equilibrium and derived residual-work evidence: {:?}; residual units are N for global DOF%6<3 and N*m otherwise; work units N*m; observed maximum only, exact represented maximum not claimed; general-energy historical alias is residual work, not total energy balance; separate zero count/cap/contact/sliding checks passed",e.policy,e)).unwrap_or_else(||"The contribution audit distinguishes intended assembly from stored equations; physical formulation limitations remain applicable.".into())),
+        integrity_message::checked(model, case_id, report, equilibrium),
         vec![case_id.to_string()]));
     if let (Some(finding), Some(record)) = (formation, diagnostics.last_mut()) {
         formation_guard::demote(record, finding);
@@ -4520,10 +4520,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} selected represented-exact-ratio global displacement and support reactions, while member fields are recovered from projected binary64 displacement. The ordinary structural report is a preprojection precondition, and selected-public-displacement equilibrium does not prove exact-ratio equilibrium or complete field recovery. Mixed recovery remains numerically unresolved and unavailable for Current reliance; computed loop and quantity rows remain inspection evidence only. Ordinary structural precondition: {:?}; selected-public-displacement equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::exact_gap(model, &load_case.id, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else if let StrictGapEvidence::Unsupported { reason, .. } = &iteration.strict_gap {
@@ -4531,10 +4528,7 @@ fn solve_prepared_load_case(
                 &integrity_diagnostic_id(&load_case.id),
                 "NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED",
                 "warning",
-                format!(
-                    "Load case {} retains source-bound ordinary binary64 mechanics for inspection only: strict-gap proof is unavailable ({reason}). Ordinary original-system equilibrium, returned-state classifier, separate zero count/cap/contact/sliding checks passed. Delta rows retain their scoped observation/policy metadata; no universal delta acceptance is asserted. Exact-gap and recovery qualification remain unresolved; these rows do not grant Current or downstream qualified use. Ordinary structural report: {:?}; ordinary selected-state equilibrium: {:?}",
-                    load_case.id, iteration.structural_report, iteration.product_equilibrium
-                ),
+                integrity_message::unproven_gap(model, &load_case.id, reason, &iteration.structural_report, &iteration.product_equilibrium),
                 vec![load_case.id.clone()],
             ));
         } else {

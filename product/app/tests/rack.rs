@@ -385,6 +385,8 @@ mod mechanics {
         let answer = solve_straight_model(model, PreviewSolverMode::SparseInteractive).unwrap();
         let mut warnings = BTreeMap::new();
         for d in &answer.diagnostics {
+            // Why: Every saved solve keeps its messages, and a person reads them. Their length must not follow the model's.
+            assert!(d.message.len() < 4_000, "{} has {} characters", d.code, d.message.len());
             match d.severity.as_str() {
                 "info" => (),
                 "warning" => {

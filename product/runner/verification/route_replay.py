@@ -8,7 +8,7 @@ import subprocess
 from product.reference.archive import attempts, encode, identity
 from product.reference.raw.sources import MODES
 from product.reference.translator import typed_only
-from . import held, replay
+from . import held, replay, restated
 from .expected.live import present_metadata
 from .expected.population import require
 from .product_source import EXACT, ProductBuild
@@ -62,7 +62,7 @@ def check(pair, calls, base, candidate, historical, *, replay_values=None):
         label = f"{key} {route} {entry} {mode}"
         before = base.call(entry, data, mode)
         after = target.call(entry, data, mode)
-        replay.same(before, after, label + " admission or result bytes")
+        restated.same(request, before, after, label + " admission or result bytes")
         if replay_values is not None and not declared and entry == "value":
             replay_values[mode] = after
         if declared:
