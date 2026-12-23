@@ -13,7 +13,7 @@ fn main() {
     {
         std::process::exit(swbpipe_app::run_solve_worker());
     }
-    run_with_host(Bindings::new(), |window| {
+    run_with_host(Bindings::new(), |window, _| {
         window.install_scripted_client(invoke).unwrap();
     })
     .unwrap();

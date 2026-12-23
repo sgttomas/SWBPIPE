@@ -360,7 +360,7 @@ code land in none.
 | DEL-10-09 | MOD-19 changes; MOD-09 removes (its browser build); MOD-05 removes (the self-weight plan's browser build) |
 | DEL-10-10 | MOD-25 adds (through IF-28) |
 | DEL-11-01 | MOD-21 adds, defines IF-25; MOD-20 changes (the pinned revision) |
-| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 adds (through IF-29, configure provider and key) |
+| DEL-11-02 | MOD-22 adds, defines IF-26, IF-27; MOD-19 changes (a memory reservation for the assistant host), adds (through IF-29, configure provider and key); MOD-21 changes (what the assistant host needs from the tools) |
 | DEL-11-03 | MOD-22 changes; MOD-20 rechecks the pinned revision and changes it if needed; MOD-19 adds (through IF-29); MOD-25 adds (through IF-28), changes (the starting of a session in the conversation panel) |
 | DEL-11-04 | MOD-21 changes (calls refused after Stop, and a session's ending with its reason); MOD-19 adds (through IF-29); MOD-25 adds (through IF-28) |
 | DEL-12-01 | MOD-19 changes (packaging, signing and notarization) |
@@ -456,6 +456,7 @@ same code. Treatments:
   model and project storage.
   The core, order: DEL-10-01 > DEL-10-09 > DEL-10-08 > DEL-12-01.
   Result publication and formation, order: DEL-10-01 > DEL-07-01 > DEL-04-01 > DEL-04-02.
+  Memory for the assistant host, order: DEL-10-01 > DEL-11-02.
   File acts, order: DEL-10-01 > DEL-06-02. These orders share the
   session. Keep their changes in separate files where possible.
   DEL-04-01 uses the solved snapshot and DEL-06-02 protects file
@@ -465,7 +466,7 @@ same code. Treatments:
   edits to the same code one at a time and repeat affected checks on
   the combined tree. Independent additions need no place in those orders.
 - **MOD-20 Chirality Engine pin:** MOD-20 order: DEL-11-01 > DEL-11-03
-- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-04
+- **MOD-21 Assistant tools:** MOD-21 order: DEL-11-01 > DEL-11-02 > DEL-11-04
 - **MOD-24 Tables:** one order for each table. The layout table, order: DEL-10-02 > DEL-10-08 > DEL-05-05.
   The engineering table, order: DEL-10-04 > DEL-10-08. DEL-10-04 supplies
   direct edits by kind through IF-22. DEL-10-08 completes the remaining

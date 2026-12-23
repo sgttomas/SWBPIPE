@@ -9,6 +9,7 @@ test-optimised = false
 
 [features]
 native-smoke = ["swbpipe-app/native-smoke"]
+scripted-memory = ["swbpipe-app/scripted-memory"]
 
 [[example]]
 name = "tool_window"

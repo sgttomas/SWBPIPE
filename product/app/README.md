@@ -9,7 +9,10 @@ own callers.
 ## Call the session
 
 The application starts with `run_with_host(bindings, host)`. Its callback
-receives the same session as the window. A host binding must correspond
+receives the same session as the window and a `MemoryGrant`. The host
+reserves memory through the grant on the pool that solves use. A
+reservation is refused at once when memory is short, and ends when it is
+dropped. Only this start gives out a grant. A host binding must correspond
 to a declared service and have the declared handler. The default `run()`
 starts without an assistant host.
 

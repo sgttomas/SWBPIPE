@@ -4,6 +4,7 @@ use super::dispatcher::Dispatcher;
 use super::protocol::{CATALOG_BYTES, MAX_CALLS_PER_TURN, MAX_TEXT_BYTES};
 use chirality_engine_core::api::{ProjectId, ThreadId, TurnId};
 use chirality_engine_mcp::{Bridge, Contained, Endpoint, Limits, Refusal, TurnLease};
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use swbpipe_app::{Assistant, Desktop, RequestKey};
 
@@ -20,6 +21,7 @@ pub struct LiveHost {
     lease: TurnLease,
     active: Active,
     refusal: Arc<Mutex<Option<Refusal>>>,
+    catalogue: Value,
 }
 
 impl LiveHost {
@@ -54,7 +56,7 @@ impl LiveHost {
         })
         .await
         .map_err(|e| e.to_string())?;
-        let host = Self::bind(Arc::new(bridge), active, refusal)?;
+        let host = Self::bind(Arc::new(bridge), active, refusal, catalog.declarations())?;
         // Why: The Engine serves discovery itself, even after the application refuses tool calls.
         let ended = host.active.0.ended();
         let listener = Arc::downgrade(&host.bridge);
@@ -71,6 +73,7 @@ impl LiveHost {
         bridge: Arc<Bridge>,
         active: Active,
         refusal: Arc<Mutex<Option<Refusal>>>,
+        catalogue: Value,
     ) -> Result<Self, String> {
         let key = active.0.key();
         let id = ThreadId(key.session.clone());
@@ -87,11 +90,17 @@ impl LiveHost {
             lease,
             active,
             refusal,
+            catalogue,
         })
     }
 
     pub fn endpoint(&self) -> &Endpoint {
         self.bridge.endpoint()
+    }
+
+    /// The tools this request serves, as its endpoint declares them.
+    pub fn catalogue(&self) -> &Value {
+        &self.catalogue
     }
 
     pub fn key(&self) -> &RequestKey {
@@ -142,6 +151,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_published_catalogue_names_exactly_what_the_endpoint_serves() {
+        let host = LiveHost::start(example(), "room", "call").await.unwrap();
+        let tools = host.catalogue()["tools"].as_array().unwrap();
+        let names: Vec<_> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
+        assert_eq!(names, host.endpoint().servers()[0].tool_names());
+        assert!(tools.iter().all(|tool| tool["inputSchema"].is_object()));
+    }
+
+    #[tokio::test]
     async fn an_already_bound_endpoint_cannot_be_bound_again() {
         for (thread, reason) in [("other", "another thread"), ("room", "already active")] {
             let server = LiveHost::start(example(), "room", "original")
@@ -149,7 +167,7 @@ mod tests {
                 .unwrap();
             let second = example();
             let next = Active(Arc::new(second.begin(thread, "second").unwrap()));
-            let error = LiveHost::bind(server.bridge, next, server.refusal)
+            let error = LiveHost::bind(server.bridge, next, server.refusal, server.catalogue)
                 .err()
                 .unwrap();
             assert!(error.contains(reason), "{error}");

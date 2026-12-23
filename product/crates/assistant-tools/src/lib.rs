@@ -8,7 +8,7 @@ mod protocol;
 pub use catalog::Catalog;
 pub use chirality_engine_mcp::Endpoint;
 pub use live_host::LiveHost;
-pub use swbpipe_app::{Binding, Bindings, Desktop, run_with_host};
+pub use swbpipe_app::{Binding, Bindings, Desktop, Handler, MemoryGrant, Reservation, run_with_host};
 
 #[cfg(test)]
 fn example() -> Desktop {
