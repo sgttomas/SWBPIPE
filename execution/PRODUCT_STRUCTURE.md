@@ -100,7 +100,7 @@ its build unit, which marks it built.
 | MOD-19 | Application core | `product/app/` | built |
 | MOD-20 | Chirality Engine | another project; SWBPIPE holds only the pinned revision (IF-24) | external |
 | MOD-21 | Assistant tools | `product/crates/assistant-tools/` | built |
-| MOD-22 | Assistant host | `product/crates/assistant-host/` | planned |
+| MOD-22 | Assistant host | `product/crates/assistant-host/` | built |
 | MOD-23 | 3D view | `product/window/view3d/` | built |
 | MOD-24 | Tables | `product/window/tables/` | built |
 | MOD-25 | Window shell | `product/window/shell/` | built |
