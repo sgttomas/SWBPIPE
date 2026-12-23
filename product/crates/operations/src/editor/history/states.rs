@@ -57,6 +57,8 @@ impl<D: Document> States<D> {
     }
 
     pub(super) fn add(&mut self, step: usize, editor: &Editor<'_, D>, copied: bool) {
+        // Why: With nothing kept, the state before this step is unknown, and only the opening is left to share with.
+        let copied = copied || self.after.is_empty();
         let last = self.after.range(..step).next_back();
         let last = last.map_or(&self.opening, |(_, state)| state);
         let state = last.next(&editor.model, &editor.other, copied);

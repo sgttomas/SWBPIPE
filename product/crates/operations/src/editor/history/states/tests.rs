@@ -236,6 +236,28 @@ fn both_documents_come_back_together_from_a_kept_state() {
 }
 
 #[test]
+fn a_step_too_large_to_keep_does_not_lose_the_second_document() {
+    let list = catalogue();
+    let names: Vec<_> = (0..12).map(|i| format!("n{i}")).collect();
+    let added = names.iter().map(|id| node(id));
+    let many: Vec<_> = added.chain([limit("a", 5)]).collect();
+    let gone = |id: &String| json!({"id":id,"operation":"delete_node","arguments":{"target":id}});
+    let fewer: Vec<_> = names.iter().map(gone).collect();
+    let mut history = begin(&list);
+    history.states.ceiling = 6_000;
+    act(&mut history, &json!(many));
+    assert!(history.states.after.is_empty());
+    act(&mut history, &json!(fewer));
+    assert_eq!(history.states.after.len(), 1);
+    assert!(stale(&history).is_empty());
+    act(&mut history, &place("y", 3.));
+    let expected = history.other().clone();
+    go(&mut history, Travel::Undo);
+    assert_eq!(*history.other(), expected);
+    assert_eq!(history.other().0.len(), 1);
+}
+
+#[test]
 fn a_replay_that_starts_late_still_knows_what_the_earlier_steps_wrote() {
     let list = catalogue();
     let mut history = begin(&list);
