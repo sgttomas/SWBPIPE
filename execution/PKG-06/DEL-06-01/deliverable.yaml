@@ -2,6 +2,8 @@ id: DEL-06-01
 name: The project file and its history
 code_paths:
   - product/crates/project-store/**
+  - product/crates/results/src/reader/**
+  - product/crates/results/tests/**
   - product/app/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-01/**

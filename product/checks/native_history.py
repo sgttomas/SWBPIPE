@@ -49,6 +49,19 @@ RESERVED = {
 }
 
 
+# Why: Each part of the earlier history store became the part of the project store that does its work.
+HISTORY = {
+    "model_states": "src/states", "analysis_runs": "src/solves", "saved_package_entries": "src/entries",
+    "native_persistence": "src/results_write", "stored_custody": "src/results_read",
+    "stored_read": "src/memory", "stored_save": "src/project_save",
+    "stored_model_document_export": "src/project_open", "stored_run_guard": "src/changed_file",
+    "analysis_runs_tests": "tests/solves", "saved_package_entries_tests": "tests/entries",
+    "native_persistence_tests": "tests/results", "stored_custody_tests": "tests/pages",
+    "stored_save_tests": "tests/project", "stored_run_guard_tests": "tests/changed_file",
+    "stored_read_sqlite_u1": "tests/memory",
+}
+
+
 def allocation(files, locations):
     if locations["P-47"] != EARLIER or locations["P-28c"] != EARLIER + "src/close_guard.rs":
         raise ValueError("Check the earlier desktop and close guard locations")
@@ -155,11 +168,12 @@ class NativeHistory(unittest.TestCase):
         for source, (target, _) in moves.items():
             self.assertNotIn(source, before_edits)
             self.assertEqual(before_edits[target], self.prior[source], source)
-        self.assertEqual(remaining, self.keep - models - csv - tools)
+        kept = {name for name in self.keep if Path(name).stem in HISTORY}
+        self.assertEqual(remaining, self.keep - models - csv - tools - kept)
         self.assertEqual(set(self.carried) & remaining, {SHARED})
         for name in remaining:
             self.assertEqual(self.prior[EARLIER + name], self.present[EARLIER + name], name)
-        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools), 138)
+        self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | kept), 138)
 
     def test_model_files_move_with_the_writer_and_exclude_the_old_screening_path(self):
         earlier = {EARLIER + name: STORE + name for name in self.keep if re.fullmatch(RESERVED["P-27"], name)}
@@ -186,6 +200,22 @@ class NativeHistory(unittest.TestCase):
             if path.startswith(STORE+"src/") or path in bindings | {STORE+"Cargo.toml", APP+"src/session/files.rs"}:
                 body = changeset.git(self.root, "show", f"{self.head}:{path}")
                 self.assertNotRegex(body, rb"(?i)report_package|\.opsproj|export_disposition|screen_disposition|library_lookup|store_library|swbpipe[_-]libraries", path)
+
+    def test_the_earlier_history_store_becomes_the_project_store(self):
+        named = {name for name in self.keep
+                 if re.fullmatch(RESERVED["P-26b"], name) or re.fullmatch(r"src/(?:native_persistence|stored_).*", name)}
+        self.assertEqual({Path(name).stem for name in named}, set(HISTORY))
+        moves = {}
+        for name in named:
+            source, target = EARLIER + name, STORE + HISTORY[Path(name).stem] + ".rs"
+            moves[source] = (target, moved(self.root, BASELINE, self.head, source, target, self.prior[source][2]))
+            followed = changeset.git(self.root, "log", "--follow", "--format=", "--name-only", self.head, "--", target)
+            self.assertIn(source, followed.decode().splitlines(), source)
+            self.assertNotIn(source, self.present)
+        commit, = {commit for _, commit in moves.values()}
+        at_move = tree(self.root, commit)
+        for source, (target, _) in moves.items():
+            self.assertEqual(at_move[target], self.prior[source], source)
 
     def test_no_worker_release_protocol_or_inherited_source(self):
         forbidden = {EARLIER + name for name in self.keep if re.fullmatch(RESERVED["X-07"], name)}
