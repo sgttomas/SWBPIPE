@@ -186,6 +186,14 @@ def callers(sources, queue):
     return reached
 
 
+def removal(root, start, head, path):
+    """Find the one commit that removed a file, on whichever side of a merge it was made."""
+    # Why: Default history drops the branch when the other parent never had the file.
+    commit, = changeset.git(root, "log", "--full-history", "--format=%H", "--diff-filter=D",
+                            f"{start}..{head}", "--", path).decode().splitlines()
+    return commit
+
+
 def check_moves(root, head, earlier, files, traces, carried):
     origins = defaultdict(list)
     for destination, names in traces:
@@ -213,8 +221,7 @@ def check_moves(root, head, earlier, files, traces, carried):
         raise ValueError("Expected only the two DL-22 removals, found " + gaps.decode().strip())
     for old, path in folders.items():
         if path in removed:
-            deletion, = changeset.git(root, "log", "--format=%H", "--diff-filter=D",
-                                       f"{moved}..{head}", "--", path).decode().splitlines()
+            deletion = removal(root, moved, head, path)
             history(root, BASELINE, deletion + "^", old, path, earlier[old][2])
             print(f"DL-22 {old} -> {moved}:{path} removed at {deletion}")
 
@@ -923,6 +930,18 @@ class TransferControls(unittest.TestCase):
             invalid[4]["toolCheck"]["fields"][key] = issue
             with self.subTest(key=key), self.assertRaises(ValueError):
                 list(history_cycles(invalid))
+
+    def test_a_removal_on_a_merged_branch_is_found_from_either_side(self):
+        path = SHELL + "trial.ts"
+        moved = self.commit(BASELINE, BASELINE, {path: b"original\n"})
+        removed = self.commit(moved, moved, {path: None})
+        other = self.commit(BASELINE, BASELINE, {SHELL + "independent.ts": b"other\n"})
+        for parents in [(other, removed), (removed, other)]:
+            with self.subTest(parents=parents):
+                merged = changeset.git(self.root, "-c", "user.name=Trial", "-c", "user.email=test@example.invalid",
+                                       "commit-tree", other + "^{tree}", "-p", parents[0], "-p", parents[1],
+                                       "-m", "Merge control").decode().strip()
+                self.assertEqual(removal(self.root, moved, merged, path), removed)
 
     def test_a_replacement_with_the_same_bytes_has_no_history(self):
         from product.checks.shell_history import sources
