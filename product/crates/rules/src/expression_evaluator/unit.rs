@@ -394,9 +394,13 @@ impl Measure {
     }
 
     /// The same quantity in another unit, or `None` when the units do not convert or
-    /// its ends round to different numbers there.
+    /// binary64 has no one number for it there, since it is too large, too small or
+    /// enclosed between two numbers.
     pub fn stated_in(&self, unit: &Unit) -> Option<Self> {
-        self.converted(unit).filter(Self::settles)
+        if self.unit == *unit {
+            return Some(self.clone());
+        }
+        self.converted(unit)?.in_range().ok().filter(Self::settles)
     }
 
     pub(super) fn settles(&self) -> bool {

@@ -431,14 +431,24 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
         &mut findings,
     );
 
-    if value.as_ref().is_some_and(|value| matches!(value, EvaluationValue::Quantity(own) if !own.settles())) {
-        let mut finding = EvaluationFinding::new(
-            FindingCode::OrderNotEstablished,
-            "value",
-            "the result is too close to 1, or to the middle between two numbers, to say which it is",
-        );
-        finding.path = "expression".to_string();
-        findings.push(finding);
+    if let Some(EvaluationValue::Quantity(own)) = &value {
+        let settled = own.settles();
+        // Why: Rounding the result is work too, and counts before the value is given.
+        let mut finding = if work_done() > MOST_WORK {
+            Some(too_much_work())
+        } else {
+            (!settled).then(|| {
+                EvaluationFinding::new(
+                    FindingCode::OrderNotEstablished,
+                    "value",
+                    "the result is too close to 1, or to the middle between two numbers, to say which it is",
+                )
+            })
+        };
+        if let Some(finding) = &mut finding {
+            finding.path = "expression".to_string();
+        }
+        findings.extend(finding);
     }
     source_variable_ids.sort();
     source_variable_ids.dedup();
@@ -709,18 +719,27 @@ fn eval_part(
 ) -> Option<EvaluationValue> {
     let first = findings.len();
     let mut value = eval_expression(expression, bindings, source_variable_ids, findings);
-    if value.is_some() && work_done() > MOST_WORK {
-        findings.push(EvaluationFinding::new(
-            FindingCode::ExpressionTooLarge,
-            "expression",
-            "working the expression out exactly takes more steps than one evaluation may",
-        ));
+    // Why: An order given up for lack of steps is not an order too close to tell.
+    let gave_up = |found: &[EvaluationFinding]| {
+        found.last().is_some_and(|last| last.code == FindingCode::OrderNotEstablished)
+    };
+    if work_done() > MOST_WORK && (value.is_some() || gave_up(&findings[first..])) {
+        findings.truncate(first);
+        findings.push(too_much_work());
         value = None;
     }
     for finding in &mut findings[first..] {
         finding.path.insert_str(0, place);
     }
     value
+}
+
+fn too_much_work() -> EvaluationFinding {
+    EvaluationFinding::new(
+        FindingCode::ExpressionTooLarge,
+        "expression",
+        "working the expression out exactly takes more steps than one evaluation may",
+    )
 }
 
 fn eval_branch(
@@ -1014,21 +1033,22 @@ fn eval_aggregate(
                 || one.order(other).is_some_and(|order| order == sought || order.is_eq())
         })
     };
-    let near = quantities[1..].iter().fold(&first, |chosen, quantity| {
+    let near = quantities[1..].iter().fold(&quantities[0], |chosen, quantity| {
         match quantity.order(&chosen) {
             Some(order) if order == sought => quantity,
             _ => chosen,
         }
     });
     // Why: The operand chosen must be ordered against each other one, whatever order they are in.
-    let mut leading: Vec<&Measure> = if leads(near) {
-        let equal = |other: &Measure| std::ptr::eq(near, other) || other.order(near) == Some(Ordering::Equal);
-        quantities.iter().filter(|other| equal(other)).collect()
-    } else {
-        quantities.iter().collect()
-    };
+    let mut leading: Vec<&Measure> = quantities
+        .iter()
+        .filter(|other| {
+            std::ptr::eq(near, *other)
+                || other.order(near).is_some_and(|order| order == sought || order.is_eq())
+        })
+        .collect();
     leading.sort_by_cached_key(|quantity| name(quantity));
-    let chosen = leading.into_iter().find(|quantity| leads(quantity));
+    let chosen = leading.into_iter().find(|quantity| work_done() <= MOST_WORK && leads(quantity));
     established(chosen.cloned(), subject_id, findings).map(EvaluationValue::Quantity)
 }
 

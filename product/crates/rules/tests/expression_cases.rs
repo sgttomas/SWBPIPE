@@ -18,9 +18,6 @@ use Dimension::{
     TemperatureInterval, Volume,
 };
 
-// Why: Only for pairs whose SI side is itself a rounded conversion of the US side.
-const AGREEMENT: f64 = 1.0e-14;
-
 fn q(value: f64, unit: &str, dimension: Dimension) -> Expression {
     Expression::Literal(Quantity::new(value, dimension, unit).unwrap())
 }
@@ -322,11 +319,6 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn agree(name: &str, actual: f64, expected: f64) {
-    let near = (actual - expected).abs() <= AGREEMENT * expected.abs();
-    assert!(near, "{name}: {actual} is not {expected}");
-}
-
 #[test]
 fn every_function_gives_the_value_and_unit_of_its_arithmetic() {
     let mut used = BTreeSet::new();
@@ -424,7 +416,7 @@ fn units_of_either_system_give_the_same_quantity() {
     for (name, si, us, unit, value) in pairs {
         for expression in [si, us] {
             let (number, one) = number_and_unit(&div(expression.clone(), unit.clone()));
-            agree(name, number, value);
+            assert_eq!(number, value, "{name}");
             assert_eq!(one, "ratio", "{name}");
             // Why: Holding the result itself to a limit fails on a wrong unit that cancels above.
             for (limit, holds) in [(value * 1.001, true), (value * 0.999, false)] {
@@ -567,6 +559,19 @@ fn an_expression_beyond_the_limits_is_refused_before_or_while_it_is_worked_out()
     let squared = |start| nested(62, n(start), |part| pow(part, n(2.0)));
     assert_eq!(number_and_unit(&squared(0.999_999_999_999_999_9)).0, 5.2121990490476245e-201);
     assert_eq!(run(&squared(1.234_567_890_123_456_7)).findings[0].code, FindingCode::NonFiniteInput);
+    // Why: 1,517 is 37 x 41. As one long root it took more steps than an evaluation may.
+    assert_eq!(number_and_unit(&root(41, root(37, n(2.0)))).0, 1.0004570241008446);
+    // Why: The two last are one number that two sums of roots cannot show, so there is no greatest.
+    let last = || add(n(20_000.0), root(2, n(2.0)));
+    let search = |count| (1..count).map(|i| n(f64::from(i))).chain([last(), last()]).collect::<Vec<_>>();
+    refused(&greatest(search(2_000)), Vec::new(), FindingCode::OrderNotEstablished, "expression");
+    // Why: 42 long comparisons leave enough steps to order the root, but not to round it as well.
+    let long = || root(61, root(59, pow(n(1.234_567_890_123_456_7), n(300.0))));
+    let guard = || compare(LessThan, long(), add(root(2, n(2.0)), root(2, n(3.0))));
+    let guards = balanced(|a, b| logical(LogicalOperator::And, a, b), (0..42).map(|_| guard()).collect());
+    let costly = when(guards, long(), n(1.0));
+    assert!(truth(&compare(GreaterThan, costly.clone(), n(0.0))));
+    assert!(too_large(&costly).contains("steps"));
     for large in [1_000.0, 2_147_483_648.0, 1.0e300] {
         refused(&pow(n(900.5), n(large)), Vec::new(), FindingCode::NonFiniteInput, "expression");
         refused(&pow(n(900.5), n(-large)), Vec::new(), FindingCode::ResultTooSmall, "expression");

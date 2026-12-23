@@ -32,13 +32,16 @@ fn count_work(rows: usize, columns: usize, pieces: usize) {
     WORK.set(WORK.get().saturating_add(work));
 }
 
+// Why: Two factors that make 8 or less are taken together. 1,517 is 37 x 41, never one long root.
 fn small_factors(degree: u32) -> impl Iterator<Item = u32> {
     let mut left = degree;
     std::iter::from_fn(move || {
         if left == 1 {
             return None;
         }
-        let factor = (2..=8).rev().find(|small| left % small == 0).unwrap_or(left);
+        let small = (2..=8).rev().find(|small| left % small == 0);
+        let next = || (9..).take_while(|prime| prime * prime <= left).find(|prime| left % prime == 0);
+        let factor = small.or_else(next).unwrap_or(left);
         left /= factor;
         Some(factor)
     })

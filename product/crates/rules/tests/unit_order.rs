@@ -322,3 +322,24 @@ fn units_with_roots_keep_one_order_for_every_reading() {
     assert_eq!(inches.stated_in(feet.unit()).unwrap().value(), 3.464_101_615_137_754_6);
     assert!(inches.stated_in(&Unit::entered("MPa", Dimension::Stress).unwrap()).is_none());
 }
+
+#[test]
+fn a_result_is_stated_only_where_binary64_holds_it() {
+    let result = |expression| match value(expression) {
+        EvaluationValue::Quantity(measure) => measure,
+        other => panic!("{other:?}"),
+    };
+    let times = |left, right| {
+        Expression::Binary { operator: BinaryOperator::Multiply, left: Box::new(left), right: Box::new(right) }
+    };
+    let stress = |size, unit| quantity(size, unit, Dimension::Stress);
+    let unit = |symbol| Unit::entered(symbol, Dimension::Stress).unwrap();
+    let cubed = result(times(times(stress(1.0, "GPa"), stress(1.0, "GPa")), stress(1.0, "GPa")));
+    let small = times(times(stress(1.0e-305, "Pa"), stress(1.0, "Pa")), stress(1.0, "Pa"));
+    // Why: In turn 10^314 Pa, 10^-314 GPa and 10^-332 GPa^3.
+    assert_eq!(result(stress(1.0e305, "GPa")).stated_in(&unit("Pa")), None);
+    assert_eq!(result(stress(1.0e-305, "Pa")).stated_in(&unit("GPa")), None);
+    assert_eq!(result(small).stated_in(cubed.unit()), None);
+    let held = result(stress(1.0e298, "GPa")).stated_in(&unit("Pa")).unwrap();
+    assert_eq!(held.value(), 1.0e307);
+}
