@@ -855,12 +855,11 @@ impl MemoryPool {
 }
 
 /// The assistant host's way to reserve on the shared pool. Only [`crate::run_with_host`] makes one,
-/// for the host it starts, so no other part can take memory this way.
-#[derive(Clone, Debug)]
+/// for the host it starts. It tells the host nothing of what others hold.
+#[derive(Clone)]
 pub struct MemoryGrant(Arc<MemoryPool>);
 
 /// Bytes the assistant host holds on the shared pool until this is dropped.
-#[derive(Debug)]
 pub struct Reservation(Lease);
 
 impl MemoryGrant {
@@ -870,15 +869,35 @@ impl MemoryGrant {
 
     /// Admitted like an interactive command's memory: refused at once, with nothing held, when the machine or the pool is short.
     pub fn reserve(&self, bytes: u64) -> Result<Reservation, String> {
-        self.0.acquire_interactive(bytes).map(Reservation).map_err(|refusal| format!("Memory unavailable: {refusal:?}"))
+        self.0.acquire_interactive(bytes).map(Reservation).map_err(|_| "Memory is not available".into())
     }
 }
 
+impl std::fmt::Debug for MemoryGrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MemoryGrant")
+    }
+}
+
+impl Reservation {
+    pub fn bytes(&self) -> u64 {
+        self.0.bytes()
+    }
+}
+
+impl std::fmt::Debug for Reservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Reservation({} bytes)", self.bytes())
+    }
+}
+
+/// A test's pool on a machine with a stated amount of free memory, never the application's pool.
 #[cfg(feature = "scripted-memory")]
-impl MemoryGrant {
-    /// For tests: a pool of its own on a machine with this much free memory, never the application's pool.
-    pub fn scripted(free_bytes: u64) -> Self {
-        #[derive(Debug)]
+pub struct ScriptedMemory(Arc<MemoryPool>);
+
+#[cfg(feature = "scripted-memory")]
+impl ScriptedMemory {
+    pub fn new(free_bytes: u64) -> Self {
         struct Machine(u64);
         impl HostMemory for Machine {
             fn sample(&self) -> HostSample {
@@ -893,14 +912,12 @@ impl MemoryGrant {
         Self(MemoryPool::new(Arc::new(Machine(free_bytes))))
     }
 
+    pub fn grant(&self) -> MemoryGrant {
+        MemoryGrant::new(&self.0)
+    }
+
     pub fn reserved_bytes(&self) -> u64 {
         self.0.reserved_total()
-    }
-}
-
-impl Reservation {
-    pub fn bytes(&self) -> u64 {
-        self.0.bytes()
     }
 }
 
@@ -1950,20 +1967,35 @@ mod tests {
         let held = grant.reserve(6 * GIB).unwrap();
         assert_eq!((held.bytes(), pool.reserved(LeasePurpose::Ingress)), (6 * GIB, 6 * GIB));
         assert!(matches!(pool.acquire(5 * GIB, LeasePurpose::Ingress), Err(ResourceRefusal::HeadroomInsufficient { .. })));
-        assert!(grant.clone().reserve(5 * GIB).unwrap_err().starts_with("Memory unavailable: HeadroomInsufficient"));
+        assert_eq!(grant.clone().reserve(5 * GIB).unwrap_err(), "Memory is not available");
         assert_eq!(pool.reserved_total(), 6 * GIB);
         drop(held);
         assert_eq!(pool.reserved_total(), 0);
         drop(pool.acquire(5 * GIB, LeasePurpose::Ingress).unwrap());
     }
 
+    #[test]
+    fn a_host_grant_tells_nothing_of_what_others_hold() {
+        let host = ScriptedHost::with(Some(64 * GIB), Some(10 * GIB), PressureLevel::Normal);
+        let pool = pool(&host);
+        let _worker = pool.acquire(3 * GIB + 17, LeasePurpose::Worker).unwrap();
+        let grant = MemoryGrant::new(&pool);
+        let held = grant.reserve(8).unwrap();
+        assert!(format!("{pool:?}").contains(&(3 * GIB + 17).to_string()));
+        assert_eq!(format!("{grant:?}"), "MemoryGrant");
+        assert_eq!(format!("{held:?}"), "Reservation(8 bytes)");
+        assert_eq!(grant.reserve(64 * GIB).unwrap_err(), "Memory is not available");
+    }
+
     #[cfg(feature = "scripted-memory")]
     #[test]
-    fn a_scripted_grant_describes_a_machine_with_and_without_room() {
-        let grant = MemoryGrant::scripted(GIB);
-        let held = grant.reserve(GIB).unwrap();
-        assert_eq!(grant.reserved_bytes(), held.bytes());
-        assert!(MemoryGrant::scripted(0).reserve(1).is_err());
+    fn a_scripted_machine_admits_with_room_and_refuses_without() {
+        let memory = ScriptedMemory::new(GIB);
+        let held = memory.grant().reserve(GIB).unwrap();
+        assert_eq!(memory.reserved_bytes(), held.bytes());
+        drop(held);
+        assert_eq!(memory.reserved_bytes(), 0);
+        assert!(ScriptedMemory::new(0).grant().reserve(1).is_err());
     }
 
     /// Interactive headroom counts retained results and half of custody as written.

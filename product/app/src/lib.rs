@@ -23,6 +23,8 @@ mod solve_command;
 pub use capabilities::{Argument, Capabilities, Handler, Layer, Service};
 pub use close_guard::{CloseDecision, CloseKind, Work};
 pub use memory_pool::{MemoryGrant, Reservation};
+#[cfg(feature = "scripted-memory")]
+pub use memory_pool::ScriptedMemory;
 pub use solve_jobs::{SolveBytes, SolveJobRegistry, SolveJobStartReceipt, SolveJobStatusReport};
 mod services;
 mod session;

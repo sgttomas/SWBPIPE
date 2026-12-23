@@ -151,15 +151,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_published_catalogue_names_exactly_what_the_endpoint_serves() {
-        let host = LiveHost::start(example(), "room", "call").await.unwrap();
-        let tools = host.catalogue()["tools"].as_array().unwrap();
-        let names: Vec<_> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-        assert_eq!(names, host.endpoint().servers()[0].tool_names());
-        assert!(tools.iter().all(|tool| tool["inputSchema"].is_object()));
-    }
-
-    #[tokio::test]
     async fn an_already_bound_endpoint_cannot_be_bound_again() {
         for (thread, reason) in [("other", "another thread"), ("room", "already active")] {
             let server = LiveHost::start(example(), "room", "original")

@@ -9,6 +9,8 @@ pub use catalog::Catalog;
 pub use chirality_engine_mcp::Endpoint;
 pub use live_host::LiveHost;
 pub use swbpipe_app::{Binding, Bindings, Desktop, Handler, MemoryGrant, Reservation, run_with_host};
+#[cfg(feature = "scripted-memory")]
+pub use swbpipe_app::ScriptedMemory;
 
 #[cfg(test)]
 fn example() -> Desktop {
