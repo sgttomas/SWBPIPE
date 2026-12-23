@@ -59,7 +59,7 @@ impl Turned {
 
 pub(super) struct Replayed<'a, D> {
     pub editor: Editor<'a, D>,
-    /// Undoing in order from here would meet a weight that has turned.
+    // Why: True when undoing in order from here would meet a weight that has turned.
     pub blocked: bool,
 }
 

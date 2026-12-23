@@ -30,7 +30,6 @@ fn member(from: Vec3, to: Vec3, y: Vec3) -> FrameElement {
     }
 }
 
-/// The axes the solver gives a member with this chord in metres.
 pub(crate) fn kernel_axes(chord: Vec3, y: Vec3) -> Option<[Vec3; 3]> {
     Some(member([0.0; 3], chord, y).orientation().ok()?.local_axes)
 }
