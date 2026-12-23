@@ -935,3 +935,36 @@ fn the_named_steps_reach_across_both_documents_and_leave_the_rest() {
     );
     assert_eq!(history.other(), &Limit(100.));
 }
+
+#[test]
+fn a_zero_entered_over_the_other_zero_goes_back_and_forward_like_any_edit() {
+    let list = catalogue();
+    let place = |id: &str, y: f64| {
+        json!({"id":id,"operation":"set_field","arguments":{"target":"C","record":"node",
+            "values":{"y":{"value":y,"unit":"m"}}}})
+        .to_string()
+    };
+    for actor in AUTHORS {
+        for zeros in [[0., -0.], [-0., 0.]] {
+            let editor = Editor::new(&list, opening(), ()).unwrap();
+            let mut history = History::new(editor);
+            let mut states = vec![history.model().stored().to_owned()];
+            for (id, y) in ["first", "second", "third"]
+                .into_iter()
+                .zip([zeros[0], zeros[1], 4.])
+            {
+                history.apply(actor, id, &place(id, y)).unwrap();
+                states.push(history.model().stored().to_owned());
+            }
+            assert_ne!(states[1], states[2]);
+            for state in states[..3].iter().rev() {
+                history.travel(actor, "back", Travel::Undo).unwrap();
+                assert_eq!(history.model().stored(), state);
+            }
+            for state in &states[1..] {
+                history.travel(actor, "again", Travel::Redo).unwrap();
+                assert_eq!(history.model().stored(), state);
+            }
+        }
+    }
+}
