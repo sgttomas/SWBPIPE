@@ -125,9 +125,9 @@ def _harness(relative: str, target: str, test: str) -> None:
 
 
 def _full_name(tree: _Tree, file: str, relative: str, line: int, test: str) -> None:
-    """The file's own module path, then the modules written around the attribute, must spell the registered test."""
     from . import hygiene
 
+    # Why: Two tests can share a short name, so the file's module path and the modules around the attribute both count.
     path = list(PurePosixPath(relative).with_suffix("").parts)
     modules = [] if path[0] == "tests" or path == ["src", "lib"] else path[1:-1] if path[-1] == "mod" else path[1:]
     nodes = hygiene._walk(hygiene.parse_source(file, tree.read(file)[0]).root_node)
