@@ -171,8 +171,8 @@ def main() -> int:
     try:
         evidence = find(ROOT, os.environ, os.environ["MODE"])
         pull, run, attempt = evidence.split(":")[:3]
-        values = {"evidence": evidence, "pull": pull, "run": f"{run} attempt {attempt}"}
         print(statement(evidence, os.environ))
+        values = {"evidence": evidence, "pull": pull, "run": f"{run} attempt {attempt}"}
     except Unproved as reason:
         print(f"Every job runs: {reason}.")
     except Exception as error:

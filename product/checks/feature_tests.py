@@ -20,13 +20,12 @@ SUITES = {
 REVIEWED = "product/checks/feature-mentions.json"
 
 
-def _declared(product: Path) -> dict[str, dict[str, list[str]]]:
-    return {unit: tomllib.loads((product / unit / "Cargo.toml").read_text(encoding="utf-8")).get("features", {})
-            for unit in SUITES}
-
-
-def _features(product: Path) -> set[str]:
-    return {name for declared in _declared(product).values() for name in declared if name != "default"}
+def _package(product: Path, unit: str) -> dict:
+    manifest = (product / unit / "Cargo.toml").resolve()
+    data = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--offline", "--format-version=1",
+                                               "--manifest-path", str(manifest)], cwd=product))
+    package, = (p for p in data["packages"] if Path(p["manifest_path"]).resolve() == manifest)
+    return package
 
 
 def _items(data: bytes, at: int, root) -> list[str]:
@@ -65,12 +64,15 @@ def _places(path: str, data: bytes, pattern) -> list[str]:
 
 def mentions(root: Path) -> dict[str, list[str]]:
     """What each feature of the suites turns on, and each line of source that mentions one with the item it bears on."""
-    names = "|".join(re.escape(name).replace(r"\-", "[-_]") for name in sorted(_features(root / "product")))
+    # Why: Cargo also makes a feature of each optional dependency, which the manifest's own table does not list.
+    features = {unit: _package(root / "product", unit)["features"] for unit in SUITES}
+    names = "|".join(re.escape(name).replace(r"\-", "[-_]") for name in
+                     sorted({name for declared in features.values() for name in declared if name != "default"}))
     anywhere, inside = re.compile(names, re.I), re.compile(rf"{names}|\bfeature\s*=|CARGO_FEATURE", re.I)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "product/*.rs", "product/*.toml"], cwd=root)
     # Why: A list over several lines can change on a line that names no feature.
     found = {f"product/{unit}/Cargo.toml [features]": [f"{name} = {json.dumps(on)}" for name, on in sorted(declared.items())]
-             for unit, declared in _declared(root / "product").items()}
+             for unit, declared in features.items()}
     for path in sorted(tracked.decode().split("\0")[:-1]):
         if not (root / path).is_file():
             continue
@@ -85,7 +87,7 @@ def reviewed(root: Path, changed: set[str]) -> bool:
     """Whether every mention is as last reviewed, by a record this change leaves alone."""
     try:
         same = REVIEWED not in changed and json.loads((root / REVIEWED).read_bytes()) == mentions(root)
-    except ValueError:
+    except (ValueError, subprocess.CalledProcessError):
         same = False
     if not same:
         print(f"A feature mention or {REVIEWED} changed. Each of the two suites this change selects runs in full.", flush=True)
@@ -105,17 +107,13 @@ def require_unshipped(product: Path) -> None:
         library = manifest.get("lib", {}).get("name", manifest["package"]["name"].replace("-", "_"))
         if library not in enabled:
             raise ValueError(f"{unit}: not found in the application's build")
-        if on := enabled[library] & _features(product):
+        if on := enabled[library] - {"", "default"}:
             raise ValueError(f"{unit}: the application enables the test feature {', '.join(sorted(on))}")
 
 
 def uncovered(product: Path, unit: str) -> list[str]:
     """Targets that Cargo's ordinary run does not test and the short run does not name."""
-    manifest = (product / unit / "Cargo.toml").resolve()
-    data = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--offline", "--format-version=1",
-                                               "--manifest-path", str(manifest)], cwd=product))
-    package, = (p for p in data["packages"] if Path(p["manifest_path"]).resolve() == manifest)
-    return [target["name"] for target in package["targets"] if not target["test"] and target["kind"] != ["custom-build"]
+    return [target["name"] for target in _package(product, unit)["targets"] if not target["test"] and target["kind"] != ["custom-build"]
             and not (target["kind"] == ["example"] and "--examples" in SUITES[unit])]
 
 

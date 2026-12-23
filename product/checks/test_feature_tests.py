@@ -84,10 +84,10 @@ def test_a_new_test_in_an_example_needs_no_feature_to_run(root):
 
 def test_what_a_feature_turns_on_is_recorded_whole(root):
     manifest = root / "product" / UNIT / "Cargo.toml"
-    manifest.write_text(manifest.read_text().replace("law-probe = []\n", 'law-probe = [\n  "one",\n  "two",\n]\n'))
+    manifest.write_text(manifest.read_text().replace("law-probe = []\n", 'one = []\ntwo = []\nthree = []\nlaw-probe = [\n  "one",\n  "two",\n]\n'))
     record(root)
     assert feature_tests.reviewed(root, set())
-    manifest.write_text(manifest.read_text().replace('  "two",\n', '  "two",\n  "helper/loud",\n'))
+    manifest.write_text(manifest.read_text().replace('  "two",\n', '  "two",\n  "three",\n'))
     assert not feature_tests.reviewed(root, set())
 
 
@@ -226,6 +226,25 @@ def test_a_new_feature_and_an_updated_record_repeat_both_suites(root):
     assert feature_tests.reviewed(root, set()) and not feature_tests.reviewed(root, {feature_tests.REVIEWED})
 
 
+@pytest.mark.parametrize("table", ["dependencies", "target.'cfg(unix)'.dependencies"])
+def test_an_optional_dependency_is_a_feature_and_repeats_the_suite(root, table):
+    """The reviewer's reproduction: Cargo makes the feature, and the manifest's own table never lists it."""
+    package = '[package]\nname = "{}"\nversion = "0.0.0"\nedition = "2021"\n{}'
+    write(root, "crates/helper/Cargo.toml", package.format("helper", "[features]\nboom = []\n[workspace]\n"))
+    write(root, "crates/helper/src/lib.rs", 'pub fn v() -> u8 { if cfg!(feature = "boom") { 2 } else { 1 } }\n')
+    write(root, "crates/optdep/Cargo.toml", package.format(
+        "optdep", '[dependencies]\nhelper = { path = "../helper", features = ["boom"] }\n[workspace]\n'))
+    write(root, "crates/optdep/src/lib.rs", "")
+    write(root, f"{UNIT}/Cargo.toml", '[dependencies]\nhelper = { path = "../helper" }\n', append=True)
+    write(root, f"{UNIT}/tests/ordinary.rs", "#[test] fn seen() { assert_eq!(helper::v(), 1); }\n", append=True)
+    record(root)
+    assert feature_tests.reviewed(root, set())
+    header = "" if table == "dependencies" else f"[{table}]\n"
+    write(root, f"{UNIT}/Cargo.toml", header + 'optdep = { path = "../optdep", optional = true }\n', append=True)
+    assert not feature_tests.reviewed(root, set())
+    assert [cargo(root, command).returncode for command in commands(root / "product")] == [0, 101]
+
+
 def test_a_fault_behind_a_reviewed_mention_is_left_to_the_nightly_run(root):
     """The accepted limit: a test outside the named targets that fails only with the feature on, with no mention changed."""
     write(root, f"{UNIT}/tests/ordinary.rs", '#[test] fn uses() { assert!(probe::helper()); }\n', append=True)
@@ -246,12 +265,16 @@ def test_the_application_never_turns_a_test_feature_on(tmp_path):
         write(tmp_path, name, text.replace("[workspace]\n", ""))
     write(tmp_path, "Cargo.toml", '[workspace]\nmembers = ["app", "crates/*"]\nresolver = "2"\n')
     write(tmp_path, "app/src/lib.rs", "")
+    write(tmp_path, "crates/extra/Cargo.toml", '[package]\nname = "extra"\nversion = "0.0.0"\nedition = "2021"\n')
+    write(tmp_path, "crates/extra/src/lib.rs", "")
+    write(tmp_path, f"{UNIT}/Cargo.toml", '[dependencies]\nextra = { path = "../extra", optional = true }\n', append=True)
     consumer = ('[package]\nname = "swbpipe-app"\nversion = "0.0.0"\nedition = "2021"\n[features]\nsmoke = [{}]\n'
                 '[dependencies]\nprobe = {{ path = "../crates/case-solving" }}\nkernel = {{ path = "../crates/solver-kernel" }}\n{}')
     for smoke, extra, message in (
             ("", "", None), ("", '[dev-dependencies]\nprobe = { path = "../crates/case-solving", features = ["law-probe"] }\n', None),
             ('"probe/law-probe"', "", "case-solving: the application enables the test feature law-probe"),
-            ('"kernel/count-work"', "", "solver-kernel: the application enables the test feature count-work")):
+            ('"kernel/count-work"', "", "solver-kernel: the application enables the test feature count-work"),
+            ('"probe/extra"', "", "case-solving: the application enables the test feature extra")):
         write(tmp_path, "app/Cargo.toml", consumer.format(smoke, extra))
         subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=product, check=True, capture_output=True)
         if message:
