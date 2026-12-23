@@ -108,6 +108,14 @@ Not settled by the sources, and stated here as such:
   reports the size. What difference in peak memory counts as memory growing
   "with the number of solves recorded" (section 12) is settled by Agent 0
   (CLM-008) and examined by AC-022; AC-006 examines the reading in pages.
+- Open risk: whether a search of all text in a recorded solve read from the
+  project file meets the one second of PRD/REQ-033. On 23 December 2026 a
+  search of the rack's 516,901 rows took 1.04 to 1.22 s at a load average of
+  8 to 9 and 1.22 to 1.72 s at 24 to 30, on an Apple M5 Max with 18 cores and
+  128 GB, which is faster than the least machine. The same search of a table
+  held in memory took 0.3 s. Most of the rest is the store reading row names
+  from the file, which a later table does not avoid by itself. It bears on
+  DEL-07-02 and DEL-12-05, which measures it.
 
 ## Completion and Reliance Basis — Epistemology
 
