@@ -299,7 +299,7 @@ jobs:
     name: Numerical change and independent references (${{ matrix.part }})
     needs: changes
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

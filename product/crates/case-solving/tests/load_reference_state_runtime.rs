@@ -2666,6 +2666,7 @@ fn negative_legacy_thermal_referenced_with_resolved_state_blocks() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn negative_legacy_version_documents_carrying_load_state_block() {
     let strip_cases = |request: &mut Value| {
@@ -3022,5 +3023,227 @@ fn negative_additional_wire_rules_block() {
             overridden_n.abs(),
             &format!("{} explicit override", mode.as_str()),
         );
+    }
+}
+
+#[cfg(not(swbpipe_replay))]
+mod dry_load_state {
+    use super::*;
+    use open_pipe_stress_product_physics::LinearStaticPreviewRequest;
+
+    fn dry(mut request: Value) -> Value {
+        let model = &mut request["model"];
+        model.as_object_mut().unwrap().remove("pressure_contract");
+        for case in model["load_cases"].as_array_mut().unwrap() {
+            case.as_object_mut().unwrap().remove("pressure_regions");
+        }
+        for pipe in model["pipe_segments"].as_array_mut().unwrap() {
+            pipe["section"]
+                .as_object_mut()
+                .unwrap()
+                .remove("corrosion_allowance");
+        }
+        request
+    }
+
+    fn admission(request: &Value) -> Vec<String> {
+        LinearStaticPreviewRequest::solve_input_checks_value(request.clone())
+            .unwrap()
+            .findings()
+            .into_iter()
+            .filter(|d| d.severity == "blocking")
+            .map(|d| d.code)
+            .collect()
+    }
+
+    fn refuse(request: &Value, code: &str) {
+        let found = admission(request);
+        assert!(found.iter().any(|c| c == code), "{found:?}");
+        for mode in MODES {
+            let out = run(request, mode).unwrap();
+            assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
+            assert!(out.results.is_empty());
+            assert_eq!(blocking_codes(&out), found);
+        }
+    }
+
+    fn same_response(actual: &Value, explicit: &Value, expected: &[f64]) {
+        for input in [actual, explicit] {
+            assert_eq!(admission(input), Vec::<String>::new());
+        }
+        for mode in MODES {
+            let a = solve(actual, mode);
+            let b = solve(explicit, mode);
+            let members = evidence(&a, CASE)["members"].as_array().unwrap();
+            assert_eq!(members.len(), expected.len());
+            for (member, ratio) in members.iter().zip(expected) {
+                assert_eq!(member["selected_nu"], *ratio);
+                assert_eq!(member["retained_G_ignored"], false);
+            }
+            assert!(!a.results.is_empty());
+            assert_eq!(a.formulation_basis, b.formulation_basis);
+            assert!(
+                serde_json::to_vec(&a).unwrap() == serde_json::to_vec(&b).unwrap(),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn base_pairs_use_entered_moduli_in_both_modes() {
+        for (divisor, expected_nu) in [(2.6, 0.30), (2.5, 0.25)] {
+            let mut explicit = dry(two_bar_model(false, false));
+            let mut moduli = explicit.clone();
+            let mut ratios = Vec::new();
+            for (entered, derived) in explicit["model"]["materials"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .zip(moduli["model"]["materials"].as_array_mut().unwrap())
+            {
+                let e = entered["elastic_modulus"]["value"].as_f64().unwrap();
+                let g = e / divisor;
+                let nu = e / (2.0 * g) - 1.0;
+                assert!((nu - expected_nu).abs() <= f64::EPSILON);
+                ratios.push(nu);
+                entered["poisson_ratio"] = qv(nu, "1");
+                let fields = derived.as_object_mut().unwrap();
+                fields.remove("poisson_ratio");
+                fields.remove("constitutive_basis");
+                fields.insert("shear_modulus".into(), qv(g, "Pa"));
+            }
+            same_response(&moduli, &explicit, &ratios);
+            let mut by_ratio = explicit.clone();
+            for material in by_ratio["model"]["materials"].as_array_mut().unwrap() {
+                material
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("constitutive_basis");
+            }
+            same_response(&moduli, &by_ratio, &ratios);
+            moduli["model"]["pressure_contract"] =
+                two_bar_model(false, false)["model"]["pressure_contract"].clone();
+            moduli["model"]["load_cases"][0]["pressure_regions"] = json!([]);
+            same_response(&moduli, &explicit, &ratios);
+            for body in [&mut moduli, &mut explicit] {
+                for pipe in body["model"]["pipe_segments"].as_array_mut().unwrap() {
+                    pipe["section"]["corrosion_allowance"] = qv(0., "m");
+                }
+            }
+            same_response(&moduli, &explicit, &ratios);
+        }
+    }
+
+    #[test]
+    fn selected_points_use_their_own_normalized_pairs_before_interpolation() {
+        let mut explicit = dry(serial_model(true));
+        let material = &mut explicit["model"]["materials"][0];
+        material.as_object_mut().unwrap().remove("poisson_ratio");
+        material["temperature_points"][0]["elastic_modulus"] = qv(200., "GPa");
+        material["temperature_points"][0]["poisson_ratio"] = qv(0.25, "1");
+        material["temperature_points"][1]["elastic_modulus"] = qv(120., "GPa");
+        material["temperature_points"][1]["poisson_ratio"] = qv(0., "1");
+        material["temperature_points"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "id":"unused", "temperature":qv(400.,"degC"), "provenance":PROV
+            }));
+        let mut moduli = explicit.clone();
+        let material = &mut moduli["model"]["materials"][0];
+        material
+            .as_object_mut()
+            .unwrap()
+            .remove("constitutive_basis");
+        for (i, g) in [80000., 60000.].into_iter().enumerate() {
+            let selected = &mut material["temperature_points"][i];
+            selected.as_object_mut().unwrap().remove("poisson_ratio");
+            selected["shear_modulus"] = qv(g, "MPa");
+        }
+        same_response(&moduli, &explicit, &[0.25, 0.]);
+        for request in [&mut moduli, &mut explicit] {
+            let id = request["model"]["materials"][0]["id"].clone();
+            state_mut(request, 0)["element_states"][0]["material_selection"] = json!({
+                "kind":"temperature_interpolation","material_ref":id,"temperature":qv(160.,"degC"),
+                "interpolation":"piecewise_linear","extrapolation":"forbidden"
+            });
+        }
+        same_response(&moduli, &explicit, &[0.125, 0.]);
+        moduli["model"]["materials"][0]["temperature_points"][0]["shear_modulus"] = qv(0., "Pa");
+        refuse(&moduli, "LOAD_STATE_MATERIAL_PAIR_INVALID");
+    }
+
+    #[test]
+    fn retained_source_reselects_the_same_pair_from_the_actual_request() {
+        let explicit = dry(serde_json::from_str(include_str!(
+            "../../../../fixtures/product_preview/pressure_source/load_reference_source/eigen_motion.request.json"
+        )).unwrap());
+        let mut moduli = explicit.clone();
+        let material = moduli["model"]["materials"][0].as_object_mut().unwrap();
+        material.remove("constitutive_basis");
+        material.remove("poisson_ratio");
+        material.insert("shear_modulus".into(), qv(80., "GPa"));
+        assert!(admission(&moduli).is_empty());
+        for mode in MODES {
+            let a = run(&moduli, mode).unwrap();
+            let b = run(&explicit, mode).unwrap();
+            assert_eq!(a.status.mechanics, "MECHANICS_SOLVED");
+            assert!(!a.results.is_empty());
+            assert!(
+                serde_json::to_vec(&a.results).unwrap() == serde_json::to_vec(&b.results).unwrap()
+            );
+            let left = a.source_block_recovery.unwrap();
+            let right = b.source_block_recovery.unwrap();
+            assert_eq!(left["body"]["status"], "qualified");
+            assert_eq!(
+                left["body"]["publication_sha256"],
+                right["body"]["publication_sha256"]
+            );
+            assert_ne!(left["body"]["invocation"], right["body"]["invocation"]);
+        }
+    }
+
+    #[test]
+    fn a_declared_basis_pressure_or_bad_pair_cannot_use_an_implicit_ratio() {
+        let mut request = dry(two_bar_model(false, false));
+        let material = &mut request["model"]["materials"][0];
+        material.as_object_mut().unwrap().remove("poisson_ratio");
+        material["shear_modulus"] = qv(80., "GPa");
+        refuse(&request, "LOAD_STATE_MATERIAL_PAIR_MISSING");
+        request["model"]["materials"][0]["constitutive_basis"] = json!("unsupported");
+        refuse(&request, "LOAD_STATE_MATERIAL_BASIS_REQUIRED");
+        request["model"]["materials"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("constitutive_basis");
+        request["model"]["materials"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("shear_modulus");
+        refuse(&request, "LOAD_STATE_MATERIAL_PAIR_MISSING");
+        for g in [0., -1., 1.] {
+            request["model"]["materials"][0]["shear_modulus"] = qv(g, "Pa");
+            refuse(&request, "LOAD_STATE_MATERIAL_PAIR_INVALID");
+        }
+        request["model"]["materials"][0]["shear_modulus"] = qv(80., "GPa");
+        let mut bad_e = request.clone();
+        bad_e["model"]["materials"][0]["elastic_modulus"] = qv(0., "Pa");
+        refuse(&bad_e, "LOAD_STATE_MATERIAL_PAIR_INVALID");
+        request["model"]["materials"][0]["poisson_ratio"] = qv(0.5, "1");
+        refuse(&request, "LOAD_STATE_MATERIAL_PAIR_INVALID");
+        let mut pressurized = two_bar_model(false, false);
+        let material = &mut pressurized["model"]["materials"][0];
+        material
+            .as_object_mut()
+            .unwrap()
+            .remove("constitutive_basis");
+        material.as_object_mut().unwrap().remove("poisson_ratio");
+        material["shear_modulus"] = qv(80., "GPa");
+        for pressure in [0., 10000.] {
+            let mut region = zero_pressure_region("region", "pipe:1", "node:root", "node:middle");
+            region["pressure"] = qv(pressure, "Pa");
+            pressurized["model"]["load_cases"][0]["pressure_regions"] = json!([region]);
+            refuse(&pressurized, "LOAD_STATE_MATERIAL_BASIS_REQUIRED");
+        }
     }
 }

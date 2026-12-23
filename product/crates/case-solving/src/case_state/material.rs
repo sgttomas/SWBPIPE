@@ -2,7 +2,7 @@
 //!
 //! Inputs retain authored units; only consumed values are normalized through the
 //! existing units crate. This module neither clones material identities nor
-//! mutates a material map. Recorded G and alpha are never consumed as E/nu.
+//! mutates a material map. Dry selections without a declared basis can use E and G.
 pub(crate) use super::input::AnalysisBasisOverrideInput as AnalysisBasisOverride;
 use crate::{pressure_exact::IsotropicENu, MaterialInput, MaterialTemperaturePointInput, Quantity};
 use open_pipe_stress_units::{canonical_unit, convert_for_dimension, unit_by_symbol, Dimension};
@@ -90,23 +90,37 @@ fn pair(
     material: &MaterialInput,
     e: Option<&Quantity>,
     nu: Option<&Quantity>,
+    g: Option<&Quantity>,
 ) -> Result<IsotropicENu> {
-    let (Some(e), Some(nu)) = (e, nu) else {
-        return Err(error(
-            material,
-            "LOAD_STATE_MATERIAL_PAIR_MISSING",
-            "Every consumed material basis requires explicit E and nu",
-        ));
+    let (e, ratio) = match (e, nu, g) {
+        (Some(e), Some(nu), _) => {
+            if nu.unit != "1" {
+                return Err(error(
+                    material,
+                    "LOAD_STATE_MATERIAL_QUANTITY_INVALID",
+                    "Poisson ratio requires dimensionless unit 1",
+                ));
+            }
+            (normalized(material, e, Dimension::Stress)?, nu.value)
+        }
+        (Some(e), None, Some(g)) if material.constitutive_basis.is_none() => {
+            let e = normalized(material, e, Dimension::Stress)?;
+            let g = normalized(material, g, Dimension::Stress)?;
+            (e, crate::pressure_material::isotropic_ratio(e, g))
+        }
+        _ => {
+            return Err(error(
+                material,
+                "LOAD_STATE_MATERIAL_PAIR_MISSING",
+                if material.constitutive_basis.is_none() {
+                    "The selected material needs E and either Poisson ratio or shear modulus at the same point"
+                } else {
+                    "Every consumed material basis requires explicit E and nu"
+                },
+            ));
+        }
     };
-    if nu.unit != "1" {
-        return Err(error(
-            material,
-            "LOAD_STATE_MATERIAL_QUANTITY_INVALID",
-            "Poisson ratio requires dimensionless unit 1",
-        ));
-    }
-    let e = normalized(material, e, Dimension::Stress)?;
-    IsotropicENu::new(e, nu.value).map_err(|e| {
+    IsotropicENu::new(e, ratio).map_err(|e| {
         error(
             material,
             "LOAD_STATE_MATERIAL_PAIR_INVALID",
@@ -130,9 +144,10 @@ fn point(
                 material,
                 point.elastic_modulus.as_ref(),
                 point.poisson_ratio.as_ref(),
+                point.shear_modulus.as_ref(),
             )?,
             provenance: point.provenance.clone(),
-            retained_g_ignored: point.shear_modulus.is_some(),
+            retained_g_ignored: point.poisson_ratio.is_some() && point.shear_modulus.is_some(),
         })
     };
     consume().map_err(|mut e: MaterialSelectionError| {
@@ -155,6 +170,7 @@ fn check_temperature_basis(
 }
 
 pub(crate) fn select_for_member(
+    pressureless: bool,
     material: &MaterialInput,
     selection: &MaterialSelection,
     operating_temperature: Option<&Quantity>,
@@ -172,7 +188,9 @@ pub(crate) fn select_for_member(
             "Selection must name this member's actual material record",
         ));
     }
-    if material.constitutive_basis.as_deref() != Some("homogeneous_isotropic_E_nu_v1") {
+    if material.constitutive_basis.as_deref() != Some("homogeneous_isotropic_E_nu_v1")
+        && !(pressureless && material.constitutive_basis.is_none())
+    {
         return Err(error(
             material,
             "LOAD_STATE_MATERIAL_BASIS_REQUIRED",
@@ -211,6 +229,7 @@ pub(crate) fn select_for_member(
                     material,
                     Some(&material.elastic_modulus),
                     material.poisson_ratio.as_ref(),
+                    material.shear_modulus.as_ref(),
                 )?,
                 operating_temperature_k: actual,
                 selection_temperature_k: None,
@@ -218,7 +237,7 @@ pub(crate) fn select_for_member(
                 interpolation_fraction: None,
                 applicability_reference: Some(applicability_reference.clone()),
                 analysis_basis_override: None,
-                retained_g_ignored: material.shear_modulus.is_some(),
+                retained_g_ignored: material.poisson_ratio.is_some() && material.shear_modulus.is_some(),
             }
         }
         MaterialSelection::ExactPoint { point_ref, .. } => {
@@ -355,6 +374,15 @@ pub(crate) fn select_for_member(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn select_for_member(
+        material: &MaterialInput,
+        selection: &MaterialSelection,
+        operating: Option<&Quantity>,
+        basis: Option<&AnalysisBasisOverride>,
+    ) -> Result<ResolvedMemberMaterial> {
+        super::select_for_member(false, material, selection, operating, basis)
+    }
 
     fn q(value: f64, unit: &str) -> Quantity {
         Quantity {

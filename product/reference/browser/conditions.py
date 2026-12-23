@@ -12,6 +12,7 @@ from product.checks import verdict, workspace
 from product.reference.archive import lines
 from product.reference.capture.suites import ROOT
 from .compare import DATA, HERE, encode, require, text_index, window
+from .preview import current
 
 
 def observer(product, target):
@@ -20,18 +21,24 @@ def observer(product, target):
     require(not product.is_relative_to(ROOT), "use a disposable external product export")
     source = product / "crates/case-solving/src/lib.rs"
     helper = source.with_name("observed_conditions.rs")
+    probe = source.parent.parent / "tests/condition_probe.rs"
     before = source.read_text()
     lower = "    let condition_added = operating_conditions::lower(&mut model, &mut diagnostics);"
     profile = "    pressure_runtime::validate_profile(&model, &mut diagnostics);"
     marker = lower + "\n" + profile
-    require(before.count(marker) == 1 and not helper.exists(), "check the condition application site")
+    require(before.count(marker) == 1 and not helper.exists() and not probe.exists(), "check the condition application site")
     call = "\n".join(["    let boundary = observed_conditions::before(&model);", lower,
                       "    let split = diagnostics.len();", profile,
                       "    observed_conditions::after(&model, boundary, &diagnostics, split);"])
     try:
         shutil.copyfile(HERE / "lowering.rs", helper)
-        source.write_text(before.replace(marker, call) + "\nmod observed_conditions;\n")
-        command = ["cargo", "test", "--lib", "--offline", "--locked", "--no-run", "--message-format=json",
+        # Why: Only the integration target links the ordinary solver. The unit test enables replay.
+        source.write_text(before.replace(marker, call) + "\npub mod observed_conditions;\n")
+        probe.parent.mkdir(exist_ok=True)
+        probe.write_text("mod observed_conditions { #[test] fn actual_case_inputs() { "
+                         "open_pipe_stress_product_physics::observed_conditions::actual_case_inputs(); } }")
+        command = ["cargo", "test", "--lib", "--test", "condition_probe",
+                   "--offline", "--locked", "--no-run", "--message-format=json",
                    "-p", "open_pipe_stress_product_physics", "--target-dir", str(target),
                    *workspace.CHECKED, *workspace.ORDINARY]
         result = subprocess.run(command, cwd=product, capture_output=True, text=True,
@@ -40,21 +47,27 @@ def observer(product, target):
         if result.returncode:
             errors = [row["message"]["rendered"] for row in records if row.get("message", {}).get("level") == "error"]
             raise ValueError(result.stderr[-1200:] + "".join(errors)[:2900])
-        binary, = [row["executable"] for row in records if row.get("executable") and
-                   row["target"]["name"] == "open_pipe_stress_product_physics"]
-        return binary
+
+        def executable(name):
+            path, = [row["executable"] for row in records if row.get("executable") and row["target"]["name"] == name]
+            return path
+
+        return executable("condition_probe"), executable("open_pipe_stress_product_physics")
     finally:
         source.write_text(before)
         helper.unlink(missing_ok=True)
+        probe.unlink(missing_ok=True)
 
 
 @contextmanager
-def stages(exe):
+def stages(exe, *, replay=False):
     command = [exe, "observed_conditions::actual_case_inputs", "--nocapture", "--exact", "--quiet", "--test-threads=1"]
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         try:
             for row in child.stdout:
-                if row.strip() == b"SWBPIPE-ADMISSION":
+                if row.strip().startswith(b"SWBPIPE-ADMISSION-"):
+                    route = b"REPLAY" if replay else b"PRODUCT"
+                    require(row.strip() == b"SWBPIPE-ADMISSION-" + route, "wrong condition observer route")
                     break
             else:
                 raise ValueError("no condition observer")
@@ -109,11 +122,12 @@ def compare_stage(preview, response, snapshots, stage):
 
 
 def inspect(report, preview, label):
-    checks, applied, outcomes = report
+    observed, checks, applied, outcomes = report
     require(len(outcomes) == 2, f"{label}: missing solver mode")
     compare_stage(preview, checks, applied, f"{label} admission")
     for mode, (answer, snapshots) in zip(["sparse", "dense"], outcomes, strict=True):
         compare_stage(preview, answer, snapshots, f"{label} {mode}")
+    require(observed == preview, f"{label}: condition preview disagrees with observed resolution")
 
 
 def variants(controls):
@@ -141,11 +155,20 @@ def variants(controls):
     yield "with snubber", fitted, "SNUBBER_DYNAMIC_ONLY_UNSUPPORTED"
 
 
-def compare_all(program, binary, folder=DATA):
+def variant_check(report, preview, label, refusal):
+    inspect(report, preview, label)
+    if refusal:
+        require(not preview["resolved"] and (refusal in preview.get("refusal", "") or
+                any(d["code"] == refusal for d in preview["diagnostics"])), f"{label}: no {refusal} in {preview}")
+    else:
+        require(preview["resolved"] and preview["cases"], f"{label}: unexpected refusal")
+
+
+def compare_all(program, historical, binary, folder=DATA):
     texts = text_index(folder)
     counts = Counter()
     controls = {}
-    with stages(program) as apply, window(binary) as query:
+    with stages(program) as apply, stages(historical, replay=True) as held, window(binary) as query:
         for row in lines(folder / "documents.jsonl.gz"):
             if "preview" not in row:
                 continue
@@ -154,23 +177,24 @@ def compare_all(program, binary, folder=DATA):
             preview = row["preview"]
             if row["kind"] == "condition":
                 controls[row["pointer"]] = model
-            report = apply(model)
-            inspect(report, preview, key)
+            prior = held(model)
+            inspect(prior, preview, key + " replay")
+            expected = current(row)
+            inspect(apply(model), expected, key + " production")
+            if expected != preview:
+                print("DEL-03-11", key, "original", encode(preview), "current", encode(expected), flush=True)
+                counts["changed"] += 1
             counts["exercised"] += 1
             if preview["resolved"]:
                 counts["resolved"] += 1
                 counts["cases"] += len(preview["cases"])
                 counts["loads"] += sum(len(case["generated_primitive_loads"]) for case in preview["cases"])
-                for answer, _ in report[2]:
-                    counts[answer["Ok"]["status"]] += 1
         for label, model, refusal in variants(controls):
+            prior = held(model)
+            variant_check(prior, prior[0], label + " replay", refusal)
             preview = query("preview_condition_source", text=encode(model))["Ok"]
-            inspect(apply(model), preview, label)
-            if refusal:
-                require(not preview["resolved"] and (refusal in preview.get("refusal", "") or
-                        any(d["code"] == refusal for d in preview["diagnostics"])),
-                        f"{label}: no {refusal} in {preview}")
-            else:
-                require(preview["resolved"] and preview["cases"], f"{label}: unexpected refusal")
+            if label in {"pressure", "contents", "higher temperature", "no snubber"}:
+                refusal = "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"
+            variant_check(apply(model), preview, label + " production", refusal)
             counts["variants"] += 1
     return counts

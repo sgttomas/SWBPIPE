@@ -194,7 +194,7 @@ python3 -m pip install --only-binary=:all: -r product/reference/validation/refer
 Both reader groups make the same selection on both routes. The numerical
 group executes the registered `numerical-comparison` with the event, base and
 head used for selection. Its three hosted jobs run in parallel, each with
-the same 45-minute limit. The comparison job runs the clean pair and the
+the same 75-minute limit. The comparison job runs the clean pair and the
 isolated result reader when selected. The base and head jobs each repeat
 their side through the application where it has landed. Both the pull
 request and nightly verdicts require the application reports to match

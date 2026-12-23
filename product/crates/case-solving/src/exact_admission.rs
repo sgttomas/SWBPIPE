@@ -1,8 +1,9 @@
 //! The current exact route's contract identity and family admission seam.
 //!
-//! Model 0.9.0 declares `3.0.0/exact_pressure_v3` explicitly; an absent
-//! contract selects the pressure-free preview route. Straight circular members
-//! and linear restraints or springs are the base. Realized bends and objective
+//! Model 0.9.0 uses `3.0.0/exact_pressure_v3` with or without a pressure
+//! declaration. Only replay reads an absent declaration as a route selector.
+//! Straight circular members and linear restraints or springs are the base.
+//! Realized bends and objective
 //! connectors have their own mechanics, evidence and readers. W-15 (DEL-03-05
 //! Design `rigid-component-stiffness-scaling.md` §2.7) admits valve, flange,
 //! reducer, rigid and specialty components with the DEC-045 stiffness scale of
@@ -117,53 +118,118 @@ impl ExactContract {
             .find(|contract| version == Some(contract.version()) && mode == Some(contract.mode()))
     }
 
-    /// The exact contract of a current document with an explicit v3 identity.
     pub(crate) fn of(model: &PreviewModel) -> Option<Self> {
         if model.schema_version != crate::MODEL_SCHEMA_VERSION {
             return None;
         }
-        model.pressure_contract.as_ref().and_then(|contract| {
-            Self::from_declared(contract.version.as_deref(), contract.mode.as_deref())
-        })
+        match &model.pressure_contract {
+            Some(contract) => Self::from_declared(contract.version.as_deref(), contract.mode.as_deref()),
+            None if crate::replaying() => None,
+            None => Some(Self::PressureV3),
+        }
     }
 
 }
 
-/// v3's own formulation basis (its approximation text): the v3 join's
-/// formulation text. It names the admitted families, the shear model and the
-/// D-5 section bases, states the D-3 exclusions and that external-pressure
-/// stability and collapse are not assessed. An authored load/reference-state
-/// group adds the state method's statements; a model with an objective
-/// connector (T4-U3) then adds the connector law's statement. `selected` names
-/// the publication, not whether a model is in the source family: an
-/// unselected envelope remains pressure-2. (T4-U6 removed the held pre-join
-/// text, which only a test helper still reached.) R-4 §3.7 S6 updates the
-/// ordinary contract's admitted-family and load-state motion/history wording
-/// uniformly. Selected retained-source disclosure keeps its separate scope.
+pub(super) fn uses_implicit_material(model: &PreviewModel, materials: &[super::MaterialInput]) -> bool {
+    materials.iter().any(|material| {
+        material.constitutive_basis.is_none()
+            && model.pipe_segments.iter().any(|pipe| pipe.material == material.id)
+    })
+}
+
+pub(crate) fn pressure_v3_formulation_basis_for_model(
+    model: &PreviewModel,
+    implicit_material: bool,
+    load_state: bool,
+    connectors: bool,
+    selected: bool,
+    elongation: ElongationStatement,
+) -> FormulationBasis {
+    let markers = model.components.iter().any(|component| {
+        matches!(
+            component_family(component),
+            ExactFamily::GeometryOnlyBend | ExactFamily::ExpansionJointAnnotation | ExactFamily::OtherComponent
+        )
+    });
+    let missing_allowance = model.pipe_segments.iter().any(|pipe| pipe.section.corrosion_allowance.is_none());
+    // Why: A dry load-state selection publishes its resolved E/nu pair regardless of the entered pair.
+    let implicit_material = implicit_material && !(load_state && super::pressure_runtime::without_pressure(model));
+    let extended = markers || missing_allowance || implicit_material;
+    formulation_basis(
+        load_state, connectors, selected, elongation,
+        extended.then_some(model),
+    )
+}
+
+#[cfg(test)]
 pub(crate) fn pressure_v3_formulation_basis_with_source(
     load_state: bool,
     connectors: bool,
     selected: bool,
     elongation: ElongationStatement,
 ) -> FormulationBasis {
-    // Whole static strings: neither identity nor limitations are substituted at
-    // run time. D-5/D-6 (DEL-05-03 Design `section-bases-and-timoshenko.md`
-    // §2.4): the identity's single-section parenthesis becomes the shear-model
-    // parenthesis, and the section-bases sentences follow the sentence that
-    // names the admitted families.
-    let identity = if selected {
-        "3.0.0/exact_pressure_v3 under pressure-source-1 semantics. Admitted families: small-displacement homogeneous-isotropic straight circular pipe members (shear deformation as the contract declares: euler_bernoulli, or timoshenko_annulus_energy_v1 with the energy-matched annular shear factor, whose nodal rotations are section rotations; G is derived from E/nu) and linear restraints or springs; an expansion joint authored as an objective connector is admitted only as the connector limitation states. Section bases: stiffness and pipe metal mass use the nominal wall; contents mass and pressure end-cap areas use the reduced bore; every stress row is published on the nominal section and on the reduced section (wall minus mill tolerance and corrosion allowance) and names its basis, and each basis has its own maximum and headline; no governing basis is chosen. Each basis's Lamé stresses are those of its own annulus, while the axial membrane stress divides the one wall force by that basis's area. The selected retained-source response uses the contract's shear model and publishes its stress rows on both section bases. Every other component or support family is refused by name (EXACT_PRESSURE_FAMILY_NOT_ADMITTED) until a later contract revision admits it."
+    formulation_basis(load_state, connectors, selected, elongation, None)
+}
+
+fn formulation_basis(
+    load_state: bool,
+    connectors: bool,
+    selected: bool,
+    elongation: ElongationStatement,
+    newly_admitted: Option<&PreviewModel>,
+) -> FormulationBasis {
+    let mut identity = String::from(if selected {
+        "3.0.0/exact_pressure_v3 under pressure-source-1 semantics. Admitted families: small-displacement homogeneous-isotropic straight circular pipe members ("
     } else {
-        "3.0.0/exact_pressure_v3 under pressure-3 semantics. Admitted families: small-displacement homogeneous-isotropic straight circular pipe members (shear deformation as the contract declares: euler_bernoulli, or timoshenko_annulus_energy_v1 with the energy-matched annular shear factor, whose nodal rotations are section rotations; G is derived from E/nu) and linear restraints or springs; realized curved bends are Euler-Bernoulli under either shear model and, with expansion joints authored as objective connectors, are admitted only as the bend and connector limitations state; valve, flange, rigid and specialty components are admitted as their mapped straight member with the user's DEC-045 stiffness scale, an equivalent pipe of the mapped section whose stress rows are those of that reference section (marked component_body), not a body stress, and reducers when their mapped member lies outside every pressure region or forms a pressure step, the only member of its own region between single straight members of other regions with transfers_to_wall at both ends, either concentric and collinear or eccentric or slanted with W-15c's run evidence and any read offset accepted, whose junction caps at the actual nodes along each member's own axis carry the step's pressure force and moment (EXACT_PRESSURE_REDUCER_IN_REGION otherwise); a branch connection (tee) is a record at its node, whose members meet as a rigid joint with no branch flexibility; a tee consumed as mechanics_geometry_only gives its user-entered header and branch SIFs as intensified rows at the ends of its named straight members on each section basis, not a code stress, and a realized arc it names carries none; a constant-effort support (DEC-049) declaring exactly one translational DOF and a finite positive constant load is consumed: it has zero stiffness and applies that load as a constant nodal force along the DOF's positive global axis in every solved case, and a mechanics combination over a model with one is withheld (CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE) when a factor is not finite or the exact factor sum is not within 64 epsilon of 1; a record that is not consumed applies nothing and warns (SUPPORT_CONSTANT_EFFORT_NOT_CONSUMED); gap, one-way, lift-off and friction supports (friction with an explicit normal or a normal derived from a linear restraint), beside objective connectors and on load/reference-state documents included, are solved in each case by the active-set loop from their authored initial states and publish their states, final displacements and reactions; K-D5 confirmation is attempted for an eligible non-gap state, and the case's published numerical standing reflects its outcome; a case with a gap support is published with the unqualified recovery basis (NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED) and no confirmation, and a mechanics combination over a model with a nonlinear support is withheld (NONLINEAR_COMBINATION_REQUIRES_SOLVE) unless it is one load case at factor exactly 1 plus at least one combination whose fixed-load count is exactly 0, formed from rows as a solved state plus derived differences or bounds, not an equilibrium state. Pressure regions meeting at a node where every terminal transfers to the wall form a junction, whose caps sum to the fitting's pressure load. Section bases: stiffness and pipe metal mass use the nominal wall; contents mass and pressure end-cap areas use the reduced bore; every stress row is published on the nominal section and on the reduced section (wall minus mill tolerance and corrosion allowance) and names its basis, and each basis has its own maximum and headline; no governing basis is chosen. Each basis's Lamé stresses are those of its own annulus, while the axial membrane stress divides the one wall force by that basis's area. Every other component or support family is refused by name (EXACT_PRESSURE_FAMILY_NOT_ADMITTED) until a later contract revision admits it."
-    };
-    let source = if selected {
-        "Every member section declares its corrosion allowance and the contract declares its shear model. This pressure-source-1 envelope carries a selected retained-source response. The source family is straight members, linear restraints or springs, nodal force and moment loads and explicitly empty pressure regions; an authored load/reference-state group includes resolved eigenloads and prescribed motions. Other source families are declined by name. Other cases keep their ordinary recovery and standing. No code compliance or professional acceptance is produced, and actual numerical admission remains separate."
+        "3.0.0/exact_pressure_v3 under pressure-3 semantics. Admitted families: small-displacement homogeneous-isotropic straight circular pipe members ("
+    });
+    identity.push_str(if newly_admitted.is_some() {
+        "straight members use the selected shear model, realized bends use Euler-Bernoulli. For an isotropic material given by E and G, nu = E/(2G) - 1"
     } else {
-        "Every member section declares its corrosion allowance and the contract declares its shear model. This envelope publishes ordinary structural recovery. Retained-source recovery is available only for straight members, linear restraints or springs, nodal force and moment loads and explicitly empty pressure regions; an authored load/reference-state group includes resolved eigenloads and prescribed motions. Other source families are declined by name. No code compliance or professional acceptance is produced, and actual numerical admission remains separate."
+        "shear deformation as the contract declares: euler_bernoulli, or timoshenko_annulus_energy_v1 with the energy-matched annular shear factor, whose nodal rotations are section rotations; G is derived from E/nu"
+    });
+    identity.push_str(") and linear restraints or springs; ");
+    identity.push_str(if selected {
+        "an expansion joint authored as an objective connector is admitted only as the connector limitation states."
+    } else {
+        "realized curved bends are Euler-Bernoulli under either shear model and, with expansion joints authored as objective connectors, are admitted only as the bend and connector limitations state; valve, flange, rigid and specialty components are admitted as their mapped straight member with the user's DEC-045 stiffness scale, an equivalent pipe of the mapped section whose stress rows are those of that reference section (marked component_body), not a body stress, and reducers when their mapped member lies outside every pressure region or forms a pressure step, the only member of its own region between single straight members of other regions with transfers_to_wall at both ends, either concentric and collinear or eccentric or slanted with W-15c's run evidence and any read offset accepted, whose junction caps at the actual nodes along each member's own axis carry the step's pressure force and moment (EXACT_PRESSURE_REDUCER_IN_REGION otherwise); a branch connection (tee) is a record at its node, whose members meet as a rigid joint with no branch flexibility; a tee consumed as mechanics_geometry_only gives its user-entered header and branch SIFs as intensified rows at the ends of its named straight members on each section basis, not a code stress, and a realized arc it names carries none; a constant-effort support (DEC-049) declaring exactly one translational DOF and a finite positive constant load is consumed: it has zero stiffness and applies that load as a constant nodal force along the DOF's positive global axis in every solved case, and a mechanics combination over a model with one is withheld (CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE) when a factor is not finite or the exact factor sum is not within 64 epsilon of 1; a record that is not consumed applies nothing and warns (SUPPORT_CONSTANT_EFFORT_NOT_CONSUMED); gap, one-way, lift-off and friction supports (friction with an explicit normal or a normal derived from a linear restraint), beside objective connectors and on load/reference-state documents included, are solved in each case by the active-set loop from their authored initial states and publish their states, final displacements and reactions; K-D5 confirmation is attempted for an eligible non-gap state, and the case's published numerical standing reflects its outcome; a case with a gap support is published with the unqualified recovery basis (NUMERICAL_INTEGRITY_RECOVERY_BASIS_UNQUALIFIED) and no confirmation, and a mechanics combination over a model with a nonlinear support is withheld (NONLINEAR_COMBINATION_REQUIRES_SOLVE) unless it is one load case at factor exactly 1 plus at least one combination whose fixed-load count is exactly 0, formed from rows as a solved state plus derived differences or bounds, not an equilibrium state. Pressure regions meeting at a node where every terminal transfers to the wall form a junction, whose caps sum to the fitting's pressure load."
+    });
+    identity.push_str(" Section bases: ");
+    if newly_admitted.is_some_and(|model| model.pipe_segments.iter().any(|p| p.section.corrosion_allowance.is_none())) {
+        identity.push_str("SWBPIPE uses nominal wall for stiffness, shear area and metal mass. Contents use the bore after the entered deductions. Without a corrosion allowance, corrosion-dependent results are unavailable. Earlier sections without a mechanical wall designation or allowance use the mill-deducted wall. Their additional mill-only stresses are labelled separately.");
+    } else {
+        identity.push_str("stiffness and pipe metal mass use the nominal wall; contents mass and pressure end-cap areas use the reduced bore; every stress row is published on the nominal section and on the reduced section (wall minus mill tolerance and corrosion allowance) and names its basis, and each basis has its own maximum and headline; no governing basis is chosen. Each basis's Lamé stresses are those of its own annulus, while the axial membrane stress divides the one wall force by that basis's area.");
+        if selected {
+            identity.push_str(" The selected retained-source response uses the contract's shear model and publishes its stress rows on both section bases.");
+        }
+    }
+    identity.push_str(if newly_admitted.is_some() {
+        " Geometry-only bends use the straight chord. Annotation-only joints add no joint mechanics. Other component markers add no element."
+    } else {
+        " Every other component or support family is refused by name (EXACT_PRESSURE_FAMILY_NOT_ADMITTED) until a later contract revision admits it."
+    });
+    let mut source = String::from(match newly_admitted {
+        Some(model) if super::pressure_runtime::selects_timoshenko(model) => "Straight members use timoshenko_annulus_energy_v1. ",
+        Some(_) => "Straight members use euler_bernoulli. ",
+        None => "Every member section declares its corrosion allowance and the contract declares its shear model. ",
+    });
+    source.push_str(if selected {
+        "This pressure-source-1 envelope carries a selected retained-source response. The source family is straight members, linear restraints or springs, nodal force and moment loads and explicitly empty pressure regions; an authored load/reference-state group includes resolved eigenloads and prescribed motions. Other source families are declined by name. Other cases keep their ordinary recovery and standing. No code compliance or professional acceptance is produced, and actual numerical admission remains separate."
+    } else {
+        "This envelope publishes ordinary structural recovery. Retained-source recovery is available only for straight members, linear restraints or springs, nodal force and moment loads and explicitly empty pressure regions; an authored load/reference-state group includes resolved eigenloads and prescribed motions. Other source families are declined by name. No code compliance or professional acceptance is produced, and actual numerical admission remains separate."
+    });
+    if newly_admitted.is_some() {
+        source = source.replace("explicitly empty pressure regions", "no pressure regions");
+    }
+    let pressure = if newly_admitted.is_some() {
+        "Pressure is a signed internal differential with zero external pressure increment, uniform within each explicit equal-bore region with explicit closure-transfer paths. A negative differential is admitted, but external-pressure stability and collapse are not assessed."
+    } else {
+        "Pressure is a signed internal differential with zero external pressure increment, uniform within each explicit case-scoped collinear equal-bore region with explicit closure-transfer paths. A negative differential is admitted, but external-pressure stability and collapse are not assessed."
     };
     let mut limitations = vec![
-        identity.to_string(),
-        "Pressure is a signed internal differential with zero external pressure increment, uniform within each explicit case-scoped collinear equal-bore region with explicit closure-transfer paths. A negative differential is admitted, but external-pressure stability and collapse are not assessed.".to_string(),
+        identity,
+        pressure.to_string(),
         "Not modelled: steady-flow momentum and transient pressure loads; bend opening under pressure (Bourdon effect); pressure stiffening of flexibility factors and stress intensification; ovalization.".to_string(),
         // RT-L2 (DEL-04-07): immediately after the D-3 sentence, exactly one of
         // three fixed statements, the one that is true of the document.
@@ -172,7 +238,7 @@ pub(crate) fn pressure_v3_formulation_basis_with_source(
         "Structural line loads act as entered; contents density does not imply hydrostatic pressure head or a coupled static-fluid pressure/weight state.".to_string(),
         "Signed support actions are attributed only for admitted linear restraints, springs and nonlinear supports and, as its constant force, for a consumed constant-effort support; ambiguous coincident rigid attribution is refused.".to_string(),
         "The circular normal-stress maximum bounds the supplied binary64 polynomial coefficient enclosures; solution error is separate, and incomplete coverage withholds the headline.".to_string(),
-        source.to_string(),
+        source,
     ];
     if load_state {
         limitations.extend([
@@ -248,7 +314,6 @@ pub(crate) fn carries_pressure(case: &PreviewLoadCase) -> bool {
 pub(crate) enum ExactFamily {
     /// A bend or elbow realized as a curved macro element (`curved_bend_macro_element`).
     RealizedBend,
-    /// A bend or elbow analysed as its straight chord (D-2: never pressure-carrying).
     GeometryOnlyBend,
     Valve,
     Flange,
@@ -268,101 +333,6 @@ pub(crate) enum ExactFamily {
     ConstantEffortSupport,
     Combination,
     EquivalentStatic,
-}
-
-impl ExactFamily {
-    /// The family as named in diagnostics (the head of its v3 refusal,
-    /// [`ExactFamily::v3_refusal`]; pinned by this module's tests).
-    #[cfg(test)]
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            ExactFamily::RealizedBend => "realized curved bend (curved_bend_macro_element)",
-            ExactFamily::GeometryOnlyBend => "geometry-only bend (a straight chord with no flexibility)",
-            ExactFamily::Valve => "valve",
-            ExactFamily::Flange => "flange",
-            ExactFamily::Reducer => "reducer",
-            ExactFamily::Branch => "branch connection (tee)",
-            ExactFamily::RigidComponent => "rigid or specialty component",
-            ExactFamily::ObjectiveConnector => "objective connector",
-            ExactFamily::ExpansionJointAnnotation => {
-                "expansion joint (annotation only, not_solver_consumed)"
-            }
-            ExactFamily::ExpansionJointLegacy => "legacy expansion joint",
-            ExactFamily::OtherComponent => "component",
-            ExactFamily::NonlinearSupport => "nonlinear support",
-            ExactFamily::ConstantEffortSupport => "constant-effort support",
-            ExactFamily::Combination => "load combination",
-            ExactFamily::EquivalentStatic => "equivalent-static generation",
-        }
-    }
-
-    /// A family-specific clause appended to the v3 refusal, where one helps.
-    #[cfg(test)]
-    const fn note(self) -> &'static str {
-        match self {
-            ExactFamily::GeometryOnlyBend => {
-                "; geometry-only bends never carry pressure on the exact route (D-2) and remain on the pressure-free route"
-            }
-            ExactFamily::ExpansionJointAnnotation => {
-                "; annotation-only joints are analysed as pipe on the pressure-free route only"
-            }
-            _ => "",
-        }
-    }
-
-    /// The v3 refusal, `"{name} is not yet admitted under 3.0.0/exact_pressure_v3;
-    /// the exact route refuses it rather than analyse it as straight pipe{note}"`,
-    /// held whole as one static text per family: the seam composes no text at
-    /// run time (T3 O-10), and the tests pin each text to its name and note.
-    const fn v3_refusal(self) -> &'static str {
-        match self {
-            ExactFamily::RealizedBend => {
-                "realized curved bend (curved_bend_macro_element) is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::GeometryOnlyBend => {
-                "geometry-only bend (a straight chord with no flexibility) is not admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe; realize this bend (mechanics_interface.solver_consumption curved_bend_macro_element, with its bend radius and the user's flexibility factor k) to analyse it on the exact route; geometry-only bends never carry pressure on the exact route (D-2) and remain on the pressure-free route"
-            }
-            ExactFamily::Valve => {
-                "valve is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::Flange => {
-                "flange is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::Reducer => {
-                "reducer is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::Branch => {
-                "branch connection (tee) is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::RigidComponent => {
-                "rigid or specialty component is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::ObjectiveConnector => {
-                "objective connector is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::ExpansionJointAnnotation => {
-                "expansion joint (annotation only, not_solver_consumed) is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe; annotation-only joints are analysed as pipe on the pressure-free route only"
-            }
-            ExactFamily::ExpansionJointLegacy => {
-                "legacy expansion joint is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::OtherComponent => {
-                "component is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::NonlinearSupport => {
-                "nonlinear support is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::ConstantEffortSupport => {
-                "constant-effort support is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::Combination => {
-                "load combination is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-            ExactFamily::EquivalentStatic => {
-                "equivalent-static generation is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe"
-            }
-        }
-    }
 }
 
 /// The table's verdict for one family under one contract.
@@ -438,9 +408,13 @@ pub(crate) fn admission(contract: ExactContract, family: ExactFamily) -> Admissi
         // unqualified branch until R-3. S6 (R-4 §3.7) admits it on
         // load/reference-state documents and beside objective connectors.
         (ExactContract::PressureV3, ExactFamily::NonlinearSupport) => Admission::Admitted,
-        (ExactContract::PressureV3, _) => Admission::Refused {
+        (
+            ExactContract::PressureV3,
+            ExactFamily::GeometryOnlyBend | ExactFamily::ExpansionJointAnnotation | ExactFamily::OtherComponent,
+        ) => Admission::Admitted,
+        (ExactContract::PressureV3, ExactFamily::ExpansionJointLegacy) => Admission::Refused {
             code: FAMILY_NOT_ADMITTED,
-            message: family.v3_refusal(),
+            message: "legacy expansion joint is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe",
         },
     }
 }
@@ -711,41 +685,17 @@ mod tests {
     ];
 
     #[test]
-    fn only_the_connector_the_realized_bend_the_rigid_family_the_branch_constant_effort_nonlinear_equivalent_static_and_combinations_are_admitted_and_each_v3_refusal_names_its_family() {
+    fn all_families_except_legacy_expansion_joints_are_admitted() {
         for family in ALL {
-            match admission(ExactContract::PressureV3, family) {
+            let expected = if family == ExactFamily::ExpansionJointLegacy {
+                Admission::Refused {
+                    code: FAMILY_NOT_ADMITTED,
+                    message: "legacy expansion joint is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe",
+                }
+            } else {
                 Admission::Admitted
-                    if matches!(family, ExactFamily::ObjectiveConnector | ExactFamily::RealizedBend
-                        | ExactFamily::Valve | ExactFamily::Flange | ExactFamily::Reducer
-                        | ExactFamily::RigidComponent | ExactFamily::Branch
-                        | ExactFamily::ConstantEffortSupport | ExactFamily::NonlinearSupport
-                        | ExactFamily::EquivalentStatic | ExactFamily::Combination) => {}
-                // T4-U2 (D-2): a chord bend is never admitted; its text asks
-                // the user to realize the bend.
-                Admission::Refused { code, message } if family == ExactFamily::GeometryOnlyBend => {
-                    assert_eq!(code, FAMILY_NOT_ADMITTED);
-                    assert!(message.starts_with(family.name()), "{message}");
-                    assert!(message.contains("is not admitted under 3.0.0/exact_pressure_v3"));
-                    assert!(message.contains("realize this bend"));
-                    assert!(message.ends_with(family.note()), "{message}");
-                }
-                Admission::Refused { code, message } => {
-                    assert_eq!(code, FAMILY_NOT_ADMITTED);
-                    assert!(message.starts_with(family.name()), "{message}");
-                    assert!(message.contains("not yet admitted under 3.0.0/exact_pressure_v3"));
-                    // The static text is exactly the composed one (T4-U2a's
-                    // original `format!`), so the bytes are unchanged.
-                    assert_eq!(
-                        message,
-                        format!(
-                            "{} is not yet admitted under 3.0.0/exact_pressure_v3; the exact route refuses it rather than analyse it as straight pipe{}",
-                            family.name(),
-                            family.note()
-                        )
-                    );
-                }
-                Admission::Admitted => panic!("{family:?} admitted before its unit"),
-            }
+            };
+            assert_eq!(admission(ExactContract::PressureV3, family), expected, "{family:?}");
         }
     }
 

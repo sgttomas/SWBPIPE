@@ -159,6 +159,20 @@ def bind_s6(pkg, observations, tests):
     require(not pending, "missing S6", pending)
 
 
+def g5_axial_stress(output, pipe, location):
+    """The restrained thermal reference uses the full area. Only replay leaves it unlabelled."""
+    contract = output.env["producer"]["semantic_contract_id"]
+    if contract == "openpipestress.result_semantics/0.3.0/preview-physics-2":
+        basis = ""
+    else:
+        require(contract in (
+            "openpipestress.result_semantics/0.3.0/pressure-3",
+            "openpipestress.result_semantics/0.3.0/pressure-source-1",
+        ), "unexpected thermal stress contract", contract)
+        basis = "nominal_section"
+    return output.scalar(("element_local_axial_normal_stress", pipe, location, None, basis), "MPa")
+
+
 def bind_g5(pkg, observations, tests):
     sources = {r["id"]: r for r in reference(pkg)["mechanics"]["cases"]}
     names = {
@@ -195,6 +209,7 @@ def bind_g5(pkg, observations, tests):
                         "element_local_axial_normal_stress",
                         pipe,
                         loc,
+                        read=lambda o, pipe=pipe, loc=loc: g5_axial_stress(o, pipe, loc),
                     )
         constants = reference(pkg)["mechanics"]["inputs"]
         length = float(constants["length_m"])
@@ -205,7 +220,7 @@ def bind_g5(pkg, observations, tests):
                 "K",
                 key="derived/temperature-change",
                 read=lambda o, constants=constants, alpha=alpha: (
-                    -o.scalar(("element_local_axial_normal_stress", "AB", "midspan"), "MPa")
+                    -g5_axial_stress(o, "AB", "midspan")
                     / (float(constants["elastic_modulus_pa"]) * alpha)
                 ),
             )

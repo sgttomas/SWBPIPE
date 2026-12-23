@@ -12,6 +12,9 @@ use super::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+#[path = "../tests/common/reader_bytes.rs"]
+mod reader_bytes;
+
 const CASES: &str = include_str!("../../../reference/validation/references/t4_u4b/cases.json");
 const ORACLE: &str = include_str!("../../../reference/validation/references/t4_u4b/oracle.json");
 const PROVENANCE: &str = "invented T4-U4b arc stress reference input; not library, component or code-rule data";
@@ -472,23 +475,23 @@ fn u4b_corpus_models_are_current() {
     }
 }
 
-/// The two arc envelopes are their writers' current output (the
-/// `exact_pressure_connected` and `preview_physics_capture` examples, sparse,
-/// `--model` on [`CORPUS_MODELS`]); nothing else re-runs the producer on them.
+// Why: The preview facade in this pair of frozen models is only available in test builds.
 #[test]
 fn u4b_corpus_envelopes_are_current() {
-    let exact = LinearStaticPreviewRequest {
-        model: serde_json::from_str(include_str!("../tests/fixtures/u4b_l90_p_model.json")).unwrap(),
-        materials: Vec::new(),
-    };
-    let exact = serde_json::to_string_pretty(&run_linear_static_preview_with_mode(exact, PreviewSolverMode::SparseInteractive)).unwrap() + "\n";
-    assert!(exact == include_str!("../../../../fixtures/results/pressure_u4b_arc_sparse.json"),
-        "fixtures/results/pressure_u4b_arc_sparse.json: regenerate with `cargo run --example exact_pressure_connected -- sparse --model tests/fixtures/u4b_l90_p_model.json`");
-    let model: Value = serde_json::from_str(include_str!("../tests/fixtures/u4b_z_preview_rev_model.json")).unwrap();
-    let preview = run_linear_static_preview_value_with_mode(json!({"model": model, "materials": []}), PreviewSolverMode::SparseInteractive).unwrap();
-    let preview = serde_json::to_string_pretty(&preview).unwrap() + "\n";
-    assert!(preview == include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json"),
-        "fixtures/results/preview_physics_u4b_arc_sparse.json: regenerate with `cargo run --example preview_physics_capture -- sparse --model tests/fixtures/u4b_z_preview_rev_model.json`");
+    for (model, frozen) in [
+        (include_str!("../tests/fixtures/u4b_l90_p_model.json"),
+         include_str!("../../../../fixtures/results/pressure_u4b_arc_sparse.json")),
+        (include_str!("../tests/fixtures/u4b_z_preview_rev_model.json"),
+         include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json")),
+    ] {
+        let mode = PreviewSolverMode::SparseInteractive;
+        let request = json!({"model": serde_json::from_str::<Value>(model).unwrap(), "materials": []});
+        let typed = run_linear_static_preview_with_mode(serde_json::from_value(request.clone()).unwrap(), mode);
+        let captured = run_linear_static_preview_value_with_mode(request, mode).unwrap();
+        let current = serde_json::to_string_pretty(&captured).unwrap();
+        assert!(current == serde_json::to_string_pretty(&typed).unwrap(), "U4b entry mismatch");
+        reader_bytes::compare(frozen, &(current + "\n"));
+    }
 }
 
 #[test]
@@ -1047,10 +1050,7 @@ fn u4b_bend_modifier_warning_follows_the_sif_consumer() {
     }
 }
 
-/// DEL-03-03: every geometry-only bend on preview-physics-2 takes
-/// `BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD`, complete or not: it is solved as a
-/// straight chord and its k is not applied; the text states whether its scalar
-/// SIF is applied. On the exact route the marker is refused by name instead.
+// Why: A chord retains straight stiffness even when a scalar SIF changes its endpoint stresses.
 #[test]
 fn u4b_geometry_only_bend_is_disclosed_as_a_chord() {
     const CHORD: &str = "bend/elbow component is geometry only: it is solved as a straight chord, its flexibility factor k is not applied, and ";
@@ -1095,11 +1095,53 @@ fn u4b_geometry_only_bend_is_disclosed_as_a_chord() {
     // A realized bend takes neither.
     let (found, _) = chord(preview);
     assert!(found.is_empty());
-    // The exact route refuses the marker by name and adds neither warning.
-    let (found, out) = chord(marker(request("U4B-L90-P")));
-    assert_eq!(out.status.mechanics, "MODEL_INCOMPLETE");
-    assert!(out.diagnostics.iter().any(|d| d.code == "EXACT_PRESSURE_FAMILY_NOT_ADMITTED"));
-    assert!(found.is_empty(), "{found:?}");
+    let pressurized = marker(request("U4B-L90-P"));
+    let (found, out) = chord(pressurized.clone());
+    assert_eq!(out.status.mechanics, "MECHANICS_SOLVED", "{:?}", out.diagnostics);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].affected_refs, ["component:bend:pipe:BEND"]);
+    assert!(found[0].message.contains("modifiers.sif_user_value"));
+    assert!(found[0].message.contains("modifiers.flexibility_factor_user_value"));
+    assert!(out.results.iter().any(|row| row.entity_ref == "pipe:BEND" && row.value != 0.0));
+    assert!(out.results.iter().any(|r| r.kind == "pipe_lame_hoop_stress_v2" && r.value > 0.0));
+    let mut unit = pressurized.clone();
+    unit["model"]["components"][0]["modifiers"]["sif_user_value"]["value"] = json!(1.0);
+    let (_, baseline) = chord(unit);
+    assert_eq!(baseline.status.mechanics, "MECHANICS_SOLVED");
+    let mut linked = Vec::new();
+    for row in out.results.iter().filter(|r| r.kind == "component_equal_factor_intensified_bending_stress_v1") {
+        let original = baseline.results.iter().find(|r| r.id == row.id).unwrap();
+        assert!(row.value > 0.0);
+        assert_eq!(row.value.to_bits(), (2.0 * original.value).to_bits());
+        assert_eq!(row.entity_ref, "component:bend:pipe:BEND");
+        assert_eq!(row.source_result_refs.len(), 2);
+        let metadata = row.metadata.as_ref().unwrap();
+        let (_, basis) = metadata.basis.split_once("; section_basis=").unwrap();
+        let pipe = match metadata.location.as_str() {
+            "end_i" => "pipe:BEND",
+            "end_j" => "pipe:S1",
+            location => panic!("unexpected chord location {location}"),
+        };
+        for (id, axis) in row.source_result_refs.iter().zip(["y", "z"]) {
+            let stress = out.results.iter().find(|r| &r.id == id).unwrap();
+            assert_eq!(stress.basis_ref, row.basis_ref);
+            assert_eq!(stress.entity_ref, pipe);
+            assert_eq!(stress.kind, format!("element_local_bending_normal_stress_{axis}"));
+            let source = stress.metadata.as_ref().unwrap();
+            assert_eq!(source.location, metadata.location);
+            assert!(source.basis.ends_with(&format!("; section_basis={basis}")));
+        }
+        linked.push((pipe, basis));
+    }
+    linked.sort_unstable();
+    assert_eq!(linked, [("pipe:BEND", "nominal_section"), ("pipe:BEND", "reduced_section"),
+                        ("pipe:S1", "nominal_section"), ("pipe:S1", "reduced_section")]);
+    // Why: The legacy pressure export forbids derived primitive rows with source links.
+    let read = verdict(&out, "pressure", &pressurized["model"]);
+    assert_eq!(read, json!({"ok":false, "error":{
+        "code":"SOURCE_LOAD_REFERENCE_PHYSICS_EVIDENCE",
+        "detail":"SOURCE_LOAD_REFERENCE_PHYSICS_EVIDENCE: SOURCE_PHYSICS_DERIVED_ROWS_UNSUPPORTED"
+    }}));
 }
 
 /// end-i tension and compression with nonzero bending: σ± follow the

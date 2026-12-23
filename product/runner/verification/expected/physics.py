@@ -308,11 +308,45 @@ def inspect(item, envelope):
                     )
                     edges.append((r["id"], ref))
         require(edges and len(set(edges)) == len(edges), "derived case link loss")
+        marker, = (r for r in by_case["load_case", "SECOND"]
+                   if r["kind"] == "component_equal_factor_intensified_bending_stress_v1")
+        operands = [by_id[ref] for origin, ref in edges if origin == marker["id"]]
+        require(
+            marker["entity_ref"] == "component:marker" and marker["metadata"]["location"] == "end_i"
+            and sorted(r["kind"] for r in operands) ==
+            ["element_local_bending_normal_stress_y", "element_local_bending_normal_stress_z"]
+            and all(r["entity_ref"] == "pipe:beam" and r["metadata"]["location"] == "end_i" for r in operands),
+            "incomplete chord stress links",
+        )
     return by_case, sorted(edges)
 
 
 def row(key, kind, unit, value):
     return dict(id=key, kind=kind, unit=unit, value=value)
+
+
+def comparison_id(result, case, combo):
+    """Keep the original quantity key and retain the complete published row separately."""
+    name = result["id"]
+    metadata = result.get("metadata", {})
+    if combo:
+        tail = {
+            Y: "disp:node-tip:uy",
+            "displacement_magnitude": "disp:node-tip",
+            FORCE: "support-action:12:support:root:force_magnitude",
+        }[result["kind"]]
+        original = f"result:combination:{case}:{tail}"
+        fields = (case, result["kind"], result["unit"], result["entity_ref"], metadata.get("location", ""),
+                  metadata.get("component", ""), metadata.get("coordinate_system", ""), "")
+        exact = "result:combination:" + "".join(f"{len(s.encode())}:{s}" for s in fields)
+        require(name in (original, exact), f"unexpected combination identity {name}")
+        return original
+    if name.startswith("result:stress:"):
+        basis = metadata["basis"].partition("; section_basis=")[2]
+        require(basis in ("", "nominal_section") and bool(basis) == name.endswith(":nominal-section"),
+                f"wrong stress section {name}")
+        return name.removesuffix(":nominal-section")
+    return name
 
 
 def actual(reference, key, case, combo, specs, rows):
@@ -328,8 +362,9 @@ def actual(reference, key, case, combo, specs, rows):
         r = one(rows, spec)
         kind, unit, scale = SCALE[spec.unit]
         value = abs(r["value"]) if spec.magnitude else r["value"]
-        observations.append(dict(row(r["id"], kind, unit, value * scale), published=[published(r)]))
-        required.append(row(r["id"], kind, unit, spec.expected))
+        quantity = comparison_id(r, case, combo)
+        observations.append(dict(row(quantity, kind, unit, value * scale), published=[published(r)]))
+        required.append(row(quantity, kind, unit, spec.expected))
     if case == "S":
         end = one(rows, station(SHEAR, "N", 0.0, "end_j"))
         observations.append(
@@ -371,12 +406,14 @@ def trial(item, test, envelopes, mode, counters):
     later, links = inspections[-1]
     require(live.agreed([edges for _, edges in inspections]), "changed links")
     if links:
-        for attack in ["dangling", "cross", "missing"]:
+        for attack in ["dangling", "cross", "missing", "one bending stress missing"]:
             bad = deepcopy(new)
             entry = next(r for r in bad["results"] if r["id"] == links[0][0])
             if attack == "missing":
                 for r in bad["results"]:
                     r.pop("source_result_refs", None)
+            elif attack == "one bending stress missing":
+                entry["source_result_refs"].pop()
             elif attack == "dangling":
                 entry["source_result_refs"][0] = "result:missing"
             else:

@@ -59,6 +59,20 @@ fn request() -> Value {
     json!({"model": model, "materials": []})
 }
 
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn t23_the_exact_route_refuses_the_nonphysical_material() {
+    for mode in [PreviewSolverMode::SparseInteractive, PreviewSolverMode::DenseScrutiny] {
+        let envelope = run_linear_static_preview_value_with_mode(request(), mode).unwrap();
+        assert_eq!(envelope.status.mechanics, "MODEL_INCOMPLETE");
+        assert!(envelope.results.is_empty());
+        assert!(envelope.source_block_recovery.is_none());
+        assert!(envelope.diagnostics.iter().any(|d| d.code == "EXACT_PRESSURE_MATERIAL_INVALID"
+            && d.severity == "blocking" && d.affected_refs == ["material"]));
+    }
+}
+
+#[cfg(swbpipe_replay)]
 #[test]
 fn t23_the_preview_route_publishes_no_source_block_receipt() {
     for mode in [

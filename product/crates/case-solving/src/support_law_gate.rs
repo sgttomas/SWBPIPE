@@ -88,6 +88,7 @@ pub(crate) struct Formed<'a> {
     /// The pressure-free route's side record (its support vectors), from which its
     /// renderer forms the support rows it publishes; `None` on the exact route,
     /// whose support rows are among `results`.
+    #[cfg(any(test, swbpipe_replay))]
     pub preview: Option<&'a preview_physics::CaseRecord>,
     /// The reaction vector the case's rows were published from.
     pub reactions: &'a [f64],
@@ -313,10 +314,17 @@ pub(crate) fn gate(formed: &Formed<'_>) -> Option<Diagnostic> {
     // On the pressure-free route, the support rows its renderer publishes, formed
     // by the renderer's own formation: the gate reads the published magnitudes and
     // which supports' forces are published, and forms neither again.
+    #[cfg(any(test, swbpipe_replay))]
     let rendered = formed.preview.map(|record| preview_physics::published_support_rows(formed.model, formed.built, formed.restrained_dofs, formed.load_case, record));
+    #[cfg(any(test, swbpipe_replay))]
     let withheld: HashSet<String> = rendered.iter().flat_map(|r| r.withheld.iter().map(|(id, _)| id.clone())).collect();
+    #[cfg(any(test, swbpipe_replay))]
     let removed: HashSet<String> = rendered.as_ref().map(|r| r.withheld_nonlinear.clone()).unwrap_or_default();
+    #[cfg(not(any(test, swbpipe_replay)))]
+    let (withheld, removed, published_support_rows): (HashSet<String>, HashSet<String>, Vec<&ResultItem>) =
+        (HashSet::new(), HashSet::new(), Vec::new());
     let is_withheld_row = |row: &ResultItem| row.kind == REACTION && removed.contains(&row.entity_ref);
+    #[cfg(any(test, swbpipe_replay))]
     let published_support_rows: Vec<&ResultItem> = rendered.iter().flat_map(|r| r.rows.values().flatten()).collect();
     let placed: Vec<Placed<'_>> = formed
         .built

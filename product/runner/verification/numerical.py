@@ -13,6 +13,7 @@ from product.checks import changeset, result_selection, structure
 from product.reference.archive import encode, identity
 from tools.software_workflow import numerical_outputs
 from . import extraction, numbers, prepare, record_move, recovery, replay, result_reader, straight, worker
+from . import engineering
 from .expected import annular, generate, live, supplemental
 from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
@@ -241,6 +242,8 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         recorded = comparison
     require(recorded and recorded["cases"] > 0, "no recorded comparison")
     counts = assess(before, after, census, transfer=transfer)
+    if any((tool.root / engineering.REFERENCE).is_dir() for tool in tools):
+        counts["engineering"] = engineering.verify(tools, folder)
     if transfer:
         check_publications(before, after)
         counts["raw_refusals"] = replay.raw_refusals(builds)
@@ -300,6 +303,9 @@ def main():
                   f"**Still unmet** — {result['unchanged_misses']} identical numerical misses, "
                   f"{result['unavailable']:,} quantities unavailable on {result['unformed_inputs']} inputs. "
                   "This checks the change only.", file=out)
+            if "engineering" in result:
+                print(f"Additional reference checks found {result['engineering']['unmet']} unmet measurements "
+                      "across both solver modes. The full comparison identifies each original reading.", file=out)
             witnesses = extra["witnesses"]
             for source, reads in result.get("result_reader", {}).items():
                 out.write(f"\nResult reader ({source}) served {reads['rows']:,} rows in pages "

@@ -115,12 +115,29 @@ fn both_modes_bind_the_case_and_reverse_only_the_affected_components() {
 #[test]
 fn a_missing_pressure_choice_is_not_an_empty_region_list() {
     let mut data = loaded(1000.);
+    let answered = Model::from_records(data.clone()).unwrap();
     get(&mut data, "case").fields.remove("pressure_regions");
-    let model = Model::from_records(data).unwrap();
+    let unanswered = Model::from_records(data).unwrap();
+    let answered = Model::open(answered.stored()).unwrap();
+    let unanswered = Model::open(unanswered.stored()).unwrap();
+    assert_eq!(answered.records().project, unanswered.records().project);
+    assert_ne!(answered.state_id(), unanswered.state_id());
+    let explicit = answered.straight_static_input().unwrap();
+    let omitted = unanswered.straight_static_input().unwrap();
     assert_eq!(
-        solve_straight_model(&model, PreviewSolverMode::SparseInteractive).unwrap_err(),
-        "case[case].pressure_regions is missing"
+        explicit["model"]["load_cases"][0]["pressure_regions"],
+        json!([])
     );
+    assert!(omitted["model"]["load_cases"][0]
+        .get("pressure_regions")
+        .is_none());
+    #[cfg(not(swbpipe_replay))]
+    for mode in [
+        PreviewSolverMode::SparseInteractive,
+        PreviewSolverMode::DenseScrutiny,
+    ] {
+        assert_eq!(solve(&answered, mode), solve(&unanswered, mode));
+    }
 }
 
 #[test]

@@ -1,10 +1,6 @@
-//! T4-U2a through the headless runner: a v3 (`3.0.0/exact_pressure_v3`)
-//! document with a family the seam does not admit (a tee, since W-15 admits
-//! the valve; a geometry-only bend, D-2) is blocked by name with no export, in
-//! both solver modes; a
-//! straight v3 document, and since T4-U2 phase 1 one whose region member is a
-//! realized bend, solves under `pressure-2`; since T4-U2 phase 2 both produce
-//! a pressure-2 export document that the exporter's own check admits.
+//! T4-U2a through the headless runner. Straight members, realized bends,
+//! chords and metadata-only components solve and export in both modes.
+//! The exporter's own accounting check must admit the document.
 //! The input is PP's committed invented X0 fixture (B7b: already the current
 //! 0.9.0 exact document) with the current contract stated explicitly.
 use open_pipe_stress_headless_runner::{
@@ -108,14 +104,13 @@ fn a_v3_document_with_a_realized_bend_solves_and_exports_under_pressure_1() {
 }
 
 #[test]
-fn families_not_yet_admitted_are_blocked_by_name_without_export_in_both_modes() {
-    // RT-A3 admits the tee, the earlier sample; `other` stays refused.
+fn markers_solve_and_export_in_both_modes() {
     let mut other = v3();
     other["model"]["components"] = json!([{"id":"component:other","kind":"other",
         "node":"node:fixture-tip","provenance":"invented_u2a_control"}]);
-    for (name, payload, id, family) in [
-        ("other", other, "component:other", "component"),
-        ("geometry-only bend", bend("mechanics_geometry_only"), "component:bend", "geometry-only bend"),
+    for (name, payload) in [
+        ("other", other),
+        ("geometry-only bend", bend("mechanics_geometry_only")),
     ] {
         for mode in MODES {
             let output = run_preview_model_value_with_mode(
@@ -125,25 +120,12 @@ fn families_not_yet_admitted_are_blocked_by_name_without_export_in_both_modes() 
             )
             .unwrap();
             let raw = serde_json::to_value(output.mechanics_envelope.as_ref().unwrap()).unwrap();
-            assert_eq!(raw["status"]["mechanics"], "MODEL_INCOMPLETE", "{name} {mode:?}");
-            assert_eq!(raw["results"], json!([]), "{name} {mode:?}");
+            assert_eq!(raw["status"]["mechanics"], "MECHANICS_SOLVED", "{name} {mode:?}: {}", raw["diagnostics"]);
+            assert!(raw["results"].as_array().unwrap().iter().any(|row| row["entity_ref"] == "pipe:fixture-span"
+                && row["kind"] == "pipe_wall_axial_force_v2"));
             assert_eq!(raw["producer"]["semantic_contract_id"], PRESSURE_ID, "{name} {mode:?}");
-            assert!(
-                raw["diagnostics"].as_array().unwrap().iter().any(|d| d["code"]
-                    == "EXACT_PRESSURE_FAMILY_NOT_ADMITTED"
-                    && d["affected_refs"] == json!([id])
-                    && d["severity"] == "blocking"
-                    && d["message"].as_str().unwrap().starts_with(family)),
-                "{name} {mode:?}: {:#?}",
-                raw["diagnostics"]
-            );
-            assert!(output.result_envelope_document.is_none(), "{name} {mode:?}");
-            assert!(output.qualified_preview_evidence.is_none(), "{name} {mode:?}");
-            assert_eq!(
-                output.canonical_export_unavailability.as_deref(),
-                Some("SOURCE_NOT_SOLVED"),
-                "{name} {mode:?}"
-            );
+            assert!(!raw["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "EXACT_PRESSURE_FAMILY_NOT_ADMITTED"));
+            assert_pressure_1_document(&output, &raw, &format!("{name} {mode:?}"));
         }
     }
 }

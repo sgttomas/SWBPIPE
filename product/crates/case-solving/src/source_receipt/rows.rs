@@ -17,7 +17,7 @@ fn qualify(input: &source_recovery::Input<'_>, mut row: ResultItem) -> ResultIte
             .first()
             .is_some_and(|c| c.id != input.load_case.id)
     {
-        row.id = qualified_load_case_result_id(&input.load_case.id, &row.id);
+        row.id = case_result_id(input.model, &input.load_case.id, &row.id);
     }
     row.basis_ref = Some(ResultBasisRef {
         ref_type: "load_case".into(),
@@ -433,23 +433,12 @@ pub(super) fn derived_for(
     // stress-summary recipes went with its preview case rows; a composite's
     // supports and members take its own recipes.
     for m in selected.members() {
-        let section = input
-            .built
-            .sections
-            .get(&m.member_id)
-            .ok_or_else(|| bad("derived section source"))?;
-        // D-5 and O4 (DEL-04-08 Design `o4-source-extension.md` §3.2): the
-        // source-derived stress rows are published per basis, each from the
-        // same section actions on its own section: the nominal (built)
-        // section and the reduced section. Where the two are bit-equal the
-        // reduced row is the nominal row bit for bit.
         let bases = input
             .built
             .exact_sections
             .get(&m.member_id)
             .copied()
             .ok_or_else(|| bad("derived section bases"))?;
-        let reduced = exact_basis_section(bases, pressure_exact::SectionBasis::Reduced);
         for (s, location) in [
             (0, "end_i"),
             (1, "quarter_1"),
@@ -458,16 +447,9 @@ pub(super) fn derived_for(
             (4, "end_j"),
         ] {
             let actions: [f64; 6] = m.sections[s];
-            let mut components = Vec::with_capacity(2);
-            for basis_section in [section, &reduced] {
-                components.push(checked_station_stress(&actions, basis_section)?);
-            }
             let mut generated = Vec::new();
-            push_basis_twins(&mut generated, true, bad("derived stress twin rows"), |rows, basis| {
-                let c = match basis {
-                    pressure_exact::SectionBasis::Nominal => components[0],
-                    pressure_exact::SectionBasis::Reduced => components[1],
-                };
+            push_basis_twins(&mut generated, true, bases.secondary(), bad("derived stress twin rows"), |rows, basis| {
+                let c = checked_station_stress(&actions, &exact_basis_section(bases, basis))?;
                 if s == 0 || s == 4 {
                     append_endpoint_stress_results(
                         rows,
@@ -664,7 +646,7 @@ pub(super) const NOT_QUALIFIED: &str = "derived_not_qualified";
 fn not_qualified_inputs<'a>(rows: &'a [ResultItem], row: &ResultItem) -> Result<(&'static str, Vec<&'a ResultItem>), ReceiptError> {
     let m = row.metadata.as_ref().ok_or_else(|| bad("derived_not_qualified metadata"))?;
     let suffix = pressure_exact::SectionBasis::BOTH
-        .into_iter()
+        .into_iter().chain([pressure_exact::SectionBasis::Mill])
         .map(|b| b.basis_suffix())
         .find(|s| m.basis.ends_with(s))
         .ok_or_else(|| bad("derived_not_qualified section basis"))?;

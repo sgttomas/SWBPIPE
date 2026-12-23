@@ -178,9 +178,7 @@ impl Rendered {
     }
 }
 
-pub(crate) fn identity(parts: &[&str]) -> String {
-    exact_source_identity(parts)
-}
+use crate::component_associations::*;
 
 fn final_id(case_index: usize, case_id: &str, row: &ResultItem) -> String {
     if case_index == 0 || crate::skew::case_named_id(&row.kind) {
@@ -365,68 +363,6 @@ fn extrema_evidence(pipe_id: &str, result_id: &str, m: &CertifiedStressMaximum, 
         "certified_gap_pa":m.certified_gap,"subdivisions":m.subdivisions,
         "approximation":"piecewise_quadratic_straight_section_statics","coefficient_basis":"j_side_section_equilibrium_binary64_enclosures",
         "enclosure_scope":"supplied_binary64_polynomial_coefficient_enclosures; solution error is separate"})
-}
-
-/// One intensified-measure association of a component with a pipe end
-/// (RT-A3: also the exact route's branch rows, `u4b_rows::append_branch_intensified`).
-pub(crate) struct Association<'a> {
-    pub(crate) component: &'a PreviewComponent,
-    pub(crate) role: &'static str,
-    pub(crate) side_label: &'static str,
-    pub(crate) sif: f64,
-    pub(crate) source_reference: &'a str,
-}
-
-pub(crate) fn user_sif(value: Option<&Quantity>) -> Option<f64> {
-    value.map(|q| q.value).filter(|v| positive_finite(*v))
-}
-
-pub(crate) fn solver_consumption(component: &PreviewComponent) -> &str {
-    component
-        .mechanics_interface
-        .as_ref()
-        .and_then(|interface| interface.solver_consumption.as_deref())
-        .unwrap_or("mechanics_geometry_only")
-}
-
-fn source_reference(component: &PreviewComponent) -> &str {
-    component
-        .modifiers
-        .as_ref()
-        .and_then(|m| m.source_reference.as_deref())
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("source_reference_missing")
-}
-
-/// The associations of a straight pipe end at `node`, per S1 §4.
-pub(crate) fn associations<'a>(model: &'a PreviewModel, node: &str, pipe_id: &str) -> Vec<Association<'a>> {
-    let mut found = Vec::new();
-    for component in model.components.iter().filter(|c| c.node == node) {
-        if is_curved_bend_macro_component(component)
-            || solver_consumption(component) != "mechanics_geometry_only"
-        {
-            continue;
-        }
-        let modifiers = component.modifiers.as_ref();
-        if is_bend_component(component) {
-            if let Some(sif) = user_sif(modifiers.and_then(|m| m.sif_user_value.as_ref())) {
-                found.push(Association { component, role: "bend", side_label: "bend", sif, source_reference: source_reference(component) });
-            }
-        } else if is_branch_component(component) {
-            let geometry = component.geometry.as_ref();
-            let (role, side_label, value) = if geometry.and_then(|g| g.branch_header_pipe_ref.as_deref()) == Some(pipe_id) {
-                ("branch_header", "branch header", modifiers.and_then(|m| m.branch_header_sif_user_value.as_ref()))
-            } else if geometry.and_then(|g| g.branch_branch_pipe_ref.as_deref()) == Some(pipe_id) {
-                ("branch_branch", "branch branch", modifiers.and_then(|m| m.branch_branch_sif_user_value.as_ref()))
-            } else {
-                continue;
-            };
-            if let Some(sif) = user_sif(value) {
-                found.push(Association { component, role, side_label, sif, source_reference: source_reference(component) });
-            }
-        }
-    }
-    found
 }
 
 /// Model-level intensification diagnostics (once per model, not per case).
@@ -853,42 +789,8 @@ fn endpoint_bending_refs(pipe_id: &str, location: &str) -> Vec<String> {
     ]
 }
 
-/// §5.1's codes on this route, whose fixed-load source is a consuming
-/// constant-effort support.
-pub(crate) const CONSTANT_EFFORT_REQUIRES_SOLVE: &str = "CONSTANT_EFFORT_COMBINATION_REQUIRES_SOLVE";
-pub(crate) const CONSTANT_EFFORT_UNSIGNED_OPERAND: &str = "CONSTANT_EFFORT_UNSIGNED_COMBINATION_OPERAND";
-pub(crate) const CONSTANT_EFFORT_OPERAND_MIXED: &str = "CONSTANT_EFFORT_COMBINATION_OPERAND_MIXED";
-/// §4: an operand combination withheld whole by a gate withholds its dependants.
-pub(crate) const OPERAND_WITHHELD: &str = "LOAD_COMBINATION_OPERAND_WITHHELD";
-/// §5.1: a combination whose own κ needs more than 4,096 significand bits.
-pub(crate) const FIXED_LOAD_COUNT_UNREPRESENTABLE: &str = "COMBINATION_FIXED_LOAD_COUNT_UNREPRESENTABLE";
+use crate::combination_messages::*;
 
-/// §5.1: the info naming a combination whose own κ is unrepresentable (both routes).
-pub(crate) fn fixed_load_count_message(id: &str) -> String {
-    format!("combination {id}: its fixed-load count (the number of times it carries each fixed load) needs more than 4,096 significand bits exactly, so it is undefined; a gated use never treats an undefined count as passing")
-}
-
-/// §4: the withheld operand combinations of one combination, each with its own
-/// code, in operand order (each once).
-pub(crate) fn withheld_operands<'t>(targets: &[combination_plan::Target<'t>], withheld: &HashMap<String, &'static str>) -> Vec<(&'t str, &'static str)> {
-    let mut out: Vec<(&str, &'static str)> = Vec::new();
-    for target in targets {
-        if let combination_plan::Target::Combination(id) = target {
-            if let Some(code) = withheld.get(*id) {
-                if !out.iter().any(|(named, _)| named == id) {
-                    out.push((id, code));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// The message of [`OPERAND_WITHHELD`] (both routes).
-pub(crate) fn operand_withheld_message(operands: &[(&str, &str)]) -> String {
-    let named = operands.iter().map(|(id, code)| format!("{id} ({code})")).collect::<Vec<_>>().join(", ");
-    format!("Combination withheld: its operand combination(s) {named} are withheld, so it is withheld whole.")
-}
 
 /// The gates (absolute-sum-srss §5), in precedence order: a withheld operand
 /// combination; a declared operating comparison's G-1 and G-2 (operating-case §1.2,

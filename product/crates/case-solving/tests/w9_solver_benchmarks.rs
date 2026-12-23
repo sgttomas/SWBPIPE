@@ -385,6 +385,7 @@ fn thermal_inputs(reference: &Value) -> (f64, f64) {
 }
 
 // ------------------------------------------------------------------ W9-A
+#[cfg(swbpipe_replay)]
 #[test]
 fn w9_a_l_frame_thermal_preview_route() {
     run_case("W9-A-LFRAME-THERMAL", Route::Preview, |r| request(r, Route::Preview, None, vec![], Some(thermal_inputs(r)), None));
@@ -406,6 +407,7 @@ fn self_weight_case(route: Route) {
     run_case(id, route, |_| wire.clone());
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w9_b_simple_beam_self_weight_preview_route() {
     self_weight_case(Route::Preview);
@@ -425,6 +427,7 @@ fn settlement_case(route: Route) {
     });
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn w9_c_l_frame_anchor_settlement_preview_route() {
     settlement_case(Route::Preview);

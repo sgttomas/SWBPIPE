@@ -38,6 +38,17 @@
       "argv": [
         "python3", "-B", "-m", "unittest",
         "product.runner.verification.test_replay",
+        "product.runner.verification.test_route_replay",
+        "product.runner.verification.test_route_history",
+        "product.runner.verification.test_route_inventory",
+        "product.runner.verification.test_one_route",
+        "product.runner.verification.engineering.test_engineering",
+        "product.runner.verification.expected.test_plane_factors",
+        "product.runner.verification.expected.test_route_components",
+        "product.runner.verification.expected.test_route_loads",
+        "product.runner.verification.expected.test_dry_sections",
+        "product.runner.verification.expected.test_source_dry",
+        "product.runner.verification.expected.fittings.test_special",
         "product.runner.verification.test_observers",
         "product.runner.verification.test_extraction",
         "product.runner.verification.test_numbers",
@@ -66,7 +77,17 @@
         "product/checks/result_selection.py",
         "product/checks/structure.py",
         "product/crates/model-records/**",
+        "execution/_Decomposition/ReferenceClassification.csv",
         "execution/PRODUCT_STRUCTURE.md"
+      ]
+    },
+    {
+      "id": "solver-replay.tests",
+      "argv": ["python3", "-B", "-m", "product.runner.verification.replay_tests"],
+      "inputs": [
+        "product/runner/**", "product/crates/**", "product/checks/**",
+        "product/reference/**", "product/Cargo.toml", "product/Cargo.lock",
+        "fixtures/**", "schemas/**"
       ]
     }
   ]

@@ -266,4 +266,7 @@ needs:
     condition: >-
       Independent cases distinguish differently set same-kind springs, one
       friction override, switched-off friction and loss of contact for
-      AC-003, including the normal response.
+      AC-003, including the normal response. In the springs package, compare
+      the full reaction at the locked support as well as the motion. A
+      retained spring load and a compensating restraint can give the same
+      pipe motion while assigning the wrong force to the lock.

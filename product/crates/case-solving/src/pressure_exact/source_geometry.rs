@@ -160,6 +160,7 @@ impl SourceAnnulus {
 pub(crate) enum SectionBasis {
     /// The nominal wall t.
     Nominal,
+    Mill,
     /// The reduced wall t_r = (t − c_m) − c_a.
     Reduced,
 }
@@ -174,6 +175,7 @@ impl SectionBasis {
         match self {
             SectionBasis::Nominal => "nominal_section",
             SectionBasis::Reduced => "reduced_section",
+            SectionBasis::Mill => "mill_section",
         }
     }
     /// The final segment of a hyphen-style id.
@@ -181,6 +183,7 @@ impl SectionBasis {
         match self {
             SectionBasis::Nominal => "nominal-section",
             SectionBasis::Reduced => "reduced-section",
+            SectionBasis::Mill => "mill-section",
         }
     }
     /// The `; section_basis=…` suffix of a stress row's recovery token.
@@ -188,6 +191,7 @@ impl SectionBasis {
         match self {
             SectionBasis::Nominal => "; section_basis=nominal_section",
             SectionBasis::Reduced => "; section_basis=reduced_section",
+            SectionBasis::Mill => "; section_basis=mill_section",
         }
     }
 }
@@ -219,9 +223,10 @@ pub(crate) struct WallForces {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ExactSectionBases {
     nominal: SourceAnnulus,
-    reduced: SourceAnnulus,
+    reduced: Option<SourceAnnulus>,
+    mill: Option<SourceAnnulus>,
     mill_tolerance_m: f64,
-    corrosion_allowance_m: f64,
+    corrosion_allowance_m: Option<f64>,
     /// T4-U8 (Design §3.1): (kappa_E, A_s) of a timoshenko_annulus_energy_v1
     /// straight member, formed from the nominal annulus; `None` for an
     /// Euler-Bernoulli member and every realized arc.
@@ -246,9 +251,10 @@ impl ExactSectionBases {
         let reduced_wall = Self::reduced_wall(nominal_wall_m, mill_tolerance_m, corrosion_allowance_m);
         Ok(Self {
             nominal: SourceAnnulus::from_od_wall(od_m, nominal_wall_m)?,
-            reduced: SourceAnnulus::from_od_wall(od_m, reduced_wall)?,
+            mill: None,
+            reduced: Some(SourceAnnulus::from_od_wall(od_m, reduced_wall)?),
             mill_tolerance_m,
-            corrosion_allowance_m,
+            corrosion_allowance_m: Some(corrosion_allowance_m),
             timoshenko: None,
         })
     }
@@ -268,12 +274,13 @@ impl ExactSectionBases {
         self.nominal
     }
     pub(crate) fn reduced(self) -> SourceAnnulus {
-        self.reduced
+        self.reduced.expect("pressure and reduced-section recovery require an authored allowance")
     }
     pub(crate) fn basis(self, basis: SectionBasis) -> SourceAnnulus {
         match basis {
             SectionBasis::Nominal => self.nominal,
-            SectionBasis::Reduced => self.reduced,
+            SectionBasis::Reduced => self.reduced(),
+            SectionBasis::Mill => self.mill.expect("available mill section"),
         }
     }
     pub(crate) fn outside_diameter_m(self) -> f64 {
@@ -285,31 +292,54 @@ impl ExactSectionBases {
     pub(crate) fn mill_tolerance_m(self) -> f64 {
         self.mill_tolerance_m
     }
-    pub(crate) fn corrosion_allowance_m(self) -> f64 {
+    pub(crate) fn without_allowance(od: f64, wall: f64, mill_tolerance_m: f64, nominal_metal: bool) -> Result<Self, ExactPressureError> {
+        let nominal = SourceAnnulus::from_od_wall(od, wall)?;
+        let mill = (!nominal_metal && mill_tolerance_m > 0.0)
+            .then(|| SourceAnnulus::from_od_wall(od, wall - mill_tolerance_m)).transpose()?;
+        Ok(Self { nominal, mill, reduced: None, mill_tolerance_m, corrosion_allowance_m: None, timoshenko: None })
+    }
+
+    pub(crate) fn stiffness(self) -> SourceAnnulus {
+        self.mill.unwrap_or(self.nominal)
+    }
+
+    pub(crate) fn secondary(self) -> Option<SectionBasis> {
+        if self.mill.is_some() {
+            Some(SectionBasis::Mill)
+        } else {
+            self.reduced.map(|_| SectionBasis::Reduced)
+        }
+    }
+
+    pub(crate) fn available(self) -> impl Iterator<Item = SectionBasis> {
+        std::iter::once(SectionBasis::Nominal).chain(self.secondary())
+    }
+
+    pub(crate) fn corrosion_allowance_m(self) -> Option<f64> {
         self.corrosion_allowance_m
     }
     /// The wall whose bore is the pressure bore (t_r): the `wall_thickness`
     /// operand of every pressure-area formula (`PressureOperand`,
     /// `PressureFreeStrainCurved`, `certified_pressure_area_product`).
     pub(crate) fn pressure_wall_m(self) -> f64 {
-        self.reduced.effective_wall_thickness_m()
+        self.reduced().effective_wall_thickness_m()
     }
     /// r_i,r = D/2 − t_r.
     pub(crate) fn pressure_bore_radius_m(self) -> f64 {
-        self.reduced.inner_radius_m()
+        self.reduced().inner_radius_m()
     }
     /// Ai = π r_i,r².
     pub(crate) fn pressure_bore_area_m2(self) -> f64 {
-        self.reduced.internal_area_m2()
+        self.reduced().internal_area_m2()
     }
     /// The exact stored pressure-bore Ai and the basis's As, before any
     /// binary64 publication.
     pub(crate) fn area_dyadic_parts(self, basis: SectionBasis) -> ((f64, i32), (f64, i32)) {
-        (self.reduced.kernel.ai_scaled.dyadic_parts(), self.basis(basis).kernel.as_scaled.dyadic_parts())
+        (self.reduced().kernel.ai_scaled.dyadic_parts(), self.basis(basis).kernel.as_scaled.dyadic_parts())
     }
     /// The terminal/joint-face cap pair ±pAi on the pressure bore.
     pub(crate) fn cap_pair(self, p: InternalDifferentialPressure) -> Result<[f64; 2], ExactPressureError> {
-        self.reduced.cap_pair(p)
+        self.reduced().cap_pair(p)
     }
     /// The straight Poisson eigen pair ±2νpAi on the pressure bore. Formed at
     /// zero thermal strain, where the wall area does not enter (the thermal
@@ -319,7 +349,7 @@ impl ExactSectionBases {
         m: IsotropicENu,
         p: InternalDifferentialPressure,
     ) -> Result<[f64; 2], ExactPressureError> {
-        self.reduced.eigenload_pair(m, p, 0.0)
+        self.reduced().eigenload_pair(m, p, 0.0)
     }
     /// Each basis's own closed-annulus surface stresses (§2.1): the Lamé
     /// solution of that section with internal pressure p at its bore r_i,b.
@@ -332,7 +362,7 @@ impl ExactSectionBases {
     }
     /// The pressure bore's two-difference identity (`source_bore_key`).
     pub(crate) fn source_bore_key(self) -> (u64, u64) {
-        self.reduced.source_bore_key()
+        self.reduced().source_bore_key()
     }
     /// One pressure source group's formed value on the pressure bore.
     pub(crate) fn pressure_group_value(
@@ -341,7 +371,7 @@ impl ExactSectionBases {
         coefficient: f64,
         direction_magnitude: f64,
     ) -> Result<f64, ExactPressureError> {
-        self.reduced.pressure_group_value(p, coefficient, direction_magnitude)
+        self.reduced().pressure_group_value(p, coefficient, direction_magnitude)
     }
     /// A straight section's wall force N_w = N_m + κpAi and effective force
     /// S = N_m + (κ − 1)pAi, formed once with Ai on the pressure bore (§1,
@@ -366,7 +396,7 @@ impl ExactSectionBases {
             return Err(ExactPressureError::NonRepresentableLoad);
         }
         let nm = Scaled::from_f64(mechanical_force);
-        let fluid = super::fluid_force_scaled(self.reduced.kernel, p);
+        let fluid = super::fluid_force_scaled(self.reduced().kernel, p);
         let two_nu = 2.0 * m.poisson_ratio();
         let wall = fluid.fused_mul_add(Scaled::from_f64(two_nu), nm);
         // Two-difference retains a possible low term in (2nu-1); near 0.5 the high term itself is exact.
@@ -395,7 +425,7 @@ impl ExactSectionBases {
         if !elastic_force.is_finite() {
             return Err(ExactPressureError::NonRepresentableLoad);
         }
-        let wall = super::fluid_force_scaled(self.reduced.kernel, p).add(Scaled::from_f64(elastic_force));
+        let wall = super::fluid_force_scaled(self.reduced().kernel, p).add(Scaled::from_f64(elastic_force));
         Ok(WallForces {
             wall,
             wall_n: scaled_output(wall, ExactPressureError::NonRepresentableLoad)?,
@@ -439,7 +469,7 @@ impl ExactSectionBases {
         m: IsotropicENu,
         p: InternalDifferentialPressure,
     ) -> Result<f64, ExactPressureError> {
-        let fluid = super::fluid_force_scaled(self.reduced.kernel, p);
+        let fluid = super::fluid_force_scaled(self.reduced().kernel, p);
         let minus_two_nu = -2.0 * m.poisson_ratio();
         // TwoSum: high + low == 1 − 2ν exactly.
         let high = 1.0 + minus_two_nu;
@@ -505,9 +535,9 @@ mod tests {
         close(g.pressure_bore_area_m2(), PI * (od * 0.5 - reduced_wall).powi(2));
         assert_eq!(g.source_bore_key(), g.reduced().source_bore_key());
         assert_ne!(g.source_bore_key(), g.nominal().source_bore_key());
-        assert_eq!((g.mill_tolerance_m(), g.corrosion_allowance_m(), g.outside_diameter_m()), (cm, ca, od));
+        assert_eq!((g.mill_tolerance_m(), g.corrosion_allowance_m(), g.outside_diameter_m()), (cm, Some(ca), od));
         for basis in SectionBasis::BOTH {
-            assert_eq!(bits(g.basis(basis)), bits(match basis { SectionBasis::Nominal => g.nominal(), SectionBasis::Reduced => g.reduced() }));
+            assert_eq!(bits(g.basis(basis)), bits(match basis { SectionBasis::Nominal => g.nominal(), SectionBasis::Reduced => g.reduced(), SectionBasis::Mill => unreachable!() }));
         }
         let (m, p) = (IsotropicENu::new(2.0e11, 0.3).unwrap(), InternalDifferentialPressure::new(1.0e7).unwrap());
         // Caps and Poisson pairs on the pressure bore.

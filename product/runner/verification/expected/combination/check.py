@@ -1054,8 +1054,8 @@ def refusal_cases(run):
         if key not in ("load:BOUNDARY", "load:ROT-BOUNDARY") or doc != motion_case(source, key):
             continue
         expected = ["NONLINEAR_SUPPORT_NONCONVERGENCE", "SOLVER_SYSTEM_BLOCKED"]
-        for release in bins:
-            data = subprocess.check_output([release / "value"], input=encode(r["request"]), timeout=120)
+        for tool in live.builds:
+            data = getattr(tool, "replay", tool).invoke("value", data=encode(r["request"]), timeout=120)
             outcome = json.loads(data)[1]["Ok"]
             need(outcome["status"]["mechanics"] == "MODEL_INCOMPLETE" and not outcome["results"], key)
             need([d["code"] for d in outcome["diagnostics"] if d["severity"] == "blocking"] == expected, key)

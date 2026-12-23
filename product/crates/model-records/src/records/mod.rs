@@ -286,11 +286,29 @@ pub struct PreviewSection {
     #[serde(default)]
     pub provenance_record: serde::de::IgnoredAny,
 }
+/// The transient solve projection identifies the mechanical wall independently
+/// of the optional corrosion allowance. Older requests lack this field.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum MechanicalWall {
+    #[default]
+    #[serde(skip)]
+    Historical,
+    #[serde(rename = "nominal")]
+    Nominal,
+}
+impl PipeSectionInput {
+    pub fn specifies_nominal_wall(&self) -> bool {
+        self.mechanical_wall == MechanicalWall::Nominal
+    }
+}
+
 /// A pipe segment's section. Closed record (`model_fields`), with closed
 /// quantities; the self-weight evidence readers read it closed too.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PipeSectionInput {
+    #[serde(default)]
+    pub mechanical_wall: MechanicalWall,
     #[serde(deserialize_with = "model_fields::closed_quantity")]
     pub outside_diameter: Quantity,
     #[serde(deserialize_with = "model_fields::closed_quantity")]
@@ -447,6 +465,11 @@ pub struct ComponentModifierInput {
     pub sif_out_of_plane_user_value: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub flexibility_factor_user_value: Option<Quantity>,
+    /// A realized bend accepts either the single common factor above or both plane factors.
+    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
+    pub flexibility_in_plane: Option<Quantity>,
+    #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
+    pub flexibility_out_of_plane: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]
     pub stiffness_scaling_user_value: Option<Quantity>,
     #[serde(default, deserialize_with = "model_fields::closed_optional_quantity")]

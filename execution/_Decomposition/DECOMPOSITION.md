@@ -1128,7 +1128,7 @@ SWBPIPE's own stored formats are free until then and versioned from it.
 | IF-31 | MOD-05 | in-process | Resolved weights and their locations, and the loads generated for a case | The audit and load generation use the same resolved weights and sources. Each contribution identifies its source, force, point of application and applied couple in stated axes and units. Count each once | DEL-03-07 | free (held to CON-01) | accepted |
 | IF-30 | MOD-06 | in-process | Pure stress recovery at a member station and side from the section and its basis, signed actions in stated axes, pressure terms and applicable intensification factors | Return the REQ-044 stress parts on the stated nominal or reduced section. Use this same calculation for bending and shear in algebraic sums. No stress without a pipe section. No solve or change to the model | DEL-03-08 | free (held to CON-01) | accepted |
 | IF-06 | MOD-07 | in-process | Solve a case and return its results. The audit can run admission alone | DEL-03-01 moves the exact route unchanged with its partial admission check (section 15). From DEL-03-09 each case ends solved, solved with a named warning, or not solved with the reason and place. A failed case withholds no successful case. Give support identities and states, member forces and moments and support loads in both model and respective local axes, and the loads actually applied to each solved case. DEL-03-07 completes the generated contributions through IF-31. From DEL-03-14 admission alone and the solve give all and only the independently knowable refusals across stages, even within one case, by code, case and item, without guessing consequences. CON-01 applies throughout | DEL-03-01 | free (held to CON-01) | accepted |
-| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15); declared envelopes require all operands (REQ-030), the automatic summary lists gaps (REQ-045); nothing solved again; every combined number says what it combined, with what factors and how; only one and minus one proposed | DEL-04-01 | free | accepted |
+| IF-07 | MOD-08 | in-process | Form a sum, then envelopes and the automatic support summary (DEL-04-02); propose cases | Apply REQ-018 at matching places, sections and axes, using IF-30 for algebraic stress resultants (section 15). Declared envelopes require all operands (REQ-030). The automatic summary lists gaps (REQ-045). Apply DL-73 to deliberately omitted supports in sums and extrema. Solve nothing again. Each combined number identifies its operands, factors and method. Propose only one and minus one. | DEL-04-01 | free | accepted |
 | IF-08 | MOD-09 | extension point | The one list of operations | Declared once; applied whole or not at all; each change records author, request and the origin of its values | DEL-05-02 | free | accepted |
 | IF-09 | MOD-09 | in-process; kept through crash recovery (DEL-06-02) | The change history: undo, redo, groups for one request | Every change can be undone, whoever made it; one request's changes undo together across model and open rule pack, with author, origin and pending marks | DEL-05-03 | free | accepted |
 | IF-10 | MOD-10 | in-process | The setup step's findings, graded | A finding prevents a solve only where the solver's own admission check would refuse it: every check that refuses a solve is that admission check and stays in case solving; the checks that only warn or inform are the audit's, graded by REQ-093; the audit prevents no solve of its own (section 15) | DEL-05-05 | free | accepted |
@@ -1185,7 +1185,7 @@ code land in none.
 | DEL-02-04 | none (reference data) |
 | DEL-02-05 | none (reference data) |
 | DEL-03-01 | MOD-01 adds, defines IF-01; MOD-02 adds; MOD-03 adds, defines IF-03; MOD-04 adds; MOD-05 adds; MOD-06 adds; MOD-07 adds, defines IF-06; MOD-08 adds |
-| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement, ordinary kernel corrections between steps (a) and (b)) |
+| DEL-03-02 | MOD-02 removes (test readers); MOD-03 changes, removes; MOD-07 changes, removes (test switches in both, then D-4 removed after measurement, the full-span correction brought forward under DL-74 and the remaining ordinary kernel corrections between steps (a) and (b)) |
 | DEL-03-03 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-19 adds (through IF-29) |
 | DEL-03-04 | MOD-03 changes; MOD-07 changes |
 | DEL-03-05 | MOD-03 changes (the nonlinear solve loop); MOD-07 changes; MOD-09 adds (through IF-08); MOD-04 adds (through IF-05) |
@@ -1299,7 +1299,7 @@ same code. Treatments:
   wrong by a later piece of work is changed by it, after DEL-05-01, one such
   change at a time in the order of the phases, each carrying CON-01 and the
   expected values. The order is given at the head of this item.
-- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
+- **MOD-03 Solver kernel: an order, held to CON-01 at each step.** The listed order places DEL-03-02's measurement and removals. DL-74 brings only its full-span uniform end actions forward as a repair of main after DEL-03-11 and before DEL-03-13. The repair changes no MOD-07 product code. MOD-03 order: DEL-03-01 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-15 > DEL-03-09 > DEL-03-03 > DEL-03-08 > DEL-03-04 > DEL-03-05 > DEL-03-06
 - **MOD-07 Case solving: an order, and a cost for the owner to accept.** It is the serial spine of the mechanics. It is built by DEL-03-01 and then changed by fifteen pieces of work, one at a time, each held to CON-01 before the next starts (fourteen when the owner accepted it at the third checkpoint; DEL-03-14 was split from DEL-05-05 after, DL-49). DEL-03-11 separates the second route. DEL-03-02 takes it out after measurement, before the first of the five steps on the kept route. MOD-07 order: DEL-03-01 > DEL-05-01 > DEL-03-11 > DEL-03-13 > DEL-03-02 > DEL-03-12 > DEL-03-09 > DEL-03-03 > DEL-03-07 > DEL-03-08 > DEL-04-01 > DEL-03-04 > DEL-03-05 > DEL-03-06 > DEL-03-14 > DEL-05-05
 - **MOD-05 Loads:** MOD-05 order: DEL-03-01 > DEL-10-09 > DEL-03-12 > DEL-03-09 > DEL-03-07
 - **MOD-04 Result records and reader:** MOD-04 order: DEL-03-01 > DEL-07-01 > DEL-03-12 > DEL-07-02
@@ -1546,9 +1546,12 @@ admits a point load inside a span, once refused, with its expected values
 from DEL-02-04. Of the sixteen direct inputs named in DEL-03-01 VER-005,
 DEL-03-02 resolves the eleven RF-RANGE inputs before step (b). The 29
 requests behind the number gate exercise the same ordinary calculations.
-After D-4 removal and step (a), correct short spans, range, skew and
-formation of uniform loads in separate changes. Land both independent
-DEL-02-04 cancellation controls before changing either calculation.
+The main repair in DL-74 corrects only the full-span uniform end
+forces and moments before DEL-03-13. The two independent DEL-02-04 cancellation
+comparisons must precede any correction affecting either calculation.
+Preserve the old end actions in D-4 replay. After measurement, its report
+and referrals, D-4 removal and step (a), correct short spans, range
+and skew in separate changes. Recheck the full-span correction then.
 Keep each change subject to both comparisons. Measure every case that
 used source recovery with all remaining certifying contributions
 disabled. Compare step (b) itself bit for bit against the ordinary
@@ -2458,8 +2461,35 @@ tables grow to large and the model file to medium.
 stress calculation. The weight check and load generation use the same
 weights. The balance shows what was applied in the solve being read.
 Three pieces grow from medium to large without changing phase (section 20).
-How a deliberately left-out support enters arithmetic and extrema remains
-for discussion with the owner.
+DL-52 left one support question open. The owner subsequently delegated
+that choice to Agent 0, who settled it in DL-73.
+
+**Support loads when a case leaves out a support (DL-73).** A solved
+case can deliberately leave a support out under REQ-016 or REQ-017.
+Keep the case, support and state visible. The support exerts no force
+or moment on the pipe in that case, so its contribution to an algebraic
+sum, absolute sum or square root of the sum of squares is zero. Never
+publish that contribution as a measured or solved zero load.
+
+Apply the rule separately at each support. Carry the excluded sources
+through nested combinations. If every operand leaves that support out,
+the combination also leaves it out and gives no load there. Otherwise
+the combined value is eligible for extrema, even when it is zero.
+The rule changes no other support or quantity.
+
+Named envelopes, nested envelopes and the automatic support summary
+take extrema only over eligible values. A real zero and a reaction at
+a locked support qualify. A deliberate omission cannot govern. With no
+eligible value, show the omissions and give neither an extreme nor a
+source. For example, if A gives +8 kN and B leaves the support out,
+B minus A gives −8 kN. The envelope over A and B alone has both limits
+at +8 kN from A.
+
+Only an explicit exclusion in a solved case establishes this state.
+An absent support, missing reading, failed case or unformed combination
+cannot supply a zero term. Keep the existing failure rules for sums
+and named envelopes. The automatic summary still reports available
+values and every omission.
 
 **Application core (DL-72).** DEL-10-01 supplies the worker protocol
 and shared provider. DEL-07-01 connects the reader to that provider.
@@ -2539,7 +2569,7 @@ block every merge except a repair or revert until recovery.
 | Recorded departures from the order | 11 (D-1 to D-11), each with the piece of work that removes it |
 | Earlier version's parts accounted for | 136: 10 moved, 74 adapted, 14 written again, 33 left, 5 left for later |
 | Reference packages | 72: 59 carry, 3 wait, 10 do not carry |
-| Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External holds: none (DL-59). Risk carried: 1 (R-1). Untried outside behaviours: 12 open and 2 established to the extent stated (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). The convention for deliberately left-out supports remains open for discussion outside DL-52. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
+| Open issues by type | PRD open questions: none (OQ-6 settled in REQ-066, DL-48). External holds: none (DL-59). Risk carried: 1 (R-1). Untried outside behaviours: 12 open and 2 established to the extent stated (UB-01 to UB-14; UB-03 and UB-13 would change the structure if false; UB-14 tried and true). Expensive checks: 8 (DEL-02-01, DEL-10-07, DEL-11-03, DEL-12-01 to DEL-12-05). Item without a piece of work: 1 (SOW-210, delivered by this checkpoint). At setup: none (F-08 decided by the owner: phase 5, P-43c). Brought to the owner after the audit: 15, all accepted, the two questions decided (DL-46, DL-47). DL-73 settles the treatment of deliberately left-out supports in sums and extrema. The kept files under the private folders: the 34 model documents `annular_bend_elasticity`'s generator reads, which DEL-02-02 moves first, their handling decided by Agent 0 as scope detail and given to setup; the 55 files under `validation/caepipe_correlation/` are left with the comparison harness (DL-50). |
 | DL-54 decision | The owner’s delegation to Agent 0 requires independent review and passing checks (pull request 762). |
 
 ## 21. Decisions taken in preparing this
@@ -2618,6 +2648,8 @@ block every merge except a repair or revert until recovery.
 | DL-70 | Make the ordinary corrections required by the 29 requests and the 1e80 companions between DEL-03-02 steps (a) and (b). This advances part of DL-68. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | Replacing the number gate alone leaves missing and inaccurate results. Fix each cause once for direct and request entries. Equal concentrated moments can cancel even when distributed loads form unequal end moments. Land independent comparisons of both before changing either calculation. One earlier typed answer fails where source recovery succeeds. Correct the ordinary calculation separately and require exact identity with it across (b). Preserve the original comparison at the base, owner referrals, exact replay through its deletion, recorded results and the order of changes to each part. No expected value, limit or release changes. Acceptance of the account remains with the owner. |
 | DL-71 | Require independent review on every pull request. Keep affected checks before merge and on main, with a separate full suite. Use advisory native coverage, retire compulsory mutation and the custom engines, and review cost and distinct protection together. | Owner approved this direction on 2026-12-19, with implementation through the project’s scope change and independent review process | DL-54 and DL-60 are amended as specified in §19. Preserve CON-01, CON-02, CON-04, DL-66, the owner’s reservations and release checks. An incomplete extra run and a failed required check have different consequences. |
 | DL-72 | Separate shared service dispatch from independent additions. Allocate concrete IF-04 binding in MOD-19 to DEL-07-01. Make worker publication explicit in IF-23, mark MOD-18 high consequence and include any interim sum adapter and worker removal in DEL-04-01. This grants no authority to introduce that path. Distinguish development order from demonstration order in phases 2 and 3. | Agent 0 under the engineering delegation, subject to independent review and passing checks | Shared dispatch edits can affect both callers. A worker change can alter result identity, memory and numerical publication. Carry the comparison through the transfer to IF-07. Preserve all stewards, module dependencies, numerical limits and acceptance obligations. |
+| DL-73 | Apply §19’s rule for a support deliberately left out of a solved case. Its load contributes zero in arithmetic and cannot govern an extreme. | HELP_HUMAN under the owner’s explicit delegation of the choice left open in DL-52 | A difference must show the loss of a reaction. A support excluded from a case has no reading to set a limit (REQ-016, REQ-017, REQ-018, REQ-023, REQ-045). |
+| DL-74 | Bring forward only the full-span uniform-load correction in DL-70 as a repair of main before DEL-03-13. Keep its pre-correction observations and the repeated comparisons in DEL-03-02. | HELP_HUMAN under the owner’s engineering delegation, subject to independent review and passing checks | The alternate typed entry changed an already unmet rotation at route isolation. Historical replay concealed the change. A rotated force on an oblique span can itself leave a false torque. Correct the equivalent forces and moments together. Resolve the error under DL-66, preserve the original replay and compare the product at its actual entry. No certifying machinery is removed. No other change moves forward and no result is released. |
 
 ## 22. Files of this decomposition
 

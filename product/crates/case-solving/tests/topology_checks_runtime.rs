@@ -279,6 +279,7 @@ fn a_tee_must_join_three_pipes_with_distinct_header_and_branch() {
 /// Owner ruling (2026-10-23): topology findings warn, not refuse, and the warning
 /// says plainly that the tee's branch stress factors are still applied to the
 /// pipes it names; without entered factors the warning claims none.
+#[cfg(swbpipe_replay)]
 #[test]
 fn an_invalid_tee_says_which_branch_stress_factors_still_apply() {
     let with_factors = |mut model: Value| {
@@ -364,6 +365,7 @@ fn published_sides(v: &Value) -> Vec<String> {
 /// pipe realized as a curved-bend arc; and a valid tee (no warning). Also a tee
 /// without modifiers, and a model refused for missing supports (the warning
 /// stays; nothing is claimed).
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_branch_warning_names_exactly_the_published_sides() {
     let factors = [

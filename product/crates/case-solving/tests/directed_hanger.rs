@@ -157,6 +157,7 @@ fn the_reference_is_the_frozen_bytes() {
 }
 
 /// Cases (a) to (d) on the pressure-free route, both modes.
+#[cfg(swbpipe_replay)]
 #[test]
 fn every_directed_case_agrees_with_the_reference_on_the_pressure_free_route() {
     let reference = directed();
@@ -202,6 +203,12 @@ fn an_inclined_hanger_is_refused_where_every_skewed_restraint_is() {
     let reference = directed();
     let inclined = case(&reference, "DA-INCLINED");
     refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined, exact route");
+    #[cfg(swbpipe_replay)]
+    inclined_hanger_preview_refusals(inclined);
+}
+
+#[cfg(swbpipe_replay)]
+fn inclined_hanger_preview_refusals(inclined: Value) {
     let mut nonlinear = case_document(&inclined, Route::PressureFree);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
         "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
@@ -224,6 +231,12 @@ fn an_inclined_constant_effort_hanger_is_refused_where_every_skewed_restraint_is
     let reference = directed();
     let inclined = case(&reference, "DA-CE");
     refused_by(&case_document(&inclined, Route::Exact), "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "inclined constant effort, exact route");
+    #[cfg(swbpipe_replay)]
+    inclined_constant_effort_preview_refusals(inclined);
+}
+
+#[cfg(swbpipe_replay)]
+fn inclined_constant_effort_preview_refusals(inclined: Value) {
     let mut nonlinear = case_document(&inclined, Route::PressureFree);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "NL-2", "node": "N2", "family": "nonlinear",
         "restraints": [], "nonlinear": {"behavior": "one_way", "dof": "UZ"}, "provenance": PROV}));
@@ -272,6 +285,7 @@ fn skewed_constant_effort(node: &str, family: &str) -> Value {
 /// The control: a skewed line_stop with no hanger, under force scaling, keeps its code and
 /// its rows (none) from before the gate moved to the record (the parent deada86023): it is
 /// in the basis, and the record gate holds for it as the basis gate did.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_skewed_line_stop_under_force_scaling_keeps_its_refusal() {
     let stop = json!({"id": "stop_B", "node": "B", "family": "line_stop", "restraints": ["UY"],
@@ -285,6 +299,7 @@ fn a_skewed_line_stop_under_force_scaling_keeps_its_refusal() {
 /// at an unknown node it was never in the basis and keeps the integrity code (a defect
 /// left for later: its unknown node is not refused); on the spring family it is a family
 /// conflict, before any solve.
+#[cfg(swbpipe_replay)]
 #[test]
 fn force_scaling_refuses_a_skewed_record_at_a_model_node_as_main_did() {
     refused_by(&tiny_model(skewed_constant_effort("B", "line_stop")), "SUPPORT_DIRECTION_SKEW_FORCE_SCALED_UNSUPPORTED", "line_stop, known node");
@@ -359,6 +374,7 @@ fn a_direction_at_any_scale_solves_as_its_unit_direction() {
             directions.push(("subnormal", json!({"x": 0.0, "y": 0.0, "z": -5e-324})));
         }
         for &route in routes {
+            if !cfg!(swbpipe_replay) && matches!(route, Route::PressureFree) { continue; }
             for mode in MODES {
                 let unit = solved(&case_document(&case, route), mode, &format!("{id} unit {route:?} {mode:?}"));
                 for (label, direction) in &directions {
@@ -379,6 +395,7 @@ fn a_direction_at_any_scale_solves_as_its_unit_direction() {
 /// (`SUPPORT_DIRECTION_RANGE_UNSUPPORTED`; only an inclined direction can have one, as an
 /// axis-aligned direction's canonical component is its axis). On each hanger of D-A, in
 /// an axis-aligned and an inclined form where the form exists.
+#[cfg(swbpipe_replay)]
 #[test]
 fn an_unusable_hanger_direction_is_refused_by_name() {
     let reference = directed();
@@ -430,7 +447,7 @@ fn every_directed_result_is_accepted_by_the_model_bound_reader() {
         let case = case(&reference, id);
         let inclined = case["hanger"]["unit_direction"].as_array().unwrap().iter().filter(|c| c.as_f64().unwrap() != 0.0).count() > 1;
         for scale in [1.0, 1.0e-160, 1.0e-200] {
-            for route in [Route::PressureFree, Route::Exact] {
+            for route in [#[cfg(swbpipe_replay)] Route::PressureFree, Route::Exact] {
                 if inclined && matches!(route, Route::Exact) {
                     continue; // an inclined hanger is refused on the exact route (LIM-054)
                 }

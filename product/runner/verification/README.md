@@ -9,7 +9,77 @@ calculation dependencies in the Python environment used for the checks.
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
+## One solve route
+
+Use the separate test build for the original pressure-free cases. A normal
+Cargo build accepts no replay switch. The older mixed Rust tests exercise
+their original inputs in that build. Ordinary integration tests exercise
+the product entry. The public command, the typed entry and admission are
+checked separately.
+
+```sh
+python3 -B -m product.runner.verification.route_inventory
+python3 -B -m product.runner.verification.route_history --head HEAD --verbose
+python3 -B -m product.runner.verification.replay_tests
+python3 -B -m product.runner.verification.one_route --head HEAD --output "$TMPDIR/one-route.json"
+```
+
+Choose a new output path outside the repository. For the historical
+isolation comparison use the merge of DEL-03-11 as the head. Later
+changes to the ordinary arithmetic use the numerical change check
+below. The last command uses
+the fixed pre-isolation base and independent release builds. It compares
+the exact and replay entries byte for byte, runs the recorded comparison,
+checks all undeclared sparse requests through the production value entry
+and records the detached thin-arc comparison. Each request lists the
+number of independent measurements. Zero gives no accuracy credit.
+The original contact, annular, alternate-entry and deferred cases retain
+their independent checks through replay. Captured inputs that now solve
+on the exact route use their original expected values. A mismatch stays
+visible and the command fails. Compare an earlier stress on the wall less mill tolerance with the
+matching mill-only stress when that deduction was entered. Keep the
+nominal stress and its maximum separate. A section without a corrosion
+allowance cannot supply a corrosion-dependent result.
+
+The N05 trial verifies the actual request, source, plan and receipt
+commitments in each mode. Adding a pressure declaration changes the input
+and the work charged for it. The comparison requires every other field to
+agree, including the publication and physical evidence digests. N06 was a
+refusal at the base. Its newly available values are checked separately.
+
 ## What the change check proves
+
+For the full-span force and moment correction, compare the original S11 typed
+load and the [independent cancellation cases](engineering/README.md)
+in both modes. The 26 undeclared inputs with a value-entry refusal
+include 21 that the isolated product already solves at the typed entry.
+Use those product replies in the comparison. Only the five inputs with
+the still-deferred inclined support or imposed motion need historical
+replay there. Require the product's own named refusal before using
+that historical answer. A newly solved case must be judged at its own
+entry. For direct contact, annular and supplemental trials check both
+sets of replies independently. Check the original arithmetic separately with
+`RUSTFLAGS="--cfg swbpipe_replay"` until D-4 closes.
+
+Run `cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --test uniform_joint`
+in each build. The ordinary test checks the sign and magnitude of the
+remaining couple in each order. The replay test checks the earlier
+published rotations and the original oblique member's projected actions.
+Run the kernel checks directly in both builds with
+`cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_nonlinear_integration --lib straight_pipe`.
+The recorded reference data do not change.
+
+The frozen arc, connector, seismic and report examples retain their
+original bytes in the replay build. In the ordinary build compare typed
+and captured replies, and check changed residuals against their scales,
+operation counts, allowances and targets. In the connector and seismic
+examples only the named members and cases have changed values at zero
+scale. Check both magnitudes together against just the absolute SI
+allowance for their kind. The sliding support example keeps every
+physical result. Recheck the four iteration deltas, recover its three
+residual maxima from the equilibrium rows and keep the sensitive
+warning, support state and confirmation. These checks supplement the
+independent references and do not replace them.
 
 ```sh
 python3 -B -m product.checks.change --external --group numerical \

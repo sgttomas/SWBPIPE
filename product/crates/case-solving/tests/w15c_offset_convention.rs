@@ -18,7 +18,7 @@ use serde_json::json;
 #[test]
 fn option_a_convention_rows_solve_as_the_axial_step() {
     for id in ["W15C-R-S1000-EB", "W15C-O-S1000-EB"] {
-        for route in [Route::Preview, Route::Exact] {
+        for route in [#[cfg(swbpipe_replay)] Route::Preview, Route::Exact] {
             run(id, route, |r| Authoring { loads: tip_force(r), ..Default::default() });
         }
     }

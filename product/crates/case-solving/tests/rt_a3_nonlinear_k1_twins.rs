@@ -62,8 +62,8 @@
 //! derived and explicit friction, μ = 0, a rotational one-way support, a
 //! parallel spring, the gap branch and the fail-closed weakly active states.
 //!
-//! The controls that cannot form an exact twin are listed with their reason in
-//! [`NOT_FORMABLE`] and pinned by name; none is forced.
+//! The two demo controls with chord and terminal markers now solve on
+//! their exact twins too. Replay retains the original PF comparisons.
 //!
 //! The variable spring preload law (DEL-04-11 REQ-014) applies the cold load of
 //! the frozen `u1_spring_request.json`'s hanger, so that request no longer
@@ -186,18 +186,9 @@ const CONTROLS: [Control; 8] = [
     },
 ];
 
-/// The PF controls with no exact twin, and why: kd5's 8 committed case-modes
-/// (`kd5_eight_committed_nonlinear_case_modes_pass_with_the_confirmation`) solve
-/// two committed demo models whose geometry-only bend (D-2; S6's inventory)
-/// and terminal component the exact route refuses by name. Pinned by
-/// `controls_without_a_twin_are_refused_by_name_not_forced`.
-const NOT_FORMABLE: [(&str, &str, &str, [&str; 2]); 2] = [
-    ("committed demo model (kd5 8 case-modes)", include_str!("../../../../fixtures/product_preview/invented_demo_model.json"),
-        "geometry-only bend component:C-110 and terminal component:C-140 are refused by EXACT_PRESSURE_FAMILY_NOT_ADMITTED",
-        ["component:C-110", "component:C-140"]),
-    ("preview-physics invented model (kd5 8 case-modes)", include_str!("fixtures/preview_physics_invented_model.json"),
-        "geometry-only bend component:C-110 and terminal component:C-140 are refused by EXACT_PRESSURE_FAMILY_NOT_ADMITTED",
-        ["component:C-110", "component:C-140"]),
+const DEMOS: [(&str, &str); 2] = [
+    ("committed demo model (kd5 8 case-modes)", include_str!("../../../../fixtures/product_preview/invented_demo_model.json")),
+    ("preview-physics invented model (kd5 8 case-modes)", include_str!("fixtures/preview_physics_invented_model.json")),
 ];
 
 /// The PF request at the current model version, as the kd5 tests author it.
@@ -435,7 +426,10 @@ fn kd5_twin_section_constants_differ_from_pf_in_the_last_place() {
         let nodal = |e: &Value| e["results"].as_array().unwrap().iter()
             .filter(|r| DISPLACEMENT_KINDS.contains(&r["kind"].as_str().unwrap()))
             .map(|r| (r["entity_ref"].clone(), r["kind"].clone(), bits(r))).collect::<Vec<_>>();
+        #[cfg(swbpipe_replay)]
         assert_ne!(nodal(&a), nodal(&b), "{}: the linear twin's nodal rows", control.label);
+        #[cfg(not(swbpipe_replay))]
+        assert_eq!(nodal(&a), nodal(&b), "{}: both solve on the exact route", control.label);
     }
 }
 
@@ -463,25 +457,34 @@ fn rotational_friction_is_refused_by_name_on_the_twin_as_on_the_original() {
     }
 }
 
-/// The controls with no exact twin are refused by the exact route by name,
-/// not adapted: each committed model's twin is `MODEL_INCOMPLETE` with the
-/// family refusal on exactly the named components, in both modes, while the
-/// PF original solves.
 #[test]
-fn controls_without_a_twin_are_refused_by_name_not_forced() {
-    for (label, model, reason, refused) in NOT_FORMABLE {
+fn committed_demos_solve_with_chord_and_terminal_on_the_exact_twin() {
+    for (label, model) in DEMOS {
         let mut pf = json!({"model": serde_json::from_str::<Value>(model).unwrap(), "materials": []});
         pf["model"]["schema_version"] = json!(MODEL_SCHEMA_VERSION);
-        let twin = exact_twin(&pf);
+        let incomplete = exact_twin(&pf);
+        let mut twin = incomplete.clone();
+        twin["model"]["materials"][0]["thermal_expansion_coefficient"] =
+            pf["model"]["materials"][0]["thermal_expansion_coefficient"].clone();
+        let components = twin["model"]["components"].as_array().unwrap();
+        assert!(components.iter().any(|c| c["id"] == "component:C-110" && c["kind"] == "bend"
+            && c["mechanics_interface"]["solver_consumption"] == "mechanics_geometry_only"));
+        assert!(components.iter().any(|c| c["id"] == "component:C-140" && c["kind"] == "terminal"));
         for mode in MODES {
             assert_eq!(solve(&pf, mode)["status"]["mechanics"], "MECHANICS_SOLVED", "{label} {mode:?}");
+            let missing = solve(&incomplete, mode);
+            assert_eq!(missing["status"]["mechanics"], "MODEL_INCOMPLETE");
+            let blocked = missing["diagnostics"].as_array().unwrap().iter().filter(|d| d["severity"] == "blocking")
+                .map(|d| d["code"].as_str().unwrap()).collect::<Vec<_>>();
+            assert_eq!(blocked, ["THERMAL_EXPANSION_INPUT_MISSING"], "{label} {mode:?}");
             let envelope = solve(&twin, mode);
-            assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{label} {mode:?}: {reason}");
-            let named = envelope["diagnostics"].as_array().unwrap().iter()
-                .filter(|d| d["severity"] == "blocking")
-                .map(|d| (d["code"].as_str().unwrap(), d["affected_refs"].clone()))
-                .collect::<Vec<_>>();
-            assert_eq!(named, refused.iter().map(|c| ("EXACT_PRESSURE_FAMILY_NOT_ADMITTED", json!([c]))).collect::<Vec<_>>(), "{label} {mode:?}: {reason}");
+            assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{label} {mode:?}: {}", envelope["diagnostics"]);
+            assert_eq!(envelope["formulation_basis"]["profile_id"], "exact_pressure_v3");
+            assert!(!envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["severity"] == "blocking"));
+            for case in twin["model"]["load_cases"].as_array().unwrap() {
+                assert!(envelope["results"].as_array().unwrap().iter().any(|r| r["basis_ref"]["ref_id"] == case["id"]
+                    && r["kind"] == "nonlinear_support_active_set_state_code"), "{label} {mode:?}: {}", case["id"]);
+            }
         }
     }
 }

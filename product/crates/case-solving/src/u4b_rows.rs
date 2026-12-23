@@ -128,8 +128,7 @@ pub(crate) struct BasisSection {
 /// inner diameter (halving is exact).
 pub(crate) fn member_bases(section: &DerivedSection, exact: Option<pressure_exact::ExactSectionBases>) -> Vec<BasisSection> {
     match exact {
-        Some(g) => SectionBasis::BOTH
-            .into_iter()
+        Some(g) => g.available()
             .map(|basis| {
                 let s = g.basis(basis);
                 BasisSection {
@@ -244,6 +243,17 @@ impl<'a> MemberRows<'a> {
 /// and basis (component when given), or `None`: the first such row of
 /// `results`.
 fn published(results: &[ResultItem], rows: &mut MemberRows<'_>, kind: usize, component: Option<&str>, location: &str, basis: Option<SectionBasis>) -> Option<f64> {
+    published_row(results, rows, kind, component, location, basis).map(|r| r.value)
+}
+
+fn published_row<'a>(
+    results: &'a [ResultItem],
+    rows: &mut MemberRows<'_>,
+    kind: usize,
+    component: Option<&str>,
+    location: &str,
+    basis: Option<SectionBasis>,
+) -> Option<&'a ResultItem> {
     let suffix = basis_suffix(basis);
     let matches = |r: &ResultItem| {
         r.entity_ref == rows.pipe
@@ -255,7 +265,7 @@ fn published(results: &[ResultItem], rows: &mut MemberRows<'_>, kind: usize, com
             })
     };
     let (Some(_), Some(station)) = (rows.start, STATIONS.iter().position(|s| *s == location)) else {
-        return results.iter().find(|r| matches(r)).map(|r| r.value);
+        return results.iter().find(|r| matches(r));
     };
     for (offset, r) in results[rows.scanned..].iter().enumerate() {
         let index = rows.scanned + offset;
@@ -268,7 +278,7 @@ fn published(results: &[ResultItem], rows: &mut MemberRows<'_>, kind: usize, com
         }
     }
     rows.scanned = results.len();
-    rows.slots[kind][station].iter().map(|&i| &results[i]).find(|r| matches(r)).map(|r| r.value)
+    rows.slots[kind][station].iter().map(|&i| &results[i]).find(|r| matches(r))
 }
 
 /// §2.3: σ_N of one station and basis (MPa): the axial component row, or on a
@@ -358,7 +368,7 @@ pub(crate) fn final_row_id(model: &PreviewModel, case_id: &str, id: &str, kind: 
     if model.load_cases.first().is_some_and(|c| c.id == case_id) || kind.ends_with("_v2") {
         id.to_string()
     } else {
-        qualified_load_case_result_id(case_id, id)
+        case_result_id(model, case_id, id)
     }
 }
 
@@ -700,15 +710,7 @@ pub(crate) fn preview_shear_factor(elastic_modulus: f64, shear_modulus: f64, out
     q::saint_venant_shear_factor_of_ratio(x, outer_radius, inner_radius, second_moment)
 }
 
-/// RT-A3 increment 1 (DEL-04-07 Design `pressure-contract.md`, "Tees and
-/// pressure junctions"): the intensified rows of the branch connections
-/// associated with one straight exact-route member's ends, by the
-/// pressure-free route's association rule (`preview_physics::associations`:
-/// the component at the end node names this member as its header or branch
-/// pipe and carries a positive user SIF for that side). Each row is formed
-/// from the same end's and basis's published bending rows, nominal then
-/// reduced, so a reader recomputes it bit for bit; its record names the
-/// component, the side and the factor. Returns the records.
+// Why: Chord rows link straight to the operands. Branches retain separate records for the pressure reader.
 pub(crate) fn append_branch_intensified(
     model: &PreviewModel,
     results: &mut Vec<ResultItem>,
@@ -720,15 +722,29 @@ pub(crate) fn append_branch_intensified(
     let mut records = Vec::new();
     let Some(pipe) = model.pipe_segments.iter().find(|p| p.id == pipe_id) else { return records };
     for (location, node) in [("end_i", &pipe.from), ("end_j", &pipe.to)] {
-        for association in super::preview_physics::associations(model, node, pipe_id) {
-            if !association.role.starts_with("branch_") {
-                continue;
-            }
+        for association in super::component_associations::associations(model, node, pipe_id) {
             for b in bases {
-                let operands = published(results, rows, BENDING_Y, None, location, b.basis)
-                    .zip(published(results, rows, BENDING_Z, None, location, b.basis));
+                let operands = published_row(results, rows, BENDING_Y, None, location, b.basis)
+                    .zip(published_row(results, rows, BENDING_Z, None, location, b.basis));
                 let Some((y, z)) = operands else { continue };
-                let value = q::directional_intensified_bending_pa(association.sif, association.sif, y, z);
+                let value = q::directional_intensified_bending_pa(association.sif, association.sif, y.value, z.value);
+                if association.role == "bend" {
+                    let mut item = on_basis(
+                        row(
+                            format!("result:intensified-bending:{}:{}:{}", stable_suffix(&association.component.id),
+                                stable_suffix(pipe_id), id_location(location)),
+                            "component_equal_factor_intensified_bending_stress_v1", value, "Pa", &association.component.id,
+                            "equal_factor_intensified_bending_stress", location, "user_sif_times_member_section_bending_stress_v1",
+                            &format!("Nonnegative bending stress at the chord end from the two linked stresses and scalar SIF {} ({}).",
+                                scalar_string(association.sif), association.source_reference),
+                        ),
+                        b.basis,
+                        true,
+                    );
+                    item.source_result_refs = vec![y.id.clone(), z.id.clone()];
+                    results.push(item);
+                    continue;
+                }
                 let item = on_basis(
                     row(
                         format!("result:intensified-branch:{}:{}:{}", stable_suffix(&association.component.id), stable_suffix(pipe_id), id_location(location)),
@@ -756,7 +772,7 @@ pub(crate) fn append_branch_intensified(
 /// named side without a positive user SIF, and a straight pipe ending at the
 /// branch that is neither its header nor its branch reference.
 pub(crate) fn branch_model_diagnostics(model: &PreviewModel, arc_pipes: &HashSet<&str>, diagnostics: &mut Vec<Diagnostic>) {
-    use super::preview_physics::{identity, solver_consumption, user_sif};
+    use super::component_associations::{identity, solver_consumption, user_sif};
     for component in model.components.iter().filter(|c| is_branch_component(c) && solver_consumption(c) == "mechanics_geometry_only") {
         let geometry = component.geometry.as_ref();
         let modifiers = component.modifiers.as_ref();

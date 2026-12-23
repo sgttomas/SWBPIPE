@@ -215,10 +215,7 @@ pub(super) fn attach_last(ledger: &mut LoadLedger, source: Summand) {
     attach(ledger, ledger.term_count() - 1, vec![source]);
 }
 
-/// The generator's mass operands of a section. W-16 slice c (DEL-05-01
-/// Design `exact-equivalent-static.md` §2): on the exact route the section's
-/// authored `Some(c_a)` (zero included) selects the D-5 basis the generator
-/// used (`self_weight::EXACT_MASS_METHOD`); the preview route keeps `None`.
+// Why: The kernel needs the additional bore deduction after mill tolerance, zero for dry nominal mass only.
 fn mass(section: &PipeSectionInput, exact: bool) -> MassPrimitive {
     MassPrimitive {
         outer_diameter: section.outside_diameter.value,
@@ -231,7 +228,9 @@ fn mass(section: &PipeSectionInput, exact: bool) -> MassPrimitive {
             .as_ref()
             .map_or(0.0, |q| q.value),
         insulation_density: section.insulation_density.as_ref().map_or(0.0, |q| q.value),
-        corrosion_allowance: if exact {
+        corrosion_allowance: if section.specifies_nominal_wall() && section.corrosion_allowance.is_none() {
+            Some(0.0)
+        } else if exact {
             section.corrosion_allowance.as_ref().map(|q| q.value)
         } else {
             None

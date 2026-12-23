@@ -20,6 +20,7 @@
 //! it is today's pipeline applied to the lowered model.
 pub use open_pipe_stress_canonical_json::records::operating_conditions::*;
 use crate::{Diagnostic, PreviewModel, PreviewPrimitiveLoad};
+mod codes;
 pub mod resolution;
 
 /// A test case on the pressure-free route (DEL-05-01 REQ-014), refused by name.
@@ -55,8 +56,11 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
         };
     }
     let mut diagnostics = Vec::new();
-    let exact = model.pressure_contract.is_some();
+    let exact = !crate::replaying() || model.pressure_contract.is_some();
     // The PF resolution (§1.5), read-only; the exact route's is S4's.
+    #[cfg(not(any(test, swbpipe_replay)))]
+    let planned: Option<resolution::ResolutionPlan> = None;
+    #[cfg(any(test, swbpipe_replay))]
     let planned = if exact {
         None
     } else {
@@ -74,7 +78,11 @@ pub(crate) fn judge(model: &PreviewModel) -> Judgement {
         if exact && !crate::hydrostatic::admits_exact_use(case) {
             diagnostics.push(crate::diag(&format!("diagnostic:load-case:{}:condition-use", crate::stable_suffix(&case.id)),
                 LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED, "blocking",
-                format!("load case `{}` uses operating conditions on a document with a pressure contract; the exact route resolves only a hydrostatic test case's contents_density, so nothing is solved", case.id),
+                if model.pressure_contract.is_none() {
+                    format!("load case `{}` uses operating conditions that the exact route cannot yet resolve, so nothing is solved", case.id)
+                } else {
+                    format!("load case `{}` uses operating conditions on a document with a pressure contract; the exact route resolves only a hydrostatic test case's contents_density, so nothing is solved", case.id)
+                },
                 vec![case.id.clone()]));
         }
     }

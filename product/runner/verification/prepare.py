@@ -1,6 +1,7 @@
 """Build two fresh numerical reference runners without shared targets or test features."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import tomllib
@@ -37,6 +38,28 @@ def compile_runner(root, target, path="product/runner", *, original=REFERENCE, j
     subprocess.run(command, cwd=root, check=True)
     if path == "product/runner":
         check_bindings(original, root / "product", target / "release")
+    probes(target / "release")
+    from .route_bindings import isolated
+
+    if path == "product/runner" and isolated(root):
+        compile_replay(root, target / "historical", jobs)
+    return target / "release"
+
+
+def compile_replay(root, target, jobs=None):
+    """Build the original callers without enabling a switch on a product binary."""
+    target.mkdir()
+    cmd = ["cargo", "build", "--locked", "--release", "--manifest-path", root / "product/runner/Cargo.toml",
+           "--target-dir", target]
+    if jobs is not None:
+        cmd.extend(["--jobs", str(jobs)])
+    env = os.environ.copy()
+    if "CARGO_ENCODED_RUSTFLAGS" in env:
+        env["CARGO_ENCODED_RUSTFLAGS"] += "\x1f--cfg\x1fswbpipe_replay"
+    else:
+        env["RUSTFLAGS"] = env.get("RUSTFLAGS", "") + " --cfg swbpipe_replay"
+    subprocess.run(cmd, cwd=root, check=True, env=env)
+    check_bindings(REFERENCE, root / "product", target / "release")
     probes(target / "release")
     return target / "release"
 

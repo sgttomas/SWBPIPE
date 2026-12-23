@@ -411,7 +411,14 @@ fn every_refusal_variant_fails_for_exactly_its_intended_reason() {
         }
         for (label, document) in documents {
             for envelope in run(&document) {
-                assert_refused(&envelope, code, &refs, &label);
+                if name == "annotation_only_joint_on_exact_route" {
+                    assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{label}: {}", envelope["diagnostics"]);
+                    assert!(!envelope["results"].as_array().unwrap().is_empty());
+                    assert!(envelope["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "EXPANSION_JOINT_ANNOTATION_ONLY"
+                        && d["affected_refs"] == json!(["component:C-150"])));
+                } else {
+                    assert_refused(&envelope, code, &refs, &label);
+                }
                 // An annotation is never the legacy refusal (RV9).
                 assert!(!envelope["diagnostics"].to_string().contains("LEGACY_FINITE_CONNECTOR_REAUTHOR_REQUIRED"), "{label}");
             }

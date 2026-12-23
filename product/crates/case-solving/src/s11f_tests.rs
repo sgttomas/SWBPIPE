@@ -452,13 +452,7 @@ fn check_rf_rows(
     (breaches, checked, published)
 }
 
-/// The 14 formation rows' published binary64 values after S11-F, exactly
-/// pinned (ROOT's amended formation-class condition, 2026-09-27): (entry,
-/// case, key, mode, values), values as `check_rf_rows` returns them. K-D5
-/// publishes the eight
-/// INPLANE end moments as certified recoveries: each is now exactly the
-/// intended +/-1e-8 N*m in both modes, inside R1's interval. The six UDL rows
-/// are S1's rotation, a displacement row published unchanged.
+// Why: D-4 keeps all 14 original S11-F readings. Six record the superseded rotations from uniform loads.
 const FORMATION_PINS: &[(&str, &str, &str, &str, &[f64])] = &[
     (
         "captured",
@@ -607,12 +601,7 @@ fn f1_f11_f12_rf_cancel_cases_meet_the_binding_predicate_on_both_entries() {
     for case in data["cases"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         let request = &case["request"];
-        // Precondition (S11B-6): in every order whose binary64 fold R1's
-        // negative control says discriminates, the fold of the case's actual
-        // ledger terms, in the producer's push order, differs from the
-        // correctly rounded net. (UDL-W1e80 is the exception: there the
-        // formed fixed-end terms themselves differ by 2.6e64, which the fold
-        // and the exact sum both keep; it is a formation row.)
+        // Why: S11B-6 requires a discriminating fold. The earlier W1e80 error arose before summing.
         let (terms, force) = case_ledger(request, 0);
         let differs = fold_differs(&terms, &force);
         let order = id.rsplit('-').find(|s| ["GnG", "nGG", "GGn"].contains(s));
@@ -694,12 +683,7 @@ fn f1_f11_f12_rf_cancel_cases_meet_the_binding_predicate_on_both_entries() {
         "F12 formation-list residual ({} of 14 rows): {formation_residual:?}",
         formation_residual.len()
     );
-    // ROOT's amended formation-class condition (2026-09-27): each formation
-    // row publishes the correctly rounded net of its represented terms and
-    // stays exactly pinned. The pins are the S11-F values measured against
-    // base in `IMPLEMENTATION/S11F/_run_records/formation_rows/` (the four
-    // UDL-W1e8 rows are 3% worse than base; the other ten are bit-identical
-    // or better), so any change to a formation row's published bits fails.
+    // Why: Preserve every original observation in replay, including the six erroneous uniform-load rotations.
     let pinned: BTreeMap<(String, String, String, String), Vec<f64>> = FORMATION_PINS
         .iter()
         .map(|(entry, case, key, mode, values)| {
@@ -719,6 +703,22 @@ fn f1_f11_f12_rf_cancel_cases_meet_the_binding_predicate_on_both_entries() {
         let observed = formation_published
             .get(row)
             .unwrap_or_else(|| panic!("formation row {row:?} was not published"));
+        if !cfg!(swbpipe_replay) && row.1.starts_with("RF-CANCEL-UDL-") {
+            assert_eq!(row.2, "th.S1.RZ");
+            assert_eq!((observed.len(), expected.len()), (1, 1));
+            // Why: Each 2 m span resists 4 EI/L. Subtract the intensities before evaluating the joint couple.
+            let moment = match row.1.as_str() {
+                "RF-CANCEL-UDL-W1e8" => 0.2 + 0.875 / 3.0,
+                "RF-CANCEL-UDL-W1e80" => 1e-8,
+                _ => panic!("unrecognized uniform-load reference {row:?}"),
+            };
+            let inertia = std::f64::consts::PI * (0.2_f64.powi(4) - 0.18_f64.powi(4)) / 64.0;
+            let rotation = moment / (4.0 * 200e9 * inertia);
+            let error = (observed[0] - rotation).abs();
+            assert!(error < (expected[0] - rotation).abs(), "{row:?}");
+            assert!(error <= rotation.abs() * 1e-6, "{row:?} {observed:?}");
+            continue;
+        }
         assert_eq!(
             observed.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
             expected.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),

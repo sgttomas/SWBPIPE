@@ -51,6 +51,7 @@ fn desktop_model() -> Value {
     serde_json::from_str(DESKTOP_MODEL).unwrap()
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn desktop_request_publishes_the_milestone_ordinary_bytes() {
     for (mode, (name, len, digest)) in MODES.into_iter().zip(ORDINARY_SHA256) {

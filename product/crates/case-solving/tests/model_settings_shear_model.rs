@@ -70,6 +70,7 @@ fn the_member_is_refused_with_a_pressure_contract_for_either_value() {
     }
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn timoshenko_is_admitted_on_a_pressure_free_document() {
     let demo = json!({"model": serde_json::from_str::<Value>(DEMO).unwrap(), "materials": []});

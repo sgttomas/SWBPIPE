@@ -184,6 +184,7 @@ fn load_of(case: &Value) -> [f64; 3] {
     [b64(&l[0]), b64(&l[1]), b64(&l[2])]
 }
 
+#[cfg(swbpipe_replay)]
 #[test]
 fn s_k1_product_cases_match_references_in_both_modes() {
     for (name, records) in s_k1_cases() {
@@ -252,6 +253,7 @@ fn s_k1_product_cases_match_references_in_both_modes() {
 /// subnormal pair (2^-1074, 2^-1074, 0) against (1, 1, 0), publishes its twin's result
 /// rows and diagnostics bit for bit, in both modes, through the typed entry (2^600 is
 /// beyond the value entry's checked JSON domain, as for CE2's factor).
+#[cfg(swbpipe_replay)]
 #[test]
 fn power_of_two_rescaled_directions_publish_their_twins_rows_bit_for_bit() {
     let tiny = f64::from_bits(1);
@@ -312,9 +314,13 @@ fn s_k1_refusals_are_named() {
     };
     let ly = [0.0, -1024.0, 0.0];
     // Item 8 (P_R4_redundant) and item 7 (every P_K2_* case).
+    #[cfg(swbpipe_replay)]
     let reference = product_case("P_R4_redundant");
+    #[cfg(swbpipe_replay)]
     assert_eq!(reference["expect"]["code"], "SUPPORT_CONSTRAINT_REDUNDANT");
+    #[cfg(swbpipe_replay)]
     refused(&document(&[axis("ux_B", "UX"), axis("uy_B", "UY"), stop("stop_B", [3.0, 4.0, 0.0])], ly), "SUPPORT_CONSTRAINT_REDUNDANT", "P_R4_redundant");
+    #[cfg(swbpipe_replay)]
     for (name, a, b) in [
         ("P_K2_two_stops_3d", [3.0, 4.0, 0.0], [0.0, 3.0, 4.0]),
         ("P_K2_orthogonal_pair", [3.0, 4.0, 0.0], [-4.0, 3.0, 0.0]),
@@ -336,6 +342,12 @@ fn s_k1_refusals_are_named() {
     for mode in MODES {
         assert!(!codes(&run(&guide, mode)).iter().any(|c| c == "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED"), "{mode:?}: one code per object");
     }
+    #[cfg(swbpipe_replay)]
+    pressure_free_motion_refusals(ly, refused);
+}
+
+#[cfg(swbpipe_replay)]
+fn pressure_free_motion_refusals(ly: [f64; 3], refused: impl Fn(&Value, &str, &str)) {
     // Item 3: any nonlinear support in the model.
     let mut nonlinear = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "gap_B", "node": "B", "family": "nonlinear", "restraints": [], "provenance": PROV,
@@ -363,6 +375,7 @@ fn s_k1_refusals_are_named() {
 /// RT-A3's condition on hunk 02 (`InvalidInput` is a backstop only): the named §2.2
 /// codes for an unconnected skewed node (item 6) and a force-scaled skew case
 /// (item 10) are what the product reports, never the backstop's "invalid input".
+#[cfg(swbpipe_replay)]
 #[test]
 fn named_codes_win_over_the_invalid_input_backstop() {
     let backstop = |out: &Value| out["diagnostics"].as_array().unwrap().iter()
@@ -397,6 +410,7 @@ fn named_codes_win_over_the_invalid_input_backstop() {
 /// every S-K1 product case's document with its model and refuses the tampered
 /// documents by name: a wrong sign, a scaled s, a missing along row, a missing
 /// component row, and an along row on a record that is not skewed.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_reader_re_checks_the_along_direction_row() {
     use open_pipe_stress_product_physics::result_export::reader_verdict;
@@ -451,6 +465,7 @@ fn the_reader_re_checks_the_along_direction_row() {
 /// P_RS_stop_and_spring with a mechanics combination 2·case, sparse) for the Python
 /// verifier's tests (`tests/test_skew_along_direction_reader.py`): the request and its
 /// envelope, bytes checked here; `OPENPIPESTRESS_WRITE_SKEW_ALONG_FIXTURE=<path>` rewrites it.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_reader_fixture_is_the_product_output() {
     let mut doc = document(&[stop("stop_B", [3.0, 4.0, 0.0]), spring("spring_B", [0.0, 3.0, 4.0])], [0.0, -1024.0, 0.0]);
@@ -472,6 +487,7 @@ fn the_reader_fixture_is_the_product_output() {
 /// subtraction. Each combination publishes an along-direction row per skewed record with
 /// its own basis and sign convention, and the independent reader accepts the document
 /// with its model. `OPENPIPESTRESS_WRITE_SKEW_ALONG_COMBINATIONS_FIXTURE=<path>` rewrites it.
+#[cfg(swbpipe_replay)]
 #[test]
 fn the_combinations_reader_fixture_is_the_product_output() {
     use open_pipe_stress_product_physics::result_export::reader_verdict;
@@ -524,6 +540,7 @@ fn the_combinations_reader_fixture_is_the_product_output() {
 /// finite force (−1e308, 1e308, 0) has a free-coordinate force 2.5e308 outside binary64. The
 /// case is refused on the existing `NumericallyUnresolved` arm with its `restraint_basis:`
 /// reason in both modes, never the `InvalidInput` backstop, and the case publishes no rows.
+#[cfg(swbpipe_replay)]
 #[test]
 fn a_transformed_load_outside_binary64_is_refused_on_the_numerically_unresolved_arm() {
     let doc = document(&[stop("stop_B", [1.5, 1.0, 0.0])], [-1e308, 1e308, 0.0]);

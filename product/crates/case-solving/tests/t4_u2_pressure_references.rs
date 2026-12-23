@@ -628,32 +628,26 @@ fn i8_milltol_d5_refreeze() {
 
 // --------------------------------------------------------- admission (D-2)
 
-/// D-2: a geometry-only (chord) bend on the v3 route is refused with the
-/// "realize this bend" text; the same pipe realized as an arc solves.
 #[test]
-fn a_chord_bend_is_refused_with_the_realize_message_and_its_realization_solves() {
+fn a_chord_bend_and_its_realization_both_solve() {
     let (_, documents) = i7();
     let realized = documents["sketches"]["U2-L-ANCH-P-K2"]["0.3.0"]["document"].clone();
     let mut chord = realized.clone();
     chord["model"]["components"][0]["mechanics_interface"]["solver_consumption"] = json!("mechanics_geometry_only");
     for mode in MODES {
         let envelope = captured(&chord, mode);
-        assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE");
-        let refusal = envelope["diagnostics"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|d| d["code"] == "EXACT_PRESSURE_FAMILY_NOT_ADMITTED")
-            .expect("the seam refuses the chord bend");
-        assert_eq!(refusal["affected_refs"], json!(["component:bend-1"]));
-        let message = refusal["message"].as_str().unwrap();
-        assert!(message.contains("realize this bend") && message.contains("(D-2)"), "{message}");
+        assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED", "{:?}", codes(&envelope));
+        let diagnostics = envelope["diagnostics"].as_array().unwrap();
+        assert!(!diagnostics.iter().any(|d| d["code"] == "EXACT_PRESSURE_FAMILY_NOT_ADMITTED"));
+        assert!(diagnostics.iter().any(|d| d["code"] == "BEND_GEOMETRY_ONLY_SOLVED_AS_CHORD"
+            && d["affected_refs"] == json!(["component:bend-1"]) && d["severity"] == "warning"));
+        let pipe = &chord["model"]["components"][0]["geometry"]["bend_pipe_ref"];
+        assert!(envelope["results"].as_array().unwrap().iter().any(|r| r["entity_ref"] == *pipe
+            && r["kind"] == "pipe_lame_hoop_stress_v2" && r["value"].as_f64().unwrap() > 0.0));
         assert_eq!(captured(&realized, mode)["status"]["mechanics"], "MECHANICS_SOLVED");
     }
 }
 
-/// D-E: in a region with a realized bend a straight-straight kink stays
-/// `PRESSURE_REGION_NONCOLLINEAR` (each straight run keeps the guard).
 #[test]
 fn a_straight_straight_kink_beside_a_bend_stays_noncollinear() {
     let (_, documents) = i7();
@@ -669,10 +663,14 @@ fn a_straight_straight_kink_beside_a_bend_stays_noncollinear() {
     model["nodes"][3]["position"]["x"] = json!(3.25 + 2.0e-4);
     let region = &mut model["load_cases"][0]["pressure_regions"][0];
     region["member_pipe_ids"].as_array_mut().unwrap().push(json!("pipe:S3"));
-    for mode in MODES {
-        let envelope = captured(&document, mode);
-        assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{:?}", codes(&envelope));
-        assert!(codes(&envelope).contains(&"blocking:PRESSURE_REGION_NONCOLLINEAR".to_string()), "{:?}", codes(&envelope));
-        assert!(!codes(&envelope).iter().any(|code| code.ends_with("PRESSURE_REGION_MITRE_UNSUPPORTED")));
+    let mut chord = document.clone();
+    chord["model"]["components"][0]["mechanics_interface"]["solver_consumption"] = json!("mechanics_geometry_only");
+    for document in [document, chord] {
+        for mode in MODES {
+            let envelope = captured(&document, mode);
+            assert_eq!(envelope["status"]["mechanics"], "MODEL_INCOMPLETE", "{:?}", codes(&envelope));
+            assert!(codes(&envelope).contains(&"blocking:PRESSURE_REGION_NONCOLLINEAR".to_string()), "{:?}", codes(&envelope));
+            assert!(!codes(&envelope).iter().any(|code| code.ends_with("PRESSURE_REGION_MITRE_UNSUPPORTED")));
+        }
     }
 }

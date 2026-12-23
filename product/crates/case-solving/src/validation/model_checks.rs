@@ -140,6 +140,7 @@ fn run_pre_formation(request: LinearStaticPreviewRequest) -> PreFormation {
 /// the preview route, decided on the same lowered model; on the exact and
 /// load-state routes the diagnostics stand as they are.
 fn as_blocked_envelope_publishes(model: &PreviewModel, diagnostics: &mut Vec<Diagnostic>) {
+    #[cfg(any(test, swbpipe_replay))]
     if !(crate::pressure_runtime::is_exact(model) || crate::case_state::is_load_state(model)) {
         crate::preview_physics::sanitize_blocked_diagnostics(diagnostics);
     }

@@ -31,6 +31,8 @@ mod current_model;
 mod t4_u5b;
 #[path = "common/pressure_elongation.rs"]
 mod pressure_elongation;
+#[path = "common/reader_bytes.rs"]
+mod reader_bytes;
 
 const FIXTURE: &str = include_str!("../../../../fixtures/reports/exact_route_limitations.json");
 const WRITE_ENV: &str = "OPENPIPESTRESS_WRITE_EXACT_ROUTE_LIMITATIONS";
@@ -264,14 +266,14 @@ fn l_line_with_connector(version: &str) -> Value {
     tail["provenance"] = json!(PROVENANCE);
     add_pipe(model, tail);
     model["components"].as_array_mut().unwrap().push(connector("pipe:S3", "node:D", "node:E", json!([[0, -1, 0], [1, 0, 0], [0, 0, 1]])));
-    rename_support(model, "support:D", "support:E", "node:E");
+    relocate_fixture_support(model, "support:D", "support:E", "node:E");
     for case in model["load_cases"].as_array_mut().unwrap() {
         case["pressure_regions"] = json!([]);
     }
     document
 }
 
-fn rename_support(model: &mut Value, from: &str, to: &str, node: &str) {
+fn relocate_fixture_support(model: &mut Value, from: &str, to: &str, node: &str) {
     for support in model["supports"].as_array_mut().unwrap() {
         if support["id"] == from {
             support["id"] = json!(to);
@@ -591,7 +593,10 @@ fn certified_recovery_statements_enter_once() {
     // is route independent. The public base basis carries neither statement,
     // so the producer appends each exactly once.
     let envelope = run(json!({"model": parse(PRESSURE_FREE_MODEL), "materials": []}));
+    #[cfg(swbpipe_replay)]
     assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/preview-physics-2");
+    #[cfg(not(swbpipe_replay))]
+    assert_eq!(envelope["producer"]["semantic_contract_id"], "openpipestress.result_semantics/0.3.0/pressure-3");
     assert_recovery_once(&limitations(&envelope), &pair, "pressure-free producer");
     let base = preview_formulation_basis().limitations;
     assert!(pair.iter().all(|statement| !base.contains(statement)));
@@ -785,12 +790,19 @@ fn exact_report_witness_inputs_are_current() {
         assert_eq!(published_shape(&value), shape, "{name}: the envelope states its intended shape");
         assert_eq!(value["status"]["mechanics"], "MECHANICS_SOLVED", "{name}");
         let request_text = format!("{}\n", serde_json::to_string_pretty(&request).unwrap());
+        assert!(request_text == committed_request, "{name}: witness request changed");
+        if name == "pressure_2_realized_bend" {
+            let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
+                serde_json::from_value(request).unwrap(), PreviewSolverMode::SparseInteractive,
+            );
+            assert!(raw == serde_json::to_string(&typed).unwrap(), "{name} entry mismatch");
+            reader_bytes::compare(committed_raw, &raw);
+        } else {
+            assert!(raw == committed_raw, "{name}: witness changed");
+        }
         if let Some(dir) = &target {
             std::fs::write(format!("{dir}/{name}.request.json"), &request_text).unwrap();
             std::fs::write(format!("{dir}/{name}-sparse_interactive.raw.json"), &raw).unwrap();
-            continue;
         }
-        assert!(request_text == committed_request, "{name}: the committed request is stale; regenerate with {WITNESS_INPUTS_ENV}=<dir>");
-        assert!(raw == committed_raw, "{name}: the committed raw bytes are stale; regenerate with {WITNESS_INPUTS_ENV}=<dir>");
     }
 }

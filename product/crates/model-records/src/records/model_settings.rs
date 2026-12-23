@@ -1,6 +1,6 @@
-//! Setting values are preserved as authored. The earlier pressure-free
-//! shear option is read solely for replay. A pressure document carries its
-//! shear choice on the pressure contract.
+//! Setting values are preserved as authored. The solver reads the same
+//! explicit shear choice on a dry line and a declared pressure profile.
+//! The original pressure-free accessor remains for replay.
 use crate::records::{PreviewModel, Quantity};
 use open_pipe_stress_units::{convert_for_dimension, unit_by_symbol, Dimension, UnitId};
 use serde::Deserialize;
