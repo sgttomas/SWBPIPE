@@ -16,7 +16,7 @@ example("inspect stored rows and follow only their actual sources even after bra
     row("support","pin",{node:"b",family:"other"})]);
   const plain=(record:typeof first)=>details(state,record).map(({label,text,origin})=>[label,text,origin]);
   assert.deepEqual(plain(first),[["Material","M","Entered by assistant · pending"],["Section","S","Entered by person"],
-    ["Pressure · C","4 bar","Entered by person"],["from node","a","person"],["to node","b","person"],["name","Riser","person"]]);
+    ["Gauge pressure · C","4 bar","Entered by person"],["from node","a","person"],["to node","b","person"],["name","Riser","person"]]);
   assert.deepEqual(plain(one)[0],["Material","M","Carried from leg"]);
   const t=trial(state);
   render(<RunSheet {...t.props} selected={{id:"leg",kind:"tee"}}/>);
@@ -45,12 +45,12 @@ example("inspect stored rows and follow only their actual sources even after bra
   assert.equal(read("Row label"),"Riser");
   assert.equal(read("Row section"),"S");
   assert.deepEqual(screen.getAllByRole("button",{name:/^Trace /}).map(b=>b.getAttribute("aria-label")),
-    ["Trace Material","Trace Section","Trace Pressure · C"]);
+    ["Trace Material","Trace Section","Trace Gauge pressure · C"]);
   assert.equal(screen.getAllByText("Show use").length,3);
   press("Trace Material");
   assert.equal(read("Carried into"),"main, side");
   assert.deepEqual(rows.map(r=>r.dataset.carried),["false","true","true"]);
-  press("Trace Pressure · C");
+  press("Trace Gauge pressure · C");
   assert.equal(read("Carried into"),"No other rows");
   press("Inspect leg");
   assert.ok(screen.queryByLabelText("Inspected element")===null);
@@ -135,7 +135,7 @@ example("the trace names each chosen column even when its neighbours reach exact
     items.push(row("condition",condition),source,use);
     const data=[
       ["Temperature","temperature",q(56,"degC"),"56 degC"],
-      ["Pressure","pressure",q(3,"bar"),"3 bar"],
+      ["Gauge pressure","pressure",q(3,"bar"),"3 bar"],
       ["Contents","contents_name","Steam","Steam"],
       ["Contents density","contents_density",q(7,"kg/m^3"),"7 kg/m^3"],
     ] as const;

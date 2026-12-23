@@ -159,7 +159,7 @@ export function BulkChangePanel(props: EntryProps) {
         {!clear && <>
           {plan.affected.map(({ref},index) => <Input key={ref.id} name={"assignment-"+index} label={"Assignment ID for "+ref.id} required/>)}
           <Input name="temperature" units={TEMPERATURE}/>
-          <Input name="pressure" units={PRESSURE}/>
+          <Input name="pressure" label="Gauge pressure" units={PRESSURE}/>
           <Input name="contents_name"/>
           <Input name="contents_density" units={DENSITY}/>
         </>}

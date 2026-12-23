@@ -136,7 +136,7 @@ function checkSupports(coverage, rows) {
 
 const fields = ["Material", "Section", "Installation temperature", "Wind exposure",
   ...["Insulation", "Lining", "Coating"].flatMap(layer => [layer + " thickness", layer + " density"]),
-  ...["Cold", "Hot"].flatMap(condition => ["Temperature", "Pressure", "Contents", "Contents density"]
+  ...["Cold", "Hot"].flatMap(condition => ["Temperature", "Gauge pressure", "Contents", "Contents density"]
     .map(field => field + " · " + condition))];
 
 function checkCarries(coverage, rows) {
@@ -160,8 +160,8 @@ function checkCarries(coverage, rows) {
   }
   assert.equal(stored["From node"].expect, "n3");
   assert.equal(branch["From node"].expect, "n1");
-  assert.equal(changed["Pressure · Hot source"].expect, "Entered");
-  assert.notEqual(changed["Pressure · Hot"].expect, offered["Pressure · Hot"].expect);
+  assert.equal(changed["Gauge pressure · Hot source"].expect, "Entered");
+  assert.notEqual(changed["Gauge pressure · Hot"].expect, offered["Gauge pressure · Hot"].expect);
   for (const label of fields) {
     const mark = label + " source";
     const condition = label.includes(" · ") ? "." + label.split(" · ")[1] : "";
@@ -170,7 +170,7 @@ function checkCarries(coverage, rows) {
     assert.notEqual(first[label].expect, second[label].expect, label);
     assert.equal(offered[label].expect, second[label].expect);
     assert.equal(offered[mark].expect, "Carried from r2" + condition);
-    assert.equal(stored[label].expect, (label === "Pressure · Hot" ? changed : offered)[label].expect);
+    assert.equal(stored[label].expect, (label === "Gauge pressure · Hot" ? changed : offered)[label].expect);
     assert.equal(stored[mark].expect, "Carried from r3" + condition);
     assert.equal(branch[label].expect, first[label].expect);
     assert.equal(branch[mark].expect, "Carried from r1" + condition);
@@ -183,7 +183,7 @@ function checkTraces(coverage, steps, launches) {
   const cases = {
     material: ["Material"], section: ["Section"], wind: ["Wind exposure"],
     temperature: ["Installation temperature", "Temperature · Hot", "Temperature · Cold"],
-    pressure: ["Pressure · Hot","Pressure · Cold"],
+    pressure: ["Gauge pressure · Hot","Gauge pressure · Cold"],
     contents: ["Contents · Hot", "Contents density · Hot","Contents · Cold","Contents density · Cold"],
     insulation: ["Insulation thickness", "Insulation density"], lining: ["Lining thickness", "Lining density"],
     coating: ["Coating thickness", "Coating density"],

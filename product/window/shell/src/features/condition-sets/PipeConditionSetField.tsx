@@ -1,4 +1,4 @@
-import {label} from "@swbpipe/tables";
+import {fieldLabel} from "@swbpipe/tables";
 import type {EntryProps} from "../entry/types.js";
 import {Commit, Current, Input} from "../entry/controls.js";
 import {conditionKeys, assignConditionSetIntent, editAssignment, DENSITY, PRESSURE, TEMPERATURE} from "./conditionSetIntents.js";
@@ -6,7 +6,7 @@ import {conditionKeys, assignConditionSetIntent, editAssignment, DENSITY, PRESSU
 function ConditionSetFields({prefix = ""}: {prefix?: string}) {
   return <>
     <Input name="temperature" label={prefix + "Temperature"} units={TEMPERATURE}/>
-    <Input name="pressure" label={prefix + "Pressure"} units={PRESSURE}/>
+    <Input name="pressure" label={prefix + "Gauge pressure"} units={PRESSURE}/>
     <Input name="contents_name" label={prefix + "Contents name"}/>
     <Input name="contents_density" label={prefix + "Contents density"} units={DENSITY}/>
   </>;
@@ -29,7 +29,7 @@ export function PipeConditionSetField({records,selected,scope}: EntryProps & {sc
             <ConditionSetFields prefix={row.id + " "}/>
             {["temperature","pressure","contents_name","contents_density"].map(field =>
               row.fields[field]?.entered && <label key={field}>
-                <input type="checkbox" name="remove" value={field}/>Remove {label(field)} from {row.id}
+                <input type="checkbox" name="remove" value={field}/>Remove {fieldLabel(row.kind,field)} from {row.id}
               </label>)}
           </Commit>
         </details>

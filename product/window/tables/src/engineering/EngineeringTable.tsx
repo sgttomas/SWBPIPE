@@ -1,6 +1,6 @@
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useState } from "react";
 import type { SelectionKey } from "@swbpipe/app";
-import { groupName, isLoad, label, sameRecord, type TableRow } from "./tableState.js";
+import { fieldLabel, groupName, isLoad, label, sameRecord, type TableRow } from "./tableState.js";
 import { isQuantity, shown, sortedGroups, type Entry } from "./quantitySortProjection.js";
 import { fieldEdit, routes, type Route } from "./modelTableAdapter.js";
 import { FieldInput } from "./useEnumEditor.js";
@@ -43,7 +43,7 @@ function Cell({editor,row,field,route,cancel}: {
     }
   }}>
     <fieldset disabled={editor.busy}>
-      <legend>{row.id} · {label(field)}{saved.source.pending && " · Pending"}</legend>
+      <legend>{row.id} · {fieldLabel(row.kind,field)}{saved.source.pending && " · Pending"}</legend>
       <small><span id={id}>Stored cell</span> · <span aria-labelledby={id}>{shown(saved.value)}</span></small>
       <FieldInput row={row} field={field} prefix="Cell "/>
       {failure && <div role="alert">{failure}</div>}
@@ -136,7 +136,7 @@ export function EngineeringTable({rows, selected, onSelect, editor}: Props) {
       {editor && current && cells.length > 0 && <select aria-label="Table field" value={field} disabled={editor.busy}
         onChange={event=>setEdit({target:{kind:current.row.kind,id:current.row.id},field:event.target.value,revision:editor.revision})}>
         <option value="">Edit cell…</option>
-        {cells.map(([key])=><option key={key} value={key}>{label(key)}</option>)}
+        {cells.map(([key])=><option key={key} value={key}>{fieldLabel(current.row.kind,key)}</option>)}
       </select>}
     </div>
     {items.length ? <OverflowRail active={current} select={select}>

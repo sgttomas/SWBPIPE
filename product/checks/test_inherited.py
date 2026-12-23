@@ -56,13 +56,14 @@ PLACEHOLDER = {"product/crates/moved/Cargo.toml": manifest("placeholder"), "prod
 
 
 @pytest.fixture
-def pending(tmp_path):
+def pending(tmp_path, request):
     """The baseline, then a later commit where the unit is still planned and the original remains."""
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q")
     record(tmp_path, "planned")
-    baseline = commit(repo, ORIGINAL, "baseline")
+    census = getattr(request, "param", CENSUS)
+    baseline = commit(repo, {**ORIGINAL, ENTRY["from"]: census}, "baseline")
     commit(repo, PLACEHOLDER, "placeholder")
     return repo, baseline
 
@@ -70,10 +71,11 @@ def pending(tmp_path):
 @pytest.fixture
 def history(pending, tmp_path):
     repo, baseline = pending
+    census = git(repo, "show", f"{baseline}:{ENTRY['from']}") + "\n"
     record(tmp_path, "built")
     commit(repo, {**dict.fromkeys(ORIGINAL), "product/crates/moved/Cargo.toml": manifest("moved"),
                   "product/crates/moved/src/lib.rs": LIB,
-                  "product/crates/moved/src/census.rs": CENSUS.replace("fn ordinary() {}", "fn ordinary() { }")},
+                  "product/crates/moved/src/census.rs": census.replace("fn ordinary() {}", "fn ordinary() { }")},
            "move")
     return repo, baseline
 
@@ -101,6 +103,41 @@ def test_built_unit_must_hold_the_moved_declaration(pending, tmp_path):
 def test_carried_exclusion_is_admitted(history):
     repo, baseline = history
     assert inherited.check(repo, baseline=baseline, registry=[ENTRY]) == 1
+
+
+def test_a_test_inside_a_nested_module_is_held_by_the_file_that_contains_it():
+    inherited._harness("src/census.rs", "src/lib.rs", "census::inner::long_census")
+    inherited._harness("src/census/inner.rs", "src/lib.rs", "census::inner::long_census")
+    for file, name in (("src/other.rs", "census::inner::long_census"), ("src/inner.rs", "census::inner::long_census"),
+                       ("src/lib.rs", "census::long_census")):
+        with pytest.raises(ValueError, match="does not hold"):
+            inherited._harness(file, "src/lib.rs", name)
+
+
+INNER = f'mod inner {{\n    #[test]\n    #[ignore = "{REASON}"]\n    fn long_census() {{}}\n}}\n'
+NESTED = {**ENTRY, "test": "census::inner::long_census"}
+
+
+@pytest.mark.parametrize("pending", [INNER], indirect=True)
+def test_a_carried_test_in_a_nested_module_keeps_its_full_name(history):
+    repo, baseline = history
+    assert inherited.check(repo, baseline=baseline, registry=[NESTED]) == 1
+    for name in ("census::long_census", "census::other::long_census"):
+        with pytest.raises(ValueError, match="declares census::inner::long_census, not the registered"):
+            inherited.check(repo, baseline=baseline, registry=[{**ENTRY, "test": name}])
+    commit(repo, {ENTRY["file"]: INNER.replace("mod inner", "mod other")}, "rename the module")
+    with pytest.raises(ValueError, match="declares census::other::long_census"):
+        inherited.check(repo, baseline=baseline, registry=[NESTED])
+
+
+def test_an_exclusion_cannot_pass_to_another_test_of_the_same_short_name(history):
+    repo, baseline = history
+    ignored = CENSUS[CENSUS.index("#[test]\n#[ignore"):]
+    commit(repo, {ENTRY["file"]: "#[test]\nfn long_census() {}\n\nmod inner {\n" + ignored + "}\n"}, "ignore another")
+    with pytest.raises(ValueError, match="core/old/src/census.rs: declares census::long_census, not the registered"):
+        inherited.check(repo, baseline=baseline, registry=[NESTED])
+    with pytest.raises(ValueError, match="moved/src/census.rs: declares census::inner::long_census, not the registered"):
+        inherited.check(repo, baseline=baseline, registry=[ENTRY])
 
 
 @pytest.mark.parametrize("change,message", [

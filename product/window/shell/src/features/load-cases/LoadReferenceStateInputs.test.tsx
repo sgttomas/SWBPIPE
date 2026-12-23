@@ -58,8 +58,8 @@ test("a change of case classification retains the separate inputs, units and pen
     assert.equal(stored.textContent,"proof");
     assert.ok(stored.closest("details")?.open);
     click("Test input proof");
-    assert.equal(field("proof · Pressure").textContent,pressure);
-    assert.equal(field("proof · Pressure source").textContent,"Pending · Entered · assistant");
+    assert.equal(field("proof · Gauge pressure").textContent,pressure);
+    assert.equal(field("proof · Gauge pressure source").textContent,"Pending · Entered · assistant");
     assert.equal(field("proof · Temperature").textContent,"68 degF");
   }
   inspect("Ordinary case","180 psi");
@@ -69,10 +69,10 @@ test("a change of case classification retains the separate inputs, units and pen
   inspect("Hydrostatic test case","1.5 MPa");
   assert.equal(field("Test field").value,"");
   enter("Test field","pressure");
-  enter("New test value","15.25");
+  enter("New gauge pressure","15.25");
   await submit("Change test value");
   assert.equal(sent.length,0);
-  enter("New test value unit","bar");
+  enter("New gauge pressure unit","bar");
   await submit("Change test value");
   assert.equal(sent[0].expected.model,5);
   assert.deepEqual(sent[0].changes,[{id:"entry-0",operation:"set_field",arguments:{

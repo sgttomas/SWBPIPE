@@ -1987,6 +1987,17 @@ mod tests {
         assert_eq!(grant.reserve(64 * GIB).unwrap_err(), "Memory is not available");
     }
 
+    #[test]
+    fn a_full_pool_refuses_a_host_without_saying_how_full() {
+        let host = ScriptedHost::normal();
+        let pool = pool(&host);
+        let grant = MemoryGrant::new(&pool);
+        let _other = pool.acquire(6 * GIB, LeasePurpose::Result).unwrap();
+        assert!(matches!(pool.acquire_interactive(7 * GIB), Err(ResourceRefusal::PoolExhausted { .. })));
+        assert_eq!(grant.reserve(7 * GIB).unwrap_err(), "Memory is not available");
+        assert_eq!(pool.reserved_total(), 6 * GIB);
+    }
+
     #[cfg(feature = "scripted-memory")]
     #[test]
     fn a_scripted_machine_admits_with_room_and_refuses_without() {

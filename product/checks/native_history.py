@@ -21,7 +21,7 @@ AGENT = "src/embedded_agent/"
 HOST_FILES = {AGENT + name + ".rs" for name in (
     "keychain_native", "provider_store", "http_relay", "http_relay/offer", "loopback", "relay_policy",
     "sandbox", "macos", "process_scope")}
-AWAITED = HOST_FILES - {AGENT + "process_scope.rs"}
+AWAITED = {AGENT + name + ".rs" for name in ("http_relay", "http_relay/offer", "macos")}
 WRITER = "src/atomic_report_package_save.rs"
 SHARED = "src/lib.rs"
 FRAME = re.compile(rb"\b(?:ATST|TAG_ATTESTATION|d_[MS]|SOLVED_(?:MODEL|RESULT)_DOMAIN|"
@@ -170,6 +170,7 @@ class NativeHistory(unittest.TestCase):
         self.assertEqual(len(self.carried.keys() | remaining | models | csv | tools | host), 138)
 
     def test_each_assistant_host_file_moves_unchanged_or_is_still_awaited(self):
+        self.assertLessEqual(AWAITED, HOST_FILES)
         self.assertEqual(HOST_FILES, {name for name in self.keep for row in ("P-59", "P-60")
                                       if re.fullmatch(RESERVED[row], name)})
         for name in HOST_FILES:
