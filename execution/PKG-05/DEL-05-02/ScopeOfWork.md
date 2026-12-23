@@ -284,7 +284,8 @@ Choices that define the product:
   A split keeps the direction on both parts even where the new join rounds.
   Without a local Y there are no axes to correct in. A weight along such a
   pipe may follow the rounding of its nodes by up to one millionth of a
-  radian. Refuse a larger turn.
+  radian, which moves at most a millionth of its force sideways and lets
+  ordinary splits work far from the origin. Refuse a larger turn.
   An entry in local axes and the same entry in model axes give the same
   result. The rule covers node moves, reconnections, components and their
   ends, each step of a batch, unselected pipes beside a connected transform

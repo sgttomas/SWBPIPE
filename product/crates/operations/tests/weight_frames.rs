@@ -357,3 +357,44 @@ fn a_bend_far_away_names_its_offsets_only_when_the_solver_swings_the_arc() {
         }
     }
 }
+
+#[test]
+fn a_split_without_local_y_follows_a_rounding_of_one_millionth_and_refuses_more() {
+    // Why: The ends differ by one last digit. The join rounds onto one end, which turns each part by it.
+    let base = 2_f64.powi(33);
+    let digit = base.next_up() - base;
+    let cut = json!({"id":"cut","operation":"split_pipe_run","arguments":{"target":"AB",
+        "split":{"fraction":0.5,"new_node":"J","new_pipe":"T"}}});
+    let list = catalogue();
+    for (turn, allowed) in [(0.999e-6, true), (1.001e-6, false)] {
+        let ends = [[0., 0., base], [digit / turn, 0., base + digit]];
+        let mut data = model(ends, [0., 1., 0.], vec![line("W", "AB", [-23., 0., 0.])]);
+        let pipe = get(&mut data, "AB");
+        pipe.fields.retain(|key, _| !key.starts_with("local_y"));
+        let before = Model::from_records(data).unwrap();
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            if !allowed {
+                let reason = reject(&mut editor, actor, &cut);
+                assert!(reason.contains("W on AB would turn"), "{reason}");
+                continue;
+            }
+            apply(&mut editor, actor, &cut);
+            let along = |m: &Model, id: &str| {
+                let pipe = m.get(m.get(id).unwrap().text("element").unwrap()).unwrap();
+                let at = |key| read(m.get(pipe.text(key).unwrap()).unwrap(), "");
+                let [a, b] = ["from_node", "to_node"].map(at);
+                let chord: Point = std::array::from_fn(|i| b[i] - a[i]);
+                let size = chord.iter().fold(0_f64, |m, v| m.hypot(*v));
+                chord.map(|v| -23. * v / size)
+            };
+            let entered = along(&before, "W");
+            for id in ["W", "T:W"] {
+                assert_eq!(read(editor.model().get(id).unwrap(), ""), [-23., 0., 0.]);
+                let now = along(editor.model(), id);
+                let drift = (0..3).fold(0_f64, |m, i| m.hypot(now[i] - entered[i]));
+                assert!(drift > 0. && drift <= 23. * 1e-6, "{drift}");
+            }
+        }
+    }
+}
