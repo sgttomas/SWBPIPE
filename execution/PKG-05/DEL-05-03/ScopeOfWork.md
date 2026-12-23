@@ -119,11 +119,14 @@ Choices that define the product:
   finding that order would take much longer than the undo itself, name one
   pair and say to undo from the newest step back instead. Undo in order from
   the newest step is never refused, so the opening can always be reached.
-- Undoing or redoing a step runs again only the applied steps after it. The
-  history keeps the state of both documents after each applied step, up to
-  256 MiB, and drops the oldest first. A replay starts from the nearest state
-  still kept, or from the opening. What is kept changes the time and nothing
-  else: the result and every refusal are those of a replay from the opening.
+- An undo or a redo starts from the nearest kept state before the first step
+  that changes, or from the opening if none is kept, and runs the applied
+  steps from there. The history keeps the state of both documents after an
+  applied step while the kept states together stay within 256 MiB and hold no
+  more than 32 copies of the second document besides the opening one. The
+  oldest go first. Count a record or a copy that several states share once.
+  What is kept changes the time and nothing else: the result and every refusal
+  are those of a replay from the opening.
 - MOD-09 is a part of high consequence (section 13). Under `AGENTS.md`, Verification, the
   author adds VER-001 as the targeted regression check, and the reviewer runs
   VER-005 and VER-009, the decisive comparisons, at the reviewed head.
