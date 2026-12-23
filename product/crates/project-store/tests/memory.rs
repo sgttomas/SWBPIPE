@@ -680,8 +680,15 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
     project.save(&path, &edited, &pool).unwrap();
     assert_eq!(pool.now(), 0);
     // Why: The damage shows only once part of the new solve has been written.
-    damage(&path, "UPDATE block SET rows = rows + 1 WHERE id = 1");
+    damage(
+        &path,
+        "UPDATE block SET rows = rows + 1 WHERE id = (SELECT max(id) / 2 FROM block)",
+    );
     let project = Project::open(&path, &pool).unwrap().project;
+    // Why: Reading fills SQLite's page cache, which has a fixed size. A sound solve fills it first.
+    project.verify("run", &pool).unwrap_err();
+    solve("small", &project, &rows(9.0)).unwrap();
+    let held = pool.now();
     let (sqlite, _) = sqlite_bytes();
     let mut wider = many();
     wider.extend(rows(5.0));
@@ -696,7 +703,7 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
         once < ALLOWANCE && left <= once + 4096,
         "{left} left behind"
     );
-    assert_eq!(pool.now(), 0);
+    assert_eq!(pool.now(), held);
 }
 
 // Why: What a check asks for comes from counts in the file, which can be damaged themselves.
