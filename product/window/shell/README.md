@@ -143,11 +143,11 @@ session starts at Solve 1. Commands and exports keep the native job ID.
 From an installed product workspace run `node node_modules/typescript/bin/tsc
 --build window/shell`, then `npm test --workspace @swbpipe/shell`. From the
 project root, the following checks build disposable copies for the desktop
-trials and inspect the carried files' history.
+trials and match each form action to its undo and redo in the window steps.
 
 ```sh
 python3 -B -m product.checks.real-window.product_window
-python3 -B -m unittest product.checks.shell_extensions product.checks.shell_history
+python3 -B -m unittest product.checks.shell_extensions product.window.shell.test.entry_actions
 ```
 
 The command trial compares calls received on the native side with the list
