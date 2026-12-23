@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from product.reference.archive import encode, identity
-from .. import route_bindings
+from .. import route_bindings, route_replay
 from ..expected.population import require
 from . import direct, loading, models, uniform
 from .judge import judge
@@ -100,6 +100,7 @@ def attempt(build, request, mode, entry):
         require(not findings, "solved with blocking findings")
         return env, []
     require(findings and not env["results"], "unexplained or partial solve")
+    route_replay.product_refusal(request["model"], env, "engineering")
     return None, findings
 
 

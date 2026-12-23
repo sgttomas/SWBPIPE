@@ -50,21 +50,22 @@ class FourKinds(unittest.TestCase):
         kept = {reason for key, codes in reasons.items() if key[:12] in {"48e4625be9a3", "d6ad861c1dad"} for reason in codes}
         self.assertEqual(kept, {"NUMERICAL_INTEGRITY_UNRESOLVED", "IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"})
         gap = {"IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"}
+        model = dict(schema_version="0.9.0")
 
         def answer(code, severity="blocking", status="MODEL_INCOMPLETE", results=(), contract="pressure-3"):
             return dict(status=dict(mechanics=status), results=list(results), diagnostics=[dict(code=code, severity=severity)],
                         producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/" + contract))
 
-        four_entries.check_typed_refusal("gap", answer(*gap), gap)
+        four_entries.check_typed_refusal("gap", model, answer(*gap), gap)
         for wrong in (answer("EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED"), answer(*gap, severity="warning"),
                       answer(*gap, status="MECHANICS_SOLVED"), answer(*gap, results=[{}])):
             with self.assertRaisesRegex(ValueError, "expected refusal"):
-                four_entries.check_typed_refusal("gap", wrong, gap)
+                four_entries.check_typed_refusal("gap", model, wrong, gap)
         with self.assertRaisesRegex(ValueError, "expected refusal"):
-            four_entries.check_typed_refusal("unrecorded", answer(*gap), set())
+            four_entries.check_typed_refusal("unrecorded", model, answer(*gap), set())
         # Why: Historical replay gives the right reason too, and must not stand in for the product.
         with self.assertRaisesRegex(ValueError, "not the product's"):
-            four_entries.check_typed_refusal("replay", answer(*gap, contract="preview-physics-2"), gap)
+            four_entries.check_typed_refusal("replay", model, answer(*gap, contract="preview-physics-2"), gap)
 
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
         one = dict(case="A", reference="loads", values=1, measurements=1)

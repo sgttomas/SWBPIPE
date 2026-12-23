@@ -10,20 +10,24 @@ from product.reference.direct.inventory import REFERENCE
 from . import refusal_trials as trials
 
 
-def response(code, *, results=(), solved=False, severity="blocking"):
+CURRENT = dict(model=dict(schema_version="0.9.0"))
+PRODUCT = "openpipestress.result_semantics/0.3.0/pressure-3"
+
+
+def response(code, *, results=(), solved=False, severity="blocking", producer=PRODUCT, request=CURRENT):
     stops = [dict(code=code, id="diagnostic:support:stop_B", affected_refs=["stop_B"],
                   severity=severity)] if code else []
     env = dict(status=dict(mechanics="MECHANICS_SOLVED" if solved else "MODEL_INCOMPLETE"),
-               diagnostics=stops, results=results)
+               diagnostics=stops, results=results, producer=dict(semantic_contract_id=producer))
     tool = Mock()
     tool.invoke.return_value = encode([dict(Ok=[stops, []]), dict(Ok=env)])
-    return trials.observe(tool, {}, "dense_scrutiny")
+    return trials.observe(tool, request, "dense_scrutiny")
 
 
 def solved_model(model):
     ids = [case["id"] for case in model["load_cases"]]
     return dict(response(None, solved=True, results=[{}]), exact_cases=ids, published_cases=sorted(ids),
-                contract="openpipestress.result_semantics/0.3.0/pressure-3")
+                contract=PRODUCT)
 
 
 class RefusalTrials(TestCase):
@@ -104,6 +108,15 @@ class RefusalTrials(TestCase):
             else:
                 trials.enforce(name, codes, solved, base=False)
 
+    def test_replay_cannot_answer_a_named_refusal(self):
+        for name, (codes, model) in self.cases.items():
+            with self.subTest(name):
+                request = dict(model=model)
+                self.assertEqual(response(codes[0], request=request)["producer"], PRODUCT)
+                # Why: Only the producer differs here. The code, place and missing results all match.
+                with self.assertRaisesRegex(ValueError, "not the product's"):
+                    response(codes[0], request=request, producer=trials.EARLIER)
+
     def test_unnamed_inputs_are_distinct(self):
         tool = Mock(root=REFERENCE.parents[1])
         direct = {
@@ -141,6 +154,27 @@ class CapturedControls(TestCase):
             if any(code == "NONLINEAR_SUPPORT_LAW_UNMET" for code, _ in blocking):
                 group = (key, call["entry"], call["mode"])
                 cls.damaged.setdefault(group, []).append(blocking)
+
+    def test_replay_cannot_answer_a_captured_refusal_that_names_its_producer(self):
+        indistinct = set()
+        for call, _ in trials.controls():
+            if "error" in call["outcome"]:
+                continue
+            request, code = call["input"], call["outcome"]["blocking"][0][0]
+            key = identity(request), call["entry"], call["mode"]
+            try:
+                response(code, request=request, producer=trials.EARLIER)
+            except ValueError as error:
+                self.assertIn("not the product's", str(error))
+                self.assertEqual(response(code, request=request)["producer"], PRODUCT)
+            else:
+                indistinct.add(key)
+                model = request["model"]
+                contract = model.get("pressure_contract")
+                self.assertTrue(model["schema_version"] != "0.9.0" or contract["version"] != "3.0.0")
+        self.assertEqual(len(indistinct), 12)
+        refused = {identity(c["input"])[:12] for c, _ in trials.controls()} - {k[0][:12] for k in indistinct}
+        self.assertLessEqual({"395614d60f24", "d6ad861c1dad", "48e4625be9a3"}, refused)
 
     def test_veto_reversal_needs_both_exact_operands(self):
         call = self.calls["4898686603fb", "SparseInteractive"]

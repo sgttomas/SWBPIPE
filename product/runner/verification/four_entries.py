@@ -90,11 +90,10 @@ def typed_refusals():
     return reasons
 
 
-def check_typed_refusal(label, answer, reasons):
+def check_typed_refusal(label, model, answer, reasons):
     # Why: Lifting a family's blanket refusal must leave the specific defect behind it.
     stopped = set(blocking(answer["diagnostics"]))
-    # Why: Historical replay refuses these inputs with the same codes.
-    require(answer["producer"]["semantic_contract_id"] in route_replay.EXACT, label + " refusal is not the product's")
+    route_replay.product_refusal(model, answer, label)
     require(answer["status"]["mechanics"] == "MODEL_INCOMPLETE" and not answer["results"]
             and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
 
@@ -123,7 +122,7 @@ def typed_controls(wire, base, head, transition):
             require(current["status"]["mechanics"] == row["typed"], label + " changed typed outcome")
             modes[mode] = dict(before=sha256(old).hexdigest(), after=sha256(new).hexdigest())
             if not solved:
-                check_typed_refusal(label, current, refusals.get(key, set()))
+                check_typed_refusal(label, request["model"], current, refusals.get(key, set()))
                 modes[mode]["refused"] = sorted(refusals[key])
                 continue
             route_replay.exact(current, label)

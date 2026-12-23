@@ -13,7 +13,7 @@ from product.reference.translator.typed_only import marker
 
 from . import restored_controls
 from .expected.population import require
-from .route_replay import EXACT as EXACT_CONTRACTS
+from .route_replay import EARLIER, EXACT as EXACT_CONTRACTS, product_refusal
 
 SKEW = "skew_restraints"
 TEMPERATURE = "rt_g5_s2_conditions"
@@ -230,6 +230,9 @@ def observe(tool, request, mode, entry="value", *, control_request=None):
                            exact_cases=[c["load_case_id"] for c in env.get("contract_evidence", {}).get("exact_cases", [])],
                            published_cases=sorted({r["basis_ref"]["ref_id"] for r in env["results"]
                                                    if r.get("basis_ref", {}).get("ref_type") == "load_case"}))
+    else:
+        product_refusal(request["model"], env, "refusal control")
+        observation["producer"] = env["producer"]["semantic_contract_id"]
     if admission is not None:
         before, generation = admission["Ok"]
         observation.update(formation=blocking(before), generation=blocking(generation), refusals=stops)
@@ -472,6 +475,8 @@ def run_controls(tool, base):
         if "NONLINEAR_SUPPORT_LAW_UNMET" in expected:
             # Why: Identical valid requests can have different injected facts.
             row.setdefault("original_faults", []).append(outcome["blocking"])
+    # Why: Both routes name the earlier producer on an invalid schema or contract, so the reply cannot show its source.
+    require(sum(row.get("producer") == EARLIER for row in entries.values()) == 12, "changed controls without a distinct producer")
     primary = {key: row for key, row in entries.items() if row["kinds"]}
     require(sum(len(row["callers"]) for row in primary.values()) == 478
             and identity(sorted(primary)) == "03c323ac158cd12ab5e4a79df35c4b44a6d46e99dcbfb075a84541e4a9402e83",

@@ -14,7 +14,7 @@ from .expected.fittings.check import digest, population
 from .expected.fittings.common import input_rows, reference
 from .expected.fittings.special import bind_g5
 from .expected.population import requests, require
-from .route_replay import exact
+from .route_replay import exact, product_refusal
 
 PACKAGE = "rt_g5_s2_conditions"
 VETO = "LOAD_CASE_CONDITION_USE_EXACT_UNSUPPORTED"
@@ -106,6 +106,7 @@ def refused(tool, body, mode, label, *, pressure=False):
     formation, generation, refusals, env = observe(tool, body, mode)
     require(env["status"]["mechanics"] == "MODEL_INCOMPLETE" and not env["results"],
             label + " expected refusal without results")
+    product_refusal(body["model"], env, label)
     require(formation == refusals and not generation and formation and formation[0][0] == VETO
             and formation[0][2] == ["L"], f"{label} wrong admission or solve refusal {formation} {refusals}")
     # Why: Without the condition plan the old solve can also find no explicit loads.

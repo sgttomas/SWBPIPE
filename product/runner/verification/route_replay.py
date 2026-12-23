@@ -15,6 +15,7 @@ from .expected.population import require
 # Why: An omitted input, entry or mode on both sides would otherwise escape the comparison.
 ENTRIES = "fef69a52836c2e0f78a2ad6bd6adb3188ff2da84fc31ded73a07653f6dd876da"
 CANTILEVER = "174afabf7e3b521e6262a845f82e53c1d7d4d858042b747882c7333e9d8be7fb"
+EARLIER = "openpipestress.result_semantics/0.3.0/preview-physics-2"
 EXACT = {"openpipestress.result_semantics/0.3.0/" + name for name in ("pressure-3", "pressure-source-1")}
 
 
@@ -41,6 +42,19 @@ def entries(root, rows):
     replay.same(identity(sorted((k, e, m) for k, uses in calls.items() for e, m in uses)),
                 ENTRIES, "solver entries and modes")
     return calls
+
+
+def identities(model):
+    """The producer an ordinary build names. It follows the input, never the reply."""
+    contract = model.get("pressure_contract")
+    current = contract is None or (contract.get("version"), contract.get("mode")) == ("3.0.0", "exact_pressure_v3")
+    return EXACT if model.get("schema_version") == "0.9.0" and current else {EARLIER}
+
+
+def product_refusal(model, envelope, label):
+    # Why: Historical replay refuses most of these inputs with the same codes and places.
+    found = envelope["producer"]["semantic_contract_id"]
+    require(found in identities(model), f"{label} refusal is not the product's, but from {found}")
 
 
 def exact(envelope, label):

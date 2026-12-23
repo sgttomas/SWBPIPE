@@ -9,9 +9,12 @@ from . import condition_trials as trials
 from .expected.fittings.common import Compare, reference
 
 
-def response(formation, generation, refusals, *, results=(), status="MODEL_INCOMPLETE"):
+PRESSURE = dict(model=dict(schema_version="0.9.0", pressure_contract=dict(version="3.0.0", mode="exact_pressure_v3")))
+
+
+def response(formation, generation, refusals, *, results=(), status="MODEL_INCOMPLETE", producer="pressure-3"):
     envelope = dict(status=dict(mechanics=status), diagnostics=refusals, results=results,
-                    producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/pressure-3"),
+                    producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/" + producer),
                     contract_evidence=dict(exact_cases=[dict(load_case_id="L")]))
     tool = Mock()
     tool.invoke.return_value = json.dumps([dict(Ok=[formation, generation]), dict(Ok=envelope)])
@@ -24,7 +27,7 @@ class ConditionTrials(TestCase):
                     affected_refs=["L"], code=trials.VETO)
         other = dict(veto, code="LOAD_INPUT_MISSING")
         valid = response([veto], [], [veto])
-        self.assertEqual(trials.refused(valid, {}, "dense_scrutiny", "pressure", pressure=True), [trials.VETO])
+        self.assertEqual(trials.refused(valid, PRESSURE, "dense_scrutiny", "pressure", pressure=True), [trials.VETO])
         for tool in (
             response([], [], [veto]),
             response([], [veto], [veto]),
@@ -34,9 +37,10 @@ class ConditionTrials(TestCase):
             response([veto, other], [], [veto, other]),
             response([veto], [], [veto], results=[{}]),
             response([veto], [], [veto], status="MECHANICS_SOLVED"),
+            response([veto], [], [veto], producer="preview-physics-2"),
         ):
             with self.assertRaises(ValueError):
-                trials.refused(tool, {}, "dense_scrutiny", "pressure", pressure=True)
+                trials.refused(tool, PRESSURE, "dense_scrutiny", "pressure", pressure=True)
 
     def test_exact_solve_cannot_hide_a_stale_standalone_refusal(self):
         veto = dict(id="condition-use", severity="blocking", affected_refs=["L"], code=trials.VETO)
