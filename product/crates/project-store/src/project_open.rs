@@ -1,7 +1,7 @@
 //! Open a project without reading its results or copying the file.
 use crate::{
     FileError,
-    changed_file::{self, Now, Seen},
+    changed_file::{self, Origin},
     format,
     memory::{self, Lease, Memory, Weight},
     model_document_file,
@@ -10,11 +10,11 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::{
-    cell::Cell,
-    collections::{BTreeMap, HashMap},
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt, fs,
     io::{self, Read},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use swbpipe_model_records::{document_validator::DocumentDiagnostic, model::Model};
@@ -30,8 +30,10 @@ pub enum ProjectError {
         found: i32,
     },
     Damaged(String),
-    /// Another program changed the file after SWBPIPE opened or saved it.
+    /// Another program changed the file at the chosen place.
     Changed,
+    /// Another program wrote over the file the project is read from.
+    Rewritten,
     Memory {
         what: String,
         bytes: u64,
@@ -75,6 +77,12 @@ impl fmt::Display for ProjectError {
                 out,
                 "Another program changed this file after SWBPIPE last read or saved it. Save \
                  under another name to keep both."
+            ),
+            Self::Rewritten => write!(
+                out,
+                "Another program wrote over the open project file, so its history can no longer \
+                 be trusted. Put the file back and open it again, or save the model as a new \
+                 project."
             ),
             Self::Memory {
                 what,
@@ -160,8 +168,6 @@ impl ProjectFile {
 #[derive(Debug)]
 pub(crate) struct Base {
     pub(crate) database: &'static str,
-    pub(crate) path: PathBuf,
-    pub(crate) seen: Seen,
     pub(crate) last: BTreeMap<&'static str, i64>,
 }
 
@@ -176,6 +182,9 @@ pub(crate) struct Store {
     pub(crate) base: Option<Base>,
     pub(crate) held: Vec<Box<dyn Lease>>,
     pub(crate) near: Cell<Option<Piece>>,
+    // Why: A model file has an origin but no history, so it has no base.
+    pub(crate) origin: Option<Origin>,
+    pub(crate) checked: RefCell<HashSet<i64>>,
 }
 
 impl Store {
@@ -185,7 +194,25 @@ impl Store {
             base: None,
             held: Vec::new(),
             near: Cell::new(None),
+            origin: None,
+            checked: RefCell::default(),
         })
+    }
+
+    // Why: The store numbers records from 1 without a gap, so a lost one shows in a list.
+    pub(crate) fn complete(
+        &self,
+        database: &str,
+        table: &str,
+        rows: u64,
+    ) -> Result<(), ProjectError> {
+        let last = self.last(table) as u64;
+        if database == "main" || rows == last {
+            return Ok(());
+        }
+        Err(ProjectError::Damaged(format!(
+            "It has {rows} of its {last} {table} records."
+        )))
     }
 
     pub(crate) fn keep(&mut self, lease: Box<dyn Lease>) {
@@ -237,10 +264,10 @@ impl Store {
         let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
         plain(path)?;
-        let seen = Seen::at(path).map_err(ProjectError::Read)?;
         let mut store = Self::empty()?;
+        store.origin = Some(Origin::open(path).map_err(ProjectError::Read)?);
         format::attach(&store.link, path, "saved", false)?;
-        let base = store.examine(path, "saved", seen)?;
+        let base = store.examine("saved")?;
         store.base = Some(base);
         let state = store
             .link
@@ -253,16 +280,12 @@ impl Store {
             .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
         let model = store.model_row(state, memory)?;
         let bytes = fs::metadata(path).map_err(ProjectError::Read)?.len();
+        store.trusted()?;
         drop(fixed);
         Ok((store, model, bytes))
     }
 
-    pub(crate) fn examine(
-        &self,
-        path: &Path,
-        database: &'static str,
-        seen: Seen,
-    ) -> Result<Base, ProjectError> {
+    pub(crate) fn examine(&self, database: &'static str) -> Result<Base, ProjectError> {
         format::recognise(&self.link, database)?;
         let expected = Connection::open_in_memory()?;
         format::create(&expected, "main")?;
@@ -285,34 +308,27 @@ impl Store {
         }
         let mut last = BTreeMap::new();
         for table in NUMBERED {
-            let (count, top): (i64, i64) = self.link.query_row(
-                &format!("SELECT count(*), ifnull(max(id), 0) FROM {database}.{table}"),
+            // Why: A count would read more of the file as the history grows.
+            let top = self.link.query_row(
+                &format!("SELECT ifnull(max(id), 0) FROM {database}.{table}"),
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )?;
-            // Why: The store numbers records from 1 without a gap, so a lost one shows here.
-            if count != top {
-                return Err(ProjectError::Damaged(format!(
-                    "It has {count} of its {top} {table} records."
-                )));
-            }
             last.insert(table, top);
         }
-        Ok(Base {
-            database,
-            path: path.to_owned(),
-            seen,
-            last,
-        })
+        Ok(Base { database, last })
     }
 
     pub(crate) fn trusted(&self) -> Result<(), ProjectError> {
-        let Some(base) = &self.base else {
-            return Ok(());
-        };
-        match changed_file::compare(&base.path, &base.seen).map_err(ProjectError::Read)? {
-            Now::Rewritten => Err(ProjectError::Changed),
-            Now::Unchanged | Now::Replaced | Now::Absent => Ok(()),
+        // Why: A model file is read whole, so only a project depends on the file it came from.
+        match &self.origin {
+            Some(origin) if self.base.is_some() => {
+                match origin.rewritten().map_err(ProjectError::Read)? {
+                    true => Err(ProjectError::Rewritten),
+                    false => Ok(()),
+                }
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -384,7 +400,11 @@ impl Project {
     pub fn open(path: &Path, memory: &dyn Memory) -> Result<OpenedProject, ProjectError> {
         if let Some(weight) = weigh(path)? {
             let _held = memory::take(memory, "opening the model", weight.price())?;
+            let origin = Origin::open(path).map_err(ProjectError::Read)?;
             let opened = model_document_file::open(path).map_err(ProjectError::File)?;
+            if origin.rewritten().map_err(ProjectError::Read)? {
+                return Err(ProjectError::Changed);
+            }
             let file = ProjectFile {
                 name: opened.file.name,
                 bytes: opened.file.bytes as u64,
@@ -392,8 +412,10 @@ impl Project {
                 state: opened.file.state,
                 schema_version: opened.file.schema_version,
             };
+            let mut store = Store::empty()?;
+            store.origin = Some(origin);
             return Ok(OpenedProject {
-                project: Self::new()?,
+                project: Self::over(store),
                 model: opened.model,
                 file,
             });

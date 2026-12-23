@@ -8,7 +8,6 @@ const WAITING: usize = 64 * 1024;
 
 // Why: Half of a SHA-256 tells names apart. Its first eight bytes are the number a label is found by.
 pub(crate) type Mark = [u8; 16];
-const NONE: Mark = [0; 16];
 
 pub(crate) fn mark(text: &str) -> Mark {
     Sha256::digest(text.as_bytes())[..16].try_into().unwrap()
@@ -63,7 +62,8 @@ impl Stream {
     }
 
     pub(crate) fn mark(&mut self, mark: Option<Mark>) {
-        self.bytes(&mark.unwrap_or(NONE));
+        self.bytes(&[u8::from(mark.is_some())]);
+        self.bytes(&mark.unwrap_or_default());
     }
 
     pub(crate) fn row(

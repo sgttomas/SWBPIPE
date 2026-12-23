@@ -3,6 +3,7 @@ pub mod support;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     any::Any,
+    cell::RefCell,
     path::Path,
     sync::{
         Mutex, PoisonError,
@@ -11,10 +12,12 @@ use std::{
 };
 use support::{
     below::{cells, forget_connections, pages_fetched, sqlite_bytes, watch},
-    history::{CONTEXT, Folder, Pool, cases, changed, free, kinds, record, rows, table},
+    history::{CONTEXT, Folder, Pool, cases, changed, every_row, free, kinds, record, rows, table},
 };
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{Need, NewSolve, Project, ProjectError, Solver};
+use swbpipe_project_store::{
+    Annotation, Entry, Import, ImportedValue, Need, NewSolve, Project, ProjectError, Solver,
+};
 use swbpipe_results::reader::{Basis, Column, Direction, Filter, Query, Row, Sort};
 
 struct Counted;
@@ -159,7 +162,15 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     metered("the messages", |pool| project.context("run", pool));
     metered("a state's model", |pool| project.model(&state, pool));
     metered("checking a solve", |pool| project.verify("run", pool));
+    let unread = || Project::open(&path, &free()).unwrap().project;
+    prepared("a first page, with the check", unread, |project, pool| {
+        let stored = project.table("run")?;
+        stored.read(kinds.clone(), 0, Need::Rows(1000), pool, |held| {
+            held.page(&query(None, 1000)).map(|page| page.rows.len())
+        })
+    });
     let stored = project.table("run").unwrap();
+    metered("a member's field", |pool| stored.spans(all.len(), pool));
     for (name, need, sort, limit) in [
         ("a page", Need::Rows(1000), None, 1000),
         ("a small page", Need::Rows(1), None, 1),
@@ -273,9 +284,8 @@ fn nothing(_: &Project, _: usize) -> Box<dyn Any> {
 fn arrays(project: &Project, solves: usize) -> Box<dyn Any> {
     let read = |n| {
         let table = project.table(&format!("run {n}")).unwrap();
-        (0..table.len())
-            .map(|i| swbpipe_results::reader::Rows::row(&table, i).unwrap().value)
-            .collect::<Vec<_>>()
+        let rows = every_row(&table);
+        rows.iter().map(|row| row.value).collect::<Vec<_>>()
     };
     Box::new((0..solves).map(read).collect::<Vec<_>>())
 }
@@ -317,12 +327,15 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let few = rows(1.0);
-    let series = [1, 8, 64];
+    // Why: Rows named alike share their names. A new name for each solve makes every table grow.
+    let series = [1, 16, 256];
     let paths = series.map(|solves| {
         let project = Project::new().unwrap();
         for n in 0..solves {
             let mut rows = few.clone();
             rows[40].value = Some(n as f64);
+            rows[41].id = format!("only in {n}");
+            rows[41].entity_ref = format!("place {n}");
             record(&project, &model, &format!("run {n}"), &rows);
         }
         let path = folder.file(&format!("{solves:03}.swbpipe"));
@@ -358,4 +371,111 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
         whole[2].1 > whole[1].1 + 12,
         "reading every solve went unnoticed"
     );
+}
+
+// Why: Each of these once held more than it had asked for.
+#[test]
+fn unusually_long_text_is_priced_before_it_is_copied() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let long = "Δx".repeat(400_000);
+    let mut wide = rows(1.0);
+    for (n, row) in wide.iter_mut().enumerate() {
+        row.id = format!("{}:{}:x", &long[..9000], n % 3);
+    }
+    let wide: Vec<_> = (0..12).flat_map(|_| wide.clone()).collect();
+    let path = folder.file("line.swbpipe");
+    let project = Project::new().unwrap();
+    record(&project, &model, "plain", &rows(1.0));
+    record(&project, &model, "wide", &wide);
+    let mut named = rows(2.0);
+    named[3].entity_ref = long.clone();
+    record(&project, &model, "one long name", &named);
+    project.save(&path, &model, &free()).unwrap();
+    let fresh = || Project::open(&path, &free()).unwrap().project;
+    let project = fresh();
+    metered("checking a solve beside a long name", |pool| {
+        project.verify("plain", pool)
+    });
+    let stored = project.table("wide").unwrap();
+    stored
+        .read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(()))
+        .unwrap();
+    metered("ordering long names", |pool| {
+        stored.read(kinds(), 0, Need::Search(1), pool, |held| {
+            held.page(&query(Some(Column::Id), 1))
+                .map(|page| page.total)
+        })
+    });
+    let label = Annotation {
+        name: "n".into(),
+        tags: vec!["t".into()],
+        notes: long.clone(),
+    };
+    prepared("a long note", fresh, |project, pool| {
+        project.label_state(&state, &label, pool)
+    });
+    let value = |case: &str, place: &str| ImportedValue {
+        value: 1.0,
+        unit: "N".into(),
+        quantity: "force".into(),
+        component: "x".into(),
+        axes: "global".into(),
+        case: case.into(),
+        item: "10".into(),
+        place: Some(place.into()),
+    };
+    let import = Entry::Import(Import {
+        format: "invented".into(),
+        file: "x".into(),
+        sha256: "a".repeat(64),
+        unread: vec![long.clone()],
+    });
+    for values in [[value(&long, "i")], [value("OPE", &long)]] {
+        prepared("importing long text", fresh, |project, pool| {
+            project.record_entry("import", &import, Some(&state), None, &values, pool)
+        });
+    }
+    let solved = table("next", &state, &wide, true);
+    let ends = || {
+        let mut ends = cases();
+        ends[0].id = long.clone();
+        ends
+    };
+    // Why: A copy made during the act would be counted as the store's.
+    let recorded = || (fresh(), RefCell::new(vec![ends(), ends()]));
+    prepared(
+        "a solve with long messages",
+        recorded,
+        |(project, ends), pool| {
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                context: &long,
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: ends.borrow_mut().pop().unwrap(),
+            };
+            project.record_solve(solve, pool)
+        },
+    );
+    let project = fresh();
+    let solve = NewSolve {
+        state: &state,
+        model: &model,
+        table: &table("ends", &state, &rows(3.0), true),
+        context: CONTEXT,
+        mode: "sparse_interactive",
+        solver: Solver::Person,
+        build: "0.0.0",
+        cases: ends(),
+    };
+    project.record_solve(solve, &free()).unwrap();
+    metered("checking a solve with a long case name", |pool| {
+        project.verify("ends", pool)
+    });
 }

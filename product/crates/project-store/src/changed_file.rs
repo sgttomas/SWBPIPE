@@ -1,7 +1,7 @@
 //! Notice when another program has changed the project file, or is still changing it.
-use crate::ProjectError;
 use std::{
-    fs, io,
+    fs::{self, File},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,7 @@ pub(crate) struct Seen {
 
 impl Seen {
     #[cfg(unix)]
-    pub(crate) fn of(metadata: &fs::Metadata) -> Self {
+    fn of(metadata: &fs::Metadata) -> Self {
         use std::os::unix::fs::MetadataExt;
         Self {
             file: (metadata.dev(), metadata.ino()),
@@ -23,33 +23,46 @@ impl Seen {
         }
     }
 
-    pub(crate) fn at(path: &Path) -> io::Result<Self> {
-        fs::metadata(path).map(|metadata| Self::of(&metadata))
-    }
-
-    pub(crate) fn same_file(&self, other: &Self) -> bool {
-        self.file == other.file
+    pub(crate) fn at(path: &Path) -> io::Result<Option<Self>> {
+        match fs::metadata(path) {
+            Ok(metadata) => Ok(Some(Self::of(&metadata))),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Now {
-    Unchanged,
-    // Why: Bytes changed under an open file, so what SWBPIPE has read may be damaged.
-    Rewritten,
-    // Why: The file SWBPIPE has open is still whole when another takes its name.
-    Replaced,
-    Absent,
+// Why: The file is held open, so a move cannot hide that another program wrote to it.
+#[derive(Debug)]
+pub(crate) struct Origin {
+    pub(crate) path: PathBuf,
+    file: File,
+    seen: Seen,
 }
 
-pub(crate) fn compare(path: &Path, seen: &Seen) -> io::Result<Now> {
-    Ok(match Seen::at(path) {
-        Ok(found) if found == *seen => Now::Unchanged,
-        Ok(found) if found.same_file(seen) => Now::Rewritten,
-        Ok(_) => Now::Replaced,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Now::Absent,
-        Err(error) => return Err(error),
-    })
+impl Origin {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
+        let file = File::open(path)?;
+        let seen = Seen::of(&file.metadata()?);
+        Ok(Self {
+            path: path.to_owned(),
+            file,
+            seen,
+        })
+    }
+
+    pub(crate) fn rewritten(&self) -> io::Result<bool> {
+        Ok(Seen::of(&self.file.metadata()?) != self.seen)
+    }
+
+    pub(crate) fn may_replace(&self, chosen: Option<&Seen>) -> io::Result<bool> {
+        let Some(chosen) = chosen else {
+            return Ok(true);
+        };
+        // Why: Two spellings of one name, or two names of one file, lead to the same file.
+        let there = Seen::at(&self.path)?.is_some_and(|there| there.file == chosen.file);
+        Ok(!(there || chosen.file == self.seen.file) || *chosen == self.seen)
+    }
 }
 
 // Why: SQLite applies one of these to whatever file has the name beside it.
@@ -77,17 +90,4 @@ pub(crate) fn settled(path: &Path) -> io::Result<()> {
             beside.file_name().unwrap_or_default().to_string_lossy()
         ))),
     }
-}
-
-pub(crate) fn may_replace(path: &Path, known: &Path, seen: &Seen) -> Result<(), ProjectError> {
-    let chosen = Seen::at(path).ok();
-    // Why: Two spellings of one name, or two names of one file, lead to the same file.
-    let there = Seen::at(known).ok();
-    let same = chosen.as_ref().is_some_and(|found| {
-        found.same_file(seen) || there.is_some_and(|there| found.same_file(&there))
-    });
-    if same && chosen.is_some_and(|found| found != *seen) {
-        return Err(ProjectError::Changed);
-    }
-    Ok(())
 }

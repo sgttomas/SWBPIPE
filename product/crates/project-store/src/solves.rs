@@ -7,6 +7,7 @@ use crate::{
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use swbpipe_model_records::model::Model;
 use swbpipe_results::reader::Held;
 
@@ -52,12 +53,12 @@ pub struct NewSolve<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Head {
+struct Head<'a> {
     recorded: String,
     revision: u64,
-    mode: String,
+    mode: Cow<'a, str>,
     solver: Solver,
-    build: String,
+    build: Cow<'a, str>,
     cases: Vec<CaseOutcome>,
 }
 
@@ -155,9 +156,10 @@ impl Store {
             let mut rows = found.query([state])?;
             while let Some(row) = rows.next()? {
                 let name: String = row.get(0)?;
-                let head: Head = serde_json::from_str(&row.get::<_, String>(1)?).map_err(|_| {
-                    ProjectError::Damaged(format!("The record of solve {name} is unreadable."))
-                })?;
+                let head: Head<'_> =
+                    serde_json::from_str(&row.get::<_, String>(1)?).map_err(|_| {
+                        ProjectError::Damaged(format!("The record of solve {name} is unreadable."))
+                    })?;
                 let layout = row.get(2)?;
                 let rows = self.link.query_row(
                     &format!(
@@ -173,9 +175,9 @@ impl Store {
                     state: hash.to_owned(),
                     recorded: head.recorded,
                     revision: head.revision,
-                    mode: head.mode,
+                    mode: head.mode.into_owned(),
                     solver: head.solver,
-                    build: head.build,
+                    build: head.build.into_owned(),
                     cases: head.cases,
                     rows,
                     saved: database != "main",
@@ -203,6 +205,9 @@ impl Store {
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )?;
+                if table != "annotation" {
+                    self.complete(database, table, rows)?;
+                }
                 bytes = bytes
                     .saturating_add(rows.saturating_mul(2048))
                     .saturating_add(text.saturating_mul(12));
@@ -249,7 +254,15 @@ impl Store {
         Ok(states)
     }
 
-    fn annotate(&self, target: &str, label: &Annotation) -> Result<(), ProjectError> {
+    fn annotate(
+        &mut self,
+        target: &str,
+        label: &Annotation,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let most = memory::text(memory::written(label)?).saturating_add(memory::FIXED);
+        // Why: The unsaved label stays in memory until the person saves.
+        self.keep(memory::take(memory, "a label", most)?);
         self.link.execute(
             "INSERT OR REPLACE INTO main.annotation VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -287,19 +300,22 @@ impl Project {
         let head = Head {
             recorded: states::now()?,
             revision: identity.revision,
-            mode: solve.mode.to_owned(),
+            mode: solve.mode.into(),
             solver: solve.solver,
-            build: solve.build.to_owned(),
+            build: solve.build.into(),
             cases: solve.cases,
         };
-        let written = Written {
-            name: identity.solve.clone(),
-            state,
-            hash: solve.state.to_owned(),
-            head: serde_json::to_string(&head).expect("text always serializes"),
-            context: solve.context.to_owned(),
+        let text = memory::written(&head)? + solve.context.len() as u64;
+        let written = || {
+            Ok(Written {
+                name: &identity.solve,
+                state,
+                hash: solve.state,
+                head: serde_json::to_string(&head).expect("it was just measured"),
+                context: solve.context,
+            })
         };
-        store.write_solve(solve.table, &written, memory)
+        store.write_solve(solve.table, written, text, memory)
     }
 
     /// List every state with the solves recorded against it, in the order they were recorded.
@@ -307,29 +323,39 @@ impl Project {
         self.lock().history(memory)
     }
 
-    pub fn label_state(&self, state: &str, label: &Annotation) -> Result<(), ProjectError> {
-        let store = self.lock();
+    pub fn label_state(
+        &self,
+        state: &str,
+        label: &Annotation,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.lock();
         store.state_known(state)?;
-        store.annotate(&format!("state:{state}"), label)
+        store.annotate(&format!("state:{state}"), label, memory)
     }
 
-    pub fn label_solve(&self, solve: &str, label: &Annotation) -> Result<(), ProjectError> {
-        let store = self.lock();
+    pub fn label_solve(
+        &self,
+        solve: &str,
+        label: &Annotation,
+        memory: &dyn Memory,
+    ) -> Result<(), ProjectError> {
+        let mut store = self.lock();
         if !store.solve_known(solve)? {
             return Err(ProjectError::Refused(format!(
                 "The history has no solve {solve}."
             )));
         }
-        store.annotate(&format!("solve:{solve}"), label)
+        store.annotate(&format!("solve:{solve}"), label, memory)
     }
 
     /// The status and diagnostics the solve gave.
     pub fn context(&self, solve: &str, memory: &dyn Memory) -> Result<String, ProjectError> {
-        let table = self.table(solve)?;
         let store = self.lock();
         store.trusted()?;
-        let bytes: u64 = store.context_bytes(table.solve_id())?;
-        let _held = memory::take(memory, "the solve's messages", bytes)?;
-        store.context(table.solve_id())
+        let (solve, _) = store.solve_row(solve)?;
+        store.sound(solve, memory)?;
+        let _held = memory::take(memory, "the solve's messages", store.context_bytes(solve)?)?;
+        store.context(solve)
     }
 }

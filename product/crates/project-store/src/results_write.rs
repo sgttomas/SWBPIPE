@@ -3,10 +3,13 @@ use crate::{
     ProjectError, Store,
     digests::{Marks, Shape, Stream, mark, number_of},
     memory::{self, Memory},
+    results_read::Known,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
-use swbpipe_results::reader::{Basis, Filter, Held, MAX_PAGE_ROWS, Published, Query, Row};
+use swbpipe_results::reader::{
+    Basis, Filter, Held, MAX_PAGE_ROWS, Published, Query, Row, TextSize,
+};
 
 const RECENT: usize = 4096;
 const RECORDS_IN_A_BLOCK: i64 = 8;
@@ -97,33 +100,6 @@ fn pages(
         }
     }
     Ok(())
-}
-
-pub(crate) fn text_bytes(row: &Row) -> usize {
-    let metadata = row.metadata.as_ref().map_or(0, |m| {
-        m.component.len()
-            + m.coordinate_system.len()
-            + m.location.len()
-            + m.basis.len()
-            + m.sign_convention.len()
-    });
-    let basis = row
-        .basis_ref
-        .as_ref()
-        .map_or(0, |b| b.ref_type.len() + b.ref_id.len());
-    let body = row
-        .component_body
-        .as_ref()
-        .map_or(0, |b| b.component_ref.len() + b.section_role.len());
-    let sources: usize = row.source_result_refs.iter().map(|s| s.len() + 24).sum();
-    row.id.len()
-        + row.kind.len()
-        + row.unit.len()
-        + row.entity_ref.len()
-        + metadata
-        + basis
-        + body
-        + sources
 }
 
 struct Names<'a> {
@@ -267,6 +243,7 @@ impl<'a> Names<'a> {
 
 struct Blocks<'a> {
     names: Names<'a>,
+    known: Known<'a>,
     layout: i64,
     cuts: std::vec::IntoIter<Cut>,
     first: i64,
@@ -276,9 +253,10 @@ struct Blocks<'a> {
 }
 
 impl<'a> Blocks<'a> {
-    fn new(store: &'a Store, layout: i64, cuts: Vec<Cut>) -> Self {
+    fn new(store: &'a Store, known: Known<'a>, layout: i64, cuts: Vec<Cut>) -> Self {
         Self {
             names: Names::new(store),
+            known,
             layout,
             cuts: cuts.into_iter(),
             first: 0,
@@ -307,7 +285,10 @@ impl<'a> Blocks<'a> {
         self.place = 0;
         let known = store.row_of("block", &digest)?;
         let block = match known {
-            Some(block) => block,
+            Some(block) => {
+                self.known.block(block, rows, &digest)?;
+                block
+            }
             None => {
                 let block = store.next("block")?;
                 store
@@ -326,21 +307,24 @@ impl<'a> Blocks<'a> {
     }
 }
 
-pub(crate) struct Written {
-    pub(crate) name: String,
+pub(crate) struct Written<'a> {
+    pub(crate) name: &'a str,
     pub(crate) state: i64,
-    pub(crate) hash: String,
+    pub(crate) hash: &'a str,
     pub(crate) head: String,
-    pub(crate) context: String,
+    pub(crate) context: &'a str,
 }
 
-fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectError> {
+fn insert(
+    store: &Store,
+    table: &Held,
+    size: TextSize,
+    solve: &Written<'_>,
+) -> Result<(), ProjectError> {
     let link = &store.link;
     let mut cuts = Cuts::default();
-    let mut longest = 0;
     pages(table, |published| {
         cuts.add(&published.row);
-        longest = longest.max(text_bytes(&published.row));
         Ok(())
     })?;
     let cuts = cuts.finish();
@@ -349,17 +333,29 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
         order.whole(cut.rows);
         order.text(cut.digest.as_bytes());
     }
-    order.whole(longest as i64);
+    order.whole(size.longest as i64);
+    order.whole(size.keys as i64);
     let naming = order.finish();
+    let known = store.known()?;
     let layout = store.row_of("layout", &naming)?;
+    if let Some(layout) = layout {
+        // Why: Names damaged in the file must not become the names of a new solve.
+        known.layout(layout)?;
+    }
     let fresh = layout.is_none();
     let layout = match layout {
         Some(id) => id,
         None => {
             let id = store.next("layout")?;
             link.execute(
-                "INSERT INTO main.layout VALUES (?1, ?2, ?3, ?4)",
-                params![id, naming, table.len() as i64, longest as i64],
+                "INSERT INTO main.layout VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    naming,
+                    table.len() as i64,
+                    size.longest as i64,
+                    size.keys as i64
+                ],
             )?;
             id
         }
@@ -368,14 +364,14 @@ fn insert(store: &Store, table: &Held, solve: &Written) -> Result<(), ProjectErr
     let context = memory::pack(solve.context.as_bytes());
     let bytes = solve.context.len() as i64;
     let mut record = record(
-        &solve.name,
-        &solve.hash,
+        solve.name,
+        solve.hash,
         &naming,
         &solve.head,
         bytes,
         &context,
     );
-    let mut blocks = fresh.then(|| Blocks::new(store, layout, cuts));
+    let mut blocks = fresh.then(|| Blocks::new(store, known, layout, cuts));
     let mut value = link.prepare_cached("INSERT INTO main.result VALUES (?1, ?2, ?3)")?;
     pages(table, |published| {
         let ordinal = published.ordinal as i64;
@@ -443,6 +439,7 @@ fn insert_spans(
                 last
             ])?;
             record.whole(ordinal as i64);
+            record.whole(place as i64);
             for value in [span.end_m, first, middle, last] {
                 record.number(Some(value));
             }
@@ -468,23 +465,29 @@ impl Store {
         Ok(None)
     }
 
-    pub(crate) fn write_solve(
+    pub(crate) fn write_solve<'a>(
         &mut self,
         table: &Held,
-        solve: &Written,
+        solve: impl FnOnce() -> Result<Written<'a>, ProjectError>,
+        text: u64,
         memory: &dyn Memory,
     ) -> Result<(), ProjectError> {
         let rows = table.len() as u64;
-        let before = self.added_bytes()?;
-        // Why: Names not seen before are at most the text the solved table already holds.
+        let size = table.text_size().map_err(ProjectError::Refused)?;
+        let page = rows.min(MAX_PAGE_ROWS as u64);
+        // Why: Names not seen before, and each cache of names, hold at most the solved table's text.
         let most = (table.bytes() as u64)
-            .saturating_mul(2)
+            .saturating_mul(4)
             .saturating_add(rows.saturating_mul(128))
-            .saturating_add(memory::text(solve.context.len() as u64))
+            .saturating_add(page.saturating_mul(memory::text(size.longest as u64) + 1024))
+            .saturating_add(self.known_price()?)
+            .saturating_add(memory::text(text))
             .saturating_add(memory::FIXED);
         let mut lease = memory::take(memory, "recording the solve", most)?;
+        let solve = solve()?;
+        let before = self.added_bytes()?;
         let act = self.link.unchecked_transaction()?;
-        insert(self, table, solve)?;
+        insert(self, table, size, &solve)?;
         act.commit()?;
         self.link.flush_prepared_statement_cache();
         lease.shrink_to(self.added_bytes()?.saturating_sub(before));

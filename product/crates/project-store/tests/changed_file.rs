@@ -2,15 +2,18 @@
 pub mod support;
 use rusqlite::Connection;
 use std::{
+    cell::Cell,
     fs,
     io::{BufRead, BufReader, Write},
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use support::history::{Folder, changed, free, record, rows};
+use support::history::{Folder, changed, every_row, free, kinds, record, rows};
 use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{OpenedProject, Project, ProjectError};
+use swbpipe_project_store::{
+    Lease, Memory, Need, OpenedProject, Project, ProjectError, SolveTable,
+};
 
 fn saved(folder: &Folder, name: &str) -> (std::path::PathBuf, OpenedProject) {
     let model = Model::from_records(support::complete()).unwrap();
@@ -60,51 +63,131 @@ fn a_file_another_program_replaced_is_kept_and_the_open_project_saves_elsewhere(
     assert_eq!(fs::read(&path).unwrap(), theirs);
 }
 
+// Why: Another project's own records agree with each other, so only the change itself shows.
 #[test]
-fn a_file_changed_in_place_is_not_read_or_overwritten_and_only_whole_records_are_copied() {
+fn a_file_written_over_is_never_read_or_saved_again_wherever_it_moves() {
     let folder = Folder::new();
-    let (path, opened) = saved(&folder, "line.swbpipe");
-    let edited = changed(&opened.model, 5.0);
-    std::thread::sleep(Duration::from_millis(20));
-    // Why: A change of label leaves every recorded value whole.
-    Connection::open(&path)
-        .unwrap()
-        .execute(
-            "INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '')",
-            [],
-        )
-        .unwrap();
-    let theirs = fs::read(&path).unwrap();
-    assert!(matches!(
-        opened.project.history(&free()),
-        Err(ProjectError::Changed)
-    ));
-    assert!(matches!(
-        opened.project.save(&path, &edited, &free()),
-        Err(ProjectError::Changed)
-    ));
-    assert_eq!(fs::read(&path).unwrap(), theirs);
-    let kept = folder.file("kept.swbpipe");
-    opened.project.save(&kept, &edited, &free()).unwrap();
-    assert_eq!(solves(&kept), ["one"]);
+    let label = "INSERT INTO annotation VALUES ('solve:one', 'theirs', '[]', '')";
+    let value = "DROP TRIGGER result_UPDATE; UPDATE result SET value = 999.0 WHERE ordinal = 30;
+        CREATE TRIGGER result_UPDATE BEFORE UPDATE ON result
+            BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END;";
+    let ours = |name: &str| {
+        let (path, opened) = saved(&folder, name);
+        let table = opened.project.table("one").unwrap();
+        assert!(!every_row(&table).is_empty());
+        std::thread::sleep(Duration::from_millis(20));
+        (path, opened, table)
+    };
+    let refuses = |path: &Path, opened: &OpenedProject, table: &SolveTable| {
+        let edited = changed(&opened.model, 5.0);
+        let theirs = fs::read(path).unwrap();
+        let rewritten = |answer: Result<(), ProjectError>| {
+            assert!(matches!(answer, Err(ProjectError::Rewritten)), "{answer:?}");
+        };
+        rewritten(opened.project.history(&free()).map(drop));
+        rewritten(opened.project.table("one").map(drop));
+        rewritten(opened.project.entries(&free()).map(drop));
+        rewritten(table.read(kinds(), 0, Need::Rows(1), &free(), |_| Ok(())));
+        rewritten(opened.project.save(path, &edited, &free()).map(drop));
+        let elsewhere = folder.file("elsewhere.swbpipe");
+        rewritten(opened.project.save(&elsewhere, &edited, &free()).map(drop));
+        assert!(!elsewhere.exists());
+        assert_eq!(fs::read(path).unwrap(), theirs);
+        // Why: The model on screen is still the person's own.
+        let alone = folder.file("alone.swbpipe");
+        Project::new()
+            .unwrap()
+            .save(&alone, &edited, &free())
+            .unwrap();
+        fs::remove_file(&alone).unwrap();
+    };
+    for act in [label, value] {
+        let (path, opened, table) = ours("line.swbpipe");
+        Connection::open(&path).unwrap().execute_batch(act).unwrap();
+        refuses(&path, &opened, &table);
+        let moved = folder.file("moved.swbpipe");
+        fs::rename(&path, &moved).unwrap();
+        refuses(&moved, &opened, &table);
+        fs::remove_file(&moved).unwrap();
+    }
+    let (path, opened, table) = ours("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let other = Project::new().unwrap();
+    record(&other, &model, "theirs", &rows(8.0));
+    let place = folder.file("theirs.swbpipe");
+    other.save(&place, &model, &free()).unwrap();
+    other.save(&place, &model, &free()).unwrap();
+    fs::write(&path, fs::read(&place).unwrap()).unwrap();
+    refuses(&path, &opened, &table);
+}
 
-    let (path, opened) = saved(&folder, "hurt.swbpipe");
+struct Meddler<F> {
+    after: Cell<u32>,
+    act: F,
+}
+
+impl<F: Fn()> Memory for Meddler<F> {
+    fn reserve(&self, what: &str, bytes: u64) -> Result<Box<dyn Lease>, String> {
+        // Why: The last model a save asks memory for is the one it reopens from the new file.
+        if what == "a model" {
+            self.after.set(self.after.get() + 1);
+            (self.act)();
+        }
+        free().reserve(what, bytes)
+    }
+}
+
+#[test]
+fn work_that_reaches_the_chosen_place_during_a_save_is_kept() {
+    let folder = Folder::new();
+    let path = folder.file("chosen.swbpipe");
+    for before in [None, Some(&b"earlier"[..])] {
+        for during in [&b"their work"[..], b"theirs!"] {
+            let (_, opened) = saved(&folder, "mine.swbpipe");
+            let _ = fs::remove_file(&path);
+            if let Some(before) = before {
+                fs::write(&path, before).unwrap();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let memory = Meddler {
+                after: Cell::new(0),
+                act: || fs::write(&path, during).unwrap(),
+            };
+            let answer = opened.project.save(&path, &opened.model, &memory);
+            assert_eq!(memory.after.get(), 1);
+            assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
+            assert_eq!(fs::read(&path).unwrap(), during);
+            opened.project.save(&path, &opened.model, &free()).unwrap();
+            assert_eq!(solves(&path), ["one"]);
+        }
+    }
+    let (_, opened) = saved(&folder, "mine.swbpipe");
+    let memory = Meddler {
+        after: Cell::new(0),
+        act: || fs::remove_file(&path).unwrap(),
+    };
+    let answer = opened.project.save(&path, &opened.model, &memory);
+    assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
+}
+
+#[test]
+fn a_model_file_changed_since_it_was_opened_is_not_replaced() {
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let path = folder.file("line.json");
+    swbpipe_project_store::save(&path, &model).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
     std::thread::sleep(Duration::from_millis(20));
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch(
-            "DROP TRIGGER result_UPDATE; UPDATE result SET value = 1.5 WHERE ordinal = 30;
-             CREATE TRIGGER result_UPDATE BEFORE UPDATE ON result
-                 BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END;",
-        )
-        .unwrap();
-    let bad = folder.file("bad.swbpipe");
-    let refusal = opened.project.save(&bad, &edited, &free()).unwrap_err();
-    assert!(
-        refusal.to_string().contains("not the ones recorded"),
-        "{refusal}"
-    );
-    assert!(!bad.exists());
+    let theirs = changed(&model, 7.0);
+    fs::write(&path, theirs.stored()).unwrap();
+    let answer = opened.project.save(&path, &opened.model, &free());
+    assert!(matches!(answer, Err(ProjectError::Changed)), "{answer:?}");
+    assert_eq!(fs::read(&path).unwrap(), theirs.stored().as_bytes());
+    let place = folder.file("line.swbpipe");
+    opened.project.save(&place, &opened.model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    opened.project.save(&path, &opened.model, &free()).unwrap();
+    assert_eq!(solves(&path), Vec::<String>::new());
 }
 
 #[test]

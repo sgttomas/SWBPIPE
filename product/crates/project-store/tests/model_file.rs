@@ -2,12 +2,12 @@
 pub mod support;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use swbpipe_model_records::model::{Draft, Model, definition::MODEL};
+use support::inventory;
+use swbpipe_model_records::model::{Model, definition::MODEL};
 use swbpipe_project_store::{Durability, FileError, open, save};
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -27,31 +27,6 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
-}
-
-fn inventory(data: &Draft) -> Result<usize, String> {
-    let mut entered = BTreeMap::new();
-    for row in std::iter::once(&data.project).chain(&data.records) {
-        let fields = entered.entry(&row.kind).or_insert_with(BTreeSet::new);
-        for (name, field) in &row.fields {
-            if field.entered.is_some() {
-                fields.insert(name);
-            }
-        }
-    }
-    let mut count = 0;
-    for (kind, definition) in &MODEL.records {
-        let values = entered
-            .get(kind)
-            .ok_or_else(|| format!("No {kind} record"))?;
-        for field in definition.fields.keys() {
-            if !values.contains(field) {
-                return Err(format!("Unfilled {kind}.{field}"));
-            }
-            count += 1;
-        }
-    }
-    Ok(count)
 }
 
 fn check_save(model: &Model, destination: &Path, replaced: bool) -> Model {

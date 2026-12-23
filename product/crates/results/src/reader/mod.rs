@@ -16,7 +16,7 @@ pub use frame::{Builder, Frame};
 pub use kinds::{Combination, Declaration, Kinds, Place, Section, StationSign, Unit};
 pub use member::{MemberBasis, MemberSpan, StationSide};
 pub use query::{Column, Direction, Filter, Page, Query, Sort, MAX_PAGE_ROWS};
-pub use stored::{Rows, Wanted};
+pub use stored::{Rows, TextSize, Wanted};
 pub use table::{DisplayUnits, TablePage, TableRow, ViewArray, ViewEntry, CSV_ROWS_PER_CHUNK};
 
 pub use crate::{Reference as Basis, ResultMetadata as Metadata};
@@ -131,6 +131,33 @@ impl Held {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// Measure the rows' text, so that memory can be asked for before a row is copied.
+    pub fn text_size(&self) -> Result<TextSize, String> {
+        let mut size = TextSize::default();
+        match &self.table {
+            Table::Frame(frame) => {
+                for ordinal in 0..frame.count {
+                    let body = frame.body(ordinal)?;
+                    let body = body.map_or(0, |(component, role, _)| component.len() + role.len());
+                    size.add((&**frame, ordinal), body)?;
+                }
+            }
+            Table::Stored(rows) => {
+                let everything = Wanted {
+                    id: true,
+                    value: false,
+                    sources: true,
+                };
+                rows.visit(everything, &mut |_, row| {
+                    let body = row.component_body.as_ref();
+                    let body = body.map_or(0, |b| b.component_ref.len() + b.section_role.len());
+                    size.add(row, body)
+                })?;
+            }
+        }
+        Ok(size)
     }
 
     /// Memory held for the table. Stored rows are read again for each query.

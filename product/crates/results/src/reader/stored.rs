@@ -12,6 +12,46 @@ pub struct Wanted {
     pub sources: bool,
 }
 
+/// The text of a table's rows, measured without copying a row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextSize {
+    /// All the text of the row that has most.
+    pub longest: usize,
+    /// At least the text an order by any one column compares.
+    pub keys: usize,
+}
+
+// Why: An order by a name the kinds declare compares text that is not in the row.
+const DECLARED: usize = 128;
+const LINK: usize = 24;
+
+impl TextSize {
+    pub(super) fn add<'a>(&mut self, row: impl Cells<'a>, body: usize) -> Result<(), String> {
+        let mut whole = body;
+        let mut key = DECLARED;
+        for field in [
+            Field::Id,
+            Field::Kind,
+            Field::Unit,
+            Field::Entity,
+            Field::Component,
+            Field::Axes,
+            Field::Station,
+            Field::Method,
+            Field::Sign,
+        ] {
+            let text = row.text(field)?.len();
+            whole += text;
+            key = key.max(text);
+        }
+        let case = row.text(Field::BasisType)?.len() + row.text(Field::Set)?.len();
+        let sources: usize = row.sources()?.iter().map(|source| source.len() + LINK).sum();
+        self.longest = self.longest.max(whole + case + sources);
+        self.keys += key.max(case + 1);
+        Ok(())
+    }
+}
+
 /// Rows of one solve kept outside the reader, numbered in publication order.
 pub trait Rows: Debug + Send + Sync {
     fn count(&self) -> usize;

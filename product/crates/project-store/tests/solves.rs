@@ -237,11 +237,13 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
         notes: "As sent on Monday".into(),
     };
     project
-        .label_state(&model.state_id(), &label("Rev 0"))
+        .label_state(&model.state_id(), &label("Rev 0"), &free())
         .unwrap();
-    project.label_solve("a", &label("First run")).unwrap();
-    assert!(project.label_solve("b", &label("x")).is_err());
-    assert!(project.label_state("none", &label("x")).is_err());
+    project
+        .label_solve("a", &label("First run"), &free())
+        .unwrap();
+    assert!(project.label_solve("b", &label("x"), &free()).is_err());
+    assert!(project.label_state("none", &label("x"), &free()).is_err());
     let list = history(&project);
     assert_eq!(list[0].label, label("Rev 0"));
     assert_eq!(list[0].solves[0].label, label("First run"));
@@ -249,7 +251,9 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
     let next = changed(&model, 8.0);
     record(&project, &next, "b", &rows(5.0));
     project.save(&path, &next, &free()).unwrap();
-    project.label_solve("a", &label("Superseded")).unwrap();
+    project
+        .label_solve("a", &label("Superseded"), &free())
+        .unwrap();
     project.save(&path, &next, &free()).unwrap();
     for (table, before) in tables.iter().zip(&before) {
         let after = raw(&path, table);

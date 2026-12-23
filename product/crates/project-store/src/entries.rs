@@ -96,6 +96,19 @@ pub enum Match<T> {
     None {},
 }
 
+impl<T: PartialEq> Match<T> {
+    fn settled(&self) -> Result<Option<&T>, ProjectError> {
+        match self {
+            Self::Verified { with } => Ok(Some(with)),
+            Self::Chosen { with, among } if among.contains(with) => Ok(Some(with)),
+            Self::Chosen { .. } => Err(ProjectError::Refused(
+                "A match the person chose must be one of those offered.".into(),
+            )),
+            Self::Ambiguous { .. } | Self::Stale { .. } | Self::None {} => Ok(None),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding<T> {
@@ -249,7 +262,7 @@ impl Store {
         Ok(None)
     }
 
-    fn solve_row(&self, name: &str) -> Result<(i64, i64), ProjectError> {
+    pub(crate) fn solve_row(&self, name: &str) -> Result<(i64, i64), ProjectError> {
         for database in self.databases() {
             let found = self
                 .link
@@ -267,7 +280,7 @@ impl Store {
         )))
     }
 
-    fn solve_name(&self, id: i64) -> Result<String, ProjectError> {
+    pub(crate) fn solve_name(&self, id: i64) -> Result<String, ProjectError> {
         let database = self.holder("solve", id);
         Ok(self.link.query_row(
             &format!("SELECT name FROM {database}.solve WHERE id = ?1"),
@@ -319,10 +332,26 @@ impl Store {
             .saturating_add(memory::text(text)))
     }
 
-    fn check_references(&self, entry: &Entry) -> Result<(), ProjectError> {
-        let Entry::Comparison(comparison) = entry else {
-            return Ok(());
+    fn check_references(
+        &self,
+        entry: &Entry,
+        state: Option<&str>,
+        solve: Option<&str>,
+    ) -> Result<(), ProjectError> {
+        let refuse = |why: &str| Err(ProjectError::Refused(why.into()));
+        let comparison = match entry {
+            Entry::Export(_) if state.is_none() => {
+                return refuse("An export names the model state it was made from.");
+            }
+            Entry::Comparison(comparison) => comparison,
+            _ => return Ok(()),
         };
+        // Why: The entry's own state and solve are what lists show, so they cannot say otherwise.
+        if comparison.state.settled()?.map(String::as_str) != state
+            || comparison.solve.settled()?.map(String::as_str) != solve
+        {
+            return refuse("The comparison names another state or solve than its record does.");
+        }
         let known = |name: &str, kind: &str| match self.entry_row(name)? {
             Some((_, _, found)) if found == kind => Ok(()),
             _ => Err(ProjectError::Refused(format!(
@@ -330,9 +359,17 @@ impl Store {
             ))),
         };
         known(&comparison.import, "import")?;
-        match &comparison.export {
-            Match::Verified { with } | Match::Chosen { with, .. } => known(with, "export"),
-            _ => Ok(()),
+        comparison
+            .cases
+            .iter()
+            .try_for_each(|case| case.to.settled().map(drop))?;
+        comparison
+            .items
+            .iter()
+            .try_for_each(|item| item.to.settled().map(drop))?;
+        match comparison.export.settled()? {
+            Some(export) => known(export, "export"),
+            None => Ok(()),
         }
     }
 }
@@ -362,7 +399,7 @@ impl Project {
         if store.entry_row(name)?.is_some() {
             return Err(ProjectError::Fixed(name.to_owned()));
         }
-        store.check_references(entry)?;
+        store.check_references(entry, state, solve)?;
         let state_id = state.map(|hash| store.state_known(hash)).transpose()?;
         let solve_id = match solve {
             None => None,
@@ -376,9 +413,7 @@ impl Project {
                 Some(id)
             }
         };
-        let body = serde_json::to_string(entry).map_err(|error| {
-            ProjectError::Refused(format!("The entry cannot be written. {error}"))
-        })?;
+        let written = memory::written(entry)?;
         let text: usize = values
             .iter()
             .map(|v| {
@@ -387,14 +422,26 @@ impl Project {
                     + v.component.len()
                     + v.axes.len()
                     + v.item.len()
+                    + v.case.len()
+                    + v.place.as_ref().map_or(0, String::len)
                     + 160
             })
             .sum();
         let lease = memory::take(
             memory,
             "recording an entry",
-            memory::text((body.len() + text) as u64).saturating_add(memory::FIXED),
+            written
+                .saturating_mul(24)
+                .saturating_add(memory::text(text as u64))
+                .saturating_add(memory::FIXED),
         )?;
+        let body = serde_json::to_string(entry).expect("it was just measured");
+        // Why: JSON has no form for a number that is not finite. It would be kept as nothing.
+        if Entry::read(entry.kind(), &body).as_ref() != Some(entry) {
+            return Err(ProjectError::Refused(
+                "The record holds a number that is not finite.".into(),
+            ));
+        }
         let recorded = states::now()?;
         let id = store.next("entry")?;
         let digest = digest(
@@ -459,6 +506,7 @@ impl Project {
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
+            store.complete(database, "entry", rows)?;
             bytes = bytes
                 .saturating_add(rows.saturating_mul(2048))
                 .saturating_add(largest.saturating_mul(24));
@@ -564,23 +612,5 @@ impl Store {
             )));
         }
         Ok(body)
-    }
-
-    pub(crate) fn verify_all(&self, memory: &dyn Memory) -> Result<(), ProjectError> {
-        let Some(base) = &self.base else {
-            return Ok(());
-        };
-        let database = base.database;
-        for id in 1..=self.last("state") {
-            self.model_row(id, memory)?;
-        }
-        for id in 1..=self.last("solve") {
-            self.verify_solve(id, memory)?;
-        }
-        for id in 1..=self.last("entry") {
-            let _held = memory::take(memory, "checking a record", self.entry_price(database, id)?)?;
-            self.check_entry(database, id)?;
-        }
-        Ok(())
     }
 }

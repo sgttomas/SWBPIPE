@@ -1,4 +1,5 @@
-//! Invented solves and exchange records. Every number is distinct so a misplaced one is noticed.
+//! Invented solves. Every number is distinct so a misplaced one is noticed.
+use rusqlite::Connection;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -8,9 +9,12 @@ use std::{
     },
 };
 use swbpipe_model_records::model::{Datum, Draft, Model};
-use swbpipe_project_store::{CaseEnd, CaseOutcome, Lease, Memory, NewSolve, Project, Solver};
+use swbpipe_project_store::{
+    CaseEnd, CaseOutcome, Lease, Memory, Need, NewSolve, Project, SolveTable, Solver,
+};
 use swbpipe_results::reader::{
-    Basis, Builder, ComponentBody, Frame, Held, Identity, Kinds, MemberSpan, Metadata, Row,
+    Basis, Builder, ComponentBody, Filter, Frame, Held, Identity, Kinds, MemberSpan, Metadata,
+    Query, Row,
 };
 
 pub struct Folder(pub PathBuf);
@@ -302,4 +306,46 @@ pub fn changed(model: &Model, x: f64) -> Model {
     };
     quantity.value = x;
     Model::from_records(draft).unwrap()
+}
+
+/// Every row of a recorded solve, read a page at a time.
+pub fn every_row(table: &SolveTable) -> Vec<Row> {
+    let mut all = Vec::new();
+    while all.len() < table.len() {
+        let query = Query {
+            filter: Filter::default(),
+            sort: None,
+            offset: all.len(),
+            limit: 1000,
+            locate: None,
+        };
+        let rows = table.read(kinds(), 0, Need::Rows(1000), &free(), |held| {
+            let page = held.page(&query)?;
+            Ok(page.rows.into_iter().map(|p| p.row).collect::<Vec<_>>())
+        });
+        all.extend(rows.unwrap());
+    }
+    all
+}
+
+/// Change a saved file as SWBPIPE never would. Its rules go back as they were.
+pub fn damage(path: &Path, act: &str) {
+    let file = Connection::open(path).unwrap();
+    file.pragma_update(None, "foreign_keys", false).unwrap();
+    let rules: Vec<(String, String)> = file
+        .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'trigger'")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for (name, _) in &rules {
+        file.execute_batch(&format!("DROP TRIGGER {name}")).unwrap();
+    }
+    let before = file.total_changes();
+    file.execute_batch(act).unwrap();
+    assert!(file.total_changes() > before, "{act}");
+    for (_, sql) in &rules {
+        file.execute_batch(sql).unwrap();
+    }
 }

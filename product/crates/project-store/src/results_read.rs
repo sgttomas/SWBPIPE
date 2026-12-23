@@ -7,12 +7,13 @@ use crate::{
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
+    cell::RefCell,
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
 };
 use swbpipe_results::reader::{
     Basis, ComponentBody, Held, Identity, Kinds, MAX_PAGE_ROWS, MemberSpan, Metadata, Row, Rows,
-    Wanted,
+    TextSize, Wanted,
 };
 
 const RECENT: usize = 4096;
@@ -30,25 +31,39 @@ pub enum Need {
     Messages,
 }
 
-fn price(longest: u64, rows: u64, compared: u64) -> u64 {
-    let row = longest.saturating_mul(3).saturating_add(1024);
-    let kept = RECENT as u64 * (longest.min(4096) + 96);
-    rows.saturating_mul(row)
-        .saturating_add(compared.saturating_mul(longest.min(512) + 96))
-        .saturating_add(kept)
+fn price(size: TextSize, rows: u64, compared: u64) -> u64 {
+    let longest = size.longest as u64;
+    let row = memory::text(longest).saturating_add(1024);
+    let labels = compared.saturating_mul(2).min(RECENT as u64);
+    // Why: An order keeps one text and one place for each row it compares.
+    let keys = if compared == 0 {
+        0
+    } else {
+        memory::text(size.keys as u64)
+    };
+    rows.saturating_add(1)
+        .saturating_mul(row)
+        .saturating_add(keys)
+        .saturating_add(compared.saturating_mul(96))
+        .saturating_add(labels.saturating_mul(longest.saturating_add(96)))
         .saturating_add(memory::FIXED)
 }
 
-/// A recorded solve, found but not read.
+/// A recorded solve, found but not read. Its first reading checks it against its record.
 #[derive(Clone, Debug)]
 pub struct SolveTable {
     store: Arc<Mutex<Store>>,
     solve: i64,
     layout: i64,
     count: u64,
-    longest: u64,
+    size: TextSize,
     name: String,
     state: String,
+}
+
+#[derive(Debug)]
+struct Lent {
+    table: SolveTable,
     messages: bool,
 }
 
@@ -181,23 +196,6 @@ impl Store {
             )));
         }
         Ok(())
-    }
-
-    // Why: A query by index would show a lost row as a shorter answer.
-    fn whole(&self, layout: i64, rows: i64) -> Result<(), ProjectError> {
-        self.pieces(layout, rows, |piece| {
-            let (held, last): (i64, Option<i64>) = self
-                .link
-                .prepare_cached(&format!(
-                    "SELECT count(*), max(place) FROM {}.slot WHERE block = ?1",
-                    self.holder("block", piece.block)
-                ))?
-                .query_row([piece.block], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            if held != piece.rows || last != Some(piece.rows - 1) {
-                return Err(broken(piece.block));
-            }
-            Ok(())
-        })
     }
 
     fn piece(&self, layout: i64, ordinal: i64) -> Result<Piece, ProjectError> {
@@ -394,10 +392,10 @@ impl SolveTable {
                 (MAX_PAGE_ROWS as u64, self.count)
             }
         };
-        Ok(price(self.longest, rows.min(self.count), compared).saturating_add(messages))
+        Ok(price(self.size, rows.min(self.count), compared).saturating_add(messages))
     }
 
-    /// Take the memory, then lend the reader this solve's rows.
+    /// Check the solve if this is its first reading. Then take the memory and lend its rows.
     pub fn read<T>(
         &self,
         kinds: Arc<Kinds>,
@@ -406,22 +404,32 @@ impl SolveTable {
         memory: &dyn Memory,
         read: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, ProjectError> {
+        self.with(|store| store.sound(self.solve, memory))?;
         let _held = memory::take(memory, "reading results", self.price(&need)?)?;
         let identity = Identity {
             solve: self.name.clone(),
             state: self.state.clone(),
             revision,
         };
-        let mut lent = self.clone();
-        lent.messages = need == Need::Messages;
+        let lent = Lent {
+            table: self.clone(),
+            messages: need == Need::Messages,
+        };
         let mut table =
             Held::stored(identity, Arc::new(lent), kinds).map_err(ProjectError::Refused)?;
         read(&mut table).map_err(ProjectError::Refused)
     }
 
     /// The member field recorded with a row, in the order of its stations.
-    pub fn spans(&self, ordinal: usize) -> Result<Box<[MemberSpan]>, ProjectError> {
-        self.with(|store| store.spans(self.solve, ordinal as i64))
+    pub fn spans(
+        &self,
+        ordinal: usize,
+        memory: &dyn Memory,
+    ) -> Result<Box<[MemberSpan]>, ProjectError> {
+        self.with(|store| {
+            store.sound(self.solve, memory)?;
+            store.spans(self.solve, ordinal as i64, memory)
+        })
     }
 
     fn read_row(&self, ordinal: usize) -> Result<Row, ProjectError> {
@@ -522,9 +530,9 @@ impl SolveTable {
     }
 }
 
-impl Rows for SolveTable {
+impl Rows for Lent {
     fn count(&self) -> usize {
-        self.len()
+        self.table.len()
     }
 
     fn context(&self) -> Result<String, String> {
@@ -532,12 +540,16 @@ impl Rows for SolveTable {
         if !self.messages {
             return Err("This reading did not ask for the solve's messages.".into());
         }
-        self.with(|store| store.context(self.solve))
+        let table = &self.table;
+        table
+            .with(|store| store.context(table.solve))
             .map_err(|error| error.to_string())
     }
 
     fn row(&self, ordinal: usize) -> Result<Row, String> {
-        self.read_row(ordinal).map_err(|error| error.to_string())
+        self.table
+            .read_row(ordinal)
+            .map_err(|error| error.to_string())
     }
 
     fn visit(
@@ -545,13 +557,16 @@ impl Rows for SolveTable {
         wanted: Wanted,
         see: &mut dyn FnMut(usize, &Row) -> Result<(), String>,
     ) -> Result<(), String> {
-        let layout = (self.layout, self.count as i64);
-        self.with(|store| store.scan(self.solve, layout, wanted, see))
+        let table = &self.table;
+        let layout = (table.layout, table.count as i64);
+        table
+            .with(|store| store.scan(table.solve, layout, wanted, see))
             .map_err(|error| error.to_string())
     }
 
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String> {
-        self.ordinals(basis, kind)
+        self.table
+            .ordinals(basis, kind)
             .map_err(|error| error.to_string())
     }
 }
@@ -571,8 +586,21 @@ impl Store {
         Ok(ids)
     }
 
-    fn spans(&self, solve: i64, ordinal: i64) -> Result<Box<[MemberSpan]>, ProjectError> {
+    fn spans(
+        &self,
+        solve: i64,
+        ordinal: i64,
+        memory: &dyn Memory,
+    ) -> Result<Box<[MemberSpan]>, ProjectError> {
         let database = self.holder("solve", solve);
+        let count: u64 = self.link.query_row(
+            &format!("SELECT count(*) FROM {database}.span WHERE solve = ?1 AND ordinal = ?2"),
+            params![solve, ordinal],
+            |row| row.get(0),
+        )?;
+        let size = size_of::<MemberSpan>() as u64;
+        let most = memory::text(count.saturating_mul(size)).saturating_add(memory::FIXED);
+        let _held = memory::take(memory, "a member's field", most)?;
         Ok(self
             .link
             .prepare_cached(&format!(
@@ -601,60 +629,188 @@ impl Store {
 }
 
 impl Project {
-    /// Find a recorded solve by its name, and check that no row's name is missing.
+    /// Find a recorded solve by its name.
     pub fn table(&self, name: &str) -> Result<SolveTable, ProjectError> {
         let store = self.lock();
-        for database in store.databases() {
-            let found = store
-                .link
-                .prepare_cached(&format!(
-                    "SELECT id, layout, state FROM {database}.solve WHERE name = ?1"
-                ))?
-                .query_row([name], |row| {
-                    Ok((row.get(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
-                })
-                .optional()?;
-            let Some((solve, layout, state)) = found else {
-                continue;
-            };
-            let (count, longest): (u64, u64) = store.link.query_row(
-                &format!(
-                    "SELECT rows, longest FROM {}.layout WHERE id = ?1",
-                    store.holder("layout", layout)
-                ),
-                [layout],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
-            let state = store.state_hash(state)?;
-            store
-                .whole(layout, count as i64)
-                .map_err(|error| error.of_solve(name))?;
-            return Ok(SolveTable {
-                store: Arc::clone(&self.store),
-                solve,
-                layout,
-                count,
-                longest,
-                name: name.to_owned(),
-                state,
-                messages: false,
-            });
-        }
-        Err(ProjectError::Refused(format!(
-            "The history has no solve {name}."
-        )))
+        store.trusted()?;
+        let (solve, state) = store.solve_row(name)?;
+        let database = store.holder("solve", solve);
+        let layout = store.link.query_row(
+            &format!("SELECT layout FROM {database}.solve WHERE id = ?1"),
+            [solve],
+            |row| row.get(0),
+        )?;
+        let kept = store.layout(layout).map_err(|error| error.of_solve(name))?;
+        Ok(SolveTable {
+            store: Arc::clone(&self.store),
+            solve,
+            layout,
+            count: kept.rows as u64,
+            size: kept.size,
+            name: name.to_owned(),
+            state: store.state_hash(state)?,
+        })
     }
 
-    /// Read every row of a solve again and compare it with the record made when it was solved.
+    /// Compare a whole solve with the record made when it was solved.
+    ///
+    /// Its first reading does this by itself. It reads the solve piece by piece.
     pub fn verify(&self, name: &str, memory: &dyn Memory) -> Result<(), ProjectError> {
-        let table = self.table(name)?;
-        self.lock().verify_solve(table.solve, memory)
+        let store = self.lock();
+        store.trusted()?;
+        let (solve, _) = store.solve_row(name)?;
+        store.verify_solve(solve, memory)
+    }
+}
+
+pub(crate) struct Layout {
+    digest: String,
+    rows: i64,
+    size: TextSize,
+}
+
+pub(crate) struct Known<'a> {
+    store: &'a Store,
+    labels: Vec<Option<Mark>>,
+    shapes: RefCell<HashMap<i64, Mark>>,
+    blocks: i64,
+}
+
+impl Known<'_> {
+    fn label(&self, id: i64) -> Result<Mark, ProjectError> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| *self.labels.get(id)?)
+            .ok_or_else(|| ProjectError::Damaged("One of its names is missing or altered.".into()))
+    }
+
+    fn shape(&self, id: i64) -> Result<Mark, ProjectError> {
+        if let Some(mark) = self.shapes.borrow().get(&id) {
+            return Ok(*mark);
+        }
+        let mark = mark_of_shape(&self.store.shape(id)?);
+        self.shapes.borrow_mut().insert(id, mark);
+        Ok(mark)
+    }
+
+    fn digest(&self, block: i64, rows: i64) -> Result<String, ProjectError> {
+        let store = self.store;
+        let mut stream = Stream::default();
+        let mut slots = store.slots(block)?;
+        let mut slots = slots.query([block])?;
+        let mut place = 0;
+        while let Some(slot) = slots.next()? {
+            let slot = Slot::of(slot)?;
+            if slot.place != place {
+                return Err(broken(block));
+            }
+            place += 1;
+            stream.row(
+                [
+                    self.label(slot.head)?,
+                    self.label(slot.tail)?,
+                    self.label(slot.entity)?,
+                ],
+                slot.basis.map(|id| self.label(id)).transpose()?,
+                self.shape(slot.shape)?,
+                slot.parts,
+            );
+            let mut parts = 0;
+            if slot.parts > 0 {
+                let mut found = store.link.prepare_cached(&format!(
+                    "SELECT number, text, role, scale FROM {}.part
+                     WHERE block = ?1 AND place = ?2 ORDER BY number",
+                    store.holder("block", block)
+                ))?;
+                let mut found = found.query(params![block, slot.place])?;
+                while let Some(part) = found.next()? {
+                    let role: Option<i64> = part.get(2)?;
+                    let role = role.map(|id| self.label(id)).transpose()?;
+                    stream.part(part.get(0)?, self.label(part.get(1)?)?, role, part.get(3)?);
+                    parts += 1;
+                }
+            }
+            if parts != slot.parts {
+                return Err(broken(block));
+            }
+        }
+        if place != rows {
+            return Err(broken(block));
+        }
+        Ok(stream.finish())
+    }
+
+    pub(crate) fn block(&self, id: i64, rows: i64, digest: &str) -> Result<(), ProjectError> {
+        // Why: A block this solve has just added holds exactly the rows it was given.
+        if id > self.blocks || self.digest(id, rows)? == digest {
+            return Ok(());
+        }
+        Err(broken(id))
+    }
+
+    pub(crate) fn layout(&self, id: i64) -> Result<Layout, ProjectError> {
+        let kept = self.store.layout(id)?;
+        let mut order = Stream::default();
+        self.store.pieces(id, kept.rows, |piece| {
+            let digest = self.digest(piece.block, piece.rows)?;
+            if self.store.row_of("block", &digest)? != Some(piece.block) {
+                return Err(broken(piece.block));
+            }
+            order.whole(piece.rows);
+            order.text(digest.as_bytes());
+            Ok(())
+        })?;
+        order.whole(kept.size.longest as i64);
+        order.whole(kept.size.keys as i64);
+        if order.finish() != kept.digest {
+            return Err(ProjectError::Damaged(
+                "Its rows are not named as they were recorded.".into(),
+            ));
+        }
+        Ok(kept)
     }
 }
 
 impl Store {
-    fn marks(&self) -> Result<Vec<Mark>, ProjectError> {
-        let mut marks = vec![[0; 16]; self.next("label")? as usize];
+    fn layout(&self, id: i64) -> Result<Layout, ProjectError> {
+        Ok(self.link.query_row(
+            &format!(
+                "SELECT digest, rows, longest, keys FROM {}.layout WHERE id = ?1",
+                self.holder("layout", id)
+            ),
+            [id],
+            |row| {
+                Ok(Layout {
+                    digest: row.get(0)?,
+                    rows: row.get(1)?,
+                    size: TextSize {
+                        longest: row.get(2)?,
+                        keys: row.get(3)?,
+                    },
+                })
+            },
+        )?)
+    }
+
+    // Why: The longest label is measured by its size alone, before any label is read.
+    pub(crate) fn known_price(&self) -> Result<u64, ProjectError> {
+        let mut longest = 0;
+        for database in self.databases() {
+            longest = longest.max(self.link.query_row(
+                &format!("SELECT ifnull(max(octet_length(text)), 0) FROM {database}.label"),
+                [],
+                |row| row.get(0),
+            )?);
+        }
+        Ok((self.next("label")? as u64)
+            .saturating_mul(24)
+            .saturating_add((self.next("shape")? as u64).saturating_mul(96))
+            .saturating_add(memory::text(longest))
+            .saturating_add(memory::FIXED))
+    }
+
+    pub(crate) fn known(&self) -> Result<Known<'_>, ProjectError> {
+        let mut labels = vec![None; self.next("label")? as usize];
         for database in self.databases() {
             let mut found = self
                 .link
@@ -663,175 +819,108 @@ impl Store {
             while let Some(label) = found.next()? {
                 let text = label.get_ref(2)?.as_str().map_err(rusqlite::Error::from)?;
                 let mark = mark(text);
+                let place = labels.get_mut(label.get::<_, usize>(0)?);
                 // Why: A label under a wrong number could not be found by its text.
-                if label.get::<_, i64>(1)? == number_of(&mark) {
-                    marks[label.get::<_, usize>(0)?] = mark;
+                if let Some(place) = place
+                    && label.get::<_, i64>(1)? == number_of(&mark)
+                {
+                    *place = Some(mark);
                 }
             }
         }
-        Ok(marks)
+        Ok(Known {
+            store: self,
+            labels,
+            shapes: RefCell::default(),
+            blocks: self.next("block")? - 1,
+        })
     }
 
-    fn names(&self, layout: i64, rows: i64, longest: i64) -> Result<(String, bool), ProjectError> {
-        let marks = self.marks()?;
-        let marked = |id: i64| marks.get(id as usize).copied().unwrap_or_default();
-        let mut shapes: HashMap<i64, Mark> = HashMap::new();
-        let mut order = Stream::default();
-        let mut whole = true;
-        self.pieces(layout, rows, |piece| {
-            let mut stream = Stream::default();
-            let mut slots = self.slots(piece.block)?;
-            let mut slots = slots.query([piece.block])?;
-            let mut place = 0;
-            while let Some(slot) = slots.next()? {
-                let slot = Slot::of(slot)?;
-                if slot.place != place {
-                    return Err(broken(piece.block));
-                }
-                place += 1;
-                let shape = match shapes.get(&slot.shape) {
-                    Some(mark) => *mark,
-                    None => {
-                        let mark = mark_of_shape(&self.shape(slot.shape)?);
-                        shapes.insert(slot.shape, mark);
-                        mark
-                    }
-                };
-                let names = [slot.head, slot.tail, slot.entity].map(marked);
-                stream.row(names, slot.basis.map(marked), shape, slot.parts);
-                if slot.parts > 0 {
-                    let mut parts = self.link.prepare_cached(&format!(
-                        "SELECT number, text, role, scale FROM {}.part
-                         WHERE block = ?1 AND place = ?2 ORDER BY number",
-                        self.holder("block", piece.block)
-                    ))?;
-                    let mut parts = parts.query(params![piece.block, place - 1])?;
-                    while let Some(part) = parts.next()? {
-                        let role: Option<i64> = part.get(2)?;
-                        stream.part(
-                            part.get(0)?,
-                            marked(part.get(1)?),
-                            role.map(marked),
-                            part.get(3)?,
-                        );
-                    }
-                }
-            }
-            if place != piece.rows {
-                return Err(broken(piece.block));
-            }
-            let digest = stream.finish();
-            order.whole(piece.rows);
-            order.text(digest.as_bytes());
-            whole &= self.row_of("block", &digest)? == Some(piece.block);
-            Ok(())
-        })?;
-        order.whole(longest);
-        Ok((order.finish(), whole))
+    pub(crate) fn sound(&self, solve: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
+        if !self.checked.borrow().contains(&solve) {
+            self.verify_solve(solve, memory)?;
+            self.checked.borrow_mut().insert(solve);
+        }
+        Ok(())
     }
 
-    pub(crate) fn verify_solve(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
+    fn verify_solve(&self, id: i64, memory: &dyn Memory) -> Result<(), ProjectError> {
         let database = self.holder("solve", id);
-        let missing = || ProjectError::Damaged("A recorded solve is missing.".into());
-        let (name, state, layout, digest, head): (String, i64, i64, String, String) = self
-            .link
-            .query_row(
-                &format!(
-                    "SELECT name, state, layout, digest, head FROM {database}.solve WHERE id = ?1"
-                ),
-                [id],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                    ))
-                },
-            )
-            .optional()?
-            .ok_or_else(missing)?;
-        let (named, count, longest): (String, u64, u64) = self
-            .link
-            .query_row(
-                &format!(
-                    "SELECT digest, rows, longest FROM {}.layout WHERE id = ?1",
-                    self.holder("layout", layout)
-                ),
-                [layout],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()?
-            .ok_or_else(missing)?;
-        let packed: u64 = self.link.query_row(
-            &format!("SELECT octet_length(context) FROM {database}.solve WHERE id = ?1"),
+        let (text, state): (u64, i64) = self.link.query_row(
+            &format!(
+                "SELECT octet_length(name) + octet_length(head) + octet_length(context), state
+                 FROM {database}.solve WHERE id = ?1"
+            ),
             [id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        let labels = self.next("label")? as u64;
-        let most = labels
-            .saturating_mul(16)
-            .saturating_add(memory::text(packed))
-            .saturating_add(memory::FIXED);
+        let most = self
+            .known_price()?
+            .saturating_add(memory::text(text))
+            .saturating_add(self.model_text_price(state)?);
         let _held = memory::take(memory, "checking a solve", most)?;
-        let mut record = {
-            let state = self.state_hash(state)?;
-            self.link.query_row(
-                &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
-                [id],
-                |row| {
-                    Ok(record(
-                        &name,
-                        &state,
-                        &named,
-                        &head,
-                        row.get(0)?,
-                        row.get_ref(1)?.as_blob()?,
-                    ))
-                },
-            )?
-        };
-        let (order, whole) = self.names(layout, count as i64, longest as i64)?;
+        let name = self.solve_name(id)?;
+        self.compare(id, &name)
+            .map_err(|error| error.of_solve(&name))
+    }
+
+    fn compare(&self, id: i64, name: &str) -> Result<(), ProjectError> {
+        let database = self.holder("solve", id);
+        let altered = || ProjectError::Damaged("Its results are not the ones recorded.".into());
+        let (state, layout, digest, head): (i64, i64, String, String) = self.link.query_row(
+            &format!("SELECT state, layout, digest, head FROM {database}.solve WHERE id = ?1"),
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        let state = self.check_model_text(state)?;
+        let kept = self.known()?.layout(layout)?;
+        let mut record = self.link.query_row(
+            &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),
+            [id],
+            |row| {
+                let packed = row.get_ref(1)?.as_blob()?;
+                Ok(record(
+                    name,
+                    &state,
+                    &kept.digest,
+                    &head,
+                    row.get(0)?,
+                    packed,
+                ))
+            },
+        )?;
+        drop(head);
         let mut values = self.link.prepare(&format!(
             "SELECT ordinal, value FROM {database}.result WHERE solve = ?1 ORDER BY ordinal"
         ))?;
         let mut values = values.query([id])?;
-        let mut held = 0;
+        let mut next = 0;
         while let Some(value) = values.next()? {
-            if value.get::<_, i64>(0)? != held {
-                return Err(ProjectError::Damaged("A result has no value.".into()));
+            if value.get::<_, i64>(0)? != next {
+                return Err(altered());
             }
-            held += 1;
+            next += 1;
             record.number(value.get(1)?);
         }
         let mut spans = self.link.prepare(&format!(
-            "SELECT ordinal, end_m, first, middle, last FROM {database}.span
+            "SELECT ordinal, place, end_m, first, middle, last FROM {database}.span
              WHERE solve = ?1 ORDER BY ordinal, place"
         ))?;
         let mut spans = spans.query([id])?;
         while let Some(span) = spans.next()? {
-            record.whole(span.get(0)?);
-            for place in 1..5 {
-                record.number(Some(span.get(place)?));
+            for column in 0..2 {
+                record.whole(span.get(column)?);
+            }
+            for column in 2..6 {
+                record.number(Some(span.get(column)?));
             }
         }
-        if !whole || held as u64 != count || order != named || record.finish() != digest {
-            return Err(ProjectError::Damaged(format!(
-                "The results of solve {name} are not the ones recorded."
-            )));
+        if next != kept.rows || record.finish() != digest {
+            return Err(altered());
         }
         Ok(())
     }
-}
 
-impl SolveTable {
-    pub(crate) fn solve_id(&self) -> i64 {
-        self.solve
-    }
-}
-
-impl Store {
     pub(crate) fn context_bytes(&self, solve: i64) -> Result<u64, ProjectError> {
         let database = self.holder("solve", solve);
         let (bytes, packed): (u64, u64) = self.link.query_row(

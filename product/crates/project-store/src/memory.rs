@@ -36,6 +36,27 @@ pub(crate) const fn text(bytes: u64) -> u64 {
     bytes.saturating_mul(3)
 }
 
+struct Count(u64);
+
+impl std::io::Write for Count {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+// Why: A record is measured before memory is taken for its text.
+pub(crate) fn written(record: &impl serde::Serialize) -> Result<u64, ProjectError> {
+    let mut count = Count(0);
+    serde_json::to_writer(&mut count, record)
+        .map_err(|error| ProjectError::Refused(format!("The record cannot be written. {error}")))?;
+    Ok(count.0)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Weight {
     bytes: u64,

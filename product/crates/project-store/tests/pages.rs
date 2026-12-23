@@ -172,10 +172,14 @@ fn a_member_field_reads_the_same_on_both_sides_of_its_jump() {
     record(&project, &model, "first", &rows);
     let solved = table("first", &model.state_id(), &rows, true);
     let stored = project.table("first").unwrap();
-    assert!(stored.spans(0).unwrap().is_empty());
+    assert!(stored.spans(0, &free()).unwrap().is_empty());
     read(&stored, |held| {
         let ordinal = rows.len();
-        held.retain_member_basis(ordinal, member_length(), stored.spans(ordinal).unwrap())?;
+        held.retain_member_basis(
+            ordinal,
+            member_length(),
+            stored.spans(ordinal, &free()).unwrap(),
+        )?;
         let (held, solved) = (held.member_basis(ordinal)?, solved.member_basis(ordinal)?);
         let mut distinct = std::collections::BTreeSet::new();
         for metres in [0.0, 0.4, 1.1, 2.0, 3.0] {

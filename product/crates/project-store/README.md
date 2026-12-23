@@ -9,8 +9,7 @@ before projects still opens, as a project with no history.
 ## Open, record and save
 
 `Project::open` checks the kind and version of the file, its tables and
-rules, that no numbered record is missing, and the model that was open when
-it was saved. It reads no result.
+rules, and the model that was open when it was saved. It reads no result.
 `Project::new` starts a project with no file.
 
 - `record_state` adds the model under its IF-02 hash. The same model is
@@ -23,10 +22,16 @@ it was saved. It reads no result.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
 - `history`, `entries`, `entry` and `model` read it back.
-- `table` finds a recorded solve and checks that none of its row names is
-  missing. `SolveTable::read` lends it to the result reader, which answers
-  the same queries as for a table in memory. A break found while reading is
-  refused with the name of the solve, never shown as fewer rows.
+- `table` finds a recorded solve. `SolveTable::read` lends it to the result
+  reader, which answers the same queries as for a table in memory.
+
+The first reading of a solve after opening compares the whole solve with
+the digest made when it was recorded, together with the model of its state.
+It does so piece by piece and holds no more than it asked for. A solve that
+was damaged, altered, or put together from other sound parts is refused by
+name and gives no row. Later readings of that solve do not repeat the check.
+`verify` makes the same comparison on request. A new solve shares names
+already in the file only after they have been checked in the same way.
 
 What has been recorded since the last save is held in memory. It reaches a
 file only through `save`. An assistant's work is therefore in the file only
@@ -53,17 +58,16 @@ keeps its memory until it is saved. SQLite's page cache has a fixed size.
 ## Other programs
 
 The save refuses to replace a file that has changed since SWBPIPE last read
-or saved it. It also refuses a name with another program's `-journal` or
-`-wal` file beside it, because SQLite would apply that file to the new
-project. If the open file itself was rewritten, its results are no longer
-read, and a save under another name first compares every record with the
-digest made when it was recorded.
+or saved it, or that changes, appears or goes while the save runs. It looks
+again immediately before the rename. It also refuses a name with another
+program's `-journal` or `-wal` file beside it, because SQLite would apply
+that file to the new project.
 
-`Project::verify` makes that comparison for one solve. It finds a name or
-number altered in place, and sound parts joined differently, such as two
-rows that change names. Reading a page does not: a caller that shows or
-exports results asks for the check first. A missing or broken block is
-refused either way.
+If another program writes over the open file itself, nothing more is read or
+saved from it, wherever the file then moves. Another project's records would
+agree with each other, so checking them could not tell. A file that another
+program replaces under the same name is a different file, and the open one
+stays whole.
 
 The digests and the rules in the file catch SWBPIPE's own mistakes and
 accidental damage. They do not protect against a program that sets out to

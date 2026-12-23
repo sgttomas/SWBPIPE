@@ -388,6 +388,20 @@ impl Frame {
             .collect()
     }
 
+    pub(super) fn body(&self, ordinal: usize) -> Result<Option<(&str, &str, f64)>, String> {
+        let body = self.symbol(ordinal, Body);
+        if body == 0 {
+            return Ok(None);
+        }
+        let at = self.pointer(body)?;
+        let part = self.data[at..self.index].get(..16).ok_or(INVALID)?;
+        Ok(Some((
+            self.string(read_word(part, 0))?,
+            self.string(read_word(part, 4))?,
+            finite(f64::from_le_bytes(field(part, 8)))?,
+        )))
+    }
+
     pub(super) fn row(&self, ordinal: usize) -> Result<Row, String> {
         if ordinal >= self.count {
             return Err(format!("Unknown result ordinal {ordinal}"));
@@ -412,18 +426,11 @@ impl Frame {
         } else {
             None
         };
-        let body = self.symbol(ordinal, Body);
-        let component_body = if body == 0 {
-            None
-        } else {
-            let at = self.pointer(body)?;
-            let part = self.data[at..self.index].get(..16).ok_or(INVALID)?;
-            Some(ComponentBody {
-                component_ref: self.string(read_word(part, 0))?.into(),
-                section_role: self.string(read_word(part, 4))?.into(),
-                stiffness_scale: finite(f64::from_le_bytes(field(part, 8)))?,
-            })
-        };
+        let component_body = self.body(ordinal)?.map(|(component, role, scale)| ComponentBody {
+            component_ref: component.into(),
+            section_role: role.into(),
+            stiffness_scale: scale,
+        });
         Ok(Row {
             id: string(Id)?,
             kind: string(Kind)?,

@@ -2,7 +2,7 @@
 use crate::{
     AtomicSaveError, Durability, FileError, Project, ProjectError, ProjectFile, Store,
     atomic_save::{self, AtomicSaveIo, SystemAtomicSaveIo},
-    changed_file::{self, Now, Seen},
+    changed_file::{self, Seen},
     format,
     memory::{self, Memory},
     states,
@@ -63,7 +63,7 @@ struct Request<'a> {
     destination: &'a Path,
     model: &'a Model,
     state: i64,
-    doubtful: bool,
+    found: Option<Seen>,
     memory: &'a dyn Memory,
 }
 
@@ -137,15 +137,6 @@ impl Store {
         Ok(())
     }
 
-    fn doubtful(&self, destination: &Path) -> Result<bool, ProjectError> {
-        let Some(base) = &self.base else {
-            return Ok(false);
-        };
-        changed_file::may_replace(destination, &base.path, &base.seen)?;
-        let now = changed_file::compare(&base.path, &base.seen).map_err(ProjectError::Read)?;
-        Ok(now == Now::Rewritten)
-    }
-
     fn forget_state(&mut self, id: i64) -> Result<(), ProjectError> {
         self.link
             .execute("DELETE FROM main.state WHERE id = ?1", [id])?;
@@ -161,7 +152,15 @@ impl Store {
         operations: &mut impl AtomicSaveIo,
         log: &mut impl Write,
     ) -> Result<SavedProject, ProjectError> {
-        let doubtful = self.doubtful(destination)?;
+        self.trusted()?;
+        let found = Seen::at(destination).map_err(ProjectError::Read)?;
+        if let Some(origin) = &self.origin
+            && !origin
+                .may_replace(found.as_ref())
+                .map_err(ProjectError::Read)?
+        {
+            return Err(ProjectError::Changed);
+        }
         changed_file::settled(destination).map_err(ProjectError::Read)?;
         let _held = memory::take(memory, "saving the project", 2 * memory::FIXED)?;
         let fresh = self.state_row(&model.state_id())?.is_none();
@@ -171,7 +170,7 @@ impl Store {
             destination,
             model,
             state,
-            doubtful,
+            found,
             memory,
         };
         let outcome = self.replace(&request, operations, log);
@@ -192,7 +191,7 @@ impl Store {
             destination,
             model,
             state,
-            doubtful,
+            ref found,
             memory,
         } = *request;
         let fill =
@@ -202,27 +201,19 @@ impl Store {
             if held.stored() != model.stored() {
                 return Err(io::Error::other("The new file holds another model."));
             }
-            if doubtful {
-                reopened.verify_all(memory).map_err(failed)?;
-            }
             let (sha256, bytes) = hash(temporary)?;
-            // Why: Another program may have changed the place while the new file was written.
-            if self.doubtful(destination).map_err(failed)? && !doubtful {
+            self.trusted().map_err(failed)?;
+            changed_file::settled(destination)?;
+            // Why: The rename follows at once, so only the file recognised at the start is replaced.
+            if Seen::at(destination)? != *found {
                 return Err(failed(ProjectError::Changed));
             }
-            changed_file::settled(destination)?;
             Ok((reopened, sha256, bytes))
         };
         let (replaced, durability, (mut reopened, sha256, bytes)) =
             atomic_save::place(destination, operations, fill, reopen, log).map_err(reason)?;
-        if let Some(base) = &mut reopened.base {
-            base.path = destination.to_owned();
-            // Why: If the new file has already been replaced, what is attached is still whole.
-            if let Ok(seen) = Seen::at(destination)
-                && seen.same_file(&base.seen)
-            {
-                base.seen = seen;
-            }
+        if let Some(origin) = &mut reopened.origin {
+            origin.path = destination.to_owned();
         }
         *self = reopened;
         Ok(SavedProject {

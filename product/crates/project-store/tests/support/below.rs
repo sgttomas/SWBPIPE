@@ -6,7 +6,7 @@ use std::{
     sync::Once,
 };
 
-/// One cell of a row that SQLite returned from the results.
+/// One value of a row that SQLite returned from the results.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub class: c_int,
@@ -40,6 +40,9 @@ unsafe extern "C" fn row(
             return 0;
         }
         for i in 0..ffi::sqlite3_column_count(statement) {
+            if CStr::from_ptr(ffi::sqlite3_column_name(statement, i)).to_bytes() != b"value" {
+                continue;
+            }
             CELLS.with_borrow_mut(|cells| {
                 cells.push(Cell {
                     class: ffi::sqlite3_column_type(statement, i),

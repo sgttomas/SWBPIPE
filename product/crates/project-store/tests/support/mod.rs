@@ -1,7 +1,8 @@
 //! Exercise the file on invented values chosen from the model definition.
 pub mod below;
+pub mod exchange;
 pub mod history;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use swbpipe_model_records::model::definition::{Domain, Form, MODEL};
 use swbpipe_model_records::model::*;
 
@@ -214,6 +215,19 @@ pub fn complete() -> Draft {
         record: "previous-span".into(),
         field: "installation_temperature".into(),
     };
+    pipe.fields
+        .get_mut("insulation_density")
+        .unwrap()
+        .entered
+        .as_mut()
+        .unwrap()
+        .source
+        .origin = Origin::Library {
+        file: "insulation.json".into(),
+        content_sha256: "c".repeat(64),
+        version: "7".into(),
+        record: "row 2".into(),
+    };
     pipe.source.origin = Origin::Imported {
         file: "invented.txt".into(),
         record: "row 713".into(),
@@ -228,4 +242,30 @@ pub fn complete() -> Draft {
     );
     data.records.push(later);
     data
+}
+
+/// Count the kinds and fields a model fills in, or name the first it does not.
+pub fn inventory(data: &Draft) -> Result<usize, String> {
+    let mut entered = BTreeMap::new();
+    for row in std::iter::once(&data.project).chain(&data.records) {
+        let fields = entered.entry(&row.kind).or_insert_with(BTreeSet::new);
+        for (name, field) in &row.fields {
+            if field.entered.is_some() {
+                fields.insert(name);
+            }
+        }
+    }
+    let mut count = 0;
+    for (kind, definition) in &MODEL.records {
+        let values = entered
+            .get(kind)
+            .ok_or_else(|| format!("No {kind} record"))?;
+        for field in definition.fields.keys() {
+            if !values.contains(field) {
+                return Err(format!("Unfilled {kind}.{field}"));
+            }
+            count += 1;
+        }
+    }
+    Ok(count)
 }

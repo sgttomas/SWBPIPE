@@ -4,6 +4,7 @@ use crate::{
     memory::{self, Memory, Weight},
 };
 use rusqlite::{OptionalExtension, params};
+use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use swbpipe_model_records::model::Model;
 
@@ -107,10 +108,9 @@ impl Store {
         self.model_row(id, memory)
     }
 
-    pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
+    fn model_sizes(&self, id: i64) -> Result<(String, u64, u64, u64), ProjectError> {
         let database = self.holder("state", id);
-        let (hash, bytes, weight, packed): (String, u64, u64, u64) = self
-            .link
+        self.link
             .prepare_cached(&format!(
                 "SELECT hash, bytes, weight, octet_length(model) FROM {database}.state WHERE id = ?1"
             ))?
@@ -118,17 +118,43 @@ impl Store {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             })
             .optional()?
-            .ok_or_else(|| ProjectError::Damaged("The open model's state is missing.".into()))?;
-        let needed = [weight, bytes, memory::text(packed), memory::FIXED]
-            .into_iter()
-            .fold(0, u64::saturating_add);
-        let _held = memory::take(memory, "a model", needed)?;
+            .ok_or_else(|| ProjectError::Damaged("The model's state is missing.".into()))
+    }
+
+    fn model_text(&self, id: i64, bytes: u64) -> Result<String, ProjectError> {
+        let database = self.holder("state", id);
         let packed: Vec<u8> = self
             .link
             .prepare_cached(&format!("SELECT model FROM {database}.state WHERE id = ?1"))?
             .query_row([id], |row| row.get(0))?;
-        let text = memory::unpack(&packed, bytes)?;
-        drop(packed);
+        memory::unpack(&packed, bytes)
+    }
+
+    pub(crate) fn model_text_price(&self, id: i64) -> Result<u64, ProjectError> {
+        let (_, bytes, _, packed) = self.model_sizes(id)?;
+        Ok(memory::text(bytes).saturating_add(memory::text(packed)))
+    }
+
+    // Why: The hash is of the stored text, so the model need not be built to check it.
+    pub(crate) fn check_model_text(&self, id: i64) -> Result<String, ProjectError> {
+        let (hash, bytes, weight, _) = self.model_sizes(id)?;
+        let text = self.model_text(id, bytes)?;
+        let whole = format!("{:x}", Sha256::digest(&text)) == hash;
+        if whole && Weight::of(text.as_bytes()).price() == weight {
+            return Ok(hash);
+        }
+        Err(ProjectError::Damaged(format!(
+            "The model of state {hash} is not the one recorded."
+        )))
+    }
+
+    pub(crate) fn model_row(&self, id: i64, memory: &dyn Memory) -> Result<Model, ProjectError> {
+        let (hash, bytes, weight, packed) = self.model_sizes(id)?;
+        let needed = [weight, bytes, memory::text(packed), memory::FIXED]
+            .into_iter()
+            .fold(0, u64::saturating_add);
+        let _held = memory::take(memory, "a model", needed)?;
+        let text = self.model_text(id, bytes)?;
         if Weight::of(text.as_bytes()).price() > weight {
             return Err(ProjectError::Damaged(
                 "A model needs more memory than its state gives.".into(),

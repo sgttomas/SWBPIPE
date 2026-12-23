@@ -3,7 +3,7 @@ pub mod support;
 use rusqlite::Connection;
 use serde_json::json;
 use std::{collections::BTreeSet, fs, path::Path};
-use support::history::{Folder, free, kinds, record, rows, table};
+use support::history::{Folder, damage, every_row, free, kinds, record, rows, table};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{NewSolve, Project, Solver};
 use swbpipe_results::reader::{Basis, Held, Row};
@@ -194,28 +194,6 @@ fn a_solve_with_no_rows_reads_back_with_no_rows() {
     same(&opened, &table("some", &state, &rows(1.0), true), &[]);
 }
 
-// Why: The rules go back as they were, so only the damage itself can be noticed.
-fn damage(path: &Path, act: &str) {
-    let file = Connection::open(path).unwrap();
-    file.pragma_update(None, "foreign_keys", false).unwrap();
-    let rules: Vec<(String, String)> = file
-        .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'trigger'")
-        .unwrap()
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    for (name, _) in &rules {
-        file.execute_batch(&format!("DROP TRIGGER {name}")).unwrap();
-    }
-    let before = file.total_changes();
-    file.execute_batch(act).unwrap();
-    assert!(file.total_changes() > before, "{act}");
-    for (_, sql) in &rules {
-        file.execute_batch(sql).unwrap();
-    }
-}
-
 fn answers(path: &Path) -> Result<Vec<String>, String> {
     let opened = Project::open(path, &free()).map_err(|error| error.to_string())?;
     let stored = opened
@@ -286,6 +264,20 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
             "UPDATE piece SET block = 9000 WHERE block = 4",
             "UPDATE slot SET head = 900000 WHERE block = 4 AND place = 2",
             "UPDATE slot SET parts = parts + 1 WHERE block = 4 AND place = 2",
+            "UPDATE slot SET basis = 999999 WHERE basis IS NULL",
+            "UPDATE slot SET basis = 999999 WHERE block = 1 AND place = 0",
+            "UPDATE slot SET shape = 999999 WHERE block = 1 AND place = 0",
+            "UPDATE slot SET entity = -1 WHERE block = 1 AND place = 0",
+            "UPDATE part SET scale = scale + 0.5 WHERE scale IS NOT NULL",
+            "UPDATE result SET ordinal = -1 WHERE ordinal = 0",
+            "INSERT INTO result SELECT solve, max(ordinal) + 1, 1.5 FROM result",
+            "UPDATE solve SET context = X'00'",
+            "UPDATE solve SET bytes = bytes + 1",
+            "UPDATE layout SET longest = 1",
+            "UPDATE layout SET keys = 1",
+            "UPDATE layout SET rows = rows - 1",
+            "UPDATE label SET hash = hash + 1 WHERE text = 'node:7'",
+            "UPDATE span SET place = 1 - place + 9",
             "DELETE FROM result WHERE ordinal = 5",
         ]
         .map(String::from),
@@ -302,10 +294,7 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
             ),
         };
         assert!(refusal.contains("damaged"), "{act} gave {refusal}");
-        assert!(
-            refusal.contains("run") || refusal.contains("records"),
-            "{act} gave {refusal}"
-        );
+        assert!(refusal.contains("Solve run"), "{act} gave {refusal}");
     }
     // Why: Names altered without a loss are found by the digests, as altered numbers are.
     for act in [
@@ -318,7 +307,7 @@ fn a_missing_or_broken_block_is_refused_by_name_and_never_shows_fewer_rows() {
         damage(&broken, act);
         let opened = Project::open(&broken, &free()).unwrap().project;
         let refusal = opened.verify("run", &free()).unwrap_err().to_string();
-        assert!(refusal.contains("solve run"), "{act} gave {refusal}");
+        assert!(refusal.contains("Solve run"), "{act} gave {refusal}");
     }
 }
 
@@ -475,4 +464,142 @@ fn a_solve_whose_sound_parts_are_joined_differently_is_refused_by_name() {
             refuses(what, act, name);
         }
     }
+}
+
+#[test]
+fn a_solve_is_refused_when_its_states_model_is_another_ones() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "run", &rows(1.0));
+    record(
+        &project,
+        &support::history::changed(&model, 9.0),
+        "next",
+        &rows(2.0),
+    );
+    project.save(&path, &model, &free()).unwrap();
+    for act in [
+        "UPDATE state SET (bytes, weight, model) =
+            (SELECT bytes, weight, model FROM state WHERE id = 2) WHERE id = 1",
+        "UPDATE state SET hash = CASE id WHEN 1 THEN 'x' ELSE hash END",
+        "UPDATE state SET weight = weight - 1 WHERE id = 1",
+    ] {
+        let broken = folder.file("broken.swbpipe");
+        fs::copy(&path, &broken).unwrap();
+        damage(&broken, act);
+        // Why: The open model is this state too, so its own check may refuse the file first.
+        let refusal = match Project::open(&broken, &free()) {
+            Err(refusal) => refusal.to_string(),
+            Ok(opened) => {
+                let refusal = opened
+                    .project
+                    .verify("run", &free())
+                    .unwrap_err()
+                    .to_string();
+                assert!(refusal.contains("Solve run"), "{act} gave {refusal}");
+                refusal
+            }
+        };
+        assert!(refusal.contains("damaged"), "{act} gave {refusal}");
+        let opened = Project::open(&path, &free()).unwrap().project;
+        opened.verify("run", &free()).unwrap();
+    }
+    project
+        .save(&path, &support::history::changed(&model, 9.0), &free())
+        .unwrap();
+    damage(
+        &path,
+        "UPDATE state SET (bytes, weight, model) =
+            (SELECT bytes, weight, model FROM state WHERE id = 2) WHERE id = 1",
+    );
+    let opened = Project::open(&path, &free()).unwrap().project;
+    let refusal = opened.verify("run", &free()).unwrap_err().to_string();
+    assert!(refusal.contains("Solve run"), "{refusal}");
+    opened.verify("next", &free()).unwrap();
+}
+
+#[test]
+fn a_name_damaged_in_the_file_never_becomes_the_name_of_a_new_solve() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let given = results(&line()[..60], 1.0);
+    record(&project, &model, "run", &given);
+    project.save(&path, &model, &free()).unwrap();
+    let broken = folder.file("broken.swbpipe");
+    let mut wider = given.clone();
+    wider.extend(named("added", 3));
+    for act in [
+        "UPDATE label SET text = 'wrong node' WHERE text = 'node:0'",
+        "UPDATE slot SET entity = entity + 1 WHERE block = 1 AND place = 0",
+        "UPDATE shape SET unit = 'ft' WHERE id = 1",
+    ] {
+        for rows in [&given, &wider] {
+            fs::copy(&path, &broken).unwrap();
+            damage(&broken, act);
+            let opened = Project::open(&broken, &free()).unwrap().project;
+            let state = opened.record_state(&model, &free()).unwrap();
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &table("fresh", &state, rows, true),
+                context: "{}",
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: vec![],
+            };
+            let refusal = opened.record_solve(solve, &free()).expect_err(act);
+            assert!(refusal.to_string().contains("damaged"), "{refusal}");
+            assert!(opened.table("fresh").is_err());
+        }
+    }
+    // Why: A name added after opening is numbered past every name the file had.
+    let opened = Project::open(&path, &free()).unwrap().project;
+    record(&opened, &model, "fresh", &wider);
+    let read = every_row(&opened.table("fresh").unwrap());
+    assert_eq!(read[..wider.len()], wider[..]);
+    opened.verify("run", &free()).unwrap();
+}
+
+#[test]
+fn a_solve_altered_between_two_openings_gives_no_page_and_names_itself() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    record(&project, &model, "run", &rows(1.0));
+    record(&project, &model, "other", &rows(2.0));
+    project.save(&path, &model, &free()).unwrap();
+    assert!(!every_row(&project.table("run").unwrap()).is_empty());
+    drop(project);
+    damage(
+        &path,
+        "UPDATE result SET value = value * 1.0000001 WHERE solve = 1 AND ordinal = 150",
+    );
+    let opened = Project::open(&path, &free()).unwrap().project;
+    let stored = opened.table("run").unwrap();
+    for need in [
+        swbpipe_project_store::Need::Rows(1),
+        swbpipe_project_store::Need::Search(1000),
+        swbpipe_project_store::Need::Messages,
+        swbpipe_project_store::Need::Group {
+            basis: Basis::new("load_case", "SUS:1"),
+            kind: DISPLACEMENT.into(),
+        },
+    ] {
+        let mut asked = false;
+        let refusal = stored.read(kinds(), 0, need, &free(), |_| {
+            asked = true;
+            Ok(())
+        });
+        assert!(refusal.unwrap_err().to_string().contains("Solve run"));
+        assert!(!asked, "an altered solve was lent");
+    }
+    assert!(stored.spans(0, &free()).is_err());
+    assert!(opened.context("run", &free()).is_err());
+    assert!(!every_row(&opened.table("other").unwrap()).is_empty());
 }

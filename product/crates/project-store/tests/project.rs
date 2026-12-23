@@ -2,48 +2,155 @@
 pub mod support;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
-use std::{fs, path::Path, process::Command};
-use support::history::{Folder, changed, free, record, rows};
-use swbpipe_model_records::model::Model;
-use swbpipe_project_store::{
-    Durability, FORMAT_VERSION, Project, ProjectError, StateHead, save as save_model,
+use std::{
+    collections::BTreeSet, fs, os::unix::process::ExitStatusExt, path::Path, process::Command,
 };
+use support::{
+    exchange::{self, records, values},
+    history::{CONTEXT, Folder, cases, every_row, free, record, rows, table},
+    inventory,
+};
+use swbpipe_model_records::{
+    binary64::canonical_json_binary64_v1_text,
+    model::{Author, Model, Origin},
+};
+use swbpipe_project_store::{
+    Durability, Entry, FORMAT_VERSION, ImportedValue, Project, ProjectError, Solver,
+    save as save_model,
+};
+use swbpipe_results::reader::{Filter, Query, Row};
 
 fn sha256(path: &Path) -> String {
     format!("{:x}", Sha256::digest(fs::read(path).unwrap()))
 }
 
-fn filled() -> (Project, Model) {
-    let first = Model::from_records(support::complete()).unwrap();
-    let project = Project::new().unwrap();
-    record(&project, &first, "one", &rows(1.0));
-    record(&project, &first, "two", &rows(2.0));
-    let second = changed(&first, 4.0);
-    record(&project, &second, "three", &rows(3.0));
-    (project, second)
+type Fact = (String, String);
+
+fn row_facts(solve: &str, rows: &[Row]) -> Vec<Fact> {
+    rows.iter()
+        .enumerate()
+        .map(|(n, row)| {
+            let bits = row.value.map(f64::to_bits);
+            (format!("row {n} of {solve}"), format!("{bits:?} {row:?}"))
+        })
+        .collect()
 }
 
-fn contents(path: &Path) -> String {
-    let opened = Project::open(path, &free()).unwrap();
-    let history: Vec<StateHead> = opened.project.history(&free()).unwrap();
-    let mut text = format!("{}\n{}\n", opened.model.stored(), opened.file.state);
-    for state in &history {
-        text += &serde_json::to_string(state).unwrap();
-        text += opened
-            .project
-            .model(&state.state, &free())
-            .unwrap()
-            .stored();
-        for solve in &state.solves {
-            opened.project.verify(&solve.solve, &free()).unwrap();
-            let table = opened.project.table(&solve.solve).unwrap();
-            for ordinal in 0..table.len() {
-                let row = swbpipe_results::reader::Rows::row(&table, ordinal).unwrap();
-                text += &format!("{:?} {row:?}\n", row.value.map(f64::to_bits));
-            }
+fn entry_facts(name: &str, held: &(Entry, Vec<ImportedValue>), of: String) -> Fact {
+    let bits: Vec<_> = held.1.iter().map(|v| v.value.to_bits()).collect();
+    (format!("record {name}"), format!("{of} {held:?} {bits:?}"))
+}
+
+fn solves() -> [(&'static str, f64, usize); 3] {
+    [("one", 1.0, 0), ("two", 2.0, 0), ("three", 3.0, 1)]
+}
+
+// Why: These come from what the test gave the store, never from a file the store wrote.
+fn given(states: [&Model; 2], open: &Model) -> Vec<Fact> {
+    let mut facts = vec![("open model".into(), open.stored().to_owned())];
+    for (n, state) in states.into_iter().enumerate() {
+        facts.push((format!("state {n}"), state.stored().to_owned()));
+        for (name, seed, _) in solves().into_iter().filter(|solve| solve.2 == n) {
+            let told = ("sparse_interactive", Solver::Person, "0.0.0", cases());
+            let head = format!("{} {told:?} {CONTEXT}", state.state_id());
+            facts.push((format!("solve {name}"), head));
+            let held = table(name, &state.state_id(), &rows(seed), true);
+            let read = |offset| {
+                let page = held.page(&page_from(offset)).unwrap();
+                page.rows.into_iter().map(|p| p.row).collect::<Vec<_>>()
+            };
+            facts.extend(row_facts(name, &read(0)));
+            let last = held.len() - 1;
+            let field = held.member_basis(last).unwrap();
+            facts.push((format!("field of {name}"), format!("{:?}", field.spans())));
         }
     }
-    text
+    let ids = states.map(Model::state_id);
+    for (name, entry, state, solve) in records(&ids[0], &ids[1]) {
+        let of = format!("{:?} {solve:?}", Some(state));
+        facts.push(entry_facts(&name, &(entry, values(&name)), of));
+    }
+    facts
+}
+
+fn page_from(offset: usize) -> Query {
+    Query {
+        filter: Filter::default(),
+        sort: None,
+        offset,
+        limit: 1000,
+        locate: None,
+    }
+}
+
+fn contents(path: &Path) -> Vec<Fact> {
+    let opened = Project::open(path, &free()).unwrap();
+    let project = &opened.project;
+    let mut facts = vec![("open model".into(), opened.model.stored().to_owned())];
+    for (n, state) in project.history(&free()).unwrap().iter().enumerate() {
+        let model = project.model(&state.state, &free()).unwrap();
+        facts.push((format!("state {n}"), model.stored().to_owned()));
+        for solve in &state.solves {
+            let name = &solve.solve;
+            let told = (
+                solve.mode.as_str(),
+                solve.solver,
+                solve.build.as_str(),
+                &solve.cases,
+            );
+            let context = project.context(name, &free()).unwrap();
+            facts.push((
+                format!("solve {name}"),
+                format!("{} {told:?} {context}", solve.state),
+            ));
+            let table = project.table(name).unwrap();
+            facts.extend(row_facts(name, &every_row(&table)));
+            let field = table.spans(table.len() - 1, &free()).unwrap();
+            facts.push((format!("field of {name}"), format!("{field:?}")));
+        }
+    }
+    for head in project.entries(&free()).unwrap() {
+        let of = format!("{:?} {:?}", head.state, head.solve.as_deref());
+        let held = project.entry(&head.name, &free()).unwrap();
+        facts.push(entry_facts(&head.name, &held, of));
+    }
+    facts
+}
+
+fn compare(found: &[Fact], given: &[Fact]) {
+    for (found, given) in found.iter().zip(given) {
+        assert_eq!(found.0, given.0);
+        assert!(found.1 == given.1, "{} is not as it was given", given.0);
+    }
+    assert_eq!(found.len(), given.len());
+}
+
+fn filled() -> (Project, Model, Model) {
+    let (project, first, second) = exchange::filled();
+    let draft = first.records();
+    println!("{} fields of every kind", inventory(draft).unwrap());
+    let mut sources = BTreeSet::new();
+    for field in draft.records.iter().flat_map(|row| row.fields.values()) {
+        let Some(entered) = &field.entered else {
+            continue;
+        };
+        let source = &entered.source;
+        if let Origin::Library { file, version, .. } = &source.origin {
+            sources.insert(format!("library {file} {version}"));
+        }
+        if source.author == Author::Assistant {
+            let confirmed = source.confirmation.is_some();
+            sources.insert(format!("assistant {} {confirmed}", source.pending));
+        }
+    }
+    let wanted = [
+        "assistant false true",
+        "assistant true false",
+        "library insulation.json 7",
+        "library invented.json 3",
+    ];
+    assert_eq!(sources.into_iter().collect::<Vec<_>>(), wanted);
+    (project, first, second)
 }
 
 const CONTENTS: &str = "SWBPIPE_TRIAL_CONTENTS";
@@ -51,7 +158,10 @@ const CONTENTS: &str = "SWBPIPE_TRIAL_CONTENTS";
 #[test]
 fn confined_reader() {
     if let Some(path) = std::env::var_os(CONTENTS) {
-        println!("contents {}", hex(&contents(Path::new(&path))));
+        println!(
+            "contents {}",
+            hex(&format!("{:?}", contents(Path::new(&path))))
+        );
     }
 }
 
@@ -88,14 +198,15 @@ fn confined(path: &Path, also_readable: &str) -> std::process::Output {
 #[test]
 fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
     let folder = Folder::new();
-    let (project, model) = filled();
+    let (project, first, model) = filled();
+    let expected = given([&first, &model], &model);
     let path = folder.file("line.swbpipe");
     let saved = project.save(&path, &model, &free()).unwrap();
     assert_eq!(saved.durability, Durability::Synced);
     assert_eq!(saved.file.sha256.as_deref(), Some(sha256(&path).as_str()));
     assert_eq!(saved.file.bytes, fs::metadata(&path).unwrap().len());
     assert_eq!(folder.names(), ["line.swbpipe"]);
-    let expected = contents(&path);
+    compare(&contents(&path), &expected);
     let [moved, copied] = ["Moved", "Copied"].map(|name| {
         let place = folder.file(name);
         fs::create_dir(&place).unwrap();
@@ -104,7 +215,7 @@ fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
     fs::copy(&path, &copied).unwrap();
     fs::rename(&path, &moved).unwrap();
     for place in [&moved, &copied] {
-        assert_eq!(contents(place), expected);
+        compare(&contents(place), &expected);
         // Why: Without this control, a sandbox that allowed everything would also pass.
         assert!(!confined(place, "").status.success());
         let output = confined(place, &format!("(literal {:?})", place.to_str().unwrap()));
@@ -112,7 +223,7 @@ fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
         let errors = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{text}\n{errors}");
         assert!(
-            text.contains(&format!("contents {}", hex(&expected))),
+            text.contains(&format!("contents {}", hex(&format!("{expected:?}")))),
             "{text}"
         );
         assert_eq!(fs::read_dir(place.parent().unwrap()).unwrap().count(), 1);
@@ -134,7 +245,7 @@ fn a_moved_and_a_copied_file_each_open_whole_with_nothing_else_readable() {
 #[test]
 fn an_unsaved_project_opens_no_file_and_a_saved_one_grows_only_by_what_was_added() {
     let folder = Folder::new();
-    let (project, model) = filled();
+    let (project, _, model) = filled();
     assert!(folder.names().is_empty());
     let path = folder.file("line.swbpipe");
     let first = project.save(&path, &model, &free()).unwrap().file.bytes;
@@ -173,7 +284,7 @@ fn a_model_file_from_before_projects_opens_with_no_history_and_saves_as_a_projec
 }
 
 fn altered(folder: &Folder, name: &str, sql: &str) -> Result<(), ProjectError> {
-    let (project, model) = filled();
+    let (project, _, model) = filled();
     let path = folder.file(name);
     project.save(&path, &model, &free()).unwrap();
     Connection::open(&path).unwrap().execute_batch(sql).unwrap();
@@ -225,7 +336,7 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
     );
     assert!(altered(&folder, "control", "SELECT 1").is_ok());
 
-    let (project, model) = filled();
+    let (project, _, model) = filled();
     let path = folder.file("cut");
     project.save(&path, &model, &free()).unwrap();
     let bytes = fs::read(&path).unwrap();
@@ -239,4 +350,96 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
             .map(|checks| checks.into_iter().find_map(Result::err));
         assert!(!matches!(refusal, Ok(None)), "{length} bytes passed");
     }
+}
+
+const WATCHED: &str = "SWBPIPE_TRIAL_WATCHED";
+
+#[test]
+fn watched_project() {
+    let Some(folder) = std::env::var_os(WATCHED) else {
+        return;
+    };
+    let folder = Path::new(&folder);
+    match std::env::var("SWBPIPE_TRIAL_FAULT").as_deref() {
+        Ok("connect") => drop(std::net::TcpStream::connect("127.0.0.1:9")),
+        Ok("write") => drop(fs::write(folder.with_extension("aside"), "x")),
+        _ => {}
+    }
+    let (project, first, model) = filled();
+    let path = folder.join("line.swbpipe");
+    project.save(&path, &model, &free()).unwrap();
+    record(&project, &first, "again", &rows(6.0));
+    project.save(&path, &model, &free()).unwrap();
+    assert!(!contents(&path).is_empty());
+    println!("the whole trial ran");
+}
+
+// Why: The kernel kills the process at its first attempt, so an attempt cannot pass unseen.
+#[test]
+fn a_project_connects_to_nothing_and_writes_nothing_beside_its_own_file() {
+    let folder = Folder::new();
+    let place = folder.file("work");
+    fs::create_dir(&place).unwrap();
+    // Why: The system opens its tracing device in every program it starts.
+    let profile = format!(
+        "(version 1)(allow default)(deny network* (with send-signal SIGKILL))\
+         (deny file-write* (with send-signal SIGKILL))\
+         (allow file-write* (subpath {:?}) (literal \"/dev/null\") (literal \"/dev/dtracehelper\"))",
+        place.to_str().unwrap()
+    );
+    let run = |fault: &str| {
+        let output = Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", "watched_project", "--nocapture"])
+            .env(WATCHED, &place)
+            .env("SWBPIPE_TRIAL_FAULT", fault)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout).into_owned();
+        (
+            output.status,
+            said.contains("the whole trial ran"),
+            format!("{said}{}", String::from_utf8_lossy(&output.stderr)),
+        )
+    };
+    let (status, whole, said) = run("none");
+    assert!(status.success() && whole, "{status} {said}");
+    let left: Vec<_> = fs::read_dir(&place).unwrap().collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    for fault in ["connect", "write"] {
+        let (status, whole, _) = run(fault);
+        assert_eq!(status.signal(), Some(9), "{fault}");
+        assert!(!whole, "{fault} was not noticed");
+    }
+}
+
+#[test]
+fn common_numeric_inputs_keep_their_bytes_and_hash_in_a_project() {
+    let folder = Folder::new();
+    let path = folder.file("numbers.swbpipe");
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/canonical_hash/binary64_transport_vectors.json"
+    ))
+    .unwrap();
+    let sample = r#"{"schema_version":"1.0.0","project":{"id":"model","kind":"project","fields":{},"source":{"origin":{"kind":"entered"},"author":"person","pending":false}},"records":[{"kind":"node","id":"n72","source":{"author":"person","pending":false,"origin":{"kind":"entered"}},"fields":{"x":{"entered":{"value":{"value":NUMBER,"unit":"m"},"source":{"author":"person","origin":{"kind":"entered"},"pending":false}}}}}]}"#;
+    let mut states = BTreeSet::new();
+    let project = Project::new().unwrap();
+    for row in vectors["vectors"].as_array().unwrap() {
+        let raw = sample.replace("NUMBER", row["decimal"].as_str().unwrap());
+        let earlier = canonical_json_binary64_v1_text(&raw).unwrap();
+        let hash = format!("{:x}", Sha256::digest(earlier.as_bytes()));
+        let model = Model::open(&raw).unwrap();
+        project.save(&path, &model, &free()).unwrap();
+        let opened = Project::open(&path, &free()).unwrap();
+        assert_eq!(opened.file.state, hash);
+        for read in [opened.model, opened.project.model(&hash, &free()).unwrap()] {
+            assert_eq!(read.stored(), earlier);
+            let value = read.get("n72").unwrap().quantity("x").unwrap().value;
+            let bits = row["bits_hex"].as_str().unwrap();
+            assert_eq!(format!("{:016x}", value.to_bits()), bits);
+        }
+        states.insert(hash);
+    }
+    assert!(states.len() > 20);
 }
