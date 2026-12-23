@@ -48,6 +48,7 @@ impl<D: Document> History<'_, D> {
         let mut moves = Vec::new();
         let mut live = self.applied();
         let mut cause = None;
+        let mut newest: Option<(usize, usize, &Reliance)> = None;
         for &i in selected {
             // Why: Steps after this one go back latest first. Steps before it return in their order.
             for other in (i + 1..live.len()).rev().chain((0..i).filter(|_| redo)) {
@@ -62,24 +63,30 @@ impl<D: Document> History<'_, D> {
                 }
                 if let Some(tie) = self.tie(i, other) {
                     cause = Some((i, other, tie));
+                    // Why: Later steps come before earlier ones here, and the latest goes back first.
+                    if newest.is_none_or(|(_, known, _)| other > i && other > known) {
+                        newest = cause;
+                    }
                     let state = other < i && self.at_entry(i, other);
                     self.plan(other, state, &mut live, &mut moves);
                 }
             }
         }
-        let Some((step, other, Reliance { weight, pipe, .. })) = cause else {
+        let Some((cause, newest)) = cause.zip(newest) else {
             return Ok(());
         };
-        let way = self.way(moves, selected, redo).map_or_else(
-            || "Undo from the newest step back instead".into(),
-            |moves| {
+        let (pair, way) = match self.way(moves, selected, redo, &mut 0) {
+            Some(moves) => {
                 let moves = moves.iter().map(|&(i, state)| {
                     let way = if state { "redo" } else { "undo" };
                     format!("{way} step {}", number(i))
                 });
-                format!("First {}", moves.collect::<Vec<_>>().join(", then "))
-            },
-        );
+                let moves = moves.collect::<Vec<_>>().join(", then ");
+                (cause, format!("First {moves}"))
+            }
+            None => (newest, "Undo from the newest step back instead".into()),
+        };
+        let (step, other, Reliance { weight, pipe, .. }) = pair;
         Err(format!(
             "Step {} and step {} depend on each other through weight {weight} on {pipe}. {way}",
             number(step),
@@ -106,17 +113,21 @@ impl<D: Document> History<'_, D> {
     }
 
     // Why: Steps can also rely on each other's values. What a move would break goes back before it.
-    fn way(&self, moves: Vec<Move>, selected: &[usize], redo: bool) -> Option<Vec<Move>> {
+    fn way(
+        &self,
+        moves: Vec<Move>,
+        selected: &[usize],
+        redo: bool,
+        replayed: &mut usize,
+    ) -> Option<Vec<Move>> {
         let mut live = self.applied();
+        // Why: A refusal must not take much longer than the undo itself, which replays every step once.
+        let count = |live: &[bool]| live.iter().filter(|l| **l).count();
+        let limit = (2 * (count(&live) + selected.len() + 1)).max(30);
         let mut ahead: VecDeque<_> = moves.into_iter().map(|step| vec![step]).collect();
         ahead.push_back(selected.iter().map(|&i| (i, redo)).collect());
         let mut taken = Vec::new();
-        // Why: Each blocked move sends back one more step, so this many tries always suffice.
-        for _ in 0..=2 * live.len() + 1 {
-            let Some(next) = ahead.pop_front() else {
-                taken.truncate(taken.len() - selected.len());
-                return Some(taken);
-            };
+        while let Some(next) = ahead.pop_front() {
             let mut trial = live.clone();
             for &(i, state) in &next {
                 trial[i] = state;
@@ -124,6 +135,10 @@ impl<D: Document> History<'_, D> {
             if trial == live {
                 continue;
             }
+            if *replayed + count(&trial) > limit {
+                return None;
+            }
+            *replayed += count(&trial);
             match self.replay(&trial) {
                 Ok(_) => {
                     live = trial;
@@ -140,6 +155,10 @@ impl<D: Document> History<'_, D> {
                 }
             }
         }
-        None
+        taken.truncate(taken.len() - selected.len());
+        Some(taken)
     }
 }
+
+#[cfg(test)]
+mod tests;

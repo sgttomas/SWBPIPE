@@ -115,9 +115,10 @@ Choices that define the product:
   Refuse to redo a step in that case too, or while an earlier step it depends
   on is not as it was when the step was made. A request undone or redone
   whole follows the same rule against the steps outside it. Name the weight,
-  the pipe and the steps to undo or redo first, in an order that works. Undo
-  in order from the newest step is never refused, so the opening can always
-  be reached.
+  the pipe and the steps to undo or redo first, in an order that works. Where
+  finding that order would take much longer than the undo itself, name one
+  pair and say to undo from the newest step back instead. Undo in order from
+  the newest step is never refused, so the opening can always be reached.
 - MOD-09 is a part of high consequence (section 13). Under `AGENTS.md`, Verification, the
   author adds VER-001 as the targeted regression check, and the reviewer runs
   VER-005 and VER-009, the decisive comparisons, at the reviewed head.
