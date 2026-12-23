@@ -61,8 +61,18 @@ keep it from answering for the product. The first covers the program.
 and requires the replay programs to differ. Python announces each start
 to `programs.py`, which compares the program, or each library a probe
 links, with that record. This covers suites, compiled probes and direct
-starts, whichever module makes them. `worker.Host` checks the two
-programs that its Rust host starts.
+starts, whichever module makes them. Shells, `os.system` and `os.exec*`
+are refused, because they could start a program this check never sees. A
+probe is hashed at its first start, since the compiler announces its
+output before writing it.
+
+The check belongs to one Python process, so each spawned worker begins
+with `programs.enforce`. From then on it refuses any program without a
+record, and any tool outside a short list. Python cannot see a start that
+another program makes. There is one such case. The application's Rust
+host starts the desktop program and the typed worker again for each
+solve, so `worker.Host` checks both before each request. The product
+runner starts nothing, and the application only starts itself.
 
 The second covers the reply. Read every reply taken as the product's
 through `product_source.ProductBuild`. It requires the product's own

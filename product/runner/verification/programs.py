@@ -16,10 +16,14 @@ from .expected.population import require
 RELEASES = ("release", "historical/release")
 ENTRIES = ("value", "typed", "openpipestress-runner")
 SUFFIX = ".programs.json"
+SHELLS = ("bash", "dash", "env", "sh", "zsh")
+TOOLS = ("cargo", "git", "nm", "node", "rustc", "tar", "uname")
+HEARD = "swbpipe.programs"
 
 _building = set()
 _outputs = {}
 _strict = False
+_heard = False
 
 
 @lru_cache(maxsize=None)
@@ -75,8 +79,7 @@ def locate(path):
 
 def product(root, folder):
     """Require the ordinary release of these sources. From here on this process starts no unknown program."""
-    global _strict
-    _strict = True
+    enforce()
     found = locate(Path(folder) / ENTRIES[0])
     require(found and found[1] == "release/" + ENTRIES[0] and found[2]["root"] == os.path.realpath(root),
             f"{folder} is not the product build of {root}")
@@ -109,7 +112,6 @@ def _libraries(folder):
 
 
 def _compiler(args, folder):
-    args = [os.fspath(a) for a in args]
     for flag, value in zip(args, args[1:]):
         if flag == "-L":
             _libraries(folder / value.removeprefix("dependency="))
@@ -119,19 +121,50 @@ def _compiler(args, folder):
             _outputs[Path(os.path.realpath(folder / value))] = None
 
 
-def _started(event, details):
-    if event != "subprocess.Popen":
-        return
-    program, args, folder, _ = details
-    program, folder = os.fspath(program), Path(folder or ".")
-    program = program.decode() if isinstance(program, bytes) else program
+def _start(program, args, folder):
+    """Check one start, or refuse a command that could start something this check never sees."""
+    args = [os.fsdecode(a) for a in ([args] if isinstance(args, (str, bytes, os.PathLike)) else args)]
+    program, folder = os.fsdecode(program), Path(os.fsdecode(folder or "."))
     name = os.path.basename(program)
-    if "/" in program and program not in (sys.executable, shutil.which(name)):
+    require(name not in SHELLS, f"{name} could start any program")
+    if program == sys.executable:
+        # Why: A new Python process does not have this check.
+        for arg in args[1:]:
+            require("/" not in arg or not locate(folder / arg), f"python was given a recorded build in {arg}")
+    elif "/" in program and program != shutil.which(name):
         check(folder / program)
-    elif name == "rustc":
-        _compiler(args, folder)
-    elif name == "cargo" and "--target-dir" in args:
-        _building.add(Path(os.path.realpath(folder / args[args.index("--target-dir") + 1])))
+    else:
+        require(not _strict or name in TOOLS, f"{name} is not a tool a comparison uses")
+        if name == "rustc":
+            _compiler(args, folder)
+        elif name == "nm":
+            check(folder / args[-1])
+        elif name == "cargo" and "--target-dir" in args:
+            _building.add(Path(os.path.realpath(folder / args[args.index("--target-dir") + 1])))
+
+
+def _started(event, details):
+    global _heard
+    if event == "subprocess.Popen":
+        _start(*details[:3])
+    elif event == "os.posix_spawn":
+        _start(*details[:2], None)
+    elif event in ("os.exec", "os.system"):
+        raise ValueError(f"{event} could start any program")
+    elif event == HEARD:
+        _heard = True
+
+
+def enforce():
+    """Start no unrecorded program in this process, and fail now if the check is not listening.
+
+    Each comparison process calls this first. A spawned worker is a new interpreter.
+    """
+    global _strict, _heard
+    _heard = False
+    sys.audit(HEARD)
+    require(_heard, "the program check is not installed")
+    _strict = True
 
 
 sys.addaudithook(_started)

@@ -19,6 +19,7 @@ from .expected.__main__ import FAMILIES, run
 from .expected.population import freeze, require
 from .expected.runtime import Build
 from .preservation import assess, observation
+from .programs import enforce
 
 # Why: Fix the expected input identities independently, so an omission on both sides fails.
 CENSUS = "8ccc5b50b06dabe07674e61f745a908ff42ef696feb68729b8c2c031e155c8a0"
@@ -205,7 +206,7 @@ def application(root, folder, old, new, side, census):
     programs = worker.compile_app(source, target)
     worker.check_programs(programs, target, set())
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1) as pool:
+    with ProcessPoolExecutor(max_workers=1, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
         result = pool.submit(worker.observe, Build(source, profile, False), programs, prepared).result()
     return fingerprint(old, new, side, result, census)
 
@@ -228,7 +229,7 @@ def verify(root, folder, old, new, first_move, census, *, repeat_extraction=Fals
         restored = route_bindings.restored(tools[1].root)
         require(restored or four_report is None, "head lacks the four-kind comparison")
         slots = 2 + int(read_results) + (3 if restored else 0)
-        with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1) as pool:
+        with ProcessPoolExecutor(max_workers=slots, mp_context=ctx, max_tasks_per_child=1, initializer=enforce) as pool:
             extra = four_kinds.start(pool, root, tools, new) if restored else None
             checks = start_checks(compiler, pool, root, folder, new, tools, prepared,
                                   through_worker=through_worker, read_results=read_results, records_move=records_move,
@@ -283,6 +284,7 @@ def main():
     if not __debug__:
         parser.error("Python assertions must be enabled")
     base = args.base or ("HEAD^1" if args.event == "local" else "")
+    enforce()
     old, new, first_move = comparison(prepare.ROOT, args.event, base, args.head)
     with tempfile.TemporaryDirectory(prefix="solver-comparison-") as tmp:
         if args.part in numerical_outputs.SIDES:

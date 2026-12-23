@@ -69,8 +69,8 @@ def compile_app(root, target):
 class Host:
     def __init__(self, programs, typed, *, stderr=None):
         # Why: The host starts these two itself, where the check on our own starts cannot see them.
-        for path in (programs.typed if typed else programs.desktop, programs.typed):
-            check(path)
+        self.started = (programs.typed if typed else programs.desktop, programs.typed)
+        self.check_started()
         env = dict(os.environ, SWBPIPE_COMPARE_EXECUTABLE=str(programs.typed if typed else programs.desktop))
         env["SWBPIPE_COMPARE_REFERENCE"] = str(programs.typed)
         env.pop("SWBPIPE_COMPARE_TYPED", None)
@@ -90,6 +90,10 @@ class Host:
         self.reader = Thread(target=self.receive, daemon=True)
         self.reader.start()
 
+    def check_started(self):
+        for path in self.started:
+            check(path)
+
     def receive(self):
         try:
             for line in self.proc.stdout:
@@ -102,6 +106,8 @@ class Host:
 
     def solve(self, raw, mode):
         require(not self.awaiting_reply, f"worker stopped at revision {self.revision}")
+        # Why: The host starts one of them again for each solve.
+        self.check_started()
         self.revision += 1
         token = str(self.revision).encode()
         message = b"[" + token + b"," + encode(mode) + b"," + raw + b"]\n"
