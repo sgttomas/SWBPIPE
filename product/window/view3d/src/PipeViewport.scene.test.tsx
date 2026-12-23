@@ -11,6 +11,7 @@ import { createRenderTransform } from "./viewportSelection.js";
 import type { SelectionKey } from "@swbpipe/app";
 import type { CanvasMenu } from "./PipeViewport.js";
 import type { ViewHost } from "./arraySource.js";
+import type { Locate } from "./resultView.js";
 
 await loadDisplay();
 const {Viewport}=await import("./View.js");
@@ -920,6 +921,42 @@ test("an outside selection reveals its own attachment, preserves other hides and
   assert.deepEqual(selectedMarker(),{position:new Vector3(5,0,0),load:0});
   assert.equal(labels("valve v").getAttribute("aria-pressed"),"true");
   assert.deepEqual(calls.map(c=>c.name),["read_model"]);
+});
+
+test("a record chosen elsewhere keeps the quantity on the current model and leaves an earlier solve",async()=>{
+  const source=readings();
+  for (const current of [true,false]) {
+    const view={...source.view,current};
+    const open=current ? 4 : 5;
+    const live={...view,revision:open,current:true,geometry:{...view.geometry,revision:open}};
+    const host:ViewHost={offered:testHost().host.offered,async send(name,request){
+      if (name==="read_model") return live;
+      if (name==="read_solved_view") return view;
+      return {...source.arrays.get(JSON.parse(request).kind),current};
+    }};
+    const node={kind:"node",id:"b"}, pipe={kind:"pipe",id:"ab"};
+    const reading={ordinal:1,kind:"global_nodal_displacement_z",quantity:"Displacement Z",value:"-0.1 mm",
+      frame:"global",component:"nodal_displacement_z",station:"node"};
+    const display=(selected:SelectionKey,locate:Locate)=><Viewport host={host} revision={open} previews={[view]}
+      selected={selected} onSelect={()=>{}} locate={locate}/>;
+    document.documentElement.dataset.theme="light";
+    const ui=render(display(node,{key:node,basis,source:view,reading}));
+    assert.equal((await screen.findByLabelText("Table reading")).textContent,"-0.1 mm");
+    const {camera,domElement}=WebGLRenderer.last;
+    fireEvent.wheel(domElement,{deltaY:-2000,clientX:450,clientY:300});
+    const near=camera!.position.clone();
+    ui.rerender(display(pipe,{key:pipe}));
+    await waitFor(()=>assert.equal(revision(),String(open)));
+    assert.equal(labels("pipe ab").getAttribute("aria-pressed"),"true");
+    assert.ok(!screen.queryByLabelText("Table reading"));
+    assert.ok(!screen.queryByRole("alert"));
+    if (current) {
+      assert.ok(camera!.position.distanceTo(near)>.1,"the chosen pipe must come into view");
+      assert.equal(screen.getByLabelText("Drawing results").textContent,"Current revision");
+      assert.equal((screen.getByLabelText("Colour by") as HTMLSelectElement).value,reading.kind);
+    } else assert.ok(!screen.queryByLabelText("Drawing results"));
+    ui.unmount();
+  }
 });
 
 test("the selected end keeps its own signed reading when the other end supplies the colour peak",async()=>{

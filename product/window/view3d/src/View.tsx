@@ -74,7 +74,7 @@ function Workspace({open,host,revision,previews,selected,onSelect,menu,locate,on
   const [inspected,inspect]=useState<{solve:string;request?:Locate;key:SelectionKey}>();
   const result=useResultView(host,revision,previews,locate,open.state);
   const suspended=result.active && !result.view;
-  const request=result.active ? result.choice?.request : locate?.source ? undefined : locate;
+  const request=result.choice?.request ?? (locate?.source ? undefined : locate);
   const openIndex=useMemo(()=>geometry(open),[open]);
   const index=result.index ?? openIndex;
   const source=result.view || open;

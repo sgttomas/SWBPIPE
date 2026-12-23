@@ -234,7 +234,8 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
         choose({...choice,quantity:colour ?? choice.quantity,refinement:undefined,request:locate,reading:locate.reading});
       }
       else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
-    } else if (!locate && choice && result?.view?.current) {
+    } else if (choice && result?.view?.current) {
+      // Why: Selecting a record elsewhere in the window keeps the quantity being read on the current model.
       choose({...choice,request:undefined,reading:undefined,openedAt:revision});
     } else if (locate || request) change();
   }
