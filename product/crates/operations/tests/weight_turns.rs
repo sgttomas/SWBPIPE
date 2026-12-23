@@ -137,23 +137,7 @@ fn a_couple_without_one_recorded_gravity_axis_moves_only_where_no_axis_matters()
             line("turned", "DE", [0., 0., -23.]),
         ],
     );
-    let mut apart = pair(
-        [[0., 9., 0.], [2., 9., 0.], [5., 9., 0.]],
-        [None, None],
-        vec![],
-    )
-    .records;
-    for (r, id) in apart
-        .iter_mut()
-        .filter(|r| r.id.len() < 3)
-        .zip(["D", "E", "F", "DE"])
-    {
-        r.id = id.into();
-    }
-    apart.retain(|r| ["D", "E", "DE"].contains(&r.id.as_str()));
-    text(&mut apart[2], "from_node", "D");
-    text(&mut apart[2], "to_node", "E");
-    frameless.records.extend(apart);
+    frameless.records.extend(apart([2., 0., 0.], None));
     let mut ordinary = weight("weight", [0., 0., -220.]);
     set(&mut ordinary, "is_weight", Datum::Flag(false));
     let mut elsewhere = pair(
@@ -581,5 +565,153 @@ fn a_shift_of_a_neighbour_with_both_nodes_in_the_run_keeps_its_weights() {
                 assert!(!exact || after.get(id) == before.get(id));
             }
         });
+    }
+}
+
+#[test]
+fn an_attached_weight_without_a_known_direction_leaves_no_gravity_evidence() {
+    let across = line("across", "AB", [0., -23., 0.]);
+    let local = station("couple", "AB", [0.; 3], [0., 0., 14.]);
+    let mut opposed = pair(
+        ALONG,
+        [None, Y],
+        vec![across, local, line("open", "DE", [23., -1., 0.])],
+    );
+    opposed.records.extend(apart([2., 0., 0.], None));
+    let opposed = model(opposed);
+    for copy in [false, true] {
+        for motion in [
+            mirror([0.; 3], [1., 0., 0.]),
+            rotate([0.; 3], [1., 0., 0.], 180.),
+        ] {
+            refused(
+                &opposed,
+                &motion,
+                copy,
+                &["couple", "across", "AB", "local y"],
+            );
+        }
+    }
+}
+
+#[test]
+fn an_invalid_reference_or_unit_leaves_a_weight_without_a_known_direction() {
+    let known = || {
+        vec![
+            point("couple", "B", [0.; 3], [16.5, 0., 0.]),
+            point("weight", "A", [0., 0., -220.], [0.; 3]),
+        ]
+    };
+    let mut cases = Vec::new();
+    for y in [None, Some([0., 0., 1.])] {
+        for force in [[0., -220., 0.], [-220., 0., 0.]] {
+            let mut loads = known();
+            loads.push(line("open", "DE", force));
+            let mut data = pair(ALONG, [Y, Y], loads);
+            data.records.extend(apart([0., 0., 2.], y));
+            // Why: Without local y the axis along the pipe is still known, and it agrees here.
+            if y.is_some() || force[0] == 0. {
+                cases.push((data, vec!["couple", "open", "DE", "local y"]));
+            }
+        }
+    }
+    let mut lost = point("lost", "D", [0.; 3], [0.; 3]);
+    q(&mut lost, "force_x", 0., "kN");
+    q(&mut lost, "force_z", -5e-324, "N");
+    let mut loads = known();
+    loads.push(lost);
+    let mut data = pair(ALONG, [Y, Y], loads);
+    data.records.extend(apart([0., 0., 2.], None));
+    cases.push((data, vec!["couple", "lost", "Conversion"]));
+    let mut loads = known();
+    loads.push(point("axeless", "D", [0., 0., -9.], [0.; 3]));
+    let mut data = pair(ALONG, [Y, Y], loads);
+    data.records.extend(apart([0., 0., 2.], None));
+    get(&mut data, "axeless").fields.remove("axes");
+    cases.push((data, vec!["couple", "axeless", "axes"]));
+    for (data, words) in cases {
+        let before = model(data);
+        for copy in [false, true] {
+            refused(&before, &rotate([0.; 3], [0., 0., 1.], 90.), copy, &words);
+            everywhere(
+                &before,
+                &mirror([6., 0., 0.], [1., 0., 0.]),
+                copy,
+                |after| {
+                    let load = after.get(&target("couple", copy)).unwrap();
+                    close(read(load, "moment_"), [16.5, 0., 0.]);
+                },
+            );
+        }
+    }
+}
+
+fn unreferenced(points: [Point; 3], bridge: bool) -> Model {
+    let pipe = if bridge { "BC" } else { "AB" };
+    let mut data = pair(
+        points,
+        if bridge {
+            [Some([0., 0., 1.]), None]
+        } else {
+            [None, Some([0., 0., 1.])]
+        },
+        vec![line("weight", pipe, [100., 0., -23.])],
+    );
+    if bridge {
+        text(get(&mut data, "BC"), "to_node", "A");
+    }
+    model(data)
+}
+
+#[test]
+fn coordinates_that_cannot_hold_a_move_refuse_a_weight_without_local_y() {
+    let far = 34359738368.;
+    for bridge in [false, true] {
+        let pipe = if bridge { "BC" } else { "AB" };
+        let words = ["weight", pipe, "local y", "origin"];
+        let modes: &[bool] = if bridge { &[false] } else { &[false, true] };
+        for &copy in modes {
+            // Why: The stored pipe turns by 8.13 degrees because each coordinate rounds separately.
+            let turned = unreferenced([[0.; 3], [0.2, 0.2, 0.], [5., 0., 0.]], bridge);
+            refused(&turned, &shift([1e15, 5e14, 0.]), copy, &words);
+            // Why: The small offset of B rounds away, so the stored turn equals that offset.
+            let above = unreferenced([[0.; 3], [1., 1.01e-6, 0.], [5., 0., 0.]], bridge);
+            refused(&above, &shift([0., far, 0.]), copy, &words);
+            let below = unreferenced([[0.; 3], [1., 0.99e-6, 0.], [5., 0., 0.]], bridge);
+            let site = [
+                [1e7 + 0.1, 5e6, 30.],
+                [1e7 + 0.3, 5e6 + 0.1, 30.],
+                [1e7, 0., 0.],
+            ];
+            let site = unreferenced(site, bridge);
+            for (before, by) in [(&below, [0., far, 0.]), (&site, [0.7, 4e6 + 0.3, 0.1])] {
+                everywhere(before, &shift(by), copy, |after| {
+                    let node = |m: &Model, id: &str| read(m.get(id).unwrap(), "");
+                    let names = if copy { ["A2", "B2"] } else { ["A", "B"] };
+                    let [a, b] = names.map(|id| node(after, id));
+                    let [c, d] = ["A", "B"].map(|id| node(before, id));
+                    assert!((0..3).any(|i| b[i] - a[i] != d[i] - c[i]));
+                    let load = after.get(&target("weight", copy)).unwrap();
+                    assert_eq!(read(load, ""), [100., 0., -23.]);
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn a_neighbour_whose_stored_ends_do_not_change_keeps_its_weight() {
+    for (z, held) in [(0., false), (FAR, true)] {
+        let points = [[-2., 0., z], [0., 0., z], [1., 0., z]];
+        let load = line("weight", "BC", [0., 0., -23.]);
+        let before = model(pair(points, [Y, None], vec![load]));
+        let motion = shift([0., 0., 1e-10]);
+        if held {
+            everywhere(&before, &motion, false, |after| {
+                assert_eq!(after.get("weight"), before.get("weight"));
+            });
+        } else {
+            refused(&before, &motion, false, &["weight", "BC", "local y"]);
+        }
     }
 }

@@ -114,3 +114,15 @@ pub fn step(motion: Value, copy: bool) -> Value {
     }
     input
 }
+
+pub fn apart(chord: Point, y: Option<Point>) -> Vec<Record> {
+    let far = std::array::from_fn(|i| [0., 9., 0.][i] + chord[i]);
+    let mut records = pair([[0., 9., 0.], far, [50., 9., 0.]], [y, None], vec![]).records;
+    records.retain(|r| ["A", "B", "AB"].contains(&r.id.as_str()));
+    for (r, id) in records.iter_mut().zip(["D", "E", "DE"]) {
+        r.id = id.into();
+    }
+    text(&mut records[2], "from_node", "D");
+    text(&mut records[2], "to_node", "E");
+    records
+}

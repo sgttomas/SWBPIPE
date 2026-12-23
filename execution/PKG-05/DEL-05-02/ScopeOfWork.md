@@ -266,7 +266,8 @@ Choices that define the product:
   stored couple, account for reflection and reversal of the gravity axis.
   Take that axis from the action's own force or, if it has none, from the
   common axis of the explicit weight forces in its load case, never from
-  the current up.
+  the current up. An attached weight force without a known direction
+  leaves no usable evidence of the axis.
   Refuse an ambiguous tilt by action id when the offset along gravity
   needed to find the new moment is unknown. A translation needs no such
   offset.

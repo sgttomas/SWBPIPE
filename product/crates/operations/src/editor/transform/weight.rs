@@ -4,11 +4,10 @@
 //! vector. With g unknown, one sign s must hold for every axis perpendicular to M.
 //! Without local y the member frame can have any roll about its chord. A force across the chord
 //! has one answer if the chord keeps its line and the two axes across it make a proper turn.
-//! Such a turn commutes with every roll. The angle between a weight and a couple on that same
-//! member is also free of the roll, so its local components can give the couple its axis.
+//! Such a turn commutes with every roll. Any one roll then stands for all of them, and a weight
+//! on the same member gives a couple its axis in local components alone.
 //! The requested motion decides whether an answer is unique. Its displacement and the chord are
-//! differences of coordinates, so the decision is the same wherever the model sits.
-//! The answer is then written in the frame of the coordinates that the edit stores.
+//! differences of coordinates. The answer is written in the frame of the stored coordinates.
 use super::motion::{map_vector, measured, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
 use crate::editor::{creation, write_fields};
@@ -21,6 +20,9 @@ use std::collections::BTreeMap;
 
 type Frame = [Point; 3];
 type Ends = [[Quantity; 3]; 2];
+
+// Why: At 1e7 m a double coordinate can turn a 0.2 m pipe by 1e-8 rad. Such a move must still work.
+const STORED_TURN: f64 = 1e-6;
 
 fn unit(v: Point) -> Option<Point> {
     let largest = v.iter().fold(0_f64, |m, x| m.max(x.abs()));
@@ -95,13 +97,6 @@ impl Turn {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Gravity {
-    Beside(Point),
-    Shared(Point),
-    Unknown,
-}
-
 struct Setting<'a> {
     member: &'a str,
     run: Option<&'a Motion<'a>>,
@@ -111,8 +106,28 @@ struct Setting<'a> {
     reference: Option<Point>,
 }
 
-impl Setting<'_> {
-    fn turn(&self, reference: Point) -> Option<Turn> {
+impl<'a> Setting<'a> {
+    fn new(
+        row: &Record,
+        member: &'a Record,
+        run: Option<&'a Motion<'a>>,
+        spans: [Point; 3],
+    ) -> Result<Self, String> {
+        let [Some(chord), Some(requested), Some(stored)] = spans.map(unit) else {
+            return Err(format!("Weight {} needs a length on {}", row.id, member.id));
+        };
+        Ok(Self {
+            member: &member.id,
+            run,
+            chord,
+            requested,
+            stored,
+            reference: reference(member),
+        })
+    }
+
+    fn turn(&self) -> Option<Turn> {
+        let reference = self.reference.unwrap_or_else(|| around(self.chord)[1]);
         let before = frame(self.chord, reference)?;
         let (requested, moved) = match self.run {
             Some(motion) => (
@@ -140,152 +155,177 @@ impl Setting<'_> {
         sense(self.requested, self.chord)
     }
 
+    fn commutes(&self) -> bool {
+        self.chord_sense()
+            .is_some_and(|sign| self.run.is_none_or(|m| m.reflected() == (sign < 0.)))
+    }
+
     fn force(&self, v: Point) -> Option<Point> {
-        if let Some(reference) = self.reference {
-            return Some(self.turn(reference)?.force(v));
+        if self.reference.is_some() {
+            return Some(self.turn()?.force(v));
         }
         let sign = self.chord_sense()?;
-        let commutes = self.run.is_none_or(|m| m.reflected() == (sign < 0.));
-        if !commutes && (v[1] != 0. || v[2] != 0.) {
+        if !self.commutes() && (v[1] != 0. || v[2] != 0.) {
             return None;
         }
         if sign < 0. {
             return Some([-v[0], v[1], -v[2]]);
         }
-        let [_, y, z] = self.turn(around(self.chord)[1])?.force(v);
-        Some(if commutes { [v[0], y, z] } else { v })
+        if !self.commutes() {
+            return Some(v);
+        }
+        let [_, y, z] = self.turn()?.force(v);
+        Some([v[0], y, z])
     }
 
     fn store(&self, v: Point) -> Option<Point> {
         match self.reference {
-            Some(reference) => Some(self.turn(reference)?.store(v)),
+            Some(_) => Some(self.turn()?.store(v)),
             None => Some(v),
         }
     }
 
-    fn rolls(&self, couple: Point, gravity: Gravity) -> Vec<Point> {
-        if let Some(reference) = self.reference {
-            return vec![reference];
+    fn couple_sign(&self, couple: Point, gravity: Option<Point>) -> Option<f64> {
+        let open = self.reference.is_none();
+        if open && self.run.is_none() && self.chord_sense()? > 0. {
+            return Some(1.);
         }
-        let [_, y, z] = around(self.chord);
-        if let Gravity::Shared(axis) = gravity {
-            let (gy, gz) = (dot(axis, y), dot(axis, z));
-            let a = couple[1] * gy + couple[2] * gz;
-            let b = couple[1] * gz - couple[2] * gy;
-            let size = a.hypot(b);
-            let cosine = -couple[0] * dot(axis, self.chord) / size;
-            // Why: Only the rolls that put the couple across a known axis agree with the record.
-            if size > AXIS_ROUNDOFF && cosine.abs() <= 1. + AXIS_ROUNDOFF {
-                let offset = cosine.clamp(-1., 1.).acos();
-                return [offset, -offset]
-                    .map(|part| {
-                        let (s, c) = (b.atan2(a) + part).sin_cos();
-                        add(scale(y, c), scale(z, s))
-                    })
-                    .to_vec();
-            }
-        }
-        // Why: Three rolls span all gravity axes, and one sign on their span covers every roll.
-        vec![y, add(y, z), z]
+        let turn = self.turn()?;
+        let axes = match gravity {
+            Some(axis) => vec![axis],
+            // Why: As the pipe rolls, the planes across an unlocated couple cover every direction.
+            None if open && self.run.is_some() && !axial(couple) => turn.before.to_vec(),
+            None => around(global(turn.before, couple))[1..].to_vec(),
+        };
+        let mut signs = axes.into_iter().map(|axis| {
+            let moved = match self.run {
+                Some(motion) => motion.direction(axis, false, false),
+                None => global(turn.requested, turn.before.map(|a| dot(a, axis))),
+            };
+            sense(moved, axis)
+        });
+        let first = signs.next()??;
+        signs.all(|sign| sign == Some(first)).then_some(first)
     }
 
-    fn couple_sign(&self, couple: Point, gravity: Gravity) -> Option<f64> {
-        if self.reference.is_none() && self.run.is_none() {
-            self.chord_sense()?;
+    fn held(&self, row: &Record) -> Result<(), String> {
+        let side = cross(self.requested, self.stored);
+        let turned = side[0].hypot(side[1]).hypot(side[2]);
+        if self.reference.is_none() && turned.atan2(dot(self.requested, self.stored)) > STORED_TURN
+        {
+            return Err(format!(
+                "Weight {} on {} would turn because its node coordinates round. Enter local y on \
+                 the pipe or keep it nearer the origin",
+                row.id, self.member
+            ));
         }
-        let mut found = None;
-        for reference in self.rolls(couple, gravity) {
-            let turn = self.turn(reference)?;
-            let moment = global(turn.before, couple);
-            let axes = match gravity {
-                Gravity::Beside(force) => vec![global(turn.before, force)],
-                Gravity::Shared(axis) if dot(axis, moment).abs() <= AXIS_ROUNDOFF => vec![axis],
-                _ => around(moment)[1..].to_vec(),
-            };
-            for axis in axes {
-                let moved = match self.run {
-                    Some(motion) => motion.direction(axis, false, false),
-                    None => global(turn.requested, turn.before.map(|a| dot(a, axis))),
-                };
-                let sign = sense(moved, axis)?;
-                if found.replace(sign).is_some_and(|other| other != sign) {
-                    return None;
-                }
-            }
-        }
-        found
+        Ok(())
     }
 
     fn need(&self, row: &Record) -> String {
-        let which = if self.reference.is_some() {
-            "a valid"
-        } else {
-            "the"
-        };
         format!(
-            "Weight {} needs {which} local y reference on {} to keep its force fixed in model \
+            "Weight {} needs a valid local y reference on {} to keep its force fixed in model \
              axes. Correct local y or enter the force in model axes",
             row.id, self.member
         )
     }
 
-    fn move_force(&self, row: &Record, changes: &mut Values) -> Result<(), String> {
-        let (name, dimension) = force_group(row);
-        map_vector(row, changes, name, dimension, |v| {
-            if v == [0.; 3] {
-                return Ok(v);
+    fn gravity(&self, model: &Model, row: &Record, couple: Point) -> Result<Point, String> {
+        let before = self.turn().ok_or_else(|| self.need(row))?.before;
+        let across = |axis| dot(axis, couple).abs() <= AXIS_ROUNDOFF;
+        let entered = measured(row, "force", Dimension::Force)?.and_then(|m| unit(m.vector));
+        if let Some(force) = entered {
+            return if across(force) {
+                Ok(global(before, force))
+            } else {
+                Err("it is not perpendicular to the force entered with it".into())
+            };
+        }
+        let weights = weights_beside(model, row)?;
+        let shared = |axes: &[Point]| axes.iter().all(|a| sense(*a, axes[0]).is_some());
+        let here = |weight: &Record| {
+            weight.text("axes") == Some("local") && weight.text("element") == Some(self.member)
+        };
+        if self.reference.is_none() && self.commutes() && weights.iter().all(|(r, _)| here(r)) {
+            let forces: Vec<_> = weights.iter().map(|(_, force)| *force).collect();
+            if shared(&forces) && across(forces[0]) {
+                return Ok(global(before, forces[0]));
             }
-            self.force(v).ok_or_else(|| self.need(row))
-        })
+        }
+        let axes = weights
+            .iter()
+            .map(|(weight, force)| model_axis(model, weight, *force))
+            .collect::<Result<Vec<_>, _>>()?;
+        if !shared(&axes) {
+            return Err("the weight forces in its load case act along different axes".into());
+        }
+        // Why: Only a couple along the pipe has a known direction without local y.
+        if self.reference.is_none() && !(axial(couple) && self.run.is_some()) {
+            return Err(format!("{} needs the local y reference", self.member));
+        }
+        if dot(global(before, couple), axes[0]).abs() > AXIS_ROUNDOFF {
+            return Err("it is not perpendicular to the weight forces in its load case".into());
+        }
+        Ok(axes[0])
     }
 
     fn sign(&self, model: &Model, row: &Record, couple: Point) -> Result<f64, String> {
+        self.held(row)?;
         let couple = unit(couple).unwrap();
-        let entered = measured(row, "force", Dimension::Force)?.and_then(|m| unit(m.vector));
-        let evidence = match entered {
-            Some(force) => Ok(Gravity::Beside(force)),
-            None => shared_axis(model, row),
-        };
-        let across = |gravity| match gravity {
-            Gravity::Beside(force) => dot(force, couple).abs() <= AXIS_ROUNDOFF,
-            Gravity::Shared(axis) => self
-                .reference
-                .and_then(|y| frame(self.chord, y))
-                .is_none_or(|axes| dot(global(axes, couple), axis).abs() <= AXIS_ROUNDOFF),
-            Gravity::Unknown => true,
-        };
-        let (gravity, doubt) = match evidence {
-            Ok(gravity) if across(gravity) => (gravity, None),
-            Ok(_) if entered.is_some() => (
-                Gravity::Unknown,
-                Some("it is not perpendicular to the force entered with it".into()),
-            ),
-            Ok(_) => (
-                Gravity::Unknown,
-                Some("it is not perpendicular to the weight forces in its load case".into()),
-            ),
-            Err(reason) => (Gravity::Unknown, Some(reason)),
-        };
-        self.couple_sign(couple, gravity).ok_or_else(|| {
-            let reason = doubt.unwrap_or_else(|| {
-                if self.reference.is_none() {
-                    format!("{} needs the local y reference", self.member)
-                } else {
+        let gravity = self.gravity(model, row, couple);
+        self.couple_sign(couple, gravity.clone().ok())
+            .ok_or_else(|| {
+                let reason = gravity.err().unwrap_or_else(|| {
                     "the transform tilts its unknown moment arm relative to gravity".into()
-                }
-            });
-            let place = if self.member.is_empty() {
-                String::new()
-            } else {
-                format!(" on {}", self.member)
-            };
-            format!(
+                });
+                let place = if self.member.is_empty() {
+                    String::new()
+                } else {
+                    format!(" on {}", self.member)
+                };
+                format!(
                 "Cannot transform weight couple {}{place} because {reason}. Enter the force at a \
                  known offset instead of the couple",
                 row.id
             )
-        })
+            })
     }
+
+    fn rewrite(&self, model: &Model, row: &Record) -> Result<Values, String> {
+        let mut changes = Values::new();
+        let local = !self.member.is_empty();
+        let store = |v| self.store(v).ok_or_else(|| self.need(row));
+        let turned = |v, axial| self.run.map_or(v, |m| m.direction(v, local, axial));
+        if row.kind == "point_load" {
+            map_vector(row, &mut changes, "moment", Dimension::Moment, |couple| {
+                if couple == [0.; 3] {
+                    return Ok(couple);
+                }
+                let sign = self.sign(model, row, couple)?;
+                store(scale(turned(couple, true), sign))
+            })?;
+        }
+        if row.kind == "point_load" && self.run.is_some() {
+            map_vector(row, &mut changes, "eccentricity", Dimension::Length, |v| {
+                store(turned(v, false))
+            })?;
+        }
+        if local {
+            let (name, dimension) = force_group(row);
+            map_vector(row, &mut changes, name, dimension, |v| {
+                if v == [0.; 3] {
+                    return Ok(v);
+                }
+                self.held(row)?;
+                self.force(v).ok_or_else(|| self.need(row))
+            })?;
+        }
+        Ok(changes)
+    }
+}
+
+fn axial(v: Point) -> bool {
+    v[1] == 0. && v[2] == 0.
 }
 
 fn force_group(row: &Record) -> (&'static str, Dimension) {
@@ -296,18 +336,14 @@ fn force_group(row: &Record) -> (&'static str, Dimension) {
     }
 }
 
-fn coordinates(node: &Record) -> Result<[Quantity; 3], String> {
-    creation::position(node)?;
-    Ok(["x", "y", "z"].map(|key| node.quantity(key).unwrap().clone()))
-}
-
 fn ends<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &Record) -> Result<Ends, String> {
     let end = |key| {
         let node = member
             .text(key)
             .and_then(&find)
             .ok_or_else(|| format!("{} needs {key}", member.id))?;
-        coordinates(node)
+        creation::position(node)?;
+        Ok::<_, String>(["x", "y", "z"].map(|key| node.quantity(key).unwrap().clone()))
     };
     Ok([end("from_node")?, end("to_node")?])
 }
@@ -321,6 +357,14 @@ fn span([from, to]: &Ends) -> Result<Point, String> {
     Ok(chord)
 }
 
+fn located<'m>(model: &'m Model, member: &'m Record) -> &'m Record {
+    let own = ["from_node", "to_node"]
+        .iter()
+        .all(|key| member.text(key).is_some());
+    let replaced = member.text("replaces_span").and_then(|id| model.get(id));
+    replaced.filter(|_| !own).unwrap_or(member)
+}
+
 fn reference(member: &Record) -> Option<Point> {
     let [Some(x), Some(y), Some(z)] =
         ["local_y_x", "local_y_y", "local_y_z"].map(|key| member.quantity(key))
@@ -330,107 +374,68 @@ fn reference(member: &Record) -> Option<Point> {
     Some([x.value, y.value, z.value])
 }
 
-enum Evidence<'m> {
-    Axis(Point),
-    Rolling(&'m str, Point),
-    Unusable(String),
+fn model_axis(model: &Model, row: &Record, force: Point) -> Result<Point, String> {
+    let member = match row.text("axes") {
+        Some("model") => return Ok(force),
+        Some("local") => row.text("element").and_then(|id| model.get(id)),
+        _ => None,
+    }
+    .ok_or_else(|| format!("weight {} needs model or local axes", row.id))?;
+    let chord = ends(|id| model.get(id), member).and_then(|e| span(&e))?;
+    let axes = match (reference(member), unit(chord)) {
+        (None, Some(chord)) if axial(force) => return Ok(chord),
+        (Some(y), Some(chord)) => frame(chord, y),
+        _ => None,
+    };
+    let axes = axes.ok_or_else(|| {
+        format!(
+            "weight {} needs a valid local y reference on {}",
+            row.id, member.id
+        )
+    })?;
+    Ok(global(axes, force))
 }
 
-fn evidence<'m>(model: &'m Model, row: &Record, force: Point) -> Evidence<'m> {
-    let unusable = |reason: &str| Evidence::Unusable(format!("weight {} {reason}", row.id));
-    match row.text("axes") {
-        Some("model") => return Evidence::Axis(force),
-        Some("local") => {}
-        _ => return unusable("in its load case needs model or local axes"),
-    }
-    let Some(member) = row.text("element").and_then(|id| model.get(id)) else {
-        return unusable("in its load case needs a member");
+fn attached_to_nodes(model: &Model, row: &Record) -> bool {
+    let nodes = if row.text("node").is_some() {
+        vec![row.text("node")]
+    } else {
+        let member = row.text("element").and_then(|id| model.get(id));
+        let member = member.map(|r| located(model, r));
+        ["from_node", "to_node"]
+            .map(|key| member.and_then(|r| r.text(key)))
+            .to_vec()
     };
-    let chord = ends(|id| model.get(id), member).and_then(|e| span(&e));
-    let Some(chord) = chord.ok().and_then(unit) else {
-        return unusable("in its load case needs both ends of its member");
-    };
-    if force[1] == 0. && force[2] == 0. {
-        return Evidence::Axis(chord);
-    }
-    match reference(member) {
-        None => Evidence::Rolling(&member.id, chord),
-        Some(y) => match frame(chord, y) {
-            Some(axes) => Evidence::Axis(global(axes, force)),
-            None => unusable("in its load case needs a valid local frame"),
-        },
-    }
+    nodes.into_iter().all(|id| {
+        id.and_then(|id| model.get(id))
+            .is_some_and(|node| ["x", "y", "z"].iter().all(|k| node.quantity(k).is_some()))
+    })
 }
 
-fn shared_axis(model: &Model, row: &Record) -> Result<Gravity, String> {
+fn weights_beside<'m>(model: &'m Model, row: &Record) -> Result<Vec<(&'m Record, Point)>, String> {
     // Why: Project up can change after entry. The forces keep the axis that applied to the couple.
-    let mut common: Option<(&str, Point)> = None;
-    let mut rolling: BTreeMap<&str, (&str, Point, Point)> = BTreeMap::new();
-    let mut unusable = None;
-    let differ =
-        |a: &str, b: &str| format!("weights {a} and {b} in its load case act along different axes");
     let cases = model.records().records.iter().filter(|r| r.kind == "case");
+    let mut weights = Vec::new();
     for loads in cases.filter_map(|case| case.list("loads")) {
         if !loads.contains(&row.id) {
             continue;
         }
         for weight in loads.iter().filter_map(|id| model.get(id)) {
-            if !explicit_weight(weight) {
+            if !explicit_weight(weight) || !attached_to_nodes(model, weight) {
                 continue;
             }
             let (name, dimension) = force_group(weight);
-            let entered = measured(weight, name, dimension).ok().flatten();
-            let Some(force) = entered.and_then(|m| unit(m.vector)) else {
-                continue;
-            };
-            let id = weight.id.as_str();
-            let (first, agrees) = match evidence(model, weight, force) {
-                Evidence::Axis(axis) => {
-                    let (first, other) = *common.get_or_insert((id, axis));
-                    (first, sense(axis, other).is_some())
-                }
-                Evidence::Rolling(member, chord) => {
-                    let (first, _, other) = *rolling.entry(member).or_insert((id, chord, force));
-                    (first, sense(force, other).is_some())
-                }
-                Evidence::Unusable(reason) => {
-                    unusable.get_or_insert(reason);
-                    continue;
-                }
-            };
-            if !agrees {
-                return Err(differ(first, id));
+            let force = measured(weight, name, dimension)
+                .map_err(|reason| format!("weight {} has no usable force: {reason}", weight.id))?;
+            if let Some(force) = force.and_then(|m| unit(m.vector)) {
+                weights.push((weight, force));
             }
         }
     }
-    if let Some((first, axis)) = common {
-        for (id, chord, force) in rolling.values() {
-            let along = dot(axis, *chord);
-            let side = sub(axis, scale(*chord, along));
-            let across = side[0].hypot(side[1]).hypot(side[2]);
-            // Why: No roll can bring these two forces onto one line.
-            if (along.abs() - force[0].abs()).abs() > AXIS_ROUNDOFF
-                || (across - force[1].hypot(force[2])).abs() > AXIS_ROUNDOFF
-            {
-                return Err(differ(first, id));
-            }
-        }
+    if weights.is_empty() {
+        return Err("no weight force in its load case shows the gravity axis".into());
     }
-    if row.text("axes") == Some("local") {
-        if let Some((_, _, force)) = row.text("element").and_then(|id| rolling.get(id)) {
-            return Ok(Gravity::Beside(*force));
-        }
-    }
-    if let Some((_, axis)) = common {
-        return Ok(Gravity::Shared(axis));
-    }
-    Err(match rolling.iter().next() {
-        Some((member, (id, ..))) => {
-            format!("weight {id} in its load case needs a local y reference on {member}")
-        }
-        None => unusable
-            .unwrap_or_else(|| "no weight force in its load case shows the gravity axis".into()),
-    })
+    Ok(weights)
 }
 
 fn acts(row: &Record, name: &str, dimension: Dimension) -> Result<bool, String> {
@@ -443,11 +448,11 @@ fn loaded(row: &Record) -> Result<bool, String> {
         || (row.kind == "point_load" && acts(row, "moment", Dimension::Moment)?))
 }
 
-fn carried<'a>(
-    motion: &'a Motion<'a>,
-    model: &'a Model,
+fn carried<'m>(
+    motion: &Motion,
+    model: &'m Model,
     row: &Record,
-) -> Result<Setting<'a>, String> {
+) -> Result<(&'m Record, Point, Point), String> {
     let member = row
         .text("element")
         .and_then(|id| model.get(id))
@@ -455,83 +460,42 @@ fn carried<'a>(
     let before = ends(|id| model.get(id), member)
         .map_err(|reason| format!("Weight {} on {reason}", row.id))?;
     let after = [motion.landed(&before[0])?, motion.landed(&before[1])?];
-    let direction = |ends| {
-        unit(span(ends)?).ok_or_else(|| format!("Weight {} needs a length on its member", row.id))
-    };
-    let chord = direction(&before)?;
-    Ok(Setting {
-        member: &member.id,
-        run: Some(motion),
-        chord,
-        requested: motion.direction(chord, false, false),
-        stored: direction(&after)?,
-        reference: reference(member),
-    })
+    Ok((member, span(&before)?, span(&after)?))
 }
 
 pub(super) fn attached(motion: &Motion, model: &Model, row: &Record) -> Result<Values, String> {
-    let mut changes = Values::new();
-    let local = row.text("axes") == Some("local");
-    if motion.still() || (motion.translated() && !local) {
-        return Ok(changes);
+    if motion.still() {
+        return Ok(Values::new());
     }
-    let shifted = if motion.translated() {
-        match carried(motion, model, row) {
-            Ok(setting) if setting.stored != setting.chord => Some(setting),
-            // Why: A shift needs nothing from a weight whose member keeps its frame or has none.
-            _ => return Ok(changes),
-        }
-    } else {
-        None
-    };
+    let local = row.text("axes") == Some("local");
+    let spans = local.then(|| carried(motion, model, row));
+    // Why: A shift needs nothing from a weight whose member keeps its frame or has none.
+    if motion.translated() && !matches!(&spans, Some(Ok((_, old, new))) if old != new) {
+        return Ok(Values::new());
+    }
     let offset = row.kind == "point_load" && acts(row, "eccentricity", Dimension::Length)?;
     if !offset && !loaded(row)? {
-        return Ok(changes);
+        return Ok(Values::new());
     }
     if !local && row.text("axes") != Some("model") {
         return Err(format!("Weight {} needs model or local axes", row.id));
     }
-    let setting = if let Some(setting) = shifted {
-        setting
-    } else if local {
-        carried(motion, model, row)?
+    let setting = if let Some(spans) = spans {
+        let (member, old, new) = spans?;
+        let requested = motion.direction(old, false, false);
+        Setting::new(row, member, Some(motion), [old, requested, new])?
     } else {
+        let requested = motion.direction([1., 0., 0.], false, false);
         Setting {
             member: "",
             run: Some(motion),
             chord: [1., 0., 0.],
-            requested: motion.direction([1., 0., 0.], false, false),
-            stored: motion.direction([1., 0., 0.], false, false),
+            requested,
+            stored: requested,
             reference: Some([0., 1., 0.]),
         }
     };
-    let store = |v| {
-        if local {
-            setting.store(v).ok_or_else(|| setting.need(row))
-        } else {
-            Ok(v)
-        }
-    };
-    if row.kind == "point_load" {
-        map_vector(row, &mut changes, "moment", Dimension::Moment, |couple| {
-            if couple == [0.; 3] {
-                return Ok(couple);
-            }
-            let sign = if motion.translated() {
-                1.
-            } else {
-                setting.sign(model, row, couple)?
-            };
-            store(scale(motion.direction(couple, local, true), sign))
-        })?;
-        map_vector(row, &mut changes, "eccentricity", Dimension::Length, |v| {
-            store(motion.direction(v, local, false))
-        })?;
-    }
-    if local {
-        setting.move_force(row, &mut changes)?;
-    }
-    Ok(changes)
+    setting.rewrite(model, row)
 }
 
 pub(super) fn neighbours(
@@ -551,15 +515,7 @@ pub(super) fn neighbours(
         let Some(member) = row.text("element").and_then(|id| model.get(id)) else {
             continue;
         };
-        let own = ["from_node", "to_node"].map(|key| member.text(key).is_some()) == [true; 2];
-        let located = if own {
-            Some(member)
-        } else {
-            member.text("replaces_span").and_then(|id| model.get(id))
-        };
-        let Some(located) = located else {
-            continue;
-        };
+        let located = located(model, member);
         let moves = ["from_node", "to_node"]
             .map(|key| located.text(key).is_some_and(|id| selected.contains(id)));
         if moves == [false; 2] {
@@ -574,47 +530,19 @@ pub(super) fn neighbours(
         if old == new || !loaded(row)? {
             continue;
         }
-        if !own {
+        if located.id != member.id {
             return Err(format!(
                 "Weight {} on {} needs both nodes of its member",
                 row.id, member.id
             ));
         }
-        let mut requested = motion.direction(old, false, false);
-        if moves != [true; 2] {
-            let end = usize::from(moves[1]);
-            let step = motion.displacement(&before[end])?;
-            requested = if moves[1] {
-                add(old, step)
-            } else {
-                sub(old, step)
-            };
-        }
-        let direction =
-            |v| unit(v).ok_or_else(|| format!("Weight {} needs a length on {}", row.id, member.id));
-        let setting = Setting {
-            member: &member.id,
-            run: None,
-            chord: direction(old)?,
-            requested: direction(requested)?,
-            stored: direction(new)?,
-            reference: reference(member),
+        let requested = match moves {
+            [true, true] => motion.direction(old, false, false),
+            [true, false] => sub(old, motion.displacement(&before[0])?),
+            _ => add(old, motion.displacement(&before[1])?),
         };
-        if setting.reference.is_none() && setting.chord_sense() == Some(1.) {
-            continue;
-        }
-        let mut changes = Values::new();
-        if row.kind == "point_load" {
-            map_vector(row, &mut changes, "moment", Dimension::Moment, |couple| {
-                if couple == [0.; 3] {
-                    return Ok(couple);
-                }
-                let couple = scale(couple, setting.sign(model, row, couple)?);
-                setting.store(couple).ok_or_else(|| setting.need(row))
-            })?;
-        }
-        setting.move_force(row, &mut changes)?;
-        corrections.push((index, changes));
+        let setting = Setting::new(row, member, None, [old, requested, new])?;
+        corrections.push((index, setting.rewrite(model, row)?));
     }
     for (index, changes) in corrections {
         write_fields(&mut data.records[index], &changes, author);

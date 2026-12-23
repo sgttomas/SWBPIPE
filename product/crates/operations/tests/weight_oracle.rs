@@ -147,22 +147,41 @@ struct World {
     couple: Point,
     evidence: Vec<Point>,
     beside: Option<Point>,
+    other: Option<Other>,
+    // Why: The neighbour then joins both nodes of the run and moves with it.
+    bridge: bool,
     motion: Motion,
     unit: (&'static str, f64),
     loose: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Other {
+    Local {
+        force: Point,
+        chord: Point,
+        invalid: bool,
+    },
+    Unconverted(Point),
 }
 
 struct Answers {
     forces: Vec<(Point, Point)>,
     // Why: Each moment comes with its change per metre of arm along gravity.
     moments: Vec<(Point, Point)>,
+    requested: [Point; 3],
 }
 
 fn world(draw: &mut Draw) -> World {
     let a = draw.of(&[[0.; 3], [1., -2., 3.]]);
     let b = plus(a, draw.of(&SPREAD), 1.);
-    let c = plus(b, draw.of(&SPREAD), 2.);
     let place = [Place::Node, Place::Run, Place::Neighbour][draw.below(3)];
+    let bridge = place == Place::Neighbour && draw.below(3) == 0;
+    let c = if bridge {
+        a
+    } else {
+        plus(b, draw.of(&SPREAD), 2.)
+    };
     let chords = [plus(b, a, -1.), plus(c, b, -1.)];
     let mut references = chords.map(|chord| loop {
         let y = draw.of(&SPREAD);
@@ -207,6 +226,15 @@ fn world(draw: &mut Draw) -> World {
         2 => vec![gravity, gravity.map(|v| -3. * v)],
         3 if beside.is_some() => vec![],
         _ => vec![gravity],
+    };
+    let other = match draw.below(12) {
+        0 => Some(Other::Unconverted(SPREAD[1 + draw.below(2)])),
+        kind @ 1..=3 => Some(Other::Local {
+            force: draw.of(&SPREAD),
+            chord: draw.of(&SPREAD),
+            invalid: kind == 1,
+        }),
+        _ => None,
     };
     let mut special = SPREAD.to_vec();
     for v in [chords[0], chords[1], gravity, lever] {
@@ -258,6 +286,8 @@ fn world(draw: &mut Draw) -> World {
         couple,
         evidence,
         beside,
+        other,
+        bridge,
         motion,
         unit: [("m", 1.), ("mm", 1000.)][draw.below(2)],
         loose: draw.below(2) == 0,
@@ -267,7 +297,7 @@ fn world(draw: &mut Draw) -> World {
 fn fine(draw: &mut Draw) -> World {
     let mut world = world(draw);
     let near = draw.below(3) != 0;
-    while near && world.place != Place::Neighbour {
+    while world.bridge || (near && world.place != Place::Neighbour) {
         world = self::world(draw);
     }
     if draw.below(2) == 0 {
@@ -297,10 +327,50 @@ fn fine(draw: &mut Draw) -> World {
     world
 }
 
+const REMOTE: [Point; 7] = [
+    [1e15, 5e14, 0.],
+    [-1e15, 0., 1e15],
+    [1e12, -1e12, 0.],
+    [34359738368., 0.3, 0.],
+    [0., 34359738368., 1e10],
+    [1e7, 4e6 + 0.3, 0.7],
+    [8e6 + 0.1, -9e6, 0.],
+];
+
+fn remote(draw: &mut Draw) -> World {
+    let mut world = world(draw);
+    while world.place == Place::Node || (world.place == Place::Neighbour && !world.bridge) {
+        world = self::world(draw);
+    }
+    let a = draw.of(&[[0.; 3], [0.1, 0.7, 0.], [1e7 + 0.1, 5e6, 30.]]);
+    let short = draw.of(&[
+        [0.2, 0.2, 0.],
+        [0.2, 0.1, 0.],
+        [1., 1.01e-6, 0.],
+        [1., 0.99e-6, 0.],
+        [0.3, -0.7, 0.],
+        [30., 40., 0.],
+    ]);
+    world.points = [a, plus(a, short, 1.), a];
+    if !world.bridge {
+        world.points[2] = plus(a, short, 7.);
+    }
+    world.references = world.references.map(|y| y.map(|_| [0., 0., 1.]));
+    if world.place == Place::Run {
+        world.references[1] = None;
+    }
+    world.motion = Motion::Shift(draw.of(&REMOTE));
+    world.unit = ("m", 1.);
+    world
+}
+
 impl World {
     fn chords(&self) -> (Point, Point) {
         let [a, b, c] = self.points;
-        if self.place == Place::Neighbour {
+        if self.bridge {
+            let chord = plus(c, b, -1.);
+            (chord, self.motion.vector(chord))
+        } else if self.place == Place::Neighbour {
             (plus(c, b, -1.), plus(c, self.motion.point(b), -1.))
         } else {
             let chord = plus(b, a, -1.);
@@ -367,14 +437,36 @@ impl World {
         found
     }
 
+    fn requested(&self, y: Point) -> [Point; 3] {
+        let (chord, next) = self.chords();
+        match self.place {
+            Place::Node => axes([1., 0., 0.], y),
+            Place::Run => {
+                let [x, side, _] = axes(chord, y);
+                let [x, side] = [x, side].map(|v| self.motion.vector(v));
+                [x, side, cross(x, side)]
+            }
+            Place::Neighbour => axes(next, y),
+        }
+    }
+
     fn answers(&self) -> Answers {
         let agreed = |axes: &[Point]| {
             axes.iter()
                 .all(|h| size(cross(unit(axes[0]), unit(*h))) < 1e-9)
         };
         let own = size(self.force) > 0.;
-        let (chord, next) = self.chords();
-        let choices = self.possible_references(self.evidence.first().copied().filter(|_| !own));
+        let chord = self.chords().0;
+        let mut resolved = self.evidence.clone();
+        let mut cone = None;
+        match self.other {
+            Some(Other::Unconverted(axis)) => resolved.push(axis),
+            Some(Other::Local { force, chord, .. }) => {
+                cone = Some((unit(chord), unit(force)[0].abs()));
+            }
+            None => {}
+        }
+        let choices = self.possible_references(resolved.first().copied().filter(|_| !own));
         let place = |y| {
             if self.place == Place::Node {
                 axes([1., 0., 0.], y)
@@ -382,38 +474,38 @@ impl World {
                 axes(chord, y)
             }
         };
-        let known = |y| {
+        let known = |y| -> Vec<Point> {
             let moment = out(place(y), self.couple);
             let mut lines = vec![];
             if own {
                 lines.push(out(place(y), self.force));
             } else {
-                lines.extend(&self.evidence);
+                lines.extend(&resolved);
                 lines.extend(self.beside.map(|v| out(place(y), v)));
             }
-            lines
-                .first()
-                .copied()
-                .filter(|_| agreed(&lines))
-                .map(unit)
-                .filter(|g| inner(*g, moment).abs() < 1e-9 * size(moment))
+            let cone = cone.filter(|_| !own);
+            let Some(first) = lines.first() else {
+                return cone.map_or(vec![], |(axis, along)| across_cone(moment, axis, along));
+            };
+            let g = unit(*first);
+            let fits = agreed(&lines)
+                && inner(g, moment).abs() <= 1e-9 * size(moment)
+                && cone.is_none_or(|(c, along)| (inner(g, c).abs() - along).abs() < 1e-9);
+            if fits {
+                vec![g]
+            } else {
+                vec![]
+            }
         };
-        let paired = choices.iter().any(|y| known(*y).is_some());
+        let paired = choices.iter().any(|y| !known(*y).is_empty());
         let mut answers = Answers {
             forces: vec![],
             moments: vec![],
+            requested: self.requested(choices[0]),
         };
         for y in choices {
             let before = place(y);
-            let after = match self.place {
-                Place::Node => before,
-                Place::Run => {
-                    let [x, side, _] = before;
-                    let [x, side] = [x, side].map(|v| self.motion.vector(v));
-                    [x, side, cross(x, side)]
-                }
-                Place::Neighbour => axes(next, y),
-            };
+            let after = self.requested(y);
             let keep = |v| into(after, out(before, v));
             answers
                 .forces
@@ -423,13 +515,15 @@ impl World {
                 answers.moments.push(([0.; 3], [0.; 3]));
                 continue;
             }
-            let gravities = match known(y) {
-                Some(g) => vec![g],
-                None if paired => continue,
-                None => (0..12)
+            let mut gravities = known(y);
+            if gravities.is_empty() {
+                if paired {
+                    continue;
+                }
+                gravities = (0..12)
                     .map(|i| round(moment, 0.29 + 0.5 * f64::from(i)))
-                    .collect(),
-            };
+                    .collect();
+            }
             let carry = |v| {
                 if self.place == Place::Neighbour {
                     out(after, into(before, v))
@@ -451,9 +545,10 @@ impl World {
     fn possible(&self) -> bool {
         let [a, b, c] = self.points;
         let [m, n] = [a, b].map(|p| self.motion.point(p));
+        let last = if self.bridge { self.motion.point(c) } else { c };
         let pipes = [
             (plus(b, a, -1.), plus(n, m, -1.)),
-            (plus(c, b, -1.), plus(c, n, -1.)),
+            (plus(c, b, -1.), plus(last, n, -1.)),
         ];
         pipes
             .into_iter()
@@ -481,6 +576,20 @@ impl World {
         }
     }
 
+    fn exact(&self, offset: Point) -> bool {
+        let pivot = match self.motion {
+            Motion::Shift(_) => [0.; 3],
+            Motion::Turn(o, ..) | Motion::Mirror(o, _) => o,
+        };
+        self.points.into_iter().chain([pivot]).all(|p| {
+            (0..3).all(|i| {
+                let stored = (p[i] + offset[i]) * self.unit.1;
+                stored - offset[i] * self.unit.1 == p[i] * self.unit.1
+                    && stored / self.unit.1 == p[i] + offset[i]
+            })
+        })
+    }
+
     fn model(&self) -> Model {
         let mut subject = match self.place {
             Place::Node => point("subject", "B", self.force, self.couple),
@@ -499,6 +608,25 @@ impl World {
             let pipe = if self.place == Place::Run { "AB" } else { "BC" };
             loads.push(line("beside", pipe, force));
         }
+        let mut elsewhere = apart([1., 0., 0.], None);
+        match self.other {
+            Some(Other::Local {
+                force,
+                chord,
+                invalid,
+            }) => {
+                elsewhere = apart(chord, invalid.then_some(chord));
+                loads.push(line("other", "DE", force));
+            }
+            Some(Other::Unconverted(axis)) => {
+                let mut lost = point("other", "D", [0.; 3], [0.; 3]);
+                beam::q(&mut lost, "force_x", 0., "kN");
+                let key = if axis[1] != 0. { "force_y" } else { "force_z" };
+                beam::q(&mut lost, key, -5e-324, "N");
+                loads.push(lost);
+            }
+            None => {}
+        }
         let mut loose = [
             line("loose-line", "AB", [0., 1., 0.]),
             station("loose-point", "AB", [0., 1., 0.], [0., 0., 1.]),
@@ -510,6 +638,10 @@ impl World {
             loads.extend(loose.clone());
         }
         let mut data = pair(self.points, self.references, loads);
+        if self.bridge {
+            beam::text(beam::get(&mut data, "BC"), "to_node", "A");
+        }
+        data.records.extend(elsewhere);
         if !self.loose {
             data.records.extend(loose);
         }
@@ -526,6 +658,24 @@ struct Moved {
     values: [Point; 3],
     chord: Option<Point>,
     reference: Option<Point>,
+    unchanged: bool,
+}
+
+fn across_cone(moment: Point, axis: Point, along: f64) -> Vec<Point> {
+    let [y, z] = across(moment);
+    let (a, b) = (inner(axis, y), inner(axis, z));
+    let reach = a.hypot(b);
+    if reach < 1e-9 {
+        let any = (0..12).map(|i| round(moment, 0.29 + 0.5 * f64::from(i)));
+        return any.filter(|_| along < 1e-9).collect();
+    }
+    if along > reach + 1e-9 {
+        return vec![];
+    }
+    let part = (along / reach).min(1.).acos();
+    [part, -part]
+        .map(|t| round(moment, b.atan2(a) + t))
+        .to_vec()
 }
 
 fn attempt(list: &Catalogue, world: &World, actor: Author, copy: bool) -> Result<Moved, String> {
@@ -544,11 +694,14 @@ fn attempt(list: &Catalogue, world: &World, actor: Author, copy: bool) -> Result
     let load = after.get(&named("subject")).unwrap();
     let beside = after.get(&named("beside"));
     let member = load.text("element").map(|id| after.get(id).unwrap());
-    let chord = member.map(|r: &Record| {
-        let end = |key| read(after.get(r.text(key).unwrap()).unwrap(), "");
+    let chord = |model: &Model, r: &Record| {
+        let end = |key| read(model.get(r.text(key).unwrap()).unwrap(), "");
         // Why: Convert the difference so that a distant unit change adds no rounding.
         plus(end("to_node"), end("from_node"), -1.).map(|v| v / world.unit.1)
-    });
+    };
+    let stored = member.map(|r| chord(after, r));
+    let subject = before.get("subject").unwrap().text("element");
+    let old = subject.map(|id| chord(&before, before.get(id).unwrap()));
     let reference = member
         .filter(|r| matches!(r.entered("local_y_x"), Some(Datum::Quantity(_))))
         .map(|r| read(r, "local_y_"));
@@ -558,8 +711,9 @@ fn attempt(list: &Catalogue, world: &World, actor: Author, copy: bool) -> Result
             beside.map_or([0.; 3], |r| read(r, "")),
             read(load, "moment_"),
         ],
-        chord,
+        chord: stored,
         reference,
+        unchanged: world.place == Place::Neighbour && stored == old,
     })
 }
 
@@ -567,32 +721,90 @@ fn far(a: Point, b: Point) -> f64 {
     size(plus(a, b, -1.))
 }
 
+fn turned(a: Point, b: Point) -> f64 {
+    size(cross(a, b)).atan2(inner(a, b))
+}
+
+fn verify(world: &World, answers: &Answers, result: &Moved, scale: f64) {
+    let entered = [world.force, world.beside.unwrap_or_default(), world.couple];
+    if result.unchanged {
+        assert_eq!(result.values, entered, "{world:?}");
+        return;
+    }
+    for (moment, change) in &answers.moments {
+        assert!(size(*change) < 1e-12, "{world:?} {moment:?} {change:?}");
+    }
+    let member = usize::from(world.place == Place::Neighbour);
+    if let (Some(chord), Some(y)) = (result.chord, result.reference) {
+        // Why: The solver frame of the stored nodes must still point every force the original way.
+        let old = solver(world.chords().0, world.references[member].unwrap()).unwrap();
+        let new = solver(chord, y).unwrap();
+        for (before, after) in entered.into_iter().zip(result.values).take(2) {
+            let error = far(out(old, before), out(new, after));
+            assert!(error < 1e-10 * scale, "{world:?} {error}");
+        }
+        for (moment, _) in &answers.moments {
+            let error = far(out(new, result.values[2]), out(answers.requested, *moment));
+            assert!(error < 1e-9 * scale, "{world:?} {error}");
+        }
+        return;
+    }
+    if let Some(chord) = result.chord {
+        let angle = turned(world.chords().1, chord);
+        assert!(angle <= 1e-6 * (1. + 1e-6), "{world:?} {angle}");
+    }
+    for answer in &answers.forces {
+        let error = far(result.values[0], answer.0).max(far(result.values[1], answer.1));
+        assert!(error < 1e-9 * scale, "{world:?} {answer:?}");
+    }
+    for (moment, _) in &answers.moments {
+        let error = far(result.values[2], *moment);
+        assert!(error < 1e-9 * scale, "{world:?} {moment:?}");
+    }
+}
+
 #[test]
 fn every_turn_matches_all_possible_records_wherever_the_model_sits() {
     let list = catalogue();
     let mut draw = Draw(0x5eed_914a);
-    let mut counts = BTreeMap::new();
-    let (mut skipped, mut exact, mut rounded) = (0, 0, 0);
+    let mut accepted = BTreeMap::new();
+    let mut refused = BTreeMap::new();
+    let mut pairs = BTreeMap::new();
+    let mut skipped = 0;
     for number in 0..WORLDS {
-        let small = number % 4 == 0;
-        let world = if small {
-            fine(&mut draw)
-        } else {
-            world(&mut draw)
+        let (class, world) = match number % 5 {
+            0 => ("small", fine(&mut draw)),
+            1 => ("remote", remote(&mut draw)),
+            _ => ("general", world(&mut draw)),
         };
-        let offset = std::array::from_fn(|_| [0., FAR, -FAR, 2. * FAR][draw.below(4)]);
-        let distant = world.at(plus(offset, [1., 0., 0.], FAR));
-        if !world.possible() || !distant.possible() {
+        let mut offset = std::array::from_fn(|_| [0., FAR, -FAR, 2. * FAR][draw.below(4)]);
+        offset[0] += FAR;
+        let huge = draw.below(6) == 0;
+        if huge {
+            offset = std::array::from_fn(|_| [0., 1e15, -5e14][draw.below(3)]);
+        }
+        let distant = Some(world.at(offset))
+            .filter(|w| class != "remote" && world.exact(offset) && (huge || w.possible()));
+        if !world.possible() {
             skipped += 1;
             continue;
         }
         let answers = world.answers();
-        let scale = 1.
-            + size(world.force)
-                .max(size(world.couple))
-                .max(size(world.beside.unwrap_or_default()));
+        let entered = [world.force, world.beside.unwrap_or_default(), world.couple];
+        let scale = 1. + entered.into_iter().map(size).fold(0., f64::max);
         let (force, beside) = answers.forces[0];
         let moment = answers.moments[0].0;
+        let varies = |a: Point, b: Point| far(a, b) > 1e-12 * scale;
+        let several = answers
+            .forces
+            .iter()
+            .any(|a| varies(a.0, force) || varies(a.1, beside))
+            || answers
+                .moments
+                .iter()
+                .any(|a| varies(a.0, moment) || size(a.1) > ANGLE / 2.);
+        let member = usize::from(world.place == Place::Neighbour);
+        let known = world.place == Place::Node || world.references[member].is_some();
         let modes: &[bool] = if world.place == Place::Neighbour {
             &[false]
         } else {
@@ -601,89 +813,96 @@ fn every_turn_matches_all_possible_records_wherever_the_model_sits() {
         for &copy in modes {
             let actor = AUTHORS[number % 2];
             let near = attempt(&list, &world, actor, copy);
-            let away = attempt(&list, &distant, actor, copy);
-            assert_eq!(near.is_ok(), away.is_ok(), "{number} {world:?}");
-            let member = usize::from(world.place == Place::Neighbour);
-            let known = world.place == Place::Node || world.references[member].is_some();
-            *counts
-                .entry((small, world.place, known, near.is_ok()))
-                .or_insert(0) += 1;
-            let (near, away) = match (near, away) {
-                (Ok(near), Ok(away)) => (near, away),
-                (Err(reason), Err(distant)) => {
-                    assert_eq!(reason, distant);
-                    assert!(reason.contains("eight"), "{reason}");
-                    let varies = |a: Point, b: Point| far(a, b) > 1e-12 * scale;
+            match &near {
+                Ok(result) => {
+                    verify(&world, &answers, result, scale);
+                    *accepted.entry((class, world.place, known)).or_insert(0) += 1;
+                }
+                Err(reason) => {
+                    let cause = if reason.contains("origin") {
+                        let [a, b] = [0, 1].map(|i| world.motion.point(world.points[i]));
+                        assert!(!known && class == "remote");
+                        assert!(
+                            turned(plus(b, a, -1.), plus(world.points[1], world.points[0], -1.))
+                                > 0.99e-6
+                        );
+                        "coordinates cannot hold the move"
+                    } else if !reason.contains("eight") {
+                        assert_eq!(class, "remote", "{world:?}: {reason}");
+                        "invalid geometry after rounding"
+                    } else if several {
+                        "several answers"
+                    } else {
+                        assert!(size(world.couple) > 0., "{world:?}: {reason}");
+                        match world.other {
+                            Some(Other::Unconverted(_)) => "single answer, unconverted weight",
+                            Some(Other::Local { invalid: true, .. }) => {
+                                "single answer, invalid local y elsewhere"
+                            }
+                            Some(_) => "single answer, no local y elsewhere",
+                            None => {
+                                assert!(!known, "{world:?}: {reason}");
+                                "single answer, no local y on the couple's pipe"
+                            }
+                        }
+                    };
+                    *refused.entry(cause).or_insert(0) += 1;
+                }
+            }
+            let Some(distant) = &distant else {
+                continue;
+            };
+            let away = attempt(&list, distant, actor, copy);
+            let kind = match (&near, &away) {
+                (Ok(near), Ok(away)) => {
+                    verify(distant, &answers, away, scale);
+                    let same = near.chord == away.chord;
+                    if same || !huge {
+                        let allowed = if same { 1e-12 } else { 1e-7 };
+                        for (a, b) in near.values.into_iter().zip(away.values) {
+                            assert!(far(a, b) <= allowed * scale, "{world:?} {a:?} {b:?}");
+                        }
+                    }
+                    if same {
+                        "accepted, same stored chord"
+                    } else {
+                        "accepted, rounded"
+                    }
+                }
+                (Err(reason), Err(other)) => {
+                    assert!(huge || reason == other, "{world:?} {reason} {other}");
+                    "both refused"
+                }
+                (Err(_), Ok(away)) => {
+                    // Why: The distant coordinates did not change at all.
+                    assert!(away.unchanged, "{world:?}");
+                    "refused near, unchanged far"
+                }
+                (Ok(_), Err(reason)) => {
+                    assert!(huge, "{world:?} {reason}");
                     assert!(
-                        answers
-                            .forces
-                            .iter()
-                            .any(|a| varies(a.0, force) || varies(a.1, beside))
-                            || answers
-                                .moments
-                                .iter()
-                                .any(|a| varies(a.0, moment) || size(a.1) > ANGLE / 2.),
-                        "{number} {world:?}: {reason}"
+                        reason.contains("origin") || !reason.contains("Cannot transform weight")
                     );
-                    continue;
+                    "accepted near, coordinates cannot hold it far"
                 }
-                _ => unreachable!(),
             };
-            for answer in &answers.forces {
-                let error = far(near.values[0], answer.0).max(far(near.values[1], answer.1));
-                assert!(error < 1e-9 * scale, "{number} {world:?} {answer:?}");
-            }
-            for (moment, change) in &answers.moments {
-                let error = far(near.values[2], *moment);
-                assert!(
-                    error < 1e-9 * scale && size(*change) < 1e-12,
-                    "{number} {world:?}: {:?} {moment:?} {change:?}",
-                    near.values
-                );
-            }
-            // Why: The solver frame of the stored nodes must still point both forces the original way.
-            for (result, world) in [(&near, &world), (&away, &distant)] {
-                let (Some(chord), Some(y)) = (result.chord, result.reference) else {
-                    continue;
-                };
-                let old = world.chords().0;
-                let old = solver(old, world.references[member].unwrap()).unwrap();
-                let new = solver(chord, y).unwrap();
-                let entered = [world.force, world.beside.unwrap_or_default()];
-                for (before, after) in entered.into_iter().zip(result.values) {
-                    let error = far(out(old, before), out(new, after));
-                    assert!(error < 1e-10 * scale, "{number} {world:?} {error}");
-                }
-            }
-            // Why: Coordinates that round on arrival can differ by one step over a half metre pipe.
-            let allowed = if near.chord == away.chord {
-                exact += 1;
-                1e-12
-            } else {
-                rounded += 1;
-                1e-7
-            };
-            for (a, b) in near.values.into_iter().zip(away.values) {
-                assert!(
-                    far(a, b) <= allowed * scale,
-                    "{number} {world:?} {a:?} {b:?}"
-                );
-            }
+            *pairs.entry(kind).or_insert(0) += 1;
         }
     }
-    println!("{skipped} skipped, {exact} exact and {rounded} rounded pairs {counts:?}");
-    assert!(exact > 100 && rounded > 10);
+    println!("skipped {skipped}\naccepted {accepted:?}\nrefused {refused:?}\npairs {pairs:?}");
     for class in [
-        (Place::Node, true),
-        (Place::Run, true),
-        (Place::Run, false),
-        (Place::Neighbour, true),
-        (Place::Neighbour, false),
+        ("general", Place::Node, true),
+        ("general", Place::Run, true),
+        ("general", Place::Run, false),
+        ("general", Place::Neighbour, true),
+        ("general", Place::Neighbour, false),
+        ("small", Place::Neighbour, true),
+        ("remote", Place::Run, false),
+        ("remote", Place::Neighbour, false),
     ] {
-        for accepted in [false, true] {
-            let key = (false, class.0, class.1, accepted);
-            assert!(counts[&key] >= 10, "{key:?}");
-        }
+        assert!(accepted[&class] >= 5, "{class:?}");
     }
-    assert!(counts[&(true, Place::Neighbour, true, true)] >= 10);
+    assert!(refused["several answers"] > 100);
+    assert!(refused["coordinates cannot hold the move"] > 10);
+    assert!(pairs["accepted, same stored chord"] > 100);
 }

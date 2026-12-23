@@ -541,23 +541,31 @@ the local y reference or enter the force in model axes.
 
 A separate weight couple gives the part of its original offset across
 gravity. The gravity axis comes from the force entered on the same action.
-Otherwise it is the common axis of the explicit weight forces in the same
-load case. The current up can differ from the one in use at entry and has
-no effect. A weight and a couple on the same pipe can share its local axes
-without a local y reference. A local weight on another pipe needs that
-pipe's reference. An incomplete weight supplies no axis and blocks nothing.
-The transform must keep the axis on its original line, because the offset
-along gravity is unknown. If the forces are missing, disagree or are not
-perpendicular to the couple, the editor accepts only
-a transform with the same answer for every possible gravity axis. For
-example, a half turn about the couple reverses it. The refusal names
-the action and, for a local weight, its pipe. Enter the force at a known
-offset in place of the couple to make any other transform.
+Otherwise it comes from the explicit weight forces in the same load case
+that are attached to a node or pipe with stored coordinates. Every one of
+them needs a known direction in model axes, and they must share one axis
+perpendicular to the couple. A local weight needs a valid local y reference
+on its pipe unless it acts along the pipe. The current up can differ from
+the one in use at entry and has no effect. A couple and all these weights
+on one pipe can also share its local axes without local y, for a turn about
+the pipe or a reflection normal to it. A weight attached to nothing, or to
+a pipe missing an end or a coordinate, is left out and blocks nothing.
+
+The transform must keep the gravity axis on its original line, because the
+offset along gravity is unknown. When the weights do not settle the axis,
+the editor accepts only a transform with the same answer for every possible
+axis. For example, a half turn about the couple reverses it. The refusal
+names the couple and a weight that needs completing. Complete that weight,
+or enter the force at a known offset in place of the couple.
 
 The requested motion and the differences between coordinates decide whether
-an edit is accepted. Moving the whole model by an exactly stored distance
-changes neither that decision nor the local components. The new components
-use the coordinates that the edit stores, including any rounding.
+an edit is accepted. The position of the model does not change the decision
+unless the coordinates cannot hold the requested motion. Without local y,
+the editor refuses an edit when rounding would turn the stored pipe by more
+than 1e-6 rad from the requested direction. Enter local y or keep the pipe
+nearer the origin. With local y, the new components use the stored
+coordinates. An edit that leaves a pipe's stored ends unchanged leaves its
+weights unchanged.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
