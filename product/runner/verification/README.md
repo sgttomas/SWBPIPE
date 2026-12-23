@@ -2,14 +2,121 @@
 
 Run these commands from a clean project root. Use Python 3.13 and the same
 Rust toolchain for both builds. Each command that prepares a comparison
-builds in new directories. Install the annular reference's pinned
-calculation dependencies in the Python environment used for the checks.
+builds in new directories. Install the source parsers and the annular
+reference's pinned dependencies in the Python environment used for the checks.
 
 ```sh
+python3 -m pip install --require-hashes -r product/checks/hygiene-requirements.txt
 python3 -m pip install --only-binary=:all: -r product/reference/validation/references/annular_bend_elasticity/requirements.txt
 ```
 
-## One solve route
+## Restored inputs on the exact route
+
+Use the merged isolation change as the base for the first comparison. On
+later changes use the PR base. Run in the candidate checkout with full
+Git history and a new report path outside it.
+
+```sh
+python3 -B -m product.runner.verification.four_kinds --base "$BASE" --head HEAD --output "$TMPDIR/four-kinds.json"
+```
+
+This runs the direct numerical comparison and writes the detailed report.
+The normal numerical selection also runs these checks on its own builds.
+It retains the selected application and reader checks. Allow both
+numerical builds to finish before reading a verdict.
+
+The report’s `history.files` follows the shared condition records, inclined
+supports and kernel restraint gate back to their original files. The condition
+solver split off after the second move. Inspect `history.condition_split` for
+that move, the extraction and the original and current statement lines in
+each of `judge`, `lower` and `preview_operating_conditions`. The line count
+describes what survived the edits. It is not a threshold. The rewritten
+condition resolution has no history requirement.
+
+The input list comes from the reconciled undeclared inventory. Inspect
+`requests` for the original callers, both modes, standalone admission,
+solve outcomes, measurement counts, retained criteria and states. A
+state-only alternative or an imposed value checked for exact equality
+can contribute zero numerical measurements. A solve without an expected
+value provides no accuracy evidence. The five seismic condition variants
+check one warning per case, the total, the first ten load and member pairs
+in order and any remaining count. The Rust tests also copy a generated
+weight into a case by hand and require the entered-load warning, with and
+without a pressure declaration. The package perturbation uses a separate
+case with an independent numerical reading.
+
+The 26 undeclared inputs under `typed_controls` are separate. The
+value entry refused them before solving. At isolation the product
+typed entry already solved 21. Compare their complete replies between
+builds in each mode. The other five used replay in the earlier package
+check. At restoration, two still refuse and three large inclined
+directions solve. Check all 16 readings on each of the three in each
+mode. Match the sparse package comparison to the actual typed product
+publications. Continue to check historical replies separately.
+
+Two archived requests use the same V-2 propped cantilever. Request
+`e5fd1709c1ab` declares the operating-minus-sustained differences.
+`781982eb3184` uses ordinary subtraction and a range envelope. The latter
+belongs to W16 but uses different case names. Its original hand calculation
+is in `core/product_physics/tests/op1a_operand_standing.rs` at `a47e75ffc9`,
+lines 374–399. Keep the original package assignments.
+
+In each mode, `anchor_rise` checks the tip movement, prop force and anchor
+moment in all three cases and both differences formed from the case rows.
+Subtracting each signed difference from its operating answer in the frozen
+V-2 reference must give the same sustained answer. Check the two imposed
+rises exactly. Count overlapping package readings once. The ordinary
+request adds no declared difference. Neither check credits product arithmetic.
+
+The check forms every declared difference in the requested order from
+load-case rows, including the two declarations that request held states.
+It uses the cases as solved. Only applicable V-1 and V-2 readings are
+scored. The test subtraction gives no credit for product subtraction.
+The historical held derivation and standing are checked in the separate
+replay build through DEL-03-02’s measurement. Original direct contact and
+frame trials retain their replay checks alongside product comparisons.
+The JSON identifies the 116 original support-law faults by input and
+mode and checks the intact requests separately. Repeat the original
+table tests and run the opt-in probe on the product route from the
+project root with ordinary Rust flags.
+
+```sh
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --lib support_law_gate_tests::table::round_two_
+cargo test --locked --manifest-path product/Cargo.toml -p open_pipe_stress_product_physics --features support-law-probe --test support_law_probe
+```
+
+The probe uses the captured W16 inputs without adding a pressure
+contract. It checks 49 faults on B1 and 65 on B3 in dense mode and
+one altered normal on C7 in each mode. Each must produce the named
+blocking diagnostic and no result rows. The probe feature stays off
+in ordinary builds.
+
+For each intact control, compare `direct_check` under the original
+input with `law_check` under the translated request and the same mode.
+Each uses that solve's displacements, rotations, signed reactions and
+states. The package-level comparison uses sparse mode and cannot
+establish a dense result.
+
+Check the complete support state for each case in both solver modes.
+`support_states` records the states shared by the product and historical
+replay, including both KD5 zero-motion requests. Each state code must
+agree with its published label. Compare each case to its package where
+it has a reference. Agreement with replay alone gives no accuracy credit.
+
+At a W16 contact boundary the reference can permit more than one set of
+support states. Inspect `weak_contacts` in each solver mode for the two
+entries’ choices. Each must match a complete permitted reading and the
+prescribed motion in that mode. Replay bytes must match across revisions.
+For a first product solve of a previously refused input, `weak_boundaries`
+lists the W16 differences used by the sparse package comparison.
+`dense_weak_boundaries` records the dense choices independently. Later
+changes must preserve the established product replies in both modes.
+
+A-1 controls that now solve also check convergence, the imposed displacement
+or rotation and the response of a cantilever loaded at midspan. Agreement
+at the boundary gives no evidence of a strictly positive contact margin.
+
+## One solve route at DEL-03-11
 
 Use the separate test build for the original pressure-free cases. A normal
 Cargo build accepts no replay switch. The older mixed Rust tests exercise
@@ -17,11 +124,19 @@ their original inputs in that build. Ordinary integration tests exercise
 the product entry. The public command, the typed entry and admission are
 checked separately.
 
+Run the isolation comparisons at the revision that isolated the dry
+route. Set `ISOLATION` to that reviewed head. Both the attribution check
+and the refusal census compare it to the fixed pre-isolation base.
+Later changes restore previously refused uses and adapt their tests.
+At the restoration revision, use the `four_kinds` comparison above,
+which also follows the condition and inclined-restraint files back
+through their moves.
+
 ```sh
 python3 -B -m product.runner.verification.route_inventory
-python3 -B -m product.runner.verification.route_history --head HEAD --verbose
+python3 -B -m product.runner.verification.route_history --head "$ISOLATION" --verbose
 python3 -B -m product.runner.verification.replay_tests
-python3 -B -m product.runner.verification.one_route --head HEAD --output "$TMPDIR/one-route.json"
+python3 -B -m product.runner.verification.one_route --head "$ISOLATION" --output "$TMPDIR/one-route.json"
 ```
 
 Choose a new output path outside the repository. For the historical
@@ -53,10 +168,11 @@ For the full-span force and moment correction, compare the original S11 typed
 load and the [independent cancellation cases](engineering/README.md)
 in both modes. The 26 undeclared inputs with a value-entry refusal
 include 21 that the isolated product already solves at the typed entry.
-Use those product replies in the comparison. Only the five inputs with
-the still-deferred inclined support or imposed motion need historical
-replay there. Require the product's own named refusal before using
-that historical answer. A newly solved case must be judged at its own
+Use those product replies in the comparison. The other five carry an
+inclined support or an imposed motion. A revision from before those
+families were restored needs historical replay for them, after the
+product's own named refusal. From the restoration on, judge all 26 on
+the product. A newly solved case must be judged at its own
 entry. For direct contact, annular and supplemental trials check both
 sets of replies independently. Check the original arithmetic separately with
 `RUSTFLAGS="--cfg swbpipe_replay"` until D-4 closes.
@@ -342,9 +458,10 @@ preservation.
 
 Direct inputs that cannot form a result have no measured error. Keep them
 separate. Require the same input, expected quantities, attempted entries
-and refusal details on both sides. The next examination of the range and
-conditioning inputs is DEL-03-13. DEL-03-02 checks the near-semicircle
-input before removal. Each record names the correction separately.
+and refusal details on both sides. DEL-03-13 rechecked the 201 original
+robustness inputs and 12 additional generated inputs. DEL-03-02 examines
+all 15 unresolved inputs and the near-semicircle input before removal.
+Each record names the correction separately.
 DEL-03-02 corrects the eleven RF-RANGE inputs before the number gate
 goes. DEL-03-15 rechecks their 863 quantities and completes the four
 large systems and the bend, another 606 quantities. DEL-03-09 checks

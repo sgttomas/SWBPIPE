@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 from hashlib import sha256
 
-from product.reference.archive import DATA, identity, inventory, lines
+from product.reference.archive import DATA, encode, identity, inventory, lines
 
 from . import binding, live
 
@@ -510,6 +510,11 @@ def held(item, pair):
             "NL-Z.reaction", 0, lambda rows: find(rows, "nonlinear_support_final_reaction", "support:NL-Z")
         )
         yield trial
+    # Why: Only D-4 supplies the held derivation. The two case trials above must use the product.
+    if any(getattr(tool, "restored", False) for tool in live.builds):
+        pair = [json.loads(tool.replay.invoke("value", data=encode(item["request"])))[1]["Ok"]
+                if getattr(tool, "restored", False) else env
+                for tool, env in zip(live.builds, pair, strict=True)]
     trial = Trial(key, "comb:o-s-held", "spring_preload_paths.rs", pair, combination=True)
     for env, rows in zip(pair, trial.rows, strict=True):
         (record,) = env["contract_evidence"]["held_status_derivation"]

@@ -15,9 +15,8 @@
 //!   modified plan primitive is refused before this check runs.
 //! - [`CONDITION_WEIGHT_ADDED`]: one per case that takes any added weight from
 //!   an operating condition: exactly the primitives
-//!   `operating_conditions::lower` reports it appended, which only the
-//!   pressure-free route admits. An authored load is an entered weight load
-//!   whatever its id or provenance.
+//!   `operating_conditions::lower` reports it appended. An authored load
+//!   is an entered weight load whatever its id or provenance.
 //!
 //!   Each of these two states how many loads it covers and names them in the
 //!   case's load order, at most [`MAX_NAMED_LOADS`] (10) of them, reporting

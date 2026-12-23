@@ -1247,35 +1247,36 @@ fn entered_weight_loads_and_manual_overrides_are_named() {
     }
 }
 
-/// REQ-008's condition ground (issue 452 decision 7): on the pressure-free
-/// route a seismic case that takes added weight from its operating condition
-/// names it, once, with the member it acts on, and does not also name it as
-/// an entered weight load. The model checks raise the same finding.
-#[cfg(swbpipe_replay)]
-#[test]
-fn a_condition_s_added_weight_is_named_on_the_pressure_free_route() {
-    let id = "SCW-CANT-PF-SEISMIC-XYZ";
-    let case_id = format!("case:{id}");
-    let mut case = case_of(reference(id), &case_id);
+fn with_condition_weights(route: Route, id: &str, extra: usize, insulated: std::ops::Range<usize>) -> Value {
+    let mut case = case_of(reference(id), &format!("case:{id}"));
     case["condition_use"] = json!({"added_weight": true});
-    let mut wire = document(Route::Pf, Model::Cant, ONE_MAPPED, vec![case]);
-    // Every member names a set (a case using added weight requires it); only
-    // CD's set has an added weight.
+    let mut wire = long_cantilever(route, extra, vec![case]);
     wire["model"]["condition_sets"] = json!([{"id": "cs:bare", "provenance": PROV},
         {"id": "cs:insulated", "provenance": PROV, "added_weight": {"magnitude": qv(-50.0, "N/m"), "direction": "global_z"}}]);
-    for (pipe, set) in [(0, "cs:bare"), (1, "cs:bare"), (2, "cs:insulated")] {
-        wire["model"]["pipe_segments"][pipe]["condition_set_ref"] = json!(set);
+    for (i, pipe) in wire["model"]["pipe_segments"].as_array_mut().unwrap().iter_mut().enumerate() {
+        pipe["condition_set_ref"] = json!(if insulated.contains(&i) { "cs:insulated" } else { "cs:bare" });
     }
-    let load = format!("load:condition-added-weight:{}:{case_id}:2:CD", case_id.len());
-    let checks = model_checks(&wire);
-    for mode in MODES {
-        let out = solved(&wire, mode, id);
-        for diagnostics in [&out["diagnostics"], &checks] {
-            let found = findings(diagnostics, CONDITION_WEIGHT_ADDED, &case_id);
-            assert_eq!(found.len(), 1, "{mode:?}: {found:?}");
+    wire
+}
+
+#[test]
+fn a_condition_s_added_weight_is_named_once_with_its_member() {
+    for route in [Route::Pf, Route::Ex] {
+        let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
+        let case_id = format!("case:{id}");
+        let wire = with_condition_weights(route, &id, 0, 2..3);
+        let load = format!("load:condition-added-weight:{}:{case_id}:2:CD", case_id.len());
+        let checks = model_checks(&wire);
+        for mode in MODES {
+            let out = solved(&wire, mode, &id);
+            let found = findings(&out["diagnostics"], CONDITION_WEIGHT_ADDED, &case_id);
+            assert_eq!(found.len(), 1, "{id} {mode:?}: {found:?}");
             assert_eq!(found[0]["severity"], "warning");
             assert_eq!(found[0]["affected_refs"], json!([case_id, load, "CD"]));
-            assert!(findings(diagnostics, WEIGHT_LOAD_ENTERED, &case_id).is_empty(), "{mode:?}: not also an entered weight load");
+            assert_eq!(findings(&checks, CONDITION_WEIGHT_ADDED, &case_id), found);
+            for diagnostics in [&out["diagnostics"], &checks] {
+                assert!(findings(diagnostics, WEIGHT_LOAD_ENTERED, &case_id).is_empty(), "{id} {mode:?}");
+            }
         }
     }
 }
@@ -1286,18 +1287,9 @@ fn copied_weight() -> Value {
         "provenance":r#"{"condition_set":"cs:insulated","method":"operating_condition_set_v1","quantity":"added_weight"}"#})
 }
 
-#[cfg(swbpipe_replay)]
-fn generated_weight() -> Value {
-    let pf = "SCW-CANT-PF-SEISMIC-XYZ";
-    let case_id = format!("case:{pf}");
-    let mut case = case_of(reference(pf), &case_id);
-    case["condition_use"] = json!({"added_weight": true});
-    let mut conditioned = document(Route::Pf, Model::Cant, ONE_MAPPED, vec![case]);
-    conditioned["model"]["condition_sets"] = json!([{"id": "cs:bare", "provenance": PROV},
-        {"id": "cs:insulated", "provenance": PROV, "added_weight": {"magnitude": qv(-50.0, "N/m"), "direction": "global_z"}}]);
-    for (pipe, set) in [(0, "cs:bare"), (1, "cs:bare"), (2, "cs:insulated")] {
-        conditioned["model"]["pipe_segments"][pipe]["condition_set_ref"] = json!(set);
-    }
+fn generated_weight(route: Route, id: &str) -> Value {
+    let case_id = format!("case:{id}");
+    let conditioned = with_condition_weights(route, id, 0, 2..3);
     let preview = open_pipe_stress_product_physics::operating_conditions::preview_operating_conditions(&conditioned["model"]);
     assert_eq!(preview["resolved"], true, "{preview}");
     let resolved = preview["cases"][0]["generated_primitive_loads"].as_array().unwrap();
@@ -1311,20 +1303,14 @@ fn generated_weight() -> Value {
     copy
 }
 
-// Why: The exact route can consume the copied weight as an authored load. Replay also checks its generated record.
+// Why: Only weights generated for this solve count as condition weights, even when a copy has identical fields.
 #[test]
 fn a_copied_condition_weight_is_an_entered_weight_load() {
-    #[cfg(swbpipe_replay)]
-    let copy = generated_weight();
-    #[cfg(not(swbpipe_replay))]
-    let copy = copied_weight();
-    for route in [#[cfg(swbpipe_replay)] Route::Pf, Route::Ex] {
+    for route in [Route::Pf, Route::Ex] {
         let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
         let case_id = format!("case:{id}");
         let mut case = case_of(reference(&id), &case_id);
-        // The copy, renamed for this route's case only where its id names the case.
-        let mut copy = copy.clone();
-        copy["id"] = json!(format!("load:condition-added-weight:{}:{case_id}:2:CD", case_id.len()));
+        let copy = generated_weight(route, &id);
         case["primitive_loads"] = json!([copy.clone()]);
         let wire = document(route, Model::Cant, ONE_MAPPED, vec![case]);
         let checks = model_checks(&wire);
@@ -1760,31 +1746,21 @@ fn the_weight_finding_is_one_per_case_and_names_at_most_ten_loads() {
     }
 }
 
-/// One condition finding per case, bounded, on the pressure-free route (DEL-05-01
-/// REQ-008). On a cantilever of twelve members, a seismic case that takes
-/// added weight from its operating condition on the first 1, 2, 10 and 12
-/// members raises exactly one condition finding, which states the count,
-/// names the first ten added weights with their members in case load order
-/// (the lowering's order, read from the condition preview), says "and 2 more"
-/// for 12 only, and whose affected references are the case and each named
-/// load followed by its member. Both solver modes; the model checks raise the
-/// same finding, field for field.
-#[cfg(swbpipe_replay)]
+// Why: Read the names in preview order so a different order in the warning fails the comparison.
 #[test]
 fn the_condition_finding_is_one_per_case_and_names_at_most_ten_loads() {
-    let id = "SCW-CANT-PF-SEISMIC-XYZ";
+    for route in [Route::Pf, Route::Ex] {
+        check_condition_counts(route);
+    }
+}
+
+fn check_condition_counts(route: Route) {
+    let id = format!("SCW-CANT-{}-SEISMIC-XYZ", route_tag(route));
     let case_id = format!("case:{id}");
     for total in [1, 2, MAX_NAMED, 12] {
-        let mut case = case_of(reference(id), &case_id);
-        case["condition_use"] = json!({"added_weight": true});
-        let mut wire = long_cantilever(Route::Pf, 9, vec![case]);
-        wire["model"]["condition_sets"] = json!([{"id": "cs:bare", "provenance": PROV},
-            {"id": "cs:insulated", "provenance": PROV, "added_weight": {"magnitude": qv(-50.0, "N/m"), "direction": "global_z"}}]);
+        let wire = with_condition_weights(route, &id, 9, 0..total);
         let pipes = wire["model"]["pipe_segments"].as_array().unwrap().len();
         assert_eq!(pipes, 12);
-        for p in 0..pipes {
-            wire["model"]["pipe_segments"][p]["condition_set_ref"] = json!(if p < total { "cs:insulated" } else { "cs:bare" });
-        }
         let preview = open_pipe_stress_product_physics::operating_conditions::preview_operating_conditions(&wire["model"]);
         assert_eq!(preview["resolved"], true, "{preview}");
         let added: Vec<(String, String)> = preview["cases"][0]["generated_primitive_loads"].as_array().unwrap().iter()
@@ -1794,10 +1770,11 @@ fn the_condition_finding_is_one_per_case_and_names_at_most_ten_loads() {
         let names: Vec<String> = added.iter().map(|(l, p)| format!("{l} (member {p})")).collect();
         let checks = model_checks(&wire);
         for mode in MODES {
-            let out = solved(&wire, mode, id);
-            let what = format!("{total} added weights {mode:?}");
+            let out = solved(&wire, mode, &id);
+            let what = format!("{id} {total} added weights {mode:?}");
             let found = findings(&out["diagnostics"], CONDITION_WEIGHT_ADDED, &case_id);
             assert_eq!(found.len(), 1, "{what}: {found:?}");
+            assert_eq!(found[0]["severity"], "warning");
             assert_eq!(found[0]["id"], format!("diagnostic:equivalent-static:{case_id}:seismic:model-check:condition-weight"), "{what}");
             let count = if total == 1 { "1 added weight that its operating condition gives acts".to_string() } else { format!("{total} added weights that its operating condition gives act") };
             assert!(found[0]["message"].as_str().unwrap().contains(&format!(": {count} in the case: ")), "{what}: {}", found[0]["message"]);
@@ -1809,6 +1786,7 @@ fn the_condition_finding_is_one_per_case_and_names_at_most_ten_loads() {
             }
             assert_eq!(found[0]["affected_refs"], json!(refs), "{what}: the case, then each named load and its member");
             assert!(findings(&out["diagnostics"], WEIGHT_LOAD_ENTERED, &case_id).is_empty(), "{what}: not also entered weight loads");
+            assert!(findings(&checks, WEIGHT_LOAD_ENTERED, &case_id).is_empty(), "{what}");
             assert_eq!(findings(&checks, CONDITION_WEIGHT_ADDED, &case_id), found, "{what}: the model checks raise the same finding");
         }
     }

@@ -66,26 +66,30 @@ or that resolution failed. The comparison checks that decision, the
 diagnostics and the applied loads separately. A later mechanics failure
 can follow a successful condition resolution.
 
-### Preview changes when the solve routes are separated
+### Preview changes on the exact route
 
-The comparison runs the ordinary library as an integration target and
-the historical route in a unit test. Each reports its route. Both observe
-the input, admission, actual generated actions and diagnostics in both
-solver modes. The historical route must match every original preview.
-For the native call and the ordinary solver, the comparison prints both
-answers for each changed input. The captured files stay fixed.
+The integration target links the ordinary solver library. A separate
+unit test exercises the earlier pressure-free route where applicable.
+Both report their route and observe the input, admission, generated
+actions, exposure and diagnostics for each mode. Both read an explicit
+pressure contract through the current exact route. The comparison prints
+the original and new answers for each change. The captures stay fixed.
 
-* In `preview_parity.json`, rows 0, 1, 2 and 5 declare a difference.
-  Rows 0, 1 and 2 also use conditions, as does case 7 of
-  `condition_set_contract_corpus.json`. Under CON-01 there is only one
-  production route. It refuses these uses until DEL-03-13. The missing set
-  and wind conflict in rows 1 and 2 remain visible in historical replay.
+* Row 4 of `preview_parity.json` reaches the missing condition set on
+  `independent-member`. Under REQ-012 the exact route can resolve
+  temperature, so the former refusal of every such use would be wrong.
+  The same input must still fail. Rows 0, 1, 2 and 5 and case 7 of
+  `condition_set_contract_corpus.json` once again match their original
+  answers. Check the thermal, weight and wind records independently
+  against explicitly loaded twins and verify all four live mechanics
+  cases in both modes.
 * In rows 12 and 13 the retired or invalid pressure contract still blocks
   the model. Under DEL-03-11 REQ-004 the absence of pressure removes the
   corrosion allowance diagnostics. For the same reason case 11 of the
   corpus needs neither those allowances nor empty pressure regions.
-* Corpus cases 14 and 19 are hydrostatic tests. On the exact route they
-  reach the missing contents selection under REQ-012. Neither solves.
+* Corpus cases 14 and 19 reach the missing hydrostatic contents selection
+  under REQ-012. Neither solves. A separate recorded hydrostatic case
+  selects its contents and must still solve in both modes.
 
 ### Earlier result-reader exports
 

@@ -33,9 +33,11 @@ fails. Check `unmet` and the outstanding work even when the helper returns.
   Use the three root spring rates and the free cantilever flexibility
   to check the six rotations, three tip translations and tip magnitude.
   The original warning check still uses its own generated loads.
-  While the four families are deferred, check the 21 available typed
-  controls in both modes. Two contain a loaded joint and have their
-  rotation checked directly. The other 19 keep the same replies.
+  While the four families are deferred at the head, check the 21
+  available typed controls in both modes. Two contain a loaded joint and
+  have their rotation checked directly. The other 19 keep the same
+  replies. Once the head restores those families, `four_entries` compares
+  all 26 typed controls instead.
 - Balance and contact use published reactions. The test translates to P,
   projects on the independent support axes and forms totals. Signed up
   affects that projection. The solver's own along-direction reading is

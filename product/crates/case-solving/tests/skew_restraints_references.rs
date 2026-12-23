@@ -78,7 +78,6 @@ fn p(k: i32) -> f64 {
     2.0_f64.powi(k)
 }
 
-/// The S-K1 product cases admitted on PF, with the generator's records.
 fn s_k1_cases() -> Vec<(&'static str, Vec<Record>)> {
     vec![
         ("P_S1_spring", vec![spring("spring_B", [3.0, 4.0, 0.0])]),
@@ -148,6 +147,8 @@ fn entries(doc: &Value, mode: PreviewSolverMode, json_domain: bool) -> Vec<Value
     let typed = serde_json::to_value(run_linear_static_preview_with_mode(request, mode)).unwrap();
     let value = run_linear_static_preview_value_with_mode(doc.clone(), mode);
     if json_domain {
+        let checks = LinearStaticPreviewRequest::solve_input_checks_value(doc.clone()).unwrap().findings();
+        assert!(!checks.iter().any(|d| d.severity == "blocking"), "{checks:?}");
         let value = serde_json::to_value(value.unwrap()).unwrap();
         assert_eq!(serde_json::to_string(&value).unwrap(), serde_json::to_string(&typed).unwrap(), "value entry = typed entry");
         vec![value]
@@ -184,7 +185,6 @@ fn load_of(case: &Value) -> [f64; 3] {
     [b64(&l[0]), b64(&l[1]), b64(&l[2])]
 }
 
-#[cfg(swbpipe_replay)]
 #[test]
 fn s_k1_product_cases_match_references_in_both_modes() {
     for (name, records) in s_k1_cases() {
@@ -202,6 +202,8 @@ fn s_k1_product_cases_match_references_in_both_modes() {
             let what = format!("{name} {mode:?}");
             assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{what}: {:?}", blocking(&out));
             assert!(blocking(&out).is_empty(), "{what}: {:?}", blocking(&out));
+            #[cfg(not(swbpipe_replay))]
+            assert!(out["producer"]["semantic_contract_id"].as_str().unwrap().ends_with("/pressure-3"), "{what}");
             for (k, axis) in ["x", "y", "z"].iter().enumerate() {
                 let observed = row(&out, &format!("global_nodal_displacement_{axis}"), "B", None)
                     .unwrap_or_else(|| panic!("{what}: u_{axis} row"));
@@ -253,7 +255,6 @@ fn s_k1_product_cases_match_references_in_both_modes() {
 /// subnormal pair (2^-1074, 2^-1074, 0) against (1, 1, 0), publishes its twin's result
 /// rows and diagnostics bit for bit, in both modes, through the typed entry (2^600 is
 /// beyond the value entry's checked JSON domain, as for CE2's factor).
-#[cfg(swbpipe_replay)]
 #[test]
 fn power_of_two_rescaled_directions_publish_their_twins_rows_bit_for_bit() {
     let tiny = f64::from_bits(1);
@@ -302,7 +303,26 @@ fn axis_aligned_twins_are_byte_identical() {
     }
 }
 
-/// Each §2.2 code of S-K1, named on its object, with the whole document withheld.
+#[cfg(not(swbpipe_replay))]
+#[test]
+fn an_explicit_pressure_contract_admits_the_inclined_stop() {
+    use open_pipe_stress_product_physics::document_members::skew_record_refusal_json;
+
+    let case = product_case("P_R1_stop");
+    let mut doc = document(&[stop("stop_B", [3.0, 4.0, 0.0])], load_of(&case));
+    let model = &mut doc["model"];
+    model["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
+    assert_eq!(skew_record_refusal_json(&model["supports"][2], true), None);
+    let expected = b64(&case["expect"]["records"]["stop_B"]["along_direction"]);
+    for mode in MODES {
+        for out in entries(&doc, mode, true) {
+            assert_eq!(out["status"]["mechanics"], "MECHANICS_SOLVED", "{mode:?}: {:?}", blocking(&out));
+            let along = row(&out, ALONG, "stop_B", Some("along_direction")).unwrap();
+            close(along["value"].as_f64().unwrap(), expected, expected.abs(), "P_R1_stop");
+        }
+    }
+}
+
 #[test]
 fn s_k1_refusals_are_named() {
     let refused = |doc: &Value, code: &str, what: &str| {
@@ -314,13 +334,9 @@ fn s_k1_refusals_are_named() {
     };
     let ly = [0.0, -1024.0, 0.0];
     // Item 8 (P_R4_redundant) and item 7 (every P_K2_* case).
-    #[cfg(swbpipe_replay)]
     let reference = product_case("P_R4_redundant");
-    #[cfg(swbpipe_replay)]
     assert_eq!(reference["expect"]["code"], "SUPPORT_CONSTRAINT_REDUNDANT");
-    #[cfg(swbpipe_replay)]
     refused(&document(&[axis("ux_B", "UX"), axis("uy_B", "UY"), stop("stop_B", [3.0, 4.0, 0.0])], ly), "SUPPORT_CONSTRAINT_REDUNDANT", "P_R4_redundant");
-    #[cfg(swbpipe_replay)]
     for (name, a, b) in [
         ("P_K2_two_stops_3d", [3.0, 4.0, 0.0], [0.0, 3.0, 4.0]),
         ("P_K2_orthogonal_pair", [3.0, 4.0, 0.0], [-4.0, 3.0, 0.0]),
@@ -330,31 +346,39 @@ fn s_k1_refusals_are_named() {
         assert_eq!(product_case(name)["s_k1_refusal"], "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED");
         refused(&document(&[stop("stop_1", a), stop("stop_2", b)], ly), "SUPPORT_SKEW_STOPS_PER_NODE_UNSUPPORTED", name);
     }
-    // Item 2: a pressure contract.
-    let mut exact = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
-    exact["model"]["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
-    refused(&exact, "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED", "EX");
-    // §2.2's order, earliest stage first and one code per object: a skewed record
-    // item 1 refuses (a `guide` family) reports its record code and never the EX code.
-    let mut guide = exact.clone();
+    let mut guide = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
+    guide["model"]["pressure_contract"] = json!({"version": "3.0.0", "mode": "exact_pressure_v3", "shear_model": "euler_bernoulli"});
     guide["model"]["supports"][2]["family"] = json!("guide");
     refused(&guide, "SUPPORT_DIRECTION_RECORD_UNSUPPORTED", "EX guide");
-    for mode in MODES {
-        assert!(!codes(&run(&guide, mode)).iter().any(|c| c == "SUPPORT_DIRECTION_SKEW_EXACT_UNSUPPORTED"), "{mode:?}: one code per object");
-    }
-    #[cfg(swbpipe_replay)]
-    pressure_free_motion_refusals(ly, refused);
-}
+    refused(&document(&[stop("stop_B", [0.0; 3])], ly), "SUPPORT_DIRECTION_ZERO", "zero");
+    let mut rotational = stop("stop_B", [3.0, 4.0, 0.0]);
+    rotational.token = "RY";
+    refused(&document(&[rotational], ly), "SUPPORT_DIRECTION_ROTATIONAL_UNSUPPORTED", "rotation");
 
-#[cfg(swbpipe_replay)]
-fn pressure_free_motion_refusals(ly: [f64; 3], refused: impl Fn(&Value, &str, &str)) {
     // Item 3: any nonlinear support in the model.
     let mut nonlinear = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
     nonlinear["model"]["supports"].as_array_mut().unwrap().push(json!({"id": "gap_B", "node": "B", "family": "nonlinear", "restraints": [], "provenance": PROV,
         "nonlinear": {"behavior": "gap", "dof": "UZ", "initial_state": "inactive", "closes_when": "positive_displacement", "gap": qv(1000.0, "mm")}}));
-    refused(&nonlinear, "SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED", "nonlinear");
+    let code = "SUPPORT_DIRECTION_SKEW_NONLINEAR_MODEL_UNSUPPORTED";
+    refused(&nonlinear, code, "nonlinear");
+    let checks = LinearStaticPreviewRequest::solve_input_checks_value(nonlinear.clone()).unwrap();
+    let refusal = checks.before_formation.iter().find(|d| d.code == code).expect("pre-formation refusal");
+    assert_eq!(refusal.severity, "blocking");
+    assert_eq!(refusal.affected_refs, ["stop_B"]);
+    for mode in MODES {
+        let out = run(&nonlinear, mode);
+        let diagnostic = out["diagnostics"].as_array().unwrap().iter().find(|d| d["code"] == code).unwrap();
+        assert_eq!(*diagnostic, serde_json::to_value(refusal).unwrap(), "{mode:?}");
+    }
     // Item 4: §4.2's range rule.
-    refused(&document(&[stop("stop_B", [1.0, f64::from_bits(1u64 << 51), 0.0])], ly), "SUPPORT_DIRECTION_RANGE_UNSUPPORTED", "range");
+    let range = document(&[stop("stop_B", [1.0, f64::from_bits(1u64 << 51), 0.0])], ly);
+    let code = "SUPPORT_DIRECTION_RANGE_UNSUPPORTED";
+    refused(&range, code, "range");
+    for declared in [false, true] {
+        let record = &range["model"]["supports"][2];
+        let refusal = open_pipe_stress_product_physics::document_members::skew_record_refusal_json(record, declared);
+        assert_eq!(refusal.unwrap().0, code);
+    }
     // Item 6: a skewed record on a node with no element.
     let mut lone = document(&[stop("stop_B", [3.0, 4.0, 0.0])], ly);
     lone["model"]["nodes"].as_array_mut().unwrap().push(json!({"id": "C", "position": {"x": 0.0, "y": 5.0, "z": 0.0}, "provenance": PROV}));
@@ -375,7 +399,6 @@ fn pressure_free_motion_refusals(ly: [f64; 3], refused: impl Fn(&Value, &str, &s
 /// RT-A3's condition on hunk 02 (`InvalidInput` is a backstop only): the named §2.2
 /// codes for an unconnected skewed node (item 6) and a force-scaled skew case
 /// (item 10) are what the product reports, never the backstop's "invalid input".
-#[cfg(swbpipe_replay)]
 #[test]
 fn named_codes_win_over_the_invalid_input_backstop() {
     let backstop = |out: &Value| out["diagnostics"].as_array().unwrap().iter()
@@ -540,7 +563,6 @@ fn the_combinations_reader_fixture_is_the_product_output() {
 /// finite force (−1e308, 1e308, 0) has a free-coordinate force 2.5e308 outside binary64. The
 /// case is refused on the existing `NumericallyUnresolved` arm with its `restraint_basis:`
 /// reason in both modes, never the `InvalidInput` backstop, and the case publishes no rows.
-#[cfg(swbpipe_replay)]
 #[test]
 fn a_transformed_load_outside_binary64_is_refused_on_the_numerically_unresolved_arm() {
     let doc = document(&[stop("stop_B", [1.5, 1.0, 0.0])], [-1e308, 1e308, 0.0]);
