@@ -4,8 +4,8 @@ import {test} from "node:test";
 
 const baseline="a47e75ffc95ea9b33458f3a2d47c8d9e4ffa95e1";
 const earlier="apps/desktop/src/features/model-tree/runSheet";
-const tables="product/window/tables/src";
-const current=tables+"/runSheet";
+const tables="product/window/tables";
+const current=tables+"/src/runSheet";
 
 function requireMoves(population,history) {
   for (const original of population) {
@@ -23,6 +23,7 @@ export function ancestry(root,head) {
   assert.equal(git("rev-parse",move+":"+current),git("rev-parse",baseline+":"+earlier),"Changed bytes in the move");
   assert.equal(git("ls-tree",head,"--",earlier),"","Old location still present");
   for (const path of git("ls-tree","-r","--name-only",head,"--",tables).split("\n")) {
+    if (path.startsWith(tables+"/test/")) continue;
     const source=git("show",head+":"+path);
     assert.doesNotMatch(source,/BatchReviewPanel|operationBatchService|registerBatch|[Qq]ueuedBatch|apps\/desktop\//,path);
   }
