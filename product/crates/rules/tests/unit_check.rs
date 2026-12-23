@@ -5,7 +5,7 @@
 //! protected standards content. Nothing here is a professional, certification,
 //! sealing, authentication, or code-compliance claim.
 
-use open_pipe_stress_rule_pack_document::{
+use swbpipe_rules::rule_pack_document::{
     check_rule_pack_units, validate_rule_pack_document, CheckUnitCheck, UnitCheck,
     UnitCheckFinding,
 };
@@ -145,32 +145,16 @@ fn a_consistent_pack_reads_consistent() {
             &["invented_slot"],
         )],
     );
-    let unit_check = check_rule_pack_units(&document);
-    // `1` is the catalog's dimensionless symbol, but the evaluator names a
-    // derived ratio `ratio`: the slot never matches the formula's unit.
-    let check = only_check(&unit_check);
-    assert_eq!(
-        codes(&check.findings),
-        vec![(
-            "RULE_PACK_LIMIT_UNIT_MISMATCH",
-            "blocking",
-            "invented_slot"
-        )]
-    );
-
-    let mut consistent = document.clone();
-    consistent["value_slots"][0] = slot("invented_slot", "dimensionless", "ratio");
-    let unit_check = check_rule_pack_units(&consistent);
-    // `ratio` is not a catalog symbol: a warning on the declaration only.
-    assert_eq!(
-        codes(&unit_check.declaration_findings),
-        vec![("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "invented_slot")]
-    );
-    assert_eq!(unit_check.declaration_findings[0].path, "value_slots[0].quantity_intent.unit_ref");
-    let check = only_check(&unit_check);
-    assert_eq!(check.status, "consistent", "{check:?}");
-    assert!(check.findings.is_empty());
-    assert_eq!(unit_check.status, "findings");
+    for number in ["1", "ratio"] {
+        let mut document = document.clone();
+        document["value_slots"][0] = slot("invented_slot", "dimensionless", number);
+        for limit in ["MPa", "ksi"] {
+            document["required_inputs"][1] = input("invented_limit", "stress", limit);
+            let unit_check = check_rule_pack_units(&document);
+            assert_eq!(unit_check.status, "consistent", "{number} {limit}: {unit_check:?}");
+            assert!(only_check(&unit_check).findings.is_empty());
+        }
+    }
 }
 
 #[test]
@@ -178,7 +162,7 @@ fn an_expression_unit_mismatch_blocks_its_check_with_the_runtime_code() {
     let document = pack(
         vec![
             input("invented_actual", "stress", "MPa"),
-            input("invented_limit", "stress", "Pa"),
+            input("invented_limit", "stress", "invented_stress_unit"),
         ],
         vec![slot("invented_slot", "dimensionless", "ratio")],
         vec![ratio_formula(intent("dimensionless", "ratio"))],
@@ -207,7 +191,7 @@ fn an_expression_unit_mismatch_blocks_its_check_with_the_runtime_code() {
         .iter()
         .map(|operand| operand.unit_ref.as_deref())
         .collect();
-    assert_eq!(units, vec![Some("MPa"), Some("Pa")]);
+    assert_eq!(units, vec![Some("MPa"), Some("invented_stress_unit")]);
 }
 
 #[test]
@@ -425,7 +409,6 @@ fn a_non_catalog_unit_is_a_warning_not_an_error() {
         vec![
             ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "invented_actual"),
             ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "invented_limit"),
-            ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "invented_slot"),
         ]
     );
     assert!(unit_check.declaration_findings[0]

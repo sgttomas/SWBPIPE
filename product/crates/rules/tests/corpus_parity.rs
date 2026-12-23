@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use open_pipe_stress_rule_pack_document::{decode_expression, encode_expression};
+use swbpipe_rules::rule_pack_document::{decode_expression, encode_expression};
 
 fn corpus_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

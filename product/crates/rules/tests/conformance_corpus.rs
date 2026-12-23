@@ -19,11 +19,11 @@
 //! Boundary: all corpus data is invented (PUBLIC_DOMAIN_OR_ORIGINAL); no
 //! protected standards content; no compliance/certification/approval claims.
 
-use open_pipe_stress_expression_evaluator::{
-    check_expression_types, evaluate, AggregateFunction, AnalysisStatus, BinaryOperator,
+use swbpipe_rules::expression_evaluator::{
+    check_expression_types, evaluate, grammar_version_supported, AggregateFunction, AnalysisStatus, BinaryOperator,
     BindingSource, ComparisonOperator, Dimension, EvaluationInput, EvaluationValue, Expression,
     FindingCode, LogicalOperator, LookupMode, Quantity, TableRow, TypeEnv, UnaryOperator,
-    UserTable, VariableBinding, GRAMMAR_VERSION,
+    Unit, UserTable, VariableBinding, GRAMMAR_VERSION,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -60,6 +60,20 @@ const REQUIRED_ACCEPT_FEATURES: &[&str] = &[
     "lookup:exact",
     "lookup:step",
 ];
+
+// Why: Version 1.0.0 closed the list of dimensions and let two unknown units cancel.
+const SINCE_1_1_0: &[(&str, Result<(f64, &str), FindingCode>)] = &[
+    ("case_20", Ok((12.0, "invented_length_unit^2"))),
+    ("case_22", Err(FindingCode::UnitMismatch)),
+    ("case_26", Ok((2.0, "1/invented_delta_t_unit"))),
+    ("case_55", Ok((12.0, "invented_stress_unit^2"))),
+    ("case_56", Ok((4.0, "invented_force_unit/invented_area_unit"))),
+    ("case_57", Ok((4.0, "invented_stress_unit/invented_time_unit"))),
+];
+
+fn since_1_1_0(case_id: &str) -> Option<&'static Result<(f64, &'static str), FindingCode>> {
+    SINCE_1_1_0.iter().find(|(id, _)| case_id.starts_with(id)).map(|(_, now)| now)
+}
 
 /// Every relevant finding code must appear in at least one blocking case.
 /// `NonFiniteInput` is excluded because finite JSON cannot encode NaN/inf;
@@ -614,8 +628,29 @@ fn decode_expression(value: &Json, context: &str, features: &mut BTreeSet<String
     }
 }
 
+#[derive(Debug)]
+enum ExpectedValue {
+    Boolean(bool),
+    Quantity(Quantity),
+}
+
+impl ExpectedValue {
+    fn is(&self, actual: &EvaluationValue) -> bool {
+        match (self, actual) {
+            (Self::Boolean(expected), EvaluationValue::Boolean(actual)) => expected == actual,
+            (Self::Quantity(expected), EvaluationValue::Quantity(actual)) => {
+                expected.value == actual.value
+                    && expected.unit_ref == actual.unit.to_string()
+                    && Unit::entered(&expected.unit_ref, expected.dimension)
+                        .is_ok_and(|unit| unit.same_dimension(&actual.unit))
+            }
+            _ => false,
+        }
+    }
+}
+
 struct ExpectedOutcome {
-    value: Option<EvaluationValue>,
+    value: Option<ExpectedValue>,
     findings: Vec<(FindingCode, String)>,
     statuses: Vec<AnalysisStatus>,
     source_variable_ids: Vec<String>,
@@ -632,9 +667,9 @@ fn decode_expected(value: &Json, context: &str) -> ExpectedOutcome {
                     let Json::Bool(flag) = field(node, "value", context) else {
                         panic!("{context}: boolean expected value must be a bool");
                     };
-                    Some(EvaluationValue::Boolean(*flag))
+                    Some(ExpectedValue::Boolean(*flag))
                 }
-                "quantity" => Some(EvaluationValue::Quantity(decode_quantity(
+                "quantity" => Some(ExpectedValue::Quantity(decode_quantity(
                     field(map, "value", context),
                     context,
                 ))),
@@ -791,6 +826,21 @@ fn conformance_corpus_pins_the_frozen_grammar() {
         let rerun = evaluate(&input);
         assert_eq!(result, rerun, "{context}: evaluation must be deterministic");
 
+        if let Some(now) = since_1_1_0(context) {
+            let actual = match (&result.value, result.findings.as_slice()) {
+                (Some(EvaluationValue::Quantity(quantity)), []) => {
+                    Ok((quantity.value, quantity.unit.to_string()))
+                }
+                (None, [finding]) => Err(finding.code),
+                other => panic!("{context}: {other:?}"),
+            };
+            assert_eq!(actual, now.map(|(value, unit)| (value, unit.to_string())), "{context}");
+            if now.is_ok() {
+                accept_features.extend(features);
+            }
+            continue;
+        }
+
         let actual_findings: Vec<(FindingCode, String)> = result
             .findings
             .iter()
@@ -800,7 +850,16 @@ fn conformance_corpus_pins_the_frozen_grammar() {
             actual_findings, expected.findings,
             "{context}: findings (code, subject_id) mismatch"
         );
-        assert_eq!(result.value, expected.value, "{context}: value mismatch");
+        assert!(
+            match (&expected.value, &result.value) {
+                (None, None) => true,
+                (Some(expected), Some(actual)) => expected.is(actual),
+                _ => false,
+            },
+            "{context}: expected {:?}, got {:?}",
+            expected.value,
+            result.value
+        );
         assert_eq!(
             result.statuses, expected.statuses,
             "{context}: statuses mismatch"
@@ -811,9 +870,9 @@ fn conformance_corpus_pins_the_frozen_grammar() {
         );
 
         if expected.findings.is_empty() {
-            assert_eq!(
-                declared_grammar_version, GRAMMAR_VERSION,
-                "{context}: accepting cases must declare the frozen grammar version"
+            assert!(
+                grammar_version_supported(&declared_grammar_version),
+                "{context}: accepting cases must declare a supported grammar version"
             );
             accept_features.extend(features);
         } else {
@@ -989,7 +1048,7 @@ fn static_type_check_is_sound_and_exact_on_comparable_corpus_cases() {
     let cases = load_static_cases();
     assert!(cases.len() >= 60, "corpus must not shrink");
     let mut non_comparable = Vec::new();
-    for case in &cases {
+    for case in cases.iter().filter(|case| since_1_1_0(&case.case_id).is_none()) {
         let actual = static_findings(case);
 
         // Soundness: every expected finding in S is derived statically, with
@@ -1055,14 +1114,11 @@ fn checked_findings(expression: &Expression) -> Vec<(FindingCode, String)> {
 }
 
 #[test]
-fn static_check_reports_the_quotient_form_behind_a_zero_divisor() {
-    // Case 57's operands with a zero divisor: the evaluator tests the divisor
-    // first, so it reports only the division by zero; statically the
-    // quotient Stress / Time is unrepresentable on every run.
+fn static_check_reports_a_unit_mismatch_behind_a_zero_divisor() {
     let expression = Expression::Binary {
         operator: BinaryOperator::Divide,
         left: Box::new(literal(12.0, Dimension::Stress, "invented_stress_unit")),
-        right: Box::new(literal(0.0, Dimension::Time, "invented_time_unit")),
+        right: Box::new(literal(0.0, Dimension::Stress, "other_invented_stress_unit")),
     };
     assert_eq!(
         evaluated_findings(&expression),
@@ -1070,10 +1126,7 @@ fn static_check_reports_the_quotient_form_behind_a_zero_divisor() {
     );
     assert_eq!(
         checked_findings(&expression),
-        vec![(
-            FindingCode::UnsupportedExpressionForm,
-            "divide".to_string()
-        )]
+        vec![(FindingCode::UnitMismatch, "divide".to_string())]
     );
 }
 

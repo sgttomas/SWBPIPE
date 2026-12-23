@@ -1,15 +1,15 @@
 //! Rule-pack document seam (Phase C2 backend, DEC-022 basis).
 //!
-//! This crate is the production bridge between rule-pack JSON documents
+//! This module is the bridge between rule-pack JSON documents
 //! (`schemas/rule_pack.schema.yaml`) and the frozen expression grammar
-//! implemented in `open_pipe_stress_expression_evaluator`:
+//! implemented in [`crate::expression_evaluator`]:
 //!
 //! - a codec between the node-tagged JSON expression encoding (pinned by
 //!   `fixtures/rule_expressions/conformance_corpus/`) and the evaluator's
 //!   typed AST;
 //! - RFC 8785 (JCS) checksum computation over a pack document with the
 //!   `checksums` member excluded, grammar-version-bound per DEC-022 through
-//!   `open_pipe_stress_rule_pack_lifecycle`;
+//!   [`crate::rule_pack_lifecycle`];
 //! - document-level validation surfacing lifecycle, grammar, expression, and
 //!   checksum findings for the desktop editor.
 //!
@@ -22,18 +22,17 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use open_pipe_stress_canonical_json::canonical_json;
-use open_pipe_stress_expression_evaluator::{
+use crate::expression_evaluator::{
     check_expression_types, grammar_version_supported, AggregateFunction, BinaryOperator,
     ComparisonOperator, Dimension, Expression, FindingCode, LogicalOperator, LookupMode, Quantity,
-    StaticFinding, StaticType, TableRow, TypeEnv, UnaryOperator, UserTable, GRAMMAR_VERSION,
+    StaticFinding, StaticType, TableRow, TypeEnv, UnaryOperator, Unit, UserTable, GRAMMAR_VERSION,
     SUPPORTED_GRAMMAR_VERSIONS,
 };
-use open_pipe_stress_rule_pack_lifecycle::{
+use crate::rule_pack_lifecycle::{
     is_semver_grammar_version, validate_lifecycle, Canonicalization, ChecksumAlgorithm,
     ChecksumRecord, LifecycleStatus, LifecycleValidationInput, PayloadScope, PrivacyClass,
     ProfessionalBoundary, RedistributionStatus, ReviewStatus, RulePackLifecycleRecord,
 };
-use open_pipe_stress_units::{unit_by_symbol, Dimension as UnitDimension};
 
 pub mod format;
 pub use format::{
@@ -55,60 +54,14 @@ pub const CHECKSUM_PAYLOAD_EXCLUDES: &[&str] = &["checksums"];
 /// Stable label for how rule-pack document checksums are computed here.
 pub const CHECKSUM_BASIS: &str = "rfc8785_jcs_sha256_excluding_checksums";
 
-// ---------------------------------------------------------------------------
-// Dimension token mapping (snake_case document tokens <-> evaluator enum)
-// ---------------------------------------------------------------------------
-
-const DIMENSION_TOKENS: &[(&str, Dimension)] = &[
-    ("dimensionless", Dimension::Dimensionless),
-    ("length", Dimension::Length),
-    ("mass", Dimension::Mass),
-    ("time", Dimension::Time),
-    ("temperature", Dimension::Temperature),
-    ("temperature_interval", Dimension::TemperatureInterval),
-    ("angle", Dimension::Angle),
-    ("rotation", Dimension::Rotation),
-    ("force", Dimension::Force),
-    ("moment", Dimension::Moment),
-    ("pressure", Dimension::Pressure),
-    ("stress", Dimension::Stress),
-    ("area", Dimension::Area),
-    ("volume", Dimension::Volume),
-    ("density", Dimension::Density),
-    ("linear_stiffness", Dimension::LinearStiffness),
-    ("rotational_stiffness", Dimension::RotationalStiffness),
-    ("displacement", Dimension::Displacement),
-    ("velocity", Dimension::Velocity),
-    ("acceleration", Dimension::Acceleration),
-    ("thermal_conductivity", Dimension::ThermalConductivity),
-    ("specific_heat", Dimension::SpecificHeat),
-    (
-        "thermal_expansion_coefficient",
-        Dimension::ThermalExpansionCoefficient,
-    ),
-    ("second_moment_area", Dimension::SecondMomentArea),
-    ("section_modulus", Dimension::SectionModulus),
-    ("mass_per_length", Dimension::MassPerLength),
-    ("volume_per_length", Dimension::VolumePerLength),
-    ("slope", Dimension::Slope),
-    ("TBD", Dimension::Tbd),
-];
-
 /// Decode a snake_case dimension token from the document vocabulary.
 pub fn decode_dimension(token: &str) -> Option<Dimension> {
-    DIMENSION_TOKENS
-        .iter()
-        .find(|(name, _)| *name == token)
-        .map(|(_, dimension)| *dimension)
+    Dimension::from_schema_value(token).ok()
 }
 
-/// Encode an evaluator dimension as its document token.
+/// Encode a dimension as its document token.
 pub fn encode_dimension(dimension: Dimension) -> &'static str {
-    DIMENSION_TOKENS
-        .iter()
-        .find(|(_, candidate)| *candidate == dimension)
-        .map(|(name, _)| *name)
-        .expect("every Dimension variant has a document token")
+    dimension.as_str()
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +247,29 @@ fn decode_expression_at(value: &Value, path: &str) -> Result<Expression, DecodeE
                 )?),
             })
         }
+        "power" => Ok(Expression::Power {
+            base: Box::new(decode_expression_at(
+                member(map, "base", path)?,
+                &format!("{path}.base"),
+            )?),
+            exponent: Box::new(decode_expression_at(
+                member(map, "exponent", path)?,
+                &format!("{path}.exponent"),
+            )?),
+        }),
+        "root" => Ok(Expression::Root {
+            degree: member(map, "degree", path)?
+                .as_u64()
+                .and_then(|degree| u32::try_from(degree).ok())
+                .filter(|degree| *degree >= 2)
+                .ok_or_else(|| {
+                    DecodeError::new(path, "member 'degree' must be a whole number, 2 or more")
+                })?,
+            operand: Box::new(decode_expression_at(
+                member(map, "operand", path)?,
+                &format!("{path}.operand"),
+            )?),
+        }),
         "compare" => {
             let operator = match string_member(map, "operator", path)?.as_str() {
                 "less_than" => ComparisonOperator::LessThan,
@@ -556,6 +532,14 @@ pub fn encode_expression(expression: &Expression) -> Value {
                 ("right", encode_expression(right)),
             ],
         ),
+        Expression::Power { base, exponent } => node_value(
+            "power",
+            vec![("base", encode_expression(base)), ("exponent", encode_expression(exponent))],
+        ),
+        Expression::Root { degree, operand } => node_value(
+            "root",
+            vec![("degree", Value::from(*degree)), ("operand", encode_expression(operand))],
+        ),
         Expression::Compare {
             operator,
             left,
@@ -678,7 +662,12 @@ pub fn expression_contains_refusal_marker(expression: &Expression) -> bool {
     match expression {
         Expression::UnsupportedForm { .. } | Expression::UnsafeHostAccess { .. } => true,
         Expression::Literal(_) | Expression::VariableRef(_) => false,
-        Expression::Unary { operand, .. } => expression_contains_refusal_marker(operand),
+        Expression::Unary { operand, .. } | Expression::Root { operand, .. } => {
+            expression_contains_refusal_marker(operand)
+        }
+        Expression::Power { base, exponent } => {
+            expression_contains_refusal_marker(base) || expression_contains_refusal_marker(exponent)
+        }
         Expression::Binary { left, right, .. }
         | Expression::Compare { left, right, .. }
         | Expression::Logical { left, right, .. } => {
@@ -851,7 +840,7 @@ pub struct RulePackDocumentValidation {
     pub lifecycle_findings: Vec<ValidationFinding>,
     pub lifecycle_blocked: bool,
     pub formulas: Vec<FormulaValidation>,
-    /// The static unit check (W-17). Its findings never enter
+    /// The static unit check. Its findings never enter
     /// `has_blocking_findings`: an inconsistent check still blocks at run
     /// time with the same code, and the run still evaluates the other checks.
     pub unit_check: UnitCheck,
@@ -907,9 +896,9 @@ fn map_lifecycle_status(token: &str) -> LifecycleStatus {
 }
 
 fn lifecycle_finding_code(
-    code: open_pipe_stress_rule_pack_lifecycle::LifecycleFindingCode,
+    code: crate::rule_pack_lifecycle::LifecycleFindingCode,
 ) -> &'static str {
-    use open_pipe_stress_rule_pack_lifecycle::LifecycleFindingCode as Code;
+    use crate::rule_pack_lifecycle::LifecycleFindingCode as Code;
     match code {
         Code::MissingRulePackIdentity => "MISSING_RULE_PACK_IDENTITY",
         Code::MissingVersion => "MISSING_VERSION",
@@ -934,7 +923,7 @@ fn is_placeholder_checksum(value: &str) -> bool {
 
 /// Validate a rule-pack document: shape-critical members, grammar version,
 /// every declarative-AST formula payload, lifecycle/privacy/provenance
-/// findings via `open_pipe_stress_rule_pack_lifecycle`, and the recorded
+/// findings via [`crate::rule_pack_lifecycle`], and the recorded
 /// checksum against a fresh JCS computation.
 pub fn validate_rule_pack_document(
     document: &Value,
@@ -1330,6 +1319,10 @@ fn declared_type(intent: Option<&Value>) -> DeclaredType {
     }
 }
 
+fn declared_converts(dimension: Dimension, unit_ref: &str, unit: &Unit) -> bool {
+    Unit::entered(unit_ref, dimension).is_ok_and(|declared| declared.converts_to(unit))
+}
+
 fn quantity_operand(dimension: Dimension, unit_ref: &str) -> UnitCheckOperand {
     UnitCheckOperand {
         kind: "quantity".to_string(),
@@ -1340,10 +1333,11 @@ fn quantity_operand(dimension: Dimension, unit_ref: &str) -> UnitCheckOperand {
 
 fn static_operand(value_type: &StaticType) -> UnitCheckOperand {
     match value_type {
-        StaticType::Quantity {
-            dimension,
-            unit_ref,
-        } => quantity_operand(*dimension, unit_ref),
+        StaticType::Quantity(unit) => UnitCheckOperand {
+            kind: "quantity".to_string(),
+            dimension: None,
+            unit_ref: Some(unit.to_string()),
+        },
         StaticType::Boolean => UnitCheckOperand {
             kind: "boolean".to_string(),
             dimension: None,
@@ -1381,13 +1375,13 @@ fn expression_finding_message(code: FindingCode) -> &'static str {
             "operand dimensions differ; the check fails on every run"
         }
         FindingCode::UnitMismatch => {
-            "operand units differ and the evaluator does not convert units; the check fails on \
+            "operand units do not convert, because one is not a catalog unit; the check fails on \
              every run"
         }
         FindingCode::UnsupportedExpressionForm => {
-            "the expression form is not representable in grammar v1.0.0 (an empty min or max, or \
-             an unrepresentable or ambiguous dimension product or quotient); the check fails on \
-             every run"
+            "the expression asks for something no value can satisfy (an empty min or max, a \
+             scaled temperature, or an exponent that leaves the unit unknown); the check fails \
+             on every run"
         }
         FindingCode::UnsafeConstruct => {
             "the expression requests host access, which is never permitted"
@@ -1477,11 +1471,7 @@ fn catalog_findings(
         else {
             continue;
         };
-        let Ok(unit_dimension) = UnitDimension::from_schema_value(encode_dimension(dimension))
-        else {
-            continue;
-        };
-        if unit_by_symbol(&unit_ref, unit_dimension).is_ok() {
+        if Unit::entered(&unit_ref, dimension).is_ok_and(|unit| unit.is_in_catalog()) {
             continue;
         }
         findings.push(UnitCheckFinding {
@@ -1543,7 +1533,7 @@ fn check_one_unit_check(
     check: &Value,
     required_inputs: &[(&str, usize, &Value)],
     value_slots: &[(&str, usize, &Value)],
-    formulas: &[(&str, usize, &Value)],
+    declared_formulas: &[(&str, usize, &Value)],
 ) -> CheckUnitCheck {
     let check_id = check
         .get("check_id")
@@ -1565,7 +1555,7 @@ fn check_one_unit_check(
     // An undeclared formula, a non-AST declaration form, an absent or
     // undecodable AST, or an authored refusal marker: the existing formula
     // findings (or the runner) already block; nothing is repeated here.
-    let Some((formula_index, formula)) = find_declaration(formulas, &formula_id) else {
+    let Some((formula_index, formula)) = find_declaration(declared_formulas, &formula_id) else {
         return not_checkable();
     };
     if formula.get("declaration_form").and_then(Value::as_str) != Some("declarative_ast") {
@@ -1655,10 +1645,7 @@ fn check_one_unit_check(
 
     // The declared output dimension (read by no other code): a warning when
     // it differs from the inferred quantity type.
-    if let StaticType::Quantity {
-        dimension,
-        unit_ref,
-    } = &type_check.value_type
+    if let StaticType::Quantity(unit) = &type_check.value_type
     {
         let intent = formula.get("output_dimension");
         if let DeclaredType::Typed {
@@ -1666,7 +1653,7 @@ fn check_one_unit_check(
             unit_ref: declared_unit,
         } = declared_type(intent)
         {
-            if declared_dimension != *dimension || declared_unit != unit_ref.trim() {
+            if !declared_converts(declared_dimension, &declared_unit, unit) {
                 findings.push(UnitCheckFinding {
                     code: "RULE_PACK_OUTPUT_DIMENSION_DIFFERS".to_string(),
                     severity: SEVERITY_WARNING.to_string(),
@@ -1689,10 +1676,7 @@ fn check_one_unit_check(
     // decided at run time (the first with a supplied binding), so a declared
     // incompatible slot is conditional, unless every referenced slot is
     // declared and incompatible.
-    if let StaticType::Quantity {
-        dimension,
-        unit_ref,
-    } = &type_check.value_type
+    if let StaticType::Quantity(unit) = &type_check.value_type
     {
         let mut slot_findings = Vec::new();
         let mut all_incompatible = true;
@@ -1719,7 +1703,7 @@ fn check_one_unit_check(
                     dimension: slot_dimension,
                     unit_ref: slot_unit,
                 } => {
-                    if slot_dimension == *dimension && slot_unit == unit_ref.trim() {
+                    if declared_converts(slot_dimension, &slot_unit, unit) {
                         all_incompatible = false;
                         continue;
                     }

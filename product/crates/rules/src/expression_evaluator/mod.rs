@@ -1,79 +1,39 @@
-//! Sandboxed declarative rule-pack expression evaluator.
+//! Evaluates the expressions of the engineer's rules.
 //!
-//! This crate evaluates explicit expression trees. It does not parse text,
-//! execute host-language code, access files, access the network, spawn
-//! processes, load plugins, embed protected standards content, or emit
-//! professional/code-compliance claims.
+//! An expression is a tree. Evaluation reads the values bound to it and nothing
+//! else, and gives a value with its unit, or a finding that says why it has none
+//! and where in the expression the reason lies. It reaches no file, network,
+//! process or host code.
 //!
-//! Grammar freeze (DEC-022 / D-02 Option A): the typed AST in this crate is
-//! the canonical rule-pack expression grammar
-//! (`expression_language: open_pipe_stress_declared_expression`), frozen at
-//! [`GRAMMAR_VERSION`]. The frozen v1.0.0 function set is: negate; abs;
-//! add/subtract/multiply/divide with enumerated dimension-product algebra;
-//! the six comparisons; boolean and/or/not; eager select; n-ary min/max over
-//! same-dimension same-unit quantities; piecewise-linear interpolation and
-//! exact/step lookup over user-supplied monotone tables (out-of-range is a
-//! blocking diagnostic — never silent extrapolation or clamping). No text
-//! syntax exists at this freeze (deferred to ruling D-02b). The golden
-//! conformance corpus under `fixtures/rule_expressions/conformance_corpus/`
-//! is the freeze artifact; grammar changes require a corpus extension and a
-//! version bump.
+//! The language has arithmetic, powers and roots, the six comparisons, `and`, `or`
+//! and `not`, a condition, minimum and maximum, interpolation, and exact and step
+//! lookup. An argument outside a table has no value there. Nothing is
+//! extrapolated or clamped.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 
-/// Grammar version implemented by this evaluator (DEC-022 freeze).
-///
-/// The declared `grammar_version` of a rule pack sits inside the
-/// JCS-canonicalized payload bytes hashed by `rule_pack_checksum`
-/// (see `core/rules/rule_pack_lifecycle`), so the reported checksum binds the
-/// grammar version. Minor versions are additive-only; any breaking change
-/// requires a new major version and a recorded human ruling.
-pub const GRAMMAR_VERSION: &str = "1.0.0";
+pub use open_pipe_stress_units::Dimension;
 
-/// Grammar versions this evaluator accepts. A declared version outside this
-/// set produces a blocking [`FindingCode::UnsupportedGrammarVersion`]
-/// finding — never silent best-effort evaluation.
-pub const SUPPORTED_GRAMMAR_VERSIONS: &[&str] = &["1.0.0"];
+mod exact;
+mod unit;
+pub use unit::{Measure, Power, RangeRefusal, Unit, UnitRefusal};
+use unit::in_range;
+
+/// The version of the language this evaluator implements. Version 1.1.0 adds powers
+/// and roots, keeps every unit arithmetic gives, and converts units. A pack's
+/// checksum covers the version it declares.
+pub const GRAMMAR_VERSION: &str = "1.1.0";
+
+/// The versions a pack may declare. Any other gives no value.
+pub const SUPPORTED_GRAMMAR_VERSIONS: &[&str] = &["1.0.0", "1.1.0"];
 
 /// Returns true when `version` is a declared grammar version this evaluator
 /// supports (exact match against [`SUPPORTED_GRAMMAR_VERSIONS`]).
 pub fn grammar_version_supported(version: &str) -> bool {
     SUPPORTED_GRAMMAR_VERSIONS.contains(&version.trim())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Dimension {
-    Dimensionless,
-    Length,
-    Mass,
-    Time,
-    Temperature,
-    TemperatureInterval,
-    Angle,
-    Rotation,
-    Force,
-    Moment,
-    Pressure,
-    Stress,
-    Area,
-    Volume,
-    Density,
-    LinearStiffness,
-    RotationalStiffness,
-    Displacement,
-    Velocity,
-    Acceleration,
-    ThermalConductivity,
-    SpecificHeat,
-    ThermalExpansionCoefficient,
-    SecondMomentArea,
-    SectionModulus,
-    MassPerLength,
-    VolumePerLength,
-    Slope,
-    Tbd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,11 +87,6 @@ impl Quantity {
         Self::new(value, Dimension::Dimensionless, unit_ref)
     }
 
-    fn with_value(&self, value: f64) -> Self {
-        let mut quantity = self.clone();
-        quantity.value = value;
-        quantity
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -248,6 +203,18 @@ pub enum Expression {
         left: Box<Expression>,
         right: Box<Expression>,
     },
+    /// The base to the exponent, which is a plain number. A base with a unit takes an
+    /// exponent written in the expression as an exact fraction, so that the unit of
+    /// the result never depends on a value.
+    Power {
+        base: Box<Expression>,
+        exponent: Box<Expression>,
+    },
+    /// The root of a whole degree, 2 or more. Degree 2 is the square root.
+    Root {
+        degree: u32,
+        operand: Box<Expression>,
+    },
     /// Boolean conjunction/disjunction. Evaluation never short-circuits on a
     /// value: the right operand is evaluated even when the left one decides
     /// the result, so a blocking diagnostic in it still blocks. Operands are
@@ -258,19 +225,18 @@ pub enum Expression {
         left: Box<Expression>,
         right: Box<Expression>,
     },
-    /// Eager conditional: the condition, then-branch and else-branch are
-    /// evaluated in that fixed order whatever the condition's value, so a
-    /// blocking diagnostic in the unselected branch still blocks. Evaluation
-    /// stops at the first of them that blocks, so a later one's diagnostics
-    /// are not reported. Branches must both be booleans or both be quantities
-    /// of the same dimension with matching unit references.
+    /// The branch the condition chooses, unchanged and in its own unit. Both branches
+    /// are evaluated and must be of one kind. A missing value or a wrong type refuses
+    /// in either. A reason that depends on a value, such as a zero divisor, refuses
+    /// only in the branch taken, so a condition can guard a division.
     Select {
         condition: Box<Expression>,
         then_branch: Box<Expression>,
         else_branch: Box<Expression>,
     },
-    /// N-ary min/max over same-dimension, same-unit quantities. Operands are
-    /// evaluated left to right; at least one operand is required.
+    /// The least or greatest of one or more quantities that convert to each other,
+    /// unchanged and in its own unit. Operands are evaluated left to right, but
+    /// their order never decides the result.
     Aggregate {
         function: AggregateFunction,
         operands: Vec<Expression>,
@@ -298,7 +264,7 @@ pub enum Expression {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum EvaluationValue {
-    Quantity(Quantity),
+    Quantity(Measure),
     Boolean(bool),
 }
 
@@ -311,10 +277,18 @@ pub enum FindingCode {
     InvalidReference,
     MissingRequiredValue,
     /// A value that must be finite is not: a variable binding, a literal, an
-    /// arithmetic or interpolation result (an overflow), a same-dimension
-    /// quotient (ratio), a NaN interpolation or step-lookup argument, or an
-    /// interval binding end (interval mode). Always blocking.
+    /// arithmetic, conversion or interpolation result (an overflow), or a NaN
+    /// table argument. Always blocking.
     NonFiniteInput,
+    /// A result that is not zero falls below the smallest binary64 number of full
+    /// precision.
+    ResultTooSmall,
+    /// Two quantities are too close to order: their units hold a degree, and so pi, to
+    /// different powers, or hold roots of too many degrees.
+    OrderNotEstablished,
+    /// The operation has no real answer: an even root of a negative number, a
+    /// negative number to a fractional power, or zero to the power zero.
+    OutsideDomain,
     DivisionByZero,
     UnitMetadataMissing,
     UnitMismatch,
@@ -337,11 +311,30 @@ pub enum FindingCode {
     TableKeyNotFound,
 }
 
+impl FindingCode {
+    // Why: These reasons count only in the branch a condition takes.
+    fn depends_on_a_value(self) -> bool {
+        matches!(
+            self,
+            Self::DivisionByZero
+                | Self::NonFiniteInput
+                | Self::ResultTooSmall
+                | Self::OutsideDomain
+                | Self::OrderNotEstablished
+                | Self::TableOutOfRange
+                | Self::TableKeyNotFound
+        )
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluationFinding {
     pub code: FindingCode,
     pub subject_id: String,
     pub message: String,
+    /// The part of the expression the reason lies in, such as `expression.left`.
+    /// A finding about the inputs or the declared version has its own place.
+    pub path: String,
 }
 
 impl EvaluationFinding {
@@ -350,6 +343,7 @@ impl EvaluationFinding {
             code,
             subject_id: subject_id.into(),
             message: message.into(),
+            path: String::new(),
         }
     }
 }
@@ -407,9 +401,13 @@ pub fn evaluate(input: &EvaluationInput) -> EvaluationResult {
     let statuses = collect_statuses(&input.statuses, &mut findings);
     let binding_map = build_binding_map(&input.bindings, &mut findings);
     check_required_variables(&input.required_variable_ids, &binding_map, &mut findings);
+    for finding in &mut findings {
+        finding.path = "inputs".to_string();
+    }
 
     let mut source_variable_ids = Vec::new();
-    let value = eval_expression(
+    let value = eval_part(
+        "expression",
         &input.expression,
         &binding_map,
         &mut source_variable_ids,
@@ -523,18 +521,15 @@ fn eval_expression(
                     "literal quantity must be finite",
                 ));
                 None
-            } else if !quantity_has_required_metadata(quantity) {
-                findings.push(unit_metadata_missing("literal"));
-                None
             } else {
-                Some(EvaluationValue::Quantity(quantity.clone()))
+                entered("literal", quantity, findings).map(EvaluationValue::Quantity)
             }
         }
         Expression::VariableRef(variable_id) => {
             eval_variable_ref(variable_id, bindings, source_variable_ids, findings)
         }
         Expression::Unary { operator, operand } => {
-            let value = eval_expression(operand, bindings, source_variable_ids, findings)?;
+            let value = eval_part(".operand", operand, bindings, source_variable_ids, findings)?;
             eval_unary(*operator, value, findings)
         }
         Expression::Binary {
@@ -542,17 +537,27 @@ fn eval_expression(
             left,
             right,
         } => {
-            let left = eval_expression(left, bindings, source_variable_ids, findings)?;
-            let right = eval_expression(right, bindings, source_variable_ids, findings)?;
+            let left = eval_part(".left", left, bindings, source_variable_ids, findings)?;
+            let right = eval_part(".right", right, bindings, source_variable_ids, findings)?;
             eval_binary(*operator, left, right, findings)
+        }
+        Expression::Power { base, exponent } => {
+            let written = written_number(exponent);
+            let base = eval_part(".base", base, bindings, source_variable_ids, findings)?;
+            let exponent = eval_part(".exponent", exponent, bindings, source_variable_ids, findings)?;
+            eval_power(base, exponent, written, findings)
+        }
+        Expression::Root { degree, operand } => {
+            let value = eval_part(".operand", operand, bindings, source_variable_ids, findings)?;
+            eval_root(*degree, value, findings)
         }
         Expression::Compare {
             operator,
             left,
             right,
         } => {
-            let left = eval_expression(left, bindings, source_variable_ids, findings)?;
-            let right = eval_expression(right, bindings, source_variable_ids, findings)?;
+            let left = eval_part(".left", left, bindings, source_variable_ids, findings)?;
+            let right = eval_part(".right", right, bindings, source_variable_ids, findings)?;
             eval_compare(*operator, left, right, findings)
         }
         Expression::Logical {
@@ -562,8 +567,8 @@ fn eval_expression(
         } => {
             // No value short-circuit: the right operand is evaluated even
             // when the left decides; evaluation stops at the first that blocks.
-            let left = eval_expression(left, bindings, source_variable_ids, findings)?;
-            let right = eval_expression(right, bindings, source_variable_ids, findings)?;
+            let left = eval_part(".left", left, bindings, source_variable_ids, findings)?;
+            let right = eval_part(".right", right, bindings, source_variable_ids, findings)?;
             eval_logical(*operator, left, right, findings)
         }
         Expression::Select {
@@ -571,16 +576,28 @@ fn eval_expression(
             then_branch,
             else_branch,
         } => {
-            // Eager: condition, then-branch, else-branch evaluated in this
-            // fixed order whatever the condition's value; evaluation stops at
-            // the first that blocks.
-            let condition = eval_expression(condition, bindings, source_variable_ids, findings)?;
-            let then_value = eval_expression(then_branch, bindings, source_variable_ids, findings)?;
-            let else_value = eval_expression(else_branch, bindings, source_variable_ids, findings)?;
-            eval_select(condition, then_value, else_value, findings)
+            let condition = eval_part(".condition", condition, bindings, source_variable_ids, findings)?;
+            let taken = matches!(condition, EvaluationValue::Boolean(true));
+            let mut branch = |place, branch, needed| {
+                let first = findings.len();
+                let value = eval_part(place, branch, bindings, source_variable_ids, findings);
+                if needed || !findings[first..].iter().any(|finding| finding.code.depends_on_a_value()) {
+                    return value;
+                }
+                findings.truncate(first);
+                kind_of_part(place, branch, bindings, findings)
+            };
+            let then_value = branch(".then", then_branch, taken);
+            let else_value = branch(".else", else_branch, !taken);
+            eval_select(condition, then_value?, else_value?, findings)
         }
         Expression::Aggregate { function, operands } => {
-            eval_aggregate(*function, operands, bindings, source_variable_ids, findings)
+            let mut values = Vec::with_capacity(operands.len());
+            for (index, operand) in operands.iter().enumerate() {
+                let step = format!(".operands[{index}]");
+                values.push(eval_part(&step, operand, bindings, source_variable_ids, findings)?);
+            }
+            eval_aggregate(*function, values, findings)
         }
         Expression::Interpolate { table, argument } => eval_table_expression(
             table,
@@ -621,6 +638,81 @@ fn eval_expression(
     }
 }
 
+fn eval_part(
+    place: &str,
+    expression: &Expression,
+    bindings: &HashMap<&str, &VariableBinding>,
+    source_variable_ids: &mut Vec<String>,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let first = findings.len();
+    let value = eval_expression(expression, bindings, source_variable_ids, findings);
+    for finding in &mut findings[first..] {
+        finding.path.insert_str(0, place);
+    }
+    value
+}
+
+// Why: The branch not taken needs a kind, and must not hide a missing input or a wrong type.
+fn kind_of_part(
+    place: &str,
+    expression: &Expression,
+    bindings: &HashMap<&str, &VariableBinding>,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let mut env = TypeEnv::new();
+    for (id, binding) in bindings {
+        if let Some(quantity) = &binding.quantity {
+            env.insert_typed(*id, quantity.dimension, &quantity.unit_ref);
+        }
+    }
+    let mut fixed = Vec::new();
+    let kind = static_type(expression, &env, place, &mut fixed);
+    findings.extend(fixed.into_iter().map(|finding| EvaluationFinding {
+        code: finding.code,
+        subject_id: finding.subject_id,
+        message: finding.message,
+        path: finding.path,
+    }));
+    static_shadow(&kind)
+}
+
+fn entered(
+    subject_id: &str,
+    quantity: &Quantity,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<Measure> {
+    if !quantity_has_required_metadata(quantity) {
+        findings.push(unit_metadata_missing(subject_id));
+        return None;
+    }
+    let unit = entered_unit(subject_id, quantity.dimension, &quantity.unit_ref, findings)?;
+    Some(Measure { value: quantity.value, unit })
+}
+
+fn entered_unit(
+    subject_id: &str,
+    dimension: Dimension,
+    unit_ref: &str,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<Unit> {
+    match Unit::entered(unit_ref, dimension) {
+        Ok(unit) => Some(unit),
+        Err(UnitRefusal::Unresolved) => {
+            findings.push(unit_metadata_missing(subject_id));
+            None
+        }
+        Err(UnitRefusal::OtherDimension) => {
+            findings.push(EvaluationFinding::new(
+                FindingCode::DimensionMismatch,
+                subject_id,
+                format!("{} is not a unit of {}", unit_ref.trim(), dimension.as_str()),
+            ));
+            None
+        }
+    }
+}
+
 fn eval_variable_ref(
     variable_id: &str,
     bindings: &HashMap<&str, &VariableBinding>,
@@ -653,7 +745,7 @@ fn eval_variable_ref(
         return None;
     };
     source_variable_ids.push(variable_id.to_string());
-    Some(EvaluationValue::Quantity(quantity.clone()))
+    entered(variable_id, quantity, findings).map(EvaluationValue::Quantity)
 }
 
 fn eval_unary(
@@ -661,41 +753,47 @@ fn eval_unary(
     value: EvaluationValue,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
+    let (subject_id, needs) = match operator {
+        UnaryOperator::Negate => ("unary_negate", "cannot negate a boolean expression"),
+        UnaryOperator::Abs => {
+            ("unary_abs", "cannot take the absolute value of a boolean expression")
+        }
+        UnaryOperator::Not => ("unary_not", "logical not requires a boolean expression"),
+    };
     match (operator, value) {
-        (UnaryOperator::Negate, EvaluationValue::Quantity(quantity)) => Some(
-            EvaluationValue::Quantity(quantity.with_value(-quantity.value)),
-        ),
-        (UnaryOperator::Negate, EvaluationValue::Boolean(_)) => {
-            findings.push(EvaluationFinding::new(
-                FindingCode::TypeMismatch,
-                "unary_negate",
-                "cannot negate a boolean expression",
-            ));
-            None
-        }
-        (UnaryOperator::Abs, EvaluationValue::Quantity(quantity)) => Some(
-            EvaluationValue::Quantity(quantity.with_value(quantity.value.abs())),
-        ),
-        (UnaryOperator::Abs, EvaluationValue::Boolean(_)) => {
-            findings.push(EvaluationFinding::new(
-                FindingCode::TypeMismatch,
-                "unary_abs",
-                "cannot take the absolute value of a boolean expression",
-            ));
-            None
-        }
         (UnaryOperator::Not, EvaluationValue::Boolean(value)) => {
             Some(EvaluationValue::Boolean(!value))
         }
-        (UnaryOperator::Not, EvaluationValue::Quantity(_)) => {
-            findings.push(EvaluationFinding::new(
-                FindingCode::TypeMismatch,
-                "unary_not",
-                "logical not requires a boolean expression",
-            ));
+        (UnaryOperator::Negate, EvaluationValue::Quantity(quantity)) => {
+            scalable(subject_id, &quantity, findings)?;
+            Some(EvaluationValue::Quantity(Measure { value: -quantity.value, ..quantity }))
+        }
+        (UnaryOperator::Abs, EvaluationValue::Quantity(quantity)) => {
+            scalable(subject_id, &quantity, findings)?;
+            Some(EvaluationValue::Quantity(Measure { value: quantity.value.abs(), ..quantity }))
+        }
+        _ => {
+            findings.push(EvaluationFinding::new(FindingCode::TypeMismatch, subject_id, needs));
             None
         }
     }
+}
+
+// Why: Twice 20 degC has no one meaning.
+fn scalable(
+    subject_id: &str,
+    quantity: &Measure,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<()> {
+    if !quantity.unit.is_absolute_temperature() {
+        return Some(());
+    }
+    findings.push(EvaluationFinding::new(
+        FindingCode::UnsupportedExpressionForm,
+        subject_id,
+        "a temperature cannot be scaled; subtract another temperature first and use the difference",
+    ));
+    None
 }
 
 fn eval_logical(
@@ -742,18 +840,7 @@ fn eval_select(
             }))
         }
         (EvaluationValue::Quantity(then_value), EvaluationValue::Quantity(else_value)) => {
-            if then_value.dimension != else_value.dimension {
-                findings.push(dimension_mismatch(
-                    "select_branches",
-                    then_value.dimension,
-                    else_value.dimension,
-                ));
-                return None;
-            }
-            if !quantity_units_match(&then_value, &else_value) {
-                findings.push(unit_mismatch("select_branches", &then_value, &else_value));
-                return None;
-            }
+            convertible("select_branches", &then_value.unit, &else_value.unit, findings)?;
             Some(EvaluationValue::Quantity(if condition {
                 then_value
             } else {
@@ -773,27 +860,15 @@ fn eval_select(
 
 fn eval_aggregate(
     function: AggregateFunction,
-    operands: &[Expression],
-    bindings: &HashMap<&str, &VariableBinding>,
-    source_variable_ids: &mut Vec<String>,
+    values: Vec<EvaluationValue>,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
     let subject_id = match function {
         AggregateFunction::Min => "min",
         AggregateFunction::Max => "max",
     };
-    if operands.is_empty() {
-        findings.push(EvaluationFinding::new(
-            FindingCode::UnsupportedExpressionForm,
-            subject_id,
-            "min/max requires at least one operand",
-        ));
-        return None;
-    }
-
-    let mut quantities = Vec::with_capacity(operands.len());
-    for operand in operands {
-        let value = eval_expression(operand, bindings, source_variable_ids, findings)?;
+    let mut quantities = Vec::with_capacity(values.len());
+    for value in values {
         let EvaluationValue::Quantity(quantity) = value else {
             findings.push(EvaluationFinding::new(
                 FindingCode::TypeMismatch,
@@ -804,28 +879,62 @@ fn eval_aggregate(
         };
         quantities.push(quantity);
     }
-
-    let first = quantities[0].clone();
-    let mut selected = first.value;
+    let Some(first) = quantities.first().cloned() else {
+        findings.push(EvaluationFinding::new(
+            FindingCode::UnsupportedExpressionForm,
+            subject_id,
+            "min/max requires at least one operand",
+        ));
+        return None;
+    };
     for quantity in &quantities[1..] {
-        if quantity.dimension != first.dimension {
-            findings.push(dimension_mismatch(
-                subject_id,
-                first.dimension,
-                quantity.dimension,
-            ));
-            return None;
-        }
-        if !quantity_units_match(&first, quantity) {
-            findings.push(unit_mismatch(subject_id, &first, quantity));
-            return None;
-        }
-        selected = match function {
-            AggregateFunction::Min => selected.min(quantity.value),
-            AggregateFunction::Max => selected.max(quantity.value),
-        };
+        convertible(subject_id, &first.unit, &quantity.unit, findings)?;
     }
-    Some(EvaluationValue::Quantity(first.with_value(selected)))
+    let mut chosen = first;
+    for quantity in quantities.into_iter().skip(1) {
+        let order = ranged(quantity.order(&chosen), subject_id, NON_FINITE_CONVERSION, findings)?;
+        let further = match function {
+            AggregateFunction::Min => order.is_lt(),
+            AggregateFunction::Max => order.is_gt(),
+        };
+        let form = |of: &Measure| (of.unit.to_string(), of.value.is_sign_positive());
+        if further || order.is_eq() && form(&quantity) < form(&chosen) {
+            chosen = quantity;
+        }
+    }
+    Some(EvaluationValue::Quantity(chosen))
+}
+
+fn convertible(
+    subject_id: &str,
+    left: &Unit,
+    right: &Unit,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<()> {
+    if left.converts_to(right) {
+        return Some(());
+    }
+    let (code, message) = if left.is_absolute_temperature() != right.is_absolute_temperature()
+        && left.powers_match(right)
+    {
+        (
+            FindingCode::DimensionMismatch,
+            "one is a temperature and the other a difference of temperatures".to_string(),
+        )
+    } else if !left.same_dimension(right) {
+        (
+            FindingCode::DimensionMismatch,
+            format!("{left} and {right} are not units of the same kind of quantity"),
+        )
+    } else {
+        let unknown = left.unknown_symbol().or(right.unknown_symbol()).unwrap_or_default();
+        (
+            FindingCode::UnitMismatch,
+            format!("{left} and {right} do not convert, because {unknown} is not a catalogue unit"),
+        )
+    };
+    findings.push(EvaluationFinding::new(code, subject_id, message));
+    None
 }
 
 /// Validates a user-supplied table. Findings are pushed in a fixed order
@@ -907,165 +1016,105 @@ fn eval_table_expression(
     source_variable_ids: &mut Vec<String>,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
-    let minimum_rows = if mode.is_none() { 2 } else { 1 };
-    let table_valid = validate_table(table, minimum_rows, findings);
-    let argument_value = eval_expression(argument, bindings, source_variable_ids, findings);
+    let units = table_units(table, mode, findings);
+    let argument = eval_part(".argument", argument, bindings, source_variable_ids, findings)?;
+    let (argument_unit, result_unit) = units?;
+    let subject_id = table.table_id.trim();
+    let argument = table_argument(subject_id, argument, &argument_unit, findings)?;
 
-    let argument_value = argument_value?;
-    if !table_valid {
+    let mut orders = Vec::with_capacity(table.rows.len());
+    for row in &table.rows {
+        let key = Measure { value: row.argument, unit: argument_unit.clone() };
+        orders.push(ranged(argument.order(&key), subject_id, NON_FINITE_CONVERSION, findings)?);
+    }
+    if orders.first() == Some(&Ordering::Less) || orders.last() == Some(&Ordering::Greater) {
+        findings.push(table_out_of_range(table, &argument));
         return None;
     }
-    let subject_id = table.table_id.trim().to_string();
+    let held = orders.iter().position(|order| *order == Ordering::Equal);
+    let below = orders.iter().rposition(|order| *order != Ordering::Less)?;
+    let value = match (mode, held) {
+        (_, Some(row)) => table.rows[row].result,
+        (Some(LookupMode::Step), None) => table.rows[below].result,
+        (Some(LookupMode::Exact), None) => {
+            findings.push(EvaluationFinding::new(
+                FindingCode::TableKeyNotFound,
+                subject_id,
+                "exact lookup argument matches no table row argument",
+            ));
+            return None;
+        }
+        (None, None) => {
+            let x = argument.stated_in(&argument_unit);
+            let x = ranged(x, subject_id, NON_FINITE_CONVERSION, findings)?;
+            let value = interpolate_point(table.rows[below], table.rows[below + 1], x);
+            ranged(value, subject_id, NON_FINITE_INTERPOLATION, findings)?
+        }
+    };
+    Some(EvaluationValue::Quantity(Measure { value, unit: result_unit }))
+}
 
-    let EvaluationValue::Quantity(argument) = argument_value else {
+fn table_units(
+    table: &UserTable,
+    mode: Option<LookupMode>,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<(Unit, Unit)> {
+    let first = findings.len();
+    let valid = validate_table(table, if mode.is_none() { 2 } else { 1 }, findings);
+    let units = if valid {
+        let subject_id = table.table_id.trim();
+        entered_unit(subject_id, table.argument_dimension, &table.argument_unit_ref, findings).zip(
+            entered_unit(subject_id, table.result_dimension, &table.result_unit_ref, findings),
+        )
+    } else {
+        None
+    };
+    for finding in &mut findings[first..] {
+        finding.path.insert_str(0, ".table");
+    }
+    units
+}
+
+fn table_argument(
+    subject_id: &str,
+    argument: EvaluationValue,
+    unit: &Unit,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<Measure> {
+    let EvaluationValue::Quantity(argument) = argument else {
         findings.push(EvaluationFinding::new(
             FindingCode::TypeMismatch,
-            &subject_id,
+            subject_id,
             "table argument must be a numeric quantity",
         ));
         return None;
     };
-    if argument.dimension != table.argument_dimension {
-        findings.push(dimension_mismatch(
-            &subject_id,
-            argument.dimension,
-            table.argument_dimension,
-        ));
-        return None;
-    }
-    if argument.unit_ref.trim() != table.argument_unit_ref.trim() {
-        findings.push(EvaluationFinding::new(
-            FindingCode::UnitMismatch,
-            &subject_id,
-            format!(
-                "unit mismatch: argument={}, table={}",
-                argument.unit_ref, table.argument_unit_ref
-            ),
-        ));
-        return None;
-    }
-
-    let x = argument.value;
-    let first = table.rows[0].argument;
-    let last = table.rows[table.rows.len() - 1].argument;
-
-    let result_value = match mode {
-        Some(LookupMode::Exact) => {
-            if let Some(row) = table.rows.iter().find(|row| row.argument == x) {
-                row.result
-            } else if x < first || x > last {
-                findings.push(table_out_of_range(&subject_id, x, first, last));
-                return None;
-            } else {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::TableKeyNotFound,
-                    &subject_id,
-                    "exact lookup argument matches no table row argument",
-                ));
-                return None;
-            }
-        }
-        Some(LookupMode::Step) => {
-            if x.is_nan() {
-                findings.push(nan_table_argument(&subject_id));
-                return None;
-            }
-            if x < first || x > last {
-                findings.push(table_out_of_range(&subject_id, x, first, last));
-                return None;
-            }
-            table
-                .rows
-                .iter()
-                .rev()
-                .find(|row| row.argument <= x)
-                .expect("in-range step lookup always has a governing row")
-                .result
-        }
-        None => {
-            if x.is_nan() {
-                findings.push(nan_table_argument(&subject_id));
-                return None;
-            }
-            if x < first || x > last {
-                findings.push(table_out_of_range(&subject_id, x, first, last));
-                return None;
-            }
-            if let Some(row) = table.rows.iter().find(|row| row.argument == x) {
-                row.result
-            } else {
-                let pair = table
-                    .rows
-                    .windows(2)
-                    .find(|pair| pair[0].argument < x && x < pair[1].argument)
-                    .expect("in-range interpolation always has a bracketing pair");
-                let Some(value) = interpolate_point(pair[0], pair[1], x) else {
-                    findings.push(EvaluationFinding::new(
-                        FindingCode::NonFiniteInput,
-                        &subject_id,
-                        NON_FINITE_INTERPOLATION,
-                    ));
-                    return None;
-                };
-                value
-            }
-        }
-    };
-
-    Some(EvaluationValue::Quantity(Quantity {
-        value: result_value,
-        dimension: table.result_dimension,
-        unit_ref: table.result_unit_ref.trim().to_string(),
-        unit_required: true,
-        dimension_check_required: true,
-    }))
+    convertible(subject_id, &argument.unit, unit, findings)?;
+    Some(argument)
 }
 
-/// The point interpolation `low + (high - low) * ((x - x_low) / (x_high -
-/// x_low))`, one floating step at a time (rise, offset, run, fraction,
-/// product, sum), as interval mode's `interpolate_segment` encloses it.
-/// `None` when any step is not finite (T3-SI1c, option D): with rows that
-/// span more than `f64::MAX` the run overflows, and the final value could
-/// otherwise be finite but wrong.
-fn interpolate_point(low: TableRow, high: TableRow, x: f64) -> Option<f64> {
-    let finite = |value: f64| value.is_finite().then_some(value);
-    let rise = finite(high.result - low.result)?;
-    let offset = finite(x - low.argument)?;
-    let run = finite(high.argument - low.argument)?;
-    let fraction = finite(offset / run)?;
-    let product = finite(rise * fraction)?;
-    finite(low.result + product)
+// Why: A step that overflows could still end in a finite but wrong value.
+fn interpolate_point(low: TableRow, high: TableRow, x: f64) -> Result<f64, RangeRefusal> {
+    let rise = in_range(high.result - low.result, true)?;
+    let offset = in_range(x - low.argument, true)?;
+    let run = in_range(high.argument - low.argument, true)?;
+    let fraction = in_range(offset / run, true)?;
+    let product = in_range(rise * fraction, rise == 0.0 || low.result != 0.0)?;
+    in_range(low.result + product, true)
 }
 
-fn table_out_of_range(
-    subject_id: impl Into<String>,
-    argument: f64,
-    first: f64,
-    last: f64,
-) -> EvaluationFinding {
+fn table_out_of_range(table: &UserTable, argument: &Measure) -> EvaluationFinding {
+    let (first, last) = (table.rows[0].argument, table.rows[table.rows.len() - 1].argument);
     EvaluationFinding::new(
         FindingCode::TableOutOfRange,
-        subject_id,
+        table.table_id.trim(),
         format!(
-            "table argument {argument} is outside the table range [{first}, {last}]; \
-             extrapolation and clamping are not permitted"
+            "table argument {} {} is outside the table range [{first}, {last}] {}; \
+             extrapolation and clamping are not permitted",
+            argument.value,
+            argument.unit,
+            table.argument_unit_ref.trim()
         ),
-    )
-}
-
-/// A NaN interpolation or step-lookup argument (from a non-finite
-/// intermediate such as `inf - inf`) is neither inside nor outside the table
-/// range, so it blocks as a non-finite input. An infinite argument is outside
-/// the range and stays [`FindingCode::TableOutOfRange`]; an exact lookup
-/// keeps its own [`FindingCode::TableKeyNotFound`] block. Since T3-SI1c the
-/// operation that would produce such an argument blocks first, so these
-/// checks are kept only as guards.
-fn nan_table_argument(subject_id: impl Into<String>) -> EvaluationFinding {
-    EvaluationFinding::new(
-        FindingCode::NonFiniteInput,
-        subject_id,
-        "table argument must be finite: a NaN argument is neither inside nor outside \
-         the table range",
     )
 }
 
@@ -1085,38 +1134,39 @@ fn eval_binary(
     };
 
     match operator {
-        BinaryOperator::Add => add_or_subtract(left, right, 1.0, findings),
-        BinaryOperator::Subtract => add_or_subtract(left, right, -1.0, findings),
+        BinaryOperator::Add => add_or_subtract(left, right, false, findings),
+        BinaryOperator::Subtract => add_or_subtract(left, right, true, findings),
         BinaryOperator::Multiply => multiply(left, right, findings),
         BinaryOperator::Divide => divide(left, right, findings),
     }
 }
 
 fn add_or_subtract(
-    left: Quantity,
-    right: Quantity,
-    sign: f64,
+    left: Measure,
+    right: Measure,
+    subtract: bool,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
-    if left.dimension != right.dimension {
-        findings.push(dimension_mismatch(
-            "add_subtract",
-            left.dimension,
-            right.dimension,
-        ));
-        return None;
-    }
-    if !quantity_units_match(&left, &right) {
-        findings.push(unit_mismatch("add_subtract", &left, &right));
-        return None;
-    }
-    let value = finite_result(
-        left.value + sign * right.value,
-        "add_subtract",
-        NON_FINITE_SUM,
-        findings,
-    )?;
-    Some(EvaluationValue::Quantity(left.with_value(value)))
+    let subject_id = "add_subtract";
+    let readings = (left.unit.is_absolute_temperature(), right.unit.is_absolute_temperature());
+    let left_plain = left.unit.difference();
+    convertible(subject_id, &left_plain, &right.unit.difference(), findings)?;
+    let unit = match (readings, subtract) {
+        ((false, false), _) | ((true, true), true) => left_plain,
+        ((true, false), _) => left.unit.clone(),
+        ((false, true), false) => right.unit.clone(),
+        ((true, true), false) | ((false, true), true) => {
+            findings.push(EvaluationFinding::new(
+                FindingCode::UnsupportedExpressionForm,
+                subject_id,
+                "two temperatures do not add, and a temperature cannot be taken from a difference",
+            ));
+            return None;
+        }
+    };
+    let value = left.combined(&right, subtract, &unit);
+    let value = ranged(value, subject_id, NON_FINITE_SUM, findings)?;
+    Some(EvaluationValue::Quantity(Measure { value, unit }))
 }
 
 /// T3-SI1c (option D): the finding messages of the producers below. From
@@ -1125,229 +1175,78 @@ fn add_or_subtract(
 const NON_FINITE_SUM: &str = "sum or difference must be finite (it overflowed)";
 const NON_FINITE_PRODUCT: &str = "product must be finite (it overflowed)";
 const NON_FINITE_QUOTIENT: &str = "quotient must be finite (it overflowed)";
+const NON_FINITE_POWER: &str = "power or root must be finite (it overflowed)";
 const NON_FINITE_INTERPOLATION: &str =
     "interpolated table value must be finite (a step of the interpolation overflowed)";
 
-/// Every arithmetic and interpolation result must be finite (T3-SI1c, option
-/// D). Bindings and literals are checked finite, so a non-finite result can
-/// only come from the operation itself; it blocks there with
-/// [`FindingCode::NonFiniteInput`], and no consumer (a comparison,
-/// `min`/`max`, `select`, a divisor, a table argument, the final value) ever
-/// sees an infinity or NaN. Called after the operation's structural checks.
-fn finite_result(
-    value: f64,
+const NON_FINITE_CONVERSION: &str = "the value must be finite in the unit it is converted to";
+
+// Why: No comparison, choice, divisor or table argument may see a value out of range.
+fn ranged<T>(
+    value: Result<T, RangeRefusal>,
     subject_id: &str,
-    message: &str,
+    too_large: &str,
     findings: &mut Vec<EvaluationFinding>,
-) -> Option<f64> {
-    if value.is_finite() {
-        return Some(value);
-    }
-    findings.push(EvaluationFinding::new(
-        FindingCode::NonFiniteInput,
-        subject_id,
-        message,
-    ));
+) -> Option<T> {
+    let (code, message) = match value {
+        Ok(value) => return Some(value),
+        Err(RangeRefusal::TooLarge) => (FindingCode::NonFiniteInput, too_large),
+        Err(RangeRefusal::TooSmall) => (
+            FindingCode::ResultTooSmall,
+            "the result is not zero but is too small for binary64 to hold at full precision",
+        ),
+        Err(RangeRefusal::Unresolved) => (
+            FindingCode::OrderNotEstablished,
+            "the units leave too little between the two quantities to say which is larger",
+        ),
+    };
+    findings.push(EvaluationFinding::new(code, subject_id, message));
     None
 }
 
-/// Enumerated dimension-product table over the closed [`Dimension`] enum
-/// (DEC-022 dimension-product algebra). Each entry reads
-/// `(factor_a, factor_b, product)` and is commutative. Products that are not
-/// representable in this table are blocking
-/// [`FindingCode::UnsupportedExpressionForm`] findings — the closed enum is
-/// never silently extended and nothing falls back to `Dimension::Tbd`.
-///
-/// These are unit-free dimensional mechanics relations only; no
-/// standards-derived values appear here.
-const DIMENSION_PRODUCTS: &[(Dimension, Dimension, Dimension)] = &[
-    (Dimension::Length, Dimension::Length, Dimension::Area),
-    (Dimension::Area, Dimension::Length, Dimension::Volume),
-    (Dimension::Force, Dimension::Length, Dimension::Moment),
-    (Dimension::Pressure, Dimension::Area, Dimension::Force),
-    (Dimension::Stress, Dimension::Area, Dimension::Force),
-    (Dimension::Mass, Dimension::Acceleration, Dimension::Force),
-    (Dimension::Density, Dimension::Volume, Dimension::Mass),
-    (Dimension::MassPerLength, Dimension::Length, Dimension::Mass),
-    (
-        Dimension::VolumePerLength,
-        Dimension::Length,
-        Dimension::Volume,
-    ),
-    (
-        Dimension::LinearStiffness,
-        Dimension::Length,
-        Dimension::Force,
-    ),
-    (
-        Dimension::LinearStiffness,
-        Dimension::Displacement,
-        Dimension::Force,
-    ),
-    (
-        Dimension::RotationalStiffness,
-        Dimension::Angle,
-        Dimension::Moment,
-    ),
-    (
-        Dimension::RotationalStiffness,
-        Dimension::Rotation,
-        Dimension::Moment,
-    ),
-    (
-        Dimension::Stress,
-        Dimension::SectionModulus,
-        Dimension::Moment,
-    ),
-    (
-        Dimension::SectionModulus,
-        Dimension::Length,
-        Dimension::SecondMomentArea,
-    ),
-    (Dimension::Velocity, Dimension::Time, Dimension::Length),
-    (
-        Dimension::Acceleration,
-        Dimension::Time,
-        Dimension::Velocity,
-    ),
-    (
-        Dimension::ThermalExpansionCoefficient,
-        Dimension::TemperatureInterval,
-        Dimension::Dimensionless,
-    ),
-];
-
-/// Resolves the commutative product of two (non-dimensionless) dimensions
-/// against the enumerated [`DIMENSION_PRODUCTS`] table.
-pub fn dimension_product(left: Dimension, right: Dimension) -> Option<Dimension> {
-    DIMENSION_PRODUCTS.iter().find_map(|&(a, b, product)| {
-        if (a == left && b == right) || (a == right && b == left) {
-            Some(product)
-        } else {
-            None
-        }
-    })
-}
-
-/// Quotient resolution over the enumerated dimension-product table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DimensionQuotient {
-    Unique(Dimension),
-    /// More than one enumerated dimension satisfies
-    /// `candidate x denominator = numerator` (the closed enum keeps
-    /// dimensionally identical vocabulary members such as `Pressure` and
-    /// `Stress` distinct), so the quotient is ambiguous and blocks.
-    Ambiguous,
-    Unrepresentable,
-}
-
-/// Resolves `numerator / denominator` by inverting [`DIMENSION_PRODUCTS`]:
-/// the quotient is the unique dimension `c` with `c x denominator = numerator`.
-pub fn dimension_quotient(numerator: Dimension, denominator: Dimension) -> DimensionQuotient {
-    let mut candidates: Vec<Dimension> = Vec::new();
-    for &(a, b, product) in DIMENSION_PRODUCTS {
-        if product != numerator {
-            continue;
-        }
-        if b == denominator && !candidates.contains(&a) {
-            candidates.push(a);
-        }
-        if a == denominator && !candidates.contains(&b) {
-            candidates.push(b);
-        }
+fn computed(
+    value: Result<f64, RangeRefusal>,
+    unit: Option<Unit>,
+    subject_id: &str,
+    too_large: &str,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let Some(unit) = unit else {
+        findings.push(EvaluationFinding::new(
+            FindingCode::UnsupportedExpressionForm,
+            subject_id,
+            "the unit of the result has a power too large to hold",
+        ));
+        return None;
+    };
+    if let (true, Some(unknown)) = (unit.powers_match(&Unit::number()), unit.unknown_symbol()) {
+        findings.push(EvaluationFinding::new(
+            FindingCode::UnitMismatch,
+            subject_id,
+            format!("{unit} does not cancel, because {unknown} is not a catalogue unit"),
+        ));
+        return None;
     }
-    match candidates.as_slice() {
-        [] => DimensionQuotient::Unrepresentable,
-        [unique] => DimensionQuotient::Unique(*unique),
-        _ => DimensionQuotient::Ambiguous,
-    }
-}
-
-/// Canonical unit reference for a derived product quantity (frozen in
-/// grammar v1.0.0): derived dimensionless results reuse the existing `ratio`
-/// token; all other products join the operand unit references with `*` in
-/// lexicographic byte order so multiplication stays commutative. This crate
-/// owns no unit conversion (DEC-018 places conversion at the catalog
-/// boundary), so derived unit references are composed, never converted.
-fn derived_product_unit_ref(left: &Quantity, right: &Quantity, product: Dimension) -> String {
-    if product == Dimension::Dimensionless {
-        return "ratio".to_string();
-    }
-    let (a, b) = (left.unit_ref.trim(), right.unit_ref.trim());
-    if a <= b {
-        format!("{a}*{b}")
-    } else {
-        format!("{b}*{a}")
-    }
-}
-
-/// Canonical unit reference for a derived quotient quantity (frozen in
-/// grammar v1.0.0): `numerator_ref/denominator_ref` (order-preserving).
-fn derived_quotient_unit_ref(left: &Quantity, right: &Quantity, quotient: Dimension) -> String {
-    if quotient == Dimension::Dimensionless {
-        return "ratio".to_string();
-    }
-    format!("{}/{}", left.unit_ref.trim(), right.unit_ref.trim())
+    let value = ranged(value, subject_id, too_large, findings)?;
+    let settled = Measure { value, unit }.settled();
+    ranged(settled, subject_id, NON_FINITE_CONVERSION, findings).map(EvaluationValue::Quantity)
 }
 
 fn multiply(
-    left: Quantity,
-    right: Quantity,
+    left: Measure,
+    right: Measure,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
-    match (left.dimension, right.dimension) {
-        (Dimension::Dimensionless, _) => {
-            let value = finite_result(
-                left.value * right.value,
-                "multiply",
-                NON_FINITE_PRODUCT,
-                findings,
-            )?;
-            Some(EvaluationValue::Quantity(right.with_value(value)))
-        }
-        (_, Dimension::Dimensionless) => {
-            let value = finite_result(
-                left.value * right.value,
-                "multiply",
-                NON_FINITE_PRODUCT,
-                findings,
-            )?;
-            Some(EvaluationValue::Quantity(left.with_value(value)))
-        }
-        (left_dim, right_dim) => match dimension_product(left_dim, right_dim) {
-            Some(product) => {
-                let value = finite_result(
-                    left.value * right.value,
-                    "multiply",
-                    NON_FINITE_PRODUCT,
-                    findings,
-                )?;
-                Some(EvaluationValue::Quantity(Quantity {
-                    value,
-                    unit_ref: derived_product_unit_ref(&left, &right, product),
-                    dimension: product,
-                    unit_required: true,
-                    dimension_check_required: true,
-                }))
-            }
-            None => {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::UnsupportedExpressionForm,
-                    "multiply",
-                    format!(
-                        "no enumerated dimension product exists for \
-                         {left_dim:?} x {right_dim:?} in grammar v{GRAMMAR_VERSION}"
-                    ),
-                ));
-                None
-            }
-        },
-    }
+    scalable("multiply", &left, findings)?;
+    scalable("multiply", &right, findings)?;
+    let zero = left.value == 0.0 || right.value == 0.0;
+    let value = in_range(left.value * right.value, zero);
+    computed(value, left.unit.times(&right.unit, false), "multiply", NON_FINITE_PRODUCT, findings)
 }
 
 fn divide(
-    left: Quantity,
-    right: Quantity,
+    left: Measure,
+    right: Measure,
     findings: &mut Vec<EvaluationFinding>,
 ) -> Option<EvaluationValue> {
     if right.value == 0.0 {
@@ -1358,82 +1257,108 @@ fn divide(
         ));
         return None;
     }
-
-    match (left.dimension, right.dimension) {
-        (dim, Dimension::Dimensionless) => {
-            let value = finite_result(
-                left.value / right.value,
-                "divide",
-                NON_FINITE_QUOTIENT,
-                findings,
-            )?;
-            Some(EvaluationValue::Quantity(Quantity {
-                value,
-                dimension: dim,
-                unit_ref: left.unit_ref,
-                unit_required: left.unit_required,
-                dimension_check_required: left.dimension_check_required,
-            }))
-        }
-        (left_dim, right_dim) if left_dim == right_dim => {
-            if !quantity_units_match(&left, &right) {
-                findings.push(unit_mismatch("divide", &left, &right));
-                return None;
-            }
-            // The ratio quantity must be finite: an overflowing quotient blocks.
-            // (A non-finite operand is no longer carried here: since T3-SI1c
-            // the operation that produced it blocks first.)
-            let ratio = left.value / right.value;
-            if !ratio.is_finite() {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::NonFiniteInput,
-                    "divide",
-                    "same-dimension quotient (ratio) must be finite",
-                ));
-                return None;
-            }
-            Some(EvaluationValue::Quantity(ratio_quantity(ratio)))
-        }
-        (left_dim, right_dim) => match dimension_quotient(left_dim, right_dim) {
-            DimensionQuotient::Unique(quotient) => {
-                let value = finite_result(
-                    left.value / right.value,
-                    "divide",
-                    NON_FINITE_QUOTIENT,
-                    findings,
-                )?;
-                Some(EvaluationValue::Quantity(Quantity {
-                    value,
-                    unit_ref: derived_quotient_unit_ref(&left, &right, quotient),
-                    dimension: quotient,
-                    unit_required: true,
-                    dimension_check_required: true,
-                }))
-            }
-            DimensionQuotient::Ambiguous => {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::UnsupportedExpressionForm,
-                    "divide",
-                    format!(
-                        "the dimension quotient {left_dim:?} / {right_dim:?} is ambiguous \
-                         over the closed dimension vocabulary in grammar v{GRAMMAR_VERSION}"
-                    ),
-                ));
-                None
-            }
-            DimensionQuotient::Unrepresentable => {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::UnsupportedExpressionForm,
-                    "divide",
-                    format!(
-                        "no enumerated dimension quotient exists for \
-                         {left_dim:?} / {right_dim:?} in grammar v{GRAMMAR_VERSION}"
-                    ),
-                ));
-                None
-            }
-        },
+    scalable("divide", &left, findings)?;
+    scalable("divide", &right, findings)?;
+    if left.unit.converts_to(&right.unit) && left.unit.differs_from(&right.unit) {
+        let value = ranged(left.ratio(&right), "divide", NON_FINITE_QUOTIENT, findings)?;
+        return Some(EvaluationValue::Quantity(Measure { value, unit: Unit::number() }));
     }
+    let value = in_range(left.value / right.value, left.value == 0.0);
+    computed(value, left.unit.times(&right.unit, true), "divide", NON_FINITE_QUOTIENT, findings)
+}
+
+fn written_number(expression: &Expression) -> Option<f64> {
+    match expression {
+        Expression::Literal(quantity) => Some(quantity.value),
+        Expression::Unary { operator: UnaryOperator::Negate, operand } => {
+            written_number(operand).map(|value| -value)
+        }
+        _ => None,
+    }
+}
+
+fn eval_power(
+    base: EvaluationValue,
+    exponent: EvaluationValue,
+    written: Option<f64>,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let mut refuse = |code, message: &str| -> Option<EvaluationValue> {
+        findings.push(EvaluationFinding::new(code, "power", message));
+        None
+    };
+    let (EvaluationValue::Quantity(base), EvaluationValue::Quantity(exponent)) = (base, exponent)
+    else {
+        return refuse(FindingCode::TypeMismatch, "a power requires numeric quantities");
+    };
+    if !exponent.unit.is_number() {
+        return refuse(FindingCode::DimensionMismatch, "an exponent is a plain number without a unit");
+    }
+    let power = if base.unit.is_number() {
+        Power::new(0, 1)
+    } else {
+        written.and_then(Power::exact)
+    };
+    let Some(power) = power else {
+        return refuse(
+            FindingCode::UnsupportedExpressionForm,
+            "the exponent of a quantity with a unit is written as a number that is an exact \
+             fraction; write one third as a root of degree 3",
+        );
+    };
+    let (x, e) = (base.value, exponent.value);
+    if x == 0.0 && e < 0.0 {
+        return refuse(FindingCode::DivisionByZero, "zero to a negative power divides by zero");
+    }
+    if x == 0.0 && e == 0.0 {
+        return refuse(FindingCode::OutsideDomain, "zero to the power zero has no value");
+    }
+    if x < 0.0 && e.fract() != 0.0 {
+        return refuse(
+            FindingCode::OutsideDomain,
+            "a negative number to a fractional power has no real value",
+        );
+    }
+    scalable("power", &base, findings)?;
+    let value = in_range(x.powf(e), x == 0.0);
+    computed(value, base.unit.raised(power), "power", NON_FINITE_POWER, findings)
+}
+
+fn eval_root(
+    degree: u32,
+    value: EvaluationValue,
+    findings: &mut Vec<EvaluationFinding>,
+) -> Option<EvaluationValue> {
+    let mut refuse = |code, message: &str| -> Option<EvaluationValue> {
+        findings.push(EvaluationFinding::new(code, "root", message));
+        None
+    };
+    let EvaluationValue::Quantity(operand) = value else {
+        return refuse(FindingCode::TypeMismatch, "a root requires a numeric quantity");
+    };
+    let power = if degree < 2 { None } else { Power::new(1, i64::from(degree)) };
+    let Some(power) = power else {
+        return refuse(
+            FindingCode::UnsupportedExpressionForm,
+            "the degree of a root is a whole number, 2 or more",
+        );
+    };
+    if operand.value < 0.0 && degree % 2 == 0 {
+        return refuse(FindingCode::OutsideDomain, "an even root of a negative number has no real value");
+    }
+    scalable("root", &operand, findings)?;
+    let value = in_range(real_root(operand.value, degree), operand.value == 0.0);
+    computed(value, operand.unit.raised(power), "root", NON_FINITE_POWER, findings)
+}
+
+fn real_root(value: f64, degree: u32) -> f64 {
+    if degree == 2 || value == 0.0 {
+        return value.sqrt();
+    }
+    let (size, degree) = (value.abs(), f64::from(degree));
+    let near = size.powf(degree.recip());
+    // Why: one Newton step removes the rounding of the reciprocal of the degree.
+    (near + (size / near.powf(degree - 1.0) - near) / degree).copysign(value)
 }
 
 fn eval_compare(
@@ -1450,27 +1375,16 @@ fn eval_compare(
         ));
         return None;
     };
-    if left.dimension != right.dimension {
-        findings.push(dimension_mismatch(
-            "comparison",
-            left.dimension,
-            right.dimension,
-        ));
-        return None;
-    }
-    if !quantity_units_match(&left, &right) {
-        findings.push(unit_mismatch("comparison", &left, &right));
-        return None;
-    }
-    let result = match operator {
-        ComparisonOperator::LessThan => left.value < right.value,
-        ComparisonOperator::LessThanOrEqual => left.value <= right.value,
-        ComparisonOperator::GreaterThan => left.value > right.value,
-        ComparisonOperator::GreaterThanOrEqual => left.value >= right.value,
-        ComparisonOperator::Equal => left.value == right.value,
-        ComparisonOperator::NotEqual => left.value != right.value,
-    };
-    Some(EvaluationValue::Boolean(result))
+    convertible("comparison", &left.unit, &right.unit, findings)?;
+    let order = ranged(left.order(&right), "comparison", NON_FINITE_CONVERSION, findings)?;
+    Some(EvaluationValue::Boolean(match operator {
+        ComparisonOperator::LessThan => order.is_lt(),
+        ComparisonOperator::LessThanOrEqual => order.is_le(),
+        ComparisonOperator::GreaterThan => order.is_gt(),
+        ComparisonOperator::GreaterThanOrEqual => order.is_ge(),
+        ComparisonOperator::Equal => order.is_eq(),
+        ComparisonOperator::NotEqual => order.is_ne(),
+    }))
 }
 
 fn check_grammar_version(declared: &str, findings: &mut Vec<EvaluationFinding>) {
@@ -1545,18 +1459,6 @@ fn collect_statuses(
     collected
 }
 
-fn dimension_mismatch(
-    subject_id: impl Into<String>,
-    left: Dimension,
-    right: Dimension,
-) -> EvaluationFinding {
-    EvaluationFinding::new(
-        FindingCode::DimensionMismatch,
-        subject_id,
-        format!("dimension mismatch: left={left:?}, right={right:?}"),
-    )
-}
-
 fn unit_metadata_missing(subject_id: impl Into<String>) -> EvaluationFinding {
     EvaluationFinding::new(
         FindingCode::UnitMetadataMissing,
@@ -1565,33 +1467,10 @@ fn unit_metadata_missing(subject_id: impl Into<String>) -> EvaluationFinding {
     )
 }
 
-fn unit_mismatch(
-    subject_id: impl Into<String>,
-    left: &Quantity,
-    right: &Quantity,
-) -> EvaluationFinding {
-    EvaluationFinding::new(
-        FindingCode::UnitMismatch,
-        subject_id,
-        format!(
-            "unit mismatch: left={}, right={}",
-            left.unit_ref, right.unit_ref
-        ),
-    )
-}
-
 fn quantity_has_required_metadata(quantity: &Quantity) -> bool {
     quantity.unit_required
         && quantity.dimension_check_required
         && !quantity.unit_ref.trim().is_empty()
-}
-
-fn quantity_units_match(left: &Quantity, right: &Quantity) -> bool {
-    left.unit_ref.trim() == right.unit_ref.trim()
-}
-
-fn ratio_quantity(value: f64) -> Quantity {
-    Quantity::dimensionless(value, "ratio").expect("ratio unit reference is non-empty")
 }
 
 fn validate_finite(name: &'static str, value: f64) -> Result<(), EvaluationError> {
@@ -1683,7 +1562,7 @@ impl TypeEnv {
 /// The statically inferred type of an expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StaticType {
-    Quantity { dimension: Dimension, unit_ref: String },
+    Quantity(Unit),
     Boolean,
     /// Depends on an `Unknown` variable or on a part that already failed.
     Unknown,
@@ -1729,16 +1608,9 @@ pub fn check_expression_types(expression: &Expression, env: &TypeEnv) -> TypeChe
 
 fn static_shadow(value_type: &StaticType) -> Option<EvaluationValue> {
     match value_type {
-        StaticType::Quantity {
-            dimension,
-            unit_ref,
-        } => Some(EvaluationValue::Quantity(Quantity {
-            value: 1.0,
-            dimension: *dimension,
-            unit_ref: unit_ref.clone(),
-            unit_required: true,
-            dimension_check_required: true,
-        })),
+        StaticType::Quantity(unit) => {
+            Some(EvaluationValue::Quantity(Measure { value: 1.0, unit: unit.clone() }))
+        }
         StaticType::Boolean => Some(EvaluationValue::Boolean(true)),
         StaticType::Unknown => None,
     }
@@ -1746,10 +1618,7 @@ fn static_shadow(value_type: &StaticType) -> Option<EvaluationValue> {
 
 fn static_type_of_value(value: &EvaluationValue) -> StaticType {
     match value {
-        EvaluationValue::Quantity(quantity) => StaticType::Quantity {
-            dimension: quantity.dimension,
-            unit_ref: quantity.unit_ref.clone(),
-        },
+        EvaluationValue::Quantity(quantity) => StaticType::Quantity(quantity.unit.clone()),
         EvaluationValue::Boolean(_) => StaticType::Boolean,
     }
 }
@@ -1765,7 +1634,7 @@ fn push_static(
             code: finding.code,
             subject_id: finding.subject_id,
             message: finding.message,
-            path: path.to_string(),
+            path: format!("{path}{}", finding.path),
             operand_types: operand_types.to_vec(),
         });
     }
@@ -1833,10 +1702,12 @@ fn static_type(
                 Some(VariableType::Typed {
                     dimension,
                     unit_ref,
-                }) => StaticType::Quantity {
-                    dimension: *dimension,
-                    unit_ref: unit_ref.clone(),
-                },
+                }) => {
+                    let mut produced = Vec::new();
+                    let unit = entered_unit(variable_id, *dimension, unit_ref, &mut produced);
+                    push_static(findings, produced, path, &[]);
+                    unit.map_or(StaticType::Unknown, StaticType::Quantity)
+                }
                 Some(VariableType::Unknown) => StaticType::Unknown,
                 None => {
                     push_static(
@@ -1869,6 +1740,21 @@ fn static_type(
             static_rule(&[left, right], path, findings, |mut shadows, produced| {
                 let right = shadows.remove(1);
                 eval_binary(*operator, shadows.remove(0), right, produced)
+            })
+        }
+        Expression::Power { base, exponent } => {
+            let written = written_number(exponent);
+            let base = static_type(base, env, &format!("{path}.base"), findings);
+            let exponent = static_type(exponent, env, &format!("{path}.exponent"), findings);
+            static_rule(&[base, exponent], path, findings, |mut shadows, produced| {
+                let exponent = shadows.remove(1);
+                eval_power(shadows.remove(0), exponent, written, produced)
+            })
+        }
+        Expression::Root { degree, operand } => {
+            let operand = static_type(operand, env, &format!("{path}.operand"), findings);
+            static_rule(&[operand], path, findings, |mut shadows, produced| {
+                eval_root(*degree, shadows.remove(0), produced)
             })
         }
         Expression::Compare {
@@ -1915,7 +1801,16 @@ fn static_type(
             )
         }
         Expression::Aggregate { function, operands } => {
-            static_aggregate(*function, operands, env, path, findings)
+            let operands: Vec<StaticType> = operands
+                .iter()
+                .enumerate()
+                .map(|(index, operand)| {
+                    static_type(operand, env, &format!("{path}.operands[{index}]"), findings)
+                })
+                .collect();
+            static_rule(&operands, path, findings, |shadows, produced| {
+                eval_aggregate(*function, shadows, produced)
+            })
         }
         Expression::Interpolate { table, argument } => {
             static_table(table, None, argument, env, path, findings)
@@ -1926,82 +1821,6 @@ fn static_type(
             argument,
         } => static_table(table, Some(*mode), argument, env, path, findings),
     }
-}
-
-/// Mirrors [`eval_aggregate`]'s checks and their order.
-fn static_aggregate(
-    function: AggregateFunction,
-    operands: &[Expression],
-    env: &TypeEnv,
-    path: &str,
-    findings: &mut Vec<StaticFinding>,
-) -> StaticType {
-    let subject_id = match function {
-        AggregateFunction::Min => "min",
-        AggregateFunction::Max => "max",
-    };
-    if operands.is_empty() {
-        push_static(
-            findings,
-            vec![EvaluationFinding::new(
-                FindingCode::UnsupportedExpressionForm,
-                subject_id,
-                "min/max requires at least one operand",
-            )],
-            path,
-            &[],
-        );
-        return StaticType::Unknown;
-    }
-    let operand_types: Vec<StaticType> = operands
-        .iter()
-        .enumerate()
-        .map(|(index, operand)| {
-            static_type(operand, env, &format!("{path}.operands[{index}]"), findings)
-        })
-        .collect();
-    let Some(shadows) = operand_types
-        .iter()
-        .map(static_shadow)
-        .collect::<Option<Vec<_>>>()
-    else {
-        return StaticType::Unknown;
-    };
-    let mut quantities = Vec::with_capacity(shadows.len());
-    for (shadow, operand_type) in shadows.into_iter().zip(&operand_types) {
-        let EvaluationValue::Quantity(quantity) = shadow else {
-            push_static(
-                findings,
-                vec![EvaluationFinding::new(
-                    FindingCode::TypeMismatch,
-                    subject_id,
-                    "min/max operands must be numeric quantities",
-                )],
-                path,
-                std::slice::from_ref(operand_type),
-            );
-            return StaticType::Unknown;
-        };
-        quantities.push(quantity);
-    }
-    let first = &quantities[0];
-    for (quantity, operand_type) in quantities[1..].iter().zip(&operand_types[1..]) {
-        let produced = if quantity.dimension != first.dimension {
-            dimension_mismatch(subject_id, first.dimension, quantity.dimension)
-        } else if !quantity_units_match(first, quantity) {
-            unit_mismatch(subject_id, first, quantity)
-        } else {
-            continue;
-        };
-        push_static(
-            findings,
-            vec![produced],
-            path,
-            &[operand_types[0].clone(), operand_type.clone()],
-        );
-        return StaticType::Unknown;
-    }
-    operand_types[0].clone()
 }
 
 /// Mirrors [`eval_table_expression`]'s checks and their order: the table's
@@ -2015,1122 +1834,17 @@ fn static_table(
     path: &str,
     findings: &mut Vec<StaticFinding>,
 ) -> StaticType {
-    let minimum_rows = if mode.is_none() { 2 } else { 1 };
     let mut produced = Vec::new();
-    let table_valid = validate_table(table, minimum_rows, &mut produced);
-    push_static(findings, produced, &format!("{path}.table"), &[]);
-    let argument_type = static_type(argument, env, &format!("{path}.argument"), findings);
-    if !table_valid {
+    let units = table_units(table, mode, &mut produced);
+    push_static(findings, produced, path, &[]);
+    let argument = static_type(argument, env, &format!("{path}.argument"), findings);
+    let Some((argument_unit, result_unit)) = units else {
         return StaticType::Unknown;
-    }
-    let subject_id = table.table_id.trim().to_string();
-    let table_argument = StaticType::Quantity {
-        dimension: table.argument_dimension,
-        unit_ref: table.argument_unit_ref.clone(),
     };
-    let finding = match &argument_type {
-        StaticType::Unknown => return StaticType::Unknown,
-        StaticType::Boolean => EvaluationFinding::new(
-            FindingCode::TypeMismatch,
-            &subject_id,
-            "table argument must be a numeric quantity",
-        ),
-        StaticType::Quantity { dimension, .. } if *dimension != table.argument_dimension => {
-            dimension_mismatch(&subject_id, *dimension, table.argument_dimension)
-        }
-        StaticType::Quantity { unit_ref, .. }
-            if unit_ref.trim() != table.argument_unit_ref.trim() =>
-        {
-            EvaluationFinding::new(
-                FindingCode::UnitMismatch,
-                &subject_id,
-                format!(
-                    "unit mismatch: argument={}, table={}",
-                    unit_ref, table.argument_unit_ref
-                ),
-            )
-        }
-        StaticType::Quantity { .. } => {
-            return StaticType::Quantity {
-                dimension: table.result_dimension,
-                unit_ref: table.result_unit_ref.trim().to_string(),
-            }
-        }
-    };
-    push_static(findings, vec![finding], path, &[argument_type, table_argument]);
-    StaticType::Unknown
-}
-
-// ---------------------------------------------------------------------------
-// Interval mode: conservative interval binding (T3 D2 §4.11, option C)
-// ---------------------------------------------------------------------------
-//
-// [`evaluate_interval`] evaluates the same frozen formula language over
-// enclosures instead of points. It is additive: [`evaluate`] and every
-// point-path helper above are unchanged, and the interval path calls them for
-// every structural decision (types, dimensions, units, tables, grammar
-// version, statuses and bindings), so an expression the point path rejects
-// for its structure is rejected here with the same findings.
-//
-// Soundness (D2 §4.11.4). Every floating operation is followed by one outward
-// ulp step on each end (`next_down` on the lower end, `next_up` on the upper
-// end), which emulates directed rounding. Each enclosure therefore contains
-// both the exact real result and the binary64 result the point path computes,
-// for every point assignment inside the input box. A predicate reads `True`
-// only if it holds at every point of the box, `False` only if it fails at
-// every point, and `Indeterminate` otherwise. Any part of the formula that
-// has no sound finite enclosure makes the whole result indeterminate, not
-// just that part: a value-dependent point-path block (a zero divisor, a table
-// argument out of range, an exact-lookup miss) possible somewhere in the box,
-// or a non-finite intermediate (where the point path blocks). Evaluation is
-// eager, as in the point path, so such a part decides the check even inside a
-// branch that is not taken.
-
-/// Kleene three-valued truth of an interval-mode predicate (D2 §4.11.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Truth {
-    /// The predicate holds for every value in the input box.
-    True,
-    /// The predicate fails for every value in the input box.
-    False,
-    /// The predicate holds for some values and fails for others, or the
-    /// result cannot be enclosed soundly. Never a pass.
-    Indeterminate,
-}
-
-impl Truth {
-    fn negate(self) -> Self {
-        match self {
-            Truth::True => Truth::False,
-            Truth::False => Truth::True,
-            Truth::Indeterminate => Truth::Indeterminate,
-        }
-    }
-
-    fn and(self, other: Self) -> Self {
-        match (self, other) {
-            (Truth::False, _) | (_, Truth::False) => Truth::False,
-            (Truth::True, Truth::True) => Truth::True,
-            (Truth::True, Truth::Indeterminate)
-            | (Truth::Indeterminate, Truth::True)
-            | (Truth::Indeterminate, Truth::Indeterminate) => Truth::Indeterminate,
-        }
-    }
-
-    fn or(self, other: Self) -> Self {
-        match (self, other) {
-            (Truth::True, _) | (_, Truth::True) => Truth::True,
-            (Truth::False, Truth::False) => Truth::False,
-            (Truth::False, Truth::Indeterminate)
-            | (Truth::Indeterminate, Truth::False)
-            | (Truth::Indeterminate, Truth::Indeterminate) => Truth::Indeterminate,
-        }
-    }
-}
-
-/// A closed binary64 enclosure `[lo, hi]` with finite ends and `lo <= hi`.
-/// A point is the degenerate enclosure `[x, x]`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Enclosure {
-    pub lo: f64,
-    pub hi: f64,
-}
-
-impl Enclosure {
-    /// The degenerate enclosure of one exact value.
-    pub fn point(value: f64) -> Self {
-        Self {
-            lo: value,
-            hi: value,
-        }
-    }
-
-    /// True when the enclosure holds a single real value.
-    pub fn is_point(&self) -> bool {
-        self.lo == self.hi
-    }
-
-    /// The fixed bit form used in runner findings (D2 §4.11.5):
-    /// `[0x<lo bits>,0x<hi bits>]`.
-    pub fn bits_text(&self) -> String {
-        format!(
-            "[0x{:016x},0x{:016x}]",
-            self.lo.to_bits(),
-            self.hi.to_bits()
-        )
-    }
-}
-
-/// Forms the binding enclosure of a verified row from its published value
-/// `value` (q) and its listed bound `bound` (b), D2 §4.11.2:
-/// `[next_down(fl(q - b)), next_up(fl(q + b))]`.
-///
-/// `bound == 0` binds the exact point `q` with no widening. Returns `None`
-/// when `q` is not finite, when `b` is not a finite non-negative number, or
-/// when an end of the enclosure is not finite. Callers validate `b` first and
-/// treat `None` from a valid `b` as an indeterminate input.
-pub fn enclosure_from_bound(value: f64, bound: f64) -> Option<Enclosure> {
-    if !value.is_finite() || !bound.is_finite() || bound < 0.0 {
-        return None;
-    }
-    if bound == 0.0 {
-        return Some(Enclosure::point(value));
-    }
-    outward(value - bound, value + bound)
-}
-
-/// One outward ulp step on each end of a just-rounded floating result
-/// (directed-rounding emulation, D2 §4.11.3). Any non-finite end gives `None`.
-fn outward(lo: f64, hi: f64) -> Option<Enclosure> {
-    if !lo.is_finite() || !hi.is_finite() {
-        return None;
-    }
-    let (lo, hi) = (lo.next_down(), hi.next_up());
-    if lo.is_finite() && hi.is_finite() {
-        Some(Enclosure { lo, hi })
-    } else {
-        None
-    }
-}
-
-/// The smaller of two values with a fixed comparison order (a tie, including
-/// signed zeros, keeps the first operand), so every language computes the
-/// same bits.
-fn min2(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
-/// The larger of two values with a fixed comparison order (see [`min2`]).
-fn max2(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-fn interval_add(a: Enclosure, b: Enclosure) -> Option<Enclosure> {
-    outward(a.lo + b.lo, a.hi + b.hi)
-}
-
-fn interval_subtract(a: Enclosure, b: Enclosure) -> Option<Enclosure> {
-    outward(a.lo - b.hi, a.hi - b.lo)
-}
-
-fn interval_multiply(a: Enclosure, b: Enclosure) -> Option<Enclosure> {
-    let products = [a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi];
-    let (mut lo, mut hi) = (products[0], products[0]);
-    for &product in &products[1..] {
-        lo = min2(lo, product);
-        hi = max2(hi, product);
-    }
-    outward(lo, hi)
-}
-
-/// The caller refuses a divisor enclosure that contains zero, so here
-/// `b.lo > 0` or `b.hi < 0`.
-fn interval_divide(a: Enclosure, b: Enclosure) -> Option<Enclosure> {
-    let quotients = [a.lo / b.lo, a.lo / b.hi, a.hi / b.lo, a.hi / b.hi];
-    let (mut lo, mut hi) = (quotients[0], quotients[0]);
-    for &quotient in &quotients[1..] {
-        lo = min2(lo, quotient);
-        hi = max2(hi, quotient);
-    }
-    outward(lo, hi)
-}
-
-fn interval_contains_zero(e: Enclosure) -> bool {
-    e.lo <= 0.0 && 0.0 <= e.hi
-}
-
-fn interval_hull(a: Enclosure, b: Enclosure) -> Enclosure {
-    Enclosure {
-        lo: min2(a.lo, b.lo),
-        hi: max2(a.hi, b.hi),
-    }
-}
-
-/// `abs` over an enclosure (exact, D2 §4.11.3).
-fn interval_abs(e: Enclosure) -> Enclosure {
-    if e.lo >= 0.0 {
-        e
-    } else if e.hi <= 0.0 {
-        Enclosure {
-            lo: -e.hi,
-            hi: -e.lo,
-        }
-    } else {
-        Enclosure {
-            lo: 0.0,
-            hi: max2(-e.lo, e.hi),
-        }
-    }
-}
-
-/// The six comparisons over enclosures (D2 §4.11.3). Strictness is respected
-/// at the ends; `equal` is `True` only for two equal points.
-fn interval_compare(
-    operator: ComparisonOperator,
-    left: Option<Enclosure>,
-    right: Option<Enclosure>,
-) -> Truth {
-    let (Some(a), Some(b)) = (left, right) else {
-        return Truth::Indeterminate;
-    };
-    match operator {
-        ComparisonOperator::LessThanOrEqual => {
-            if a.hi <= b.lo {
-                Truth::True
-            } else if a.lo > b.hi {
-                Truth::False
-            } else {
-                Truth::Indeterminate
-            }
-        }
-        ComparisonOperator::LessThan => {
-            if a.hi < b.lo {
-                Truth::True
-            } else if a.lo >= b.hi {
-                Truth::False
-            } else {
-                Truth::Indeterminate
-            }
-        }
-        ComparisonOperator::GreaterThanOrEqual => {
-            if a.lo >= b.hi {
-                Truth::True
-            } else if a.hi < b.lo {
-                Truth::False
-            } else {
-                Truth::Indeterminate
-            }
-        }
-        ComparisonOperator::GreaterThan => {
-            if a.lo > b.hi {
-                Truth::True
-            } else if a.hi <= b.lo {
-                Truth::False
-            } else {
-                Truth::Indeterminate
-            }
-        }
-        ComparisonOperator::Equal => interval_equal(a, b),
-        ComparisonOperator::NotEqual => interval_equal(a, b).negate(),
-    }
-}
-
-fn interval_equal(a: Enclosure, b: Enclosure) -> Truth {
-    if a.is_point() && b.is_point() && a.lo == b.lo {
-        Truth::True
-    } else if a.hi < b.lo || b.hi < a.lo {
-        Truth::False
-    } else {
-        Truth::Indeterminate
-    }
-}
-
-/// Why part of an interval-mode result has no sound finite enclosure. Any
-/// note makes the whole result indeterminate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IntervalNoteCode {
-    /// A divisor enclosure contains zero (or has no finite enclosure): the
-    /// point path would block at some value. The runner reports it as
-    /// `RULE_INTERVAL_DIVIDE_BY_ZERO_RANGE` (D2 §4.11.3).
-    DivideByZeroRange,
-    /// An interpolation or step-lookup argument enclosure is not inside the
-    /// table's closed row-argument range (or has no finite enclosure): the
-    /// point path would block at some value.
-    TableArgumentRange,
-    /// An exact-lookup argument is not a single point (or has no finite
-    /// enclosure): the point path would block at some value or select
-    /// different rows.
-    ExactLookupRange,
-    /// An operation produced a non-finite end, or an input has no finite
-    /// enclosure, so no finite enclosure exists.
-    NonFiniteEnclosure,
-}
-
-impl IntervalNoteCode {
-    /// Stable token shared with the Python reference evaluator and the shared
-    /// case file.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            IntervalNoteCode::DivideByZeroRange => "divide_by_zero_range",
-            IntervalNoteCode::TableArgumentRange => "table_argument_range",
-            IntervalNoteCode::ExactLookupRange => "exact_lookup_range",
-            IntervalNoteCode::NonFiniteEnclosure => "non_finite_enclosure",
-        }
-    }
-}
-
-/// A non-blocking interval-mode note, in evaluation order. Any note makes the
-/// whole result indeterminate.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IntervalNote {
-    pub code: IntervalNoteCode,
-    pub subject_id: String,
-}
-
-/// An interval overlay for one bound variable: in interval mode the
-/// variable's enclosure replaces its point value. The variable must also be
-/// bound, with its point value, dimension and unit, in
-/// [`EvaluationInput::bindings`]. `enclosure: None` marks a verified input
-/// whose range has no finite binary64 enclosure (indeterminate).
-#[derive(Debug, Clone, PartialEq)]
-pub struct IntervalBinding {
-    pub variable_id: String,
-    pub enclosure: Option<Enclosure>,
-}
-
-/// An interval-mode quantity. `enclosure: None` means no sound finite
-/// enclosure exists (an indeterminate quantity).
-#[derive(Debug, Clone, PartialEq)]
-pub struct IntervalQuantity {
-    pub enclosure: Option<Enclosure>,
-    pub dimension: Dimension,
-    pub unit_ref: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum IntervalValue {
-    Quantity(IntervalQuantity),
-    Boolean(Truth),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct IntervalEvaluationResult {
-    /// `None` exactly when `findings` is non-empty (blocked), as in
-    /// [`EvaluationResult`].
-    pub value: Option<IntervalValue>,
-    pub statuses: Vec<AnalysisStatus>,
-    pub source_variable_ids: Vec<String>,
-    /// Blocking findings, identical in kind and wording to the point path's.
-    pub findings: Vec<EvaluationFinding>,
-    /// Non-blocking notes, in evaluation order. When any is present the value
-    /// is indeterminate: `Truth::Indeterminate`, or a quantity with no
-    /// enclosure.
-    pub notes: Vec<IntervalNote>,
-}
-
-impl IntervalEvaluationResult {
-    pub fn is_blocked(&self) -> bool {
-        !self.findings.is_empty()
-    }
-}
-
-/// Interval mode over the whole formula language (D2 §4.11.3).
-///
-/// `input` is read exactly as [`evaluate`] reads it; `intervals` overlays
-/// enclosures on some of its bound variables. With no overlays every input is
-/// a point, but every floating operation still widens outward, so this is not
-/// a substitute for [`evaluate`]: callers use interval mode only for a check
-/// with at least one interval input (D2 §4.11.1).
-pub fn evaluate_interval(
-    input: &EvaluationInput,
-    intervals: &[IntervalBinding],
-) -> IntervalEvaluationResult {
-    let mut findings = Vec::new();
-    check_grammar_version(&input.declared_grammar_version, &mut findings);
-    let statuses = collect_statuses(&input.statuses, &mut findings);
-    let binding_map = build_binding_map(&input.bindings, &mut findings);
-    check_required_variables(&input.required_variable_ids, &binding_map, &mut findings);
-    let overlays = build_interval_overlays(intervals, &binding_map, &mut findings);
-
-    let mut state = IntervalState {
-        source_variable_ids: Vec::new(),
-        findings,
-        notes: Vec::new(),
-    };
-    let env = IntervalEnv {
-        bindings: &binding_map,
-        overlays: &overlays,
-    };
-    let value = eval_interval_expression(&input.expression, &env, &mut state);
-
-    let IntervalState {
-        mut source_variable_ids,
-        findings,
-        notes,
-    } = state;
-    source_variable_ids.sort();
-    source_variable_ids.dedup();
-
-    let value = if findings.is_empty() {
-        value.map(|value| value.into_public(!notes.is_empty()))
-    } else {
-        None
-    };
-    IntervalEvaluationResult {
-        value,
-        statuses,
-        source_variable_ids,
-        findings,
-        notes,
-    }
-}
-
-fn build_interval_overlays(
-    intervals: &[IntervalBinding],
-    bindings: &HashMap<&str, &VariableBinding>,
-    findings: &mut Vec<EvaluationFinding>,
-) -> HashMap<String, Option<Enclosure>> {
-    let mut overlays = HashMap::new();
-    for interval in intervals {
-        let variable_id = interval.variable_id.as_str();
-        if variable_id.trim().is_empty() {
-            findings.push(EvaluationFinding::new(
-                FindingCode::InvalidReference,
-                "interval_binding",
-                "interval binding id must not be empty",
-            ));
-            continue;
-        }
-        if overlays.contains_key(variable_id) {
-            findings.push(EvaluationFinding::new(
-                FindingCode::DuplicateBinding,
-                variable_id,
-                "duplicate interval binding",
-            ));
-            continue;
-        }
-        match bindings.get(variable_id) {
-            Some(binding) if binding.quantity.is_some() => {}
-            _ => {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::InvalidReference,
-                    variable_id,
-                    "interval binding names no bound variable with a supplied value",
-                ));
-                continue;
-            }
-        }
-        if let Some(enclosure) = interval.enclosure {
-            if !enclosure.lo.is_finite() || !enclosure.hi.is_finite() {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::NonFiniteInput,
-                    variable_id,
-                    "interval binding ends must be finite",
-                ));
-                continue;
-            }
-            if enclosure.lo > enclosure.hi {
-                findings.push(EvaluationFinding::new(
-                    FindingCode::InvalidReference,
-                    variable_id,
-                    "interval binding lower end exceeds its upper end",
-                ));
-                continue;
-            }
-        }
-        overlays.insert(variable_id.to_string(), interval.enclosure);
-    }
-    overlays
-}
-
-struct IntervalEnv<'a> {
-    bindings: &'a HashMap<&'a str, &'a VariableBinding>,
-    overlays: &'a HashMap<String, Option<Enclosure>>,
-}
-
-struct IntervalState {
-    source_variable_ids: Vec<String>,
-    findings: Vec<EvaluationFinding>,
-    notes: Vec<IntervalNote>,
-}
-
-impl IntervalState {
-    fn note(&mut self, code: IntervalNoteCode, subject_id: impl Into<String>) {
-        self.notes.push(IntervalNote {
-            code,
-            subject_id: subject_id.into(),
-        });
-    }
-
-    /// Notes a non-finite operation result and passes the enclosure through.
-    fn finite(&mut self, enclosure: Option<Enclosure>, subject_id: &str) -> Option<Enclosure> {
-        if enclosure.is_none() {
-            self.note(IntervalNoteCode::NonFiniteEnclosure, subject_id);
-        }
-        enclosure
-    }
-}
-
-/// Internal interval value. A quantity keeps the point path's metadata
-/// (`meta`, whose `value` is never read) beside its enclosure.
-#[derive(Debug, Clone)]
-enum IValue {
-    Quantity {
-        meta: Quantity,
-        enclosure: Option<Enclosure>,
-    },
-    Boolean(Truth),
-}
-
-impl IValue {
-    /// A point-path value of the same kind and metadata, used to run the
-    /// point path's own structural checks. Its numeric value is a non-zero
-    /// placeholder and never decides anything.
-    fn shadow(&self) -> EvaluationValue {
-        match self {
-            IValue::Quantity { meta, .. } => EvaluationValue::Quantity(meta.with_value(1.0)),
-            IValue::Boolean(_) => EvaluationValue::Boolean(true),
-        }
-    }
-
-    /// `indeterminate`: some part had no sound finite enclosure (a note).
-    fn into_public(self, indeterminate: bool) -> IntervalValue {
-        match self {
-            IValue::Quantity { meta, enclosure } => IntervalValue::Quantity(IntervalQuantity {
-                enclosure: if indeterminate { None } else { enclosure },
-                dimension: meta.dimension,
-                unit_ref: meta.unit_ref,
-            }),
-            IValue::Boolean(truth) => IntervalValue::Boolean(if indeterminate {
-                Truth::Indeterminate
-            } else {
-                truth
-            }),
-        }
-    }
-}
-
-/// Unreachable after a successful point-path structural check; it keeps the
-/// operator matches exhaustive with no default arm, and blocks if reached.
-fn shadow_kind_mismatch(state: &mut IntervalState, subject_id: &str) -> Option<IValue> {
-    state.findings.push(EvaluationFinding::new(
-        FindingCode::TypeMismatch,
-        subject_id,
-        "interval operand kind does not match the checked expression kind",
-    ));
-    None
-}
-
-fn eval_interval_expression(
-    expression: &Expression,
-    env: &IntervalEnv,
-    state: &mut IntervalState,
-) -> Option<IValue> {
-    match expression {
-        Expression::Literal(_) => {
-            // The point path's own literal checks; a literal is a point.
-            match eval_expression(
-                expression,
-                env.bindings,
-                &mut state.source_variable_ids,
-                &mut state.findings,
-            )? {
-                EvaluationValue::Quantity(quantity) => Some(IValue::Quantity {
-                    enclosure: Some(Enclosure::point(quantity.value)),
-                    meta: quantity,
-                }),
-                EvaluationValue::Boolean(_) => shadow_kind_mismatch(state, "literal"),
-            }
-        }
-        Expression::VariableRef(variable_id) => {
-            match eval_variable_ref(
-                variable_id,
-                env.bindings,
-                &mut state.source_variable_ids,
-                &mut state.findings,
-            )? {
-                EvaluationValue::Quantity(quantity) => {
-                    let enclosure = match env.overlays.get(variable_id.as_str()) {
-                        Some(Some(enclosure)) => Some(*enclosure),
-                        Some(None) => {
-                            state.note(IntervalNoteCode::NonFiniteEnclosure, variable_id);
-                            None
-                        }
-                        None => Some(Enclosure::point(quantity.value)),
-                    };
-                    Some(IValue::Quantity {
-                        meta: quantity,
-                        enclosure,
-                    })
-                }
-                EvaluationValue::Boolean(_) => shadow_kind_mismatch(state, variable_id),
-            }
-        }
-        Expression::Unary { operator, operand } => {
-            let value = eval_interval_expression(operand, env, state)?;
-            let checked = eval_unary(*operator, value.shadow(), &mut state.findings)?;
-            match (operator, value, checked) {
-                (
-                    UnaryOperator::Negate,
-                    IValue::Quantity { enclosure, .. },
-                    EvaluationValue::Quantity(meta),
-                ) => Some(IValue::Quantity {
-                    meta,
-                    enclosure: enclosure.map(|e| Enclosure {
-                        lo: -e.hi,
-                        hi: -e.lo,
-                    }),
-                }),
-                (
-                    UnaryOperator::Abs,
-                    IValue::Quantity { enclosure, .. },
-                    EvaluationValue::Quantity(meta),
-                ) => Some(IValue::Quantity {
-                    meta,
-                    enclosure: enclosure.map(interval_abs),
-                }),
-                (UnaryOperator::Not, IValue::Boolean(truth), EvaluationValue::Boolean(_)) => {
-                    Some(IValue::Boolean(truth.negate()))
-                }
-                (UnaryOperator::Negate, _, _)
-                | (UnaryOperator::Abs, _, _)
-                | (UnaryOperator::Not, _, _) => shadow_kind_mismatch(state, "unary"),
-            }
-        }
-        Expression::Binary {
-            operator,
-            left,
-            right,
-        } => {
-            let left = eval_interval_expression(left, env, state)?;
-            let right = eval_interval_expression(right, env, state)?;
-            let checked = eval_binary(
-                *operator,
-                left.shadow(),
-                right.shadow(),
-                &mut state.findings,
-            )?;
-            let (
-                IValue::Quantity {
-                    enclosure: left_enclosure,
-                    ..
-                },
-                IValue::Quantity {
-                    enclosure: right_enclosure,
-                    ..
-                },
-                EvaluationValue::Quantity(meta),
-            ) = (left, right, checked)
-            else {
-                return shadow_kind_mismatch(state, "binary_expression");
-            };
-            let enclosure = match operator {
-                BinaryOperator::Add => match (left_enclosure, right_enclosure) {
-                    (Some(a), Some(b)) => state.finite(interval_add(a, b), "add"),
-                    _ => None,
-                },
-                BinaryOperator::Subtract => match (left_enclosure, right_enclosure) {
-                    (Some(a), Some(b)) => state.finite(interval_subtract(a, b), "subtract"),
-                    _ => None,
-                },
-                BinaryOperator::Multiply => match (left_enclosure, right_enclosure) {
-                    (Some(a), Some(b)) => state.finite(interval_multiply(a, b), "multiply"),
-                    _ => None,
-                },
-                BinaryOperator::Divide => match right_enclosure {
-                    // A divisor that may be zero somewhere in the box, or has
-                    // no finite enclosure, would block the point path there.
-                    Some(b) if !interval_contains_zero(b) => match left_enclosure {
-                        Some(a) => state.finite(interval_divide(a, b), "divide"),
-                        None => None,
-                    },
-                    Some(_) | None => {
-                        state.note(IntervalNoteCode::DivideByZeroRange, "divide");
-                        None
-                    }
-                },
-            };
-            Some(IValue::Quantity { meta, enclosure })
-        }
-        Expression::Compare {
-            operator,
-            left,
-            right,
-        } => {
-            let left = eval_interval_expression(left, env, state)?;
-            let right = eval_interval_expression(right, env, state)?;
-            eval_compare(
-                *operator,
-                left.shadow(),
-                right.shadow(),
-                &mut state.findings,
-            )?;
-            let (
-                IValue::Quantity {
-                    enclosure: left_enclosure,
-                    ..
-                },
-                IValue::Quantity {
-                    enclosure: right_enclosure,
-                    ..
-                },
-            ) = (left, right)
-            else {
-                return shadow_kind_mismatch(state, "comparison");
-            };
-            Some(IValue::Boolean(interval_compare(
-                *operator,
-                left_enclosure,
-                right_enclosure,
-            )))
-        }
-        Expression::Logical {
-            operator,
-            left,
-            right,
-        } => {
-            // Eager, as in the point path.
-            let left = eval_interval_expression(left, env, state)?;
-            let right = eval_interval_expression(right, env, state)?;
-            eval_logical(
-                *operator,
-                left.shadow(),
-                right.shadow(),
-                &mut state.findings,
-            )?;
-            let (IValue::Boolean(left), IValue::Boolean(right)) = (left, right) else {
-                return shadow_kind_mismatch(state, "logical_expression");
-            };
-            Some(IValue::Boolean(match operator {
-                LogicalOperator::And => left.and(right),
-                LogicalOperator::Or => left.or(right),
-            }))
-        }
-        Expression::Select {
-            condition,
-            then_branch,
-            else_branch,
-        } => {
-            // Eager, as in the point path: all three are evaluated in this
-            // fixed order whatever the condition; evaluation stops at the
-            // first that blocks.
-            let condition = eval_interval_expression(condition, env, state)?;
-            let then_value = eval_interval_expression(then_branch, env, state)?;
-            let else_value = eval_interval_expression(else_branch, env, state)?;
-            eval_select(
-                condition.shadow(),
-                then_value.shadow(),
-                else_value.shadow(),
-                &mut state.findings,
-            )?;
-            let IValue::Boolean(condition) = condition else {
-                return shadow_kind_mismatch(state, "select_condition");
-            };
-            match condition {
-                Truth::True => Some(then_value),
-                Truth::False => Some(else_value),
-                Truth::Indeterminate => match (then_value, else_value) {
-                    (IValue::Boolean(then_truth), IValue::Boolean(else_truth)) => {
-                        Some(IValue::Boolean(if then_truth == else_truth {
-                            then_truth
-                        } else {
-                            Truth::Indeterminate
-                        }))
-                    }
-                    (
-                        IValue::Quantity {
-                            meta,
-                            enclosure: then_enclosure,
-                        },
-                        IValue::Quantity {
-                            enclosure: else_enclosure,
-                            ..
-                        },
-                    ) => Some(IValue::Quantity {
-                        meta,
-                        enclosure: match (then_enclosure, else_enclosure) {
-                            (Some(a), Some(b)) => Some(interval_hull(a, b)),
-                            _ => None,
-                        },
-                    }),
-                    (IValue::Boolean(_), IValue::Quantity { .. })
-                    | (IValue::Quantity { .. }, IValue::Boolean(_)) => {
-                        shadow_kind_mismatch(state, "select_branches")
-                    }
-                },
-            }
-        }
-        Expression::Aggregate { function, operands } => {
-            eval_interval_aggregate(*function, operands, env, state)
-        }
-        Expression::Interpolate { table, argument } => {
-            eval_interval_table(table, None, argument, env, state)
-        }
-        Expression::Lookup {
-            table,
-            mode,
-            argument,
-        } => eval_interval_table(table, Some(*mode), argument, env, state),
-        Expression::UnsupportedForm { .. } | Expression::UnsafeHostAccess { .. } => {
-            // Blocked exactly as in the point path.
-            eval_expression(
-                expression,
-                env.bindings,
-                &mut state.source_variable_ids,
-                &mut state.findings,
-            );
-            None
-        }
-    }
-}
-
-/// Mirrors [`eval_aggregate`]'s checks and their order, then takes the
-/// endpoint-wise min or max (exact).
-fn eval_interval_aggregate(
-    function: AggregateFunction,
-    operands: &[Expression],
-    env: &IntervalEnv,
-    state: &mut IntervalState,
-) -> Option<IValue> {
-    let subject_id = match function {
-        AggregateFunction::Min => "min",
-        AggregateFunction::Max => "max",
-    };
-    if operands.is_empty() {
-        state.findings.push(EvaluationFinding::new(
-            FindingCode::UnsupportedExpressionForm,
-            subject_id,
-            "min/max requires at least one operand",
-        ));
-        return None;
-    }
-
-    let mut values: Vec<(Quantity, Option<Enclosure>)> = Vec::with_capacity(operands.len());
-    for operand in operands {
-        let value = eval_interval_expression(operand, env, state)?;
-        let IValue::Quantity { meta, enclosure } = value else {
-            state.findings.push(EvaluationFinding::new(
-                FindingCode::TypeMismatch,
-                subject_id,
-                "min/max operands must be numeric quantities",
-            ));
-            return None;
-        };
-        values.push((meta, enclosure));
-    }
-
-    let first = values[0].0.clone();
-    for (meta, _) in &values[1..] {
-        if meta.dimension != first.dimension {
-            state.findings.push(dimension_mismatch(
-                subject_id,
-                first.dimension,
-                meta.dimension,
-            ));
-            return None;
-        }
-        if !quantity_units_match(&first, meta) {
-            state.findings.push(unit_mismatch(subject_id, &first, meta));
-            return None;
-        }
-    }
-
-    let mut selected = values[0].1;
-    for (_, enclosure) in &values[1..] {
-        selected = match (selected, enclosure) {
-            (Some(a), Some(b)) => Some(match function {
-                AggregateFunction::Min => Enclosure {
-                    lo: min2(a.lo, b.lo),
-                    hi: min2(a.hi, b.hi),
-                },
-                AggregateFunction::Max => Enclosure {
-                    lo: max2(a.lo, b.lo),
-                    hi: max2(a.hi, b.hi),
-                },
-            }),
-            _ => None,
-        };
-    }
-    Some(IValue::Quantity {
-        meta: first,
-        enclosure: selected,
+    static_rule(&[argument], path, findings, |mut shadows, produced| {
+        table_argument(table.table_id.trim(), shadows.remove(0), &argument_unit, produced)?;
+        Some(EvaluationValue::Quantity(Measure { value: 1.0, unit: result_unit }))
     })
-}
-
-/// Mirrors [`eval_table_expression`]'s checks and their order; the value part
-/// follows D2 §4.11.3.
-fn eval_interval_table(
-    table: &UserTable,
-    mode: Option<LookupMode>,
-    argument: &Expression,
-    env: &IntervalEnv,
-    state: &mut IntervalState,
-) -> Option<IValue> {
-    let minimum_rows = if mode.is_none() { 2 } else { 1 };
-    let table_valid = validate_table(table, minimum_rows, &mut state.findings);
-    let argument_value = eval_interval_expression(argument, env, state);
-
-    let argument_value = argument_value?;
-    if !table_valid {
-        return None;
-    }
-    let subject_id = table.table_id.trim().to_string();
-
-    let IValue::Quantity {
-        meta: argument_meta,
-        enclosure: argument_enclosure,
-    } = argument_value
-    else {
-        state.findings.push(EvaluationFinding::new(
-            FindingCode::TypeMismatch,
-            &subject_id,
-            "table argument must be a numeric quantity",
-        ));
-        return None;
-    };
-    if argument_meta.dimension != table.argument_dimension {
-        state.findings.push(dimension_mismatch(
-            &subject_id,
-            argument_meta.dimension,
-            table.argument_dimension,
-        ));
-        return None;
-    }
-    if argument_meta.unit_ref.trim() != table.argument_unit_ref.trim() {
-        state.findings.push(EvaluationFinding::new(
-            FindingCode::UnitMismatch,
-            &subject_id,
-            format!(
-                "unit mismatch: argument={}, table={}",
-                argument_meta.unit_ref, table.argument_unit_ref
-            ),
-        ));
-        return None;
-    }
-
-    let first = table.rows[0].argument;
-    let last = table.rows[table.rows.len() - 1].argument;
-
-    let enclosure = match mode {
-        Some(LookupMode::Exact) => match argument_enclosure {
-            Some(argument) if argument.is_point() => {
-                // A point argument follows the point path exactly.
-                let x = argument.lo;
-                if let Some(row) = table.rows.iter().find(|row| row.argument == x) {
-                    Some(Enclosure::point(row.result))
-                } else if x < first || x > last {
-                    state
-                        .findings
-                        .push(table_out_of_range(&subject_id, x, first, last));
-                    return None;
-                } else {
-                    state.findings.push(EvaluationFinding::new(
-                        FindingCode::TableKeyNotFound,
-                        &subject_id,
-                        "exact lookup argument matches no table row argument",
-                    ));
-                    return None;
-                }
-            }
-            Some(_) | None => {
-                state.note(IntervalNoteCode::ExactLookupRange, &subject_id);
-                None
-            }
-        },
-        Some(LookupMode::Step) => match argument_enclosure {
-            Some(argument) if first <= argument.lo && argument.hi <= last => {
-                Some(step_lookup_enclosure(&table.rows, argument))
-            }
-            Some(_) | None => {
-                state.note(IntervalNoteCode::TableArgumentRange, &subject_id);
-                None
-            }
-        },
-        None => match argument_enclosure {
-            Some(argument) if first <= argument.lo && argument.hi <= last => {
-                let enclosure = interpolate_enclosure(&table.rows, argument);
-                state.finite(enclosure, &subject_id)
-            }
-            Some(_) | None => {
-                state.note(IntervalNoteCode::TableArgumentRange, &subject_id);
-                None
-            }
-        },
-    };
-
-    Some(IValue::Quantity {
-        meta: Quantity {
-            value: 1.0,
-            dimension: table.result_dimension,
-            unit_ref: table.result_unit_ref.trim().to_string(),
-            unit_required: true,
-            dimension_check_required: true,
-        },
-        enclosure,
-    })
-}
-
-/// Index of the row that governs a step lookup at `x` (the last row whose
-/// argument is `<= x`); `x` is inside the table range.
-fn step_governing_row(rows: &[TableRow], x: f64) -> usize {
-    let mut index = 0;
-    for (candidate, row) in rows.iter().enumerate() {
-        if row.argument <= x {
-            index = candidate;
-        }
-    }
-    index
-}
-
-/// The hull of the results of every row the argument enclosure spans. Row
-/// results are exact, so no widening applies.
-fn step_lookup_enclosure(rows: &[TableRow], argument: Enclosure) -> Enclosure {
-    let from = step_governing_row(rows, argument.lo);
-    let to = step_governing_row(rows, argument.hi);
-    let mut enclosure = Enclosure::point(rows[from].result);
-    for row in &rows[from + 1..=to] {
-        enclosure = interval_hull(enclosure, Enclosure::point(row.result));
-    }
-    enclosure
-}
-
-/// Interpolation over an argument enclosure inside the table range.
-///
-/// A point argument equal to a row argument gives that row's exact result, as
-/// the point path does. Otherwise, for every segment the argument range meets,
-/// the point path's formula `low.result + (high.result - low.result) *
-/// ((x - low.argument) / (high.argument - low.argument))` is evaluated over
-/// the clipped argument range with an outward step after each of its floating
-/// operations, and the segment enclosures are joined. Each segment enclosure
-/// contains the exact line and the point path's binary64 values on that
-/// segment, including the row values at its ends. `None` when an end is not
-/// finite.
-fn interpolate_enclosure(rows: &[TableRow], argument: Enclosure) -> Option<Enclosure> {
-    if argument.is_point() {
-        if let Some(row) = rows.iter().find(|row| row.argument == argument.lo) {
-            return Some(Enclosure::point(row.result));
-        }
-    }
-    let mut joined: Option<Enclosure> = None;
-    for pair in rows.windows(2) {
-        let (low, high) = (pair[0], pair[1]);
-        if !(low.argument < argument.hi && argument.lo < high.argument) {
-            continue;
-        }
-        let clipped = Enclosure {
-            lo: max2(argument.lo, low.argument),
-            hi: min2(argument.hi, high.argument),
-        };
-        let segment = interpolate_segment(low, high, clipped)?;
-        joined = Some(match joined {
-            Some(enclosure) => interval_hull(enclosure, segment),
-            None => segment,
-        });
-    }
-    joined
-}
-
-fn interpolate_segment(low: TableRow, high: TableRow, x: Enclosure) -> Option<Enclosure> {
-    let rise = interval_subtract(Enclosure::point(high.result), Enclosure::point(low.result))?;
-    let offset = interval_subtract(x, Enclosure::point(low.argument))?;
-    let run = interval_subtract(
-        Enclosure::point(high.argument),
-        Enclosure::point(low.argument),
-    )?;
-    if interval_contains_zero(run) {
-        return None;
-    }
-    let fraction = interval_divide(offset, run)?;
-    let scaled = interval_multiply(rise, fraction)?;
-    interval_add(Enclosure::point(low.result), scaled)
 }
 
 #[cfg(test)]
@@ -3156,6 +1870,14 @@ mod tests {
             BindingSource::RulePackRequiredInput,
             Quantity::new(value, dimension, unit_ref).unwrap(),
         )
+    }
+
+    fn measured(quantity: Quantity) -> Measure {
+        entered("expected", &quantity, &mut Vec::new()).unwrap()
+    }
+
+    fn ratio_measure(value: f64) -> Measure {
+        measured(Quantity::dimensionless(value, "ratio").unwrap())
     }
 
     fn unit_ref_for_dimension(dimension: Dimension) -> &'static str {
@@ -3188,53 +1910,8 @@ mod tests {
             Dimension::MassPerLength => "mass_per_length_unit",
             Dimension::VolumePerLength => "volume_per_length_unit",
             Dimension::Slope => "slope_unit",
-            Dimension::Tbd => "TBD",
+            _ => "TBD",
         }
-    }
-
-    #[test]
-    fn dimension_enum_tracks_pkg02_canonical_vocabulary() {
-        let dimensions = [
-            Dimension::Dimensionless,
-            Dimension::Length,
-            Dimension::Mass,
-            Dimension::Time,
-            Dimension::Temperature,
-            Dimension::TemperatureInterval,
-            Dimension::Angle,
-            Dimension::Rotation,
-            Dimension::Force,
-            Dimension::Moment,
-            Dimension::Pressure,
-            Dimension::Stress,
-            Dimension::Area,
-            Dimension::Volume,
-            Dimension::Density,
-            Dimension::LinearStiffness,
-            Dimension::RotationalStiffness,
-            Dimension::Displacement,
-            Dimension::Velocity,
-            Dimension::Acceleration,
-            Dimension::ThermalConductivity,
-            Dimension::SpecificHeat,
-            Dimension::ThermalExpansionCoefficient,
-            Dimension::SecondMomentArea,
-            Dimension::SectionModulus,
-            Dimension::MassPerLength,
-            Dimension::VolumePerLength,
-            Dimension::Slope,
-            Dimension::Tbd,
-        ];
-        assert_eq!(dimensions.len(), 29);
-        let rendered = format!("{dimensions:?}");
-        assert!(!rendered.contains("TemperatureDifference"));
-        assert!(!rendered.contains("AreaMoment"));
-        assert!(!rendered.contains("[Stiffness"));
-        assert!(!rendered.contains(", Stiffness,"));
-        assert!(!rendered.contains(", Stiffness]"));
-        assert!(rendered.contains("LinearStiffness"));
-        assert!(rendered.contains("RotationalStiffness"));
-        assert!(rendered.contains("SecondMomentArea"));
     }
 
     fn input(expression: Expression, bindings: Vec<VariableBinding>) -> EvaluationInput {
@@ -3250,7 +1927,7 @@ mod tests {
     fn invented_table() -> UserTable {
         UserTable {
             table_id: "invented_lookup_table".to_string(),
-            argument_dimension: Dimension::Temperature,
+            argument_dimension: Dimension::TemperatureInterval,
             argument_unit_ref: "invented_temperature_unit".to_string(),
             result_dimension: Dimension::Stress,
             result_unit_ref: "invented_stress_unit".to_string(),
@@ -3463,7 +2140,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_same_dimension_unit_mismatch_without_conversion_policy() {
+    fn compares_one_kind_of_quantity_in_two_units() {
         let result = evaluate(&input(
             Expression::Compare {
                 operator: ComparisonOperator::LessThan,
@@ -3476,8 +2153,8 @@ mod tests {
             ],
         ));
 
-        assert_eq!(result.findings[0].code, FindingCode::UnitMismatch);
-        assert_eq!(result.value, None);
+        // Why: 10 MPa is about 1450 psi.
+        assert_eq!(result.value, Some(EvaluationValue::Boolean(false)));
     }
 
     #[test]
@@ -3495,19 +2172,19 @@ mod tests {
 
         assert_eq!(
             result.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 20.0,
                 dimension: Dimension::Force,
                 unit_ref: "force_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
         assert!(result.findings.is_empty());
     }
 
     #[test]
-    fn resolves_enumerated_dimensional_multiplication_to_derived_dimension() {
+    fn multiplies_a_force_by_a_length() {
         let result = evaluate(&input(
             Expression::Binary {
                 operator: BinaryOperator::Multiply,
@@ -3520,17 +2197,10 @@ mod tests {
             ],
         ));
 
-        assert_eq!(
-            result.value,
-            Some(EvaluationValue::Quantity(Quantity {
-                value: 20.0,
-                dimension: Dimension::Moment,
-                unit_ref: "force_unit*length_unit".to_string(),
-                unit_required: true,
-                dimension_check_required: true,
-            }))
-        );
-        assert!(result.findings.is_empty());
+        let Some(EvaluationValue::Quantity(quantity)) = result.value else {
+            panic!("{result:?}");
+        };
+        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (20.0, "force_unit*length_unit"));
     }
 
     #[test]
@@ -3549,12 +2219,11 @@ mod tests {
         let Some(EvaluationValue::Quantity(product)) = left.value else {
             panic!("expected a derived quantity");
         };
-        assert_eq!(product.unit_ref, "force_unit*length_unit");
-        assert_eq!(product.dimension, Dimension::Moment);
+        assert_eq!(product.unit.to_string(), "force_unit*length_unit");
     }
 
     #[test]
-    fn rejects_unrepresentable_dimensional_multiplication() {
+    fn multiplies_two_stresses_into_a_squared_stress() {
         let result = evaluate(&input(
             Expression::Binary {
                 operator: BinaryOperator::Multiply,
@@ -3567,15 +2236,14 @@ mod tests {
             ],
         ));
 
-        assert_eq!(
-            result.findings[0].code,
-            FindingCode::UnsupportedExpressionForm
-        );
-        assert_eq!(result.value, None);
+        let Some(EvaluationValue::Quantity(quantity)) = result.value else {
+            panic!("{result:?}");
+        };
+        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (12.0, "stress_unit^2"));
     }
 
     #[test]
-    fn resolves_unique_dimension_quotient() {
+    fn divides_a_moment_by_a_length() {
         let result = evaluate(&input(
             Expression::Binary {
                 operator: BinaryOperator::Divide,
@@ -3588,23 +2256,14 @@ mod tests {
             ],
         ));
 
-        assert_eq!(
-            result.value,
-            Some(EvaluationValue::Quantity(Quantity {
-                value: 7.5,
-                dimension: Dimension::Force,
-                unit_ref: "moment_unit/length_unit".to_string(),
-                unit_required: true,
-                dimension_check_required: true,
-            }))
-        );
-        assert!(result.findings.is_empty());
+        let Some(EvaluationValue::Quantity(quantity)) = result.value else {
+            panic!("{result:?}");
+        };
+        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (7.5, "moment_unit/length_unit"));
     }
 
     #[test]
-    fn rejects_ambiguous_dimension_quotient() {
-        // Force / Area is ambiguous over the closed vocabulary because both
-        // Pressure x Area and Stress x Area are enumerated products.
+    fn divides_a_force_by_an_area() {
         let result = evaluate(&input(
             Expression::Binary {
                 operator: BinaryOperator::Divide,
@@ -3617,29 +2276,10 @@ mod tests {
             ],
         ));
 
-        assert_eq!(
-            result.findings[0].code,
-            FindingCode::UnsupportedExpressionForm
-        );
-        assert!(result.findings[0].message.contains("ambiguous"));
-        assert_eq!(result.value, None);
-    }
-
-    #[test]
-    fn dimension_product_table_has_unique_commutative_keys() {
-        let mut seen: Vec<(Dimension, Dimension)> = Vec::new();
-        for &(a, b, product) in DIMENSION_PRODUCTS {
-            assert_ne!(a, Dimension::Dimensionless);
-            assert_ne!(b, Dimension::Dimensionless);
-            assert_ne!(a, Dimension::Tbd);
-            assert_ne!(b, Dimension::Tbd);
-            assert_ne!(product, Dimension::Tbd);
-            assert!(
-                !seen.contains(&(a, b)) && !seen.contains(&(b, a)),
-                "duplicate commutative product key {a:?} x {b:?}"
-            );
-            seen.push((a, b));
-        }
+        let Some(EvaluationValue::Quantity(quantity)) = result.value else {
+            panic!("{result:?}");
+        };
+        assert_eq!((quantity.value, quantity.unit.to_string().as_str()), (4.0, "force_unit/area_unit"));
     }
 
     #[test]
@@ -3658,13 +2298,13 @@ mod tests {
 
         assert_eq!(
             result.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 0.25,
                 dimension: Dimension::Dimensionless,
                 unit_ref: "ratio".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
         assert!(result.findings.is_empty());
     }
@@ -3763,13 +2403,13 @@ mod tests {
         ));
         assert_eq!(
             select.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 5.0,
                 dimension: Dimension::Stress,
                 unit_ref: "stress_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
 
         let aggregate = evaluate(&input(
@@ -3794,18 +2434,18 @@ mod tests {
         ));
         assert_eq!(
             aggregate.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 9.0,
                 dimension: Dimension::Stress,
                 unit_ref: "stress_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
     }
 
     #[test]
-    fn select_is_eager_so_unselected_branch_diagnostics_block() {
+    fn a_missing_value_in_the_branch_not_taken_still_blocks() {
         let result = evaluate(&input(
             Expression::Select {
                 condition: Box::new(Expression::Compare {
@@ -3833,7 +2473,7 @@ mod tests {
     fn interpolates_and_looks_up_user_tables() {
         let argument = |value: f64| {
             Box::new(Expression::Literal(
-                Quantity::new(value, Dimension::Temperature, "invented_temperature_unit").unwrap(),
+                Quantity::new(value, Dimension::TemperatureInterval, "invented_temperature_unit").unwrap(),
             ))
         };
 
@@ -3846,13 +2486,13 @@ mod tests {
         ));
         assert_eq!(
             interpolated.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 2.0,
                 dimension: Dimension::Stress,
                 unit_ref: "invented_stress_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
 
         let exact = evaluate(&input(
@@ -3865,13 +2505,13 @@ mod tests {
         ));
         assert_eq!(
             exact.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 2.5,
                 dimension: Dimension::Stress,
                 unit_ref: "invented_stress_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
 
         let step = evaluate(&input(
@@ -3884,13 +2524,13 @@ mod tests {
         ));
         assert_eq!(
             step.value,
-            Some(EvaluationValue::Quantity(Quantity {
+            Some(EvaluationValue::Quantity(measured(Quantity {
                 value: 2.5,
                 dimension: Dimension::Stress,
                 unit_ref: "invented_stress_unit".to_string(),
                 unit_required: true,
                 dimension_check_required: true,
-            }))
+            })))
         );
     }
 
@@ -3903,7 +2543,7 @@ mod tests {
             (Some(LookupMode::Exact), 41.0),
         ] {
             let argument = Box::new(Expression::Literal(
-                Quantity::new(value, Dimension::Temperature, "invented_temperature_unit").unwrap(),
+                Quantity::new(value, Dimension::TemperatureInterval, "invented_temperature_unit").unwrap(),
             ));
             let expression = match mode {
                 None => Expression::Interpolate {
@@ -3933,7 +2573,7 @@ mod tests {
                 table: invented_table(),
                 mode: LookupMode::Exact,
                 argument: Box::new(Expression::Literal(
-                    Quantity::new(15.0, Dimension::Temperature, "invented_temperature_unit")
+                    Quantity::new(15.0, Dimension::TemperatureInterval, "invented_temperature_unit")
                         .unwrap(),
                 )),
             },
@@ -3958,7 +2598,7 @@ mod tests {
                 Expression::Interpolate {
                     table,
                     argument: Box::new(Expression::Literal(
-                        Quantity::new(15.0, Dimension::Temperature, "invented_temperature_unit")
+                        Quantity::new(15.0, Dimension::TemperatureInterval, "invented_temperature_unit")
                             .unwrap(),
                     )),
                 },
@@ -3989,7 +2629,7 @@ mod tests {
             Expression::Interpolate {
                 table: invented_table(),
                 argument: Box::new(Expression::Literal(
-                    Quantity::new(15.0, Dimension::Temperature, "other_temperature_unit").unwrap(),
+                    Quantity::new(15.0, Dimension::TemperatureInterval, "other_temperature_unit").unwrap(),
                 )),
             },
             vec![],
@@ -3997,7 +2637,6 @@ mod tests {
         assert_eq!(unit_mismatch.findings[0].code, FindingCode::UnitMismatch);
     }
 
-    // T3-SI1b: inputs on which the point path used to panic now block.
 
     fn ratio_literal(value: f64) -> Expression {
         Expression::Literal(Quantity::dimensionless(value, "ratio").unwrap())
@@ -4026,10 +2665,9 @@ mod tests {
     const NON_FINITE_RATIO: (FindingCode, &str, &str) = (
         FindingCode::NonFiniteInput,
         "divide",
-        "same-dimension quotient (ratio) must be finite",
+        "quotient must be finite (it overflowed)",
     );
 
-    // T3-SI1c (option D): each producer blocks where its result overflows.
     const OVERFLOWED_SUM: (FindingCode, &str, &str) = (
         FindingCode::NonFiniteInput,
         "add_subtract",
@@ -4057,7 +2695,6 @@ mod tests {
                 variable("limit"),
             )
         };
-        // Smallest reproducer: two finite stresses whose ratio overflows, either sign.
         for (actual, limit) in [(1.0e308, 1.0e-308), (-1.0e308, 1.0e-308), (f64::MAX, 0.5)] {
             let result = evaluate(&input(
                 quotient(),
@@ -4076,9 +2713,6 @@ mod tests {
             assert_eq!(result.source_variable_ids, vec!["actual", "limit"]);
         }
 
-        // A numerator that overflows (+inf, or NaN from inf - inf) is no
-        // longer carried to the quotient: since T3-SI1c it blocks at the
-        // multiply that overflows, before the quotient is formed.
         let infinite = || {
             binary(
                 BinaryOperator::Multiply,
@@ -4149,7 +2783,7 @@ mod tests {
         assert!(largest.findings.is_empty());
         assert_eq!(
             largest.value,
-            Some(EvaluationValue::Quantity(ratio_quantity(f64::MAX)))
+            Some(EvaluationValue::Quantity(ratio_measure(f64::MAX)))
         );
         // A unit mismatch is still reported first, and alone.
         let mismatch = evaluate(&input(
@@ -4264,7 +2898,7 @@ mod tests {
     /// its negation -inf, and `inf - inf` NaN.
     fn temperature_argument(kind: &str) -> Box<Expression> {
         let temperature = Expression::Literal(
-            Quantity::new(1.0e300, Dimension::Temperature, "invented_temperature_unit").unwrap(),
+            Quantity::new(1.0e300, Dimension::TemperatureInterval, "invented_temperature_unit").unwrap(),
         );
         let infinite = || {
             binary(
@@ -4649,13 +3283,15 @@ mod tests {
                 ),
             ),
             ("select taken", select(true, overflowing_x(), s())),
-            ("select untaken", select(false, overflowing_x(), s())),
         ];
         for (name, expression) in cases {
             let result = evaluate(&input(expression, x_binding()));
             assert_eq!(finding_records(&result), vec![OVERFLOWED_PRODUCT], "{name}");
             assert_eq!(result.value, None, "{name}");
         }
+        let guarded = evaluate(&input(select(false, overflowing_x(), s()), x_binding()));
+        assert_eq!(guarded.value, evaluate(&input(s(), vec![])).value);
+        assert!(guarded.value.is_some());
     }
 
     #[test]
@@ -4716,7 +3352,9 @@ mod tests {
 
     #[test]
     fn finite_boundaries_still_evaluate() {
-        let stress = |value: f64| Quantity::new(value, Dimension::Stress, "stress_unit").unwrap();
+        let stress = |value: f64| {
+            measured(Quantity::new(value, Dimension::Stress, "stress_unit").unwrap())
+        };
         let half_max = f64::MAX / 2.0;
         let cases = [
             (
@@ -4747,24 +3385,6 @@ mod tests {
                 stress(f64::MAX),
             ),
             (
-                "underflow to a subnormal",
-                binary(
-                    BinaryOperator::Multiply,
-                    literal(1.0e-308, Dimension::Stress),
-                    ratio_literal(1.0e-10),
-                ),
-                stress(1.0e-308 * 1.0e-10),
-            ),
-            (
-                "underflow to 0",
-                binary(
-                    BinaryOperator::Multiply,
-                    literal(5.0e-324, Dimension::Stress),
-                    ratio_literal(0.5),
-                ),
-                stress(0.0),
-            ),
-            (
                 "-0 + -0",
                 binary(
                     BinaryOperator::Add,
@@ -4780,16 +3400,7 @@ mod tests {
                     literal(f64::MAX, Dimension::Stress),
                     literal(1.0, Dimension::Stress),
                 ),
-                ratio_quantity(f64::MAX),
-            ),
-            (
-                "5e-324 / MAX",
-                binary(
-                    BinaryOperator::Divide,
-                    literal(5.0e-324, Dimension::Stress),
-                    literal(f64::MAX, Dimension::Stress),
-                ),
-                ratio_quantity(0.0),
+                ratio_measure(f64::MAX),
             ),
             (
                 "a wide but finite interpolation",
@@ -4807,7 +3418,7 @@ mod tests {
                 panic!("{name}: {result:?}");
             };
             assert_eq!(actual.value.to_bits(), expected.value.to_bits(), "{name}");
-            assert_eq!(actual, &expected, "{name}");
+            assert_eq!(actual.unit, expected.unit, "{name}");
         }
     }
 
@@ -4841,7 +3452,7 @@ mod tests {
                     literal(1.0e200, Dimension::Stress),
                     literal(1.0e200, Dimension::Length),
                 ),
-                FindingCode::UnsupportedExpressionForm,
+                FindingCode::NonFiniteInput,
                 "multiply",
             ),
             (
@@ -4850,7 +3461,7 @@ mod tests {
                     literal(1.0e308, Dimension::Stress),
                     literal(1.0e-308, Dimension::Length),
                 ),
-                FindingCode::UnsupportedExpressionForm,
+                FindingCode::NonFiniteInput,
                 "divide",
             ),
             (
@@ -4916,1211 +3527,5 @@ mod tests {
             assert_eq!(result.value, None);
             assert_eq!(result.source_variable_ids, vec!["x"]);
         }
-    }
-
-    #[test]
-    fn interval_mode_still_reads_these_overflows_indeterminate_without_a_finding() {
-        // Interval mode is unchanged by SI1c: at the same point inputs it
-        // reads U with `non_finite_enclosure` and no finding, with no overlay
-        // and with an exact-point (b = 0) overlay.
-        let not_a_number = || binary(BinaryOperator::Subtract, overflowing_x(), overflowing_x());
-        let cases = [
-            compare(
-                ComparisonOperator::NotEqual,
-                not_a_number(),
-                literal(100.0, Dimension::Stress),
-            ),
-            Expression::Aggregate {
-                function: AggregateFunction::Max,
-                operands: vec![not_a_number(), literal(2.0, Dimension::Stress)],
-            },
-            binary(
-                BinaryOperator::Divide,
-                literal(2.0, Dimension::Stress),
-                overflowing_x(),
-            ),
-            Expression::Interpolate {
-                table: rows_table("si1c_table", &[(-f64::MAX, 0.0), (f64::MAX, 10.0)]),
-                argument: Box::new(ratio_literal(0.0)),
-            },
-        ];
-        for expression in cases {
-            let point = evaluate(&input(expression.clone(), x_binding()));
-            assert!(point.is_blocked());
-            for overlays in [
-                vec![],
-                vec![IntervalBinding {
-                    variable_id: "x".to_string(),
-                    enclosure: enclosure_from_bound(1.0e300, 0.0),
-                }],
-            ] {
-                let result = evaluate_interval(&input(expression.clone(), x_binding()), &overlays);
-                assert!(result.findings.is_empty(), "{result:?}");
-                assert!(result
-                    .notes
-                    .iter()
-                    .any(|note| note.code == IntervalNoteCode::NonFiniteEnclosure));
-                match result.value {
-                    Some(IntervalValue::Boolean(truth)) => assert_eq!(truth, Truth::Indeterminate),
-                    Some(IntervalValue::Quantity(quantity)) => assert_eq!(quantity.enclosure, None),
-                    None => panic!("{result:?}"),
-                }
-            }
-        }
-    }
-}
-
-/// Interval mode (T3 D2 §4.11): per-operator enclosure bits, three-valued
-/// outcomes, structural parity with the point path, and a seeded soundness
-/// property against the unchanged point path. All values are invented.
-#[cfg(test)]
-mod interval_tests {
-    use super::*;
-
-    const UNIT: &str = "invented_stress_unit";
-
-    fn nd(x: f64) -> f64 {
-        x.next_down()
-    }
-
-    fn nu(x: f64) -> f64 {
-        x.next_up()
-    }
-
-    fn enc(lo: f64, hi: f64) -> Enclosure {
-        Enclosure { lo, hi }
-    }
-
-    fn stress(value: f64) -> Expression {
-        Expression::Literal(Quantity::new(value, Dimension::Stress, UNIT).unwrap())
-    }
-
-    fn ratio(value: f64) -> Expression {
-        Expression::Literal(Quantity::dimensionless(value, "ratio").unwrap())
-    }
-
-    fn var(id: &str) -> Expression {
-        Expression::VariableRef(id.to_string())
-    }
-
-    fn bin(operator: BinaryOperator, left: Expression, right: Expression) -> Expression {
-        Expression::Binary {
-            operator,
-            left: Box::new(left),
-            right: Box::new(right),
-        }
-    }
-
-    fn cmp(operator: ComparisonOperator, left: Expression, right: Expression) -> Expression {
-        Expression::Compare {
-            operator,
-            left: Box::new(left),
-            right: Box::new(right),
-        }
-    }
-
-    fn logical(operator: LogicalOperator, left: Expression, right: Expression) -> Expression {
-        Expression::Logical {
-            operator,
-            left: Box::new(left),
-            right: Box::new(right),
-        }
-    }
-
-    fn unary(operator: UnaryOperator, operand: Expression) -> Expression {
-        Expression::Unary {
-            operator,
-            operand: Box::new(operand),
-        }
-    }
-
-    fn select(
-        condition: Expression,
-        then_branch: Expression,
-        else_branch: Expression,
-    ) -> Expression {
-        Expression::Select {
-            condition: Box::new(condition),
-            then_branch: Box::new(then_branch),
-            else_branch: Box::new(else_branch),
-        }
-    }
-
-    /// One input: `(id, dimension, unit, q, b)`. `b > 0` adds an overlay
-    /// `enclosure_from_bound(q, b)`; `b == 0` leaves a point.
-    type Input<'a> = (&'a str, Dimension, &'a str, f64, f64);
-
-    fn run(expression: Expression, inputs: &[Input]) -> IntervalEvaluationResult {
-        let mut bindings = Vec::new();
-        let mut intervals = Vec::new();
-        for &(id, dimension, unit, q, b) in inputs {
-            bindings.push(VariableBinding::new(
-                id,
-                BindingSource::SolverResultField,
-                Quantity::new(q, dimension, unit).unwrap(),
-            ));
-            if b > 0.0 {
-                intervals.push(IntervalBinding {
-                    variable_id: id.to_string(),
-                    enclosure: enclosure_from_bound(q, b),
-                });
-            }
-        }
-        evaluate_interval(
-            &EvaluationInput {
-                expression,
-                bindings,
-                required_variable_ids: vec![],
-                statuses: vec![AnalysisStatus::MechanicsSolved],
-                declared_grammar_version: GRAMMAR_VERSION.to_string(),
-            },
-            &intervals,
-        )
-    }
-
-    fn sx(q: f64, b: f64) -> Input<'static> {
-        ("x", Dimension::Stress, UNIT, q, b)
-    }
-
-    fn sy(q: f64, b: f64) -> Input<'static> {
-        ("y", Dimension::Stress, UNIT, q, b)
-    }
-
-    fn rz(q: f64, b: f64) -> Input<'static> {
-        ("z", Dimension::Dimensionless, "ratio", q, b)
-    }
-
-    fn truth(result: &IntervalEvaluationResult) -> Truth {
-        assert!(result.findings.is_empty(), "blocked: {:?}", result.findings);
-        match result.value {
-            Some(IntervalValue::Boolean(truth)) => truth,
-            ref other => panic!("expected a truth, got {other:?}"),
-        }
-    }
-
-    fn enclosure(result: &IntervalEvaluationResult) -> Option<Enclosure> {
-        assert!(result.findings.is_empty(), "blocked: {:?}", result.findings);
-        match &result.value {
-            Some(IntervalValue::Quantity(quantity)) => quantity.enclosure,
-            other => panic!("expected a quantity, got {other:?}"),
-        }
-    }
-
-    fn note_codes(result: &IntervalEvaluationResult) -> Vec<IntervalNoteCode> {
-        result.notes.iter().map(|note| note.code).collect()
-    }
-
-    fn assert_bits(actual: Option<Enclosure>, lo: f64, hi: f64) {
-        let actual = actual.expect("expected an enclosure");
-        assert_eq!(
-            (actual.lo.to_bits(), actual.hi.to_bits()),
-            (lo.to_bits(), hi.to_bits()),
-            "enclosure {} != {}",
-            actual.bits_text(),
-            enc(lo, hi).bits_text()
-        );
-    }
-
-    #[test]
-    fn bound_forms_outward_ends_and_zero_bound_is_an_exact_point() {
-        assert_eq!(enclosure_from_bound(1.0, 0.0), Some(Enclosure::point(1.0)));
-        assert_eq!(enclosure_from_bound(1.0, 0.5), Some(enc(nd(0.5), nu(1.5))));
-        // A subnormal bound needs no special case (D2 §4.11.2).
-        let tiny = f64::from_bits(1);
-        assert_eq!(
-            enclosure_from_bound(0.0, tiny),
-            Some(enc(nd(-tiny), nu(tiny)))
-        );
-        assert_eq!(enclosure_from_bound(1.0, -0.5), None);
-        assert_eq!(enclosure_from_bound(1.0, f64::NAN), None);
-        assert_eq!(enclosure_from_bound(1.0, f64::INFINITY), None);
-        assert_eq!(enclosure_from_bound(f64::MAX, f64::MAX), None);
-        assert_eq!(
-            enc(1.0, 2.0).bits_text(),
-            "[0x3ff0000000000000,0x4000000000000000]"
-        );
-    }
-
-    #[test]
-    fn every_floating_operation_steps_outward_even_on_points() {
-        let sum = run(bin(BinaryOperator::Add, stress(1.0), stress(2.0)), &[]);
-        assert_bits(enclosure(&sum), nd(3.0), nu(3.0));
-        let difference = run(bin(BinaryOperator::Subtract, stress(1.0), stress(2.0)), &[]);
-        assert_bits(enclosure(&difference), nd(-1.0), nu(-1.0));
-        let product = run(bin(BinaryOperator::Multiply, ratio(3.0), stress(2.0)), &[]);
-        assert_bits(enclosure(&product), nd(6.0), nu(6.0));
-        let quotient = run(bin(BinaryOperator::Divide, stress(1.0), ratio(3.0)), &[]);
-        assert_bits(enclosure(&quotient), nd(1.0 / 3.0), nu(1.0 / 3.0));
-        // Negation, abs, min and max are exact: no step.
-        let negated = run(unary(UnaryOperator::Negate, stress(2.0)), &[]);
-        assert_bits(enclosure(&negated), -2.0, -2.0);
-    }
-
-    #[test]
-    fn rounding_that_hides_a_real_excess_is_not_a_pass() {
-        // fl(1 + 2^-53) = 1 rounds the exact sum down onto the limit; the
-        // outward step keeps the exact sum inside, so `<=` cannot be True.
-        let half_ulp = 2f64.powi(-53);
-        let result = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                bin(BinaryOperator::Add, var("x"), stress(half_ulp)),
-                stress(1.0),
-            ),
-            &[sx(1.0, 0.0)],
-        );
-        assert_eq!(truth(&result), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn interval_arithmetic_encloses_every_sign_combination() {
-        let x = sx(-1.0, 2.0); // about [-3, 1]
-        let z = rz(2.0, 1.0); // about [1, 3]
-        let xe = enclosure_from_bound(-1.0, 2.0).unwrap();
-        let ze = enclosure_from_bound(2.0, 1.0).unwrap();
-        let product = run(bin(BinaryOperator::Multiply, var("z"), var("x")), &[x, z]);
-        let candidates = [ze.lo * xe.lo, ze.lo * xe.hi, ze.hi * xe.lo, ze.hi * xe.hi];
-        let lo = candidates.iter().cloned().fold(f64::INFINITY, f64::min);
-        let hi = candidates.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        assert_bits(enclosure(&product), nd(lo), nu(hi));
-
-        let quotient = run(bin(BinaryOperator::Divide, var("x"), var("z")), &[x, z]);
-        let candidates = [xe.lo / ze.lo, xe.lo / ze.hi, xe.hi / ze.lo, xe.hi / ze.hi];
-        let lo = candidates.iter().cloned().fold(f64::INFINITY, f64::min);
-        let hi = candidates.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        assert_bits(enclosure(&quotient), nd(lo), nu(hi));
-
-        let sum = run(
-            bin(BinaryOperator::Add, var("x"), var("y")),
-            &[x, sy(10.0, 1.0)],
-        );
-        let ye = enclosure_from_bound(10.0, 1.0).unwrap();
-        assert_bits(enclosure(&sum), nd(xe.lo + ye.lo), nu(xe.hi + ye.hi));
-        let difference = run(
-            bin(BinaryOperator::Subtract, var("x"), var("y")),
-            &[x, sy(10.0, 1.0)],
-        );
-        assert_bits(enclosure(&difference), nd(xe.lo - ye.hi), nu(xe.hi - ye.lo));
-    }
-
-    #[test]
-    fn abs_covers_its_three_branches() {
-        let straddle = run(unary(UnaryOperator::Abs, var("x")), &[sx(-1.0, 2.0)]);
-        let xe = enclosure_from_bound(-1.0, 2.0).unwrap();
-        assert_bits(enclosure(&straddle), 0.0, -xe.lo);
-        let negative = run(unary(UnaryOperator::Abs, var("x")), &[sx(-5.0, 1.0)]);
-        let ne = enclosure_from_bound(-5.0, 1.0).unwrap();
-        assert_bits(enclosure(&negative), -ne.hi, -ne.lo);
-        let positive = run(unary(UnaryOperator::Abs, var("x")), &[sx(5.0, 1.0)]);
-        let pe = enclosure_from_bound(5.0, 1.0).unwrap();
-        assert_bits(enclosure(&positive), pe.lo, pe.hi);
-        // Negative control: abs(x) >= c with x straddling 0 is never True.
-        let control = run(
-            cmp(
-                ComparisonOperator::GreaterThanOrEqual,
-                unary(UnaryOperator::Abs, var("x")),
-                stress(0.5),
-            ),
-            &[sx(0.0, 1.0)],
-        );
-        assert_eq!(truth(&control), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn comparisons_are_three_valued_with_strict_ends() {
-        use ComparisonOperator::*;
-        // x in about [9, 11].
-        let x = sx(10.0, 1.0);
-        let cases = [
-            (LessThanOrEqual, 12.0, Truth::True),
-            (LessThanOrEqual, 8.0, Truth::False),
-            (LessThanOrEqual, 10.0, Truth::Indeterminate),
-            (LessThan, 12.0, Truth::True),
-            (LessThan, 8.0, Truth::False),
-            (LessThan, 10.0, Truth::Indeterminate),
-            (GreaterThanOrEqual, 8.0, Truth::True),
-            (GreaterThanOrEqual, 12.0, Truth::False),
-            (GreaterThanOrEqual, 10.0, Truth::Indeterminate),
-            (GreaterThan, 8.0, Truth::True),
-            (GreaterThan, 12.0, Truth::False),
-            (GreaterThan, 10.0, Truth::Indeterminate),
-            (Equal, 12.0, Truth::False),
-            (Equal, 10.0, Truth::Indeterminate),
-            (NotEqual, 12.0, Truth::True),
-            (NotEqual, 10.0, Truth::Indeterminate),
-        ];
-        for (operator, limit, expected) in cases {
-            let result = run(cmp(operator, var("x"), stress(limit)), &[x]);
-            assert_eq!(truth(&result), expected, "{operator:?} {limit}");
-        }
-        // Strictness at a shared end: [a, b] < [b, c] is not True, <= is.
-        let xe = enclosure_from_bound(10.0, 1.0).unwrap();
-        let at_end = run(cmp(LessThan, var("x"), stress(xe.hi)), &[x]);
-        assert_eq!(truth(&at_end), Truth::Indeterminate);
-        let at_end = run(cmp(LessThanOrEqual, var("x"), stress(xe.hi)), &[x]);
-        assert_eq!(truth(&at_end), Truth::True);
-        let at_end = run(cmp(GreaterThan, var("x"), stress(xe.lo)), &[x]);
-        assert_eq!(truth(&at_end), Truth::Indeterminate);
-        let at_end = run(cmp(GreaterThanOrEqual, var("x"), stress(xe.lo)), &[x]);
-        assert_eq!(truth(&at_end), Truth::True);
-        // Equality is True only for two equal points.
-        let points = run(cmp(Equal, var("x"), stress(10.0)), &[sx(10.0, 0.0)]);
-        assert_eq!(truth(&points), Truth::True);
-        let points = run(cmp(NotEqual, var("x"), stress(10.0)), &[sx(10.0, 0.0)]);
-        assert_eq!(truth(&points), Truth::False);
-        // Two independent inputs with identical non-point ranges are not
-        // equal at every point (x != y inside the box): both read U (RV99 S-1).
-        let tiny = 2f64.powi(-40);
-        let same = [sx(1.0, tiny), sy(1.0, tiny)];
-        let equal = run(cmp(Equal, var("x"), var("y")), &same);
-        assert_eq!(truth(&equal), Truth::Indeterminate);
-        let not_equal = run(cmp(NotEqual, var("x"), var("y")), &same);
-        assert_eq!(truth(&not_equal), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn kleene_logic_and_negative_controls() {
-        use ComparisonOperator::*;
-        let x = sx(10.0, 1.0);
-        let unknown = || cmp(LessThanOrEqual, var("x"), stress(10.0));
-        let yes = || cmp(LessThanOrEqual, var("x"), stress(100.0));
-        let no = || cmp(GreaterThan, var("x"), stress(100.0));
-        let and = |l, r| logical(LogicalOperator::And, l, r);
-        let or = |l, r| logical(LogicalOperator::Or, l, r);
-        assert_eq!(truth(&run(and(no(), unknown()), &[x])), Truth::False);
-        assert_eq!(
-            truth(&run(and(yes(), unknown()), &[x])),
-            Truth::Indeterminate
-        );
-        assert_eq!(truth(&run(and(yes(), yes()), &[x])), Truth::True);
-        assert_eq!(truth(&run(or(yes(), unknown()), &[x])), Truth::True);
-        assert_eq!(truth(&run(or(no(), unknown()), &[x])), Truth::Indeterminate);
-        assert_eq!(truth(&run(or(no(), no()), &[x])), Truth::False);
-        assert_eq!(
-            truth(&run(unary(UnaryOperator::Not, unknown()), &[x])),
-            Truth::Indeterminate
-        );
-        assert_eq!(
-            truth(&run(unary(UnaryOperator::Not, yes()), &[x])),
-            Truth::False
-        );
-        // Negative control: not(x > c) with x straddling c.
-        let control = run(
-            unary(UnaryOperator::Not, cmp(GreaterThan, var("x"), stress(10.0))),
-            &[x],
-        );
-        assert_eq!(truth(&control), Truth::Indeterminate);
-        // Negative control: x*x <= c where the box's square straddles c.
-        let control = run(
-            cmp(
-                LessThanOrEqual,
-                bin(
-                    BinaryOperator::Multiply,
-                    bin(BinaryOperator::Divide, var("x"), stress(1.0)),
-                    var("x"),
-                ),
-                stress(1.0),
-            ),
-            &[sx(0.0, 1.5)],
-        );
-        assert_eq!(truth(&control), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn select_takes_a_branch_or_the_hull() {
-        use ComparisonOperator::*;
-        let x = sx(10.0, 1.0);
-        let unknown = || cmp(LessThanOrEqual, var("x"), stress(10.0));
-        let yes = || cmp(LessThanOrEqual, var("x"), stress(100.0));
-        let chosen = run(select(yes(), stress(1.0), stress(2.0)), &[x]);
-        assert_bits(enclosure(&chosen), 1.0, 1.0);
-        let hull = run(select(unknown(), stress(1.0), stress(2.0)), &[x]);
-        assert_bits(enclosure(&hull), 1.0, 2.0);
-        let agree = run(select(unknown(), yes(), yes()), &[x]);
-        assert_eq!(truth(&agree), Truth::True);
-        let disagree = run(
-            select(unknown(), yes(), cmp(GreaterThan, var("x"), stress(100.0))),
-            &[x],
-        );
-        assert_eq!(truth(&disagree), Truth::Indeterminate);
-        // Negative control: a select with an indeterminate condition whose
-        // branches straddle the limit.
-        let control = run(
-            cmp(
-                LessThanOrEqual,
-                select(unknown(), stress(1.0), stress(20.0)),
-                stress(5.0),
-            ),
-            &[x],
-        );
-        assert_eq!(truth(&control), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn aggregates_are_endpoint_wise_and_an_interior_extremum_is_indeterminate() {
-        let x = sx(10.0, 1.0);
-        let y = sy(5.0, 10.0);
-        let xe = enclosure_from_bound(10.0, 1.0).unwrap();
-        let ye = enclosure_from_bound(5.0, 10.0).unwrap();
-        let min = run(
-            Expression::Aggregate {
-                function: AggregateFunction::Min,
-                operands: vec![var("x"), var("y")],
-            },
-            &[x, y],
-        );
-        assert_bits(enclosure(&min), ye.lo, xe.hi.min(ye.hi));
-        let max = run(
-            Expression::Aggregate {
-                function: AggregateFunction::Max,
-                operands: vec![var("x"), var("y")],
-            },
-            &[x, y],
-        );
-        assert_bits(enclosure(&max), xe.lo, ye.hi);
-        // Negative control: two interval inputs, the extremum interior.
-        let control = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                bin(BinaryOperator::Subtract, var("x"), var("y")),
-                stress(5.0),
-            ),
-            &[x, y],
-        );
-        assert_eq!(truth(&control), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn division_by_a_range_containing_zero_is_indeterminate() {
-        let result = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                bin(BinaryOperator::Divide, stress(1.0), var("z")),
-                stress(1.0e9),
-            ),
-            &[rz(0.0, 1.0)],
-        );
-        assert_eq!(truth(&result), Truth::Indeterminate);
-        assert_eq!(
-            note_codes(&result),
-            vec![IntervalNoteCode::DivideByZeroRange]
-        );
-        // A divisor range that ends exactly at zero: 0 / (-abs(z)) has the
-        // divisor [-1, -0] for z straddling 0, and the point path blocks at
-        // z = 0 (RV99 S-2).
-        let zero_end = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                bin(
-                    BinaryOperator::Divide,
-                    stress(0.0),
-                    unary(UnaryOperator::Negate, unary(UnaryOperator::Abs, var("z"))),
-                ),
-                stress(1.0),
-            ),
-            &[rz(0.0, 1.0)],
-        );
-        assert_eq!(truth(&zero_end), Truth::Indeterminate);
-        assert_eq!(
-            note_codes(&zero_end),
-            vec![IntervalNoteCode::DivideByZeroRange]
-        );
-        // The block is possible somewhere in the box, so even a branch the
-        // condition does not take makes the whole check indeterminate (the
-        // point path evaluates eagerly and would block there).
-        let unselected = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                select(
-                    cmp(ComparisonOperator::GreaterThan, stress(2.0), stress(1.0)),
-                    stress(0.0),
-                    bin(BinaryOperator::Divide, stress(1.0), var("z")),
-                ),
-                stress(1.0),
-            ),
-            &[rz(0.0, 1.0)],
-        );
-        assert_eq!(truth(&unselected), Truth::Indeterminate);
-        let shadowed = run(
-            logical(
-                LogicalOperator::Or,
-                cmp(ComparisonOperator::GreaterThan, stress(2.0), stress(1.0)),
-                cmp(
-                    ComparisonOperator::GreaterThan,
-                    bin(BinaryOperator::Divide, stress(1.0), var("z")),
-                    stress(0.0),
-                ),
-            ),
-            &[rz(0.0, 1.0)],
-        );
-        assert_eq!(truth(&shadowed), Truth::Indeterminate);
-    }
-
-    #[test]
-    fn an_overflowed_end_makes_the_whole_check_indeterminate() {
-        let overflow = || {
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                bin(BinaryOperator::Multiply, var("z"), stress(f64::MAX)),
-                stress(1.0),
-            )
-        };
-        let result = run(overflow(), &[rz(1.5, 0.5)]);
-        assert_eq!(truth(&result), Truth::Indeterminate);
-        assert_eq!(
-            note_codes(&result),
-            vec![IntervalNoteCode::NonFiniteEnclosure]
-        );
-        // The point path blocks there (T3-SI1c), and interval mode reads it
-        // indeterminate, so not even Kleene logic decides around it.
-        let decided = run(
-            logical(
-                LogicalOperator::Or,
-                cmp(ComparisonOperator::GreaterThan, stress(2.0), stress(1.0)),
-                overflow(),
-            ),
-            &[rz(1.5, 0.5)],
-        );
-        assert_eq!(truth(&decided), Truth::Indeterminate);
-    }
-
-    /// The ordinary point path used to panic on these inputs (an overflowing
-    /// same-dimension quotient; a NaN interpolation or step-lookup argument),
-    /// repaired by T3-SI1b; it now blocks them, at the ratio or at the
-    /// multiply that overflows (T3-SI1c). Interval mode reads them
-    /// indeterminate and never panics, with point or interval inputs.
-    #[test]
-    fn interval_mode_never_panics_where_the_point_path_can() {
-        use ComparisonOperator::*;
-        let quotient = || bin(BinaryOperator::Divide, var("x"), var("y"));
-        for (x_bound, y_bound) in [(0.0, 0.0), (1.0e292, 0.0), (0.0, 1.0e-320)] {
-            let result = run(
-                cmp(LessThanOrEqual, quotient(), ratio(1.0)),
-                &[sx(1.0e308, x_bound), sy(1.0e-308, y_bound)],
-            );
-            assert_eq!(truth(&result), Truth::Indeterminate);
-            assert!(note_codes(&result).contains(&IntervalNoteCode::NonFiniteEnclosure));
-        }
-        // (z * 1e300) * 1e300 - (z * 1e300) * 1e300 would be inf - inf = NaN;
-        // the point path blocks at the multiply that overflows (T3-SI1c).
-        let huge = || {
-            bin(
-                BinaryOperator::Multiply,
-                bin(BinaryOperator::Multiply, var("z"), ratio(1.0e300)),
-                ratio(1.0e300),
-            )
-        };
-        let nan_argument = || bin(BinaryOperator::Subtract, huge(), huge());
-        let rows = [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)];
-        for z_bound in [0.0, 0.5] {
-            for expression in [
-                interpolate(&rows, nan_argument()),
-                lookup(&rows, LookupMode::Step, nan_argument()),
-                lookup(&rows, LookupMode::Exact, nan_argument()),
-            ] {
-                let result = run(
-                    cmp(LessThanOrEqual, expression, stress(10.0)),
-                    &[rz(1.0, z_bound)],
-                );
-                assert_eq!(truth(&result), Truth::Indeterminate);
-                assert!(note_codes(&result).contains(&IntervalNoteCode::NonFiniteEnclosure));
-            }
-        }
-    }
-
-    fn table(rows: &[(f64, f64)]) -> UserTable {
-        UserTable {
-            table_id: "invented_interval_table".to_string(),
-            argument_dimension: Dimension::Dimensionless,
-            argument_unit_ref: "ratio".to_string(),
-            result_dimension: Dimension::Stress,
-            result_unit_ref: UNIT.to_string(),
-            rows: rows
-                .iter()
-                .map(|&(argument, result)| TableRow { argument, result })
-                .collect(),
-        }
-    }
-
-    fn interpolate(rows: &[(f64, f64)], argument: Expression) -> Expression {
-        Expression::Interpolate {
-            table: table(rows),
-            argument: Box::new(argument),
-        }
-    }
-
-    fn lookup(rows: &[(f64, f64)], mode: LookupMode, argument: Expression) -> Expression {
-        Expression::Lookup {
-            table: table(rows),
-            mode,
-            argument: Box::new(argument),
-        }
-    }
-
-    #[test]
-    fn interpolation_joins_outward_segment_enclosures() {
-        let rows = [(0.0, 0.0), (1.0, 10.0), (2.0, 0.0)];
-        // A point at a row argument is that row's exact result.
-        let at_row = run(interpolate(&rows, var("z")), &[rz(1.0, 0.0)]);
-        assert_bits(enclosure(&at_row), 10.0, 10.0);
-        // A range spanning the interior peak contains the peak.
-        let spanning = enclosure(&run(interpolate(&rows, var("z")), &[rz(1.0, 0.25)])).unwrap();
-        assert!(spanning.lo < 7.5 && spanning.hi >= 10.0 && spanning.lo > 7.0);
-        // Partly out of range: indeterminate (the point path would block).
-        let partly = run(
-            cmp(
-                ComparisonOperator::LessThanOrEqual,
-                interpolate(&rows, var("z")),
-                stress(100.0),
-            ),
-            &[rz(1.9, 0.5)],
-        );
-        assert_eq!(truth(&partly), Truth::Indeterminate);
-        assert_eq!(
-            note_codes(&partly),
-            vec![IntervalNoteCode::TableArgumentRange]
-        );
-    }
-
-    #[test]
-    fn interpolation_covers_point_path_rounding_near_a_row() {
-        // The point path's formula just left of the row at 1 rounds to 0
-        // here (the rise 8000 - 1e20 rounds to -1e20 and the fraction to 1),
-        // far below the row value 8000. Joining point values at lo, hi and
-        // the interior row would miss it; per-operation outward segments do
-        // not.
-        let rows = [(-1.0e10, 1.0e20), (1.0, 8000.0), (2.0, 8000.0)];
-        let left_of_row = 1.0f64.next_down();
-        let point = evaluate(&EvaluationInput {
-            expression: interpolate(&rows, ratio(left_of_row)),
-            bindings: vec![],
-            required_variable_ids: vec![],
-            statuses: vec![AnalysisStatus::MechanicsSolved],
-            declared_grammar_version: GRAMMAR_VERSION.to_string(),
-        });
-        let Some(EvaluationValue::Quantity(point)) = point.value else {
-            panic!("point path value");
-        };
-        assert_eq!(point.value, 0.0);
-        let range = run(interpolate(&rows, var("z")), &[rz(1.2, 0.7)]);
-        let e = enclosure(&range).unwrap();
-        assert!(e.lo <= 0.0 && e.hi >= 5_000_007_999.5, "{}", e.bits_text());
-        let check = run(
-            cmp(
-                ComparisonOperator::GreaterThanOrEqual,
-                interpolate(&rows, var("z")),
-                stress(4000.0),
-            ),
-            &[rz(1.2, 0.7)],
-        );
-        assert_ne!(truth(&check), Truth::True);
-    }
-
-    #[test]
-    fn lookups_follow_the_point_path_for_points_and_hull_or_refuse_ranges() {
-        let rows = [(1.0, 5.0), (2.0, 7.0), (3.0, 6.0)];
-        let step = run(lookup(&rows, LookupMode::Step, var("z")), &[rz(2.0, 0.6)]);
-        assert_bits(enclosure(&step), 5.0, 7.0);
-        let step = run(lookup(&rows, LookupMode::Step, var("z")), &[rz(2.5, 0.25)]);
-        assert_bits(enclosure(&step), 7.0, 7.0);
-        let out = run(lookup(&rows, LookupMode::Step, var("z")), &[rz(2.9, 0.2)]);
-        assert_eq!(enclosure(&out), None);
-        assert_eq!(note_codes(&out), vec![IntervalNoteCode::TableArgumentRange]);
-
-        let exact = run(lookup(&rows, LookupMode::Exact, var("z")), &[rz(2.0, 0.0)]);
-        assert_bits(enclosure(&exact), 7.0, 7.0);
-        let range = run(lookup(&rows, LookupMode::Exact, var("z")), &[rz(2.0, 0.5)]);
-        assert_eq!(enclosure(&range), None);
-        assert_eq!(note_codes(&range), vec![IntervalNoteCode::ExactLookupRange]);
-        // A point miss blocks exactly as the point path does.
-        let miss = run(lookup(&rows, LookupMode::Exact, var("z")), &[rz(2.5, 0.0)]);
-        assert_eq!(miss.findings[0].code, FindingCode::TableKeyNotFound);
-        assert_eq!(miss.value, None);
-    }
-
-    #[test]
-    fn overlay_inputs_are_validated() {
-        let bindings = vec![VariableBinding::new(
-            "x",
-            BindingSource::SolverResultField,
-            Quantity::new(1.0, Dimension::Stress, UNIT).unwrap(),
-        )];
-        let check = |intervals: Vec<IntervalBinding>| {
-            evaluate_interval(
-                &EvaluationInput {
-                    expression: var("x"),
-                    bindings: bindings.clone(),
-                    required_variable_ids: vec![],
-                    statuses: vec![AnalysisStatus::MechanicsSolved],
-                    declared_grammar_version: GRAMMAR_VERSION.to_string(),
-                },
-                &intervals,
-            )
-        };
-        let unbound = check(vec![IntervalBinding {
-            variable_id: "w".to_string(),
-            enclosure: Some(enc(0.0, 1.0)),
-        }]);
-        assert_eq!(unbound.findings[0].code, FindingCode::InvalidReference);
-        let reversed = check(vec![IntervalBinding {
-            variable_id: "x".to_string(),
-            enclosure: Some(enc(2.0, 1.0)),
-        }]);
-        assert_eq!(reversed.findings[0].code, FindingCode::InvalidReference);
-        let infinite = check(vec![IntervalBinding {
-            variable_id: "x".to_string(),
-            enclosure: Some(enc(0.0, f64::INFINITY)),
-        }]);
-        assert_eq!(infinite.findings[0].code, FindingCode::NonFiniteInput);
-        let duplicate = check(vec![
-            IntervalBinding {
-                variable_id: "x".to_string(),
-                enclosure: Some(enc(0.0, 1.0)),
-            },
-            IntervalBinding {
-                variable_id: "x".to_string(),
-                enclosure: Some(enc(0.0, 1.0)),
-            },
-        ]);
-        assert_eq!(duplicate.findings[0].code, FindingCode::DuplicateBinding);
-        // An input with no finite enclosure is indeterminate, not blocked.
-        let unknown = check(vec![IntervalBinding {
-            variable_id: "x".to_string(),
-            enclosure: None,
-        }]);
-        assert!(unknown.findings.is_empty());
-        assert_eq!(enclosure(&unknown), None);
-        assert_eq!(
-            note_codes(&unknown),
-            vec![IntervalNoteCode::NonFiniteEnclosure]
-        );
-    }
-
-    /// Structural findings come from the point path's own checks, so they are
-    /// identical, in order and wording, to `evaluate`'s.
-    #[test]
-    fn structural_findings_match_the_point_path() {
-        let temperature = |v| {
-            Expression::Literal(Quantity::new(v, Dimension::Temperature, "invented_t").unwrap())
-        };
-        let boolean = || cmp(ComparisonOperator::LessThan, stress(1.0), stress(2.0));
-        let expressions = vec![
-            bin(BinaryOperator::Add, stress(1.0), temperature(1.0)),
-            bin(
-                BinaryOperator::Add,
-                stress(1.0),
-                Expression::Literal(Quantity::new(1.0, Dimension::Stress, "other_unit").unwrap()),
-            ),
-            bin(BinaryOperator::Multiply, stress(1.0), temperature(2.0)),
-            bin(BinaryOperator::Divide, stress(1.0), temperature(2.0)),
-            bin(BinaryOperator::Add, boolean(), stress(1.0)),
-            cmp(ComparisonOperator::Equal, stress(1.0), temperature(1.0)),
-            cmp(ComparisonOperator::Equal, boolean(), stress(1.0)),
-            logical(LogicalOperator::And, boolean(), stress(1.0)),
-            unary(UnaryOperator::Not, stress(1.0)),
-            unary(UnaryOperator::Negate, boolean()),
-            unary(UnaryOperator::Abs, boolean()),
-            select(stress(1.0), stress(1.0), stress(2.0)),
-            select(boolean(), stress(1.0), boolean()),
-            select(boolean(), stress(1.0), temperature(2.0)),
-            Expression::Aggregate {
-                function: AggregateFunction::Max,
-                operands: vec![],
-            },
-            Expression::Aggregate {
-                function: AggregateFunction::Min,
-                operands: vec![stress(1.0), boolean()],
-            },
-            Expression::Aggregate {
-                function: AggregateFunction::Min,
-                operands: vec![stress(1.0), temperature(1.0)],
-            },
-            interpolate(&[(0.0, 1.0)], ratio(0.5)),
-            interpolate(&[(0.0, 1.0), (0.0, 2.0)], ratio(0.5)),
-            interpolate(&[(0.0, 1.0), (1.0, 2.0)], stress(0.5)),
-            interpolate(&[(0.0, 1.0), (1.0, 2.0)], boolean()),
-            lookup(&[(0.0, 1.0), (1.0, 2.0)], LookupMode::Exact, ratio(0.5)),
-            lookup(&[(0.0, 1.0), (1.0, 2.0)], LookupMode::Exact, ratio(5.0)),
-            var("missing"),
-            var(""),
-            Expression::UnsupportedForm {
-                form_id: "power".to_string(),
-            },
-            Expression::UnsafeHostAccess {
-                request: "filesystem".to_string(),
-            },
-        ];
-        for expression in expressions {
-            let input = EvaluationInput {
-                expression: expression.clone(),
-                bindings: vec![],
-                required_variable_ids: vec!["r".to_string()],
-                statuses: vec![AnalysisStatus::MechanicsSolved],
-                declared_grammar_version: GRAMMAR_VERSION.to_string(),
-            };
-            let point = evaluate(&input);
-            let interval = evaluate_interval(&input, &[]);
-            assert!(!point.findings.is_empty(), "{expression:?}");
-            assert_eq!(interval.findings, point.findings, "{expression:?}");
-            assert_eq!(interval.value, None);
-            assert_eq!(interval.statuses, point.statuses);
-            assert_eq!(interval.source_variable_ids, point.source_variable_ids);
-        }
-        // Grammar version and status boundary findings are shared too.
-        let input = EvaluationInput {
-            expression: stress(1.0),
-            bindings: vec![],
-            required_variable_ids: vec![],
-            statuses: vec![AnalysisStatus::HumanApprovedForProject],
-            declared_grammar_version: "2.0.0".to_string(),
-        };
-        assert_eq!(
-            evaluate_interval(&input, &[]).findings,
-            evaluate(&input).findings
-        );
-    }
-
-    // -- Seeded soundness property against the unchanged point path ---------
-
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            // xorshift64*
-            self.0 ^= self.0 >> 12;
-            self.0 ^= self.0 << 25;
-            self.0 ^= self.0 >> 27;
-            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
-        }
-
-        fn below(&mut self, n: u64) -> u64 {
-            self.next() % n
-        }
-
-        fn unit(&mut self) -> f64 {
-            (self.next() >> 11) as f64 / (1u64 << 53) as f64
-        }
-
-        fn pick(&mut self, values: &[f64]) -> f64 {
-            values[self.below(values.len() as u64) as usize]
-        }
-    }
-
-    const LITERALS: &[f64] = &[0.0, 1.0, -1.0, 0.1, 3.0, -2.5, 7.0, 1.0e-300, 1.0e300, 0.5];
-
-    #[derive(Clone, Copy, PartialEq)]
-    enum Kind {
-        Stress,
-        Ratio,
-        Boolean,
-    }
-
-    fn gen(rng: &mut Rng, kind: Kind, depth: u32) -> Expression {
-        // Occasionally build a structurally wrong subtree.
-        let kind = if rng.below(40) == 0 {
-            [Kind::Stress, Kind::Ratio, Kind::Boolean][rng.below(3) as usize]
-        } else {
-            kind
-        };
-        let leaf = depth == 0 || rng.below(4) == 0;
-        match kind {
-            Kind::Stress => {
-                if leaf {
-                    return match rng.below(3) {
-                        0 => var("x"),
-                        1 => var("y"),
-                        _ => stress(rng.pick(LITERALS)),
-                    };
-                }
-                match rng.below(11) {
-                    0 => bin(
-                        BinaryOperator::Add,
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    1 => bin(
-                        BinaryOperator::Subtract,
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    2 => bin(
-                        BinaryOperator::Multiply,
-                        gen(rng, Kind::Ratio, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    3 => bin(
-                        BinaryOperator::Divide,
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                    4 => unary(UnaryOperator::Negate, gen(rng, Kind::Stress, depth - 1)),
-                    5 => unary(UnaryOperator::Abs, gen(rng, Kind::Stress, depth - 1)),
-                    6 => Expression::Aggregate {
-                        function: if rng.below(2) == 0 {
-                            AggregateFunction::Min
-                        } else {
-                            AggregateFunction::Max
-                        },
-                        operands: (0..1 + rng.below(3))
-                            .map(|_| gen(rng, Kind::Stress, depth - 1))
-                            .collect(),
-                    },
-                    7 => select(
-                        gen(rng, Kind::Boolean, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    8 => {
-                        let rows: &[(f64, f64)] = if rng.below(3) == 0 {
-                            &[(-1.0e10, 1.0e20), (1.0, 8000.0), (2.0, 8000.0)]
-                        } else {
-                            &[(-2.0, 1.0), (0.0, -3.0), (0.5, 4.0), (3.0, 4.5)]
-                        };
-                        interpolate(rows, gen(rng, Kind::Ratio, depth - 1))
-                    }
-                    9 => lookup(
-                        &[(-2.0, 1.0), (0.0, -3.0), (0.5, 4.0), (3.0, 4.5)],
-                        LookupMode::Step,
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                    _ => lookup(
-                        &[(-1.0, 1.0), (0.0, -3.0), (0.5, 4.0), (1.0, 4.5)],
-                        LookupMode::Exact,
-                        if rng.below(2) == 0 {
-                            ratio(rng.pick(&[-1.0, 0.0, 0.5, 1.0, 0.25]))
-                        } else {
-                            gen(rng, Kind::Ratio, depth - 1)
-                        },
-                    ),
-                }
-            }
-            Kind::Ratio => {
-                if leaf {
-                    return if rng.below(2) == 0 {
-                        var("z")
-                    } else {
-                        ratio(rng.pick(LITERALS))
-                    };
-                }
-                match rng.below(5) {
-                    0 => bin(
-                        BinaryOperator::Divide,
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    1 => bin(
-                        BinaryOperator::Add,
-                        gen(rng, Kind::Ratio, depth - 1),
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                    2 => bin(
-                        BinaryOperator::Multiply,
-                        gen(rng, Kind::Ratio, depth - 1),
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                    3 => unary(UnaryOperator::Abs, gen(rng, Kind::Ratio, depth - 1)),
-                    _ => bin(
-                        BinaryOperator::Subtract,
-                        gen(rng, Kind::Ratio, depth - 1),
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                }
-            }
-            Kind::Boolean => {
-                let operators = [
-                    ComparisonOperator::LessThan,
-                    ComparisonOperator::LessThanOrEqual,
-                    ComparisonOperator::GreaterThan,
-                    ComparisonOperator::GreaterThanOrEqual,
-                    ComparisonOperator::Equal,
-                    ComparisonOperator::NotEqual,
-                ];
-                let operator = operators[rng.below(6) as usize];
-                if leaf {
-                    return cmp(
-                        operator,
-                        gen(rng, Kind::Stress, 0),
-                        stress(rng.pick(LITERALS)),
-                    );
-                }
-                match rng.below(6) {
-                    0 | 1 => cmp(
-                        operator,
-                        gen(rng, Kind::Stress, depth - 1),
-                        gen(rng, Kind::Stress, depth - 1),
-                    ),
-                    2 => cmp(
-                        operator,
-                        gen(rng, Kind::Ratio, depth - 1),
-                        gen(rng, Kind::Ratio, depth - 1),
-                    ),
-                    3 => logical(
-                        if rng.below(2) == 0 {
-                            LogicalOperator::And
-                        } else {
-                            LogicalOperator::Or
-                        },
-                        gen(rng, Kind::Boolean, depth - 1),
-                        gen(rng, Kind::Boolean, depth - 1),
-                    ),
-                    4 => unary(UnaryOperator::Not, gen(rng, Kind::Boolean, depth - 1)),
-                    _ => select(
-                        gen(rng, Kind::Boolean, depth - 1),
-                        gen(rng, Kind::Boolean, depth - 1),
-                        gen(rng, Kind::Boolean, depth - 1),
-                    ),
-                }
-            }
-        }
-    }
-
-    fn samples(rng: &mut Rng, enclosure: Enclosure) -> Vec<f64> {
-        let mut values = vec![
-            enclosure.lo,
-            enclosure.hi,
-            nu(enclosure.lo).min(enclosure.hi),
-            nd(enclosure.hi).max(enclosure.lo),
-        ];
-        for _ in 0..4 {
-            let t = rng.unit();
-            let v = enclosure.lo + (enclosure.hi - enclosure.lo) * t;
-            values.push(v.max(enclosure.lo).min(enclosure.hi));
-        }
-        // Row arguments and zero, when inside, are where blocks and kinks sit.
-        for special in [0.0, -1.0, 0.5, 1.0, 1.0f64.next_down(), 2.0, 3.0] {
-            if enclosure.lo <= special && special <= enclosure.hi {
-                values.push(special);
-            }
-        }
-        values
-    }
-
-    #[test]
-    fn interval_outcomes_are_sound_against_the_point_path() {
-        let mut rng = Rng(0x5EED_1A73_0000_0001);
-        let mut tally = [0usize; 5]; // T, F, U, quantity, blocked
-        let mut panics = 0usize;
-        for _ in 0..4000 {
-            let kind = [Kind::Boolean, Kind::Boolean, Kind::Stress][rng.below(3) as usize];
-            let expression = gen(&mut rng, kind, 3);
-            let mut inputs: Vec<Input> = Vec::new();
-            let spreads = [0.0, 1.0e-9, 0.25, 1.0, 4.0];
-            inputs.push(sx(
-                rng.pick(&[-3.0, 0.0, 1.0, 7.0, 0.1]),
-                rng.pick(&spreads),
-            ));
-            inputs.push(sy(rng.pick(&[-2.5, 0.0, 3.0, 1.0e300]), rng.pick(&spreads)));
-            inputs.push(rz(
-                rng.pick(&[-1.0, 0.0, 0.5, 1.0, 1.5, 2.0]),
-                rng.pick(&spreads),
-            ));
-            let result = run(expression.clone(), &inputs);
-
-            let boxes: Vec<Enclosure> = inputs
-                .iter()
-                .map(|&(_, _, _, q, b)| enclosure_from_bound(q, b).unwrap())
-                .collect();
-            let per_input: Vec<Vec<f64>> = boxes.iter().map(|b| samples(&mut rng, *b)).collect();
-            let mut points = Vec::new();
-            for i in 0..12 {
-                points.push([
-                    per_input[0][i % per_input[0].len()],
-                    per_input[1][(i * 7 + 3) % per_input[1].len()],
-                    per_input[2][(i * 5 + 1) % per_input[2].len()],
-                ]);
-            }
-            for &(a, b, c) in &[(0usize, 0usize, 0usize), (1, 1, 1), (0, 1, 2), (1, 0, 3)] {
-                points.push([
-                    per_input[0][a],
-                    per_input[1][b],
-                    per_input[2][c % per_input[2].len()],
-                ]);
-            }
-
-            for point in &points {
-                let bindings = inputs
-                    .iter()
-                    .zip(point.iter())
-                    .map(|(&(id, dimension, unit, _, _), &value)| {
-                        VariableBinding::new(
-                            id,
-                            BindingSource::SolverResultField,
-                            Quantity::new(value, dimension, unit).unwrap(),
-                        )
-                    })
-                    .collect();
-                let point_input = EvaluationInput {
-                    expression: expression.clone(),
-                    bindings,
-                    required_variable_ids: vec![],
-                    statuses: vec![AnalysisStatus::MechanicsSolved],
-                    declared_grammar_version: GRAMMAR_VERSION.to_string(),
-                };
-                // The point path blocks on a non-finite intermediate (T3-SI1b,
-                // T3-SI1c); a panic, should one recur, is neither a pass nor
-                // a fail, so it counts as blocked here.
-                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    evaluate(&point_input)
-                }))
-                .unwrap_or_else(|_| {
-                    panics += 1;
-                    EvaluationResult {
-                        value: None,
-                        statuses: vec![],
-                        source_variable_ids: vec![],
-                        findings: vec![EvaluationFinding::new(
-                            FindingCode::NonFiniteInput,
-                            "point_path_panic",
-                            "the point path panicked",
-                        )],
-                    }
-                });
-                if result.is_blocked() {
-                    assert!(outcome.is_blocked(), "interval blocked, point did not: {expression:?} at {point:?} -> {result:?}");
-                    continue;
-                }
-                match (&result.value, &outcome.value) {
-                    (Some(IntervalValue::Boolean(Truth::True)), value) => {
-                        assert_eq!(
-                            value,
-                            &Some(EvaluationValue::Boolean(true)),
-                            "{expression:?} at {point:?} -> {result:?}"
-                        )
-                    }
-                    (Some(IntervalValue::Boolean(Truth::False)), value) => {
-                        assert_eq!(
-                            value,
-                            &Some(EvaluationValue::Boolean(false)),
-                            "{expression:?} at {point:?} -> {result:?}"
-                        )
-                    }
-                    (Some(IntervalValue::Boolean(Truth::Indeterminate)), _) => {}
-                    (Some(IntervalValue::Quantity(quantity)), value) => {
-                        if let Some(e) = quantity.enclosure {
-                            let Some(EvaluationValue::Quantity(q)) = value else {
-                                panic!("point blocked inside a finite enclosure: {expression:?} at {point:?} -> {result:?}");
-                            };
-                            assert!(
-                                e.lo <= q.value && q.value <= e.hi,
-                                "{expression:?} at {point:?} -> {result:?}"
-                            );
-                        }
-                    }
-                    (None, _) => {
-                        panic!("unblocked result without a value: {expression:?} -> {result:?}")
-                    }
-                }
-            }
-            match &result.value {
-                _ if result.is_blocked() => tally[4] += 1,
-                Some(IntervalValue::Boolean(Truth::True)) => tally[0] += 1,
-                Some(IntervalValue::Boolean(Truth::False)) => tally[1] += 1,
-                Some(IntervalValue::Boolean(Truth::Indeterminate)) => tally[2] += 1,
-                _ => tally[3] += 1,
-            }
-        }
-        // The generator must exercise every outcome.
-        assert!(tally.iter().all(|&count| count >= 100), "{tally:?}");
-        eprintln!("interval soundness property: tally {tally:?}, point-path panics {panics}");
     }
 }

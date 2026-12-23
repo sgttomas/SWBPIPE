@@ -12,11 +12,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use open_pipe_stress_expression_evaluator::{
+use swbpipe_rules::expression_evaluator::{
     evaluate, AnalysisStatus, BindingSource, Dimension, EvaluationInput, EvaluationValue, Quantity,
     VariableBinding,
 };
-use open_pipe_stress_rule_pack_document::{
+use swbpipe_rules::rule_pack_document::{
     compute_rule_pack_checksum, decode_expression, validate_rule_pack_document,
 };
 
@@ -70,8 +70,7 @@ fn example_pack_expression_evaluates_the_invented_ratio() {
     match result.value {
         Some(EvaluationValue::Quantity(quantity)) => {
             assert_eq!(quantity.value, 0.5);
-            assert_eq!(quantity.dimension, Dimension::Dimensionless);
-            assert_eq!(quantity.unit_ref, "ratio");
+            assert!(quantity.unit.is_number());
         }
         other => panic!("expected a dimensionless ratio quantity, got {other:?}"),
     }
@@ -113,10 +112,6 @@ fn example_pack_document_validation_has_no_blocking_findings() {
 
 #[test]
 fn example_pack_unit_check_shows_only_the_catalog_warning() {
-    // the invented
-    // `demo_unit` and the evaluator's `ratio` token are not catalog symbols,
-    // so the declarations get warnings; the check itself is consistent and
-    // validation stays non-blocking.
     let outcome = validate_rule_pack_document(&example_document(), true);
     let unit_check = &outcome.unit_check;
     assert_eq!(unit_check.status, "findings");
@@ -140,7 +135,6 @@ fn example_pack_unit_check_shows_only_the_catalog_warning() {
         vec![
             ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "demo_actual_quantity"),
             ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "demo_limit_quantity"),
-            ("RULE_PACK_UNIT_NOT_IN_CATALOG", "warning", "demo_limit_slot"),
         ]
     );
     assert!(!outcome.has_blocking_findings);

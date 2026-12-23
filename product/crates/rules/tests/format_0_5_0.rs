@@ -6,7 +6,7 @@
 //! Nothing here is a professional, certification, sealing, authentication, or
 //! code-compliance claim.
 
-use open_pipe_stress_rule_pack_document::{
+use swbpipe_rules::rule_pack_document::{
     compute_rule_pack_checksum, plan_check_bases, validate_rule_pack_document, BasisRef,
     RulePackDocumentValidation, RULE_PACK_DUPLICATE_ID, RULE_PACK_MAPPING_INCOMPLETE,
     RULE_PACK_PROVENANCE_INCOMPLETE, RULE_PACK_RECORD_INCOMPLETE, RULE_PACK_REFERENCE_UNRESOLVED,
