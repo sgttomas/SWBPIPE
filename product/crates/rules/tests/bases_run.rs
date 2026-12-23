@@ -211,6 +211,26 @@ fn a_value_the_pack_does_not_name_is_not_read() {
 }
 
 #[test]
+fn a_limit_or_a_library_value_the_rule_does_not_name_is_not_read() {
+    use swbpipe_rules::rule_check_runner::LibraryValue;
+    let model = model(vec![case("case", "A", "x")]);
+    let results = held(&model, &[]);
+    let input = json!({"input_id": "held", "source_kind": "private_library_value", "quantity_intent": {"dimension": "stress", "unit_ref": "MPa"}});
+    let rule = Rule { formula: read("held"), reads: vec!["held"], ..stress_rule("rule", 100.0, &[On::Case("A")]) };
+    let named = pack("Invented", vec![input], &[rule]);
+    let given = |id: &str| [LibraryValue { input_id: id.into(), value: 50.0, unit: "MPa".into() }];
+    let evaluated = |pack: &Value, id: &str| run_with(pack, &model, &results, &given(id)).evaluations.remove(0);
+    assert_eq!(outcome(&evaluated(&named, "held")).standing, Within);
+    assert_eq!(reasons(&evaluated(&named, "another"))[0].1, "held");
+    let mut unnamed = named.clone();
+    unnamed["check_definitions"][0]["value_slot_refs"] = json!([]);
+    assert_eq!(reasons(&evaluated(&unnamed, "held")), [("RULE_LIMIT_MISSING", "value_slot_refs")]);
+    let mut unnamed = named.clone();
+    unnamed["check_definitions"][0]["required_input_refs"] = json!([]);
+    assert!(evaluated(&unnamed, "held").result.is_err());
+}
+
+#[test]
 fn a_value_of_the_model_is_read_from_the_model_as_it_stands() {
     let build = |wall: f64, temperature: f64| {
         model(vec![
@@ -270,6 +290,33 @@ fn a_pressure_is_read_only_as_the_model_holds_it() {
                 assert_eq!(reasons(&run.evaluations[0]), [("RULE_PRESSURE_BASIS_MISMATCH", "p")]);
             }
         }
+    }
+}
+
+#[test]
+fn a_reference_to_the_model_that_is_not_well_formed_is_not_read() {
+    let region = record("pressure_region", "R", &[("pressure", size(2.0, "MPa")), ("pressure_basis", word("gauge"))]);
+    let model = model(vec![case("case", "A", "x"), region]);
+    let rule = Rule { formula: read("p"), reads: vec!["p"], limit: Some(number(3.0, "MPa", "pressure")), ..stress_rule("rule", 0.0, &[On::Case("A")]) };
+    let evaluated = |reference: Value| {
+        let pack = pack("Invented", vec![model_input("p", "pressure", reference)], &[rule.clone()]);
+        run(&pack, &model, &held(&model, &[]))
+    };
+    let whole = json!({"record_ref": "R", "field": "pressure", "pressure_basis": "gauge"});
+    assert_eq!(outcome(&evaluated(whole.clone()).evaluations[0]).standing, Within);
+    for (member, value) in [
+        ("pressure_basis", json!("")),
+        ("pressure_basis", json!(123)),
+        ("pressure_basis", json!(null)),
+        ("basis", json!("gauge")),
+        ("record_at", json!(123)),
+        ("record_at", json!("place")),
+        ("record_ref", json!(null)),
+        ("field", json!(["pressure"])),
+    ] {
+        let mut changed = whole.clone();
+        changed[member] = value.clone();
+        assert_eq!(reasons(&evaluated(changed).evaluations[0]), [("RULE_INPUT_UNUSABLE", "p")], "{member}: {value}");
     }
 }
 

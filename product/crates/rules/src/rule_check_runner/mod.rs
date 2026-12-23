@@ -191,6 +191,8 @@ enum Source {
     Unusable(Reason),
 }
 
+const MODEL_VALUE_MEMBERS: [&str; 4] = ["record_ref", "record_at", "field", "pressure_basis"];
+
 struct ModelValue {
     record: Start,
     path: Vec<String>,
@@ -453,10 +455,16 @@ impl Source {
 
     fn model(declaration: &Value) -> Result<Self, String> {
         let reference = declaration.get("model_value_ref").unwrap_or(&Value::Null);
+        let mut members = reference.as_object().into_iter().flat_map(|members| members.keys());
+        // Why: A misspelled member must not be passed over as if it said nothing.
+        if let Some(other) = members.find(|member| !MODEL_VALUE_MEMBERS.contains(&member.as_str())) {
+            return Err(format!("a reference to a value of the model has no member '{other}'"));
+        }
+        let both = reference.get("record_ref").is_some() && reference.get("record_at").is_some();
         let record = match (text(reference, "/record_ref"), text(reference, "/record_at")) {
-            (Some(id), None) => Start::Named(id.to_string()),
-            (None, Some("place")) => Start::Place,
-            (None, Some("case")) => Start::Case,
+            (Some(id), None) if !both => Start::Named(id.to_string()),
+            (None, Some("place")) if !both => Start::Place,
+            (None, Some("case")) if !both => Start::Case,
             _ => return Err("name one record of the model, or the place or the case of the evaluation".into()),
         };
         let field = text(reference, "/field").ok_or("name the field of the model to read")?;

@@ -239,8 +239,9 @@ Settled here, since the sources leave them open:
 - The relation gives the outcome. A ratio only shows how near the value is to
   its limit, and never decides. Under an upper limit it is the value over the
   limit, and under a lower limit the limit over the value. One is formed only
-  where the limit is above zero and the value is zero or more under an upper
-  limit, or above zero under a lower one. Then a ratio above 1 is past the
+  where the limit is above zero, the value is zero or more under an upper
+  limit or above zero under a lower one, the quantity is not a reading on a
+  temperature scale, and binary64 holds one number for it. Then a ratio above 1 is past the
   limit, and a ratio of 1 is past it only under a strict relation. A pack that
   limits the magnitude of a signed quantity may take its absolute value or
   state two rules. A one-sided limit uses the signed value as written.
@@ -250,8 +251,8 @@ Settled here, since the sources leave them open:
   no ratio. Every evaluation whose ratio is that same greatest number is
   named, or only those that exceed where some do. A rule that chose no case or
   combination is named too. The greatest ratio is called governing only when
-  every rule chose one, every evaluation has an outcome and none exceeds
-  without a ratio.
+  every rule chose a case or combination, every evaluation has an outcome and
+  none exceeds without a ratio.
 - A name that two rules or two cases share is given with the id, so that none
   hides another.
 - What a pack declares twice, or refers to and does not declare, gives no
@@ -396,9 +397,10 @@ Settled here, since the sources leave them open:
   are moved and then changed as their rows say. After its move P-31c changes
   only where the language it encodes does: the codec reads and writes
   powers and roots, and the unit check follows the units REQ-002 combines.
-  It also holds what a rule here reads: the category it chooses its cases by,
-  a result at every record of a kind, a value of the model, and the number of
-  a limit.
+  It also encodes how a rule here chooses its cases by category and reads a
+  result at every record of a kind. The runner reads a reference to a value of
+  the model and the number of a limit from the pack as it stands, until
+  DEL-08-02 settles the file and its schema.
   Its schema stays as moved until DEL-08-02 adapts the file representation.
   Source: PRD/CON-07;
   PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
