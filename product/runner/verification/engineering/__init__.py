@@ -6,8 +6,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from product.reference.archive import encode, identity
-from .. import route_bindings, route_replay
+from .. import route_bindings
 from ..expected.population import require
+from ..product_source import ProductBuild, product_refusal
 from . import direct, loading, models, uniform
 from .judge import judge
 from .published import Published
@@ -100,7 +101,7 @@ def attempt(build, request, mode, entry):
         require(not findings, "solved with blocking findings")
         return env, []
     require(findings and not env["results"], "unexplained or partial solve")
-    route_replay.product_refusal(request["model"], env, "engineering")
+    product_refusal(request["model"], env, "engineering")
     return None, findings
 
 
@@ -227,6 +228,7 @@ def verify(tools, folder):
             "independent product builds required")
     for command in ("value", "typed"):
         require(not (left.bin / command).samefile(right.bin / command), "shared engineering entry " + command)
+    tools = left, right = tuple(map(ProductBuild, tools))
     data = references(right.root)
     if (left.root / REFERENCE).exists():
         references(left.root)

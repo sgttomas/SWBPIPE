@@ -12,6 +12,7 @@ from .expected.combination.difference import form
 from .expected.current import evaluate
 from .expected.population import require
 from .expected.support import skew
+from .product_source import ProductBuild, product_refusal
 
 # Why: Both runs could miss the same formerly solved input. Bind the base by model and mode.
 BASE_SOLVES = "115000763c1c1507e869d475cc1ec7873c1a77bd9c9282bdad8e33f1737b3026"
@@ -93,7 +94,7 @@ def typed_refusals():
 def check_typed_refusal(label, model, answer, reasons):
     # Why: Lifting a family's blanket refusal must leave the specific defect behind it.
     stopped = set(blocking(answer["diagnostics"]))
-    route_replay.product_refusal(model, answer, label)
+    product_refusal(model, answer, label)
     require(answer["status"]["mechanics"] == "MODEL_INCOMPLETE" and not answer["results"]
             and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
 
@@ -216,7 +217,7 @@ def coverage(entries):
 
 def compare(tools, population, transition):
     builds = tuple(replay.Build(t.root, t.bin, False) for t in (*tools, *map(route_bindings.driver, tools)))
-    base, head, previous, historical = builds
+    base, head, previous, historical = builds = (*map(ProductBuild, builds[:2]), *builds[2:])
     counts, wire, calls = route_replay.prepare(base, head, historical, previous)
     entries = {key: row for key, row in population["outside_con01"].items() if row["deferred"]}
     observed, successful = {}, {}

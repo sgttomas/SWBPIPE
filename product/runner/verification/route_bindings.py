@@ -5,6 +5,7 @@ import json
 from product.reference.archive import identity, inventory
 from .expected.population import require
 from .expected.runtime import Build
+from .product_source import ProductBuild
 from .route_inventory import by_request, classify, is_deferred
 
 
@@ -60,7 +61,7 @@ class Routes:
     restored = False
 
     def __init__(self, tool):
-        self.product = tool
+        self.product = ProductBuild(tool)
         self.root, self.bin, self.earlier = tool.root, tool.bin, tool.earlier
         self.replay = driver(tool)
         self.restored = restored(self.root)

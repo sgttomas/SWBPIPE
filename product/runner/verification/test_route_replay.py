@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from product.reference.archive import encode
 from product.reference.raw.sources import MODES
 from . import held, replay, route_replay as routes
+from .product_source import EARLIER
 
 
 def envelope():
@@ -160,11 +161,20 @@ class RouteTests(unittest.TestCase):
                 list(replay.population(Path(".")))
 
         current = Mock()
-        result = dict(status=dict(mechanics="MODEL_INCOMPLETE"), diagnostics=[dict(severity="blocking")], results=[])
-        current.call.return_value = encode(result)
+        def reply(producer, **changes):
+            return encode(dict(dict(status=dict(mechanics="MODEL_INCOMPLETE"), diagnostics=[dict(severity="blocking")],
+                                    results=[], producer=dict(component_name="solver", component_version="1",
+                                                              semantic_contract_id=producer)), **changes))
+
+        product = "openpipestress.result_semantics/0.3.0/pressure-3"
+        current.call.return_value = reply(product)
         self.assertEqual(routes.product_nonfinite(current, undeclared), 4)
         self.assertEqual(current.call.call_count, 4)
-        for changed in (dict(result, diagnostics=[]), dict(result, results=[{}])):
-            current.call.return_value = encode(changed)
+        # Why: Historical replay refuses these inputs too, under its own name.
+        current.call.return_value = reply(EARLIER)
+        with self.assertRaisesRegex(ValueError, "not the product's"):
+            routes.product_nonfinite(current, undeclared)
+        for changed in (dict(diagnostics=[]), dict(results=[{}])):
+            current.call.return_value = reply(product, **changed)
             with self.assertRaisesRegex(ValueError, "missing product nonfinite refusal"):
                 routes.product_nonfinite(current, undeclared)

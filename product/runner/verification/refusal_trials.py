@@ -13,7 +13,7 @@ from product.reference.translator.typed_only import marker
 
 from . import restored_controls
 from .expected.population import require
-from .route_replay import EARLIER, EXACT as EXACT_CONTRACTS, product_refusal
+from .product_source import EARLIER, EXACT as EXACT_CONTRACTS, product_refusal
 
 SKEW = "skew_restraints"
 TEMPERATURE = "rt_g5_s2_conditions"

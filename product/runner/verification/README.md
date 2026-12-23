@@ -55,9 +55,10 @@ directions solve. Check all 16 readings on each of the three in each
 mode. Match the sparse package comparison to the actual typed product
 publications. Continue to check historical replies separately.
 
-Historical replay often refuses with the same code and
-place, so check the producer named on each refused reply as well.
-It follows the input. The producer cannot tell the builds apart in two
+Historical replay often gives the same values and refusals. Read every
+reply taken as the product's through `product_source.ProductBuild`. It
+checks the producer named on each solved or refused reply against the one
+the input calls for. The producer cannot tell the builds apart in two
 groups. An input that declares a current pressure contract takes the
 exact route in both, and an invalid schema or contract names the earlier
 producer in both. Of the refused captured trials those are 71 and 12.

@@ -15,6 +15,7 @@ from .expected.combination.check import NL, OP
 from .expected.population import require
 from .history import SECOND, SOLVER, tree
 from .preservation import group, index, miss
+from .product_source import ProductBuild
 
 
 def condition_statements(path, data):
@@ -82,6 +83,7 @@ def history(root, head):
 
 
 def side(tool, transition_base):
+    tool = ProductBuild(tool)
     return dict(conditions=condition_trials.check(tool, base=transition_base),
                 refusals=refusal_trials.check(tool, base=transition_base),
                 lifted={} if transition_base else restored_controls.verify(tool),
