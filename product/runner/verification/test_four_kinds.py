@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from product.checks import changeset
-from product.reference.archive import encode
+from product.reference.archive import encode, inventory
 from . import four_entries, four_kinds, route_history
 from .expected import live
 from .expected.combination import check, difference
@@ -51,8 +51,9 @@ class FourKinds(unittest.TestCase):
         self.assertEqual(kept, {"NUMERICAL_INTEGRITY_UNRESOLVED", "IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"})
         gap = {"IMPOSED_DISPLACEMENT_GAP_CLOSURE_INEXACT"}
 
-        def answer(code, severity="blocking", status="MODEL_INCOMPLETE", results=()):
-            return dict(status=dict(mechanics=status), results=list(results), diagnostics=[dict(code=code, severity=severity)])
+        def answer(code, severity="blocking", status="MODEL_INCOMPLETE", results=(), contract="pressure-3"):
+            return dict(status=dict(mechanics=status), results=list(results), diagnostics=[dict(code=code, severity=severity)],
+                        producer=dict(semantic_contract_id="openpipestress.result_semantics/0.3.0/" + contract))
 
         four_entries.check_typed_refusal("gap", answer(*gap), gap)
         for wrong in (answer("EXACT_IMPOSED_DISPLACEMENT_PRIMITIVE_UNSUPPORTED"), answer(*gap, severity="warning"),
@@ -61,6 +62,9 @@ class FourKinds(unittest.TestCase):
                 four_entries.check_typed_refusal("gap", wrong, gap)
         with self.assertRaisesRegex(ValueError, "expected refusal"):
             four_entries.check_typed_refusal("unrecorded", answer(*gap), set())
+        # Why: Historical replay gives the right reason too, and must not stand in for the product.
+        with self.assertRaisesRegex(ValueError, "not the product's"):
+            four_entries.check_typed_refusal("replay", answer(*gap, contract="preview-physics-2"), gap)
 
     def test_reversals_need_the_right_independent_case_in_the_right_mode(self):
         one = dict(case="A", reference="loads", values=1, measurements=1)
@@ -187,6 +191,83 @@ class FourKinds(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete case result"):
             difference.Difference(env, combo)
 
+    def test_only_a_declared_difference_is_formed_by_the_check(self):
+        items = {i["id"][:12]: i for i in inventory()}
+
+        def rows(basis, key, data):
+            return [dict(id=key + kind, entity_ref=entity, kind=kind, unit=unit, value=float.fromhex(value),
+                         basis_ref=dict(ref_type=basis, ref_id=key), metadata=dict(location=place, component=part))
+                    for entity, kind, part, place, unit, value in (
+                        ("node:b", "global_nodal_displacement_x", "ux", "node", "m", data["u"]),
+                        ("pipe:a-b", "element_global_end_force_v1", "Fx", "end_j", "N", data["N"]),
+                        ("pipe:a-b", "element_local_axial_force", "axial", "end_j", "N", data["N"]),
+                        ("support:gap", "support_reaction_component_v2", "Fx", "node", "N", data["stop_fx"]))]
+
+        def misses(item, combinations):
+            model = item["request"]["model"]
+            gap, = (s["nonlinear"]["gap"]["value"] for s in model["supports"] if s["id"] == "support:gap")
+            force = model["load_cases"][0]["primitive_loads"][0]["magnitude"]["value"]
+            reference, = (r for r in check.reference(check.OP)["v1"]
+                          if (float.fromhex(r["c"]), float.fromhex(r["F"])) == (gap, force))
+            env = dict(envelope(), results=[])
+            for key, example in (("case:S", "sustained"), ("case:O", "operating")):
+                data = reference[example]
+                env["results"] += rows("load_case", key, data)
+                env["results"].append(dict(id=key + "state", entity_ref="support:gap", unit="state_code",
+                                           kind="nonlinear_support_active_set_state_code",
+                                           value=int(bool(float.fromhex(data["stop_fx"]))),
+                                           basis_ref=dict(ref_type="load_case", ref_id=key), metadata={}))
+            for key, fault in combinations.items():
+                published = rows("combination", key, reference["difference"])
+                published[0]["value"] += fault
+                env["results"] += published
+            run, report = check.Run(), PackageControls({check.OP})
+            with patch.object(live, "builds", [None]), patch.object(live, "report", report, create=True):
+                check.op1b(run, item, [env])
+            self.assertTrue(run.checked[check.OP])
+            return [(m["case"], m["result"]) for m in report.misses]
+
+        ordinary = items["ab89e0bed20d"]
+        self.assertEqual([c["id"] for c in ordinary["request"]["model"]["combinations"]], ["comb:plain"])
+        self.assertEqual(misses(ordinary, {"comb:plain": 0.}), [])
+        # Why: Both cases stay right here, so only the product's own subtraction can show the fault.
+        self.assertEqual(misses(ordinary, {"comb:plain": 1e-3}), [("comb:plain", "u")])
+        # Why: The product withholds the declared one, so this request publishes only the ordinary row.
+        both = items["1cde2627da79"]
+        self.assertEqual([(c["id"], "difference_basis" in c) for c in both["request"]["model"]["combinations"]],
+                         [("comb:o-s", True), ("comb:plain", False)])
+        self.assertEqual(misses(both, {"comb:plain": 0.}), [])
+        self.assertEqual(misses(both, {"comb:plain": -1e-3}), [("comb:plain", "u")])
+
+    def test_a_shared_zero_moment_uses_the_scale_of_the_whole_case(self):
+        state, = check.reference(check.NL)["requests"]["c6"]["cases"]["load:SHARED"]["strict_states"]
+        shared = {"support:K", "support:VS"}
+        values = [check.support_point(entity, part, bound) for entity, signed in state["signed"].items()
+                  if entity not in shared for part, bound in zip(check.PARTS, signed["components"], strict=True)]
+        largest = max(abs(answer) for _, unit, answer, *_ in values if unit == "N*m")
+        self.assertGreater(largest, 1000)
+
+        class Published:
+            states = state["states"]
+
+            def __init__(self, error):
+                self.error = error
+
+            def reaction(self, entity, part):
+                bound = state["signed"][entity]["components"][check.PARTS.index(part)]
+                return check.middle(bound) + (self.error if (entity, part) == ("support:K", "My") else 0)
+
+        def judge(error):
+            run = check.Run()
+            check.shared_actions(run, "request", "load:SHARED", Published(error), state, shared, values)
+            return run.additional
+
+        # Why: 1e-4 plus 1e-8 of the anchor's 1010.78 N*m allows the second error and not the third.
+        for error in (0., 1.05e-4):
+            self.assertEqual([a["measurements"] for a in judge(error)], [12])
+        with self.assertRaises(ValueError):
+            judge(1.11e-4)
+
     def test_disconnected_copy_does_not_inherit_the_old_rename(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -298,8 +379,6 @@ class StateBuild:
 class BoundaryControls(unittest.TestCase):
     def test_both_anchor_rise_requests_check_the_sustained_case_in_each_mode(self):
         from copy import deepcopy
-        from product.reference.archive import inventory
-
         items = [i for i in inventory() if i["id"].startswith(("781982eb3184", "e5fd1709c1ab"))]
         self.assertEqual(len(items), 2)
         cases = ["case:S", "case:O-LIFT", "case:O-ACT"]
@@ -323,6 +402,14 @@ class BoundaryControls(unittest.TestCase):
                 reply["results"].append(dict(id=str(len(reply["results"])), kind=kind, unit=unit,
                                              entity_ref=entity, value=value,
                                              basis_ref=dict(ref_id=case, ref_type="load_case"), metadata=metadata))
+
+        by_case = {(r["basis_ref"]["ref_id"], r["entity_ref"], r["kind"]): r for r in reply["results"]}
+        for combo, case in (("comb:lift", "case:O-LIFT"), ("comb:act", "case:O-ACT")):
+            for (owner, entity, kind), row in by_case.items():
+                if owner == case and kind != "nonlinear_support_active_set_state_code":
+                    reply["results"].append(dict(row, id=combo + entity + kind,
+                                                 value=row["value"] - by_case["case:S", entity, kind]["value"],
+                                                 basis_ref=dict(ref_id=combo, ref_type="combination")))
 
         class Build:
             def __init__(self, sparse, dense):
@@ -367,6 +454,12 @@ class BoundaryControls(unittest.TestCase):
             force["value"] *= -1
             self.assertRegex(" ".join(run(reply, wrong).get("errors", [])), "dense_scrutiny.*case:S")
             self.assertRegex(" ".join(run(wrong, reply).get("errors", [])), "sparse_interactive.*case:S")
+            wrong = deepcopy(reply)
+            force, = [v for v in wrong["results"] if v["basis_ref"]["ref_id"] == "comb:lift"
+                      and v["metadata"]["component"] == "Fz"]
+            force["value"] += 1
+            # Why: A declared difference is formed from its cases, so its own rows carry no credit.
+            self.assertEqual("comb:lift" in " ".join(run(reply, wrong).get("errors", [])), not declared)
 
     def test_kd5_zero_motion_cannot_use_the_w16_exception_in_either_mode(self):
         from product.reference.archive import inventory

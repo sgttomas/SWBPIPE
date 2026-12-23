@@ -67,7 +67,10 @@ moment in all three cases and both differences formed from the case rows.
 Subtracting each signed difference from its operating answer in the frozen
 V-2 reference must give the same sustained answer. Check the two imposed
 rises exactly. Count overlapping package readings once. The ordinary
-request adds no declared difference. Neither check credits product arithmetic.
+request adds no declared difference. The product publishes its two
+subtractions, so compare those rows with the same signed differences.
+A declared difference stays withheld and gives no credit for product
+arithmetic.
 
 The check forms every declared difference in the requested order from
 load-case rows, including the two declarations that request held states.

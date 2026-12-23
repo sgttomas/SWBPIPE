@@ -108,6 +108,9 @@ def anchor_rise(item, mode, env):
         require(subtraction["minuend_id"] == case["id"] and subtraction["subtrahend_id"] == load,
                 combo + " wrong V-2 operands")
         differences.append(measure(combo, ref["difference"], Difference(env, subtraction), {}, combination=True))
+        if "difference_basis" not in subtraction:
+            # Why: The product publishes the ordinary subtraction as well, and only its own rows can show it wrong.
+            measure(combo, ref["difference"], check.Output(env, combo, True), {}, combination=True)
     return dict(request=item["id"], mode=mode, cases=measured, differences=differences, prescriptions=2)
 
 

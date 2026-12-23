@@ -138,6 +138,31 @@ def equal_bits(x, y):
     return bits(x) == bits(y)
 
 
+def readings(package, request, key, values, states, outputs, *, combination=False):
+    """Read every point of one case or combination from each output."""
+    record = dict(request=request, case=key, reference=package, combination=combination, values=[])
+    if isinstance(states, list):
+        record["readings"] = [{"states": s, "values": []} for s in states]
+    else:
+        record["states"] = states
+    actual = [
+        dict(request=request, case=key, solved=True, combination=combination, states=o.states, values=[])
+        for o in outputs
+    ]
+    for label, unit, answer, query, criterion in values:
+        row = dict(id=label, kind=KIND[unit], unit=unit)
+        for observed, output in zip(actual, outputs, strict=True):
+            with binding.capture() as sources:
+                observed_value = query(output)
+            observed["values"].append(dict(row, value=observed_value, published=sources))
+        exp = dict(row, value=answer)
+        if criterion:
+            exp.update(origin="supplied_cases" if combination else "without_solve", criterion=criterion)
+        record["values"].append(exp)
+    need(record["values"] or record.get("readings"), "empty check", package, key)
+    return record, actual
+
+
 class Run:
     def __init__(self):
         self.stats = defaultdict(Counter)
@@ -149,27 +174,7 @@ class Run:
         self.additional = []
 
     def check(self, package, request, key, values, states, outputs, *, combination=False):
-        record = dict(request=request, case=key, reference=package, combination=combination, values=[])
-        if isinstance(states, list):
-            record["readings"] = [{"states": s, "values": []} for s in states]
-        else:
-            record["states"] = states
-        actual = [
-            dict(request=request, case=key, solved=True, combination=combination, states=o.states, values=[])
-            for o in outputs
-        ]
-        for label, unit, answer, query, criterion in values:
-            row = dict(id=label, kind=KIND[unit], unit=unit)
-            for observed, output in zip(actual, outputs, strict=True):
-                with binding.capture() as sources:
-                    observed_value = query(output)
-                observed["values"].append(dict(row, value=observed_value, published=sources))
-            exp = dict(row, value=answer)
-            if criterion:
-                exp.update(origin="supplied_cases" if combination else "without_solve", criterion=criterion)
-            record["values"].append(exp)
-        need(record["values"] or record.get("readings"), "empty check", package, key)
-        self.compare(record, actual)
+        self.compare(*readings(package, request, key, values, states, outputs, combination=combination))
 
     def compare(self, record, actual):
         pkg = record["reference"]
@@ -682,9 +687,12 @@ def v2_rows(data, p):
 
 
 def op1b(run, r, envs):
-    def formed(key):
-        declaration = unique([c for c in m["combinations"] if c["id"] == key], r["id"], key)
-        return [Difference(env, declaration) for env in envs]
+    def subtraction(key):
+        combo = unique([c for c in m["combinations"] if c["id"] == key], r["id"], key)
+        # Why: The product publishes an ordinary subtraction, so forming that one here would hide a wrong row.
+        if "difference_basis" not in combo:
+            return outputs(envs, key, True)
+        return [Difference(env, combo) for env in envs]
 
     m = r["request"]["model"]
     table = reference(OP)
@@ -719,7 +727,7 @@ def op1b(run, r, envs):
             ):
                 continue
             run.check(
-                OP, r["id"], key, bar_rows(ref["difference"]), {}, formed(key), combination=True
+                OP, r["id"], key, bar_rows(ref["difference"]), {}, subtraction(key), combination=True
             )
             run.coverage[OP].add(ref["name"])
     elif parent == "project:w16nl-a1":
@@ -732,7 +740,7 @@ def op1b(run, r, envs):
             ]:
                 values = v2_rows(ref[name], p)
                 states = {} if combo else {"support:PROP": "inactive" if lift else "active"}
-                run.check(OP, r["id"], key, values, states, formed(key) if combo else outputs(envs, key), combination=combo)
+                run.check(OP, r["id"], key, values, states, subtraction(key) if combo else outputs(envs, key), combination=combo)
             run.coverage[OP].add(ref["name"])
 
 
@@ -843,24 +851,19 @@ def group_point(member, place, kind, bound, gap):
     )
 
 
-def shared_actions(run, request, key, output, state, shared):
+def shared_actions(run, request, key, output, state, shared, values):
     """D-4 withheld the signed rows. The product publishes them in addition to the internal groups."""
     from ..current import evaluate
 
-    address = dict(request=request, case=key, reference=NL, combination=False)
-    expected = dict(**address, states=state["states"], values=[])
-    actual = dict(**address, solved=True, states=output.states, values=[])
-    for entity in sorted(shared):
-        for part, bound in zip(PARTS, state["signed"][entity]["components"], strict=True):
-            label, unit, answer, query, _ = support_point(entity, part, bound)
-            row = dict(id=label, kind=KIND[unit], unit=unit)
-            expected["values"].append(dict(row, value=answer))
-            with binding.capture() as sources:
-                value = query(output)
-            actual["values"].append(dict(row, value=value, published=sources))
-    result = evaluate(expected, actual)
-    need(result.passed and len(result.head.measurements) == len(actual["values"]), request, key, result.head.failures)
-    run.additional.append(dict(**address, measurements=len(actual["values"])))
+    points = [support_point(entity, part, bound) for entity in sorted(shared)
+              for part, bound in zip(PARTS, state["signed"][entity]["components"], strict=True)]
+    # Why: CON-02 scales a zero by the largest expected value in the whole case, not among these supports alone.
+    record, (actual,) = readings(NL, request, key, [*values, *points], state["states"], [output])
+    result = evaluate(record, actual)
+    labels = {label for label, *_ in points}
+    measured = [m for m in result.head.measurements if m.result in labels]
+    need(result.passed and len(measured) == len(points) == len(labels), request, key, result.head.failures)
+    run.additional.append(dict(request=request, case=key, reference=NL, combination=False, measurements=len(points)))
 
 
 def check_guide_normal(name, output):
@@ -939,6 +942,7 @@ def measure_motion(run, r, envs, observations):
             for dof, bound in zip(DOFS, bounds, strict=True):
                 values.append(motion_point(entity, dof, bound))
         withheld = {"c6": {"support:K", "support:VS"}, "c7": {"support:KY", "support:N"}}.get(name, set())
+        attributed = []
         for o, e in zip(pair, envs, strict=True):
             diagnosed = {
                 x["affected_refs"][0]
@@ -950,7 +954,7 @@ def measure_motion(run, r, envs, observations):
                 check_guide_normal(name, o)
             if withheld and exact:
                 need(not diagnosed, name, key, diagnosed)
-                shared_actions(run, r["id"], key, o, state, withheld)
+                attributed.append(o)
                 continue
             need(diagnosed == withheld, name, key, diagnosed, withheld)
             need(
@@ -1026,6 +1030,8 @@ def measure_motion(run, r, envs, observations):
             )
         if name in ("c1", "c1_hanger"):
             run.twins[name, key] = r["id"], pair
+        for o in attributed:
+            shared_actions(run, r["id"], key, o, state, withheld, values)
         run.check(package, r["id"], key, values, state["states"], pair)
 
 

@@ -93,6 +93,8 @@ def typed_refusals():
 def check_typed_refusal(label, answer, reasons):
     # Why: Lifting a family's blanket refusal must leave the specific defect behind it.
     stopped = set(blocking(answer["diagnostics"]))
+    # Why: Historical replay refuses these inputs with the same codes.
+    require(answer["producer"]["semantic_contract_id"] in route_replay.EXACT, label + " refusal is not the product's")
     require(answer["status"]["mechanics"] == "MODEL_INCOMPLETE" and not answer["results"]
             and reasons and reasons <= stopped, f"{label} expected refusal {sorted(reasons)}, got {sorted(stopped)}")
 
