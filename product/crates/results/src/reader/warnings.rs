@@ -20,7 +20,7 @@ struct Diagnostic {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Warnings {
     by_case: BTreeMap<(String, String), BTreeSet<String>>,
-    /// Warnings that name no case or combination, nor a result of one.
+    /// Warnings that name none of the cases asked about, nor a result of one.
     pub of_no_case: BTreeSet<String>,
 }
 
@@ -52,7 +52,8 @@ impl Held {
         // Why: A case and a result may share an id, so every name is looked for among both.
         let named: BTreeSet<&String> = given.iter().flat_map(|one| &one.affected_refs).collect();
         let results = self.cases_of_results(&named)?;
-        for (id, case) in &results {
+        let asked: BTreeSet<(String, String)> = cases.iter().map(key).collect();
+        for (id, case) in results.iter().filter(|(_, case)| asked.contains(case)) {
             about.entry(id).or_default().insert(case.clone());
         }
         let mut warnings = Warnings::default();

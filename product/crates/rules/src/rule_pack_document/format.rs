@@ -279,7 +279,7 @@ fn stations(value: Option<&Value>) -> Result<Vec<String>, String> {
         return Ok(Vec::new());
     };
     let named: Option<Vec<String>> = value.as_array().and_then(|all| {
-        all.iter().map(|one| one.as_str().filter(|text| !text.is_empty()).map(str::to_string)).collect()
+        all.iter().map(|one| one.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string)).collect()
     });
     let named = named.filter(|named| !named.is_empty()).ok_or("solver_result_ref 'locations' lists station names")?;
     match (1..named.len()).find(|index| named[..*index].contains(&named[*index])) {

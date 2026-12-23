@@ -60,6 +60,10 @@ fn a_warning_that_names_a_case_and_the_result_of_another_is_about_both() {
     let results = held(&[("result:a", &b)], json!([give("SHARED", "warning", json!(["result:a"]))]));
     let warnings = results.warnings(&[a.clone(), b.clone()]).unwrap();
     assert_eq!((codes(&warnings, &a), codes(&warnings, &b)), (vec!["SHARED".to_string()], vec!["SHARED".to_string()]));
+
+    // Why: Nobody asks about B here, so its warning must not vanish.
+    let other = Basis::new("load_case", "A");
+    assert_eq!(results.warnings(&[other]).unwrap().of_no_case.iter().collect::<Vec<_>>(), ["SHARED"]);
 }
 
 #[test]

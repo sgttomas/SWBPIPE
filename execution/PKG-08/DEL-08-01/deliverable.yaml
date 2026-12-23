@@ -58,6 +58,13 @@ needs:
       evaluation whose result is absent reports no outcome (REQ-003, REQ-005,
       AC-003, AC-005, AC-006, VER-002, VER-005). Compare governing sources, operation, factors and
       signed or unsigned component identity through IF-04.
+  - from: DEL-06-01
+    gating: false
+    condition: >-
+      The result reader over rows the project store keeps, with the messages
+      of a stored solve, so that a reopened solve gives the same outcomes and
+      warnings as the fresh one (decomposition section 21, DL-77; AC-020).
+    when: When the reader's change for stored solves is on main.
   - from: DEL-03-09
     gating: false
     when: Complete AC-006 when the three outcomes exist.

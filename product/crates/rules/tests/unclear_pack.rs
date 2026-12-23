@@ -250,6 +250,41 @@ fn a_name_that_spells_another_label_is_told_apart_too() {
     assert_eq!(labels.len(), 4, "{labels:?}");
 }
 
+#[test]
+fn a_rule_of_no_id_of_its_own_never_takes_another_rules_place() {
+    let model = model(vec![case("case", "A", "x")]);
+    let results = held(&model, &[stress("A", "pipe", 50.0)]);
+    let rule = |id| stress_rule(id, 100.0, &[On::Case("A")]);
+    for ids in [["x", "x", "x rule 1"], ["x rule 1", "x", "x"], ["", "rule 1", "rule 1 rule 1"], ["rule 3", "rule 3 rule 3", ""]] {
+        let mut whole = pack("Invented", vec![of_every_pipe()], &["one", "two", "three"].map(rule));
+        for (index, name) in ["First", "Second", "Third"].into_iter().enumerate() {
+            whole["check_definitions"][index]["check_id"] = json!(ids[index]);
+            whole["check_definitions"][index]["name"] = json!(name);
+        }
+        let run = run(&whole, &model, &results);
+        let labels: Vec<String> = run.evaluations.iter().map(|one| one.label()).collect();
+        assert_eq!(labels, ["First", "Second", "Third"].map(|name| format!("{name}, Case A, pipe at i")), "{ids:?}");
+        let broken = |id: &str| id.is_empty() || ids.iter().filter(|other| **other == id).count() > 1;
+        let summary = run.summary();
+        let named: Vec<String> = summary.not_evaluated.iter().flat_map(|group| group.names().collect::<Vec<_>>()).collect();
+        let expected: Vec<&String> = labels.iter().zip(ids).filter(|(_, id)| broken(id)).map(|(label, _)| label).collect();
+        assert_eq!(named.iter().collect::<Vec<_>>(), expected, "{ids:?}");
+        assert!(summary.not_evaluated.iter().all(|group| group.of == 1));
+    }
+}
+
+#[test]
+fn a_combination_the_model_lacks_has_no_warnings_of_a_case_with_its_id() {
+    let model = model(vec![case("case", "A", "x")]);
+    let warned = json!([{"id": "W", "code": "W", "severity": "warning", "message": "Invented.", "affected_refs": ["A"]}]);
+    let results = held_with(&model, &[stress("A", "pipe", 50.0)], warned);
+    let evaluated = |on| run(&pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 100.0, &[on])]), &model, &results);
+    assert_eq!(evaluated(On::Case("A")).evaluations[0].warnings.len(), 1);
+    let missing = evaluated(On::Combination("A"));
+    assert_eq!(reasons(&missing.evaluations[0]), [("RULE_REQUIRED_LOAD_CASE_MISSING", "A")]);
+    assert!(missing.evaluations[0].warnings.is_empty() && missing.summary().solved_with_a_warning.is_empty());
+}
+
 // Why: Read together, one input would take the value of the other's place.
 #[test]
 fn inputs_that_read_different_places_are_never_read_as_one() {

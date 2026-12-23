@@ -672,6 +672,10 @@ fn named_warning(case: &str, name: &str) -> CaseWarning {
 impl Reader<'_> {
     // Why: A combination is no better solved than the cases it is made of.
     fn warnings_of(&self, basis: &BasisRef) -> Vec<CaseWarning> {
+        // Why: A combination the model lacks may share its id with a case that has warnings.
+        if case_record(self.input.model, basis).is_none() {
+            return Vec::new();
+        }
         let records = &self.input.model.records().records;
         let mut found = BTreeSet::new();
         let mut seen = BTreeSet::new();
@@ -849,8 +853,11 @@ impl Reader<'_> {
             }
         }
         let result = match &at.rule.formula {
+            Err(reason) => {
+                reasons.push(reason.clone());
+                Err(reasons)
+            }
             _ if !reasons.is_empty() => Err(reasons),
-            Err(reason) => Err(vec![reason.clone()]),
             Ok((expression, reads)) => {
                 bindings.retain(|binding| reads.contains(&binding.variable_id));
                 let result = evaluate(&EvaluationInput {
