@@ -5,7 +5,6 @@ code_paths:
   - product/window/tables/**
   - product/checks/real-window/steps/DEL-10-04/**
   - product/app/tests/fixtures/retained-fields.json
-  - product/checks/shell_history.py
   - product/checks/shell_extensions.py
   - product/checks/view_sample.py
   - product/window/view3d/src/View.tsx

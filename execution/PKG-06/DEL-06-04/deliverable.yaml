@@ -6,7 +6,6 @@ code_paths:
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-06-04/**
   - product/checks/native_history.py
-  - product/checks/shell_history.py
   - product/checks/shell_extensions.py
   - product/runner/swbpipe-checks.json
   - product/runner/verification/README.md

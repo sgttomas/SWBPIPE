@@ -207,24 +207,15 @@ FORMS = "product/window/shell/src/features/"
 
 
 def preview_inputs(path, data):
-    """Recognize the carried X-10 predicate, original comments and exact assertions that trace its callers."""
+    """Recognize the carried X-10 predicate and original comments."""
     geometry = FORMS + "geometry-tools/"
-    history_test = "product/window/shell/test/entry_history.py"
-    if path not in {geometry + name for name in ("directionArithmetic.ts", "geometryDraft.ts", "previewPredicate.ts")} | {history_test}:
+    if path not in {geometry + name for name in ("directionArithmetic.ts", "geometryDraft.ts", "previewPredicate.ts")}:
         return data
     root = Path(__file__).resolve().parents[2]
     original = "apps/desktop/src/features/"
-    if path == history_test or path.endswith("/previewPredicate.ts"):
+    if path.endswith("/previewPredicate.ts"):
         panel = blob(root, lineage.BASELINE, original + "toolkit/BatchReviewPanel.tsx")
         predicate = panel[panel.index(b"const PREVIEW_OPERATION_KINDS:"):panel.index(b"/** The preview-gated operation kinds")]
-        if path == history_test:
-            reconnect, bend = re.findall(rb'"[a-z_]+"', predicate.splitlines()[0])
-            markers = [b'    locate("geometry-tools/previewPredicate.ts", *predicates, ' + reconnect + b', ' + bend + b')',
-                       b'    locate("geometry-tools/geometryDraft.ts", ' + reconnect + b')',
-                       b'    locate("bend-authoring/BendAuthoringForms.tsx", "entry/controls.js", "<Commit", ' + bend + b')']
-            for line in markers:
-                data = data.replace(b"\n" + line + b"\n", b"\n", 1)
-            return data
         return data.replace(b"\n" + predicate, b"\n", 1)
     source = blob(root, lineage.BASELINE, original + path.removeprefix(FORMS))
     for line in source.splitlines():
