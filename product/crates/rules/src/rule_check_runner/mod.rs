@@ -40,6 +40,8 @@ pub const RULE_PRESSURE_BASIS_MISMATCH: &str = "RULE_PRESSURE_BASIS_MISMATCH";
 pub const RULE_PLACE_MISSING: &str = "RULE_PLACE_MISSING";
 /// The pack declares one id more than once, so what a rule reads could be either.
 pub const RULE_DECLARED_TWICE: &str = "RULE_DECLARED_TWICE";
+/// The inputs of one rule read every record of a kind, but not of one kind at the same stations.
+pub const RULE_PLACES_DIFFER: &str = "RULE_PLACES_DIFFER";
 /// No result of the kind the rule reads is at the station it names.
 pub const RULE_STATION_UNKNOWN: &str = "RULE_STATION_UNKNOWN";
 /// The rule names no relation between its value and its limit.
@@ -259,13 +261,22 @@ fn the_declared<'a>(declared: &Declared<'a>, id: &str) -> Result<&'a Value, Reas
     }
 }
 
-fn references(item: &Value, list: &str) -> Result<Vec<String>, Reason> {
+fn reference<'a>(value: &'a Value, ref_type: &str) -> Option<&'a str> {
+    text(value, "/ref_id").filter(|_| text(value, "/ref_type") == Some(ref_type))
+}
+
+fn references(item: &Value, list: &str, ref_type: &str) -> Result<Vec<String>, Reason> {
     let named = match item.get(list) {
         None => Some(Vec::new()),
-        Some(Value::Array(all)) => all.iter().map(|one| text(one, "/ref_id").map(str::to_string)).collect(),
+        Some(Value::Array(all)) => all.iter().map(|one| reference(one, ref_type).map(str::to_string)).collect(),
         Some(_) => None,
     };
-    named.ok_or_else(|| Reason::new("INVALID_REFERENCE", list, "every item of this list must name what it refers to"))
+    named.ok_or_else(|| Reason::new("INVALID_REFERENCE", list, format!("every item of this list must name a {}", ref_type.replace('_', " "))))
+}
+
+// Why: No name that stands alone ends as this does, so no two labels are ever the same.
+fn with_id(name: &str, id: &str) -> String {
+    format!("{name} (id {id:?})")
 }
 
 // Why: Two things may share a name. Told by name alone, one could hide the other.
@@ -276,7 +287,8 @@ fn told_apart<'a>(named: impl Iterator<Item = (&'a str, &'a str)>) -> BTreeMap<S
         *shared.entry(name).or_default() += 1;
     }
     let told = |(id, name): (&str, &str)| {
-        (id.to_string(), if shared[name] == 1 { name.to_string() } else { format!("{name} ({id})") })
+        let alone = shared[name] == 1 && !name.ends_with("\")");
+        (id.to_string(), if alone { name.to_string() } else { with_id(name, id) })
     };
     named.into_iter().map(told).collect()
 }
@@ -316,7 +328,12 @@ pub fn evaluate_rule_pack(input: RunInput) -> Result<PackEvaluation, String> {
         // Why: Without an id of its own a rule is told by its place in the pack.
         if let Err(reason) = the_declared(&by_check, &rule.id) {
             rule.formula = Err(if rule.id.is_empty() { Reason::new("INVALID_REFERENCE", "check_id", "the rule has no id") } else { reason });
-            rule.id = [rule.id.as_str(), &format!("rule {}", index + 1)].join(" ").trim().to_string();
+            loop {
+                rule.id = [rule.id.as_str(), &format!("rule {}", index + 1)].join(" ").trim().to_string();
+                if !by_check.contains_key(rule.id.as_str()) {
+                    break;
+                }
+            }
         }
         rule
     }).collect();
@@ -410,7 +427,7 @@ fn named_quantity(declaration: &Value) -> Option<Quantity> {
 }
 
 fn limit(check: &Value, slots: &Declared) -> Result<Measure, Reason> {
-    let named = references(check, "value_slot_refs")?;
+    let named = references(check, "value_slot_refs", "value_slot")?;
     let refuse = |subject: &str, message: &str| Err(Reason::new(RULE_LIMIT_MISSING, subject, message));
     let [slot_id] = named.as_slice() else {
         return refuse("value_slot_refs", "a rule that gives a value names one limit");
@@ -487,7 +504,7 @@ impl Rule {
         formulas: &Declared,
         slots: &Declared,
     ) -> Self {
-        let named = references(check, "required_input_refs");
+        let named = references(check, "required_input_refs", "required_input");
         let inputs = named.iter().flatten().map(|id| Input::read(id, the_declared(declared, id))).collect();
         Self {
             id: text(check, "/check_id").unwrap_or_default().to_string(),
@@ -500,7 +517,7 @@ impl Rule {
     }
 
     fn formula(check: &Value, formulas: &Declared) -> Result<(Expression, Vec<String>), Reason> {
-        let formula_id = text(check, "/formula_ref/ref_id")
+        let formula_id = check.get("formula_ref").and_then(|formula| reference(formula, "formula"))
             .ok_or_else(|| Reason::new("INVALID_REFERENCE", "formula_ref", "the rule names no expression"))?;
         let formula = the_declared(formulas, formula_id)?;
         let written = formula.pointer("/declaration_payload/expression_ast").unwrap_or(&Value::Null);
@@ -510,7 +527,7 @@ impl Rule {
         }
         let expression = decode_expression(written)
             .map_err(|error| Reason::new("DECODE_ERROR", formula_id, error.to_string()))?;
-        Ok((expression, references(formula, "input_refs")?))
+        Ok((expression, references(formula, "input_refs", "required_input")?))
     }
 
     fn name(&self) -> &str {
@@ -697,8 +714,9 @@ impl Reader<'_> {
     fn on_case(&mut self, rule: &Rule, basis: &BasisRef, evaluations: &mut Vec<Evaluation>) {
         let model = self.input.model;
         let Some(record) = case_record(model, basis) else {
-            let named = format!("{} '{}'", basis.ref_type.replace('_', " "), basis.ref_id);
-            let message = format!("the model has no {named}");
+            let kind = basis.ref_type.replace('_', " ");
+            let named = with_id(&kind, &basis.ref_id);
+            let message = format!("the model has no {kind} '{}'", basis.ref_id);
             let reason = Reason::new(RULE_REQUIRED_LOAD_CASE_MISSING, &basis.ref_id, message);
             evaluations.push(rule.without(Some((basis, &named)), Vec::new(), vec![reason]));
             return;
@@ -750,11 +768,23 @@ impl Reader<'_> {
             }
             every.push((index, selector, record_kind, at, found));
         }
+        // Why: Read together, inputs from different places would each take the other's value.
+        let first = every.first().map(|(_, selector, ..)| *selector);
+        let differs = every.iter().find(|(_, selector, ..)| first.is_some_and(|first| !selector.place.same_places(&first.place)));
+        if let Some((index, ..)) = differs {
+            let message = "the inputs of one rule that read every record of a kind must name the same kind and stations";
+            let reason = Reason::new(RULE_PLACES_DIFFER, &rule.inputs[*index].declared.input_id, message);
+            evaluations.push(rule.without(Some((basis, case)), its_own, vec![reason]));
+            return;
+        }
         // Why: A rule for records the model has none of still has one evaluation, which says so.
         let places: Vec<Vec<Place>> = match (every.is_empty(), places.is_empty()) {
             (true, _) => vec![its_own],
             (false, true) => vec![Vec::new()],
-            (false, false) => places.into_iter().map(|place| vec![place]).collect(),
+            (false, false) => places.into_iter().map(|place| {
+                let others = its_own.iter().filter(|own| **own != place).cloned().collect::<Vec<_>>();
+                [vec![place], others].concat()
+            }).collect(),
         };
         for places in places {
             let mut rows = fixed.clone();
@@ -862,10 +892,10 @@ impl Reader<'_> {
         let start = match &value.record {
             Start::Named(id) => id.as_str(),
             Start::Case => at.basis.ref_id.as_str(),
-            Start::Place => match at.places.as_slice() {
-                [place] => place.entity_ref.as_str(),
-                [] => return Err(missing("the evaluation has no place to read the model at".into())),
-                _ => return Err(missing("the rule reads several places, so it must name the record".into())),
+            Start::Place => match at.places.split_first() {
+                None => return Err(missing("the evaluation has no place to read the model at".into())),
+                Some((place, others)) if others.iter().all(|other| other.entity_ref == place.entity_ref) => &place.entity_ref,
+                Some(_) => return Err(missing("the rule reads several records, so it must name the one it means".into())),
             },
         };
         let find = |id: &str| self.input.model.get(id).ok_or_else(|| missing(format!("the model has no record '{id}'")));

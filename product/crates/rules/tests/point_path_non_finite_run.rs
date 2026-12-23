@@ -50,7 +50,7 @@ fn an_input_no_expression_reads_changes_no_outcome() {
     spare["input_id"] = json!("spare");
     spare["source_kind"] = json!("user_supplied_rule_value");
     let mut pack = pack("Invented", vec![of_every_pipe(), spare], &[stress_rule("rule", 100.0, &[On::Case("A")])]);
-    pack["check_definitions"][0]["required_input_refs"].as_array_mut().unwrap().push(json!({"ref_id": "spare"}));
+    pack["check_definitions"][0]["required_input_refs"].as_array_mut().unwrap().push(json!({"ref_id": "spare", "ref_type": "required_input"}));
     let run = run(&pack, &model, &held(&model, &[stress("A", "pipe", 50.0)]));
     assert_eq!(outcome(&run.evaluations[0]).standing, Within);
 }

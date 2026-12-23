@@ -121,6 +121,9 @@ A category is compared whole and as typed. A result is read at one place, by
 `entity_ref` and `location`, or at every record of a `record_kind` in the
 model, at each of the `locations`. Each place on each case has its own
 evaluation. A record without the result has no outcome and is named.
+Inputs of one rule that read every record must name the same kind and
+stations. To use one end of each pipe with the other end, a rule has no form
+yet, and it has no outcome.
 
 **What it reads.** Each value comes from where the pack says:
 

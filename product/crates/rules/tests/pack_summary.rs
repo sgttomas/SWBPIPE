@@ -226,8 +226,8 @@ fn an_evaluation_without_an_outcome_is_named_and_never_counted_as_within() {
         for code in REASONS {
             let Ok(formula) = withholds(code) else { continue };
             let extra = match code {
-                FindingCode::MissingRequiredValue => Some(json!([{"ref_id": "given"}, {"ref_id": "spare"}])),
-                FindingCode::DuplicateBinding => Some(json!([{"ref_id": "given"}, {"ref_id": "given"}])),
+                FindingCode::MissingRequiredValue => Some(json!([{"ref_id": "given", "ref_type": "required_input"}, {"ref_id": "spare", "ref_type": "required_input"}])),
+                FindingCode::DuplicateBinding => Some(json!([{"ref_id": "given", "ref_type": "required_input"}, {"ref_id": "given", "ref_type": "required_input"}])),
                 _ => None,
             };
             let reads = extra.iter().map(|_| "given").collect();

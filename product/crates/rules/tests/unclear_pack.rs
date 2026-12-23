@@ -7,6 +7,10 @@ use serde_json::{json, Value};
 use swbpipe_rules::rule_check_runner::{evaluate_rule_pack, LibraryValue, RunInput, Standing};
 use Standing::{Exceeding, Within};
 
+fn refer(id: &str, kind: &str) -> Value {
+    json!({"ref_id": id, "ref_type": kind})
+}
+
 fn fixed(id: &str, entity: &str) -> Value {
     result_input(id, json!({"result_kind": "invented_stress", "entity_ref": entity, "location": "i", "component": "total"}))
 }
@@ -21,11 +25,11 @@ fn what_a_pack_declares_twice_is_never_chosen_by_its_order() {
     let whole = pack("Invented", vec![fixed("doubtful", "P"), fixed("clear", "P")], &[doubtful, clear]);
     assert!(run(&whole, &model, &results).evaluations.iter().all(|one| outcome(one).standing == Within));
 
-    let formula = |ast: Value| json!({"formula_id": "doubtful", "declaration_payload": {"expression_ast": ast}, "input_refs": [{"ref_id": "doubtful"}]});
+    let formula = |ast: Value| json!({"formula_id": "doubtful", "declaration_payload": {"expression_ast": ast}, "input_refs": [refer("doubtful", "required_input")]});
     let mut slot = mpa(10.0);
     slot["slot_id"] = json!("doubtful");
     let mut check = whole["check_definitions"][0].clone();
-    check["value_slot_refs"] = json!([{"ref_id": "clear"}]);
+    check["value_slot_refs"] = json!([refer("clear", "value_slot")]);
     for (list, second, subject) in [
         ("required_inputs", fixed("doubtful", "Q"), "doubtful"),
         ("formula_declarations", formula(binary("add", read("doubtful"), read("doubtful"))), "doubtful"),
@@ -86,11 +90,22 @@ fn a_reference_that_names_nothing_is_said_and_never_passed_over() {
         pack["check_definitions"][0].as_object_mut().unwrap().remove("formula_ref");
     };
     assert_eq!(refused(&unnamed), nothing("formula_ref"));
-    for unusable in [json!([{"ref_id": "stress"}, {}]), json!([{"ref_id": "stress"}, {"ref_id": 4}]), json!({"ref_id": "stress"})] {
+    let foreign = |pack: &mut Value| pack["check_definitions"][0]["formula_ref"]["ref_type"] = json!("external_record");
+    assert_eq!(refused(&foreign), nothing("formula_ref"));
+    let good = |kind: &str| refer(if kind == "value_slot" { "rule" } else { "stress" }, kind);
+    for spoil in [
+        |good: Value| json!([good, {}]),
+        |good: Value| json!([good, {"ref_id": 4, "ref_type": good["ref_type"]}]),
+        |good: Value| json!([{"ref_id": good["ref_id"], "ref_type": "external_record"}]),
+        |good: Value| json!([{"ref_id": good["ref_id"]}]),
+        |good: Value| good,
+    ] {
+        let unusable = spoil(good("required_input"));
         let changed = |pack: &mut Value| pack["check_definitions"][0]["required_input_refs"] = unusable.clone();
         assert_eq!(refused(&changed)[0].1, "required_input_refs", "{unusable}");
         let changed = |pack: &mut Value| pack["formula_declarations"][0]["input_refs"] = unusable.clone();
         assert_eq!(refused(&changed), nothing("input_refs"), "{unusable}");
+        let unusable = spoil(good("value_slot"));
         let changed = |pack: &mut Value| pack["check_definitions"][0]["value_slot_refs"] = unusable.clone();
         assert_eq!(refused(&changed), nothing("value_slot_refs"), "{unusable}");
     }
@@ -187,13 +202,18 @@ fn cases_and_rules_of_one_name_are_told_apart() {
         let found: Vec<Found> = all.iter().enumerate().filter(|(index, _)| *index != gone).map(|(_, one)| one.clone()).collect();
         run(&pack, &model, &held(&model, &found)).summary().statements().into_iter().find(|line| line.starts_with("Without")).unwrap()
     };
-    assert_eq!(first(0), "Without an outcome, 1: one, same (A), pipe at i (RULE_SOLVER_RESULT_ROW_MISSING)");
-    assert_eq!(first(1), "Without an outcome, 1: one, same (B), pipe at i (RULE_SOLVER_RESULT_ROW_MISSING)");
+    assert_eq!(first(0), "Without an outcome, 1: one, same (id \"A\"), pipe at i (RULE_SOLVER_RESULT_ROW_MISSING)");
+    assert_eq!(first(1), "Without an outcome, 1: one, same (id \"B\"), pipe at i (RULE_SOLVER_RESULT_ROW_MISSING)");
     for index in 0..2 {
         pack["check_definitions"][index]["name"] = json!("Limit");
     }
     let labels: Vec<String> = run(&pack, &model, &held(&model, &all)).evaluations.iter().map(|one| one.label()).collect();
-    assert_eq!(labels, ["Limit (one), same (A), pipe at i", "Limit (one), same (B), pipe at i", "Limit (one), Case C, pipe at i", "Limit (two), Case C, pipe at i"]);
+    assert_eq!(labels, [
+        "Limit (id \"one\"), same (id \"A\"), pipe at i",
+        "Limit (id \"one\"), same (id \"B\"), pipe at i",
+        "Limit (id \"one\"), Case C, pipe at i",
+        "Limit (id \"two\"), Case C, pipe at i",
+    ]);
 }
 
 #[test]
@@ -214,4 +234,70 @@ fn a_result_on_the_section_a_component_is_compared_with_is_not_the_components() 
     });
     let run = run(&pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 50.0, &[On::Case("A")])]), &model, &held);
     assert_eq!(reasons(&run.evaluations[0]), [(swbpipe_results::component_body::BODY_REFERENCE_SECTION, "stress")]);
+}
+
+#[test]
+fn a_name_that_spells_another_label_is_told_apart_too() {
+    let named = |id, name| record("case", id, &[("name", word(name)), ("category", word("x"))]);
+    let model = model(vec![named("A", "same"), named("B", "same"), named("C", "same (id \"A\")"), named("D", "same (A)")]);
+    let all = ["A", "B", "C", "D"].map(|id| stress(id, "pipe", 40.0));
+    let pack = pack("Invented", vec![of_every_pipe()], &[stress_rule("rule", 50.0, &[On::Category("x")])]);
+    let give = |code: &str, case: &str| json!({"id": code, "code": code, "severity": "warning", "message": "Invented.", "affected_refs": [case]});
+    let run = run(&pack, &model, &held_with(&model, &all, json!([give("WA", "A"), give("WC", "C"), give("WD", "D")])));
+    let warned = run.summary().solved_with_a_warning;
+    assert_eq!(warned.values().map(|codes| codes.iter().cloned().collect::<Vec<_>>()).collect::<Vec<_>>(), [["WD"], ["WA"], ["WC"]]);
+    let labels: std::collections::BTreeSet<String> = run.evaluations.iter().map(|one| one.label()).collect();
+    assert_eq!(labels.len(), 4, "{labels:?}");
+}
+
+// Why: Read together, one input would take the value of the other's place.
+#[test]
+fn inputs_that_read_different_places_are_never_read_as_one() {
+    let model = model(vec![case("case", "A", "x"), record("bend", "B", &[])]);
+    let at = |location, value| Found { location, ..stress("A", "pipe", value) };
+    let results = held(&model, &[at("i", 10.0), at("j", 30.0)]);
+    let every = |id: &str, kind: &str, locations: Value| result_input(id, json!({
+        "result_kind": "invented_stress", "record_kind": kind, "locations": locations, "component": "total"
+    }));
+    let sum = Rule { formula: binary("add", read("left"), read("right")), reads: vec!["left", "right"], ..stress_rule("sum", 50.0, &[On::Case("A")]) };
+    let run = |right: Value| {
+        let pack = pack("Invented", vec![every("left", "pipe", json!(["i", "j"])), right], &[sum.clone()]);
+        run(&pack, &model, &results)
+    };
+    for right in [
+        every("right", "pipe", json!(["j"])),
+        every("right", "pipe", json!(["i", "typo"])),
+        every("right", "bend", json!(["i", "j"])),
+        every("right", "elbow", json!(["i", "j"])),
+    ] {
+        let run = run(right.clone());
+        assert_eq!(run.evaluations.len(), 1, "{right}");
+        assert_eq!(reasons(&run.evaluations[0]), [("RULE_PLACES_DIFFER", "right")], "{right}");
+        assert!(run.summary().greatest.is_none());
+    }
+    let same = run(every("right", "pipe", json!(["j", "i"])));
+    let values: Vec<f64> = same.evaluations.iter().map(|one| outcome(one).value.as_ref().unwrap().value).collect();
+    assert_eq!(values, [20.0, 60.0]);
+}
+
+#[test]
+fn a_place_of_its_own_is_named_beside_every_place_a_rule_reads() {
+    let wall = |id| record("section", id, &[("wall_thickness", size(2.0, "mm"))]);
+    let model = model(vec![case("case", "A", "x"), wall("S1"), wall("S2"), record("pipe", "Q", &[])]);
+    let found = [stress("A", "S1", 10.0), stress("A", "S2", 20.0), stress("A", "Q", 30.0)];
+    let thickness = model_input("wall", "length", json!({"record_at": "place", "field": "wall_thickness"}));
+    let sum = Rule { formula: binary("add", read("stress"), read("own")), reads: vec!["stress", "own"], ..stress_rule("sum", 100.0, &[On::Case("A")]) };
+    let scaled = binary("divide", binary("multiply", binary("add", read("stress"), read("own")), read("wall")), literal(1.0, "mm", "length"));
+    let walled = Rule { formula: scaled, reads: vec!["stress", "own", "wall"], ..stress_rule("walled", 100.0, &[On::Case("A")]) };
+    let pack = pack("Invented", vec![of_every("section", &["i"]), fixed("own", "Q"), thickness], &[sum, walled]);
+    let whole = run(&pack, &model, &held(&model, &found));
+    let labels: Vec<String> = whole.evaluations.iter().map(|one| one.label()).collect();
+    assert_eq!(labels[..2], ["sum, Case A, S1 at i and Q at i", "sum, Case A, S2 at i and Q at i"]);
+    assert_eq!(outcome(&whole.evaluations[1]).value.as_ref().unwrap().value, 50.0);
+    // Why: Two records are read here, and the rule does not say which one's wall it means.
+    for evaluation in &whole.evaluations[2..] {
+        assert_eq!(reasons(evaluation), [("RULE_MODEL_VALUE_MISSING", "wall")]);
+    }
+    let missing = run(&pack, &model, &held(&model, &found[..2])).summary().statements();
+    assert!(missing[0].contains("sum, Case A, at 2 of 2 places: S1 at i and Q at i, S2 at i and Q at i (RULE_SOLVER_RESULT_ROW_MISSING)"), "{missing:?}");
 }

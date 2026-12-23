@@ -248,11 +248,11 @@ Settled here, since the sources leave them open:
 - Over several evaluations, any that exceeds and forms no ratio is stated
   first, by name. Then comes the greatest ratio found, and beside it, by
   name, every evaluation without an outcome and every one within that forms
-  no ratio. Every evaluation whose ratio is that same greatest number is
-  named, or only those that exceed where some do. A rule that chose no case or
-  combination is named too. The greatest ratio is called governing only when
-  every rule chose a case or combination, every evaluation has an outcome and
-  none exceeds without a ratio.
+  no ratio. Every evaluation whose ratio rounds to that same greatest
+  displayed number is named, or only those that exceed where some do. A rule
+  that chose no case or combination is named too. The greatest ratio is called
+  governing only when every rule chose a case or combination, every evaluation
+  has an outcome and none exceeds without a ratio.
 - A name that two rules or two cases share is given with the id, so that none
   hides another.
 - What a pack declares twice, or refers to and does not declare, gives no
@@ -261,7 +261,9 @@ Settled here, since the sources leave them open:
 - A rule reads a result at one place it names, or at every record of a kind it
   names, at the stations it names, with an evaluation for each. The records
   are those of the solved model, never those that happen to have results. One
-  that has no such result gives no outcome and is named.
+  that has no such result gives no outcome and is named. Inputs that read
+  every record are read together only at the same records and stations.
+  Otherwise the rule has no outcome. A place it reads besides is named too.
 - A rule reads a value of the model from a record it names, or from the record
   at the place or of the case, and can follow one record to another through a
   field that refers to it. Other text that spells an id is not followed.

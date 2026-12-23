@@ -55,6 +55,14 @@ fn a_warning_goes_to_the_case_it_names_or_whose_result_it_names() {
 }
 
 #[test]
+fn a_warning_that_names_a_case_and_the_result_of_another_is_about_both() {
+    let [a, b] = [Basis::new("load_case", "result:a"), Basis::new("load_case", "B")];
+    let results = held(&[("result:a", &b)], json!([give("SHARED", "warning", json!(["result:a"]))]));
+    let warnings = results.warnings(&[a.clone(), b.clone()]).unwrap();
+    assert_eq!((codes(&warnings, &a), codes(&warnings, &b)), (vec!["SHARED".to_string()], vec!["SHARED".to_string()]));
+}
+
+#[test]
 fn results_named_past_one_page_still_find_their_case() {
     let a = Basis::new("load_case", "A");
     let ids: Vec<String> = (0..2 * MAX_PAGE_ROWS + 1).map(|index| format!("result:{index:05}")).collect();

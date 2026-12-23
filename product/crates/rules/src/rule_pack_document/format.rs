@@ -204,6 +204,18 @@ pub enum SelectorPlace {
     },
 }
 
+impl SelectorPlace {
+    /// Whether two selectors read the same places. The order of the stations does not matter.
+    pub fn same_places(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Every { record_kind, locations }, Self::Every { record_kind: kind, locations: others }) => {
+                record_kind == kind && locations.len() == others.len() && locations.iter().all(|one| others.contains(one))
+            }
+            _ => self == other,
+        }
+    }
+}
+
 /// Read a `solver_result_ref` as a selector. `Err` names why it is unusable:
 /// not an object, a required member absent or empty, an optional member not
 /// a non-empty string, a section basis outside [`SECTION_BASES`], or any other

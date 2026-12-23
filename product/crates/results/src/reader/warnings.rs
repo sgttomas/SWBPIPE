@@ -39,7 +39,7 @@ impl Held {
     /// Read the codes of the warnings the solve gave about these cases and combinations.
     ///
     /// A warning is about a case that it names, or whose result it names. One that names an
-    /// id a case and a combination share is about both.
+    /// id they share is about each of them.
     pub fn warnings(&self, cases: &[Basis]) -> Result<Warnings, String> {
         let context: Context =
             serde_json::from_str(self.frame.context()?).map_err(|error| error.to_string())?;
@@ -49,10 +49,9 @@ impl Held {
         for case in cases {
             about.entry(&case.ref_id).or_default().insert(key(case));
         }
-        let named = given.iter().flat_map(|one| &one.affected_refs);
-        let others: BTreeSet<&String> =
-            named.filter(|name| !about.contains_key(name.as_str())).collect();
-        let results = self.cases_of_results(&others)?;
+        // Why: A case and a result may share an id, so every name is looked for among both.
+        let named: BTreeSet<&String> = given.iter().flat_map(|one| &one.affected_refs).collect();
+        let results = self.cases_of_results(&named)?;
         for (id, case) in &results {
             about.entry(id).or_default().insert(case.clone());
         }
