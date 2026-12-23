@@ -103,6 +103,26 @@ def test_carried_exclusion_is_admitted(history):
     assert inherited.check(repo, baseline=baseline, registry=[ENTRY]) == 1
 
 
+def test_a_test_inside_a_nested_module_is_held_by_the_file_that_contains_it():
+    inherited._harness("src/census.rs", "src/lib.rs", "census::inner::long_census")
+    inherited._harness("src/census/inner.rs", "src/lib.rs", "census::inner::long_census")
+    for file, name in (("src/other.rs", "census::inner::long_census"), ("src/inner.rs", "census::inner::long_census"),
+                       ("src/lib.rs", "census::long_census")):
+        with pytest.raises(ValueError, match="does not hold"):
+            inherited._harness(file, "src/lib.rs", name)
+
+
+@pytest.mark.parametrize("options,owed", [
+    ([], 1), (["--features", "other"], 1), (["--features", "scripted-extra"], 1), (["--all-targets"], 1),
+    (["--features", "other,scripted"], 0), (["--features", "scripted"], 0), (["--all-features"], 0),
+])
+def test_only_a_command_that_compiles_the_test_out_owes_no_report(history, options, owed):
+    product = history[0] / "product"
+    (product / "checks").mkdir()
+    (product / inherited.REGISTRY).write_text(json.dumps([{**ENTRY, "without": "scripted"}]))
+    assert len(inherited.admitted(["cargo", "test", "-p", "moved", *options], product)) == owed
+
+
 @pytest.mark.parametrize("change,message", [
     ({"package": "other"}, "not in package"),
     ({"target": "tests/census.rs", "test": "long_census"}, "does not hold"),

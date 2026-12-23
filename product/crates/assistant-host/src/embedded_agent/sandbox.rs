@@ -173,11 +173,8 @@ mod tests {
 
     #[test]
     fn runtime_port_and_tcp_narrowing_change_only_the_single_network_grant() {
-        use crate::{
-            memory_pool::{test_host::ScriptedHost, MemoryPool},
-            solve_jobs::SolveJobRegistry,
-        };
-        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
+        use swbpipe_assistant_tools::ScriptedMemory;
+        let registry = ScriptedMemory::new(64 << 30).grant();
         let relay = Loopback::bind(&registry).unwrap();
         for invented in [
             "/private/tmp/neutral-person-runtime",
@@ -223,10 +220,7 @@ mod tests {
     #[test]
     #[ignore = "manager-owned native filesystem/network/process probes"]
     fn native_permission_probes() {
-        use crate::{
-            memory_pool::{test_host::ScriptedHost, MemoryPool},
-            solve_jobs::SolveJobRegistry,
-        };
+        use swbpipe_assistant_tools::ScriptedMemory;
         use std::fs;
         use std::net::TcpListener;
         use std::os::unix::fs::PermissionsExt;
@@ -259,7 +253,7 @@ mod tests {
         let executable = outside.join("probe");
         fs::copy(probe, &executable).unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o500)).unwrap();
-        let registry = SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed");
+        let registry = ScriptedMemory::new(64 << 30).grant();
         let relay = Loopback::bind(&registry).unwrap();
         let policy = profile(
             &root,

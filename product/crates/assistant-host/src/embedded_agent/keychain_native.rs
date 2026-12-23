@@ -58,7 +58,7 @@ mod live {
         provider_store::{CredentialKey, KeyError, Keychain},
         relay_policy::{Provider, Secret, SECRET_BYTES},
     };
-    use crate::{memory_pool::Lease, solve_jobs::SolveJobRegistry};
+    use swbpipe_assistant_tools::{MemoryGrant, Reservation};
     use core_foundation::{
         array::CFArray,
         base::{CFType, CFTypeRef, TCFType},
@@ -81,18 +81,18 @@ mod live {
     const SERVICE: &str = "com.chirality.swbpipe.provider-api-key";
     // These SDK-public constants are absent in security-framework-sys 2.17.0.
     // They use the SDK-declared ABI; minimum-version contracts are recorded in Design.
-    extern "C" {
+    unsafe extern "C" {
         static kSecUseAuthenticationUIFail: CFStringRef;
         static kSecAttrGeneric: CFStringRef;
         static kSecMatchLimitOne: CFStringRef;
     }
     pub struct NativeKeychain {
-        _backing: Lease,
+        _backing: Reservation,
     }
     impl NativeKeychain {
-        pub fn new(registry: &SolveJobRegistry) -> Result<Self, KeyError> {
+        pub fn new(registry: &MemoryGrant) -> Result<Self, KeyError> {
             let backing = registry
-                .acquire_interactive_ingress(NATIVE_BYTES)
+                .reserve(NATIVE_BYTES)
                 .map_err(|_| KeyError::Unavailable)?;
             Ok(Self { _backing: backing })
         }
@@ -339,7 +339,7 @@ mod live {
     mod qualification {
         use crate::embedded_agent::provider_store::{CredentialChange, Error as StoreError, Store};
         use super::*;
-        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        use swbpipe_assistant_tools::ScriptedMemory;
         use std::{
             fs,
             io::Read,
@@ -348,8 +348,8 @@ mod live {
             process::{Child, Command, Stdio},
             time::{Duration, Instant},
         };
-        fn registry() -> SolveJobRegistry {
-            SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed")
+        fn registry() -> MemoryGrant {
+            ScriptedMemory::new(64 << 30).grant()
         }
         fn directory() -> PathBuf {
             assert_eq!(
@@ -382,7 +382,7 @@ mod live {
         }
         struct Recovery {
             directory: PathBuf,
-            registry: SolveJobRegistry,
+            registry: MemoryGrant,
             clean: bool,
         }
         impl Recovery {
@@ -734,18 +734,18 @@ mod smoke {
         provider_store::{CredentialKey, KeyError, Keychain},
         relay_policy::Secret,
     };
-    use crate::{memory_pool::Lease, solve_jobs::SolveJobRegistry};
+    use swbpipe_assistant_tools::{MemoryGrant, Reservation};
     use std::fmt;
 
     pub struct NativeKeychain {
-        _backing: Lease,
+        _backing: Reservation,
     }
     impl NativeKeychain {
         /// The same admission as the live backend, so a settings action
         /// reaches the store as it does in a product build.
-        pub fn new(registry: &SolveJobRegistry) -> Result<Self, KeyError> {
+        pub fn new(registry: &MemoryGrant) -> Result<Self, KeyError> {
             let backing = registry
-                .acquire_interactive_ingress(NATIVE_BYTES)
+                .reserve(NATIVE_BYTES)
                 .map_err(|_| KeyError::Unavailable)?;
             Ok(Self { _backing: backing })
         }
@@ -781,12 +781,12 @@ mod smoke {
         use crate::embedded_agent::provider_store::{
             CredentialChange, Error as StoreError, Store,
         };
-        use crate::memory_pool::{test_host::ScriptedHost, MemoryPool};
+        use swbpipe_assistant_tools::ScriptedMemory;
         use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
         const DENIED: KeyError = KeyError::SmokeConfigurationDenied;
-        fn registry() -> SolveJobRegistry {
-            SolveJobRegistry::new(MemoryPool::new(ScriptedHost::normal())).expect("the registry is constructed")
+        fn registry() -> MemoryGrant {
+            ScriptedMemory::new(64 << 30).grant()
         }
         fn nonce() -> String {
             let mut bytes = [0u8; 24];
@@ -1080,7 +1080,7 @@ mod smoke_boundary {
         assert!(problems.is_empty(), "keychain_native.rs:\n{}", problems.join("\n"));
         let mut files = Vec::new();
         sources(&root, &mut files);
-        assert!(files.len() > 20, "the check reads the crate's sources");
+        assert!(files.contains(&own) && files.len() > 1, "the check reads the crate's sources");
         let mut elsewhere = Vec::new();
         for file in files.iter().filter(|f| **f != own) {
             let text = std::fs::read_to_string(file).unwrap();
@@ -1115,8 +1115,8 @@ mod smoke_boundary {
                 "fn stray() { let _ = SecItemDelete; }\npub(super) fn disallow_ui()",
             ),
             source.replace(
-                "    pub struct NativeKeychain {\n        _backing: Lease,\n    }\n    impl NativeKeychain {\n        /// The same",
-                "    pub struct NativeKeychain {\n        _backing: Lease,\n    }\n    fn lookup() { let _ = security_framework::os::macos::keychain::SecKeychain::default(); }\n    impl NativeKeychain {\n        /// The same",
+                "    pub struct NativeKeychain {\n        _backing: Reservation,\n    }\n    impl NativeKeychain {\n        /// The same",
+                "    pub struct NativeKeychain {\n        _backing: Reservation,\n    }\n    fn lookup() { let _ = security_framework::os::macos::keychain::SecKeychain::default(); }\n    impl NativeKeychain {\n        /// The same",
             ),
         ] {
             assert_ne!(mutated, source, "the mutation applies");
