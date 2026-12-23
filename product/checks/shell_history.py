@@ -10,6 +10,7 @@ from unittest.mock import patch
 from product.checks import changeset, hygiene, structure
 from product.checks.lineage import BASELINE
 from product.runner.verification.history import history, tree
+from product.window.shell.test import entry_history
 
 
 DESKTOP = "apps/desktop/"
@@ -177,6 +178,37 @@ class PanelRegistration(unittest.TestCase):
 
 
 class ShellHistory(unittest.TestCase):
+    def test_model_browser_and_shared_selection(self):
+        root = Path(__file__).resolve().parents[2]
+        head = changeset.git(root, "rev-parse", "HEAD").decode().strip()
+        rows = structure.earlier_locations(root, head)
+        before, after = tree(root, BASELINE), tree(root, head)
+        targets = {}
+        for key, folder, count in [("P-49", "product/window/tables/src/engineering/", 17),
+                                   ("P-51", SHELL + "src/features/model-tree/", 28)]:
+            paths = [path for path in before if path.startswith(rows[key]) and not path.startswith(rows["P-50"])]
+            self.assertEqual(len(paths), count, key)
+            targets.update({path: folder + path.removeprefix(rows[key]) for path in paths})
+        state = ("selectionState.ts", "selectionState.test.ts", "selectionSessionState.ts")
+        for name in state:
+            targets[FEATURES + "workspace/" + name] = SHELL + "src/features/workspace/" + name
+        moves = {}
+        for old, current in targets.items():
+            self.assertIn(current, after)
+            self.assertNotIn(old, after)
+            moved = history(root, BASELINE, head, old, current, before[old][2])
+            if moved not in moves:
+                moves[moved] = tree(root, moved)
+            self.assertEqual(moves[moved][current], before[old], current)
+            self.assertNotIn(old, moves[moved])
+            uninterrupted(root, moved, head, current)
+            if Path(old).name in state:
+                initial = changeset.git(root, "show", f"{BASELINE}:{old}")
+                expected = initial.replace(b'from "../../types"', b'from "./modelSelection.js"')
+                expected = expected.replace(b'from "./selectionState"', b'from "./selectionState.js"')
+                expected = expected.replace(b'from "vitest"', b'from "../../test/selectionAssertions.js"')
+                self.assertEqual(changeset.git(root, "show", f"{head}:{current}"), expected, current)
+
     def test_a_recreated_path_does_not_continue_the_carried_history(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -225,8 +257,9 @@ class ShellHistory(unittest.TestCase):
         required, excluded = population(earlier, structure.earlier_locations(root, head))
         product = [path for path in files if path.startswith("product/")]
         with ThreadPoolExecutor(max_workers=4) as pool:
-            traces = pool.map(lambda path: (path, sources(root, head, path)), product)
-            found = check_mapping(required, excluded, traces)
+            traces = list(pool.map(lambda path: (path, sources(root, head, path)), product))
+        found = check_mapping(required, excluded, traces)
+        entry_history.check(root, head, earlier, files, traces)
         for old, current in found.items():
             first = SHELL + old.removeprefix(DESKTOP)
             moved = check_transfer(root, head, old, current, earlier[old][2])

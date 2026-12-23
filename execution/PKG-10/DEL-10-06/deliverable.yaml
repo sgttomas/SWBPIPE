@@ -91,6 +91,8 @@ needs:
     condition: >-
       The shared selection wires IF-22 keys between the real view, tables
       and shell (§15, P-52). Check selection round trips without imports.
+      Use the optional IF-28 bindings for selecting a record, opening its
+      inspector and locating a reading from an identified solve.
   - from: DEL-05-05
     gating: false
     when: Repeat VER-005 when the real setup step lands.

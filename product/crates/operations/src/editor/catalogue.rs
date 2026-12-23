@@ -75,6 +75,8 @@ pub enum Action {
     },
     Create {
         record: RecordKinds,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fields: Option<Vec<String>>,
     },
     Delete {
         record: RecordKinds,
@@ -343,7 +345,20 @@ impl Definition {
                 }
                 None
             }
-            Action::Create { record } | Action::Delete { record } | Action::Assign { record } => {
+            Action::Create {
+                record,
+                fields: Some(fields),
+            } => {
+                record.check()?;
+                let RecordKinds::Fixed(kind) = record else {
+                    return Err("A creation field list requires one record kind".into());
+                };
+                check_fields(kind, fields)?;
+                None
+            }
+            Action::Create { record, .. }
+            | Action::Delete { record }
+            | Action::Assign { record } => {
                 record.check()?;
                 None
             }
@@ -389,7 +404,7 @@ impl Definition {
         };
         match (&self.effect, args) {
             (
-                Action::Create { record } | Action::Assign { record },
+                Action::Create { record, .. } | Action::Assign { record },
                 Arguments::Create {
                     position,
                     values,
@@ -402,6 +417,17 @@ impl Definition {
                 let kind = record.selected(choice.as_deref())?;
                 if !association(kind, case.as_deref()) {
                     return Err(format!("Arguments do not match {}", self.name));
+                }
+                if let Action::Create {
+                    fields: Some(fields),
+                    ..
+                } = &self.effect
+                {
+                    for key in values.keys().chain(carried.iter().flatten()) {
+                        if !fields.contains(key) {
+                            return Err(format!("Cannot create {kind} with {key}"));
+                        }
+                    }
                 }
                 for key in values.keys() {
                     direct_field(key)?;

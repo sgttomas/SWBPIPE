@@ -7,6 +7,9 @@ import {join, resolve} from "node:path";
 import {test} from "node:test";
 import {challengeSubmissions, inspectOpening, openings, plantSubmission, rejectOpenings, substitutions} from "./case-adverse.mjs";
 import {checkSharedLoad} from "./case-shared.mjs";
+import {instrumentNavigation} from "./navigation-build.mjs";
+import {observeNavigation} from "./navigation-observer.mjs";
+import {checkNavigation} from "./navigation.mjs";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const git = (...args) => execFileSync("git", args, {cwd: root, encoding:"utf8"});
@@ -397,21 +400,34 @@ function observe(driver) {
             [labelOf(mark.closest(".load-reading").querySelector("output")), visible(mark)]);
         }
   `;
-  writeFileSync(driver,source.replace(marker,()=>observed));
+  const replacement = `
+        if (plan.inspection==="navigation") window.observeSelection=true;
+        const outcome = await perform(step, session);
+        if (!outcome.error && plan.inspection==="navigation") {
+          await (${observeNavigation.toString()})(step,outcome,plan.targets[step.id],{call,until,pause,drawn,readingTarget});
+        }`;
+  writeFileSync(driver,source.replace(marker,()=>observed.replace(marker,()=>replacement)));
 }
 
 function build(work, head, installProduct) {
-  const program = `
+  const stage = `
 from pathlib import Path
-from importlib import import_module
 from product.checks import structure
 from product.checks.assurance_run import export
 import sys
 root, work, head = Path.cwd(), Path(sys.argv[1]), sys.argv[2]
 export(root, head, work, native_inputs=True)
-app = import_module("product.checks.real-window.product_window").build(work / "product", work / "target")
-(work / "executable").write_text(str(app))
 (work / "drawing").write_text("planned" if structure.read(root)[0]["MOD-23"].planned else "built")
+`;
+  execFileSync("python3",["-B","-c",stage,work,head],{cwd:root,stdio:"inherit"});
+  instrumentNavigation(work);
+  const program = `
+from importlib import import_module
+from pathlib import Path
+import sys
+work = Path(sys.argv[1])
+app = import_module("product.checks.real-window.product_window").build(work / "product", work / "target", engine=True)
+(work / "executable").write_text(str(app))
 `;
   execFileSync("python3",["-B","-c",program,work,head],{cwd:root,stdio:"inherit"});
   const app = readFileSync(join(work,"executable"),"utf8");
@@ -456,16 +472,17 @@ async function live(work) {
   }
   let passed = 0;
   let launched = 0;
-  async function run(file,setup,steps,prepare) {
+  async function run(file,setup,steps,prepare,options={}) {
     const {home,tmpdir} = createThrowawayHome(work);
     const picker = prepare?.(home);
     const plan = {window:"product", head, nonce:newNonce(), launch:++launched, ending:"quit", discard:true,
-      setup, steps:steps.map(step=>({...runner.actionOf(step),choice:picker?.action(step.id)}))};
+      setup, ...options, steps:steps.map(step=>({...runner.actionOf(step),choice:picker?.action(step.id)}))};
     const result = await judgedLaunch({app,home,tmpdir,driver,plan,reportPath:join(work,"report-"+launched+".json")});
     const completed = result.report?.steps?.length ?? 0;
     assert.deepEqual(result.failures,[],file + " returned " + completed + " of " + steps.length +
       " steps. " + result.failures.join("; ") + "\n" + result.stderr);
-    assert.deepEqual(productFailures(plan,result.report,result.pid),[]);
+    const checked={...plan, steps:plan.steps.map((step,i)=>({...step,toolCheck:steps[i].toolCheck}))};
+    assert.deepEqual(productFailures(checked,result.report,result.pid),[]);
     for (const row of result.report.steps) if (row.choice) picker.receipt(row.id,row.choice);
     return result;
   }
@@ -501,6 +518,7 @@ async function live(work) {
     return report;
   },add,compare);
   await checkSharedLoad(work,run,runner);
+  passed+=await checkNavigation(work,run,runner,schema);
   console.log(JSON.stringify({passed,failed:0,skipped:0}));
 }
 

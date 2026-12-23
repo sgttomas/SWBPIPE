@@ -1,0 +1,98 @@
+@import "./modelTree.css";
+
+.model-browser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 360px;
+  overflow-wrap: anywhere;
+}
+.model-browser [role=alert] { color: var(--issue-blocking); }
+.model-browser :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-panel);
+}
+.model-browser :focus-visible { outline-offset: -2px; }
+.model-browser .record-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.model-browser .record-tools button { flex: 1; padding: 0 var(--space-3); }
+.model-browser .record-tools select { flex: 1.4; min-width: 88px; }
+.model-browser button:disabled { color: var(--text-disabled); }
+.model-browser .record-picker:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 125px;
+  flex: 1;
+  gap: var(--space-4);
+}
+.model-browser .record-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.model-browser .record-filter:has([aria-label="Table field"]) {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.model-browser .record-list {
+  overflow: auto;
+  padding-block-end: var(--space-1);
+  scroll-padding-block: var(--space-1);
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+}
+.model-browser .record-group {
+  background: var(--surface-header);
+  padding: var(--space-2) var(--space-4);
+  font-weight: var(--type-weight-semibold);
+  display: flex;
+  justify-content: space-between;
+}
+.model-browser [data-record-id] {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.model-browser .record-id, .model-browser .record-title {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.model-browser .record-id, .model-browser .record-pending { grid-column: 1 / -1; }
+.model-browser .record-quantities {
+  grid-column: 1 / -1;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.model-browser [data-record-id][aria-pressed=true] {
+  background: var(--selection-band);
+  box-shadow: inset var(--border-width-selectionBar) 0 var(--selection-bar);
+  color: var(--accent-text);
+}
+.model-browser .record-pending {
+  background: var(--proposal-band);
+  color: var(--proposal-new);
+  white-space: normal;
+  padding: var(--space-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-size-chip);
+}

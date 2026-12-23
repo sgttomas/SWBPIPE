@@ -22,6 +22,7 @@ type Point = {place: string; id: string; readings: Reading[]};
 export type Inventory = {
   revision: number;
   position: number;
+  loadKinds: ReadonlyMap<string,string>;
   cases: {id: string; loads?: string[]; points: Point[]}[];
   nodes: string[];
 };
@@ -69,7 +70,9 @@ export async function inventory(session: Session, view: View): Promise<Inventory
     const members = (loads ?? []).flatMap(id => points.get(id) ?? []);
     return {id: row.id, loads, points: members};
   });
-  return {revision: read.revision, position: rows.length, cases, nodes: view.geometry.points.map(node => node.id)};
+  const assigned = new Set(cases.flatMap(item=>item.loads ?? []));
+  const loadKinds = new Map(rows.filter(row=>assigned.has(row.id)).map(row=>[row.id,row.kind]));
+  return {revision: read.revision, position: rows.length, cases, loadKinds, nodes: view.geometry.points.map(node => node.id)};
 }
 
 function creator(session: Session, kind: string) {

@@ -176,3 +176,28 @@ example("the tee shows the stored branch third node and the three unequal signed
   assert.equal(read("Stored end number"),"912");
   assert.deepEqual(["ΔX (m)","ΔY (m)","ΔZ (m)"].map(read),["-3","5","12"]);
 });
+
+example("pending marks follow native identities, units and origins through confirmation and undo",async()=>{
+  const a=node("a"), b=node("b"), span=pipe("leg","a","b");
+  const fromLibrary={origin:{kind:"library",file:"Study",version:"2",record:"P1"},
+    pending:true,author:"assistant",note:"Sample quantity"};
+  b.fields.y={entered:{value:q(1,"ft"),source:fromLibrary}};
+  span.fields.name={entered:{value:"Sample",source:{author:"assistant",pending:true,origin:{kind:"proposed",proposal:"A"}}}};
+  const t=trial(model([a,b,span]));
+  const root=render(<RunSheet {...t.props}/>);
+  await ready();
+  screen.getByRole("img",{name:/Pending · b · Y 1 ft · Library · assistant · Study · 2 · P1 · Sample quantity/});
+  press("Inspect leg");
+  screen.getByText("Proposed · assistant · A · pending");
+  const confirmed=node("b");
+  confirmed.fields.y={entered:{value:q(1,"ft"),source:{...fromLibrary,pending:false,
+    confirmation:{by:"person",change:"one"}}}};
+  for (const [revision,item] of [[2,confirmed],[3,b]] as const) {
+    t.services.set("read_model",()=>model([a,item,span],revision));
+    root.rerender(<RunSheet {...t.props} revision={revision}/>);
+    await ready();
+    assert.equal(!!screen.queryByRole("img",{name:/Pending · b · Y/}),revision===3);
+    assert.ok(screen.getAllByRole("img",{name:/Pending · leg · Name Sample · Proposed · assistant · A/}).length);
+  }
+  assert.deepEqual(t.calls.map(c=>c.name),["read_model","read_model","read_model"]);
+});

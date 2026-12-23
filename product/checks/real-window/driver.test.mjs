@@ -137,6 +137,33 @@ test("the solve step reads only the job whose outcome it received, even with ano
   assert.equal((await exercise()).completed, false);
 });
 
+test("selection reads each drawn surface independently and rejects a covered target",async()=>{
+  const trial=page();
+  const selected=["p1","Select pipe p1","Select pipe p1 in drawing","Select pull in out"].map((text,index)=>{
+    const item=element({text});
+    item.position=index*10;
+    return item;
+  });
+  const selectors=[".run-grid",".record-list",".figure-labels",".case-link"];
+  trial.document.elementFromPoint=x=>selected[Math.floor(x/10)];
+  trial.document.querySelectorAll=selector=>{
+    const match=selectors.findIndex(key=>selector.startsWith(key));
+    return match<0 ? [] : [selected[match]];
+  };
+  const script=plan([{id:"chosen",read:{list:"model selection"}}]);
+  const get=async()=>(await drive(script,trial)).report;
+  const good=await get();
+  const entries=JSON.parse(good.steps[0].observed[0].value);
+  assert.deepEqual(entries.map(e=>e[0]),["layout","browser","drawing","cases"]);
+  for (const item of selected) {
+    item.hidden=true;
+    assert.notDeepEqual(JSON.parse((await get()).steps[0].observed[0].value),entries);
+    item.hidden=false;
+  }
+  trial.document.elementFromPoint=()=>null;
+  assert.equal((await get()).completed,false);
+});
+
 test("the layout inventory reads the displayed endpoints and signed offsets in row order", async () => {
   const table = element({ tag: "table" });
   const rows = [
@@ -367,7 +394,7 @@ test("a covered product window can become ready and settle without WebKit timers
 });
 
 test("a local choice yields to the page, then waits for any busy work before reading", async () => {
-  for (const mode of ["local", "busy", "dependent", "covered"]) {
+  for (const mode of ["local", "busy", "dependent", "covered", "focus scroll", "covered on focus"]) {
     const trial = page();
     const field = element({tag:"select"});
     field.attributes["aria-label"] = "Axis";
@@ -375,7 +402,16 @@ test("a local choice yields to the page, then waits for any busy work before rea
     field.options.forEach((option,index) => { option.label = option.innerText; option.index = index; });
     field.position = trial.all.length * 10;
     trial.all.push(field);
-    field.focus = () => {};
+    let positioned = false;
+    field.scrollIntoView = options => {
+      positioned = options.behavior === "instant" && options.block === "center";
+    };
+    field.focus = options => {
+      if (mode === "covered on focus" ||
+          (["focus scroll","dependent"].includes(mode) && (!positioned || !options?.preventScroll))) {
+        trial.document.elementFromPoint = () => trial.add;
+      }
+    };
     field.blur = () => {};
     const events = [];
     let busy = false;
@@ -411,6 +447,12 @@ test("a local choice yields to the page, then waits for any busy work before rea
     if (mode === "dependent") {
       assert.deepEqual(events, ["input","change","native"]);
       assert.deepEqual(report.steps[0].observed, [{label:"Count",value:"1"}]);
+      continue;
+    }
+    if (mode === "covered on focus") {
+      assert.equal(report.completed, false);
+      assert.match(report.steps[0].error, /covered/);
+      assert.deepEqual(events, []);
       continue;
     }
     const expected = ["input","change","page","close 1","close 2"];

@@ -1,0 +1,11 @@
+{
+  "name": "delete_material_basis",
+  "description": "Remove the selected material basis if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "material_basis"
+  },
+  "example": {
+    "target": "spare-basis"
+  }
+}

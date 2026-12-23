@@ -5,6 +5,10 @@ code_paths:
   - product/window/tables/**
   - product/window/shell/**
   - product/checks/real-window/steps/DEL-10-08/**
+checks:
+  - product/checks/shell_history.py
+  - product/window/shell/test/entry_history.py
+  - product/checks/real-window/coverage.json
 needs:
   - from: DEL-10-09
     condition: >-
@@ -57,6 +61,18 @@ needs:
       AC-004, AC-006, VER-005, VER-008). Exercise the current-revision
       predicate and commit guard in both forms before retiring the
       corresponding queue callers. A stale preview authorizes neither.
+  - from: DEL-03-03
+    when: Committing a carried support choice in VER-005
+    condition: >-
+      The IF-08 declarations for adding and removing a support's behaviour
+      in one case (DEL-03-03 REQ-009). Only the record edits are needed
+      here. Solving the case with that choice follows the MOD-07 order.
+  - from: DEL-04-02
+    when: Committing a carried envelope in VER-005
+    condition: >-
+      The IF-08 declarations to create and delete a named set of operands
+      (DEL-04-02 REQ-015). Entry and undo need no envelope calculation
+      or result dispatch.
   - from: DEL-05-01
     condition: >-
       Each entered value's origin held with the value in the model's records

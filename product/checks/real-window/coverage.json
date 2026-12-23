@@ -112,6 +112,24 @@
         ]
       }
     },
+    "SOW-012": {
+      "parts": {
+        "person": ["X source note", "Y source note", "Z origin"],
+        "assistant": ["X source note", "Y source note", "Z origin"]
+      }
+    },
+    "SOW-014": {
+      "parts": {
+        "blank": ["Target node", "Magnitude"],
+        "missing target": ["Revision"],
+        "missing magnitude": ["Revision"],
+        "reopened": ["Target node", "Magnitude"],
+        "offered": ["Offered default", "study · Near node distance"],
+        "chosen": ["study · Near node distance"],
+        "undone": ["study · Near node distance"],
+        "redone": ["study · Near node distance"]
+      }
+    },
     "SOW-018": {
       "parts": {
         "Straight pipe": [
@@ -213,6 +231,37 @@
         "Redo the offset": ["Drawing revision", "Window layout rows", "Window drawing nodes"],
         "Draw pipe 5": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"],
         "Draw pipe 6": ["Draw kind", "Draw Element ID", "Draw Start node", "Draw End ID", "Draw End X", "Draw End Y", "Draw End Z", "Draw End unit", "Draw Material", "Draw Section", "Draw Local Y", "Elements", "Window layout rows", "Window drawing nodes"]
+      }
+    },
+    "SOW-021": {
+      "parts": {
+        "layout to pipe": ["Window model selection"],
+        "layout to node": ["Window model selection"],
+        "layout to valve": ["Window model selection"],
+        "layout to bend": ["Window model selection"],
+        "layout to support": ["Window model selection"],
+        "browser to pipe": ["Window model selection"],
+        "browser to node": ["Window model selection"],
+        "browser to valve": ["Window model selection"],
+        "browser to bend": ["Window model selection"],
+        "browser to support": ["Window model selection"],
+        "drawing to pipe": ["Window model selection"],
+        "drawing to node": ["Window model selection"],
+        "drawing to valve": ["Window model selection"],
+        "drawing to bend": ["Window model selection"],
+        "drawing to support": ["Window model selection"],
+        "other-load-at-tip": ["Window model selection"],
+        "another-case": ["Window model selection"],
+        "load-from-case": ["Window model selection"],
+        "load-at-drawing": ["Window model selection"]
+      }
+    },
+    "SOW-022": {
+      "parts": {
+        "person undo": ["Name"],
+        "person redo": ["Name"],
+        "assistant undo": ["Name"],
+        "assistant redo": ["Name"]
       }
     },
     "SOW-025": {
@@ -478,6 +527,48 @@
         "Wind exposure from r9 after reopening": ["Inspected element", "Traced field", "Carried into"]
       }
     },
+    "SOW-027": {
+      "parts": {
+        "node": ["Number"],
+        "line": ["Name"],
+        "support": ["Tags"]
+      }
+    },
+    "SOW-044": {
+      "parts": {
+        "inventory": ["Kind", "Window model records"],
+        "all-lines": ["Kind", "Window model records"],
+        "line-place": ["Selected"],
+        "bend": ["Kind", "Selected", "Window model records"],
+        "bend-locate": ["Window model selection"],
+        "bend original": ["Flexibility in plane"],
+        "bend read": ["Flexibility in plane"],
+        "bend restored": ["Flexibility in plane"],
+        "valve": ["Kind", "Selected", "Window model records"],
+        "valve-locate": ["Window model selection"],
+        "valve original": ["Component weight"],
+        "valve read": ["Component weight"],
+        "valve restored": ["Component weight"],
+        "support": ["Kind", "Selected", "Window model records"],
+        "support-locate": ["Window model selection"],
+        "support original": ["Name"],
+        "support read": ["Name"],
+        "support restored": ["Name"],
+        "material": ["Kind", "Selected", "Window model records"],
+        "material original": ["Elastic modulus"],
+        "material read": ["Elastic modulus"],
+        "material restored": ["Elastic modulus"],
+        "section": ["Kind", "Selected", "Window model records"],
+        "section original": ["Wall thickness"],
+        "section read": ["Wall thickness"],
+        "section restored": ["Wall thickness"],
+        "point-load": ["Kind", "Selected", "Window model records"],
+        "point-load-locate": ["Window model selection"],
+        "point-load original": ["Force Y"],
+        "point-load read": ["Force Y"],
+        "point-load restored": ["Force Y"]
+      }
+    },
     "SOW-052": {
       "parts": {
         "east case": ["Case ID", "Category", "Initial loads", "Pressure regions", "Case east"],
@@ -527,11 +618,30 @@
         "reactions total hold": ["Drawing case", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"]
       }
     },
+    "SOW-110": {
+      "parts": {
+        "member": ["Selected", "Drawing results", "Table reading", "Colour by", "Window model selection"],
+        "support": ["Selected", "Drawing results", "Table reading", "Colour by", "Drawing support", "Reaction node", "3D Fy", "Window model selection"],
+        "support moved": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
+        "support removed": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
+        "earlier node": ["Drawing results", "Table reading", "Colour by", "Drawing node", "Drawing revision", "Window model selection"],
+        "shared node": ["Window model selection", "Table reading"],
+        "shared pipe": ["Window model selection", "Table reading"]
+      }
+    },
     "SOW-112": {
       "parts": {
         "Filtered and sorted results": ["Table status", "Result rows", "Quantity", "Entity", "Case", "Frame"],
         "Save in SI": ["Shown value", "CSV save"],
         "Save in stored units": ["Shown value", "CSV save"]
+      }
+    },
+    "SOW-147": {
+      "parts": {
+        "pending": ["Name review"],
+        "personal change": ["Name origin"],
+        "personal confirmation": ["Name review", "Name origin"],
+        "restored": ["Name review"]
       }
     },
     "SOW-144": {

@@ -1,0 +1,11 @@
+{
+  "name": "delete_pressure_region",
+  "description": "Remove the selected pressure region if no remaining record needs it.",
+  "effect": {
+    "action": "delete",
+    "record": "pressure_region"
+  },
+  "example": {
+    "target": "spare-region"
+  }
+}

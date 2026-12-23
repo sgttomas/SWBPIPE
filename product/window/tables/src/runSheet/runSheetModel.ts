@@ -1,4 +1,5 @@
 import type { Send } from "@swbpipe/app";
+import type { Source } from "../engineering/tableState.js";
 
 export type Vec3 = { x: number; y: number; z: number };
 export type Quantity = { value: number; unit: string };
@@ -60,8 +61,8 @@ export function numberingProblem(numbering: RunSheetNumbering): string | null {
 }
 
 export type Key = Readonly<{id: string; kind: string}>;
-export type Origin = Readonly<{kind: string; record?: string; field?: string}>;
-export type Source = Readonly<{author: string; origin: Origin; pending: boolean}>;
+export type { Source };
+export type Origin = Source["origin"];
 export type Value = string | boolean | Quantity | string[];
 export type Entry = Readonly<{value: Value; source: Source}>;
 export type Row = Key & Readonly<{fields: Record<string, {entered?: Entry}>}>;

@@ -461,3 +461,35 @@ test("switching solves immediately retires all components until the selected sou
   assert.equal(result.current.source?.view.solve,next.solve);
   assert.equal(result.current.source?.view.state,next.state);
 });
+
+test("only a fresh request retries a refused solve and an older request cannot replace the retry",async()=>{
+  const {host}=testHost();
+  const place={key:{kind:"node",id:"b"},source:identity,basis};
+  let attempts=0, release!:(value:unknown)=>void;
+  const earlier=new Promise(resolve=>{release=resolve;});
+  const delayed:ViewHost={...host,async send(name,raw,expected) {
+    if (name==="read_solved_view") {
+      attempts++;
+      if (attempts===1) throw Error("Busy");
+      if (attempts===2) return earlier;
+    }
+    return host.send(name,raw,expected);
+  }};
+  const initialProps:{request?:typeof place}={request:place};
+  const {result,rerender}=renderHook(({request}:typeof initialProps)=>
+    useResultView(delayed,4,previews,request,identity.state),{initialProps});
+  await waitFor(()=>assert.equal(result.current.problem,"Busy"));
+  rerender({request:place});
+  assert.equal(attempts,1);
+  rerender({request:{...place}});
+  assert.equal(result.current.pending,true);
+  rerender({request:{...place}});
+  await waitFor(()=>assert.equal(result.current.source?.view.state,identity.state));
+  assert.equal(attempts,3);
+  await act(async()=>release({...cantilever(),state:"other"}));
+  assert.equal(result.current.problem,undefined);
+  const shown=result.current.source;
+  rerender({request:undefined});
+  assert.equal(result.current.source,shown);
+  assert.equal(attempts,3);
+});

@@ -163,8 +163,15 @@ export function encode(input:Payload):string {
   return JSON.stringify(input);
 }
 
+export class LayoutRefusal extends Error {}
+
 export async function commitRow(host:RunSheetHost,sheet:Sheet,input:Typed,placement:boolean):Promise<Key> {
   const edit=placement ? support(host,sheet,input) : await buildRunSheetBatch(host,sheet,input);
-  await host.send("apply_changes",encode({changes:edit.changes}),{model:sheet.revision});
+  const args=encode({changes:edit.changes});
+  try {
+    await host.send("apply_changes",args,{model:sheet.revision});
+  } catch (error) {
+    throw new LayoutRefusal(String(error));
+  }
   return edit.target;
 }

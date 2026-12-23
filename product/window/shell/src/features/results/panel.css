@@ -41,6 +41,8 @@
 .result-reading > output { font-weight: var(--type-weight-semibold); white-space: pre-wrap; }
 .results-grid {
   overflow: auto;
+  /* Leave a complete row below the sticky header when the horizontal scrollbar takes space. */
+  min-height: 80px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-card);
   max-height: 39vh;

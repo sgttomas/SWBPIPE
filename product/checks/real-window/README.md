@@ -246,6 +246,13 @@ holds a `steps` list:
   independently of panel registration. It keeps duplicate entries.
   These lists describe the rendered layout, including scrollable content
   and disabled controls. A click separately checks reachability.
+- In the product window, `{"list": "model records"}` reads the displayed
+  browser entries as sorted kind and ID pairs, preserving duplicates.
+  `{"list": "model selection"}` reads the selected layout row, browser
+  record, drawing label and case links in that order. Each must have an
+  exposed centre. An absent or extra selection changes the list. The
+  shell's live navigation trial also compares submitted keys and pixels
+  against an unmarked frame at the same camera.
 - In a product step, `{"list": "layout rows"}` reads the first eight
   cells of every displayed layout row in order, from the element ID to
   the signed offsets in metres. `{"list": "drawing nodes"}` reads the
