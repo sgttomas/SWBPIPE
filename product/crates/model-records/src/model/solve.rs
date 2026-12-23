@@ -4,7 +4,7 @@ mod cases;
 mod components;
 mod contact;
 mod related;
-use super::{map, value, Datum, Model, Quantity, Record};
+use super::{definition::MODEL, map, value, Datum, Model, Quantity, Record};
 use open_pipe_stress_units::{convert, unit_by_symbol, Dimension, UnitId};
 use related::{unsupported, Related};
 use serde_json::Value;
@@ -512,6 +512,9 @@ impl Model {
                 "combination" | "term" | "envelope" => {}
                 "point_load" | "spectrum" | "spectrum_point" | "intended_finding"
                 | "import_frame" | "line" | "rule_pack_ref" => {}
+                kind if MODEL.types["load_set"].of.iter().any(|load| load == kind) => {
+                    return Err(cases::unusable(row, projection));
+                }
                 _ => return Err(unsupported(row)),
             }
         }

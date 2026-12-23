@@ -174,6 +174,30 @@ fn thermal(row: &Record, case: &str, loads: &mut Vec<Value>) -> Result<(), Strin
     Ok(())
 }
 
+// Why: Several loads can share a name, and the window lists each one by its id.
+pub(super) fn unusable(row: &Record, projection: Projection) -> String {
+    let kind = row.kind.replace('_', " ");
+    let load = match row.text("name") {
+        Some(name) if name != row.id => {
+            format!("{kind} \"{name}\" ({})", row.id)
+        }
+        _ => format!("{kind} {}", row.id),
+    };
+    let blocked = match projection {
+        Projection::Static => "This model cannot be solved",
+        Projection::WeightPlan => "Self-weight cannot be planned for this model",
+    };
+    let reason = match (row.kind.as_str(), projection) {
+        ("pressure_load", _) => {
+            "Pressure is read from pressure regions, not from pressure loads. \
+             Make sure a pressure region holds this pressure before removing the load."
+        }
+        (_, Projection::Static) => "The solver has no input for this kind of load.",
+        (_, Projection::WeightPlan) => "The self-weight plan has no input for this kind of load.",
+    };
+    format!("{blocked} while it holds {load}. {reason}")
+}
+
 pub(super) fn case(
     row: &Record,
     model: &Model,
@@ -220,7 +244,7 @@ pub(super) fn case(
                 mechanical(load, &row.id, &mut loads, projection)?
             }
             ("temperature_load", Projection::Static) => thermal(load, &row.id, &mut loads)?,
-            _ => return Err(format!("{}[{id}] is not a point action", load.kind)),
+            _ => return Err(unusable(load, projection)),
         }
     }
     input["primitive_loads"] = Value::Array(loads);
