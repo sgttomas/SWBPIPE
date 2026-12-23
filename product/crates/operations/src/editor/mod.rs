@@ -108,7 +108,7 @@ pub struct Change {
     pub entries: BTreeMap<String, Entry>,
     pub records: Vec<RecordChange>,
     pub affected_loads: Vec<String>,
-    // Why: A correction follows from the turn that made it, so replay can derive it.
+    // Why: Replay derives a correction again, so it needs to know which records were not entered.
     #[serde(skip)]
     pub(crate) corrected: Vec<String>,
 }
