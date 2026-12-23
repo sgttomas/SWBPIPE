@@ -2,12 +2,12 @@
 use crate::{
     Project, ProjectError, Store,
     digests::{Mark, Shape, Stream, mark, mark_of_shape, number_of},
-    memory::{self, Memory},
+    memory::{self, Lease, Memory},
     results_write::record,
 };
 use rusqlite::{OptionalExtension, Statement, params};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -187,11 +187,9 @@ impl Store {
                     "The names of its rows from {next} are missing."
                 )));
             }
-            // Why: Memory was taken for the stated rows, so a damaged count stops the reading.
-            if piece.rows > rows - next {
-                return Err(ProjectError::Damaged(format!(
-                    "It has the names of more than its {rows} rows."
-                )));
+            // Why: A block holds a row at least, and never one the solve does not have.
+            if !(1..=rows - next).contains(&piece.rows) {
+                return Err(broken(block));
             }
             see(piece)?;
             next += piece.rows;
@@ -675,10 +673,16 @@ pub(crate) struct Layout {
     size: TextSize,
 }
 
+// Why: One name's number and mark, and a map that holds its old table while it grows.
+const NAME: u64 = 96;
+const MORE_NAMES: usize = 4096;
+
 pub(crate) struct Known<'a> {
     store: &'a Store,
     longest: usize,
-    most: usize,
+    memory: &'a dyn Memory,
+    most: Cell<usize>,
+    more: RefCell<Vec<Box<dyn Lease>>>,
     labels: RefCell<HashMap<i64, Mark>>,
     shapes: RefCell<HashMap<i64, Mark>>,
     blocks: i64,
@@ -689,11 +693,12 @@ impl Known<'_> {
         if let Some(mark) = self.labels.borrow().get(&id) {
             return Ok(*mark);
         }
-        // Why: Memory was taken for this many names, whatever the damaged file goes on to list.
-        if self.labels.borrow().len() >= self.most {
-            return Err(ProjectError::Damaged(
-                "It has more names than it states.".into(),
-            ));
+        // Why: The first price rests on counts in the file, which can be too low.
+        if self.labels.borrow().len() >= self.most.get() {
+            let bytes = MORE_NAMES as u64 * NAME;
+            let more = memory::take(self.memory, "checking a solve", bytes)?;
+            self.more.borrow_mut().push(more);
+            self.most.set(self.most.get() + MORE_NAMES);
         }
         let mark = self.store.label_mark(id, self.longest)?;
         self.labels.borrow_mut().insert(id, mark);
@@ -758,7 +763,10 @@ impl Known<'_> {
 
     pub(crate) fn block(&self, id: i64, rows: i64, digest: &str) -> Result<(), ProjectError> {
         // Why: A block this solve has just added holds exactly the rows it was given.
-        if id > self.blocks || self.digest(id, rows)? == digest {
+        if id > self.blocks {
+            return Ok(());
+        }
+        if self.store.block_rows(id)? == rows && self.digest(id, rows)? == digest {
             return Ok(());
         }
         Err(broken(id))
@@ -823,16 +831,23 @@ impl Store {
         let shapes = rows.min(self.next("shape")? as u64);
         Ok(names
             .saturating_add(shapes)
-            .saturating_mul(96)
+            .saturating_mul(NAME)
             .saturating_add(memory::text(size.longest as u64))
             .saturating_add(memory::FIXED))
     }
 
-    pub(crate) fn known(&self, rows: u64, size: TextSize) -> Result<Known<'_>, ProjectError> {
+    pub(crate) fn known<'a>(
+        &'a self,
+        rows: u64,
+        size: TextSize,
+        memory: &'a dyn Memory,
+    ) -> Result<Known<'a>, ProjectError> {
         Ok(Known {
             store: self,
             longest: size.longest,
-            most: self.names(rows, size)? as usize,
+            memory,
+            most: Cell::new(self.names(rows, size)? as usize),
+            more: RefCell::default(),
             labels: RefCell::default(),
             shapes: RefCell::default(),
             blocks: self.next("block")? - 1,
@@ -888,11 +903,11 @@ impl Store {
         };
         let _held = memory::take(memory, "checking a solve", priced().map_err(of_solve)?)?;
         let name = self.solve_name(id)?;
-        self.compare(id, &name)
+        self.compare(id, &name, memory)
             .map_err(|error| error.of_solve(&name))
     }
 
-    fn compare(&self, id: i64, name: &str) -> Result<(), ProjectError> {
+    fn compare(&self, id: i64, name: &str, memory: &dyn Memory) -> Result<(), ProjectError> {
         let database = self.holder("solve", id);
         let altered = || ProjectError::Damaged("Its results are not the ones recorded.".into());
         let (state, layout, digest, head): (i64, i64, String, String) = self.link.query_row(
@@ -903,7 +918,7 @@ impl Store {
         let state = self.check_model_text(state)?;
         let stated = self.layout(layout)?;
         let kept = self
-            .known(stated.rows as u64, stated.size)?
+            .known(stated.rows as u64, stated.size, memory)?
             .layout(layout)?;
         let mut record = self.link.query_row(
             &format!("SELECT bytes, context FROM {database}.solve WHERE id = ?1"),

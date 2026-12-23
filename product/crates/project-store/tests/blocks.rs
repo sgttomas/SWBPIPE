@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, fs, path::Path};
 use support::history::{Folder, damage, every_row, free, kinds, record, rows, table};
 use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{NewSolve, Project, Solver};
-use swbpipe_results::reader::{Basis, Held, Row};
+use swbpipe_results::reader::{Basis, ComponentBody, Held, Row};
 
 const DISPLACEMENT: &str = "global_nodal_displacement_x";
 
@@ -551,6 +551,9 @@ fn a_name_damaged_in_the_file_never_becomes_the_name_of_a_new_solve() {
         "UPDATE label SET text = 'wrong node' WHERE text = 'node:0'",
         "UPDATE slot SET entity = entity + 1 WHERE block = 1 AND place = 0",
         "UPDATE shape SET unit = 'ft' WHERE id = 1",
+        "UPDATE block SET rows = rows + 1 WHERE id = 1",
+        "UPDATE block SET rows = rows - 1 WHERE id = 1",
+        "UPDATE block SET rows = -1 WHERE id = 1",
     ] {
         for rows in [&given, &wider] {
             fs::copy(&path, &broken).unwrap();
@@ -578,6 +581,57 @@ fn a_name_damaged_in_the_file_never_becomes_the_name_of_a_new_solve() {
     let read = every_row(&opened.table("fresh").unwrap());
     assert_eq!(read[..wider.len()], wider[..]);
     opened.verify("run", &free()).unwrap();
+}
+
+// Why: A check stops at the most names a solve can have, so every one must be counted.
+#[test]
+fn a_solve_with_as_many_names_as_it_can_have_is_not_taken_for_a_damaged_one() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let model = Model::from_records(support::complete()).unwrap();
+    let project = Project::new().unwrap();
+    let mut row = rows(1.0)[12].clone();
+    row.id = "head:x:y".into();
+    row.entity_ref = "entity".into();
+    row.basis_ref = Some(Basis::new("load_case", "case"));
+    let body = |component: &str, role: &str| {
+        Some(ComponentBody {
+            component_ref: component.into(),
+            section_role: role.into(),
+            stiffness_scale: 1.0,
+        })
+    };
+    let kinds_of_row = [
+        (vec![], None),
+        (vec![], body("", "")),
+        (vec![], body("part", "role")),
+        (vec![String::new()], None),
+        (vec!["one".into(), "two".into()], body("part", "role")),
+    ];
+    for (n, (sources, body)) in kinds_of_row.into_iter().enumerate() {
+        row.source_result_refs = sources;
+        row.component_body = body;
+        let state = project.record_state(&model, &free()).unwrap();
+        for name in [format!("{n}"), format!("{n} again")] {
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &table(&name, &state, std::slice::from_ref(&row), false),
+                context: "{}",
+                mode: "sparse_interactive",
+                solver: Solver::Person,
+                build: "0.0.0",
+                cases: vec![],
+            };
+            project.record_solve(solve, &free()).unwrap();
+            project.verify(&name, &free()).unwrap();
+        }
+    }
+    project.save(&path, &model, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap().project;
+    for n in 0..5 {
+        opened.verify(&format!("{n}"), &free()).unwrap();
+    }
 }
 
 #[test]

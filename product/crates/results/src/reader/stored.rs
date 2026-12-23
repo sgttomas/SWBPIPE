@@ -28,8 +28,8 @@ const DECLARED: usize = 128;
 const LINK: usize = 24;
 
 impl TextSize {
-    pub(super) fn add<'a>(&mut self, row: impl Cells<'a>, body: usize) -> Result<(), String> {
-        let mut whole = body;
+    pub(super) fn add<'a>(&mut self, row: impl Cells<'a>, body: Option<usize>) -> Result<(), String> {
+        let mut whole = body.unwrap_or(0);
         let mut key = DECLARED;
         for field in [
             Field::Id,
@@ -53,7 +53,7 @@ impl TextSize {
             sources += source.len() + LINK;
             self.links += 1;
         })?;
-        self.links += usize::from(body > 0);
+        self.links += usize::from(body.is_some());
         self.longest = self.longest.max(whole + case + sources);
         self.keys += key.max(case + 1);
         Ok(())

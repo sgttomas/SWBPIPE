@@ -140,7 +140,7 @@ impl Held {
             Table::Frame(frame) => {
                 for ordinal in 0..frame.count {
                     let body = frame.body(ordinal)?;
-                    let body = body.map_or(0, |(component, role, _)| component.len() + role.len());
+                    let body = body.map(|(component, role, _)| component.len() + role.len());
                     size.add((&**frame, ordinal), body)?;
                 }
             }
@@ -152,7 +152,7 @@ impl Held {
                 };
                 rows.visit(everything, &mut |_, row| {
                     let body = row.component_body.as_ref();
-                    let body = body.map_or(0, |b| b.component_ref.len() + b.section_role.len());
+                    let body = body.map(|b| b.component_ref.len() + b.section_role.len());
                     size.add(row, body)
                 })?;
             }

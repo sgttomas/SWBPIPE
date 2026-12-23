@@ -22,7 +22,7 @@ use swbpipe_model_records::model::Model;
 use swbpipe_project_store::{
     Annotation, Entry, Import, ImportedValue, Need, NewSolve, Project, ProjectError, Solver,
 };
-use swbpipe_results::reader::{Basis, Column, Direction, Filter, Query, Row, Sort};
+use swbpipe_results::reader::{Basis, Column, ComponentBody, Direction, Filter, Query, Row, Sort};
 
 struct Counted;
 static NOW: AtomicUsize = AtomicUsize::new(0);
@@ -332,7 +332,7 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
     let model = Model::from_records(support::complete()).unwrap();
     let few = rows(1.0);
     // Why: Rows named alike share their names. A new name for each solve makes every table grow.
-    let series = [1, 16, 128];
+    let series = [1, 16, 256];
     let paths = series.map(|solves| {
         let project = Project::new().unwrap();
         for n in 0..solves {
@@ -363,7 +363,7 @@ fn memory_and_pages_read_do_not_grow_with_the_number_of_solves() {
     let grew = |points: &[((u64, u64), u64)]| points[2].0.0 > points[1].0.0 + points[1].0.1;
     let store = measure(nothing);
     assert!(!grew(&store), "{store:?}");
-    // Why: A table of eight times the solves adds at most a level to each search tree.
+    // Why: A table of sixteen times the solves adds at most a level to each search tree.
     assert!(store[2].1 <= store[1].1 + 12, "{store:?}");
     assert!(
         grew(&measure(notes)),
@@ -384,7 +384,8 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
     let folder = Folder::new();
     let model = Model::from_records(support::complete()).unwrap();
     let state = model.state_id();
-    let long = "Δx".repeat(400_000);
+    // Why: Shorter text could hide inside the fixed part of what an act asks for.
+    let long = "Δx".repeat(2_700_000);
     let mut wide = rows(1.0);
     for (n, row) in wide.iter_mut().enumerate() {
         row.id = format!("{}:{}:x", &long[..9000], n % 3);
@@ -530,16 +531,6 @@ fn unusually_long_text_is_priced_before_it_is_copied() {
             )
             .unwrap();
     }
-    let named = |project: &Project, pool: &Pool| {
-        project.record_entry(&long, &import_of("x"), Some(&state), None, &[], pool)
-    };
-    prepared("a record with a long name", fresh, named);
-    let named_long = fresh();
-    named(&named_long, &free()).unwrap();
-    metered("listing a long name", |pool| named_long.entries(pool));
-    metered("reading by a long name", |pool| {
-        named_long.entry(&long, pool)
-    });
     let many = folder.file("many.swbpipe");
     project.save(&many, &model, &free()).unwrap();
     let project = Project::open(&many, &free()).unwrap().project;
@@ -644,9 +635,62 @@ fn unsaved_records_and_labels_keep_only_the_memory_they_added() {
     project.record_state(&edited, &pool).unwrap();
     let added = sqlite_bytes().0.saturating_sub(sqlite);
     assert!(added > 0 && pool.now() >= held + added, "{added} unasked");
-    project
-        .save(&folder.file("line.swbpipe"), &edited, &pool)
-        .unwrap();
+    let held = pool.now();
+    // Why: SQLite's own tables for its pages grow too, so many pages are needed to notice them.
+    let (sqlite, _) = sqlite_bytes();
+    for megabytes in 1..=4 {
+        let long = Annotation {
+            name: "long".into(),
+            tags: vec![],
+            notes: "n".repeat(megabytes << 20),
+        };
+        project.label_state(&state, &long, &pool).unwrap();
+        let added = sqlite_bytes().0 - sqlite;
+        assert!(pool.now() >= held + added, "{megabytes} MB, {added} added");
+    }
+    let solve = |name: &str, project: &Project, rows: &[Row]| {
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table: &table(name, &state, rows, true),
+            context: CONTEXT,
+            mode: "sparse_interactive",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: cases(),
+        };
+        project.record_solve(solve, &pool)
+    };
+    solve("run", &project, &many()).unwrap();
+    let fresh = Project::new().unwrap();
+    fresh.record_state(&model, &pool).unwrap();
+    let held = pool.now();
+    let (sqlite, _) = sqlite_bytes();
+    solve("run", &fresh, &many()).unwrap();
+    let added = sqlite_bytes().0 - sqlite;
+    println!("a solve added {added} and keeps {}", pool.now() - held);
+    assert!(pool.now() >= held + added, "a solve added {added}");
+    drop(fresh);
+    let path = folder.file("line.swbpipe");
+    project.save(&path, &edited, &pool).unwrap();
+    assert_eq!(pool.now(), 0);
+    // Why: The damage shows only once part of the new solve has been written.
+    damage(&path, "UPDATE block SET rows = rows + 1 WHERE id = 1");
+    let project = Project::open(&path, &pool).unwrap().project;
+    let (sqlite, _) = sqlite_bytes();
+    let mut wider = many();
+    wider.extend(rows(5.0));
+    solve("wider", &project, &wider).unwrap_err();
+    let once = sqlite_bytes().0.saturating_sub(sqlite);
+    for _ in 0..5 {
+        solve("wider", &project, &wider).unwrap_err();
+    }
+    let left = sqlite_bytes().0.saturating_sub(sqlite);
+    println!("a failed solve leaves {once}, and six leave {left}");
+    assert!(
+        once < ALLOWANCE && left <= once + 4096,
+        "{left} left behind"
+    );
     assert_eq!(pool.now(), 0);
 }
 
@@ -708,4 +752,226 @@ fn a_damaged_count_never_lets_a_check_hold_more_than_it_took() {
         assert!(refusal.to_string().contains("Solve run"), "{refusal}");
         assert!(held <= pool.most(), "{name} held {held} of {}", pool.most());
     }
+}
+
+#[test]
+fn a_name_longer_than_any_the_project_can_hold_is_refused_without_being_copied() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let project = Project::new().unwrap();
+    record(&project, &model, "run", &rows(1.0));
+    let import = |unread: Vec<String>| {
+        Entry::Import(Import {
+            format: "invented".into(),
+            file: "x".into(),
+            sha256: "a".repeat(64),
+            unread,
+        })
+    };
+    let import = import(vec![]);
+    let most = "n".repeat(1024);
+    record(&project, &model, &most, &rows(2.0));
+    project
+        .record_entry(&most, &import, Some(&state), None, &[], &free())
+        .unwrap();
+    project.verify(&most, &free()).unwrap();
+    assert!(project.entry(&most, &free()).is_ok());
+    let label = Annotation::default();
+    for long in ["n".repeat(1025), "n".repeat(6_000_000)] {
+        let solved = table(&long, &state, &rows(3.0), false);
+        let none = Pool::of(0);
+        let refused = |act: &str, answer: (Result<(), ProjectError>, u64)| {
+            let refusal = answer.0.unwrap_err();
+            assert!(matches!(refusal, ProjectError::Refused(_)), "{act}");
+            assert!(refusal.to_string().len() < 300, "{act} repeats the name");
+            assert!(answer.1 < 64 * 1024, "{act} held {}", answer.1);
+        };
+        refused("a table", peak(|| project.table(&long).map(drop)));
+        refused("a check", peak(|| project.verify(&long, &none)));
+        refused(
+            "the messages",
+            peak(|| project.context(&long, &none).map(drop)),
+        );
+        refused(
+            "a solve's label",
+            peak(|| project.label_solve(&long, &label, &none)),
+        );
+        refused(
+            "a state's label",
+            peak(|| project.label_state(&long, &label, &none)),
+        );
+        refused("a model", peak(|| project.model(&long, &none).map(drop)));
+        refused("a record", peak(|| project.entry(&long, &none).map(drop)));
+        refused(
+            "a new record",
+            peak(|| project.record_entry(&long, &import, None, None, &[], &none)),
+        );
+        let solve = NewSolve {
+            state: &state,
+            model: &model,
+            table: &solved,
+            context: CONTEXT,
+            mode: "sparse_interactive",
+            solver: Solver::Person,
+            build: "0.0.0",
+            cases: vec![],
+        };
+        refused("a new solve", peak(|| project.record_solve(solve, &none)));
+    }
+}
+
+// Why: What SQLite keeps for its statements and lists of pages, whatever the project holds.
+const ALLOWANCE: u64 = 128 * 1024;
+
+// Why: Every act asks for this beside its own price. In a small project it could hide a shortfall.
+const FIXED: u64 = 4 * 1024 * 1024 + 512 * 1024;
+
+struct Chance(u64);
+
+impl Chance {
+    fn below(&mut self, most: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut mixed = self.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((mixed ^ (mixed >> 31)) % most as u64) as usize
+    }
+
+    fn text(&mut self) -> String {
+        let n = self.below(1000);
+        match self.below(8) {
+            0 => String::new(),
+            1 => ":".into(),
+            2 => "node:7".into(),
+            3 => format!("a:b:{}", n % 5),
+            4 => format!("Δ {n}"),
+            5 => "n".repeat(1024),
+            _ => format!("result:{n}:x:y"),
+        }
+    }
+
+    fn row(&mut self, examples: &[Row], n: usize) -> Row {
+        let mut row = examples[self.below(examples.len())].clone();
+        // Why: A solve has the most names for its size when no two of them are alike.
+        let apart = self.below(2) == 0;
+        let mut text = |what: &str| match apart {
+            true => format!("{what}{n}:{what}:x"),
+            false => self.text(),
+        };
+        (row.id, row.entity_ref) = (text("id"), text("entity"));
+        let (basis, component, role) = (text("basis"), text("component"), text("role"));
+        row.basis_ref = match self.below(4) {
+            0 => None,
+            1 => Some(Basis::new("combination", basis)),
+            _ => Some(Basis::new("load_case", basis)),
+        };
+        row.source_result_refs = match self.below(2) {
+            0 => vec![],
+            _ => (0..self.below(4)).map(|_| self.text()).collect(),
+        };
+        let (component_ref, section_role) = match self.below(4) {
+            0 => (String::new(), String::new()),
+            1 => (component, String::new()),
+            _ => (component, role),
+        };
+        row.component_body = (self.below(2) == 0).then(|| ComponentBody {
+            component_ref,
+            section_role,
+            stiffness_scale: 1.0 / (1 + self.below(9)) as f64,
+        });
+        row.value = match self.below(6) {
+            0 => None,
+            1 => Some(-0.0),
+            2 => Some(5e-324),
+            _ => Some(self.below(1_000_000) as f64 / 7.0),
+        };
+        row
+    }
+
+    fn solve(&mut self, examples: &[Row]) -> Vec<Row> {
+        let rows = match self.below(6) {
+            0 => 1 + self.below(60),
+            1 => 2 + self.below(4),
+            _ => 1,
+        };
+        let mut rows: Vec<_> = (0..rows).map(|n| self.row(examples, n)).collect();
+        if self.below(6) == 0 {
+            // Why: Rows named alike share a block, and one row can be named many times.
+            rows.extend(rows.clone());
+        }
+        rows
+    }
+}
+
+#[test]
+fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = Folder::new();
+    let model = Model::from_records(support::complete()).unwrap();
+    let state = model.state_id();
+    let examples: Vec<_> = kinds().declarations().map(|k| k.example.clone()).collect();
+    let mut chance = Chance(20_261_223);
+    let mut tightest = u64::MAX;
+    let mut within = |what: &str, pool: &Pool, held: u64| {
+        let most = pool.most() - FIXED + ALLOWANCE;
+        assert!(held <= most, "{what} held {held} of {most}");
+        tightest = tightest.min(most - held);
+    };
+    let path = folder.file("line.swbpipe");
+    let mut given: Vec<(String, Vec<Row>)> = Vec::new();
+    let mut project = Project::new().unwrap();
+    project.record_state(&model, &free()).unwrap();
+    for round in 0..20 {
+        for n in 0..40 {
+            // Why: A solve recorded again under another name shares every one of its rows' names.
+            let rows = match given.last() {
+                Some((_, last)) if chance.below(5) == 0 => last.clone(),
+                _ => chance.solve(&examples),
+            };
+            let start = format!("{round} {n} ");
+            let name = match chance.below(6) {
+                0 => format!("{start}{}", "n".repeat(1024 - start.len())),
+                _ => start,
+            };
+            let solved = table(&name, &state, &rows, false);
+            let solve = NewSolve {
+                state: &state,
+                model: &model,
+                table: &solved,
+                context: if n % 3 == 0 { "" } else { CONTEXT },
+                mode: "",
+                solver: Solver::Assistant,
+                build: "0.0.0",
+                cases: vec![],
+            };
+            let pool = free();
+            let (answer, held) = peak(|| project.record_solve(solve, &pool));
+            answer.unwrap_or_else(|refusal| panic!("{refusal} {rows:?}"));
+            within("recording", &pool, held);
+            given.push((name, rows));
+        }
+        project.save(&path, &model, &free()).unwrap();
+        project = Project::open(&path, &free()).unwrap().project;
+        // Why: Earlier solves are read again after others came to share their names.
+        let earlier = chance.below(given.len());
+        let recent = given.len() - 40;
+        for (name, rows) in given[recent..].iter().chain([&given[earlier]]) {
+            let pool = free();
+            let (answer, held) = peak(|| project.verify(name, &pool));
+            answer.unwrap_or_else(|refusal| panic!("{refusal} {rows:?}"));
+            within("checking", &pool, held);
+            let pool = free();
+            let stored = project.table(name).unwrap();
+            let (answer, held) = peak(|| {
+                stored.read(kinds(), 0, Need::Rows(1000), &pool, |held| {
+                    held.page(&query(None, 1000)).map(|page| page.rows)
+                })
+            });
+            within("reading", &pool, held);
+            let read: Vec<_> = answer.unwrap().into_iter().map(|row| row.row).collect();
+            assert_eq!(format!("{read:?}"), format!("{rows:?}"), "{name}");
+        }
+    }
+    println!("{} solves, {tightest} bytes to spare", given.len());
 }

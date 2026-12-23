@@ -74,6 +74,10 @@ impl Origin {
         Ok(Seen::of(&self.file.metadata()?) != self.seen || head(&self.file)? != self.head)
     }
 
+    pub(crate) fn bytes(&self) -> u64 {
+        self.seen.bytes
+    }
+
     pub(crate) fn in_place(&self) -> io::Result<bool> {
         Ok(Seen::at(&self.path)?.as_ref() == Some(&self.seen) && !self.rewritten()?)
     }

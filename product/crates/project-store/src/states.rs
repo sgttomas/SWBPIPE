@@ -2,6 +2,7 @@
 use crate::{
     ProjectError, Store,
     digests::Stream,
+    format::{nameable, shown},
     memory::{self, Memory, Weight},
 };
 use rusqlite::{OptionalExtension, params};
@@ -86,6 +87,9 @@ impl Store {
     }
 
     pub(crate) fn state_row(&self, hash: &str) -> Result<Option<i64>, ProjectError> {
+        if !nameable(hash) {
+            return Ok(None);
+        }
         for database in self.databases() {
             let found = self
                 .link
@@ -100,8 +104,9 @@ impl Store {
     }
 
     pub(crate) fn state_known(&self, hash: &str) -> Result<i64, ProjectError> {
-        self.state_row(hash)?
-            .ok_or_else(|| ProjectError::Refused(format!("The history has no model state {hash}.")))
+        self.state_row(hash)?.ok_or_else(|| {
+            ProjectError::Refused(format!("The history has no model state {}.", shown(hash)))
+        })
     }
 
     /// Add the model to the history. The same model is always the same state.

@@ -2,6 +2,7 @@
 //! A later part adds a kind here. An earlier SWBPIPE keeps a kind it does not know.
 use crate::{
     Project, ProjectError, Store,
+    format::{NAME_BYTES, check_name, nameable, shown},
     memory::{self, Memory},
     states,
 };
@@ -249,6 +250,9 @@ const IMPORTED: &str = "value, unit, quantity, component, axes, load_case, item,
 
 impl Store {
     fn entry_row(&self, name: &str) -> Result<Option<(&'static str, i64, String)>, ProjectError> {
+        if !nameable(name) {
+            return Ok(None);
+        }
         for database in self.databases() {
             let found = self
                 .link
@@ -265,7 +269,7 @@ impl Store {
     }
 
     pub(crate) fn solve_row(&self, name: &str) -> Result<(i64, i64), ProjectError> {
-        for database in self.databases() {
+        for database in self.databases().filter(|_| nameable(name)) {
             let found = self
                 .link
                 .prepare_cached(&format!(
@@ -278,7 +282,8 @@ impl Store {
             }
         }
         Err(ProjectError::Refused(format!(
-            "The history has no solve {name}."
+            "The history has no solve {}.",
+            shown(name)
         )))
     }
 
@@ -342,14 +347,14 @@ impl Store {
             let (rows, largest, names): (u64, u64, u64) = self.link.query_row(
                 &format!(
                     "SELECT count(*), ifnull(max(octet_length(body)), 0),
-                     ifnull(sum(octet_length(name)), 0) FROM {database}.entry"
+                     ifnull(sum(octet_length(name) + octet_length(kind)), 0) FROM {database}.entry"
                 ),
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;
             self.complete(database, "entry", rows)?;
             bytes = bytes
-                .saturating_add(rows.saturating_mul(2048))
+                .saturating_add(rows.saturating_mul(2048 + NAME_BYTES as u64))
                 .saturating_add(largest.saturating_mul(24))
                 .saturating_add(memory::text(names));
         }
@@ -379,7 +384,8 @@ impl Store {
         let known = |name: &str, kind: &str| match self.entry_row(name)? {
             Some((_, _, found)) if found == kind => Ok(()),
             _ => Err(ProjectError::Refused(format!(
-                "The project has no {kind} {name}."
+                "The project has no {kind} {}.",
+                shown(name)
             ))),
         };
         known(&comparison.import, "import")?;
@@ -420,7 +426,7 @@ impl Project {
                 "An imported value must be a finite number.".into(),
             ));
         }
-        // Why: Even looking a name up copies it.
+        check_name(name)?;
         let written = memory::written(entry)?;
         let text: usize = values
             .iter()
@@ -440,7 +446,6 @@ impl Project {
             "recording an entry",
             written
                 .saturating_mul(24)
-                .saturating_add(memory::text(name.len() as u64))
                 .saturating_add(memory::text(text as u64))
                 .saturating_add(memory::FIXED),
         )?;
@@ -559,11 +564,9 @@ impl Project {
         memory: &dyn Memory,
     ) -> Result<(Entry, Vec<ImportedValue>), ProjectError> {
         let store = self.ready()?;
-        let naming = memory::text(name.len() as u64).saturating_add(memory::FIXED);
-        let naming = memory::take(memory, "an exchange record", naming)?;
-        let (database, id, kind) = store
-            .entry_row(name)?
-            .ok_or_else(|| ProjectError::Refused(format!("The project has no record {name}.")))?;
+        let (database, id, kind) = store.entry_row(name)?.ok_or_else(|| {
+            ProjectError::Refused(format!("The project has no record {}.", shown(name)))
+        })?;
         let unread = || {
             ProjectError::Refused(format!(
                 "This version of SWBPIPE cannot read {name} ({kind}). It stays in the project."
@@ -573,7 +576,6 @@ impl Project {
         if !Entry::KINDS.contains(&kind.as_str()) {
             return Err(unread());
         }
-        drop(naming);
         let _held = memory::measured(memory, "an exchange record", || {
             store.entry_price(database, id)
         })?;

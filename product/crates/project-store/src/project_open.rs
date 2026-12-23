@@ -7,7 +7,7 @@ use crate::{
     model_document_file,
     results_read::Piece,
 };
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
@@ -266,8 +266,8 @@ impl Store {
             self.link
                 .pragma_query_value(Some("main"), name, |row| row.get::<_, u64>(0))
         };
-        // Why: SQLite and the allocator hold this much beside each page.
-        const BESIDE: u64 = 1024;
+        // Why: The allocator rounds a page up by 1 KiB. SQLite's own list of pages takes the rest.
+        const BESIDE: u64 = 1280;
         Ok(read("page_count")? * (read("page_size")? + BESIDE))
     }
 
@@ -298,7 +298,7 @@ impl Store {
         store.base = Some(base);
         let state = store.open_state()?;
         let model = store.model_row(state, memory)?;
-        let bytes = fs::metadata(&path).map_err(ProjectError::Read)?.len();
+        let bytes = store.origin.as_ref().map_or(0, Origin::bytes);
         store.trusted()?;
         Ok((store, model, bytes))
     }

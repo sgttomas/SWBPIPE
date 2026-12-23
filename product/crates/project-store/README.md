@@ -21,6 +21,8 @@ rules, and the model that was open when it was saved. It reads no result.
   or a rule outcome.
 - `label_state` and `label_solve` set a name, tags and notes. These are
   the only parts of the history that can change.
+- The name of a solve or a record has at most 1,024 bytes. A longer one is
+  refused before anything is recorded. What a person types goes in the label.
 - `history`, `entries`, `entry` and `model` read it back.
 - `table` finds a recorded solve. `SolveTable::read` lends it to the result
   reader, which answers the same queries as for a table in memory.
@@ -55,7 +57,13 @@ An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
 `Need::Messages`, because they can be larger than its rows. Unsaved work
-keeps the memory it added until it is saved. SQLite's page cache has a fixed size.
+keeps the memory it added until it is saved. SQLite's page cache has a fixed
+size. A check that meets more names than the file's counts led it to expect
+asks for more memory, and is refused only when there is none.
+
+SQLite and the allocator keep up to 128 KiB beyond what an act asked for, for
+statements and lists of pages. That does not grow with the number of solves,
+records or failed saves.
 
 ## Other programs
 
@@ -117,4 +125,6 @@ cargo test --locked --manifest-path product/Cargo.toml -p swbpipe-project-store
 The tests stop saves at each stage, kill the process during them, fill a
 small disk image, and change the file from another program. One opens the
 moved file in a process that can read only the system, the test itself and
-that file. Another counts from inside SQLite which results are read.
+that file. Another counts from inside SQLite which results are read. One records,
+saves and reads back 800 small random solves, always the same ones, to find
+a sound solve that is refused or one that holds more than it asked for.

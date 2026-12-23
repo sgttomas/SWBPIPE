@@ -320,6 +320,7 @@ fn insert(
     table: &Held,
     size: TextSize,
     solve: &Written<'_>,
+    memory: &dyn Memory,
 ) -> Result<(), ProjectError> {
     let link = &store.link;
     let mut cuts = Cuts::default();
@@ -337,7 +338,7 @@ fn insert(
     order.whole(size.keys as i64);
     order.whole(size.links as i64);
     let naming = order.finish();
-    let known = store.known(table.len() as u64, size)?;
+    let known = store.known(table.len() as u64, size, memory)?;
     let layout = store.row_of("layout", &naming)?;
     if let Some(layout) = layout {
         // Why: Names damaged in the file must not become the names of a new solve.
@@ -490,9 +491,11 @@ impl Store {
         let solve = solve()?;
         let before = self.added_bytes()?;
         let act = self.link.unchecked_transaction()?;
-        insert(self, table, size, &solve)?;
-        act.commit()?;
+        let written = insert(self, table, size, &solve, memory);
+        let written = written.and_then(|()| Ok(act.commit()?));
+        // Why: A statement keeps the text it was last given.
         self.link.flush_prepared_statement_cache();
+        written?;
         self.keep(lease, before)
     }
 }

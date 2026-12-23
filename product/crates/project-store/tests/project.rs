@@ -502,6 +502,9 @@ fn an_altered_save_is_refused_by_name_and_never_opens_another_model() {
         assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
         assert!(refusal.to_string().contains(save), "{sql} gave {refusal}");
     }
+    let lost = opened("UPDATE save SET state = 999 WHERE id = 1").unwrap();
+    let refusal = lost.project.history(&free()).unwrap_err();
+    assert!(matches!(refusal, ProjectError::Damaged(_)), "{refusal}");
     // Why: An earlier save shows only in the history, so it is checked there.
     let earlier =
         opened("UPDATE save SET state = (SELECT state FROM save WHERE id = 2) WHERE id = 1");

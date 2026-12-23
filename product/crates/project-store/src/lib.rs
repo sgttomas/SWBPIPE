@@ -24,7 +24,7 @@ pub use entries::{
     Axes, Binding, Comparison, Entry, EntryHead, Export, Import, ImportedValue, Item, Loss, Match,
     Outcome, Reading, Source, Verdict,
 };
-pub use format::FORMAT_VERSION;
+pub use format::{FORMAT_VERSION, NAME_BYTES};
 pub use memory::{Lease, Memory};
 pub use model_document_file::{Opened, open};
 pub use model_document_save::{Saved, save};

@@ -9,6 +9,9 @@ pub const FORMAT_VERSION: i32 = 1;
 // Why: The page cache stays this small whatever the size of the project.
 pub(crate) const CACHE_BYTES: u64 = 2 * 1024 * 1024;
 
+/// The longest name of a solve or a record, in bytes. What a person types is a label.
+pub const NAME_BYTES: usize = 1024;
+
 // Why: A record must be copied after the ones it names.
 pub(crate) const TABLES: [&str; 13] = [
     "state", "label", "shape", "layout", "block", "piece", "slot", "part", "solve", "result",
@@ -51,7 +54,8 @@ CREATE TABLE $.part(
   scale CHECK(scale IS NULL OR (typeof(scale) = 'real' AND scale #)),
   PRIMARY KEY(block, place, number)) WITHOUT ROWID;
 CREATE TABLE $.solve(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, state INTEGER NOT NULL REFERENCES state(id),
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE CHECK(octet_length(name) <= @),
+  state INTEGER NOT NULL REFERENCES state(id),
   layout INTEGER NOT NULL REFERENCES layout(id), digest TEXT NOT NULL, head TEXT NOT NULL,
   bytes INTEGER NOT NULL, context BLOB NOT NULL);
 CREATE INDEX $.solve_state ON solve(state);
@@ -67,7 +71,8 @@ CREATE TABLE $.span(
   last NOT NULL CHECK(typeof(last) = 'real' AND last #),
   PRIMARY KEY(solve, ordinal, place)) WITHOUT ROWID;
 CREATE TABLE $.entry(
-  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL UNIQUE,
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(octet_length(kind) <= @),
+  name TEXT NOT NULL UNIQUE CHECK(octet_length(name) <= @),
   state INTEGER REFERENCES state(id), solve INTEGER REFERENCES solve(id),
   recorded TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE $.imported(
@@ -134,7 +139,34 @@ fn rules() -> String {
 pub(crate) fn create(connection: &Connection, database: &str) -> rusqlite::Result<()> {
     // Why: SQLite can hold an infinity as a number. A result never is one.
     let finite = "BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308";
-    connection.execute_batch(&SCHEMA.replace('$', database).replace('#', finite))
+    let schema = SCHEMA
+        .replace('$', database)
+        .replace('#', finite)
+        .replace('@', &NAME_BYTES.to_string());
+    connection.execute_batch(&schema)
+}
+
+// Why: The file holds no longer name, so a longer one need not be copied to look for it.
+pub(crate) fn nameable(name: &str) -> bool {
+    name.len() <= NAME_BYTES
+}
+
+pub(crate) fn check_name(name: &str) -> Result<(), ProjectError> {
+    if nameable(name) {
+        return Ok(());
+    }
+    Err(ProjectError::Refused(format!(
+        "The name {} has {} bytes. The name of a solve or a record can have {NAME_BYTES}.",
+        shown(name),
+        name.len()
+    )))
+}
+
+pub(crate) fn shown(name: &str) -> String {
+    match name.char_indices().nth(60) {
+        Some((end, _)) => format!("{}…", &name[..end]),
+        None => name.to_owned(),
+    }
 }
 
 pub(crate) fn seal(connection: &Connection, database: &str) -> rusqlite::Result<()> {

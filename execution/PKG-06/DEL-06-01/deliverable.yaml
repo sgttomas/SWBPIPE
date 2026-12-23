@@ -46,8 +46,9 @@ needs:
       solve and the page; serving a page reads that page's rows only, and no
       reader builds a readable form of the whole result; and every page names
       the solve and the model state it comes from (DEL-07-01: AC-002, AC-003,
-      AC-005). A recorded solve's results are stored as numbers and read from
-      the project file in pages, never as a whole, and every check of this
+      AC-005). A recorded solve's results are stored as numbers, checked once
+      piece by piece, read from the project file in pages and never held as a
+      whole, and every check of this
       piece reads results back through the reader after the project is
       reopened (REQ-004, AC-001, AC-005, AC-006, AC-015, VER-001, VER-005,
       VER-006, VER-015). Verify older state navigation in AC-014 against the
