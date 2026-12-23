@@ -282,6 +282,9 @@ Choices that define the product:
   Read those axes with the solver's own function from coordinates in metres.
   A component that does not change keeps its source, note and pending mark.
   A split keeps the direction on both parts even where the new join rounds.
+  Without a local Y there are no axes to correct in. A weight along such a
+  pipe may follow the rounding of its nodes by up to one millionth of a
+  radian. Refuse a larger turn.
   An entry in local axes and the same entry in model axes give the same
   result. The rule covers node moves, reconnections, components and their
   ends, each step of a batch, unselected pipes beside a connected transform

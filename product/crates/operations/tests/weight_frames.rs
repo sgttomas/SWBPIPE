@@ -251,3 +251,109 @@ fn history_tells_opposite_axes_apart_under_a_nearly_parallel_local_y() {
         }
     }
 }
+
+// Why: The two ends differ by the last digit in millimetres, and by another amount in metres.
+fn distant(y: Point, loads: Vec<Record>) -> Draft {
+    let mut data = model([[0., 0., 1e7], [2., 0., 1e7]], y, loads);
+    let far = 10_000_000_000_f64;
+    for (node, z) in [("A", far), ("B", far.next_up())] {
+        q(get(&mut data, node), "z", z, "mm");
+    }
+    data
+}
+
+#[test]
+fn a_transform_turns_a_weight_into_the_axes_the_solver_reads() {
+    let weight = || vec![line("W", "AB", [0., 0., -23.])];
+    let y = [1., 2e-6, 0.];
+    stays(
+        distant(y, weight()),
+        &step(shift([0., 0., -1e7]), false),
+        ["W"; 2],
+    );
+    let mut data = distant(y, weight());
+    let mut beside = get(&mut data, "AB").clone();
+    beside.id = "BC".into();
+    beam::text(&mut beside, "from_node", "B");
+    beam::text(&mut beside, "to_node", "C");
+    for (key, value) in KEYS.into_iter().zip([0., 1., 0.]) {
+        q(&mut beside, &format!("local_y_{key}"), value, "1");
+    }
+    q(get(&mut data, "C"), "z", 1e7, "m");
+    data.records.push(beside);
+    let mut turn = step(shift([0., 1., 0.]), false);
+    turn["arguments"]["target"] = json!("BC");
+    turn["arguments"]["run"]["pipes"] = json!(["BC"]);
+    stays(data, &turn, ["W"; 2]);
+}
+
+#[test]
+fn a_tilted_couple_is_refused_by_the_gravity_the_solver_reads() {
+    let couple = [1., 2e-6, 0.];
+    let mut data = distant([1., 2e-6, 0.], vec![line("W", "AB", [0., 0., -23.])]);
+    let mut other = pair(
+        [[0.; 3], [2., 0., 0.], [4., 0., 0.]],
+        [Some([0., 1., 0.]), None],
+        vec![station("couple", "AB", [0.; 3], couple)],
+    );
+    beam::text(get(&mut other, "couple"), "axes", "model");
+    for (old, new) in [("A", "D"), ("B", "E"), ("AB", "DE"), ("couple", "couple")] {
+        let mut row = get(&mut other, old).clone();
+        row.id = new.into();
+        if old == "AB" {
+            beam::text(&mut row, "from_node", "D");
+            beam::text(&mut row, "to_node", "E");
+        }
+        if old == "couple" {
+            beam::text(&mut row, "element", "DE");
+        }
+        data.records.push(row);
+    }
+    beam::list(get(&mut data, "case"), "loads", &["W", "couple"]);
+    let before = Model::from_records(data).unwrap();
+    // Why: About this axis the couple tilts only if gravity is read as the solver reads it.
+    let rise = (10_000_000_000_f64.next_up() - 10_000_000_000_f64) * 0.001;
+    let axis = [-rise * couple[1], rise * couple[0], 2. * couple[1]];
+    let size = axis.iter().fold(0_f64, |m, v| m.hypot(*v));
+    let mut turn = step(rotate([0.; 3], axis.map(|v| v / size), 90.), false);
+    turn["arguments"]["target"] = json!("DE");
+    turn["arguments"]["run"]["pipes"] = json!(["DE"]);
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let reason = reject(&mut editor, actor, &turn);
+        assert!(reason.contains("couple on DE because"), "{reason}");
+    }
+}
+
+#[test]
+fn a_bend_far_away_names_its_offsets_only_when_the_solver_swings_the_arc() {
+    let mut offset = station("offset", "AB", [0., 0., -100.], [0.; 3]);
+    for (key, value) in KEYS.into_iter().zip([0., 0.3, 0.]) {
+        q(&mut offset, &format!("eccentricity_{key}"), value, "m");
+    }
+    let mut data = distant([0., 1., 0.], vec![offset]);
+    let bend = get(&mut data, "AB");
+    bend.kind = "bend".into();
+    beam::text(bend, "geometry_source", "Invented arc");
+    beam::text(bend, "modifier_source", "Invented factors");
+    q(bend, "radius", 3., "m");
+    q(bend, "angle", 2. * (1_f64 / 3.).asin(), "rad");
+    q(bend, "flexibility_in_plane", 1.2, "1");
+    q(bend, "flexibility_out_of_plane", 1.1, "1");
+    let before = Model::from_records(data).unwrap();
+    let list = catalogue();
+    // Why: The rise of the chord in metres leaves the arc alone. The rise read in millimetres does not.
+    let (metres, millimetres) = (
+        1e7_f64.next_up() - 1e7,
+        (10_000_000_000_f64.next_up() - 10_000_000_000_f64) * 0.001,
+    );
+    for (rise, named) in [(metres, false), (millimetres, true)] {
+        for actor in AUTHORS {
+            let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+            let y = vector("local_y_", [2., 1e-6, rise], "1");
+            let change = apply(&mut editor, actor, &set("AB", "bend", y)).remove(0);
+            assert_eq!(change.affected_loads.len(), usize::from(named));
+        }
+    }
+}

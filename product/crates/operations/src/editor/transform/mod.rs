@@ -5,7 +5,6 @@ mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 use crate::load_state_authoring::explicit_weight;
 pub(super) use motion::Motion;
-pub(super) use weight::{divide, settle, swung, tied, turned};
 use open_pipe_stress_canonical_json::model::{
     definition::{Form, MODEL},
     Author, Datum, Draft, Entry, Model, Origin, Quantity, Record,
@@ -14,6 +13,7 @@ use open_pipe_stress_units::Dimension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use weight::{divide, relied, settle, swung, turned, Reliance};
 
 type Names = BTreeMap<String, String>;
 type Ids = BTreeSet<String>;

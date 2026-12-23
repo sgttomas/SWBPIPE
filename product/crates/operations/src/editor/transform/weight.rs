@@ -11,7 +11,7 @@
 //! Any other edit turns a pipe with its chord while its local y reference stays as it was. An
 //! offset and the arm of a couple turn with the pipe. A new local y only names the axes again and
 //! moves nothing. These edits read the chord from the coordinates in metres, as the solver does.
-use super::motion::{map_vector, measured, Motion, Point, AXIS_ROUNDOFF};
+use super::motion::{map_vector, measured, named, Motion, Point, AXIS_ROUNDOFF};
 use super::{Ids, Values};
 use crate::editor::{component::is_component, creation, write_fields};
 use crate::geometry_operations::{add, convert, cross, dot, scale, sub};
@@ -352,15 +352,10 @@ impl<'a> Setting<'a> {
                 let reason = gravity.err().unwrap_or_else(|| {
                     "the edit tilts its unknown moment arm relative to gravity".into()
                 });
-                let place = if self.member.is_empty() {
-                    String::new()
-                } else {
-                    format!(" on {}", self.member)
-                };
                 format!(
-                    "Cannot transform weight couple {}{place} because {reason}. Enter the force at a \
-                 known offset instead of the couple",
-                    row.id
+                    "Cannot transform weight couple {} because {reason}. Enter the force at a \
+                     known offset instead of the couple",
+                    named(row)
                 )
             })
     }
@@ -425,17 +420,8 @@ fn ends<'r>(find: impl Fn(&str) -> Option<&'r Record>, member: &Record) -> Resul
     Ok([end("from_node")?, end("to_node")?])
 }
 
-fn span([from, to]: &Ends) -> Result<Point, String> {
-    let mut chord = [0.; 3];
-    for i in 0..3 {
-        // Why: Subtracting before the change of unit keeps the exact difference far from the origin.
-        chord[i] = creation::separation(&from[i], &to[i], "m")?;
-    }
-    Ok(chord)
-}
-
 // Why: The solver converts each coordinate to metres before it takes the chord.
-fn solved([from, to]: &Ends) -> Result<Point, String> {
+fn span([from, to]: &Ends) -> Result<Point, String> {
     let metres =
         |q: &Quantity| convert(q.value, &q.unit, "m", Dimension::Length).map_err(|e| e.message);
     let mut chord = [0.; 3];
@@ -605,7 +591,7 @@ struct Edit<'r, F> {
 impl<'r, F: Fn(&str) -> Option<&'r Record>> Edit<'r, F> {
     fn spans(&self, member: &Record, old: &Ends, new: &Ends) -> Result<[Point; 3], String> {
         let Course::Run(motion, selected) = &self.course else {
-            let [before, after] = [solved(old)?, solved(new)?];
+            let [before, after] = [span(old)?, span(new)?];
             // Why: A split keeps the line of the pipe. Only the rounded join can turn its parts.
             let split = matches!(self.course, Course::Split { .. });
             return Ok([before, if split { before } else { after }, after]);
@@ -802,25 +788,77 @@ pub(in crate::editor) fn settle(
         .map_err(|issues| issues[0].message.clone())
 }
 
-// Why: A move along the pipe turns nothing yet, but the next turn starts from it.
+type Aim = ([Option<String>; 2], Option<Ends>, Option<Point>);
+
+fn aim(model: &Model, member: &Record) -> Aim {
+    let find = |id: &str| model.get(id);
+    let own = located(find, member);
+    let nodes = ["from_node", "to_node"].map(|key| own.text(key).map(String::from));
+    (nodes, ends(find, own).ok(), reference(member))
+}
+
+// Why: A move along the pipe turns nothing yet, but the next turn starts from it. A pipe can also be
+// connected later to a node that moved, so the nodes count as well.
 pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<String> {
-    let aimed = |model: &Model, member: &Record| {
-        let find = |id: &str| model.get(id);
-        (ends(find, located(find, member)).ok(), reference(member))
-    };
-    let rows = after.records().records.iter();
-    let members = rows.filter(|r| r.kind == "pipe" || is_component(&r.kind));
-    let turned = members.filter(|row| {
-        let old = before.get(&row.id);
-        old.is_some_and(|old| aimed(before, old) != aimed(after, row))
+    let place = |row: &Record| ["x", "y", "z"].map(|key| row.quantity(key).cloned());
+    let turned = after.records().records.iter().filter(|row| {
+        let Some(old) = before.get(&row.id) else {
+            return false;
+        };
+        match row.kind.as_str() {
+            "node" => place(old) != place(row),
+            kind if kind == "pipe" || is_component(kind) => aim(before, old) != aim(after, row),
+            _ => false,
+        }
     });
     turned.map(|row| row.id.clone()).collect()
 }
 
-// Why: A bare force in model axes stays true wherever its pipe points.
-pub(in crate::editor) fn tied(row: &Record) -> Option<&str> {
-    let depends = explicit_weight(row) && (offset(row) || row.text("axes") == Some("local"));
-    row.text("element").filter(|_| depends)
+/// An edit of a weight that relies on the axes its pipe had at the time.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::editor) struct Reliance {
+    pub weight: String,
+    pub pipe: String,
+    aim: Aim,
+}
+
+impl Reliance {
+    pub(in crate::editor) fn on(&self, moved: &BTreeSet<String>) -> bool {
+        moved.contains(&self.pipe) || self.aim.0.iter().flatten().any(|id| moved.contains(id))
+    }
+}
+
+pub(in crate::editor) fn relied<'i>(
+    before: &Model,
+    after: &Model,
+    ids: impl Iterator<Item = &'i &'i str>,
+) -> Vec<Reliance> {
+    let values = |row: Option<&Record>| {
+        let fields = row.map(|r| r.fields.iter());
+        let entered =
+            fields.map(|f| f.filter_map(|(k, v)| Some((k.clone(), v.entered.clone()?.value))));
+        entered.map(|f| f.collect::<Vec<_>>())
+    };
+    let mut found = Vec::new();
+    for id in ids {
+        let rows = [before, after].map(|model| (model, model.get(id)));
+        // Why: A note or a confirmation says nothing about where the weight points.
+        if values(rows[0].1) == values(rows[1].1) {
+            continue;
+        }
+        for (model, row) in rows {
+            // Why: A bare force in model axes stays true wherever its pipe points.
+            let row = row
+                .filter(|r| explicit_weight(r) && (offset(r) || r.text("axes") == Some("local")));
+            let member = row.and_then(|r| model.get(r.text("element")?));
+            found.extend(member.map(|member| Reliance {
+                weight: id.to_string(),
+                pipe: member.id.clone(),
+                aim: aim(model, member),
+            }));
+        }
+    }
+    found
 }
 
 fn offset(row: &Record) -> bool {

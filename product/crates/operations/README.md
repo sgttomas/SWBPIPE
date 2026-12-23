@@ -577,11 +577,11 @@ the weight. Ordinary local loads keep their components and turn with the
 pipe.
 
 An eccentricity and the arm behind a weight couple belong to the pipe. When
-the chord turns, they turn with it about the local y the pipe had. This
-applies to entries in local and model axes alike, and to pipes outside the
-selection of a connected transform. A couple follows the gravity rule above,
-so an edit that tilts its arm is refused. A new local y only names the axes
-again. It moves neither end, and an entry in model axes stays as it is. That
+the chord turns, they turn with it. The axes before and after that turn both
+use the local y the pipe had. This applies to entries in local and model axes
+alike, and to pipes outside the selection of a connected transform. A couple
+follows the gravity rule above, so an edit that tilts its arm is refused. A new
+local y only names the axes again. It moves neither end, and an entry in model axes stays as it is. That
 holds on a bend too, although its arc then bows another way. The receipt
 names each explicit weight with an offset or couple there under
 `affected_loads`, as it does for a change to up.
@@ -595,8 +595,9 @@ the old one would lie along the pipe, a force can take both at once. For an
 offset or a couple, change local y in an earlier edit.
 
 Undo and redo work these corrections out again. A weight that relies on the
-pipe's axes also ties two steps together. One sets the pipe's end positions or
-local y. The other enters, changes or deletes the weight. Such steps go back
+pipe's axes also ties two steps together. One enters, changes or deletes the
+weight. The other sets the pipe's local y or ends, or moves a node it then ends
+on. A note or a confirmation ties nothing. Such steps go back
 and forward only in the order they were made. An undo or redo by itself that
 would change that order is refused, and so is a whole request. The message
 names the weight, the pipe and the steps to undo or redo first. Undo from the

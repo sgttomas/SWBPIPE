@@ -50,6 +50,7 @@ impl Input {
         &self,
         editor: &mut Editor<'_, D>,
         original: &Change,
+        settled: impl Fn(&str) -> bool,
     ) -> Result<(), String> {
         let mut call = self.call.clone();
         if let Some(position) = insertion(&mut call.arguments) {
@@ -68,6 +69,13 @@ impl Input {
             self.imported.clone(),
             self.selected.as_ref(),
         )?;
+        // Why: The same components point another way on a pipe that lies elsewhere.
+        if result.relied != original.relied {
+            return Err(format!(
+                "The weight in the edit to {} would turn with its pipe",
+                original.target
+            ));
+        }
         // Why: Each turn works its corrections out again, so they can differ without a conflict.
         let [old, new] = [original, &result].map(|change| {
             let entered = change.records.iter().filter(|record| {
@@ -79,12 +87,15 @@ impl Input {
             });
             entered.collect::<Vec<_>>()
         });
-        if !identical(&result.entries, &original.entries)
-            || new.len() != old.len()
-            || !new
-                .into_iter()
-                .zip(old)
-                .all(|(new, old)| equivalent(old, new, &original.target))
+        // Why: A note stays with its value when only a correction restated that value.
+        let kept = [original, &result].into_iter().all(noted) && settled(&original.target);
+        if !kept
+            && (!identical(&result.entries, &original.entries)
+                || new.len() != old.len()
+                || !new
+                    .into_iter()
+                    .zip(old)
+                    .all(|(new, old)| equivalent(old, new, &original.target)))
         {
             return Err(format!(
                 "The edit to {} depends on the selected work",
@@ -93,6 +104,21 @@ impl Input {
         }
         Ok(())
     }
+}
+
+fn noted(change: &Change) -> bool {
+    let bare = |row: &Record| {
+        let mut row = row.clone();
+        for entry in row.fields.values_mut().filter_map(|f| f.entered.as_mut()) {
+            entry.source.note = None;
+        }
+        row
+    };
+    !change.records.is_empty()
+        && change.records.iter().all(|r| {
+            let rows = r.before.as_ref().zip(r.after.as_ref());
+            rows.is_some_and(|(a, b)| bare(&a.record) == bare(&b.record))
+        })
 }
 
 fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) -> bool {
@@ -143,7 +169,7 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
 }
 
 impl<'a, D: Document> History<'a, D> {
-    pub(super) fn replay(&self, live: &[bool]) -> Result<Editor<'a, D>, String> {
+    pub(super) fn replay(&self, live: &[bool]) -> Result<Editor<'a, D>, (usize, String)> {
         let mut result = (*self.opening).clone();
         let mut writers = BTreeMap::new();
         for (i, step) in self.steps.iter().enumerate() {
@@ -153,17 +179,22 @@ impl<'a, D: Document> History<'a, D> {
             let tx = &step.transaction;
             for (key, dependency) in &tx.dependencies {
                 if writers.insert(key, i) != dependency.previous {
-                    return Err(format!(
-                        "Step {} depends on {}",
-                        super::number(i),
-                        dependency.input
-                    ));
+                    let reason =
+                        format!("Step {} depends on {}", super::number(i), dependency.input);
+                    return Err((i, reason));
                 }
             }
+            let settled = |id: &str| {
+                let moved = (0..i).filter(|&j| live[j] != tx.ties.applied(j));
+                moved
+                    .into_iter()
+                    .all(|j| !self.steps[j].transaction.edits(id))
+            };
             for (input, change) in tx.inputs.iter().zip(&tx.changes) {
-                input
-                    .apply(&mut result, change)
-                    .map_err(|e| format!("Step {} cannot be preserved: {e}", super::number(i)))?;
+                input.apply(&mut result, change, settled).map_err(|e| {
+                    let reason = format!("Step {} cannot be preserved: {e}", super::number(i));
+                    (i, reason)
+                })?;
             }
         }
         Ok(result)

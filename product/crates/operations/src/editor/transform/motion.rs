@@ -22,7 +22,7 @@ fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f6
     Ok(measured)
 }
 
-fn named(row: &Record) -> String {
+pub(super) fn named(row: &Record) -> String {
     match row.text("element") {
         Some(pipe) => format!("{} on {pipe}", row.id),
         None => row.id.clone(),

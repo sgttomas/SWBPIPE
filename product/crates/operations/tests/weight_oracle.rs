@@ -656,6 +656,7 @@ impl World {
 
 struct Moved {
     values: [Point; 3],
+    before: Option<Point>,
     chord: Option<Point>,
     reference: Option<Point>,
     unchanged: bool,
@@ -695,9 +696,10 @@ fn attempt(list: &Catalogue, world: &World, actor: Author, copy: bool) -> Result
     let beside = after.get(&named("beside"));
     let member = load.text("element").map(|id| after.get(id).unwrap());
     let chord = |model: &Model, r: &Record| {
-        let end = |key| read(model.get(r.text(key).unwrap()).unwrap(), "");
-        // Why: Convert the difference so that a distant unit change adds no rounding.
-        plus(end("to_node"), end("from_node"), -1.).map(|v| v / world.unit.1)
+        // Why: The solver converts each coordinate to metres before it takes the chord.
+        let metre = if world.unit.0 == "mm" { 0.001 } else { 1. };
+        let end = |key| read(model.get(r.text(key).unwrap()).unwrap(), "").map(|v| v * metre);
+        plus(end("to_node"), end("from_node"), -1.)
     };
     let stored = member.map(|r| chord(after, r));
     let subject = before.get("subject").unwrap().text("element");
@@ -711,6 +713,7 @@ fn attempt(list: &Catalogue, world: &World, actor: Author, copy: bool) -> Result
             beside.map_or([0.; 3], |r| read(r, "")),
             read(load, "moment_"),
         ],
+        before: old,
         chord: stored,
         reference,
         unchanged: world.place == Place::Neighbour && stored == old,
@@ -735,9 +738,9 @@ fn verify(world: &World, answers: &Answers, result: &Moved, scale: f64) {
         assert!(size(*change) < 1e-12, "{world:?} {moment:?} {change:?}");
     }
     let member = usize::from(world.place == Place::Neighbour);
-    if let (Some(chord), Some(y)) = (result.chord, result.reference) {
+    if let (Some(chord), Some(y), Some(before)) = (result.chord, result.reference, result.before) {
         // Why: The solver frame of the stored nodes must still point every force the original way.
-        let old = solver(world.chords().0, world.references[member].unwrap()).unwrap();
+        let old = solver(before, world.references[member].unwrap()).unwrap();
         let new = solver(chord, y).unwrap();
         for (before, after) in entered.into_iter().zip(result.values).take(2) {
             let error = far(out(old, before), out(new, after));

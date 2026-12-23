@@ -113,6 +113,8 @@ pub struct Change {
     pub(crate) corrected: Vec<String>,
     #[serde(skip)]
     pub(crate) turned: BTreeSet<String>,
+    #[serde(skip)]
+    pub(in crate::editor) relied: Vec<transform::Reliance>,
 }
 
 /// A provider works on a private copy of its own open document. The
@@ -242,6 +244,7 @@ impl<'a, D: Document> Editor<'a, D> {
             affected_loads: Vec::new(),
             corrected: Vec::new(),
             turned: BTreeSet::new(),
+            relied: Vec::new(),
         };
         let mut captured = None;
         match (definition.resolve(&call.arguments)?, imported) {
@@ -364,7 +367,13 @@ impl<'a, D: Document> Editor<'a, D> {
         }
         change.corrected = changes.corrected;
         change.turned = transform::turned(&self.model, &next);
-        for id in std::iter::once(target).chain(changes.related.iter().map(String::as_str)) {
+        let ids = std::iter::once(target).chain(changes.related.iter().map(String::as_str));
+        let ids: Vec<_> = ids.collect();
+        let edited = ids
+            .iter()
+            .filter(|id| !change.corrected.iter().any(|c| c == *id));
+        change.relied = transform::relied(&self.model, &next, edited);
+        for id in ids {
             change.records.push(RecordChange {
                 before: snapshot(&self.model, id),
                 after: snapshot(&next, id),

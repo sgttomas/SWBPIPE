@@ -6,7 +6,7 @@ mod requests;
 #[path = "support/weights.rs"]
 mod weights;
 
-use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model};
+use open_pipe_stress_canonical_json::model::{Author, Datum, Entry, Model, Record};
 use open_pipe_stress_operation_applier::editor::{
     Catalogue, Document, Editor, History, RequestScope, Travel,
 };
@@ -15,8 +15,8 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs};
 use weights::*;
 
-const HISTORIES: usize = 160;
-const WALKS: usize = 48;
+const HISTORIES: usize = 240;
+const WALKS: usize = 64;
 const PIPES: [(&str, &str, &str); 2] = [("AB", "A", "B"), ("BC", "B", "C")];
 
 fn cross(a: Point, b: Point) -> Point {
@@ -56,27 +56,49 @@ fn frame(model: &Model, pipe: &str) -> [Point; 3] {
 // Why: One step sets where pipes point and the other edits a weight on one. Nothing else ties them.
 #[derive(Default)]
 struct Step {
-    turned: Vec<&'static str>,
-    weighed: Option<String>,
+    turned: Vec<String>,
+    weighed: Vec<String>,
     target: String,
     run: bool,
 }
 
 fn observe(before: &Model, after: &Model, target: &str) -> Step {
-    let turned = PIPES.iter().map(|(pipe, ..)| *pipe).filter(|pipe| {
-        let [a, b] = [before, after].map(|m| {
-            let row = m.get(pipe).unwrap();
-            let end = |key| read(m.get(row.text(key).unwrap()).unwrap(), "");
-            [end("from_node"), end("to_node"), read(row, "local_y_")]
-        });
-        a != b
-    });
+    let ends = |m: &Model, pipe: &str| {
+        let row = m.get(pipe).unwrap();
+        ["from_node", "to_node"].map(|key| row.text(key).unwrap().to_owned())
+    };
+    let aim = |m: &Model, id: &str| {
+        let row = m.get(id).unwrap();
+        if row.kind == "node" {
+            return (vec![read(row, "")], vec![]);
+        }
+        let nodes = ends(m, id);
+        let mut places: Vec<_> = nodes.iter().map(|n| read(m.get(n).unwrap(), "")).collect();
+        places.push(read(row, "local_y_"));
+        (places, nodes.to_vec())
+    };
+    let turned = ["AB", "BC", "A", "B", "C", "D"].map(String::from);
+    let turned = turned.into_iter();
+    let turned = turned.filter(|id| aim(before, id) != aim(after, id));
     // Why: Entering the value a weight already has edits nothing, so it ties nothing.
     let rows = [before.get(target), after.get(target)];
-    let load = rows[1].or(rows[0]).filter(|_| rows[0] != rows[1]);
+    let values = |row: Option<&Record>| {
+        row.map(|r| {
+            let entered = r.fields.iter();
+            let entered = entered.map(|(k, f)| (k.clone(), f.entered.clone().map(|e| e.value)));
+            entered.collect::<Vec<_>>()
+        })
+    };
+    let load = rows[1].or(rows[0]);
+    let load = load.filter(|_| values(rows[0]) != values(rows[1]));
+    let mut weighed = Vec::new();
+    if let Some(pipe) = load.and_then(|r| r.text("element")) {
+        weighed.push(pipe.to_owned());
+        weighed.extend(ends(before, pipe));
+    }
     Step {
         turned: turned.collect(),
-        weighed: load.and_then(|r| r.text("element")).map(str::to_owned),
+        weighed,
         target: target.into(),
         run: false,
     }
@@ -84,11 +106,7 @@ fn observe(before: &Model, after: &Model, target: &str) -> Step {
 
 impl Step {
     fn tied(&self, other: &Self) -> bool {
-        let on = |a: &Self, b: &Self| {
-            a.weighed
-                .as_deref()
-                .is_some_and(|pipe| b.turned.contains(&pipe))
-        };
+        let on = |a: &Self, b: &Self| a.weighed.iter().any(|id| b.turned.contains(id));
         on(self, other) || on(other, self)
     }
 }
@@ -126,12 +144,12 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
         step["arguments"]["record"] = json!("distributed_load");
         step
     };
-    match draw.below(9) {
+    match draw.below(12) {
         0 | 1 => {
-            let node = ["A", "B", "C"][draw.below(3)];
+            let node = ["A", "B", "C", "D"][draw.below(4)];
             let base = match node {
                 "A" => 0.,
-                "B" => 3.,
+                "B" | "D" => 3.,
                 _ => 7.,
             };
             let at = [
@@ -171,7 +189,21 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
             turn["id"] = json!(format!("edit{number}"));
             (turn, "AB".into())
         }
-        7 if number > 0 => {
+        7 | 8 => {
+            // Why: The end can join a node that moved while no pipe was on it.
+            let ends = [["B", "D"], ["D", "B"]][draw.below(2)];
+            let join = json!({"id":format!("edit{number}"),"operation":"reconnect_pipe_run",
+                "arguments":{"target":"AB","connection":{"end":"to","previous":ends[0],
+                    "node":ends[1]}}});
+            (join, "AB".into())
+        }
+        9 => {
+            let id = format!("W{pipe}");
+            let note = json!({"id":format!("edit{number}"),"operation":"set_source_note",
+                "arguments":{"target":id,"field":"z","note":format!("Drawing {number}")}});
+            (note, id)
+        }
+        10 if number > 0 => {
             let id = format!("new{}", draw.below(number));
             let mut step = call("delete_primitive_load", id.as_str());
             step["arguments"]["case"] = json!("case");
@@ -190,15 +222,18 @@ fn edit(draw: &mut Draw, number: usize) -> (Value, String) {
 
 fn opening() -> Model {
     let up = Some([0., 1., 0.]);
-    Model::from_records(pair(
+    let mut data = pair(
         [[0., 0., 0.], [3., 0., 0.], [7., 0., 0.]],
         [up, up],
         vec![
             line("WAB", "AB", [0., 0., -23.]),
             line("WBC", "BC", [0., 0., -9.]),
         ],
-    ))
-    .unwrap()
+    );
+    let mut spare = beam::get(&mut data, "B").clone();
+    spare.id = "D".into();
+    data.records.push(spare);
+    Model::from_records(data).unwrap()
 }
 
 type Steps = Vec<(Value, String)>;
@@ -324,7 +359,7 @@ fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe()
         };
         let tied = pairs(&|a, b| a.tied(b));
         // Why: A transform also states where its own run went, so it relies on where that was.
-        let run = |a: &Step, b: &Step| a.run && b.turned.contains(&"AB");
+        let run = |a: &Step, b: &Step| a.run && !b.turned.is_empty();
         let shared = pairs(&|a, b| a.target == b.target || run(a, b) || run(b, a));
 
         let applied = history.model().stored().to_owned();
@@ -356,7 +391,7 @@ fn an_undo_out_of_order_is_refused_for_a_later_turn_or_weight_on_the_same_pipe()
                             .travel(actor, "way", step)
                             .unwrap_or_else(|why| panic!("{reason} then {why} {steps:?}"));
                     }
-                    if !shared && possible && reason.contains("First") {
+                    if reason.contains("First") {
                         let done = later.travel(actor, "back", action);
                         done.unwrap_or_else(|why| panic!("{reason} still {why} {steps:?}"));
                     }
@@ -792,4 +827,111 @@ fn a_weight_deleted_and_entered_again_never_traps_the_history() {
             .travel(actor, "again", Travel::RedoStep(step))
             .unwrap();
     }
+}
+
+#[test]
+fn a_weight_relies_on_a_node_that_moved_before_its_pipe_joined_it() {
+    let list = both();
+    let actor = Author::Person;
+    let place = json!({"id":"far","operation":"set_field","arguments":{"target":"D","record":"node",
+        "values":quantities("", [-3., 0., 0.], "m")}});
+    let join = json!({"id":"join","operation":"reconnect_pipe_run","arguments":{"target":"AB",
+        "connection":{"end":"to","previous":"B","node":"D"}}});
+    for undone in [false, true] {
+        for whole in [false, true] {
+            let mut history = History::new(Editor::new(&list, opening(), Limit(100.)).unwrap());
+            for step in [&place, &limit(80)] {
+                let done = history.apply_assistant(ask(1), "ask", &step.to_string());
+                done.unwrap();
+            }
+            let back = if whole {
+                Travel::UndoRequest(1)
+            } else {
+                Travel::UndoStep(1)
+            };
+            let mut change = back;
+            if undone {
+                history.travel(actor, "back", back).unwrap();
+                change = if whole {
+                    Travel::Redo
+                } else {
+                    Travel::RedoStep(1)
+                };
+            }
+            for step in [&join, &entry("added")] {
+                history.apply(actor, "own", &step.to_string()).unwrap();
+            }
+            let held = (history.model().stored().to_owned(), history.other().clone());
+            let reason = history.travel(actor, "alone", change).unwrap_err();
+            assert_eq!(
+                reason,
+                "Step 1 and step 4 depend on each other through weight added on AB. First undo step 4"
+            );
+            assert_eq!(
+                (history.model().stored().to_owned(), history.other().clone()),
+                held
+            );
+        }
+    }
+}
+
+#[test]
+fn a_note_on_a_weight_stays_when_an_earlier_turn_goes_back() {
+    let list = catalogue();
+    let actor = Author::Person;
+    let note = json!({"id":"note","operation":"set_source_note",
+        "arguments":{"target":"WAB","field":"z","note":"Stated on the drawing"}});
+    let mut force = call("update_load", "WAB");
+    force["arguments"]["record"] = json!("distributed_load");
+    force["arguments"]["values"] = json!({"z":{"value":-5,"unit":"N/m"}});
+    let mut alone = Editor::new(&list, opening(), ()).unwrap();
+    alone.apply(actor, "own", &note.to_string()).unwrap();
+    // Why: The turn restates the noted value. Only a person's own edit gives the note another value.
+    for (first, kept) in [(lift(4), true), (force, false)] {
+        let mut history = History::new(Editor::new(&list, opening(), ()).unwrap());
+        for step in [&first, &note] {
+            history.apply(actor, "own", &step.to_string()).unwrap();
+        }
+        assert_ne!(history.model().get("WAB"), alone.model().get("WAB"));
+        let done = history.travel(actor, "back", Travel::UndoStep(1));
+        assert_eq!(done.is_ok(), kept);
+        if kept {
+            assert_eq!(history.model().stored(), alone.model().stored());
+        }
+    }
+}
+
+#[test]
+fn the_named_steps_reach_across_both_documents_and_leave_the_rest() {
+    let list = both();
+    let actor = Author::Person;
+    let caption = json!({"id":"caption","operation":"rename_node",
+        "arguments":{"target":"C","values":{"name":"Outlet"}}});
+    let mut history = History::new(Editor::new(&list, opening(), Limit(100.)).unwrap());
+    for step in [
+        lift(4),
+        json!([entry("added"), limit(44)]),
+        limit(50),
+        caption,
+    ] {
+        history.apply(actor, "own", &step.to_string()).unwrap();
+    }
+    let reason = history
+        .travel(actor, "alone", Travel::UndoStep(1))
+        .unwrap_err();
+    assert_eq!(
+        reason,
+        "Step 1 and step 2 depend on each other through weight added on AB. First undo step 3, \
+         then undo step 2"
+    );
+    for step in [3, 2, 1] {
+        history
+            .travel(actor, "way", Travel::UndoStep(step))
+            .unwrap();
+    }
+    assert_eq!(
+        history.model().get("C").unwrap().text("name"),
+        Some("Outlet")
+    );
+    assert_eq!(history.other(), &Limit(100.));
 }

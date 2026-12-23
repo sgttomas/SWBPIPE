@@ -94,6 +94,13 @@ struct Dependency {
 }
 
 impl Transaction {
+    fn edits(&self, id: &str) -> bool {
+        self.changes.iter().any(|change| {
+            let mut rows = change.records.iter().filter_map(|r| r.after.as_ref().or(r.before.as_ref()));
+            rows.any(|s| s.record.id == id) && !change.corrected.iter().any(|c| c == id)
+        })
+    }
+
     fn same_request(&self, other: &Self) -> bool {
         let first = &self.changes[0];
         let second = &other.changes[0];
@@ -336,7 +343,7 @@ impl<'a, D: Document> History<'a, D> {
         for &i in &selected {
             live[i] = action.redo();
         }
-        let restored = self.replay(&live)?;
+        let restored = self.replay(&live).map_err(|(_, reason)| reason)?;
         let movement = Movement {
             author,
             request: request.to_owned(),

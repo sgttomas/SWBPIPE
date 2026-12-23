@@ -106,10 +106,11 @@ Choices that define the product:
 - An edit that turns a pipe also corrects the explicit weights on it
   (DEL-05-02 REQ-017). Undo works those corrections out again, so a
   correction alone never makes one step depend on another.
-- Two steps depend on each other when one sets the end positions or local Y
-  of a pipe and the other enters, changes, replaces or deletes an explicit
-  weight on it that relies on the pipe's axes. This holds whatever the model
-  holds now. A bare force in model axes relies on none.
+- Two steps depend on each other when one enters, changes, replaces or
+  deletes an explicit weight that relies on a pipe's axes, and the other sets
+  the local Y or ends of that pipe or the position of a node it then ends on.
+  This holds whatever the model holds now. A bare force in model axes relies
+  on none, and a note or a confirmation on a weight is no edit of it.
   Refuse to undo a step while a later step that depends on it is applied.
   Refuse to redo a step in that case too, or while an earlier step it depends
   on is not as it was when the step was made. A request undone or redone
