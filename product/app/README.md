@@ -142,7 +142,8 @@ stay fixed.
 Result pages, arrays and prepared table pages include a `names` map
 keyed by the original record ids on that page or array. Each entry
 gives the record kind, its entered name (`null` when unnamed) and its
-number if entered. The names come from the model identified by the
+number if entered. A solver component also identifies its editable `member`
+when the two ids differ. The names come from the model identified by the
 solve, even if a record has since been renamed or removed.
 `read_record` and `read_solved_record` include names for the record
 and the records it references. A load also identifies every case that
@@ -158,7 +159,10 @@ an obsolete prompt cannot discard a later edit.
 
 The view takes a `NativeModelView` for the open revision. To inspect a
 previous solve, `read_solved_view` returns that solve's original snapshot,
-identity and currency. `read_view_array` reads the requested basis and kind
+identity and currency. Its `quantities` list gives the kinds present, their
+row counts, declared units and interpretation by basis. A null basis denotes
+a model input. Request that array with `{"model":true}` in the basis field.
+`read_view_array` reads the requested basis and kind
 from the same binary frame as the table. The source row and ordinal stay
 intact. The native reader supplies the SI value and both table labels.
 Missing values have no label. Neither read changes the table selected for
