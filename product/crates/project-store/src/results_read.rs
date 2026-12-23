@@ -25,8 +25,10 @@ pub enum Need {
     Rows(usize),
     /// At most this many rows after comparing or ordering every row.
     Search(usize),
-    /// Every row of one kind for a case or combination.
-    Group { basis: Basis, kind: String },
+    /// Every row of one kind for a case or combination, or those that name neither.
+    Group { basis: Option<Basis>, kind: String },
+    /// Which kinds the solve has for each case. It asks for more memory as it finds them.
+    Quantities,
     /// The solve's messages, with a search for the rows they name.
     Messages,
 }
@@ -65,6 +67,7 @@ pub struct SolveTable {
 struct Lent {
     table: SolveTable,
     messages: bool,
+    counts: Option<Counts>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -390,7 +393,8 @@ impl SolveTable {
         let (rows, compared) = match need {
             Need::Rows(rows) => (*rows as u64, 0),
             Need::Search(rows) => (*rows as u64, self.count),
-            Need::Group { basis, kind } => (self.group_size(basis, kind)?, 0),
+            Need::Group { basis, kind } => (self.group_size(basis.as_ref(), kind)?, 0),
+            Need::Quantities => (0, 0),
             Need::Messages => {
                 messages = self.with(|store| store.context_bytes(self.solve))?;
                 (MAX_PAGE_ROWS as u64, self.count)
@@ -415,9 +419,17 @@ impl SolveTable {
             state: self.state.clone(),
             revision,
         };
+        let count = || {
+            let layout = (self.layout, self.count as i64);
+            self.with(|store| store.counts(layout, self.size.longest, memory))
+        };
+        let counted = (need == Need::Quantities).then(count).transpose()?;
+        // Why: What the count took is given back only when the reading ends.
+        let (counts, _counting) = counted.unzip();
         let lent = Lent {
             table: self.clone(),
             messages: need == Need::Messages,
+            counts,
         };
         let mut table =
             Held::stored(identity, Arc::new(lent), kinds).map_err(ProjectError::Refused)?;
@@ -475,9 +487,9 @@ impl SolveTable {
         })
     }
 
-    fn group_size(&self, basis: &Basis, kind: &str) -> Result<u64, ProjectError> {
+    fn group_size(&self, basis: Option<&Basis>, kind: &str) -> Result<u64, ProjectError> {
         let mut size = 0;
-        self.group_query("count(*)", Some(basis), kind, |row| {
+        self.group_query("count(*)", basis, kind, |row| {
             size += row.get::<_, u64>(0)?;
             Ok(())
         })?;
@@ -574,16 +586,22 @@ impl Rows for Lent {
             .map_err(|error| error.to_string())
     }
 
-    fn counts(&self) -> Result<Counts, String> {
-        let table = &self.table;
-        table
-            .with(|store| store.counts(table.layout, table.count as i64))
-            .map_err(|error| error.to_string())
+    fn counts(&self) -> Result<&Counts, String> {
+        let counts = self.counts.as_ref();
+        counts.ok_or_else(|| "This reading did not ask for the solve's quantities.".into())
     }
 }
 
 impl Store {
-    fn counts(&self, layout: i64, rows: i64) -> Result<Counts, ProjectError> {
+    // Why: Only counting shows how many there are, so memory is taken as they are found.
+    fn counts(
+        &self,
+        (layout, rows): (i64, i64),
+        longest: usize,
+        memory: &dyn Memory,
+    ) -> Result<(Counts, Vec<Box<dyn Lease>>), ProjectError> {
+        let take = |bytes| memory::take(memory, "the quantities of a solve", bytes);
+        let mut held = Vec::new();
         let mut found: HashMap<(Option<i64>, i64), usize> = HashMap::new();
         self.pieces(layout, rows, |piece| {
             // Why: The index on these columns answers without reading a row.
@@ -593,11 +611,17 @@ impl Store {
             ))?;
             let mut groups = groups.query([piece.block])?;
             while let Some(group) = groups.next()? {
+                if found.len() >= held.len() * MORE_NAMES {
+                    held.push(take(MORE_NAMES as u64 * NAME)?);
+                }
                 *found.entry((group.get(0)?, group.get(1)?)).or_default() +=
                     group.get::<_, usize>(2)?;
             }
             Ok(())
         })?;
+        // Why: A case's name is held for each kind it has, here and in the reader's answer.
+        let each = memory::text(longest as u64).saturating_mul(2) + 1024;
+        held.push(take(each.saturating_mul(found.len() as u64 + 1))?);
         let mut counts = Counts::new();
         let mut row = blank();
         for ((basis, shape), count) in found {
@@ -606,7 +630,7 @@ impl Store {
             let basis = row.basis_ref.take().map(|b| (b.ref_type, b.ref_id));
             *counts.entry((basis, row.kind.clone())).or_default() += count;
         }
-        Ok(counts)
+        Ok((counts, held))
     }
 
     fn label_ids(&self, text: &str) -> Result<Vec<i64>, ProjectError> {

@@ -135,7 +135,7 @@ const SOLVES: [&str; 3] = ["one", "two", "three"];
 const ENTRIES: [&str; 3] = ["first", "second", "third"];
 
 fn arrays(held: &Held) -> Result<String, String> {
-    let mut all = json!(held.quantities()?).to_string();
+    let mut all = String::new();
     for (ty, set) in [("load_case", "SUS:1"), ("load_case", "Δ hot")] {
         for kind in kinds().declarations() {
             let array = held.view_array(&Basis::new(ty, set), &kind.kind)?;
@@ -172,6 +172,12 @@ fn readings(path: &Path, states: &[String]) -> Vec<(String, Result<String, Proje
             stored.read(kinds(), 3, Need::Search(1000), &free(), |held| arrays(held))
         });
         all.push((format!("the arrays of {name}"), read));
+        let quantities = project.table(name).and_then(|stored| {
+            stored.read(kinds(), 3, Need::Quantities, &free(), |held| {
+                Ok(json!(held.quantities()?).to_string())
+            })
+        });
+        all.push((format!("the quantities of {name}"), quantities));
         let rows = project.table(name).and_then(|stored| {
             stored.read(kinds(), 3, Need::Rows(1), &free(), |_| Ok(()))?;
             Ok(format!("{:?}", every_row(&stored)))

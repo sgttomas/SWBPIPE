@@ -59,7 +59,8 @@ which is safe to delete.
 An act whose size grows with the project asks for memory through `Memory`
 before it loads anything, and gives it back when it ends. A refusal loads
 nothing. A reading that wants the solve's messages asks with
-`Need::Messages`, because they can be larger than its rows. Unsaved work
+`Need::Messages`, because they can be larger than its rows. One that lists the
+quantities asks with `Need::Quantities`, which takes more memory as it finds them. Unsaved work
 keeps the memory it added until it is saved. SQLite's page cache has a fixed
 size. A check that meets more names than the file's counts led it to expect
 asks for more memory, and is refused only when there is none.

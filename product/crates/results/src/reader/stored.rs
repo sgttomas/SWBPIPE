@@ -84,7 +84,7 @@ pub trait Rows: Debug + Send + Sync {
     fn group(&self, basis: Option<&Basis>, kind: &str) -> Result<Vec<usize>, String>;
 
     /// Count the rows of each such group without reading a value.
-    fn counts(&self) -> Result<Counts, String>;
+    fn counts(&self) -> Result<&Counts, String>;
 }
 
 pub(super) trait Cells<'a>: Copy {

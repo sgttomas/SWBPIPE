@@ -102,17 +102,29 @@ fn an_array_or_a_search_by_name_reads_no_value_outside_its_answer() {
         (shown, cells().len())
     };
     let basis = Basis::new("load_case", "Δ hot");
-    let need = Need::Group {
-        basis: basis.clone(),
+    let need = |basis| Need::Group {
+        basis,
         kind: "global_nodal_displacement_x".into(),
     };
-    let array = read(need, &|held| {
+    let array = read(need(Some(basis.clone())), &|held| {
         held.array(&basis, "global_nodal_displacement_x")
             .unwrap()
             .entries
             .len()
     });
     assert_eq!(array, (1, 1));
+    // Why: One row of the trial names no case. Its kind is the one its place in the list gives.
+    let kind = rows(2.0)[9].kind.clone();
+    let model = Need::Group {
+        basis: None,
+        kind: kind.clone(),
+    };
+    let model = read(model, &|held| {
+        held.model_view_array(&kind).unwrap().entries.len()
+    });
+    assert_eq!(model, (1, 1));
+    let quantities = read(Need::Quantities, &|held| held.quantities().unwrap().len());
+    assert!(quantities.0 > 50 && quantities.1 == 0, "{quantities:?}");
     let named = read(Need::Search(1000), &|held| {
         let mut query = page(0, 1000);
         query.filter.entities = vec!["node:2".into()];

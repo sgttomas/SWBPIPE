@@ -109,8 +109,7 @@ fn same(project: &Project, solved: &Held, starts: &[(i64, i64)]) {
                 let array = |held: &Held| json!(held.view_array(&basis, DISPLACEMENT)).to_string();
                 assert_eq!(array(held), array(solved), "{name} {set}");
             }
-            let counted = |held: &Held| json!(held.quantities()).to_string();
-            assert_eq!(counted(held), counted(solved), "{name}");
+            assert!(held.quantities().unwrap_err().contains("did not ask"));
             for quantity in solved.quantities().unwrap() {
                 let view = |held: &Held| match &quantity.basis {
                     Some(basis) => json!(held.view_array(basis, quantity.kind)),
@@ -123,6 +122,10 @@ fn same(project: &Project, solved: &Held, starts: &[(i64, i64)]) {
             Ok(())
         })
         .unwrap();
+    let need = swbpipe_project_store::Need::Quantities;
+    let counted = |held: &Held| Ok(json!(held.quantities()).to_string());
+    let read = stored.read(kinds(), 3, need, &free(), |held| counted(held));
+    assert_eq!(read.unwrap(), counted(solved).unwrap(), "{name}");
 }
 
 #[test]
@@ -685,7 +688,7 @@ fn a_solve_altered_between_two_openings_gives_no_page_and_names_itself() {
         swbpipe_project_store::Need::Search(1000),
         swbpipe_project_store::Need::Messages,
         swbpipe_project_store::Need::Group {
-            basis: Basis::new("load_case", "SUS:1"),
+            basis: Some(Basis::new("load_case", "SUS:1")),
             kind: DISPLACEMENT.into(),
         },
     ] {

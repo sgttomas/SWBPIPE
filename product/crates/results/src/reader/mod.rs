@@ -203,9 +203,8 @@ impl Held {
                     .collect()
             }
             Table::Stored(rows) => {
-                let counts = rows.counts()?;
+                let counts = rows.counts()?.iter();
                 counts
-                    .iter()
                     .map(|((basis, kind), count)| {
                         let basis = basis.as_ref().map(|(ty, id)| (ty.as_str(), id.as_str()));
                         self.quantity(basis, kind, *count)

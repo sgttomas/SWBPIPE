@@ -202,7 +202,7 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
     metered("an array", |pool| {
         let basis = Basis::new("load_case", "SUS:1");
         let need = Need::Group {
-            basis: basis.clone(),
+            basis: Some(basis.clone()),
             kind: "global_nodal_displacement_x".into(),
         };
         stored.read(kinds.clone(), 0, need, pool, |held| {
@@ -211,7 +211,7 @@ fn each_act_holds_no_more_than_it_took_and_loads_nothing_when_refused() {
         })
     });
     metered("the quantities of a solve", |pool| {
-        stored.read(kinds.clone(), 0, Need::Rows(1), pool, |held| {
+        stored.read(kinds.clone(), 0, Need::Quantities, pool, |held| {
             held.quantities().map(|quantities| quantities.len())
         })
     });
@@ -978,7 +978,7 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
             assert_eq!(format!("{read:?}"), format!("{rows:?}"), "{name}");
             let solved = table(name, &state, rows, false);
             stored
-                .read(kinds(), 3, Need::Rows(1), &free(), |held| {
+                .read(kinds(), 3, Need::Quantities, &free(), |held| {
                     let counted = format!("{:?}", held.quantities());
                     assert_eq!(counted, format!("{:?}", solved.quantities()), "{name}");
                     Ok(())
@@ -987,4 +987,37 @@ fn no_sound_solve_is_refused_and_none_holds_more_than_it_took() {
         }
     }
     println!("{} solves, {tightest} bytes to spare", given.len());
+}
+
+#[test]
+fn listing_many_cases_or_long_ones_asks_for_what_it_holds() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let model = Model::from_records(support::complete()).unwrap();
+    let examples: Vec<_> = kinds().declarations().map(|k| k.example.clone()).collect();
+    let project = Project::new().unwrap();
+    let solve = |name: &str, cases: usize, case: &dyn Fn(usize) -> String, each: usize| {
+        let named = |n: usize| {
+            let case = Basis::new("load_case", case(n));
+            examples.iter().take(each).map(move |example| Row {
+                id: format!("{n}"),
+                basis_ref: Some(case.clone()),
+                ..example.clone()
+            })
+        };
+        let rows: Vec<_> = (0..cases).flat_map(named).collect();
+        record(&project, &model, name, &rows);
+        project.verify(name, &free()).unwrap();
+        let stored = project.table(name).unwrap();
+        let groups = cases * each.min(examples.len());
+        metered(name, |pool| {
+            stored.read(kinds(), 0, Need::Quantities, pool, |held| {
+                let quantities = held.quantities()?;
+                assert!(quantities.len() >= groups);
+                Ok(quantities.len())
+            })
+        });
+    };
+    solve("many cases", 400, &|n| format!("LC-{n:04}"), usize::MAX);
+    let long = "n".repeat(100_000);
+    solve("long cases", 60, &|n| format!("{long}{n}"), 1);
 }
