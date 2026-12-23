@@ -1,6 +1,7 @@
 //! Transform a selected run once per shared node. Derive attachment
 //! membership from the original document before changing any references.
 mod motion;
+mod weight;
 use super::{catalogue::identified, component, creation, fields, source, write_fields, Values};
 pub(super) use motion::Motion;
 use open_pipe_stress_canonical_json::model::{
@@ -114,7 +115,7 @@ impl Run {
         let mut retained = BTreeMap::new();
         for row in &data.records {
             if selected.contains(&row.id) {
-                let changes = movement.values(row)?;
+                let changes = movement.values(model, row)?;
                 if copying || (shared.contains(&row.id) && !changes.is_empty()) {
                     copies
                         .entry(row.id.clone())
@@ -138,7 +139,7 @@ impl Run {
             if chosen.is_empty() {
                 continue;
             }
-            let mut changes = movement.values(row)?;
+            let mut changes = movement.values(model, row)?;
             if copying || (!changes.is_empty() && !other.is_empty()) {
                 copies.insert(row.id.clone(), reserve(&row.id));
                 changes.extend(chosen);
@@ -186,6 +187,9 @@ impl Run {
             }
         }
         data.records.extend(added);
+        if !copying {
+            weight::neighbours(&movement, model, data, &selected, author)?;
+        }
         self.stations(model, data, author)?;
         for row in &data.records {
             if row.id != target && model.get(&row.id) != Some(row) {

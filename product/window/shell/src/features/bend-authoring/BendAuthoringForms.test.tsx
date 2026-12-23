@@ -3,7 +3,7 @@ import {BendAuthoringForms,directionalPair} from "./BendAuthoringForms.js";
 import {buildCreateComponentIntent,CONNECTOR_BASIS,defaultComponentDraft,isComponentDraftValid,type ComponentDraft} from "../component-creation/componentIntent.js";
 
 describe("bend realization",() => {
-  it("asks for both k values, their source and an explicit pair of directional SIFs",async () => {
+  for (const place of ["end","whole_bend"]) it(`asks for both k values, their source and an explicit pair of directional SIFs at ${place}`,async () => {
     const {calls} = trial(BendAuthoringForms,props([row("bend","elbow",{radius:{value:20,unit:"in"}})]));
     enter("Existing bend","elbow");
     assert.equal(input("Bend flexibility in plane").value,"");
@@ -18,7 +18,9 @@ describe("bend realization",() => {
     assert.match(screen.getByRole("alert").textContent!,/both directional SIFs/);
     enter("Bend out-of-plane SIF i_op","1.6");
     enter("SIF pair ID","pair");
-    enter("SIF location","end");
+    assert.equal(input("SIF location").value,"");
+    enter("SIF location",place);
+    assert.equal(screen.queryByLabelText("SIF distance"),null);
     enter("Source of SIFs","Test intensification");
     await click("Realize bend");
     assert.equal(calls.length,1);
@@ -28,7 +30,7 @@ describe("bend realization",() => {
       flexibility_in_plane:{value:2,unit:"1"},flexibility_out_of_plane:{value:1.3,unit:"1"},modifier_source:"Test geometry",
     });
     assert.deepEqual(calls[0].changes[1].arguments.values,{
-      element:"elbow",place:"end",in_plane:{value:1.1,unit:"1"},out_of_plane:{value:1.6,unit:"1"},
+      element:"elbow",place,in_plane:{value:1.1,unit:"1"},out_of_plane:{value:1.6,unit:"1"},
     });
   });
   it("takes the directional pair both or neither",() => {

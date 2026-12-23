@@ -193,6 +193,7 @@ fn issues(data: &Draft) -> Findings {
         }
     }
     let mut assignments = BTreeSet::new();
+    let mut factors = BTreeMap::<&str, &Record>::new();
     for record in records {
         if std::ptr::eq(record, &data.project) != (record.kind == "project") {
             check.problem(
@@ -203,6 +204,33 @@ fn issues(data: &Draft) -> Findings {
             );
         }
         check.record(record, &known);
+        if record.kind == "intensification" {
+            if let (Some(member), Some(place)) = (record.text("element"), record.text("place")) {
+                if place == "whole_bend" && known.get(member).is_some_and(|r| r.kind != "bend") {
+                    check.problem(
+                        record,
+                        "element",
+                        "MODEL-INTENSIFICATION",
+                        format!("A whole-bend pair requires a bend, found {member}"),
+                    );
+                }
+                if let Some(other) = factors.insert(member, record) {
+                    if place == "whole_bend" || other.text("place") == Some("whole_bend") {
+                        check.problem(record, "place", "MODEL-INTENSIFICATION",
+                            format!("A whole-bend pair cannot overlap another pair on {member} (see {})", other.id));
+                    }
+                }
+            }
+            if record.text("place") == Some("whole_bend") && record.entered("distance").is_some() {
+                check.problem(
+                    record,
+                    "distance",
+                    "MODEL-INTENSIFICATION",
+                    "A whole-bend pair covers both ends and the entire arc, without a distance"
+                        .into(),
+                );
+            }
+        }
         if let Some(line) = record.text("line") {
             let disagrees = match lines.get(record.id.as_str()) {
                 Some(owner) => *owner != line,

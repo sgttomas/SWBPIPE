@@ -11,6 +11,8 @@ code_paths:
   - product/runner/verification/README.md
   - product/runner/verification/worker.py
   - product/runner/verification/test_worker.py
+checks:
+  - product/app/tests/rack.rs
 needs:
   - from: DEL-05-01
     condition: >-

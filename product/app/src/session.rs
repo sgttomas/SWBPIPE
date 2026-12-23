@@ -823,7 +823,7 @@ impl<'a, D: Document + Serialize> Session<'a, D> {
                 self.with_solution(&open.solved, id, *revision, |source, held| {
                     if service.handler == Handler::SolvedRecord {
                         let source = source.records()?;
-                        let mut detail = views::details(source, *revision, args)?;
+                        let mut detail = views::solved_details(source, *revision, args)?;
                         detail["current"] = Value::Bool(current);
                         detail["solve"] = Value::String(id.into());
                         return Ok(detail);
