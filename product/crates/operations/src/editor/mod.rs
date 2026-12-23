@@ -371,6 +371,8 @@ impl<'a, D: Document> Editor<'a, D> {
             });
         }
         change.affected_loads = crate::load_state_authoring::affected_by_up(&self.model, &next);
+        let swung = transform::swung(&self.model, &next);
+        change.affected_loads.extend(swung);
         self.model = next;
         change.entries = changes.entries;
         Ok(())

@@ -277,7 +277,8 @@ Choices that define the product:
   Its axes before and after that turn both use the local Y reference it had.
   A new local Y names the axes again and moves neither end, so the force,
   offset and couple all stay fixed in model axes. That holds on a bend too,
-  although its arc then bows another way.
+  although its arc then bows another way. The receipt names each explicit
+  weight with an offset or couple on that bend among the affected loads.
   Read those axes with the solver's own function from coordinates in metres.
   A component that does not change keeps its source, note and pending mark.
   A split keeps the direction on both parts even where the new join rounds.

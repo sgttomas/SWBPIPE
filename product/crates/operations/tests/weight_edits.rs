@@ -442,3 +442,56 @@ fn an_undo_keeps_going_when_no_later_entry_depends_on_the_turn() {
         undoes(&before, &steps, 1);
     }
 }
+
+#[test]
+fn a_new_local_y_on_a_bend_names_each_weight_with_an_offset_or_a_couple() {
+    let hang = |id: &str, axes: &str, arm: Point, couple: Point| {
+        let mut row = station(id, "AB", [0., 0., -100.], couple);
+        text(&mut row, "axes", axes);
+        for (key, value) in KEYS.into_iter().zip(arm) {
+            q(&mut row, &format!("eccentricity_{key}"), value, "m");
+        }
+        row
+    };
+    let mut applied = hang("applied", "model", [0., 0.3, 0.], [0.; 3]);
+    applied.fields.remove("is_weight");
+    let mut data = study(
+        Y,
+        vec![
+            hang("offset", "model", [0., 0.3, 0.], [0.; 3]),
+            hang("couple", "model", [0.; 3], [-30., 0., 0.]),
+            hang("own", "local", [0., 0.3, 0.], [0.; 3]),
+            hang("bare", "model", [0.; 3], [0.; 3]),
+            applied,
+        ],
+    );
+    let straight = model(data.clone());
+    arc(&mut data);
+    let curved = model(data);
+    let list = catalogue();
+    let named = |before: &Model, actor, edit: &Value| {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        let mut edit = edit.clone();
+        if edit["arguments"]["record"] == "pipe" {
+            edit["arguments"]["record"] = json!(before.get("AB").unwrap().kind);
+        }
+        let change = apply(&mut editor, actor, &edit).remove(0);
+        for id in ["offset", "couple"] {
+            // Why: The edit states nothing about these, so their values keep their own source.
+            assert_eq!(editor.model().get(id), before.get(id));
+        }
+        let own = editor.model().get("own");
+        let rewritten = own != before.get("own");
+        let entry = own.unwrap().fields["eccentricity_z"].entered.as_ref();
+        let marked = rewritten && actor == Author::Assistant;
+        assert_eq!(entry.unwrap().source.pending, marked);
+        change.affected_loads
+    };
+    for actor in AUTHORS {
+        let swings = aim("AB", [0., 0., 1.]);
+        assert_eq!(named(&curved, actor, &swings), ["offset", "couple", "own"]);
+        assert!(named(&straight, actor, &swings).is_empty());
+        // Why: This reference still points the arc the same way.
+        assert!(named(&curved, actor, &aim("AB", [0.5, 2., 0.])).is_empty());
+    }
+}

@@ -819,13 +819,31 @@ pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<Strin
 
 // Why: A bare force in model axes stays true wherever its pipe points.
 pub(in crate::editor) fn tied(row: &Record) -> Option<&str> {
+    let depends = explicit_weight(row) && (offset(row) || row.text("axes") == Some("local"));
+    row.text("element").filter(|_| depends)
+}
+
+fn offset(row: &Record) -> bool {
     let arm = [
         ("moment", Dimension::Moment),
         ("eccentricity", Dimension::Length),
     ];
-    let arm = arm
-        .iter()
-        .any(|(name, dimension)| acts(row, name, *dimension).unwrap_or(true));
-    let depends = explicit_weight(row) && (arm || row.text("axes") == Some("local"));
-    row.text("element").filter(|_| depends)
+    arm.iter()
+        .any(|(name, dimension)| acts(row, name, *dimension).unwrap_or(true))
+}
+
+// Why: Local y places the arc of a bend. An offset or couple stays where it was stated, so name it.
+pub(in crate::editor) fn swung(before: &Model, after: &Model) -> Vec<String> {
+    let side = |model: &Model, bend: &Record| {
+        let chord = span(&ends(|id| after.get(id), bend).ok()?).ok()?;
+        Some(frame(chord, reference(model.get(&bend.id)?)?)?[1])
+    };
+    let rows = after.records().records.iter();
+    let weights = rows.filter(|row| {
+        let bend = row.text("element").and_then(|id| after.get(id));
+        let bend = bend.filter(|r| r.kind == "bend" && explicit_weight(row) && offset(row));
+        let sides = bend.and_then(|bend| side(before, bend).zip(side(after, bend)));
+        sides.is_some_and(|(old, new)| !near(old, new))
+    });
+    weights.map(|row| row.id.clone()).collect()
 }
