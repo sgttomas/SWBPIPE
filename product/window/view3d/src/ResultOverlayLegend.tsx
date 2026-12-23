@@ -156,11 +156,11 @@ function QuantityControls({view}:{view:ResultView}) {
 }
 
 function GroupKey({group,selected,colours}:{group:Group;selected?:SelectionKey;colours?:Colours}) {
-  const {item,array,target}=group;
+  const {item,array,target,followed}=group;
   const {entries}=array;
   const nonSpatial=item.place==="case" || item.place==="schedule";
   if (!colours && !nonSpatial) return null;
-  const linked=target && drawingPlace(target,array.names)===selected?.id ? target : undefined;
+  const linked=followed && drawingPlace(followed,array.names)===selected?.id ? followed : undefined;
   const location=selected && colours && (linked ?? colours.readings.get(selected.id) ??
     entries.find(entry=>drawingPlace(entry,array.names)===selected.id));
   const row=location ?? target ?? (colours?.states ? entries.find(entry=>entry.row.value!==null) : colours?.highest) ?? entries[0];
@@ -292,7 +292,7 @@ export function ResultOverlayLegend({view,previews,ghost,onGhost,select,selected
       title={[selected?.id, reading.quantity, reading.component, reading.station, reading.frame].filter(Boolean).join(" · ")}>
       <Readout label="Table reading">{reading.value}</Readout>
       <strong>{selected?.id} · {reading.quantity}{selected?.kind === "support" && " · " + reading.component}
-        {reading.station && reading.station!=="node" && " · " + stationName(reading.station)}</strong>
+        {reading.station && reading.station!=="node" && reading.station!==selected?.id && " · " + stationName(reading.station)}</strong>
     </div>}
     <label>Solve
       <select aria-label="Drawing solve" value={choice.solve} onChange={e=>view.show(e.target.value)}>

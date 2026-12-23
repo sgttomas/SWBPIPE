@@ -33,9 +33,12 @@ export type Group=Readonly<{
   options:Option[];
   selected:Refinement;
   target?:ViewReading;
+  followed?:ViewReading;
 }>;
+/** The solver row behind a reading keeps its unit, component, section and station known before any array arrives. */
+export type Origin=Pick<ViewReading,"ordinal"|"row">;
 
-function attributes(item:Publication,{row}:ViewReading):Record<typeof fields[number],string> {
+function attributes(item:Publication,{row}:Pick<ViewReading,"row">):Record<typeof fields[number],string> {
   const {metadata:meta,unit}=row;
   if (!item.units || !Object.hasOwn(item.units,unit) || !item.units[unit].dimension) throw Error("Undeclared unit for "+row.id);
   const location=meta?.location ?? "";
@@ -66,8 +69,9 @@ function largest(rows:readonly ViewReading[]) {
 }
 
 /** Each choice narrows the next menu to combinations which actually occur in this publication. */
-export function refine(array:ViewArray,item:Publication,wanted:Refinement={},ordinal?:number):Group {
+export function refine(array:ViewArray,item:Publication,chosen?:Refinement,ordinal?:number,origin?:Origin):Group {
   verifyPublication(array,item);
+  const wanted:Refinement=chosen ?? (origin ? {...attributes(item,origin),reading:origin.row.id} : {});
   const target=ordinal===undefined ? undefined : array.entries.find(row=>row.ordinal===ordinal);
   if (ordinal!==undefined && !target) throw Error("The chosen table row is missing from the drawing array.");
   const options:Option[]=[];
@@ -112,5 +116,6 @@ export function refine(array:ViewArray,item:Publication,wanted:Refinement={},ord
       entries=entries.filter(entry=>entry.row.id===value);
     }
   }
-  return {item,options,selected,target,array:{...array,entries}};
+  const followed=target ?? entries.find(entry=>entry.ordinal===origin?.ordinal && entry.row.id===origin.row.id);
+  return {item,options,selected,target,followed,array:{...array,entries}};
 }

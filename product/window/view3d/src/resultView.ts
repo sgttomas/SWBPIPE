@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import type { ResultBasis, SelectionKey, SolveIdentity, SolvedView } from "@swbpipe/app";
+import type { ResultBasis, SelectionKey, SolveIdentity, SolvedView, ViewReading } from "@swbpipe/app";
 import { addQuantities, caseName, cases, displacementKinds, readArrays, reactionKind, rotationKinds, solvedView, type Preview,
   type Sources, type ViewHost } from "./arraySource.js";
 import { geometry, type GeometryIndex } from "./geometry.js";
 import { buildDeformationOverlay, buildRotationOverlay, deformationAtPhase } from "./deformationOverlay.js";
 import { buildReactionOverlay } from "./reactionOverlay.js";
 import { buildResultColourOverlay, drawingPlace, quantities, type ColourScale } from "./resultColourOverlay.js";
-import { availableFor, publicationKey, quantityKey, refine, summarisesMembers, type Group, type Publication, type Refinement } from "./resultGroups.js";
+import { availableFor, publicationKey, quantityKey, refine, summarisesMembers, type Group, type Origin, type Publication, type Refinement } from "./resultGroups.js";
 import type { Overlays } from "./layers.js";
 
 export type Locate = Readonly<{
   key: SelectionKey;
   source?: SolveIdentity;
   basis?: ResultBasis;
-  reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string}>;
+  reading?: Readonly<{ordinal?:number; kind: string; quantity: string; value: string; station: string; component: string; frame: string;
+    row?:ViewReading["row"]}>;
 }>;
 export type LinkedReading = NonNullable<Locate["reading"]>;
 
@@ -29,8 +30,7 @@ type Choice = Readonly<{
   solve:string;basis?:string;quantity:string;openedAt:number;rotations?:boolean;request?:Locate;
   // Why: Retire the reading without repeating navigation or losing an earlier solve's local selection.
   reading?:LinkedReading; refinement?:Refinement;
-  // Why: A released row still fixes the unit, component, section and station while its array is being read.
-  origin?:number;
+  origin?:Origin;
 }>;
 const defaultQuantity="global_nodal_displacement_y";
 type Loaded = Readonly<{
@@ -109,6 +109,7 @@ export type ResultView = Readonly<{
   menu?:readonly Publication[];
   group?:Group;
   refine:(values:Refinement)=>void;
+  release:()=>void;
   show:(id:string)=>void;
   close:()=>void;
   selectCase:(basis:string)=>void;
@@ -197,8 +198,7 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
         if (matches.length!==1) throw Error("The chosen table reading is missing or ambiguous. Select its exact row.");
         ordinal=matches[0].ordinal;
       }
-      const wanted=refinement ?? (origin===undefined ? undefined : refine(array,item,{},origin).selected);
-      const group=refine(array,item,wanted,ordinal);
+      const group=refine(array,item,refinement,ordinal,origin);
       if (group.target && drawingPlace(group.target,array.names)!==requestedPlace) {
         throw Error("The chosen table row refers to another drawing location.");
       }
@@ -223,6 +223,10 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
       return {layers:{},problem:message(error)};
     }
   },[index,item,group,array,rotations,source,factor,phase,shape,loads,stations,scale]);
+  // Why: The person may choose another case or place before the followed row's array has arrived.
+  const released=(from:Choice):Choice=>({...from,reading:undefined,refinement:from.refinement ?? group?.selected,
+    origin:from.reading ? from.reading.row && from.reading.ordinal!==undefined ?
+      {ordinal:from.reading.ordinal,row:from.reading.row} : group?.target : from.origin});
   const change = (next?:Choice)=>{
     setFactor(undefined); setPhase(undefined); choose(next);
   };
@@ -240,10 +244,9 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
           request:locate,reading:locate.reading});
       }
       else change({solve,basis,quantity:colour ?? defaultQuantity,openedAt:revision,request:locate,reading:locate.reading});
-    } else if (choice && result?.view?.current) {
+    } else if (choice && solve && from===revision && !result?.problem) {
       // Why: Selecting a record elsewhere in the window keeps the exact quantity being read on the current model.
-      choose({...choice,request:undefined,reading:undefined,openedAt:revision,
-        refinement:choice.refinement ?? group?.selected,origin:choice.reading?.ordinal ?? choice.origin});
+      choose({...released(choice),request:undefined,openedAt:revision});
     } else if (locate || request) change();
   }
   const active=!!expected || !!preview;
@@ -251,10 +254,10 @@ export function useResultView(host: ViewHost,revision:number,previews:readonly P
     active, pending:(!!solve && !result) || extra.pending,
     problem:mismatch || result?.problem || extra.problem || projection.problem || overlays.problem,
     menu,group,refine:refinement=>{if (choice) choose({...choice,refinement,origin:undefined,reading:undefined});},
+    release:()=>{if (choice?.reading) choose(released(choice));},
     source, view:result?.view, index, available:result?.available ?? [], overlays:overlays.layers,
     choice:active && choice ? {...choice,quantity:quantity ?? ""} : undefined, show:(id:string)=>change({solve:id,quantity:defaultQuantity,openedAt:revision}),
-    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...choice,basis,reading:undefined,
-      refinement:choice.refinement ?? group?.selected,origin:undefined}); },
+    close:()=>change(), selectCase:(basis:string)=>{ if (choice) change({...released(choice),basis}); },
     colour:(quantity:string)=>{ if (choice) choose({...choice,quantity,refinement:undefined,origin:undefined,
       reading:quantity===choice.quantity ? choice.reading : undefined}); },
     rotate:(rotations:boolean)=>{ if (choice) choose({...choice,rotations}); },

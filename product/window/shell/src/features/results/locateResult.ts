@@ -45,6 +45,6 @@ export async function locateResult(session: Session, page: ResultTable, item: Re
   }
   const reading = {ordinal: item.ordinal, kind, quantity: data.quantity, value: displayed(page, item),
     station: filterKey(page, item, "station"), component: filterKey(page, item, "component"),
-    frame: filterKey(page, item, "frame")};
+    frame: filterKey(page, item, "frame"), row};
   return {key: {kind: target, id}, source, basis, reading};
 }

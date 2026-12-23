@@ -10,6 +10,7 @@ import {availableFor,publicationKey,refine,type Publication} from "./resultGroup
 import {buildResultColourOverlay} from "./resultColourOverlay.js";
 import {render} from "@testing-library/react";
 import {Viewport} from "./View.js";
+import type {Locate} from "./resultView.js";
 
 const stress="declared_section_stress";
 function sample(id:string,value:number,location:string,component:string,section:string) {
@@ -169,7 +170,7 @@ test("a new place in an earlier solve releases the linked row without replacing 
   render(<Viewport host={host} revision={5} previews={[view]} selected={{kind:"node",id:"b"}}
     onSelect={()=>assert.fail("changed the live model selection")} locate={{key,basis,source:view,reading}}/>);
   await screen.findByLabelText("Table reading");
-  assert.equal(field("Drawing results"),"Earlier revision");
+  await waitFor(()=>assert.equal(field("Drawing results"),"Earlier revision"));
   assert.equal(field("Drawing entity"),"a");
   assert.equal(field("Colour peak at"),"b");
   enter("Drawing support","fixed");
@@ -183,33 +184,48 @@ test("a new place in an earlier solve releases the linked row without replacing 
   assert.equal(field("Drawing results"),"Earlier revision");
 });
 
-test("reselecting the member of a linked row keeps its sign and station, even while the row is being read",async()=>{
-  const data=array("member",[sample("start",-958,"end_i","axial","nominal_section"),
-    sample("later",958,"quarter_3","axial","nominal_section"),sample("end",958,"end_j","axial","nominal_section")]);
-  const source=readings();
-  const arrays=new Map([...source.arrays,[stress,data]] as [string,ViewArray][]);
-  const view={...source.view,quantities:[...arrays].map(([kind,a])=>published(kind,a))};
-  const {host:base}=testHost({...source,view,arrays});
-  for (const early of [false,true]) for (const outside of [false,true]) {
+test("a followed row keeps its sign and station when the member or case is chosen again at any moment",async()=>{
+  const other={...basis,ref_id:"back"};
+  const rows=(sign:number,ref:typeof basis)=>[sample("start",-958,"end_i","axial","nominal_section"),
+    sample("later",958,"quarter_3","axial","nominal_section"),sample("end",958,"end_j","axial","nominal_section")]
+    .map(e=>({...e,shown:sign*e.row.value!+" MPa",row:{...e.row,id:ref.ref_id+e.row.id,basis_ref:ref,value:sign*e.row.value!}}));
+  const model=cantilever([record("case","back")]);
+  const source=readings(model);
+  const data=array("member",rows(1,basis));
+  const kinds=[...source.arrays,[stress,data]] as [string,ViewArray][];
+  const view={...model,quantities:[basis,other].flatMap(ref=>kinds.map(([kind,a])=>({...published(kind,a),basis:ref})))};
+  const answer=(kind:string,ref:typeof basis)=>{
+    if (kind===stress) return array("member",rows(ref.ref_id==="back" ? -1 : 1,ref));
+    const a=source.arrays.get(kind)!;
+    return {...a,entries:a.entries.map(e=>({...e,row:{...e.row,basis_ref:ref}}))};
+  };
+  for (const held of [undefined,stress,reactionKind]) for (const act of ["outside","drawing","case"]) {
+    // Why: Nothing in the legend can be chosen before the first arrays have arrived.
+    if (held===reactionKind && act==="case") continue;
     let release=()=>{};
     const ready=new Promise<void>(done=>{release=done;});
-    const host:ViewHost={...base,async send(name,request,revision){
-      if (early && name==="read_view_array" && JSON.parse(request).kind===stress) await ready;
-      return base.send(name,request,revision);
+    const host:ViewHost={...testHost().host,async send(name,request){
+      if (name!=="read_view_array") return view;
+      const {kind,basis:ref}=JSON.parse(request);
+      if (kind===held && ref.ref_id===basis.ref_id) await ready;
+      return answer(kind,ref);
     }};
     const key={kind:"pipe",id:"ab"};
     const link={key,basis,source:view,reading:{ordinal:1,kind:stress,quantity:"Section stress",value:"958 MPa",
-      station:"quarter_3",frame:"pipe_section",component:"axial"}};
+      station:"quarter_3",frame:"pipe_section",component:"axial",row:data.entries[1].row}};
     const display=(locate?:object)=><Viewport host={host} revision={4} previews={[view]} selected={key}
       onSelect={()=>{}} locate={locate as typeof link}/>;
     const ui=render(display(link));
-    await screen.findByLabelText("Drawing case");
-    if (!early) await screen.findByLabelText("Table reading");
-    ui.rerender(display(outside ? {key} : undefined));
+    const step=held+" "+act;
+    if (held===reactionKind) await waitFor(()=>assert.equal(field("Drawing results"),"Loading"));
+    else await screen.findByLabelText("Drawing case");
+    if (!held) await current();
+    if (act==="case") enter("Drawing case","load_case:back");
+    else ui.rerender(display(act==="outside" ? {key} : undefined));
     release();
     await current();
-    assert.equal((await screen.findByLabelText("Drawing value")).textContent,"958 MPa");
-    assert.equal(field("Drawing location"),"quarter_3");
+    assert.equal((await screen.findByLabelText("Drawing value")).textContent,act==="case" ? "-958 MPa" : "958 MPa",step);
+    assert.equal(field("Drawing location"),"quarter_3",step);
     ui.unmount();
   }
 });
@@ -312,18 +328,26 @@ test("tension at one station and compression at the next are never blended throu
   assert.equal(draw(extreme(20,30,5),"maximum").scale,"absolute");
 });
 
-test("a followed row keeps its identity beside another with the same description",async()=>{
+test("a followed row keeps its identity beside another with the same description, also when chosen again",async()=>{
   const twin=array("member",[sample("first",11,"end_i","inner","nominal_section"),
     sample("second",11,"end_i","inner","nominal_section")]);
   const source=readings();
   const view={...source.view,quantities:[published(stress,twin)]};
   const {host}=testHost({...source,view,arrays:new Map([[stress,twin]])});
   const key={kind:"pipe",id:"ab"};
-  render(<Viewport host={host} revision={4} previews={[view]} selected={key} onSelect={()=>{}}
-    locate={{key,basis,source:view,reading:{ordinal:1,kind:stress,quantity:"Section stress",value:"11 MPa",
-      station:"end_i",frame:"pipe_section",component:"inner"}}}/>);
+  const display=(locate:Locate)=><Viewport host={host} revision={4} previews={[view]} selected={key}
+    onSelect={()=>{}} locate={locate}/>;
+  const ui=render(display({key,basis,source:view,reading:{ordinal:1,kind:stress,quantity:"Section stress",value:"11 MPa",
+      station:"end_i",frame:"pipe_section",component:"inner",
+      row:twin.entries[1].row}}));
   await screen.findByLabelText("Table reading");
-  assert.equal(document.querySelector(".drawing-key")?.getAttribute("data-id"),"second");
+  // Why: The table's text appears before the array that colours it has arrived.
+  await current();
+  const shown=()=>document.querySelector(".drawing-key")?.getAttribute("data-id");
+  assert.equal(shown(),"second");
+  ui.rerender(display({key}));
+  await current();
+  assert.equal(shown(),"second");
 });
 
 test("model inputs cannot shadow case data of the same kind or supply displacement vectors",async()=>{
