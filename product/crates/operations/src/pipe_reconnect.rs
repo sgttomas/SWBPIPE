@@ -21,6 +21,20 @@ pub(crate) enum OrientationFault {
     Orientation(FrameKernelError),
 }
 
+fn member(from: Vec3, to: Vec3, y: Vec3) -> FrameElement {
+    FrameElement {
+        node_i: FrameNode { index: 0, coordinates: from },
+        node_j: FrameNode { index: 1, coordinates: to },
+        section: FrameSection::new(1.0, 1.0, 1.0, 1.0, 1.0, 1.0).expect("unit placeholder section is valid"),
+        y_reference: y,
+    }
+}
+
+/// The axes the solver gives a member with this chord in metres.
+pub(crate) fn kernel_axes(chord: Vec3, y: Vec3) -> Option<[Vec3; 3]> {
+    Some(member([0.0; 3], chord, y).orientation().ok()?.local_axes)
+}
+
 pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> Result<f64, OrientationFault> {
     let metres = |point: Vec3| -> Result<Vec3, OrientationFault> {
         let mut out = [0.0; 3];
@@ -30,12 +44,7 @@ pub(crate) fn kernel_span(from: Vec3, to: Vec3, unit: &str, y: Option<Vec3>) -> 
         }
         Ok(out)
     };
-    let element = FrameElement {
-        node_i: FrameNode { index: 0, coordinates: metres(from)? },
-        node_j: FrameNode { index: 1, coordinates: metres(to)? },
-        section: FrameSection::new(1.0, 1.0, 1.0, 1.0, 1.0, 1.0).expect("unit placeholder section is valid"),
-        y_reference: y.unwrap_or([0.0, 0.0, 0.0]),
-    };
+    let element = member(metres(from)?, metres(to)?, y.unwrap_or([0.0, 0.0, 0.0]));
     let length = match element.length() {
         Ok(length) if length.is_finite() => length,
         Ok(length) => return Err(OrientationFault::Chord(format!("is nonfinite (|x| = {length:e} m)"))),

@@ -331,6 +331,12 @@ impl<'a, D: Document> History<'a, D> {
         }
         let selected = self.select(action)?;
         let restored = self.rebuild(&selected, action.redo())?;
+        if restored.blocked
+            && action != Travel::Undo
+            && !self.reaches_opening(&selected, action.redo())
+        {
+            return Err("Later steps could then no longer be undone. Undo from the newest step back instead".into());
+        }
         let movement = Movement {
             author,
             request: request.to_owned(),
@@ -353,7 +359,7 @@ impl<'a, D: Document> History<'a, D> {
         for i in selected {
             self.steps[i].applied = action.redo();
         }
-        self.current = restored;
+        self.current = restored.editor;
         Ok(movement)
     }
 }

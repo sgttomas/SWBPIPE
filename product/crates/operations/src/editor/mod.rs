@@ -352,7 +352,7 @@ impl<'a, D: Document> Editor<'a, D> {
             _ => {}
         }
         let next = match edit {
-            // Why: A transform has already placed its weights. A split divides a pipe without turning it.
+            // Why: These two place their weights with the pipes and nodes they write.
             ModelEdit::Transform(..) | ModelEdit::Split(_) => next,
             _ => transform::settle(&self.model, next, change.author, &mut changes.corrected)?,
         };

@@ -22,6 +22,13 @@ fn in_units(value: f64, from: &str, to: &str, dimension: Dimension) -> Result<f6
     Ok(measured)
 }
 
+fn named(row: &Record) -> String {
+    match row.text("element") {
+        Some(pipe) => format!("{} on {pipe}", row.id),
+        None => row.id.clone(),
+    }
+}
+
 fn put(values: &mut Values, key: &str, number: f64, unit: &str) {
     values.insert(
         key.into(),
@@ -60,7 +67,7 @@ pub(super) fn measured<'r>(
     for (i, component) in quantities.iter().enumerate() {
         if let Some(q) = component {
             vector[i] = in_units(q.value, &q.unit, common, dimension)
-                .map_err(|reason| format!("{}: {reason}", row.id))?;
+                .map_err(|reason| format!("{}: {reason}", named(row)))?;
         }
     }
     Ok(Some(Measured {
@@ -89,7 +96,7 @@ pub(super) fn map_vector(
                 values,
                 &before.keys[i],
                 in_units(after[i], before.common, unit, dimension)
-                    .map_err(|reason| format!("{}: {reason}", row.id))?,
+                    .map_err(|reason| format!("{}: {reason}", named(row)))?,
                 unit,
             );
         }

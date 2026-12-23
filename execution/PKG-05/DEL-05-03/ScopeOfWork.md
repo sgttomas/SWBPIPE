@@ -107,15 +107,17 @@ Choices that define the product:
   (DEL-05-02 REQ-017). Undo works those corrections out again, so a
   correction alone never makes one step depend on another. A kept step that
   entered or changed a weight depends on where its pipe pointed at the time.
+  Only the latest such entry of a weight counts.
   Refuse to undo or redo another step alone when that would leave the weight
   on a pipe with other axes and give it another direction. Name the weight,
   its pipe and its step, and say how to go on. Undoing that step or removing
   the weight releases the conflict. The same holds for undoing a request.
   Undo and redo in order need no such refusal, with one exception. When the
-  weight has since been deleted and a turn was undone or redone by itself,
-  the next undo could bring the weight back on other axes. Refuse it and name
-  the steps to redo or undo first, in an order that works. Undo then goes on
-  to the start. Some undo or redo is always available until the history is
+  weight has since been deleted or replaced and a turn was undone or redone by
+  itself, the next undo could bring the old entry back on other axes. Refuse
+  it and name the steps to redo or undo first, in an order that works. Undo
+  then goes on to the start. Refuse a move by itself that would leave no such
+  way back. Some undo or redo is always available until the history is
   exhausted.
 - MOD-09 is a part of high consequence (section 13). Under `AGENTS.md`, Verification, the
   author adds VER-001 as the targeted regression check, and the reviewer runs

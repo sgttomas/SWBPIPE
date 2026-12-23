@@ -5,14 +5,17 @@ use crate::editor::{
     transform::{bearing, coupled, Bearing},
     Arguments, Call, Change, Datum, Document, Editor, Model, Origin, Record, RecordChange,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+// Why: Few turns are ever undone out of order around one weight. This only bounds the search.
+const MOVES_TRIED: usize = 256;
 
 pub(super) struct Input {
     call: Call,
     selected: Option<Selected>,
     imported: Option<Origin>,
     predecessors: Vec<String>,
-    stated: Vec<(String, Bearing)>,
+    stated: Vec<(String, Option<Bearing>)>,
 }
 
 fn values(row: &Record) -> BTreeMap<&String, Option<&Datum>> {
@@ -29,7 +32,7 @@ fn before(change: &RecordChange) -> Option<&Record> {
 }
 
 // Why: A weight entered on a pipe is tied to where that pipe pointed at the time.
-fn stated(model: &Model, change: &Change) -> Vec<(String, Bearing)> {
+fn stated(model: &Model, change: &Change) -> Vec<(String, Option<Bearing>)> {
     let entered = change.records.iter().filter_map(|record| {
         let row = after(record).filter(|row| !change.corrected.contains(&row.id))?;
         let old = before(record).map(values);
@@ -37,7 +40,7 @@ fn stated(model: &Model, change: &Change) -> Vec<(String, Bearing)> {
             .then_some(row)
     });
     entered
-        .filter_map(|row| Some((row.id.clone(), bearing(model, row)?)))
+        .map(|row| (row.id.clone(), bearing(model, row)))
         .collect()
 }
 
@@ -54,6 +57,12 @@ impl Turned {
     }
 }
 
+pub(super) struct Replayed<'a, D> {
+    pub editor: Editor<'a, D>,
+    /// Undoing in order from here would meet a weight that has turned.
+    pub blocked: bool,
+}
+
 struct Stopped {
     turned: Vec<Turned>,
     reason: String,
@@ -62,6 +71,7 @@ struct Stopped {
 #[derive(Default)]
 struct Weights<'c> {
     turned: Vec<Turned>,
+    held: Option<Turned>,
     corrected: BTreeSet<&'c str>,
     undone: BTreeSet<&'c str>,
 }
@@ -165,26 +175,28 @@ impl Input {
             self.imported.clone(),
             self.selected.as_ref(),
         )?;
-        let mut held = None;
         for (id, entered) in &self.stated {
+            // Why: Only the latest entry counts. An earlier one has been replaced as a whole.
+            weights.turned.retain(|t| t.weight != *id);
+            let Some(entered) = entered else {
+                continue;
+            };
             let model = editor.model();
-            let now = model.get(id).and_then(|row| bearing(model, row));
-            let now = now.unwrap_or_default();
-            let row = model.get(id).and_then(|row| row.text("element"));
+            let row = model.get(id);
+            let now = row.and_then(|row| bearing(model, row)).unwrap_or_default();
             let turned = || Turned {
                 weight: id.clone(),
-                pipe: row.unwrap_or_default().into(),
+                pipe: (row.and_then(|row| row.text("element")).unwrap_or_default()).into(),
                 step,
             };
             if !entered.agrees(&now) {
                 weights.turned.push(turned());
             }
             if *id == original.target && !entered.same_axes(&now) {
-                held = Some(turned());
+                weights.held = Some(turned());
             }
         }
         if !weights.same_edit(original, &result) {
-            weights.turned.extend(held);
             return Err(format!(
                 "The edit to {} depends on the selected work",
                 original.target
@@ -242,83 +254,115 @@ fn equivalent(original: &RecordChange, replayed: &RecordChange, target: &str) ->
 }
 
 impl<'a, D: Document> History<'a, D> {
-    pub(super) fn rebuild(&self, selected: &[usize], redo: bool) -> Result<Editor<'a, D>, String> {
-        let live: Vec<_> = (self.steps.iter().enumerate())
-            .map(|(i, step)| match selected.binary_search(&i) {
-                Ok(_) => redo,
-                Err(_) => step.applied,
-            })
-            .collect();
-        self.replay(&live).map_err(|stopped| {
-            let Some(last) = stopped.turned.last() else {
+    fn after(&self, selected: &[usize], redo: bool) -> Vec<bool> {
+        let mut live = self.applied();
+        for &i in selected {
+            live[i] = redo;
+        }
+        live
+    }
+
+    pub(super) fn rebuild(
+        &self,
+        selected: &[usize],
+        redo: bool,
+    ) -> Result<Replayed<'a, D>, String> {
+        self.replay(&self.after(selected, redo)).map_err(|stopped| {
+            let Some(Turned { weight, pipe, step }) = stopped.turned.last() else {
                 return stopped.reason;
             };
-            if let Some(t) = stopped.turned.iter().find(|t| t.remains(self.model())) {
+            // Why: Taking back a later edit of the weight restores what this entry said at the time.
+            let edits = |change: &Change| {
+                let mut rows = change.records.iter().filter_map(|r| after(r).or(before(r)));
+                rows.any(|row| row.id == *weight) && !change.corrected.contains(weight)
+            };
+            let restores = !redo
+                && selected.iter().any(|&i| {
+                    let changes = &self.steps[i].transaction.changes;
+                    number(i) > *step && changes.iter().any(edits)
+                });
+            if !restores && stopped.turned.iter().any(|t| t.remains(self.model())) {
                 return format!(
-                    "Weight {} on {} was entered in step {}, when {} had other axes. Undo step {} \
-                     or delete the weight first",
-                    t.weight, t.pipe, t.step, t.pipe, t.step
+                    "Weight {weight} on {pipe} was entered in step {step}, when {pipe} had other \
+                     axes. Undo step {step} or delete the weight first"
                 );
             }
-            // Why: The weight is gone now, and this move would bring it back on a pipe that has turned.
-            let changed = self.changed_since(last.step, live);
-            let ways: Vec<_> = changed
-                .into_iter()
-                .map(|(i, redo)| {
-                    let way = if redo { "redo" } else { "undo" };
-                    format!("{way} step {}", number(i))
-                })
-                .collect();
+            let way = match self.way(self.applied(), selected, redo) {
+                None => "Undo from the newest step back instead".to_owned(),
+                Some(moves) => {
+                    let moves = moves.into_iter().map(|(i, redo)| {
+                        let way = if redo { "redo" } else { "undo" };
+                        format!("{way} step {}", number(i))
+                    });
+                    format!("First {}", moves.collect::<Vec<_>>().join(", then "))
+                }
+            };
             format!(
-                "Weight {} would return to {}, which had other axes when step {} entered it. First {}",
-                last.weight,
-                last.pipe,
-                last.step,
-                ways.join(", then ")
+                "Weight {weight} on {pipe} would go back to its entry in step {step}, when {pipe} \
+                 had other axes. {way}"
             )
         })
     }
 
-    // Why: With the earlier steps as they were at its entry, the weight points where it was entered.
-    fn changed_since(&self, step: u64, mut live: Vec<bool>) -> Vec<(usize, bool)> {
-        let entry = self
-            .steps
-            .iter()
-            .enumerate()
-            .find(|(i, _)| number(*i) == step);
-        let then = entry.map_or(&[][..], |(_, s)| &s.transaction.applied);
-        let mut changed: Vec<_> = (0..then.len())
-            .filter(|&i| live[i] != then[i])
-            .map(|i| (i, then[i]))
-            .collect();
-        for &(i, then) in &changed {
-            live[i] = then;
+    // Why: Each move is tried from where the one before it leaves the history, so the message can be followed.
+    fn way(&self, live: Vec<bool>, selected: &[usize], redo: bool) -> Option<Vec<(usize, bool)>> {
+        let last = *selected.last()?;
+        let then = &self.steps[last].transaction.applied;
+        let mut seen = BTreeSet::from([live.clone()]);
+        let mut open = VecDeque::from([(live, Vec::new())]);
+        while let Some((live, moves)) = open.pop_front() {
+            for i in (0..last).filter(|i| live[*i] != then[*i] && !selected.contains(i)) {
+                let mut next = live.clone();
+                next[i] = then[i];
+                if seen.len() > MOVES_TRIED
+                    || !seen.insert(next.clone())
+                    || self.replay(&next).is_err()
+                {
+                    continue;
+                }
+                let mut moves = moves.clone();
+                moves.push((i, then[i]));
+                let mut end = next.clone();
+                for &i in selected {
+                    end[i] = redo;
+                }
+                if self.replay(&end).is_ok() {
+                    return Some(moves);
+                }
+                open.push_back((next, moves));
+            }
         }
-        changed.retain(|&(i, then)| {
-            live[i] = !then;
-            let needed = self.replay(&live).is_err();
-            live[i] = then == needed;
-            needed
-        });
-        let mut live = self.applied();
-        let mut ordered = Vec::new();
-        while !changed.is_empty() {
-            // Why: Each named move must be accepted from where the one before it leaves the history.
-            let next = changed.iter().rposition(|&(i, then)| {
-                live[i] = then;
-                let accepted = self.replay(&live).is_ok();
-                live[i] = accepted == then;
-                accepted
-            });
-            ordered.push(changed.remove(next.unwrap_or(0)));
-        }
-        ordered
+        None
     }
 
-    fn replay(&self, live: &[bool]) -> Result<Editor<'a, D>, Stopped> {
+    // Why: A person who undoes in order and follows each message must always arrive at the opening.
+    pub(super) fn reaches_opening(&self, selected: &[usize], redo: bool) -> bool {
+        let mut live = self.after(selected, redo);
+        while let Some(last) = live.iter().rposition(|applied| *applied) {
+            let mut next = live.clone();
+            next[last] = false;
+            match self.replay(&next) {
+                Ok(replayed) if !replayed.blocked => return true,
+                Ok(_) => {}
+                Err(_) => {
+                    let Some(moves) = self.way(live, &[last], false) else {
+                        return false;
+                    };
+                    for (i, applied) in moves {
+                        next[i] = applied;
+                    }
+                }
+            }
+            live = next;
+        }
+        true
+    }
+
+    fn replay(&self, live: &[bool]) -> Result<Replayed<'a, D>, Stopped> {
         let mut result = (*self.opening).clone();
         let mut writers = BTreeMap::new();
         let mut weights = Weights::default();
+        let mut blocked = false;
         for (i, step) in self.steps.iter().enumerate() {
             let tx = &step.transaction;
             let corrected = tx.changes.iter().flat_map(|c| &c.corrected);
@@ -338,13 +382,15 @@ impl<'a, D: Document> History<'a, D> {
             }
             for (input, change) in tx.inputs.iter().zip(&tx.changes) {
                 let step = number(i);
+                weights.held = None;
                 if let Err(reason) = input.apply(&mut result, change, step, &mut weights) {
                     return Err(Stopped {
-                        turned: weights.turned,
+                        turned: weights.held.into_iter().collect(),
                         reason: format!("Step {step} cannot be preserved: {reason}"),
                     });
                 }
             }
+            blocked |= weights.turned.iter().any(|t| t.remains(result.model()));
         }
         weights.turned.retain(|t| t.remains(result.model()));
         if !weights.turned.is_empty() {
@@ -353,7 +399,10 @@ impl<'a, D: Document> History<'a, D> {
                 reason: String::new(),
             });
         }
-        Ok(result)
+        Ok(Replayed {
+            editor: result,
+            blocked,
+        })
     }
 }
 

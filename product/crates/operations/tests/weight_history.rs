@@ -423,8 +423,8 @@ fn an_undo_that_would_restore_a_turned_weight_names_the_step_to_redo() {
     let held = history.model().stored().to_owned();
     assert_eq!(
         history.travel(actor, "back", Travel::Undo).unwrap_err(),
-        "Weight added would return to AB, which had other axes when step 2 entered it. First redo \
-         step 1"
+        "Weight added on AB would go back to its entry in step 2, when AB had other axes. First \
+         redo step 1"
     );
     assert_eq!(history.model().stored(), held);
     history.travel(actor, "again", Travel::RedoStep(1)).unwrap();

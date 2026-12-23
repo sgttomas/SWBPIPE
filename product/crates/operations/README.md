@@ -597,10 +597,10 @@ change the weight's direction, history refuses and leaves everything as it
 was. The message names the weight, its pipe and the step that entered it.
 Undo that step or delete the weight, then try again.
 
-Undo in order can meet this once. Suppose the weight was deleted and the turn
-then undone by itself. The next undo would bring the weight back on other
-axes. The message names the steps to redo or undo first, in order. After
-those, undo continues to the start.
+Only the latest entry of a weight counts. Suppose the weight was then deleted
+or replaced, and the turn undone by itself. The next undo in order would bring
+the old entry back on other axes. The message names the steps to redo or undo
+first, in order. After those, undo continues to the start.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
