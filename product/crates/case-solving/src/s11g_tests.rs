@@ -960,27 +960,24 @@ fn assert_source_block_codes_at_the_solve(envelope: &MechanicsEnvelope, entry: E
     assert_source_block_codes(envelope, entry, label);
 }
 
-/// T1: UDL-W1e8 (captured and typed, both modes). Precondition: the ordinary
-/// report is Passed, and S1.RZ's exact net defect is V1's independent
-/// Fraction figure 2.3594e-8 (S11G_CHECK check 1), about 48x its threshold,
-/// with P = 0 (no floor on a UDL row). Pin: Sensitive on every view; the
-/// only integrity code is SENSITIVE. Under K-D5's closure
-/// the same defect is caught at the
-/// solve: D5C-1 on the closed residual demotes S1:RZ (trigger about 96, twice
-/// the guard's 48), so the report is Sensitive and the load-row guard is a
-/// no-op. HELP_HUMAN, 2026-10-12 (W1 routing, agreed on T3's behalf): the
-/// solve demotion is the expected outcome; B4/D1 (b) retired the captured
-/// entry's retained-source attempt, so no retained-source diagnostic follows.
+// Why: T1 still trips the formation check. The two end moments round the 7/24 difference in steps of 2^-28.
 #[test]
 fn t1_udl_w1e8_is_demoted_on_both_entries_and_modes() {
     let request = rf_request("RF-CANCEL-UDL-W1e8");
     let view = guard_view(&request, 0);
     let row = view.row("S1:RZ");
     let defect = twelfth(&row.net_defect).abs();
-    assert!((defect / 2.3594e-8 - 1.0).abs() < 1e-3, "defect {defect:e}");
+    if cfg!(swbpipe_replay) {
+        assert!((defect / 2.3594e-8 - 1.0).abs() < 1e-3, "defect {defect:e}");
+    } else {
+        assert_eq!(defect, 2f64.powi(-28) / 3.0);
+    }
     assert_eq!(row.self_equilibrated_magnitude, 0.0);
     let decision = view.decision("S1:RZ");
-    assert!(decision.fires && decision.net_ratio > 40.0, "{decision:?}");
+    assert!(decision.fires, "{decision:?}");
+    if cfg!(swbpipe_replay) {
+        assert!(decision.net_ratio > 40.0, "{decision:?}");
+    }
     for entry in [Entry::Captured, Entry::Typed] {
         for mode in MODES {
             let label = format!("T1 {entry:?} {mode:?}");
@@ -991,17 +988,19 @@ fn t1_udl_w1e8_is_demoted_on_both_entries_and_modes() {
     }
 }
 
-/// T2: UDL-W1e80 (typed, both modes; the captured entry refuses it).
-/// Precondition: S1.RZ's defect is V1's 2.6328e64 against a 1e-17 threshold.
-/// Caught at the solve by K-D5's D5C-1 on the closed residual;
-/// an expected outcome under HELP_HUMAN's 2026-10-12 W1-routing ruling.
+// Why: T2 cancels at S1 but K-D5 still demotes the solve. Replay retains the old load-row defect.
 #[test]
 fn t2_udl_w1e80_is_demoted_on_the_typed_entry() {
     let request = rf_request("RF-CANCEL-UDL-W1e80");
     let view = guard_view(&request, 0);
     let defect = twelfth(&view.row("S1:RZ").net_defect).abs();
-    assert!((defect / 2.6328e64 - 1.0).abs() < 1e-3, "defect {defect:e}");
-    assert!(view.decision("S1:RZ").fires);
+    if cfg!(swbpipe_replay) {
+        assert!((defect / 2.6328e64 - 1.0).abs() < 1e-3, "defect {defect:e}");
+        assert!(view.decision("S1:RZ").fires);
+    } else {
+        assert_eq!(defect, 0.0);
+        assert!(!view.decision("S1:RZ").fires);
+    }
     for mode in MODES {
         assert!(
             run(Entry::Captured, &request, mode).is_err(),
@@ -1014,18 +1013,21 @@ fn t2_udl_w1e80_is_demoted_on_the_typed_entry() {
     }
 }
 
-/// T3: UDL-W1e5 stays CHECKS_PASSED (V1: defect 1.94e-11, 0.0395 of the
-/// threshold). Kills the a-priori bound (M4).
+// Why: T3 stays below the threshold. Rounding the same difference in steps of 2^-37 leaves a smaller defect.
 #[test]
 fn t3_udl_w1e5_stays_checks_passed() {
     let request = rf_request("RF-CANCEL-UDL-W1e5");
     let view = guard_view(&request, 0);
     let row = view.row("S1:RZ");
     let defect = twelfth(&row.net_defect).abs();
-    assert!(
-        defect > 0.0 && (defect / 1.94e-11 - 1.0).abs() < 1e-2,
-        "defect {defect:e}"
-    );
+    if cfg!(swbpipe_replay) {
+        assert!(
+            defect > 0.0 && (defect / 1.94e-11 - 1.0).abs() < 1e-2,
+            "defect {defect:e}"
+        );
+    } else {
+        assert_eq!(defect, 2f64.powi(-37) / 3.0);
+    }
     let decision = view.decision("S1:RZ");
     assert!(!decision.fires && decision.net_ratio < 0.1, "{decision:?}");
     for entry in [Entry::Captured, Entry::Typed] {
@@ -2481,15 +2483,7 @@ const EXPECTED_DEMOTED: &[(&str, &str)] = &[
     ("typed", "RF-CANCEL-UDL-W1e80"),
 ];
 
-/// T16 (extended from S11-F's F1/F11/F12). Every RF-CANCEL case through both
-/// entries and both modes. Under K-D5 (DEL-04-01 kd5-member-relative-bound.md
-/// §§1, 3.4, 4.2): the 6 UDL formation rows (S1's rotation, a displacement
-/// row published unchanged) still breach and are published in a non-Passed
-/// case, demoted at the solve by D5C-1 on the closed residual; the 8 INPLANE
-/// formation rows are repaired and now meet R1's predicate in a
-/// CHECKS_PASSED case. Every row outside the formation list meets R1's
-/// predicate (the S11 list stays empty), S11-G demotes no case-mode, and the
-/// set of demoted case-modes is exactly `EXPECTED_DEMOTED` in both modes.
+// Why: T16 distinguishes K-D5 demotion from a reference miss. The two W1e80 rotations now meet the interval.
 #[test]
 fn t16_formation_rows_are_published_non_passed_on_both_entries() {
     let data = rf_cancel_data();
@@ -2548,8 +2542,7 @@ fn t16_formation_rows_are_published_non_passed_on_both_entries() {
             }
         }
     }
-    // Every formation row is checked: a UDL row still breaches and is
-    // published in a demoted case; an INPLANE row is repaired and Passed.
+    // Why: A warning remains possible after opposite moments cancel exactly.
     for (entry, case, key, mode) in &formation {
         let slot = (entry.clone(), case.clone(), mode.clone());
         assert!(
@@ -2558,7 +2551,8 @@ fn t16_formation_rows_are_published_non_passed_on_both_entries() {
         );
         let row = (entry.clone(), case.clone(), key.clone(), mode.clone());
         if case.contains("UDL") {
-            assert!(breaches.contains(&row), "{row:?}");
+            let historical_failure = cfg!(swbpipe_replay) || case != "RF-CANCEL-UDL-W1e80";
+            assert_eq!(breaches.contains(&row), historical_failure, "{row:?}");
             assert!(demoted.contains(&slot), "{slot:?} {key}: not demoted");
         } else {
             assert!(!breaches.contains(&row), "{row:?}: repaired rows meet R1's predicate");

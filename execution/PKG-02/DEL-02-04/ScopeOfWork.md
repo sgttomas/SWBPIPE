@@ -18,8 +18,8 @@ user compares the actual calculation with the independent values.
 
 The work is size L. One verification method covers all sets. Each set needs
 its own generator, derivation, reproducible check and independent review before use. In phase 3 the cancellation
-comparisons come first, before the first correction affecting cancellation
-between DEL-03-02 steps (a) and (b), then the interior point load
+comparisons come first, before the full-span repair under DL-74 and
+any other correction affecting cancellation, then the interior point load
 before DEL-03-12 lifts that refusal. The rest also land in phase 3 before
 the mechanics they check (CLM-004, DL-14).
 
@@ -124,7 +124,7 @@ Definitions and boundary:
 - **AC-012** — Every expected value carries the identification REQ-012 lists for its kind. Source: REQ-012.
 - **AC-013** — The reproduction check of REQ-014 exists as a test of each set and is cheap enough to run on every change (section 16: "yes"). A committed value changed by hand, apart from its generator, fails it. The author runs it, and the independent reviewer runs it again in isolation at the reviewed head. Source: REQ-013; REQ-014.
 - **AC-014** — The work changes no part of the product and performs no act CLM-005 gives to another piece of work. Source: REQ-015.
-- **AC-015** — Each subset meets the applicable independence, derivation, reproduction and control criteria and lands with independent verification in phase 3 before its own change of mechanics in CLM-004. Both comparisons in (j) precede the first correction affecting either cancellation case between (a) and (b), and the next (i) precedes the commit lifting the span refusal. Earlier mechanics on unrelated subjects do not prevent later sets. Only the complete set, examined together with every subject and applicable criterion met, establishes completion. Require a generator for each set. The review of one set cannot stand for that of another. Source: DL-14, CLM-004.
+- **AC-015** — Each subset meets the applicable independence, derivation, reproduction and control criteria and lands with independent verification in phase 3 before its own change of mechanics in CLM-004. Both comparisons in (j) precede the first correction affecting either cancellation case, including the full-span repair under DL-74. The next set (i) precedes the commit lifting the span refusal. Earlier mechanics on unrelated subjects do not prevent later sets. Only the complete set, examined together with every subject and applicable criterion met, establishes completion. Require a generator for each set. The review of one set cannot stand for that of another. Source: DL-14, CLM-004.
 - **AC-016** — The standalone, distinct and explicit-reuse hydrostatic cases have the expected results and stated support behaviour. Omission and operating substitution of pressure and contents each separately change a response by the physical-effect measure, as does temperature where it acts. The distinct test contributes to a combination. Source: REQ-016, CLM-007.
 
 - **AC-017** — Each interior load and the shear flexibility where present meet the physical-effect measure. Moving the load to an end changes an expected response beyond its allowance. Source: REQ-017.

@@ -729,7 +729,7 @@ def verify_reader_jobs(jobs, workflow):
 
 def verify_numerical_job(job, workflow):
     assert job["runs-on"] == "macos-26" and "if" not in job
-    assert job["timeout-minutes"] == "45"
+    assert job["timeout-minutes"] == "75"
     assert job["strategy"] == {"fail-fast": "false", "matrix": {"part": ["comparison", "base", "head"]}}
     assert job["outputs"] == {name: "${{ steps.verify.outputs." + name + " }}" for name in fingerprints()}
     assert job.get("needs") == ("changes" if workflow == HARNESS else None)

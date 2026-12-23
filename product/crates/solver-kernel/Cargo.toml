@@ -22,3 +22,6 @@ exact-operation-count = []
 
 [package.metadata.swbpipe]
 test-optimised = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(swbpipe_replay)'] }

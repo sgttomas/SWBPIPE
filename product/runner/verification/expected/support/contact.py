@@ -19,11 +19,11 @@ READING_KEYS = "e6e13dcbcec483d2f3b2dc75414ae0fdb4a6b2f59483406ebdbbf5a355da31ac
 STROKE = "nonlinear_support_final_displacement"
 
 
-def answers(body, mode, exact):
+def answers(body, mode, exact, *, builds=None):
     results = []
     item = dict(request=body, reason="direct reference")
     metadata = live.metadata()
-    for build in live.builds:
+    for build in live.builds if builds is None else builds:
         output = build.invoke("value", mode, data=encode(body))
         admission, result = json.loads(output)
         require("Ok" in admission and "Ok" in result, "contact request rejected")
@@ -187,6 +187,8 @@ def inventory():
 
 
 def check():
+    from ...route_bindings import direct_entries
+
     summary = {}
     totals = Counter()
     targets = []
@@ -200,8 +202,12 @@ def check():
                 observations = {}
                 for case in fixture["cases"]:
                     body = request(name, fixture, case, exact)
-                    rows = answers(body, mode, exact)
-                    expected, actual = measurements(name, case, body, rows)
+                    routes = [(live.builds, True)] if exact else direct_entries(live.builds)
+                    for builds, product in routes:
+                        rows = answers(body, mode, product, builds=builds)
+                        expected, actual = measurements(name, case, body, rows)
+                        if len(routes) > 1 and not product:
+                            require(compare_expected(expected, actual[0]).passed, "historical contact disagreement")
                     if exact and mode == "sparse_interactive":
                         targets.append(expected)
                     result = live.compare(entry, expected, *actual)

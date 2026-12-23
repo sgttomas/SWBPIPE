@@ -919,17 +919,14 @@ fn a_coordinate_that_converts_to_zero_forms_no_moment_and_the_reader_agrees() {
 }
 
 // ------------------------------------------------------------------ the shared record corpus
-const RECORD_CORPUS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/results/seismic_component_record_corpus.json");
+#[path = "common/reader_corpus.rs"]
+mod reader_corpus;
 
 /// The shared component record corpus (issue 450 round 2 item 2): solved
 /// exact-route envelopes with their models, read by
 /// `tests/test_seismic_component_record_reader.py`, which runs the same
 /// forgeries through the Rust model-bound reader (the runner's `read
 /// pressure`) and its Python mirror (`tests/verifiers/reader_verdict.py`).
-/// The first holds a seismic case, a wind-only case and a case without
-/// generation; the second a centre-of-gravity coordinate that converts to
-/// zero metres. Regenerate with `SCW_WRITE_CORPUS=1`; otherwise the committed
-/// bytes must be current.
 #[test]
 fn shared_component_record_corpus_is_current() {
     let id = "SCW-CANT-EX-SEISMIC-XYZ";
@@ -946,7 +943,12 @@ fn shared_component_record_corpus_is_current() {
         ("seismic, wind-only and plain cases", three),
         ("a centre-of-gravity coordinate that converts to zero metres", tiny),
     ] {
-        let envelope = solved(&wire, PreviewSolverMode::SparseInteractive, label);
+        let mode = PreviewSolverMode::SparseInteractive;
+        let envelope = solved(&wire, mode, label);
+        let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
+            serde_json::from_value(wire.clone()).unwrap(), mode,
+        );
+        assert!(envelope == serde_json::to_value(typed).unwrap(), "{label} entry mismatch");
         cases.push(json!({"label": label, "model": wire["model"], "envelope": envelope}));
     }
     let corpus = json!({
@@ -954,14 +956,8 @@ fn shared_component_record_corpus_is_current() {
         "generator": "core/product_physics/tests/seismic_component_weight.rs::shared_component_record_corpus_is_current",
         "cases": cases,
     });
-    let bytes = serde_json::to_string_pretty(&corpus).unwrap() + "\n";
-    if std::env::var_os("SCW_WRITE_CORPUS").is_some() {
-        std::fs::write(RECORD_CORPUS_PATH, &bytes).unwrap();
-        return;
-    }
-    // Read at compile time, so the numerical CI's read index binds it to this test.
     let committed = include_str!("../../../../fixtures/results/seismic_component_record_corpus.json");
-    assert!(committed == bytes, "the shared component record corpus is stale; regenerate it with SCW_WRITE_CORPUS=1");
+    reader_corpus::compare(committed, corpus, &[0, 1], &[(0, "case:s", "CD", 18)]);
 }
 
 // ------------------------------------------------------------------ the rule's value

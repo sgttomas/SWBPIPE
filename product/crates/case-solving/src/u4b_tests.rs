@@ -12,6 +12,9 @@ use super::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+#[path = "../tests/common/reader_bytes.rs"]
+mod reader_bytes;
+
 const CASES: &str = include_str!("../../../reference/validation/references/t4_u4b/cases.json");
 const ORACLE: &str = include_str!("../../../reference/validation/references/t4_u4b/oracle.json");
 const PROVENANCE: &str = "invented T4-U4b arc stress reference input; not library, component or code-rule data";
@@ -472,23 +475,23 @@ fn u4b_corpus_models_are_current() {
     }
 }
 
-/// The two arc envelopes are their writers' current output (the
-/// `exact_pressure_connected` and `preview_physics_capture` examples, sparse,
-/// `--model` on [`CORPUS_MODELS`]); nothing else re-runs the producer on them.
+// Why: The preview facade in this pair of frozen models is only available in test builds.
 #[test]
 fn u4b_corpus_envelopes_are_current() {
-    let exact = LinearStaticPreviewRequest {
-        model: serde_json::from_str(include_str!("../tests/fixtures/u4b_l90_p_model.json")).unwrap(),
-        materials: Vec::new(),
-    };
-    let exact = serde_json::to_string_pretty(&run_linear_static_preview_with_mode(exact, PreviewSolverMode::SparseInteractive)).unwrap() + "\n";
-    assert!(exact == include_str!("../../../../fixtures/results/pressure_u4b_arc_sparse.json"),
-        "fixtures/results/pressure_u4b_arc_sparse.json: regenerate with `cargo run --example exact_pressure_connected -- sparse --model tests/fixtures/u4b_l90_p_model.json`");
-    let model: Value = serde_json::from_str(include_str!("../tests/fixtures/u4b_z_preview_rev_model.json")).unwrap();
-    let preview = run_linear_static_preview_value_with_mode(json!({"model": model, "materials": []}), PreviewSolverMode::SparseInteractive).unwrap();
-    let preview = serde_json::to_string_pretty(&preview).unwrap() + "\n";
-    assert!(preview == include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json"),
-        "fixtures/results/preview_physics_u4b_arc_sparse.json: regenerate with `cargo run --example preview_physics_capture -- sparse --model tests/fixtures/u4b_z_preview_rev_model.json`");
+    for (model, frozen) in [
+        (include_str!("../tests/fixtures/u4b_l90_p_model.json"),
+         include_str!("../../../../fixtures/results/pressure_u4b_arc_sparse.json")),
+        (include_str!("../tests/fixtures/u4b_z_preview_rev_model.json"),
+         include_str!("../../../../fixtures/results/preview_physics_u4b_arc_sparse.json")),
+    ] {
+        let mode = PreviewSolverMode::SparseInteractive;
+        let request = json!({"model": serde_json::from_str::<Value>(model).unwrap(), "materials": []});
+        let typed = run_linear_static_preview_with_mode(serde_json::from_value(request.clone()).unwrap(), mode);
+        let captured = run_linear_static_preview_value_with_mode(request, mode).unwrap();
+        let current = serde_json::to_string_pretty(&captured).unwrap();
+        assert!(current == serde_json::to_string_pretty(&typed).unwrap(), "U4b entry mismatch");
+        reader_bytes::compare(frozen, &(current + "\n"));
+    }
 }
 
 #[test]

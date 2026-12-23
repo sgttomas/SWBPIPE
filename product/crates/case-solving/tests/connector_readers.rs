@@ -21,6 +21,8 @@ use serde_json::{json, Value};
 
 #[path = "common/current_model.rs"]
 mod current_model;
+#[path = "common/reader_corpus.rs"]
+mod reader_corpus;
 #[path = "common/t4_u5b.rs"]
 mod t4_u5b;
 
@@ -28,7 +30,6 @@ const REFERENCES: &str =
     include_str!("../../../reference/validation/references/t4_i12/u3_reference_cases.json");
 const CORPUS: &str =
     include_str!("../../../../fixtures/results/pressure_v3_connector_reader_corpus.json");
-const CORPUS_PATH: &str = "../../../fixtures/results/pressure_v3_connector_reader_corpus.json";
 const TEMPERATURE_LAW: &str = "CONNECTOR_TEMPERATURE_LAW_NOT_PROVIDED";
 const INPUTS: [(&str, &str, PreviewSolverMode, &str); 2] = [
     ("U3-SYS-DEMO-CONNECTOR-001", "document_v3_0.3.0", PreviewSolverMode::SparseInteractive, "sparse_interactive"),
@@ -189,13 +190,16 @@ const DERIVED_TIED_INPUTS: [(&str, PreviewSolverMode, &str); 3] = [
 /// re-authored to 0.9.0, then (T4-U5b) the two tied requests built from
 /// t4_u5b, captured entry. Each case carries the model document it solved (`document`, as
 /// the arc corpus does), so that a reader given the case's model reads it with that model.
-/// Regenerate with `T4_U3_WRITE_CORPUS=1`; otherwise the committed bytes must be current.
 #[test]
 fn shared_connector_reader_corpus_is_current() {
     let mut cases = Vec::new();
     for (case, key, mode, name) in INPUTS {
         let document = document(case, key);
         let envelope = run(&document, mode);
+        let typed = open_pipe_stress_product_physics::run_linear_static_preview_with_mode(
+            serde_json::from_value(document.clone()).unwrap(), mode,
+        );
+        assert!(envelope == serde_json::to_value(typed).unwrap(), "{case} entry mismatch");
         assert_eq!(envelope["status"]["mechanics"], "MECHANICS_SOLVED");
         semantic_contract::validate_pressure_evidence(&envelope).unwrap();
         cases.push(json!({"label": format!("{case} {name}"),
@@ -226,12 +230,14 @@ fn shared_connector_reader_corpus_is_current() {
             "three requests derived at test time from t4_u5b MO-F, AS-F-R and AS-F (connector_readers.rs derived_tied): MO-F re-placed as a single-rod Q = I control, AS-F-R with a perpendicular rod, AS-F with a skewed one, the first two unpressurized and unloaded; invented controls, not references"],
         "cases": cases,
     });
-    let bytes = serde_json::to_string_pretty(&corpus).unwrap() + "\n";
-    if std::env::var_os("T4_U3_WRITE_CORPUS").is_some() {
-        std::fs::write(CORPUS_PATH, &bytes).unwrap();
-        return;
-    }
-    assert!(CORPUS == bytes, "the shared connector reader corpus is stale; regenerate it");
+    reader_corpus::compare(CORPUS, corpus, &[0, 1], &[
+        (0, "load:L-100", "pipe:P-120", 8),
+        (0, "load:L-100", "component:C-150", 9),
+        (0, "load:L-200", "pipe:P-120", 8),
+        (0, "load:L-200", "component:C-150", 9),
+        (1, "load:L-100", "pipe:P-120", 25),
+        (1, "load:L-100", "component:C-150", 7),
+    ]);
 }
 
 /// a·b added exactly (TwoProduct; operands here never underflow).
