@@ -1,7 +1,6 @@
 """Read the real window build graph on clean copies, before TypeScript emits."""
 import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -58,29 +57,26 @@ unittest.main()
         verdict.run(command, root, "external")
 
 
-def test_the_copy_the_window_tests_run_in_holds_what_they_read(tmp_path):
-    """npm runs each package's tests from its own folder, so a path that starts there must exist in the copy too."""
+def test_the_window_copy_holds_the_declared_result_kinds_and_nothing_beside_them(tmp_path):
     root = Path(__file__).resolve().parents[2]
-    product, stage = root / "product", tmp_path / "product"
-    workspace.stage_window(product, stage)
-    outside = set()
-    for test in subprocess.check_output(["git", "ls-files", "product/window/*.test.ts", "product/window/*.test.tsx"],
-                                        cwd=root, text=True).splitlines():
-        package = Path(*Path(test).parts[1:3])
-        for path in re.findall(r"""["'](\.\./[^"'\n]+)["']""", (root / test).read_text(encoding="utf-8")):
-            source = (product / package / path).resolve()
-            if source.exists() and source.is_relative_to(product):
-                outside.add(source.relative_to(product))
-    kinds = Path("crates/results/kinds")
-    assert kinds in outside
-    assert [path for path in outside if not (stage / path).exists()] == []
-    assert {path.name for path in (stage / kinds).iterdir()} == {path.name for path in (product / kinds).iterdir()}
-
+    product, first, second = root / "product", tmp_path / "first", tmp_path / "second"
+    workspace.stage_window(product, first)
+    kinds = first / workspace.RESULT_KINDS
+    (kinds / "dist").mkdir()
+    (kinds / "dist/orphan.json").write_text("{}")
+    (kinds / "linked.json").symlink_to(first / "package.json")
+    (kinds / "notes.txt").write_text("left over")
+    workspace.stage_window(first, second)
+    declared = {Path(path).name: (root / path).read_bytes() for path in subprocess.check_output(
+        ["git", "ls-files", f"product/{workspace.RESULT_KINDS}"], cwd=root, text=True).splitlines()}
+    assert declared
+    copied = second / workspace.RESULT_KINDS
+    assert {path.name: path.read_bytes() for path in copied.iterdir()} == declared
     # Why: A new kind must also run the tests that would miss its drawing.
-    workspace.install_window(stage)
-    graph = workspace.combined(workspace.native_graph(product), workspace.window_graph(stage))
+    workspace.install_window(second)
+    graph = workspace.combined(workspace.native_graph(product), workspace.window_graph(second))
     checks, tracked = selection.inventory(root, None, None)
-    changed = min(path for path in tracked if path.startswith(f"product/{kinds}/"))
+    changed = f"product/{workspace.RESULT_KINDS}/{min(declared)}"
     assert VIEW in selection.select(graph, checks, tracked, {changed}).units
 
 
