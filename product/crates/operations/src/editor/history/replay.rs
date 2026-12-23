@@ -68,7 +68,7 @@ impl Input {
             self.imported.clone(),
             self.selected.as_ref(),
         )?;
-        // Why: A correction follows from the turn, so it can differ without any conflict.
+        // Why: Each turn works its corrections out again, so they can differ without a conflict.
         let [old, new] = [original, &result].map(|change| {
             let entered = change.records.iter().filter(|record| {
                 let row = record.after.as_ref().or(record.before.as_ref());

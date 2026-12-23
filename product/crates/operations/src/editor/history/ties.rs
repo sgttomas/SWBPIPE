@@ -56,7 +56,6 @@ impl<D: Document> History<'_, D> {
         self.steps[step].transaction.ties.applied[earlier]
     }
 
-    /// Refuse a move that would leave a turn and an edit of a weight on that pipe out of order.
     pub(super) fn keep_order(&self, selected: &[usize], redo: bool) -> Result<(), String> {
         let mut moves = Vec::new();
         let mut live = self.applied();

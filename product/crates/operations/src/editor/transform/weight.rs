@@ -817,7 +817,7 @@ pub(in crate::editor) fn turned(before: &Model, after: &Model) -> BTreeSet<Strin
     turned.map(|row| row.id.clone()).collect()
 }
 
-/// The pipe whose axes this weight depends on. A bare force in model axes depends on none.
+// Why: A bare force in model axes stays true wherever its pipe points.
 pub(in crate::editor) fn tied(row: &Record) -> Option<&str> {
     let arm = [
         ("moment", Dimension::Moment),
