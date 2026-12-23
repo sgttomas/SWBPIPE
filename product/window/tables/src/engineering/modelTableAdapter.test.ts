@@ -24,7 +24,7 @@ test("catalogue determines the command and whether it takes a record kind",()=>{
 for (const kind of ["point_load","distributed_load"]) test(`an ordinary ${kind} can be marked as a weight`,()=>{
   const load = row(kind,"pull");
   assert.deepEqual(fieldType(load,"is_weight"),{type:"switch"});
-  const offered = new Map([["update_load",{operation:{action:"modify",records:{[kind]:["is_weight"]}}}]]);
+  const offered = new Map([["revise",{operation:{action:"modify",records:{[kind]:["is_weight"]}}}]]);
   const route = routes(offered,kind).fields.get("is_weight")!;
   for (const [entry,value] of [["true",true],["false",false]] as const) {
     assert.deepEqual(JSON.parse(fieldEdit(load,"is_weight",route,entry,"")),{target:"pull",record:kind,values:{is_weight:value}});
