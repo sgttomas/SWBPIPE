@@ -1,5 +1,6 @@
 //! Applied editor transactions and selective undo on the native side.
 mod replay;
+mod ties;
 
 use super::{Change, Document, Editor, Model};
 use open_pipe_stress_canonical_json::model::Author;
@@ -7,6 +8,7 @@ use replay::Input;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use ties::Ties;
 
 // Why: Validated records contain only finite quantities. Their stored spelling distinguishes the two zeros.
 pub(super) fn identical<T: Serialize>(a: T, b: T) -> bool {
@@ -83,6 +85,7 @@ struct Transaction {
     changes: Vec<Change>,
     inputs: Vec<Input>,
     dependencies: BTreeMap<(String, String), Dependency>,
+    ties: Ties,
 }
 
 struct Dependency {
@@ -91,6 +94,13 @@ struct Dependency {
 }
 
 impl Transaction {
+    fn edits(&self, id: &str) -> bool {
+        self.changes.iter().any(|change| {
+            let mut rows = change.records.iter().filter_map(|r| r.after.as_ref().or(r.before.as_ref()));
+            rows.any(|s| s.record.id == id) && !change.corrected.iter().any(|c| c == id)
+        })
+    }
+
     fn same_request(&self, other: &Self) -> bool {
         let first = &self.changes[0];
         let second = &other.changes[0];
@@ -214,6 +224,7 @@ impl<'a, D: Document> History<'a, D> {
             }
         }
         let record = Transaction {
+            ties: Ties::new(&changes, self.applied()),
             scope,
             inputs,
             changes: changes.clone(),
@@ -239,6 +250,7 @@ impl<'a, D: Document> History<'a, D> {
             next,
             Transaction {
                 scope: None,
+                ties: Ties::new(std::slice::from_ref(&change), self.applied()),
                 inputs: vec![input],
                 changes: vec![change.clone()],
                 dependencies: BTreeMap::new(),
@@ -253,6 +265,10 @@ impl<'a, D: Document> History<'a, D> {
             transaction: Arc::new(record),
         });
         self.current = next;
+    }
+
+    fn applied(&self) -> Vec<bool> {
+        self.steps.iter().map(|s| s.applied).collect()
     }
 
     fn index(&self, step: u64) -> Result<usize, String> {
@@ -322,7 +338,12 @@ impl<'a, D: Document> History<'a, D> {
             return Err("Identify the history request".into());
         }
         let selected = self.select(action)?;
-        let restored = self.rebuild(&selected, action.redo())?;
+        self.keep_order(&selected, action.redo())?;
+        let mut live = self.applied();
+        for &i in &selected {
+            live[i] = action.redo();
+        }
+        let restored = self.replay(&live).map_err(|(_, reason)| reason)?;
         let movement = Movement {
             author,
             request: request.to_owned(),

@@ -5,6 +5,7 @@ import { authoredToLocal } from "./viewportSelection.js";
 import { registerGridPaletteRoles, registerInstancedRolePresentation } from "./viewportResource.js";
 import { createFigureMaterial, figureEdgeOutlineFor } from "./viewportFigureMaterial.js";
 import { instancedSymbols } from "./symbols.js";
+import { bendStubLength, NODE_RADIUS } from "./symbolGeometry.js";
 import { instancedReactionForceMeshes, instancedReactionMomentMeshes, type ReactionArrowPlacement } from "./viewportReactionArrows.js";
 import type { ReactionOverlay } from "./reactionOverlay.js";
 import type { DeformationOverlay, RotationOverlay } from "./deformationOverlay.js";
@@ -53,8 +54,7 @@ function instancedPipeMeshes(
         break;
       }
       case "bend": {
-        // Why: The quarter-circle symbol has a chord of 0.17 times the square root of two.
-        const stub = length/2 - .17 / Math.SQRT2;
+        const stub = bendStubLength(length);
         if (stub <= 0) continue;
         const offset = direction.clone().multiplyScalar(stub / length);
         validByKey.set(key,[
@@ -105,7 +105,7 @@ function instancedNodeMeshes(
     return nodes.has(node.id) && !index.invalidGeometry.has(key) ? [[key, node] as const] : [];
   }));
   if (validByKey.size === 0) return [];
-  const geometry = new THREE.SphereGeometry(displaced ? 0.059 : 0.095, 12, 8);
+  const geometry = new THREE.SphereGeometry(displaced ? 0.059 : NODE_RADIUS, 12, 8);
   const material = createFigureMaterial();
   return spatialGroups(index, validByKey).map((valid) => {
     const mesh = new THREE.InstancedMesh(geometry, material, valid.length);

@@ -63,6 +63,21 @@ pub struct Array<'a> {
     pub entries: Vec<Published>,
 }
 
+/// One declared quantity present in the held solve. Model-level readings have no case.
+#[derive(Debug, Serialize)]
+pub struct ViewQuantity<'a> {
+    pub basis: Option<Basis>,
+    pub kind: &'a str,
+    pub quantity: &'a str,
+    pub units: &'a BTreeMap<String, Unit>,
+    pub place: Place,
+    pub axes: &'a str,
+    pub section: Section,
+    pub sign: &'a str,
+    pub combine: Combination,
+    pub count: usize,
+}
+
 #[derive(Debug)]
 pub struct Held {
     identity: Identity,
@@ -113,6 +128,32 @@ impl Held {
         &self.kinds
     }
 
+    /// List actual case and quantity choices without decoding or copying any result values.
+    pub fn quantities(&self) -> Result<Vec<ViewQuantity<'_>>, String> {
+        self.frame
+            .counts()?
+            .into_iter()
+            .map(|((basis, kind), count)| {
+                let declaration = self.kinds.get(kind)?;
+                Ok(ViewQuantity {
+                    basis: basis.map(|(ty, id)| Basis {
+                        ref_type: ty.into(),
+                        ref_id: id.into(),
+                    }),
+                    kind,
+                    quantity: &declaration.label,
+                    units: &declaration.units,
+                    place: declaration.place,
+                    axes: &declaration.axes,
+                    section: declaration.section,
+                    sign: &declaration.sign,
+                    combine: declaration.combine,
+                    count,
+                })
+            })
+            .collect()
+    }
+
     /// Read the original keys for a displayed row without parsing quoted spreadsheet cells.
     pub fn record_refs(&self, ordinal: usize) -> Result<(&str, Option<&str>), String> {
         if ordinal >= self.len() {
@@ -138,12 +179,15 @@ impl Held {
 
     fn project_array<T>(
         &self,
-        basis: &Basis,
+        basis: Option<&Basis>,
         kind: &str,
         project: impl Fn(Published, &Unit) -> Result<T, String>,
     ) -> Result<(&Declaration, Vec<T>), String> {
         let definition = self.kinds.get(kind)?;
-        let ordinals = self.frame.group(basis, kind)?;
+        let ordinals = match basis {
+            Some(basis) => self.frame.group(basis, kind)?,
+            None => self.frame.model_group(kind)?,
+        };
         let mut entries = Vec::with_capacity(ordinals.len());
         for ordinal in ordinals {
             let (row, _, unit) = self.checked_row(ordinal)?;
@@ -153,7 +197,7 @@ impl Held {
     }
 
     pub fn array(&self, basis: &Basis, kind: &str) -> Result<Array<'_>, String> {
-        let (_, entries) = self.project_array(basis, kind, |source, _| Ok(source))?;
+        let (_, entries) = self.project_array(Some(basis), kind, |source, _| Ok(source))?;
         Ok(Array {
             identity: &self.identity,
             entries,

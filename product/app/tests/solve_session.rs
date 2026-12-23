@@ -172,6 +172,17 @@ fn invalid_queries_and_mismatched_revisions_never_produce_a_reading() {
             "Undeclared result kind unknown"
         );
         assert!(array(basis.clone(), kind, 1).is_err());
+        for model in [
+            json!({ "model": false }),
+            json!({ "model": true, "ref_type": "load_case", "ref_id": "case" }),
+            json!({ "model": "true" }),
+        ] {
+            let query = request(json!({"solve":id,"revision":2,"kind":kind,"basis":model}), 2);
+            assert!(command(&session, who, "read_view_array", &query).is_err());
+        }
+        let query = request(json!({"solve":id,"revision":2,"kind":kind,"basis":{"model":true}}), 2);
+        let projected = command(&session, who, "read_view_array", &query).unwrap();
+        assert_eq!(projected["entries"], json!([]));
         assert_eq!(
             array(basis, kind, 2).unwrap()["entries"]
                 .as_array()
@@ -436,6 +447,20 @@ fn every_installed_service_refuses_bad_arguments_and_accepts_its_control() {
         assert_eq!(model["state"], page["identity"]["state"]);
         assert_eq!(model["document"], json!(snapshot.records()));
         assert_eq!(model["geometry"]["revision"], 2);
+        let groups = model["quantities"].as_array().unwrap();
+        let group = groups
+            .iter()
+            .filter(|q| {
+                q["kind"] == kind && q["basis"] == json!({"ref_type":"load_case","ref_id":"case"})
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(group.len(), 1);
+        assert_eq!(group[0]["count"], 2);
+        assert_eq!(group[0]["place"], "node");
+        assert_eq!(group[0]["axes"], "model");
+        assert_eq!(group[0]["quantity"], "Nodal displacement Y");
+        assert_eq!(group[0]["units"], json!({"mm":{"dimension":"length","family":"displacement"}}));
+        assert!(group[0].get("entries").is_none());
         let overlay = call(
             "read_view_array",
             json!({"solve":id,"revision":2,"basis":{"ref_type":"load_case","ref_id":"case"},"kind":kind}),

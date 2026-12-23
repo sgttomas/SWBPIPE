@@ -23,7 +23,7 @@ function links({ file, target, steps }) {
 }
 
 export function checkDrawingPlans(plans, coverage, ledger) {
-  const names = ["cantilever", "drawing", "five-spans", "offset", "reactions"];
+  const names = ["cantilever", "drawing", "five-spans", "offset", "reactions", "spatial"];
   assert.deepEqual(plans.map(plan => plan.file), names.map(name => "steps/DEL-10-03/" + name + ".json"));
   for (const [req, items] of requirements) {
     for (const item of items) {
@@ -49,7 +49,7 @@ export function checkDrawingPlans(plans, coverage, ledger) {
   for (const item of layout) {
     for (const part of Object.keys(coverage[item].parts)) requirePart(item, part);
   }
-  const cases = ["signed cantilever", "reopened cantilever", "signed range", "case changes",
+  const cases = ["bend input", "bend stations", "gap state", "signed cantilever", "reopened cantilever", "signed range", "case changes",
     "five spans first", "five spans other", "five spans again", "maximum moment for back"];
   for (const quantity of ["rotation", "force", "moment", "stress"]) cases.push("maximum " + quantity + " for out");
   for (const id of ["out", "back"]) {
@@ -61,7 +61,7 @@ export function checkDrawingPlans(plans, coverage, ledger) {
   membersAtNodes(steps("drawing"), parts);
   supportsAtNodes(steps("drawing"), parts);
   offsets(steps("offset"), coverage["SOW-020"].parts);
-  for (const name of ["cantilever", "five-spans", "reactions"]) {
+  for (const name of ["cantilever", "five-spans", "reactions", "spatial"]) {
     assert.ok(steps(name).some(step => step.requirements?.includes("REQ-041")), name);
   }
   const inspections = plans.find(p => p.file.endsWith("/drawing.json")).inspections;

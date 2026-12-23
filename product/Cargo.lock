@@ -3166,6 +3166,7 @@ dependencies = [
 name = "swbpipe-assistant-host"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "swbpipe-assistant-tools",
 ]
 
@@ -3278,6 +3279,8 @@ dependencies = [
  "open_pipe_stress_canonical_json",
  "open_pipe_stress_result_export",
  "open_pipe_stress_units",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -594,6 +594,9 @@
     },
     "SOW-109": {
       "parts": {
+        "bend input": ["Case", "Display units", "Drawing entity", "Drawing member", "Drawing value", "Result rows", "Selected", "Shown value", "Table reading"],
+        "bend stations": ["Colour by", "Colour component", "Colour section", "Colour station", "Drawing entity", "Drawing location", "Drawing value"],
+        "gap state": ["Colour by", "Drawing entity", "Drawing state", "Drawing support", "Reaction node", "Selected"],
         "signed cantilever": ["Drawing results", "Colour peak at", "Colour by", "Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
         "reopened cantilever": ["Drawing results", "Colour peak at", "Colour by", "Drawing revision", "Drawing case", "Drawing node", "3D UX", "3D UY", "3D UZ", "Window drawing shape", "Window drawing peak", "Drawing support", "Reaction node", "3D Fx", "3D Fy", "3D Fz", "3D Mx", "3D My", "3D Mz", "Window drawing reactions"],
         "signed range": ["Colour scale", "Colour minimum", "Colour minimum at", "Colour maximum", "Colour maximum at"],
@@ -621,7 +624,7 @@
     "SOW-110": {
       "parts": {
         "member": ["Selected", "Drawing results", "Table reading", "Colour by", "Window model selection"],
-        "support": ["Selected", "Drawing results", "Table reading", "Colour by", "Drawing support", "Reaction node", "3D Fy", "Window model selection"],
+        "support": ["Selected", "Drawing results", "Table reading", "Colour by", "Colour component", "Drawing entity", "Drawing value", "Drawing support", "Reaction node", "3D Fy", "Window model selection"],
         "support moved": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
         "support removed": ["Drawing results", "Reaction node", "Table reading", "Selected", "Drawing revision", "Window model selection"],
         "earlier node": ["Drawing results", "Table reading", "Colour by", "Drawing node", "Drawing revision", "Window model selection"],

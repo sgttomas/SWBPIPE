@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ValidationFinding;
+use super::ValidationFinding;
 
 /// The one current rule-pack format. Top-level `schema_version`
 /// and `metadata.schema_version` must both equal it; any other value is
