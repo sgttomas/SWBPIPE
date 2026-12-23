@@ -88,7 +88,10 @@ checks, lift technical holds, or infer readiness from lifecycle. Assess the
 actual condition for its intended use with evidence and appropriate checks.
 
 `touches` matches Git diff paths against code paths and deliverable localities;
-several deliverables may match. A single revision selects that commit's change
+several deliverables may match. `relevant` lists these matches.
+`relevant_by_check` lists, for each deliverable, the changed files it names under
+`checks` and does not already match. Such a file can still be unmapped.
+A single revision selects that commit's change
 against its first parent (the empty tree for a root commit), regardless of
 working-tree edits; explicit ranges are used as supplied. `PR:number` or a
 GitHub PR URL requires authenticated `gh` and resolves base/head commits, then
