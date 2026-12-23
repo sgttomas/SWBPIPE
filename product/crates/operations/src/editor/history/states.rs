@@ -174,3 +174,6 @@ fn text(data: &Datum) -> usize {
         Datum::Flag(_) => 0,
     }
 }
+
+#[cfg(test)]
+mod tests;
