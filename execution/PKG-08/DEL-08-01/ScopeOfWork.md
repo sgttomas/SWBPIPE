@@ -221,16 +221,58 @@ Claims that define the piece of work and its boundary:
   P-33 when DEL-08-02 moves it. The interim checks establish no coverage
   of that corpus.
 
-Not settled by the sources, and stated here as such:
+Settled here, since the sources leave them open:
 
-- At what grain an outcome is reported when a rule applies to several cases,
-  combinations or places and a needed value is missing for some of them; and
-  what is shown in place of an outcome that is not reported.
-- What unit a power or root has where its arithmetic gives no whole power of
-  a unit (the square root of a length), and whether such an expression is
-  refused.
-- The criterion of agreement between an expression case's computed value and
-  its expected value. The sources give none.
+- An outcome is reported for one rule on one case or combination at one
+  place. Where a needed value is missing, that evaluation gives no outcome.
+  It says which value is missing, and the rule's other evaluations keep
+  their outcomes.
+- An evaluation without an outcome, whatever the reason, never counts as
+  within. A total, a list or a governing ratio over several evaluations
+  states how many gave no outcome and names them, so that none drops out
+  unnoticed. The evaluation of a pack shows this first, then the capability,
+  the table and the report wherever they summarise.
+- A power or root keeps the unit its arithmetic gives, whole or fractional.
+  The square root of 9 m is 3 m^(1/2). Adding, comparing or choosing between
+  quantities needs the same powers in both. Multiplying and dividing add and
+  subtract powers, so two such roots give a length again. The exponent of a
+  quantity with a unit is a number written in the expression, so that the
+  unit never depends on a result.
+- Arithmetic is exact and no tolerance is applied. A value read stands for the
+  shortest decimal that gives it in binary64, as the product writes every
+  number, whether a person wrote it or a solve gave it. That is the number
+  the person wrote, and it keeps the order of any two binary64 values. A unit
+  stands for its definition. What an expression computes from them is kept
+  exactly, so the order of quantities never depends on the units they are in
+  or on rounding. 39.99 ft is 479.88 in, 0.1 MPa and 0.2 MPa are 0.3 MPa, and
+  1,000,000,000,000,001 N exceeds 1,000,000,000,000 kN.
+- The value given out is the exact one rounded once to the nearest binary64
+  number, and an expression case agrees when it is that number. A plain
+  number that is not 1 but rounds to it is given as the binary64 number next
+  to 1. A ratio therefore reads as 1 only when it is 1.
+- Some answers are no fraction and no root of one: pi, since a degree is
+  pi/180 of a radian, a sum of irrational roots, and some powers. These are
+  enclosed between fractions. No value is given out unless both ends agree to
+  1 part in 10^18 and round to the same binary64 number. A plain number that
+  would read as 1 is given only when its order against 1 is known. An order
+  stands only when it holds for everything between the ends. Otherwise there
+  is no value, and the reason is given. A nonzero angle entered in degrees and
+  one entered in radians always differ by at least 6.3 parts in 10^40, so
+  their order always stands. After arithmetic on angles the ends decide.
+- The work of one evaluation is bounded. An expression may have 10,000 parts
+  and table rows together and nest 64 deep. Its numbers are kept exactly up
+  to 16,384 bits and enclosed beyond. Work is counted, never timed, so an
+  expression past the limit is refused alike on every machine.
+- That one order serves each relation, a condition, the ends and keys of a
+  table, minimum, maximum and the outcome. Minimum and maximum give an
+  operand unchanged and in its own unit, whatever the order of the operands.
+  Of equal ones they give the unit whose name comes first. They give no value
+  when no operand is known to be the least or greatest of all.
+- A condition needs both branches to be of one kind and every value they read
+  to be present. A reason that depends on a value, such as a zero divisor,
+  withholds the result only in the branch taken.
+- A pressure read from the model is read as gauge or absolute, whichever the
+  rule names. Where the model holds the other, there is no value.
 
 ## Completion and Reliance Basis — Epistemology
 
@@ -314,7 +356,11 @@ Not settled by the sources, and stated here as such:
 - **REQ-012** — The parts of CLM-005 are moved into the new structure with
   their history, and changed only there; the earlier version's code is not
   edited where it stands. P-31b and P-31c move unchanged; P-31a, P-31d and P-37c
-  are moved and then changed as their rows say. Source: PRD/CON-07;
+  are moved and then changed as their rows say. After its move P-31c changes
+  only where the language it encodes does: the codec reads and writes
+  powers and roots, and the unit check follows the units REQ-002 combines.
+  Its schema stays as moved until DEL-08-02 adapts the file representation.
+  Source: PRD/CON-07;
   PRD/CON-10; decomposition section 11 ("Moved", "Adapted"); account rows
   P-31a, P-31b, P-31c, P-31d and P-37c.
 - **REQ-013** — The rules half of the records' validator's vocabulary test,
@@ -383,8 +429,8 @@ Choices that define the product:
   own through IF-28, as the account's row P-37c says.
 - Use the reader as in CLM-004. The expression
   cases' expected values are those that each case's own stated arithmetic
-  gives, which the criterion itself determines; the sources give no
-  criterion of agreement for them (ontology).
+  gives, which the criterion itself determines, and agree as the
+  ontology states.
 
 - **VER-001** — Executable check (observes each expression case's computed value and unit against the value and unit its stated arithmetic gives, for every function enumerated from the rule language's own definition and from SOW-117's list, with AC-001's cases for each, AC-002's SI and US customary pairs for each function it names, an argument outside a table, and a pair of units that cannot be combined): the expression-case tests fail, by name, for a function with no case, for a SOW-117 function the language does not define, and for any case whose value or unit differs.
 - **VER-002** — Executable check (observes the model's records, its results, its change history, the project file, the rule pack file and SWBPIPE's own folder, compared in full before and after evaluating a pack, and, for each kind of datum in turn, a limit, a table and a value of the model, the outcome of a rule reading a datum of that kind the pack does not name against the same rule with it named): the read-only test fails on any difference, and on an unnamed datum giving an outcome or a named one giving none. Include the pack, revision pair, marks and IF-09 position. Test a never-saved draft first and repeat on the identified saved version with IF-13. Compare before recording any returned outcome in the project. That separate act belongs outside IF-12.
@@ -421,12 +467,12 @@ Choices that define the product:
 
 | Output | Objective refs | Requirement/claim refs | Acceptance refs | Verification refs | Evidence expectation |
 |---|---|---|---|---|---|
-| OUT-001 | OBJ-002 | REQ-001, REQ-015, CLM-005 | AC-001 | VER-001, VER-011 | The population is the language's own list of functions and SOW-117's list, not the cases the test happens to hold: an implementation missing powers or roots, or a function with no case, fails by name. The cases fail a condition that always takes one branch, a minimum or maximum that takes its first or last argument, an interpolation that looks up, takes the nearest point or averages, a power that adds, and an interpolation or lookup that extrapolates or clamps outside its table. A case whose expected result was taken from the evaluator's own output could not fail, so each expected result is the one its stated arithmetic gives; VER-011 works the power, root and unit cases by hand. How closely a computed value must agree is undecided (ontology). |
+| OUT-001 | OBJ-002 | REQ-001, REQ-015, CLM-005 | AC-001 | VER-001, VER-011 | The population is the language's own list of functions and SOW-117's list, not the cases the test happens to hold: an implementation missing powers or roots, or a function with no case, fails by name. The cases fail a condition that always takes one branch, a minimum or maximum that takes its first or last argument, an interpolation that looks up, takes the nearest point or averages, a power that adds, and an interpolation or lookup that extrapolates or clamps outside its table. A case whose expected result was taken from the evaluator's own output could not fail, so each expected result is the one its stated arithmetic gives; VER-011 works the power, root and unit cases by hand. How closely a computed value must agree is stated in the ontology. |
 | OUT-001 | OBJ-002 | REQ-002, REQ-015 | AC-002 | VER-001, VER-011 | An evaluator that ignores units fails the mixed pairs. One that converts a power or root with the linear factor fails the power and root pairs; one that converts a temperature without its offset, or ignores the unit of a table's argument, fails the °F lookup; one that combines a length with a stress fails the incompatible pair. |
 | OUT-001 | OBJ-002 | REQ-003, REQ-015, CLM-001 | AC-003 | VER-002, VER-003, VER-011 | An evaluation that writes to the model, results, history, the project file, the rule pack file or SWBPIPE's own folder differs before and after and fails. An evaluation that reads an unnamed limit, table or value of the model gives an outcome where the control gives none and fails; the named control shows the refusal is for that reason alone. Results are not among the kinds tested, since PRD/REQ-050 lets evaluation read the results beside the data the pack names. A write to a file outside those observed, and what the evaluation might reach without using, are the reviewer's reading. |
 | OUT-001 | OBJ-002 | REQ-004 | AC-004 | VER-004 | Several categories, one typed and one whose name begins another's, tell selection apart: an implementation that ignores the category, matches only offered names, matches by prefix or by part of a name, or evaluates on every case fails on a missing or extra member. |
 | OUT-001 | OBJ-002 | REQ-005, CLM-005 | AC-005 | VER-005 | Each kind of needed value is removed in turn from an evaluation that otherwise reports an outcome: an implementation that reports an outcome with a value missing, or reports none when complete, fails. |
-| OUT-001 | OBJ-002 | REQ-005, REQ-011, CLM-005 | AC-006 | VER-005 | A gate over the whole run withholds the solved cases' outcomes and fails; a gate that holds back a case solved with a named warning fails on that case. At what grain outcomes are reported for a rule over several cases is undecided (ontology); the check observes each evaluation. |
+| OUT-001 | OBJ-002 | REQ-005, REQ-011, CLM-005 | AC-006 | VER-005 | A gate over the whole run withholds the solved cases' outcomes and fails; a gate that holds back a case solved with a named warning fails on that case. Outcomes are reported for each evaluation (ontology), which the check observes. |
 | OUT-001 | OBJ-002 | REQ-006, CLM-005 | AC-007 | VER-013 | An evaluation that reads a typed-in value does not follow the change to the model, and fails. |
 | OUT-001 | OBJ-001 | REQ-007 | AC-008 | VER-006 | A solve or application core that requires a rule pack fails to complete, and fails. |
 | OUT-001 | OBJ-002, OBJ-011 | REQ-008 | AC-009 | VER-007, VER-008, VER-014 | The criterion also covers the capability (OUT-002) and the stress and ratio table (OUT-003); VER-008 observes those two. An evaluator that swaps within and exceeding fails against outcomes the check computes; one that labels every outcome with one pack's name fails on the second pack; a status of checked or failed, an outcome with no pack name, or compliance wording fails the text and value comparison. A word search cannot find meaning, so other words or signs for pass, fail or compliance, and text built at run time, are VER-014's reading. The window is checked by what is shown with its label against the expected outcome, not by an outcome appearing. |
