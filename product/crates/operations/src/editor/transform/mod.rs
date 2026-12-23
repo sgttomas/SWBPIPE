@@ -188,7 +188,7 @@ impl Run {
         }
         data.records.extend(added);
         if !copying {
-            weight::neighbours(model, data, &selected, author)?;
+            weight::neighbours(&movement, model, data, &selected, author)?;
         }
         self.stations(model, data, author)?;
         for row in &data.records {

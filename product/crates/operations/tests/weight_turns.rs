@@ -8,6 +8,7 @@ mod weights;
 
 use beam::{get, q, set, text};
 use open_pipe_stress_canonical_json::model::{Author, Datum, Draft, Model};
+use open_pipe_stress_frame_kernel::FrameOrientation;
 use open_pipe_stress_operation_applier::editor::Editor;
 use requests::*;
 use serde_json::{json, Value};
@@ -63,6 +64,16 @@ fn refused(before: &Model, motion: &Value, copy: bool, words: &[&str]) {
             }
         }
     }
+}
+
+fn frame(chord: Point, y: Point) -> [Point; 3] {
+    FrameOrientation::from_x_axis_and_y_reference(chord, y)
+        .unwrap()
+        .local_axes
+}
+
+fn out(axes: [Point; 3], v: Point) -> Point {
+    std::array::from_fn(|i| (0..3).map(|j| axes[j][i] * v[j]).sum())
 }
 
 fn target(id: &str, copy: bool) -> String {
@@ -332,22 +343,243 @@ fn a_missing_reference_blocks_only_the_turns_that_depend_on_it() {
     }
 }
 
+const FAR: f64 = 4194304.;
+const SMALL: f64 = 1. / 67108864.;
+
 #[test]
-fn coordinate_rounding_cannot_tilt_a_neighbour_that_only_moved_sideways() {
+fn a_small_turn_that_reverses_a_neighbour_is_corrected_anywhere() {
+    for x in [0., FAR, -2. * FAR] {
+        let points = [[x - 2., SMALL, 0.], [x, SMALL, 0.], [x + 0.5, 0., 0.]];
+        let before = model(pair(
+            points,
+            [Y, Some([1., 0., 0.])],
+            vec![
+                line("line", "BC", [0., 0., -23.]),
+                station("point", "BC", [0., 0., -2000.], [0.; 3]),
+            ],
+        ));
+        // Why: Local y lies along X. The chord crosses it, so local Y and Z both reverse.
+        everywhere(&before, &shift([0., -2. * SMALL, 0.]), false, |after| {
+            close(read(after.get("line").unwrap(), ""), [0., 0., 23.]);
+            close(read(after.get("point").unwrap(), "force_"), [0., 0., 2000.]);
+        });
+    }
+}
+
+#[test]
+fn a_small_tilt_of_gravity_is_refused_anywhere() {
+    for x in [0., FAR, -2. * FAR] {
+        let points = [[x, 0., 0.], [x + 1., 0., 0.], [x + 5., 0., 0.]];
+        let load = station("couple", "AB", [0., 0., -100.], [1., 0., 0.]);
+        let before = model(pair(points, [Y, Y], vec![load]));
+        for copy in [false, true] {
+            let tilt = mirror([x, 0., 0.], [1., 0., 1e-8]);
+            refused(&before, &tilt, copy, &["couple", "AB", "moment arm"]);
+            everywhere(&before, &mirror([x, 0., 0.], [1., 0., 0.]), copy, |after| {
+                let load = after.get(&target("couple", copy)).unwrap();
+                close(read(load, "force_"), [0., 0., 100.]);
+                close(read(load, "moment_"), [-1., 0., 0.]);
+            });
+        }
+    }
+}
+
+#[test]
+fn a_weight_on_the_same_pipe_gives_the_couple_its_gravity_without_local_y() {
+    for weight in [
+        line("weight", "AB", [0., -23., 0.]),
+        station("weight", "AB", [0., -23., 0.], [0.; 3]),
+    ] {
+        let group = if weight.kind == "point_load" {
+            "force_"
+        } else {
+            ""
+        };
+        let couple = station("couple", "AB", [0.; 3], [0., 0., 14.]);
+        let before = model(pair(ALONG, [None, Y], vec![weight, couple]));
+        for copy in [false, true] {
+            for (motion, force, moment) in [
+                (mirror([0.; 3], [1., 0., 0.]), [0., -23., 0.], [0., 0., 14.]),
+                (
+                    rotate([0.; 3], [1., 0., 0.], 180.),
+                    [0., 23., 0.],
+                    [0., 0., -14.],
+                ),
+            ] {
+                everywhere(&before, &motion, copy, |after| {
+                    let read = |id, group| read(after.get(&target(id, copy)).unwrap(), group);
+                    close(read("weight", group), force);
+                    close(read("couple", "moment_"), moment);
+                });
+            }
+            let roll = rotate([0.; 3], [1., 0., 0.], 90.);
+            refused(&before, &roll, copy, &["couple", "AB"]);
+            let across = mirror([0.; 3], [0., 1., 0.]);
+            refused(&before, &across, copy, &["AB", "local y"]);
+        }
+    }
+}
+
+#[test]
+fn an_unaffected_weight_never_blocks_a_move_however_incomplete() {
+    let mut loose = station("loose-point", "AB", [0., 0., -5.], [0., 7., 0.]);
+    let mut unnamed = line("loose-line", "AB", [0., 0., -5.]);
+    for r in [&mut loose, &mut unnamed] {
+        r.fields.remove("element");
+    }
+    let mut axeless = point("axeless", "B", [0.; 3], [0.; 3]);
+    axeless.fields.remove("axes");
+    q(&mut axeless, "force_z", 0., "N");
+    // Why: Nobody has said where this pipe ends, so its weight has no direction to keep.
+    let mut unfinished = pair(ALONG, [Y, None], vec![]).records;
+    unfinished.retain(|r| r.id == "BC");
+    unfinished[0].id = "BD".into();
+    unfinished[0].fields.remove("to_node");
+    let waiting = line("waiting", "BD", [0., 0., -5.]);
     let mut data = pair(
-        [[0.1, 0.2, 0.3], [0.4, 0.5, 0.7], [5., 0., 0.]],
+        ALONG,
         [Y, Y],
         vec![
-            station("both", "BC", [3., 0., -20.], [0., 12., 0.]),
-            line("line", "BC", [7., 0.1, -23.]),
+            point("couple", "B", [0.; 3], [16.5, 0., 0.]),
+            point("weight", "B", [0., 0., -220.], [0.; 3]),
         ],
     );
-    text(get(&mut data, "BC"), "to_node", "A");
-    q(get(&mut data, "both"), "distance", 0.1, "m");
-    let before = model(data);
-    everywhere(&before, &shift([1000.7, -333.3, 0.123]), false, |after| {
-        for id in ["both", "line"] {
-            assert_eq!(after.get(id), before.get(id));
+    data.records.extend(unfinished);
+    let extra = [loose, unnamed, axeless, waiting];
+    let ids = extra.each_ref().map(|r| r.id.clone());
+    data.records.extend(extra);
+    for assigned in [false, true] {
+        if assigned {
+            let mut loads: Vec<_> = ["couple", "weight"].map(String::from).to_vec();
+            loads.extend(ids.clone());
+            set(get(&mut data, "case"), "loads", Datum::List(loads));
         }
-    });
+        let before = model(data.clone());
+        for copy in [false, true] {
+            for (motion, expected) in [
+                (shift([0., 0., 4.]), [16.5, 0., 0.]),
+                (rotate([0.; 3], [0., 0., 1.], 90.), [0., 16.5, 0.]),
+            ] {
+                everywhere(&before, &motion, copy, |after| {
+                    let load = after.get(&target("couple", copy)).unwrap();
+                    close(read(load, "moment_"), expected);
+                    for id in &ids {
+                        assert_eq!(after.get(id), before.get(id));
+                    }
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn a_selected_weight_follows_the_frame_its_rounded_nodes_store() {
+    // Why: Above 4194304 m the half step on B rounds away. Local y lies close enough for that to roll the frame.
+    let step = 1. / 1073741824.;
+    let lean = 1. / 4096.;
+    let points = [
+        [0., FAR / 2., 0.],
+        [0.5, FAR / 2. + lean + step / 2., lean],
+        [5., 0., 0.],
+    ];
+    let before = model(pair(
+        points,
+        [Some([1., 0., 0.]), Y],
+        vec![line("line", "AB", [0., 0., -23.])],
+    ));
+    let model_force = |m: &Model, id: &str, copy: bool| {
+        let names = if copy { ["A2", "B2"] } else { ["A", "B"] };
+        let [a, b] = names.map(|n| read(m.get(n).unwrap(), ""));
+        let chord = std::array::from_fn(|i| b[i] - a[i]);
+        let pipe = m.get(if copy { "AB2" } else { "AB" }).unwrap();
+        out(
+            frame(chord, read(pipe, "local_y_")),
+            read(m.get(id).unwrap(), ""),
+        )
+    };
+    let entered = model_force(&before, "line", false);
+    for copy in [false, true] {
+        let motion = shift([0., FAR / 2., 0.]);
+        everywhere(&before, &motion, copy, |after| {
+            let kept = model_force(after, &target("line", copy), copy);
+            for (a, b) in kept.into_iter().zip(entered) {
+                assert!((a - b).abs() < 1e-9, "{kept:?} {entered:?}");
+            }
+        });
+    }
+}
+
+#[test]
+fn a_second_edit_still_finds_the_gravity_axis_after_coordinates_round() {
+    let points = [[300.1, 200.7, 5.3], [300.4, 201.1, 5.3], [307., 0., 0.]];
+    let mut data = pair(
+        points,
+        [Some([0., 0., 1.]), Y],
+        vec![
+            line("line", "AB", [0., -23., 0.]),
+            station("couple", "AB", [0.; 3], [3., 0., 12.]),
+            point("weight", "A", [0., 0., -220.], [0.; 3]),
+        ],
+    );
+    q(get(&mut data, "couple"), "distance", 0.1, "m");
+    let before = model(data);
+    let list = catalogue();
+    for actor in AUTHORS {
+        let mut editor = Editor::new(&list, before.clone(), ()).unwrap();
+        for angle in [37., 11., 171., -219.] {
+            let turn = rotate([1., 2., 3.], [0., 0., 1.], angle);
+            apply(&mut editor, actor, &step(turn, false));
+        }
+        let after = editor.model();
+        let nodes = ["A", "B"].map(|n| read(after.get(n).unwrap(), ""));
+        for i in 0..3 {
+            assert!((nodes[0][i] - points[0][i]).abs() < 1e-9);
+        }
+        for (id, group, expected) in [
+            ("line", "", [0., -23., 0.]),
+            ("couple", "moment_", [3., 0., 12.]),
+        ] {
+            let found = read(after.get(id).unwrap(), group);
+            for (a, b) in found.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9, "{found:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shift_of_a_neighbour_with_both_nodes_in_the_run_keeps_its_weights() {
+    for exact in [true, false] {
+        let mut data = pair(
+            [[0.1, 0.2, 0.3], [0.4, 0.5, 0.7], [5., 0., 0.]],
+            [Y, Y],
+            vec![
+                station("both", "BC", [3., 0., -20.], [0., 12., 0.]),
+                line("line", "BC", [7., 0.1, -23.]),
+            ],
+        );
+        if exact {
+            for (id, x) in [("A", 0.25), ("B", 0.75)] {
+                for key in KEYS {
+                    q(get(&mut data, id), key, x, "m");
+                }
+            }
+            q(get(&mut data, "B"), "z", 1.5, "m");
+        }
+        text(get(&mut data, "BC"), "to_node", "A");
+        q(get(&mut data, "both"), "distance", 0.1, "m");
+        let before = model(data);
+        let by = if exact {
+            [1024., -512., 0.125]
+        } else {
+            [1000.7, -333.3, 0.123]
+        };
+        everywhere(&before, &shift(by), false, |after| {
+            for (id, group) in [("both", "force_"), ("both", "moment_"), ("line", "")] {
+                let [old, new] = [&before, after].map(|m| read(m.get(id).unwrap(), group));
+                close(new, old);
+                assert!(!exact || after.get(id) == before.get(id));
+            }
+        });
+    }
 }

@@ -1,7 +1,7 @@
 //! Keep entered units while moving points, polar vectors and axial vectors.
 use super::Values;
 use crate::editor::creation;
-use crate::geometry_operations::{convert, scale, Transform};
+use crate::geometry_operations::{convert, scale, sub, Transform};
 use crate::load_state_authoring::explicit_weight;
 use open_pipe_stress_canonical_json::model::{Datum, Model, Quantity, Record};
 use open_pipe_stress_units::Dimension;
@@ -128,7 +128,7 @@ impl<'a> Motion<'a> {
         })
     }
 
-    fn translated(&self) -> bool {
+    pub(super) fn translated(&self) -> bool {
         if let Transform::Translate(_) = self.movement {
             true
         } else {
@@ -159,10 +159,54 @@ impl<'a> Motion<'a> {
         (0..3).all(|i| self.fixed(i))
     }
 
+    pub(super) fn displacement(&self, node: &[Quantity; 3]) -> Result<Point, String> {
+        let raw = if self.translated() {
+            &self.description["translation"]
+        } else {
+            &self.description["origin"]
+        };
+        let source = raw["unit"].as_str().unwrap();
+        let length = |value, from: &str, to: &str| {
+            convert(value, from, to, Dimension::Length).map_err(|e| e.message)
+        };
+        let mut arm = [0.; 3];
+        for (i, (key, q)) in ["x", "y", "z"].into_iter().zip(node).enumerate() {
+            let entered = raw[key].as_f64().unwrap();
+            arm[i] = if self.translated() {
+                length(entered, source, "m")?
+            } else {
+                // Why: Only the distance from the pivot matters, however far both are from the origin.
+                length(q.value - length(entered, source, &q.unit)?, &q.unit, "m")?
+            };
+        }
+        if self.translated() {
+            return Ok(arm);
+        }
+        Ok(sub(self.direction(arm, false, false), arm))
+    }
+
+    pub(super) fn landed(&self, node: &[Quantity; 3]) -> Result<[Quantity; 3], String> {
+        let mut changes = Values::new();
+        self.place(node.each_ref(), &mut changes)?;
+        let mut after = node.clone();
+        for (key, q) in ["x", "y", "z"].into_iter().zip(&mut after) {
+            if let Some(Datum::Quantity(moved)) = changes.remove(key) {
+                *q = moved;
+            }
+        }
+        Ok(after)
+    }
+
     fn position(&self, row: &Record, values: &mut Values) -> Result<(), String> {
-        let metres = creation::position(row)?;
+        creation::position(row)?;
+        self.place(
+            ["x", "y", "z"].map(|name| row.quantity(name).unwrap()),
+            values,
+        )
+    }
+
+    fn place(&self, lengths: [&Quantity; 3], values: &mut Values) -> Result<(), String> {
         let keys = ["x", "y", "z"];
-        let lengths = keys.map(|name| row.quantity(name).unwrap());
         if let Transform::Translate(_) = self.movement {
             let offset = &self.description["translation"];
             let unit = offset["unit"].as_str().unwrap();
@@ -187,6 +231,10 @@ impl<'a> Motion<'a> {
                 x.unit.as_str(),
             )
         } else {
+            let mut metres = [0.; 3];
+            for (value, q) in metres.iter_mut().zip(lengths) {
+                *value = in_units(q.value, &q.unit, "m", Dimension::Length)?;
+            }
             (self.movement, metres, "m")
         };
         let after = transform.point(before);
@@ -398,11 +446,11 @@ impl<'a> Motion<'a> {
         {
             self.position(row, &mut changes)?;
         }
-        if self.translated() {
-            return Ok(changes);
-        }
         if explicit_weight(row) {
             return super::weight::attached(self, model, row);
+        }
+        if self.translated() {
+            return Ok(changes);
         }
         use Dimension::{
             Acceleration, Angle, Dimensionless, Force, ForcePerLength, Length, Moment,

@@ -244,7 +244,7 @@ pub(super) fn carried(model: &Model, row: &Record) -> Result<(), String> {
     Ok(())
 }
 
-fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
+pub(super) fn separation(a: &Quantity, b: &Quantity, unit: &str) -> Result<f64, String> {
     let measure = |value, source: &str| {
         convert(value, source, unit, Dimension::Length).map_err(|e| e.message)
     };

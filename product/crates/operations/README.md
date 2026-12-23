@@ -543,13 +543,21 @@ A separate weight couple gives the part of its original offset across
 gravity. The gravity axis comes from the force entered on the same action.
 Otherwise it is the common axis of the explicit weight forces in the same
 load case. The current up can differ from the one in use at entry and has
-no effect. The transform must keep this axis on its original line,
-because the offset along gravity is unknown. If the forces are missing,
-disagree or are not perpendicular to the couple, the editor accepts only
+no effect. A weight and a couple on the same pipe can share its local axes
+without a local y reference. A local weight on another pipe needs that
+pipe's reference. An incomplete weight supplies no axis and blocks nothing.
+The transform must keep the axis on its original line, because the offset
+along gravity is unknown. If the forces are missing, disagree or are not
+perpendicular to the couple, the editor accepts only
 a transform with the same answer for every possible gravity axis. For
 example, a half turn about the couple reverses it. The refusal names
 the action and, for a local weight, its pipe. Enter the force at a known
 offset in place of the couple to make any other transform.
+
+The requested motion and the differences between coordinates decide whether
+an edit is accepted. Moving the whole model by an exactly stored distance
+changes neither that decision nor the local components. The new components
+use the coordinates that the edit stores, including any rounding.
 
 If a wind or seismic action needs a new direction on only part of its
 exposure, the case keeps the original action on the other part and gains
