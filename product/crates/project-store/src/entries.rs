@@ -66,6 +66,8 @@ pub struct ImportedValue {
     pub unit: String,
     pub quantity: String,
     pub component: String,
+    /// The axes the file states for the value, in its own words.
+    pub axes: String,
     pub case: String,
     pub item: String,
     pub place: Option<String>,
@@ -217,6 +219,7 @@ fn digest(parts: [Option<&str>; 6], values: &[ImportedValue]) -> String {
             &value.unit,
             &value.quantity,
             &value.component,
+            &value.axes,
             &value.case,
             &value.item,
         ] {
@@ -227,7 +230,7 @@ fn digest(parts: [Option<&str>; 6], values: &[ImportedValue]) -> String {
     format!("{:x}", digest.finalize())
 }
 
-const IMPORTED: &str = "value, unit, quantity, component, load_case, item, place";
+const IMPORTED: &str = "value, unit, quantity, component, axes, load_case, item, place";
 
 impl Store {
     fn entry_row(&self, name: &str) -> Result<Option<(&'static str, i64, String)>, ProjectError> {
@@ -285,9 +288,10 @@ impl Store {
                     unit: row.get(1)?,
                     quantity: row.get(2)?,
                     component: row.get(3)?,
-                    case: row.get(4)?,
-                    item: row.get(5)?,
-                    place: row.get(6)?,
+                    axes: row.get(4)?,
+                    case: row.get(5)?,
+                    item: row.get(6)?,
+                    place: row.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?)
@@ -302,7 +306,7 @@ impl Store {
         let (rows, text): (u64, u64) = self.link.query_row(
             &format!(
                 "SELECT count(*), ifnull(sum(octet_length(unit) + octet_length(quantity)
-                   + octet_length(component) + octet_length(load_case) + octet_length(item)
+                   + octet_length(component) + octet_length(axes) + octet_length(load_case) + octet_length(item)
                    + ifnull(octet_length(place), 0)), 0)
                  FROM {database}.imported WHERE entry = ?1"
             ),
@@ -377,7 +381,14 @@ impl Project {
         })?;
         let text: usize = values
             .iter()
-            .map(|v| v.unit.len() + v.quantity.len() + v.component.len() + v.item.len() + 160)
+            .map(|v| {
+                v.unit.len()
+                    + v.quantity.len()
+                    + v.component.len()
+                    + v.axes.len()
+                    + v.item.len()
+                    + 160
+            })
             .sum();
         let lease = memory::take(
             memory,
@@ -415,7 +426,7 @@ impl Project {
             store
                 .link
                 .prepare_cached(
-                    "INSERT INTO main.imported VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    "INSERT INTO main.imported VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 )?
                 .execute(params![
                     id,
@@ -424,6 +435,7 @@ impl Project {
                     value.unit,
                     value.quantity,
                     value.component,
+                    value.axes,
                     value.case,
                     value.item,
                     value.place

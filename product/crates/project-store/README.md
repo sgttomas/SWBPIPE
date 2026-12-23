@@ -66,8 +66,8 @@ header carries the application id `SWBP` and the format version.
 
 | Table | Holds |
 | --- | --- |
-| `project` | The state that was open when the project was saved |
 | `state` | A model's canonical text, compressed, under its hash |
+| `save` | Each save, with the state that was open. The last one is the open model |
 | `solve` | A solve's name, state, outcome of each case, status and messages |
 | `layout`, `slot`, `part`, `shape`, `label` | What each row of a solve is called, shared by solves whose rows have the same names |
 | `result` | The number of each row |
@@ -75,8 +75,8 @@ header carries the application id `SWBP` and the format version.
 | `entry`, `imported` | A record of exchange or a rule outcome, and an import's numbers |
 | `annotation` | The name, tags and notes of a state or solve |
 
-The columns that hold results have no declared type. SQLite would store
-−0.0 as 0.0 in a `REAL` column.
+The columns that hold results have no declared type and refuse anything but
+a floating-point number. SQLite would store −0.0 as 0.0 in a `REAL` column.
 
 A later version may add a kind of entry, or a table, without a new format
 version. An earlier SWBPIPE lists an entry it cannot read by its kind and

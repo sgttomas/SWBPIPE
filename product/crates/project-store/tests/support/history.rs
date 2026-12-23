@@ -239,23 +239,34 @@ pub const CONTEXT: &str =
     r#"{"model_ref":"trial","status":{"mechanics":"MECHANICS_SOLVED"},"diagnostics":["Δ"]}"#;
 
 pub fn cases() -> Vec<CaseOutcome> {
-    let case = |case: &str, result| CaseOutcome {
-        case: case.into(),
+    let end = |basis: &str, id: &str, result| CaseOutcome {
+        basis: basis.into(),
+        id: id.into(),
         result,
     };
     vec![
-        case("SUS:1", CaseEnd::Solved {}),
-        case(
+        end("load_case", "SUS:1", CaseEnd::Solved {}),
+        end(
+            "load_case",
             "Δ hot",
             CaseEnd::SolvedWithWarning {
                 warnings: vec!["HIGH_DISPLACEMENT_REVIEW".into()],
             },
         ),
-        case(
+        end(
+            "load_case",
             "wind",
             CaseEnd::NotSolved {
                 reason: "The line can move freely along X.".into(),
                 places: vec!["node:4".into()],
+            },
+        ),
+        end(
+            "combination",
+            "SUS:1",
+            CaseEnd::NotSolved {
+                reason: "It needs the case wind.".into(),
+                places: vec!["wind".into()],
             },
         ),
     ]

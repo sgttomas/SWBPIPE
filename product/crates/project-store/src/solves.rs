@@ -17,7 +17,7 @@ pub enum Solver {
     Assistant,
 }
 
-/// How one case ended.
+/// How one case or combination ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "end", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CaseEnd {
@@ -29,7 +29,9 @@ pub enum CaseEnd {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaseOutcome {
-    pub case: String,
+    /// `load_case` or `combination`, as in the result rows.
+    pub basis: String,
+    pub id: String,
     pub result: CaseEnd,
 }
 
@@ -82,6 +84,8 @@ pub struct StateHead {
     pub state: String,
     pub recorded: String,
     pub saved: bool,
+    /// When the person saved the project with this model open. A state can be here for a solve alone.
+    pub saves: Vec<String>,
     pub label: Annotation,
     pub solves: Vec<SolveHead>,
 }
@@ -187,6 +191,7 @@ impl Store {
         for database in self.databases() {
             for (table, columns) in [
                 ("state", "0"),
+                ("save", "octet_length(recorded)"),
                 ("solve", "octet_length(head) + octet_length(name)"),
                 (
                     "annotation",
@@ -206,6 +211,20 @@ impl Store {
         Ok(bytes)
     }
 
+    fn saves_of(&self, state: i64) -> Result<Vec<String>, ProjectError> {
+        let Some(base) = &self.base else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .link
+            .prepare_cached(&format!(
+                "SELECT recorded FROM {}.save WHERE state = ?1 ORDER BY id",
+                base.database
+            ))?
+            .query_map([state], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     fn history(&self, memory: &dyn Memory) -> Result<Vec<StateHead>, ProjectError> {
         self.trusted()?;
         let _held = memory::take(memory, "the history", self.history_price()?)?;
@@ -219,6 +238,7 @@ impl Store {
                 let hash: String = row.get(1)?;
                 states.push(StateHead {
                     solves: self.solves_of(row.get(0)?, &hash)?,
+                    saves: self.saves_of(row.get(0)?)?,
                     label: self.annotation(&format!("state:{hash}"))?,
                     state: hash,
                     recorded: row.get(2)?,

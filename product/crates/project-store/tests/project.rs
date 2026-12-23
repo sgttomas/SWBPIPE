@@ -197,10 +197,11 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
     for (name, sql) in [
         ("rule", "DROP TRIGGER solve_DELETE"),
         ("table", "DROP TABLE span"),
-        ("project", "DELETE FROM project"),
+        ("save", "DROP TRIGGER save_DELETE; DELETE FROM save; CREATE TRIGGER save_DELETE BEFORE DELETE ON save
+                 BEGIN SELECT RAISE(ABORT, 'PROJECT-HISTORY-FIXED'); END"),
         (
             "state",
-            "PRAGMA foreign_keys = OFF; UPDATE project SET state = 99",
+            "PRAGMA foreign_keys = OFF; INSERT INTO save VALUES (99, 99, '')",
         ),
         (
             "model",
@@ -215,6 +216,13 @@ fn newer_older_foreign_and_damaged_files_are_refused_by_name_and_left_alone() {
             "{name} {refusal}"
         );
     }
+    let kept = altered(&folder, "ahead", "PRAGMA journal_mode = WAL").unwrap_err();
+    assert!(kept.to_string().contains("journal mode"), "{kept}");
+    let beside = folder.names();
+    assert!(
+        !beside.iter().any(|name| name.starts_with("ahead-")),
+        "{beside:?}"
+    );
     assert!(altered(&folder, "control", "SELECT 1").is_ok());
 
     let (project, model) = filled();

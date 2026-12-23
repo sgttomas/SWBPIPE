@@ -17,11 +17,12 @@ pub(crate) const TABLES: [&str; 11] = [
 
 // Why: A result has no declared type. A REAL column would store -0.0 as 0.0.
 const SCHEMA: &str = "
-CREATE TABLE $.project(
-  id INTEGER PRIMARY KEY CHECK(id = 1), state INTEGER NOT NULL REFERENCES state(id));
 CREATE TABLE $.state(
   id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, recorded TEXT NOT NULL,
   bytes INTEGER NOT NULL, weight INTEGER NOT NULL, model BLOB NOT NULL);
+CREATE TABLE $.save(
+  id INTEGER PRIMARY KEY, state INTEGER NOT NULL REFERENCES state(id), recorded TEXT NOT NULL);
+CREATE INDEX $.save_state ON save(state);
 CREATE TABLE $.label(id INTEGER PRIMARY KEY, hash INTEGER NOT NULL, text TEXT NOT NULL);
 CREATE INDEX $.label_hash ON label(hash);
 CREATE TABLE $.shape(
@@ -40,7 +41,8 @@ CREATE TABLE $.slot(
 CREATE INDEX $.slot_basis ON slot(layout, basis, shape);
 CREATE TABLE $.part(
   layout INTEGER NOT NULL REFERENCES layout(id), ordinal INTEGER NOT NULL, place INTEGER NOT NULL,
-  text INTEGER NOT NULL REFERENCES label(id), role INTEGER REFERENCES label(id), scale,
+  text INTEGER NOT NULL REFERENCES label(id), role INTEGER REFERENCES label(id),
+  scale CHECK(scale IS NULL OR typeof(scale) = 'real'),
   PRIMARY KEY(layout, ordinal, place)) WITHOUT ROWID;
 CREATE TABLE $.solve(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, state INTEGER NOT NULL REFERENCES state(id),
@@ -48,20 +50,25 @@ CREATE TABLE $.solve(
   bytes INTEGER NOT NULL, context BLOB NOT NULL);
 CREATE INDEX $.solve_state ON solve(state);
 CREATE TABLE $.result(
-  solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL, value,
+  solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL,
+  value CHECK(value IS NULL OR typeof(value) = 'real'),
   PRIMARY KEY(solve, ordinal)) WITHOUT ROWID;
 CREATE TABLE $.span(
   solve INTEGER NOT NULL REFERENCES solve(id), ordinal INTEGER NOT NULL, place INTEGER NOT NULL,
-  end_m NOT NULL, first NOT NULL, middle NOT NULL, last NOT NULL,
+  end_m NOT NULL CHECK(typeof(end_m) = 'real'),
+  first NOT NULL CHECK(typeof(first) = 'real'),
+  middle NOT NULL CHECK(typeof(middle) = 'real'),
+  last NOT NULL CHECK(typeof(last) = 'real'),
   PRIMARY KEY(solve, ordinal, place)) WITHOUT ROWID;
 CREATE TABLE $.entry(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL UNIQUE,
   state INTEGER REFERENCES state(id), solve INTEGER REFERENCES solve(id),
   recorded TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE $.imported(
-  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL, value NOT NULL,
-  unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, load_case TEXT NOT NULL,
-  item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
+  entry INTEGER NOT NULL REFERENCES entry(id), ordinal INTEGER NOT NULL,
+  value NOT NULL CHECK(typeof(value) = 'real'),
+  unit TEXT NOT NULL, quantity TEXT NOT NULL, component TEXT NOT NULL, axes TEXT NOT NULL,
+  load_case TEXT NOT NULL, item TEXT NOT NULL, place TEXT, PRIMARY KEY(entry, ordinal)) WITHOUT ROWID;
 CREATE TABLE $.annotation(
   target TEXT PRIMARY KEY, name TEXT NOT NULL, tags TEXT NOT NULL, notes TEXT NOT NULL)
   WITHOUT ROWID;
@@ -69,8 +76,9 @@ CREATE TABLE $.annotation(
 
 pub(crate) const FIXED: &str = "PROJECT-HISTORY-FIXED";
 
-const HISTORY: [(&str, &[&str]); 11] = [
+const HISTORY: [(&str, &[&str]); 12] = [
     ("state", &["id", "hash"]),
+    ("save", &["id"]),
     ("label", &["id"]),
     ("shape", &["id"]),
     ("layout", &["id", "digest"]),

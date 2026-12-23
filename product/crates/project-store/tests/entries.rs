@@ -72,6 +72,7 @@ fn value(value: f64, case: &str, place: Option<&str>) -> ImportedValue {
         unit: "lbf".into(),
         quantity: "member force".into(),
         component: "Fx".into(),
+        axes: "global, vertical Z".into(),
         case: case.into(),
         item: "10-20".into(),
         place: place.map(str::to_owned),

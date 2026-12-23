@@ -80,12 +80,12 @@ pub(crate) fn settled(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn may_replace(path: &Path, known: &Path, seen: &Seen) -> Result<(), ProjectError> {
-    let same_place = match (fs::canonicalize(path), fs::canonicalize(known)) {
-        (Ok(chosen), Ok(known)) => chosen == known,
-        _ => path == known,
-    };
     let chosen = Seen::at(path).ok();
-    let same = same_place || chosen.as_ref().is_some_and(|found| found.same_file(seen));
+    // Why: Two spellings of one name, or two names of one file, lead to the same file.
+    let there = Seen::at(known).ok();
+    let same = chosen.as_ref().is_some_and(|found| {
+        found.same_file(seen) || there.is_some_and(|there| found.same_file(&there))
+    });
     if same && chosen.is_some_and(|found| found != *seen) {
         return Err(ProjectError::Changed);
     }

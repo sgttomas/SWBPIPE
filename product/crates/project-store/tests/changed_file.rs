@@ -48,6 +48,12 @@ fn a_file_another_program_replaced_is_kept_and_the_open_project_saves_elsewhere(
     let refusal = opened.project.save(&path, &edited, &free()).unwrap_err();
     assert!(matches!(refusal, ProjectError::Changed), "{refusal}");
     assert_eq!(fs::read(&path).unwrap(), theirs);
+    // Why: The usual macOS disk treats this as the same name.
+    let spelt = folder.file("LINE.swbpipe");
+    if spelt.exists() {
+        let refusal = opened.project.save(&spelt, &edited, &free()).unwrap_err();
+        assert!(matches!(refusal, ProjectError::Changed), "{refusal}");
+    }
     let kept = folder.file("mine.swbpipe");
     opened.project.save(&kept, &edited, &free()).unwrap();
     assert_eq!(solves(&kept), ["one", "two"]);

@@ -660,7 +660,8 @@ mod projects {
 
     fn other_model(path: &Path) {
         let link = rusqlite::Connection::open(path).unwrap();
-        link.execute_batch("DELETE FROM project;").unwrap();
+        link.execute_batch("DROP TRIGGER save_DELETE; DELETE FROM save;")
+            .unwrap();
     }
 
     fn states(project: &Project) -> Vec<(String, bool)> {

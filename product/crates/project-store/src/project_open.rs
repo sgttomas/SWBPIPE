@@ -150,7 +150,9 @@ pub(crate) struct Base {
     pub(crate) last: BTreeMap<&'static str, i64>,
 }
 
-pub(crate) const NUMBERED: [&str; 6] = ["state", "label", "shape", "layout", "solve", "entry"];
+pub(crate) const NUMBERED: [&str; 7] = [
+    "state", "save", "label", "shape", "layout", "solve", "entry",
+];
 
 // Why: Additions stay in memory. A temporary file would leave results outside the project.
 #[derive(Debug)]
@@ -217,6 +219,7 @@ impl Store {
     ) -> Result<(Self, Model, u64), ProjectError> {
         let fixed = memory::take(memory, "opening the project", memory::FIXED)?;
         changed_file::settled(path).map_err(ProjectError::Read)?;
+        plain(path)?;
         let seen = Seen::at(path).map_err(ProjectError::Read)?;
         let mut store = Self::empty()?;
         format::attach(&store.link, path, "saved", false)?;
@@ -224,9 +227,11 @@ impl Store {
         store.base = Some(base);
         let state = store
             .link
-            .query_row("SELECT state FROM saved.project WHERE id = 1", [], |row| {
-                row.get::<_, i64>(0)
-            })
+            .query_row(
+                "SELECT state FROM saved.save ORDER BY id DESC LIMIT 1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
             .optional()?
             .ok_or_else(|| ProjectError::Damaged("It names no open model.".into()))?;
         let model = store.model_row(state, memory)?;
@@ -303,6 +308,20 @@ pub struct OpenedProject {
 }
 
 const DATABASE: &[u8; 16] = b"SQLite format 3\0";
+
+fn plain(path: &Path) -> Result<(), ProjectError> {
+    let mut header = [0; 20];
+    let mut file = fs::File::open(path).map_err(ProjectError::Read)?;
+    file.read_exact(&mut header).map_err(ProjectError::Read)?;
+    // Why: Merely opening a file in write-ahead mode makes SQLite create two others beside it.
+    if header[18..] != [1, 1] {
+        return Err(ProjectError::Refused(
+            "Another program changed how this file is kept. Restore its journal mode to DELETE."
+                .into(),
+        ));
+    }
+    Ok(())
+}
 
 fn weigh(path: &Path) -> Result<Option<Weight>, ProjectError> {
     let mut file = fs::File::open(path).map_err(ProjectError::Read)?;

@@ -216,7 +216,7 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
     record(&project, &model, "a", &rows(1.0));
     project.save(&path, &model, &free()).unwrap();
     let tables = [
-        "state", "label", "shape", "layout", "slot", "part", "solve", "result", "span",
+        "state", "save", "label", "shape", "layout", "slot", "part", "solve", "result", "span",
     ];
     let before = tables.map(|table| raw(&path, table));
     assert!(before.iter().all(|rows| !rows.is_empty()));
@@ -283,6 +283,39 @@ fn labels_change_and_records_do_not_through_the_store_or_sqlite() {
             }
         }
     }
+}
+
+#[test]
+fn returning_to_an_earlier_model_records_each_save_and_no_second_copy() {
+    let folder = Folder::new();
+    let path = folder.file("line.swbpipe");
+    let first = Model::from_records(support::complete()).unwrap();
+    let second = changed(&first, 2.5);
+    let solved = changed(&first, 3.5);
+    let project = Project::new().unwrap();
+    project.save(&path, &first, &free()).unwrap();
+    record(&project, &solved, "aside", &rows(1.0));
+    project.save(&path, &second, &free()).unwrap();
+    project.save(&path, &first, &free()).unwrap();
+    let opened = Project::open(&path, &free()).unwrap();
+    assert_eq!(opened.model.stored(), first.stored());
+    let saves: Vec<_> = history(&opened.project)
+        .into_iter()
+        .map(|state| (state.state, state.saves.len()))
+        .collect();
+    assert_eq!(
+        saves,
+        [
+            (first.state_id(), 2),
+            (solved.state_id(), 0),
+            (second.state_id(), 1)
+        ]
+    );
+    let order: Vec<_> = raw(&path, "save")
+        .iter()
+        .map(|row| row[1].clone())
+        .collect();
+    assert_eq!(order, [1, 3, 1].map(Value::Integer));
 }
 
 #[test]

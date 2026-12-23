@@ -5,6 +5,7 @@ use crate::{
     changed_file::{self, Now, Seen},
     format,
     memory::{self, Memory},
+    states,
 };
 use rusqlite::{Connection, OpenFlags, backup::Backup};
 use serde::Serialize;
@@ -102,14 +103,17 @@ impl Store {
             [],
         )?;
         self.link.execute(
-            &format!("INSERT OR REPLACE INTO {TARGET}.project VALUES (1, ?1)"),
-            [state],
+            &format!(
+                "INSERT INTO {TARGET}.save
+                 SELECT ifnull(max(id), 0) + 1, ?1, ?2 FROM {TARGET}.save"
+            ),
+            rusqlite::params![state, states::now()?],
         )?;
         if fresh {
             format::seal(&self.link, TARGET)?;
         }
         act.commit()?;
-        for table in ["project", "solve", "entry"] {
+        for table in ["save", "solve", "entry"] {
             let mut check = self
                 .link
                 .prepare(&format!("PRAGMA {TARGET}.foreign_key_check({table})"))?;
